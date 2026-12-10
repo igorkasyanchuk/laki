@@ -797,6 +797,10 @@ test('bots by name from Telegram: Name: task and @Name; /bots; its question as b
   b.tap(q.body.reply_markup.inline_keyboard[1][0].callback_data)
   await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Helper Bot</b>: web it is.'), 'its next answer')
   assert.equal((await chat()).at(-1).text, 'web it is.')
+  // a secret: never passed on (4.2)
+  b.message('Helper Bot: use ghp_fakeTelegramToken1234567890abcdefABCD')
+  await until(() => b.of('sendMessage').some(c => /^Helper Bot: a secret in it \(GitHub token\): it never goes to Helper Bot\. Add it in Laki's window/.test(c.body.text)), 'not passed on')
+  assert.ok(!JSON.stringify(or.hits).includes('ghp_fakeTelegramToken'), 'to no model')
   // a CLI's: refused with the setting named
   await rig.rpc('botSet', { id: helper.id, backend: 'claude' })
   b.message('Helper Bot: again')

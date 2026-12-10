@@ -453,6 +453,7 @@ export type Workspace = {
   capOver?: number // when it went over its cap: its turns stopped, sends wait in its tabs' queues until you add to it or remove it
   capTold?: boolean // its 80% notice sent (for the cap as it is)
   capDay?: true // its capOver is the daily cap's (Settings.dayCap): lifted with it
+  capBot?: string // its capOver is the Spend a day of the bot that started it (cap.ts botTick): lifted with it
   spentClosed?: number // its closed agent tabs' cost, summed as each closed (core.ts closeTab): still in its cap and cost warning (cap.ts); the daemon's, never a call's
   costTold?: Partial<Record<CostLevel, number>> // #3: the cost warning's amounts it was told at (a higher one tells again)
   project: string
@@ -1341,6 +1342,8 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   level?: BotLevel // what it may do itself (Laki only unless set): its CLI's own tools, asked or not, in Laki's sandbox
   allowTools?: string[] // Always for this bot: a tool, or a command's first words (Bash(gh pr:*))
   net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
+  vault?: { name: string; note?: string; sites: string[]; at: number }[] // its secrets' names (botVault.ts): never a value
+  capToday?: { day: string; add?: number; told?: true; over?: number } // its Spend a day today (cap.ts botTick): raised by add, the 80% notice told, over since
 }
 export const BOT_ALLOW = ['ship', 'merge', 'archive'] as const
 export type BotAllow = (typeof BOT_ALLOW)[number]
@@ -1356,7 +1359,7 @@ export const BOT_SENDS = 50 // a day, to other bots
 export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
 export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
-export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */ }
+export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */ }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
 // the New bot dialog's starters: a name, an icon, an About and Instructions to edit
@@ -1399,11 +1402,11 @@ export const AI_ITEMS = 50
 // the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
 // message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a
 // bot's routine (text: the schedule as JSON), a file deleted or moved in a bot's folder (text: JSON { op, to })
-export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file'] as const
+export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file', 'vault'] as const
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
-export type AiCall = { at: number; backend: AiBackend; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
+export type AiCall = { at: number; backend: AiBackend; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom; bot?: string /* a bot's chat's: Usage's row per bot */; plan?: true /* a CLI's: paid by your plan */ } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
 // what made a Laki AI call (the Usage page's Where it went): a chat (the AI page's), a spec's or brainstorm's, an agent's
 // laki ai, an extension (its studio's chat, its AI source or action), a workflow's block, memory's compaction, the Done
 // check's review, the next prompt guessed, the side chat, Ask me first, an ask explained
@@ -1975,7 +1978,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 307
+export const API = 308
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

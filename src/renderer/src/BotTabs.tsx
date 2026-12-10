@@ -9,7 +9,7 @@ import { api, bridge } from './api'
 import { recentGroups } from './fold'
 import { FolderField } from './SettingsProject'
 import { dayClock } from './text'
-import { askText, Icon, IconButton, Switch } from './ui'
+import { ask, askText, Icon, IconButton, Switch } from './ui'
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) => (err(''), api.call('botSet', { id: b.id, ...o }).catch(fail(err)))
@@ -165,6 +165,81 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
             </button>
           ))}
         </div>
+      )}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+
+// Settings › Limits: what it cost today and this month, its own asks and its workspaces' agents apart (botCost)
+type Cost = Awaited<ReturnType<typeof costOf>>
+const costOf = (id: string) => api.call('botCost', { id })
+export function BotCost({ b }: { b: BotView }) {
+  const [c, setC] = useState<Cost | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => void costOf(b.id).then(setC, fail(setErr)), [b.id, b.spent?.usd, b.over])
+  const usd = (s: { usd: number; tokens: number }, own?: boolean) => (own && c?.plan && !s.usd ? (s.tokens ? 'on your plan' : '—') : `$${s.usd.toFixed(2)}`)
+  if (err) return <div className="ai-err">{err}</div>
+  if (!c) return null
+  return (
+    <div className="bot-costs">
+      {b.over && <span className="bot-over">Over its spend a day: it answers no more today, its workspaces wait</span>}
+      {([['Today', c.today], ['This month', c.month]] as const).map(([k, s]) => (
+        <span key={k} className="muted small">
+          {k}: its asks {usd(s.own, true)} · its workspaces {usd(s.ws)}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+// Settings › Vault: its secrets' names, notes and sites (a value never shown again); Add, Replace, Delete. The value
+// goes from this masked field to botVaultSet (the window's alone), never through a chat. vaultFill: the chat box's Save
+// to vault… (its secret, taken out of the box), read once as the form opens
+export const vaultFill: { v?: string } = {}
+export function BotVault({ b }: { b: BotView }) {
+  const [err, setErr] = useState('')
+  const [where, setWhere] = useState('')
+  const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; old?: true } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
+  useEffect(() => void (vaultFill.v = undefined), [])
+  useEffect(() => void api.call('botVault', { id: b.id }).then(r => setWhere(r.where), fail(setErr)), [b.id, b.vault?.length])
+  const save = () =>
+    form &&
+    (setErr(''),
+    api.call('botVaultSet', { id: b.id, name: form.name.trim(), note: form.note, sites: form.sites, value: form.value }).then(r => (setWhere(r.where), setForm(null)), fail(setErr)))
+  const rm = (name: string) => void ask(`Delete ${name}?`, { text: `${b.name} can't use it after this.`, ok: 'Delete', danger: true }).then(ok => void (ok && api.call('botVaultRm', { id: b.id, name }).catch(fail(setErr))))
+  return (
+    <div className="bot-vault">
+      <p className="muted small">Tokens and keys {b.name} uses in its requests (laki_bot_http), each for the sites you list. No AI sees a value, and it isn't shown again. Kept in {where || '…'}.</p>
+      {(b.vault ?? []).map(v => (
+        <div key={v.name} className="bot-routine">
+          <span className="bot-text">
+            <b className="mono">{v.name}</b>
+            <span className="muted small">{[v.note, v.sites.join(', ')].filter(Boolean).join(' · ')}</span>
+          </span>
+          <button className="link small" onClick={() => setForm({ name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', old: true })}>
+            Replace
+          </button>
+          <IconButton icon="trash" title="Delete" onClick={() => rm(v.name)} />
+        </div>
+      ))}
+      {form ? (
+        <div className="bot-routine-new">
+          <input value={form.name} disabled={form.old} placeholder="GITHUB_TOKEN" aria-label="Name" onChange={e => setForm({ ...form, name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} />
+          <input value={form.note} placeholder="What it's for (optional)" aria-label="Note" onChange={e => setForm({ ...form, note: e.target.value })} />
+          <input value={form.sites} placeholder="Sites it may go to: api.github.com" aria-label="Sites" onChange={e => setForm({ ...form, sites: e.target.value })} />
+          <input type="password" autoComplete="off" value={form.value} placeholder="Its value" aria-label="Value" onChange={e => setForm({ ...form, value: e.target.value })} />
+          <div className="bot-rt-starters">
+            <button className="primary" disabled={!form.name || !form.sites.trim() || !form.value} onClick={save}>
+              Save
+            </button>
+            <button onClick={() => setForm(null)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => setForm({ name: '', note: '', sites: '', value: '' })}>
+          <Icon name="plus" size={12} /> Add a secret
+        </button>
       )}
       {err && <div className="ai-err">{err}</div>}
     </div>

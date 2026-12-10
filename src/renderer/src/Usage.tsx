@@ -10,6 +10,7 @@ import { median, type ModelScore, type ScoreDay, scoresOf } from '../../shared/s
 
 import { type Account, AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, type PrCost, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
 import { hc, clock } from './text'
+import { isIconName } from '../../shared/icons'
 export type { AgentUsage, UsageWindow } // a window's note: what the % is of, for an amount rather than a rate limit (extra usage): the ring leaves it out
 
 // the agents whose plans have limits to read
@@ -355,9 +356,9 @@ function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, o
 // then each model's share
 // priced: false, no price for its model (its tokens counted, not their cost); old: some kept before Laki kept each part,
 // at the price then; read of input: what came from the cache (an older daemon's: none of these)
-export type UsageDay = { day: string; agent: string; model: string; ws?: string; where?: string /* a chat no Laki tab ran: its folder's name */; host?: string /* the SSH host it ran on (API 238) */; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number }
-export type UsageAi = { day: string; from: AiFrom; model: string; tokens: number; cost: number }
-type Row = { day: string; agent: string; model: string; src: string; host?: string; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number } // src: ws:<id>, out:<where> (a chat no Laki tab ran) or ai:<from>
+export type UsageDay = { day: string; agent: string; model: string; ws?: string; bot?: string /* the bot that started its workspace */; where?: string /* a chat no Laki tab ran: its folder's name */; host?: string /* the SSH host it ran on (API 238) */; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number }
+export type UsageAi = { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string /* a bot's own asks (API 308) */; plan?: true /* a CLI's: its plan pays */ }
+type Row = { day: string; agent: string; model: string; src: string; bot?: string /* its workspace's bot, or the bot of ai:bots:<id> */; plan?: true; host?: string; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number } // src: ws:<id>, out:<where> (a chat no Laki tab ran) or ai:<from>
 const OUTSIDE = /^Outside Laki · /
 const PLACES = [['in', 'In Laki'], ['out', 'Outside Laki'], ['', 'All']] as const
 const RANGES = [7, 30, 90]
@@ -588,7 +589,7 @@ export function QuotaSources({ list, call }: { list: QuotaSource[]; call: <T>(me
 
 // scan: the machine scan's (View.usageScan): read again as one ends; all: settings.usageAll; onPrice: a model's price of
 // your own (Set price)
-export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }: { load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>; prCosts?: (first: string, last: string) => Promise<PrCosts>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
+export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, bots }: { bots?: { id: string; name: string; icon?: string; group?: string }[]; load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>; prCosts?: (first: string, last: string) => Promise<PrCosts>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
   useEffect(() => void import('./pagetitle.css'), []) // its large title's rules as it opens: this file is in the first load (the status bar's), they aren't
   const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean; models: ScoreDay[] } | null>(null) // where: rows name their workspace (a daemon from API 213)
   const [err, setErr] = useState('')
@@ -604,7 +605,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }:
   useEffect(
     () =>
       void load().then(
-        r => setD({ keep: r.keep, where: !!r.ai, models: r.models ?? [], rows: [...r.rows.map(x => ({ ...x, src: x.ws || x.where === undefined ? `ws:${x.ws ?? ''}` : `out:${x.where}` })), ...(r.ai ?? []).map(x => ({ day: x.day, agent: LAKI, model: x.model, src: `ai:${x.from}`, tokens: x.tokens, cost: x.cost }))] }),
+        r => setD({ keep: r.keep, where: !!r.ai, models: r.models ?? [], rows: [...r.rows.map(x => ({ ...x, src: x.ws || x.where === undefined ? `ws:${x.ws ?? ''}` : `out:${x.where}` })), ...(r.ai ?? []).map(x => ({ day: x.day, agent: LAKI, model: x.model, src: `ai:${x.from}${x.bot ? `:${x.bot}` : ''}`, ...(x.bot && { bot: x.bot }), ...(x.plan && { plan: x.plan }), tokens: x.tokens, cost: x.cost }))] }),
         e => setErr(String(e?.message ?? e)),
       ),
     [scan?.at, again],
@@ -632,12 +633,20 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }:
   const unpriced = byModel.filter(m => facts.get(m.key)?.none)
   const where = d?.where ? group(r => r.src) : [] // an older daemon's rows name no workspace: no Where it went
   const srcName = (src: string) => {
+    if (src.startsWith('ai:bots:')) return { name: bots?.find(b => b.id === src.slice(8))?.name ?? 'A deleted bot', kind: 'Bot' }
     if (src.startsWith('ai:')) return { name: AI_FROM[src.slice(3) as AiFrom] ?? src.slice(3), kind: 'Laki AI' }
     if (src.startsWith('out:')) return { name: src.slice(4).replace(OUTSIDE, ''), kind: 'Outside Laki' }
     const w = names(src.slice(3))
     return w ? { name: w.name, kind: `${w.project ?? 'workspace'}${w.archived ? ' · archived' : ''}` } : { name: 'A deleted workspace', kind: src.slice(3) || 'no workspace' }
   }
-  const show = (x: { tokens: number; cost: number }) => (by === 'cost' ? money(x.cost) : `${tokensText(x.tokens)} tokens`)
+  const show = (x: { tokens: number; cost: number; plan?: boolean }) => (by === 'cost' ? (x.plan && !x.cost ? 'on your plan' : money(x.cost)) : `${tokensText(x.tokens)} tokens`)
+  const planned = new Set(rows.filter(r => r.plan).map(r => r.src)) // a plan's: "on your plan", never $0
+  // Bots: each one's own asks and its workspaces' agents (its workspaces gone too), in the list's order (by group).
+  // ponytail: a total per bot in the range, not a chart of its own
+  const botSums = (bots ?? [])
+    .map(b => (own => ({ b, own: { ...sum(own), plan: own.some(r => r.plan) }, ws: sum(rows.filter(r => r.bot === b.id && !r.src.startsWith('ai:'))) }))(rows.filter(r => r.src === `ai:bots:${b.id}`)))
+    .filter(x => x.own.tokens || x.ws.tokens)
+    .sort((x, y) => (x.b.group ?? '').localeCompare(y.b.group ?? '') || x.b.name.localeCompare(y.b.name))
   const active = days.filter(k => [...per.get(k)!.values()].some(x => x.tokens > 0)).length
   const whereTop = where.slice(0, WHERE_SHOWN)
   const whereRest = where.slice(WHERE_SHOWN)
@@ -658,7 +667,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }:
             ))}
           </span>
         </span>
-        <span className="num">{show(x)}</span>
+        <span className="num">{show({ ...x, plan: planned.has(x.src) })}</span>
         <span className="num muted">{pct(x[by], total[by])}</span>
       </li>
     )
@@ -779,6 +788,33 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }:
                     <ul>{whereRest.map(whereRow)}</ul>
                   </details>
                 )}
+              </section>
+            )}
+            {botSums.length > 0 && (
+              <section className="usage-where">
+                <h3>Bots</h3>
+                <table className="usage-table">
+                  <thead>
+                    <tr>
+                      <th>Bot</th>
+                      <th className="num">Its asks</th>
+                      <th className="num" data-tip="The agents of the workspaces it started">Its workspaces</th>
+                      <th className="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {botSums.map(({ b, own, ws }) => (
+                      <tr key={b.id}>
+                        <td>
+                          {b.icon && !isIconName(b.icon) ? b.icon : <Icon name={b.icon && isIconName(b.icon) ? b.icon : 'robot'} />} {b.name}
+                        </td>
+                        <td className="num">{show(own)}</td>
+                        <td className="num">{show(ws)}</td>
+                        <td className="num">{show({ tokens: own.tokens + ws.tokens, cost: own.cost + ws.cost, plan: own.plan && !ws.cost })}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </section>
             )}
             {prCosts && <PrCostSection load={prCosts} first={days[0]} last={ends} v={`${scan?.at ?? ''}|${again}`} />}

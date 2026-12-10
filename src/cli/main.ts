@@ -8,6 +8,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
 import { diagRedact } from '../shared/secrets.ts'
+import { AI_BACKENDS, type BotTask, type BotView } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
@@ -39,7 +40,7 @@ const choices: string[] = [] // laki alert's --choice, again and again
 const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and again (#7)
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const wsRefs: string[] = [] // laki events' --ws, again and again
-const VALUED = new Set(['on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
+const VALUED = new Set(['about', 'instructions', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
 const BOOL = new Set(['update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
@@ -513,7 +514,7 @@ async function main() {
   // A6: no daemon started for a typo, a command's or one of its subcommands' (laki plan <project> is one word)
   if (!Object.hasOwn(FLAGS, cmd) && !Object.hasOwn(ALIAS, cmd)) unknown('', cmd)
   const base = ALIAS[cmd] ?? cmd
-  if (['widget', 'flow', 'schedule', 'project', 'preset', 'client', 'backends'].includes(base) && rest[0] !== undefined && !subsOf(base).includes(rest[0])) unknown(base, rest[0])
+  if (['widget', 'flow', 'schedule', 'project', 'preset', 'client', 'backends', 'bot'].includes(base) && rest[0] !== undefined && !subsOf(base).includes(rest[0])) unknown(base, rest[0])
   if (base === 'plan' && rest.length > 1 && !['ls', ...subsOf('plan')].includes(rest[0])) unknown('plan', rest[0])
   await ensureDaemon()
   switch (cmd) {
@@ -639,7 +640,7 @@ async function main() {
       const to = day(flags.to, 'to') ?? key(new Date())
       const from = day(flags.from, 'from') ?? back(to, 29)
       if (from > to) throw new Error(`--from ${from} is after --to ${to}`)
-      const r = await rpc<{ keep: number; rows: { day: string; agent: string; model: string; tokens: number; cost: number }[]; ai?: { day: string; model: string; tokens: number; cost: number }[] }>('usageDays', { from: caller() }, 60000)
+      const r = await rpc<{ keep: number; rows: { day: string; agent: string; model: string; tokens: number; cost: number; bot?: string }[]; ai?: { day: string; model: string; tokens: number; cost: number; bot?: string; plan?: true }[] }>('usageDays', { from: caller() }, 60000)
       const rows = [...r.rows, ...(r.ai ?? []).map(x => ({ ...x, agent: 'laki-ai' }))].filter(x => x.day >= from && x.day <= to)
       const by = new Map<string, { agent: string; model: string; tokens: number; cost: number }>()
       for (const x of rows) (y => ((y.tokens += x.tokens), (y.cost += x.cost)))(by.get(`${x.agent}|${x.model}`) ?? (by.set(`${x.agent}|${x.model}`, { agent: x.agent, model: x.model, tokens: 0, cost: 0 }), by.get(`${x.agent}|${x.model}`)!))
@@ -647,11 +648,18 @@ async function main() {
       const total = { tokens: models.reduce((n, m) => n + m.tokens, 0), cost: models.reduce((n, m) => n + m.cost, 0) }
       const k = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}k` : String(x))
       const kept = back(key(new Date()), r.keep - 1)
+      // Bots: each one's own asks and its workspaces' agents (a plan's asks: tokens, no dollars)
+      const names = new Map(((await rpc<{ bots?: { id: string; name: string }[] }>('state')).bots ?? []).map(b => [b.id, b.name]))
+      const bots = [...new Set(rows.flatMap(x => (x.bot ? [x.bot] : [])))].map(id => {
+        const sum = (xs: typeof rows) => ({ tokens: xs.reduce((n, x) => n + x.tokens, 0), cost: Math.round(xs.reduce((n, x) => n + x.cost, 0) * 1e4) / 1e4 })
+        return { id, name: names.get(id) ?? 'a deleted bot', own: sum(rows.filter(x => x.bot === id && x.agent === 'laki-ai')), workspaces: sum(rows.filter(x => x.bot === id && x.agent !== 'laki-ai')) }
+      })
       const text = [
         `${from} to ${to}: ≈ $${total.cost.toFixed(2)} · ${k(total.tokens)} tokens${from < kept ? ` (Laki keeps ${r.keep} days: from ${kept})` : ''}`,
         ...models.map(m => `  ${m.agent.padEnd(9)} ${m.model.padEnd(28)} ${k(m.tokens).padStart(6)}  ≈ $${m.cost.toFixed(2)}`),
+        ...(bots.length ? ['Bots (its asks · its workspaces):', ...bots.map(b => `  ${b.name.padEnd(20)} $${b.own.cost.toFixed(2)} · $${b.workspaces.cost.toFixed(2)}  (${k(b.own.tokens + b.workspaces.tokens)} tokens)`)] : []),
       ].join('\n')
-      return out({ from, to, total, models }, text)
+      return out({ from, to, total, models, ...(bots.length && { bots }) }, text)
     }
     case 'project': {
       const [sub, arg] = rest
@@ -894,9 +902,10 @@ async function main() {
       // | new <project>|. <kind> "<title>" [text|-] | write <project>|. <kind> <slug> <file> [text|-] | edit <project>|. <kind> <slug> <find> <replace>; `.` the tab's project
       const [a, ...more] = rest
       const sub = ['ls', 'read', 'new', 'write', 'edit'].includes(a) ? a : 'ls'
-      const args = sub === 'ls' && a !== 'ls' ? rest : more
+      const args = (x => (typeof flags.bot === 'string' ? [`bot:${flags.bot}`, ...x] : x))(sub === 'ls' && a !== 'ls' ? rest : more) // --bot <name>: its own pages, in place of a project
       const v: View = await rpc('state')
       const proj = (ref?: string) => {
+        if (ref?.startsWith('bot:')) return (n => `bot:${(v.bots ?? []).find(b => b.id === n || b.name.toLowerCase() === n.toLowerCase())?.id ?? n}`)(ref.slice(4))
         const id = !ref || ref === '.' ? v.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project : (v.projects.find(x => x.id === ref || x.name === ref)?.id ?? ref)
         if (!id) throw new Error(`which project? laki plan ${sub} <project>|. … (\`.\`: only in a Laki tab)`)
         return id
@@ -1623,6 +1632,59 @@ async function main() {
         return out(r, r.ok ? r.out || [r.toast, r.modal?.title, r.modal?.text].filter(Boolean).join('\n') || 'done' : `✗ ${r.error}`) // what the app would show
       }
       unknown('widget', sub)
+    }
+    case 'bot': {
+      const [sub = 'ls', name, ...words] = rest
+      const view = async () => await rpc<{ bots?: BotView[]; workspaces: { id: string; name?: string; branch?: string; archived?: boolean; fromBot?: { id: string } }[]; schedules?: { id: string; name?: string; prompt: string; when?: string; on?: boolean; askBot?: string }[] }>('state')
+      const named = async () => {
+        if (!name) throw new Error(`which bot? laki bot ${sub} <name> (laki bot ls lists them)`)
+        const v = await view()
+        const b = v.bots?.find(x => x.id === name) ?? v.bots?.find(x => x.name.toLowerCase() === name.toLowerCase())
+        if (!b) throw new Error(`no bot ${name}: laki bot ls${v.bots ? '' : ' (Bots are off, or none yet: Settings › General › Pages)'}`)
+        return { b, v }
+      }
+      const str = (k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)
+      const o = { about: str('about'), instructions: str('instructions'), backend: str('backend'), preset: str('profile'), icon: str('icon'), group: str('group') }
+      const opts = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
+      if (sub === 'ls') {
+        const bots = (await view()).bots ?? []
+        return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ' (over its spend a day)' : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')
+      }
+      if (sub === 'new') {
+        const b = await rpc<BotView>('botAdd', { name: [name, ...words].join(' '), ...opts })
+        return out(b, `made ${b.name}`)
+      }
+      const { b, v } = await named()
+      if (sub === 'set') {
+        const r = await rpc('botSet', { id: b.id, ...opts, ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
+        return out(r, `${b.name} changed`)
+      }
+      if (sub === 'on' || sub === 'off') return out(await rpc('botSet', { id: b.id, off: sub === 'off' }), `${b.name} ${sub}`)
+      if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name} (its folder in Laki's Trash)`)
+      if (sub === 'ask') {
+        const text = words.join(' ')
+        if (!text) throw new Error(`what for? laki bot ask ${b.name} "<task>"`)
+        const r = await rpc<{ text?: string; queued?: number }>('botAsk', { id: b.id, text, from: caller() }, 660000)
+        return out(r, r.queued ? `queued (${r.queued} waiting): ${b.name} is answering` : (r.text ?? ''))
+      }
+      if (sub === 'tasks') return out(b.tasks ?? [], (b.tasks ?? []).map((x: BotTask) => `${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.text}`).join('\n') || 'no tasks')
+      if (sub === 'workspaces') {
+        const ws = v.workspaces.filter(w => w.fromBot?.id === b.id)
+        return out(ws, ws.map(w => `${w.name || w.branch || w.id}${w.archived ? ' (archived)' : ''}`).join('\n') || 'none started')
+      }
+      if (sub === 'routines') {
+        const rs = (v.schedules ?? []).filter(x => x.askBot === b.id)
+        return out(rs, rs.map(x => `${x.on === false ? '○' : '●'} ${x.name || x.prompt}  ${x.when ?? ''}`).join('\n') || 'no routines')
+      }
+      if (sub === 'artifacts') {
+        const r = await rpc<{ own: { path: string; name: string }[]; ws?: { name: string; files: { path: string }[] }[] }>('botArtifacts', { id: b.id })
+        return out(r, r.own.map(f => f.path).join('\n') || 'no files yet')
+      }
+      if (sub === 'vault') {
+        const r = await rpc<{ secrets: { name: string; note?: string; sites: string[] }[]; where: string }>('botVault', { id: b.id })
+        return out(r, [...r.secrets.map(x => `${x.name}  ${x.sites.join(', ')}${x.note ? `  ${x.note}` : ''}`), r.secrets.length ? `kept in ${r.where}` : 'no secrets: add one in the app (its Settings › Vault)'].join('\n'))
+      }
+      unknown('bot', sub)
     }
     case 'backends': {
       if (rest[0] === 'test') {

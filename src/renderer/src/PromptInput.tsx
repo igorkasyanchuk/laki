@@ -272,10 +272,11 @@ export function PromptInput(p: {
   ws?: string // a pasted secret's file goes to its storage folder (Pass as a secret; none: the storage root's)
   improve?: ImproveAt | false // ✨ Improve my prompt (Improve.tsx): whose chat and memory it reads (none: no button)
   artifacts?: () => Promise<ArtPick[]> // ＋ › Artifacts… (artifactPick): picked ones attached by their paths (ArtPick.tsx); with local only
+  vault?: (value: string) => void // a bot's box: a pasted secret's Save to vault… (secretHint), never sent
   local?: boolean // its agent runs on this Mac (not an SSH host's or a codespace's): a file too big to attach goes as its path (keepFile)
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
-  const hint = useSecretHint(p.value, p.onChange, { ws: p.ws, send: p.onSubmit })
+  const hint = useSecretHint(p.value, p.onChange, { ws: p.ws, send: p.onSubmit, vault: p.vault })
   const imp = useImprove(box, p.value, p.onChange, p.improve)
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()

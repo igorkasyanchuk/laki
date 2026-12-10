@@ -2747,8 +2747,48 @@ bot: the form's *Run with* lists the bots after the agents; at its times the tas
 line (after its work, as your message would), and the run ends with its answer, the first line its result. Past its
 spend a day, or with the bot off, the run is skipped, saying why; a deleted bot's tasks turn off (*its bot is gone*).
 Its Settings › General list its scheduled tasks with their next run (`laki schedule add --bot <name> "<when>" "<task>"`).
-A bot's question shows in Needs you and as a notification. Agents can't make, change or ask a bot, nor make a task
-that asks one or reports to one. Off, the rail's Bots goes and every ask is refused; the bots are kept.
+A bot's question shows in Needs you and as a notification. Agents can't make or change a bot, nor make a task that
+asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
+request, never yours. Off, the rail's Bots goes and every ask is refused; the bots are kept.
+
+**Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; tick, edit or delete one, *Show
+done*), with its check-ins (*in 2h, look at the checks*: Cancel). **Routines** are its scheduled tasks (on or off, *Run
+now*, *Skip next*, *New routine* from a starter); a routine it proposes itself is a card you approve. **Artifacts**
+lists its files and its workspaces' by day: a text file reads in place, a page opens in the browser, *Show in Finder*,
+Delete (its own). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
+**Folders** gives it folders to read, or *Read & write* (never `/`, your home or Laki's data folder); a delete or move
+there is a card. It can message another bot (Settings › General › *Other bots*: none may message it, or it may message
+only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.
+
+**At your word.** Each message says whose it is: yours, or Laki's, a routine's, another bot's, a workspace's,
+Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or
+archives (with Restore) at once; otherwise it asks with one card, and does it at your Yes. *Without asking* (Settings ›
+General) lets it ship, merge or archive on its own word too; it never deletes unasked. Your words to an agent go
+verbatim, once, marked as yours. It asks one question at a time; a typed yes or no answers it.
+
+**Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
+new kind of action asked once: *Allow once*, *Always for this bot*, *Deny*) or *Full* (type FULL to turn it on). At Ask
+me and Full it runs in Laki's sandbox (macOS): it writes only its work folder and its Read & write folders, reads your
+projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`. A write
+outside its folders is refused without asking.
+
+**From Telegram.** *Name: task* or *@Name task* goes to that bot, its answer back with its name, its questions as
+buttons; `/bots` lists them. A bot on a CLI backend answers there only with Settings › AI › From Telegram's full access.
+
+**What it costs.** Usage's *Bots* lists each bot: its own asks and its workspaces' agents (a deleted workspace's too),
+and the total, in the page's range; asks on a plan (claude -p, codex, Grok, Antigravity, OpenCode) show *on your
+plan*. Its Settings › Limits shows today and this month, both apart. *Spend a day* counts both: at 80% a notice, at
+100% it answers no more today and its workspaces' agents stop (what you send them waits), with *Add $n today* on the
+notice or Raise in Needs you; tomorrow it starts again.
+
+**Its vault.** Settings › **Vault** keeps the tokens and keys it uses, each for the sites you list (`api.github.com`),
+in the Keychain: no AI ever sees a value, and it isn't shown again (Replace, Delete). It may ask for one on a masked
+card in its chat. It uses one only in `laki_bot_http`, a request Laki makes to that secret's sites (https; a redirect
+off them isn't followed), with each value scrubbed from the answer. A secret typed or pasted in its chat isn't sent:
+*Save to vault…* takes it there; from Telegram, add it in the app. Deleting the bot deletes its vault.
+
+`laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
+`bot on|off|rm`; its level, folders, sites, vault and Without asking are set in the app.
 
 ### Notes
 
@@ -3880,6 +3920,9 @@ laki ai "what are my agents doing?"                     # ask Laki AI (Settings 
 laki ai --image prs.png "review each of these PRs"      # with a screenshot
 laki ai | ai log | ai new                               # the conversation | each call's tokens and cost | start over
 laki backends | backends test preset:work                # Laki AI's backends: ready or why not, who pays | one asked
+laki bot ls | bot ask Reviewer "look at web's PRs"       # your bots (Labs) | hand one a task, its answer back
+laki bot new <name> | set | on | off | rm                 # make or change one (its level, folders, vault: in the app)
+laki bot tasks|routines|artifacts|workspaces|vault <name>   # its task list, routines, files, workspaces, vault's names
 laki open                                               # the app
 laki version                                            # this CLI's version; with the daemon running, its version and API too
 laki mcp                                                # an MCP server on stdio (below); --all: every tool listed

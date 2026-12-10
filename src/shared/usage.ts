@@ -12,7 +12,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki limits --use-reset [account]           spend one of a Codex account's plan-limit resets, after your yes on Laki's card
-  laki usage [--from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said)
+  laki usage [--from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said), and by bot
   laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   Laki's events as they happen, a line each (never starts Laki)
   laki watch [ws] [--json] [--events turn,ask,pr,ship]   a workspace's (or every one's) turns, asks and PRs as they happen, a line each (--json: NDJSON) until Ctrl-C
   laki can <agent|phone|telegram|client> [method] [--json]   what that caller may call of Laki's API, from the daemon's own table (no daemon needed)
@@ -47,7 +47,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki memory [<project>|.]                   a project's memory: the user's, and what agents learned
   laki memory add <project>|. <text> [--mine] remember something lasting about it (an agent's; --mine: yours, not in an agent's tab)
   laki memory rm <project>|. <id>             forget one agents learned
-  laki plan [<project>|.]                     the user's specs and brainstorms (kind, slug, title, folder)
+  laki plan [<project>|.] [--bot <name>]      the user's specs and brainstorms (kind, slug, title, folder); --bot: a
+                                              bot's own pages, in place of a project (in each command below too)
   laki spec done <n|text> [--ws <ws>] [--spec <id>]   an item of the Spec sent last to this workspace done: its number or the start of its text
   laki spec undo <n|text>                     one not done again
   laki plan read <project>|. <kind> <slug> [file]   one's README.md and files, or one file's text (kind: spec, brainstorm)
@@ -172,6 +173,15 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               and cost; laki ai alone: the conversation
   laki backends [--json] | test <id>          Laki AI's backends (Settings › AI › Backends): ready or why not, who
                                               pays, Telegram's rule, who uses it | one short ask through one
+  laki bot [ls]                               your bots (Labs: Settings › General › Pages): state, backend, last words
+  laki bot new <name> [--about t] [--instructions t] [--backend id] [--profile name] [--icon i] [--group g]
+  laki bot set <name> [--about t] [--instructions t] [--backend id] [--profile name] [--group g] [--pin|--unpin] [--rail|--no-rail]
+                                              its level, folders, sites and Without asking: in the app (its Settings)
+  laki bot ask <name> <text>                  hand it a task, its answer back; from an agent's tab: that workspace's
+                                              message, never yours
+  laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
+                                              names and sites (a value: typed in the app only)
+  laki bot on|off|rm <name>                   turn it on or off | delete it (yours only)
   laki completion zsh|bash|fish               a completion script for your shell: eval it from your rc file (docs/guide.md)
   laki mcp [--all]                            Laki as an MCP server (stdio): claude mcp add laki -- laki mcp; its core
                                               tools listed, laki_more adds a group (--all, LAKI_MCP_ALL=1: every one)
@@ -720,6 +730,13 @@ Claude Code tabs).
   laki widget tools                             what the user's extensions let you do, each tool's input
   laki widget tool <id> <action> '{"query":"…"}'   in a tab, for its workspace; Laki may ask the user first
   laki widget check <id>`,
+  bot: `Your bots (Labs: Settings › General › Pages, with Laki AI on): named assistants you give tasks to. Each runs on a
+backend of Laki AI's (laki backends), starts workspaces and follows the work. A message from an agent's tab is that
+workspace's request, never the user's word. Its level, folders, sites, vault and Without asking are set in the app.
+
+  laki bot new Reviewer --about "Reviews web's open PRs" --backend claude
+  laki bot ask Reviewer "look at web's open PRs"
+  laki bot routines Reviewer`,
   backends: `Laki AI's backends, a row per choice: OpenRouter, Your endpoint, and each agent's CLI and profile (claude -p,
 codex exec, Grok, Antigravity and OpenCode over ACP; Pi can't: no MCP). test asks one a short question.
 

@@ -1,0 +1,180 @@
+// Bots, Part 4: what each bot costs (Usage's Bots, its Settings › Limits: its own asks and its workspaces' agents, a
+// deleted workspace's too; a plan's asks "on your plan") and its Spend a day over both (80% told once, 100%: it answers
+// no more and its workspaces are held, Raise from the window lifts it); its vault (no value to any AI, laki_bot_http
+// fills one in for its sites only and scrubs it out of the answer, the window alone writes it, deleting the bot drops it)
+import assert from 'node:assert/strict'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { GATES } from '../src/daemon/gates.ts'
+import { fresh, openrouter, reply, until } from './helpers.ts'
+
+const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+const said = (m: any) => (typeof m.content === 'string' ? m.content : (m.content ?? []).map((x: any) => x.text).join(''))
+const line = (o: object) => `${JSON.stringify(o)}\n`
+// opus 4.6: $25 a million output tokens
+const answer = (id: string, output: number) => line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id, model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: output } } })
+
+test("a bot's costs: its asks and its workspaces' agents (a deleted one's too), Usage's rows; Spend a day over both: told at 80%, held at 100%, Raise lifts it; a plan's asks", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_METER_MS: '200', LAKI_SCAN_AGAIN_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Spender' })
+  await rig.rpc('botSet', { id: bot.id, cap: 1.5 })
+  const app = await rig.connect()
+  const notices = () => app.events.filter(e => e.ev === 'notice' && e.title === 'Spender')
+  const cost = () => rig.rpc('botCost', { id: bot.id })
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+
+  // its own ask: $0.50, a row of its own in Usage
+  or.answers.push(reply({ content: 'Done.' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.5 }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'look around' })
+  await idle()
+  const ai = (await rig.rpc('usageDays')).ai as any[]
+  assert.deepEqual(ai.filter(r => r.bot === bot.id).map(r => [r.from, r.cost]), [['bots', 0.5]])
+
+  // a workspace it started: its agent's $0.85 counts toward it
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w', bot: bot.id })
+  await rig.rpc('botFollow', { id: bot.id, ws: ws.id, on: false })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, 'chat-1.jsonl')
+  writeFileSync(file, answer('a', 34000))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  await until(async () => (await cost()).today.ws.usd === 0.85, 'its workspace counted')
+  const c = await cost()
+  assert.deepEqual([c.today.own.usd, c.month.own.usd, c.month.ws.usd, c.spent, c.at], [0.5, 0.5, 0.85, 1.35, 1.5])
+  assert.ok(((await rig.rpc('usageDays')).rows as any[]).some(r => r.ws === ws.id && r.bot === bot.id), "Usage's row names its bot")
+  // 80%: told once
+  await until(() => notices().length === 1, 'the 80% notice')
+  assert.match(notices()[0].text, /Spender has spent \$1\.35 of its \$1\.5 a day/)
+
+  // past it: it answers no more, its workspace is held (a send waits), one ask with Raise for today
+  appendFileSync(file, answer('b', 8000))
+  const ask = await until(() => notices().find(e => e.choices?.length), 'the ask')
+  assert.deepEqual(ask.choices, ['Add $1.5 today', 'Leave it stopped'])
+  assert.match(ask.text, /Spender spent \$1\.55 of its \$1\.5 a day/)
+  const w = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
+  await until(async () => (x => x.capOver && x.capBot === bot.id)(await w()), 'its workspace held')
+  assert.equal((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).over, true)
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'more' }), /Spender spent \$1\.55 of its \$1\.5 a day \(its asks and its workspaces' agents\)/)
+  assert.deepEqual((r => [r.queued, r.over])(await rig.rpc('send', { target: tab.id, text: 'wait' })), [1, true])
+  assert.equal(notices().length, 2, 'one 80% notice, one ask')
+  assert.equal(typeof GATES.wsCapRaise.agent === 'object', true, "Raise: the user's")
+  // Needs you's Raise on its workspace: the bot's today raised, its workspace goes on
+  await rig.rpc('wsCapRaise', { ws: ws.id, usd: 1, go: true })
+  await until(async () => !(await w()).capOver, 'lifted')
+  await until(async () => !(await rig.tab(ws.id)).queue?.length, 'its queue sent')
+  assert.equal((await cost()).at, 2.5)
+
+  // its workspace deleted: still counted toward it
+  await rig.rpc('wsRm', { id: ws.id })
+  assert.equal((await cost()).today.ws.usd, 1.05)
+
+  // on a plan (claude -p): tokens, no dollars, "on your plan"
+  await rig.rpc('botSet', { id: bot.id, backend: 'claude' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'hello' })
+  await idle()
+  const plan = ((await rig.rpc('usageDays')).ai as any[]).filter(r => r.bot === bot.id && r.plan)
+  assert.equal(plan.length, 1)
+  assert.equal(plan[0].cost, 0)
+  assert.equal((await cost()).plan, true)
+  assert.equal((await cost()).today.own.usd, 0.5, 'its plan asks cost no dollars')
+})
+
+test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_http fills it in for its sites only and scrubs the answer; the window alone writes it; deleting the bot drops it", async t => {
+  const SECRET = 'ghp_fakeVaultValue1234567890abcdefABCDEF'
+  const or = await openrouter(t, [])
+  const seen: { path?: string; auth?: string; body?: string }[] = []
+  const srv = createServer(async (q, r) => {
+    let body = ''
+    for await (const c of q) body += c
+    seen.push({ path: q.url, auth: q.headers.authorization, body })
+    if (q.url === '/off') return r.writeHead(302, { location: `http://localhost:${port}/echo` }).end()
+    if (q.url === '/on') return r.writeHead(302, { location: '/echo' }).end()
+    r.end(JSON.stringify({ got: q.headers.authorization, body, b64: Buffer.from(SECRET).toString('base64') }))
+  })
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  const port = (srv.address() as { port: number }).port
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_KEYCHAIN: '1' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8'), { mode: 0o755 })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Keeper' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  const toolSaid = () => said(or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'tool'))
+
+  // laki_bot_vault_ask: a card; Save without the value typed in the window is refused; the window's botVaultSet, then Save
+  or.answers.push(call('laki_bot_vault_ask', { name: 'GH_TOKEN', note: 'GitHub', sites: ['127.0.0.1'] }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'you need a token' })
+  await idle()
+  const card = (await chat()).findLast((m: any) => m.ask?.act?.kind === 'vault')
+  assert.match(card.text, /Keeper asks for a secret, GH_TOKEN \(GitHub\), for 127\.0\.0\.1/)
+  await assert.rejects(rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 }), /type it on the card in Laki's window/)
+  await assert.rejects(rig.rpc('botVaultSet', { id: bot.id, name: 'gh token', sites: ['x.com'], value: SECRET }), /a name like GITHUB_TOKEN/)
+  await assert.rejects(rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', sites: [], value: SECRET }), /at least one/)
+  const set = await rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'GitHub', sites: ['127.0.0.1'], value: SECRET })
+  assert.match(set.where, /Keychain/)
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  assert.equal((await chat()).at(-1).text, 'Saved GH_TOKEN to the vault.')
+  assert.deepEqual((await rig.rpc('botVault', { id: bot.id })).secrets.map((s: any) => [s.name, s.sites]), [['GH_TOKEN', ['127.0.0.1']]])
+  const items = () => readdirSync(join(rig.home, 'keychain')).filter(f => f.includes(`bot:${bot.id}:`))
+  assert.equal(items().length, 1, 'a Keychain item')
+
+  // laki_bot_http: filled in for its site, the answer scrubbed (as it is and in base64); a tool line without the value
+  or.answers.push(call('laki_bot_http', { url: `http://127.0.0.1:${port}/echo`, headers: { Authorization: 'Bearer {{vault:GH_TOKEN}}' } }), reply({ content: 'Got it.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'who am I on GitHub?' })
+  await idle()
+  assert.equal(seen.at(-1)!.auth, `Bearer ${SECRET}`, 'the site got it')
+  assert.match(toolSaid(), /\\"got\\":\\"Bearer \[vault:GH_TOKEN\]\\"/)
+  assert.match(toolSaid(), /\\"b64\\":\\"\[vault:GH_TOKEN\]\\"/)
+  // a redirect on its site is followed; off it, not; another host, plain http to one not local, the address: refused
+  const refused = async (args: object, why: RegExp) => {
+    or.answers.push(call('laki_bot_http', args), reply({ content: 'ok' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'try' })
+    await idle()
+    assert.match(toolSaid(), why)
+  }
+  const hdr = { Authorization: 'Bearer {{vault:GH_TOKEN}}' }
+  await refused({ url: `http://127.0.0.1:${port}/on`, headers: hdr }, /\\"got\\":\\"Bearer \[vault:GH_TOKEN\]\\"/)
+  const n = seen.length
+  await refused({ url: `http://127.0.0.1:${port}/off`, headers: hdr }, /a redirect off its site, not followed: localhost is none of its vault's sites/)
+  assert.equal(seen.length, n + 1, 'localhost never reached')
+  await refused({ url: `http://localhost:${port}/echo`, headers: hdr }, /localhost is none of its vault's sites/)
+  await refused({ url: 'http://example.com/', headers: hdr }, /https only/)
+  await refused({ url: `http://127.0.0.1:${port}/{{vault:GH_TOKEN}}` }, /never the address/)
+  // never anywhere else: a message, another tool; a secret typed in its chat is refused
+  await refused({ url: `http://127.0.0.1:${port}/echo`, headers: { Authorization: 'Bearer {{vault:NOPE}}' } }, /no secret NOPE in its vault/)
+  or.answers.push(call('laki_bot_artifact', { name: 'x.txt', text: 'token {{vault:GH_TOKEN}}' }), reply({ content: 'ok' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'save it' })
+  await idle()
+  assert.match(toolSaid(), /a vault secret goes only into laki_bot_http's request/)
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: `use ${SECRET}` }), /a secret in it \(GitHub token\): it never goes to Keeper/)
+
+  // the window's alone
+  for (const m of ['botVaultSet', 'botVaultRm'] as const) assert.deepEqual([GATES[m].remote, typeof GATES[m].agent], ['no', 'object'])
+  // the value: in no chat, AI call, log, the model's requests or Laki's files
+  const all = [JSON.stringify(await chat()), JSON.stringify(or.hits), rig.out, readFileSync(join(rig.data, 'state.json'), 'utf8')]
+  const calls = join(rig.data, 'ai-calls.jsonl')
+  if (existsSync(calls)) all.push(readFileSync(calls, 'utf8'))
+  for (const s of all) assert.ok(!s.includes(SECRET), 'never written or sent')
+  // the CLI: its names and sites, never a value; ask from a terminal answers
+  let r = await rig.cli('bot', 'vault', 'keeper')
+  assert.match(r.out, /^GH_TOKEN {2}127\.0\.0\.1 {2}GitHub$/m)
+  assert.ok(!r.out.includes(SECRET))
+  r = await rig.cli('bot', 'ls')
+  assert.match(r.out, /Keeper {2}OpenRouter/)
+  or.answers.push(reply({ content: 'Hello from Keeper.' }))
+  r = await rig.cli('bot', 'ask', 'Keeper', 'say', 'hello')
+  assert.equal(r.out.trim(), 'Hello from Keeper.')
+  // deleting the bot: its items gone
+  r = await rig.cli('bot', 'rm', 'Keeper')
+  assert.equal(r.code, 0, r.err)
+  assert.equal(items().length, 0)
+})

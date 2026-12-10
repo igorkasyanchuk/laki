@@ -294,7 +294,7 @@ export const skillLoads = () => skillsKept().skills
 const todayPath = join(dir, 'usage-today.json')
 // name: its workspace's as it was, so one removed since is still named in Today; models: today's rows, the ledger's (the
 // old one under '': a chat kept before parts, its tokens and cost, until the chat's read again)
-type TodayChat = { ws: string; name?: string; tokens: number; models: Record<string, Row> }
+type TodayChat = { ws: string; bot?: string; name?: string; tokens: number; models: Record<string, Row> }
 let spent: { day: string; chats: Record<string, TodayChat> } | undefined
 // (none for a private one, or one of a private project: Recording mode hides them, never named here)
 const nameOf = (ws: string) => (w => (w && !w.private && !state.projects.find(p => p.id === w.project)?.private ? w.name || w.id : undefined))(state.workspaces.find(x => x.id === ws))
@@ -318,7 +318,7 @@ function todayFlush() {
       delete s.chats[id] // none of today's in the ledger (its rows dropped, or moved): none in Today either
       continue
     }
-    s.chats[id] = { ws: c.ws, name: nameOf(c.ws) ?? s.chats[id]?.name, tokens: Object.values(models).reduce((n, r) => n + rowTokens(r), 0), models }
+    s.chats[id] = { ws: c.ws, ...(c.bot && { bot: c.bot }), name: nameOf(c.ws) ?? s.chats[id]?.name, tokens: Object.values(models).reduce((n, r) => n + rowTokens(r), 0), models }
   }
   todo.clear()
   writeAtomic(todayPath, JSON.stringify(s))
@@ -519,7 +519,7 @@ const GROW_MS = 10 * 60_000 // ponytail: an answer whose lines are further apart
 const daysPath = join(dir, 'usage-days.json')
 type Days = Record<string, Record<string, Row>> // by day, then model
 // ws: its workspace ('' run outside Laki: dir, the folder it ran in, its newest line's)
-type KeptChat = { ws: string; agent: string; days: Days; keys?: Record<string, string>; pre?: Days; dir?: string; made?: number } // made: usageWs's, kept empty until the scan finds it
+type KeptChat = { ws: string; bot?: string /* the bot that started its workspace: counted toward it, the workspace gone too */; agent: string; days: Days; keys?: Record<string, string>; pre?: Days; dir?: string; made?: number } // made: usageWs's, kept empty until the scan finds it
 type Kept = { v?: number; outcomes?: Outcome[] /* the Usage page's Models (outcomeAdd) */; chats: Record<string, KeptChat>; grow?: Record<string, [chat: string, at: number, day: string, model: string, p: Parts]>; skip?: Record<string, number> }
 let kept: Kept | undefined
 let owners: Map<string, string> | undefined // an answer's key: the chat that owns it
@@ -554,6 +554,7 @@ export function ledger(r: UseRec, ws?: string): boolean {
   if (k.skip?.[r.chat]) return false
   const c = (k.chats[r.chat] ??= { ws: ws ?? '', agent: r.agent, days: {} })
   if (ws !== undefined && c.ws !== ws) (c.ws = ws), delete c.dir, todo.add(r.chat), daysLater()
+  if (ws && !c.bot) botMark(c, r.chat)
   else if (ws === undefined && !c.ws && r.cwd && c.dir !== r.cwd && (!c.dir || machineOf(c.dir) === machineOf(r.cwd))) (c.dir = r.cwd), daysLater()
   const o = ownersNow()
   if (c.pre) {
@@ -610,6 +611,7 @@ export function usageWs(id: string | undefined, ws: string, agent: string) {
   if (!id) return
   const c = (keptNow().chats[id] ??= { ws, agent, days: {}, made: Date.now() })
   if (c.ws !== ws) (c.ws = ws), delete c.dir, todo.add(id)
+  if (!c.bot) botMark(c, id)
   daysLater()
 }
 // a tab's file's answers: one counts if no other chat reported it first (a forked or resumed chat's copied lines are
@@ -656,6 +658,16 @@ export function daysWrite() {
 // models: Done checks and merges by day, project (its name: a private one unnamed in recording mode, a deleted one so
 // named), agent and model (shared/scores.ts)
 const rowsOf = (keep: (c: KeptChat) => boolean = () => true) => daysRows(Object.fromEntries(Object.entries(keptNow().chats).flatMap(([id, c]) => (keep(c) ? [[id, c.pre ? { ...c, days: daysJoin(c.days, c.pre) } : c]] : []))), whereOf(), hostOf())
+// Bots: a chat of a workspace a bot started counts toward the bot (Usage's Bots, its Spend a day), kept in the ledger
+const botMark = (c: KeptChat, id: string) => (b => b && ((c.bot = b), todo.add(id), daysLater()))(state.workspaces.find(w => w.id === c.ws)?.fromBot?.id)
+// its workspaces' agents: today's dollars (cap.ts botTick), and the ledger's rows since a day (Settings › Limits)
+export function botToday(id: string) {
+  todayFlush()
+  let usd = 0
+  for (const c of Object.values(spentNow().chats)) if (c.bot === id) for (const [model, r] of Object.entries(c.models)) usd += rowCost(model, r) ?? 0
+  return Math.round(usd * 100) / 100
+}
+export const botDays = (id: string, since: string) => rowsOf(c => c.bot === id).filter(r => r.day >= since)
 export const usageDays = () => ({ keep: USAGE_KEEP, rows: rowsOf(), models: scoreDays((keptNow().outcomes ?? []).map(o => ({ ...o, project: projName(o.project) }))) })
 const projName = (id: string) => (p => (!p ? 'A deleted project' : state.settings?.recording && p.private ? 'A private project' : p.name))(state.projects.find(x => x.id === id))
 // ---------- outcomes (shared/scores.ts): a Done check's end (verify.ts: passed, the failures before it; or over) and a

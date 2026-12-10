@@ -7,6 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - Laki AI and bots run on Grok, Antigravity and OpenCode too, on your plan through their own CLIs, each with Laki's tools; a bot can run as any of your profiles, its account its own [Try it](laki://settings/ai?spot=Backends)
 - Bots (Labs) read like workspaces: rows with a status mark and the time, groups that fold, Pin to the top and to the rail, a Memory tab, Instructions (its rules), and its settings tidy behind ⋯
+- Bots (Labs): what each one costs in Usage and its Limits (its asks and its workspaces'), its Spend a day over both, and a vault of tokens no AI sees, used only in requests Laki makes to the sites you list; `laki bot`
 - Bots get more done: a task list and check-ins of their own, routines you approve, artifacts and pages (specs and brainstorms), folders you give them, messages between bots, files sent along; *Name: task* from Telegram, `/bots`
 - Bots act at your word: "merge it" merges, ship and merge when you said so (or Without asking), one question at a time and never twice, your words relayed to an agent as yours
 - A bot can work itself (Labs): Settings › Permissions' Ask me or Full runs its CLI's own tools in Laki's sandbox, in its work folder, your projects read only; Always for this bot keeps an answer

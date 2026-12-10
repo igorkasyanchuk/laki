@@ -11,14 +11,15 @@ let on = true
 export const setSecretHint = (v: boolean | undefined) => void (on = v !== false) // App's and the other windows', from the view
 const okayed = new Set<string>() // Send as it is: these exact texts, in memory only
 
-export function useSecretHint(text: string, setText: (t: string) => void, o: { ws?: string; send?: () => void } = {}) {
-  const spans = useMemo(() => (on && text.length < 200_000 ? secretsIn(text) : []), [text, on]) // ponytail: past 200 KB unchecked; on: Settings' switch, set as the view comes
+// vault: a bot's box (Bots.tsx): a secret never goes to it, Save to vault… takes it out of the box into the bot's vault form
+export function useSecretHint(text: string, setText: (t: string) => void, o: { ws?: string; send?: () => void; vault?: (value: string) => void } = {}) {
+  const spans = useMemo(() => ((on || o.vault) && text.length < 200_000 ? secretsIn(text) : []), [text, on, !o.vault]) // ponytail: past 200 KB unchecked; on: Settings' switch, set as the view comes
   const [armed, setArmed] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const shown = spans.length > 0 && !okayed.has(text)
-  // a send by ⏎: the first with a secret in shows the line as armed, the second sends as it is
-  const guard = (send: () => void) => (!shown || armed === text ? send() : setArmed(text))
+  const shown = spans.length > 0 && (!okayed.has(text) || !!o.vault)
+  // a send by ⏎: the first with a secret in shows the line as armed, the second sends as it is (a bot's: never)
+  const guard = (send: () => void) => (!shown || (armed === text && !o.vault) ? send() : setArmed(text))
   const now = useRef(text)
   now.current = text
   // each value into its file, then replaced in the box as it is by then (words typed meanwhile kept); one that failed
@@ -48,14 +49,22 @@ export function useSecretHint(text: string, setText: (t: string) => void, o: { w
       <span className="secret-hint-what">
         {spans.length > 1 ? `${spans.length} secrets, ` : ''}
         {/^[AEIOU]/i.test(kind) ? 'an' : 'a'} {kind}: <code>{maskSecret(text.slice(s.start, s.end))}</code>
-        {armed === text && <span className="muted"> · ⏎ again sends it as it is</span>}
+        {armed === text && <span className="muted">{o.vault ? ' · it never goes to a bot' : ' · ⏎ again sends it as it is'}</span>}
       </span>
+      {o.vault ? (
+        <button type="button" className="link" onMouseDown={e => e.preventDefault()} onClick={() => (o.vault!(text.slice(s.start, s.end)), setText(text.slice(0, s.start) + text.slice(s.end)))}>
+          Save to vault…
+        </button>
+      ) : (
+        <>
       <button type="button" className="link" onMouseDown={e => e.preventDefault()} onClick={() => (okayed.add(text), setArmed(''), o.send?.())}>
         Send as it is
       </button>
       <button type="button" className="link" disabled={busy} data-tip="Into a file only you and the agent can read; its path goes in the prompt" onMouseDown={e => e.preventDefault()} onClick={() => void pass()}>
         Pass as a secret
       </button>
+        </>
+      )}
       {err && <span className="warn">{err}</span>}
     </div>
   )

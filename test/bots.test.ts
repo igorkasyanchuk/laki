@@ -41,22 +41,25 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
   const tab = await until(() => rig.tab(mine.id), 'its agent')
   const theirs = await rig.rpc('wsNew', { project: b2.id, preset: 'none', name: 'theirs', bot: bot.id, from: { ws: mine.id, tab: tab.id } })
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === theirs.id).fromBot, undefined, "an agent's: no bot of its own")
-  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'hi', from: { ws: mine.id, tab: tab.id } }), /give one of the user's bots a task/)
+  // an agent's task for it: its workspace's request, never the user's word
+  or.answers.push(reply({ content: 'On it.' }, { prompt_tokens: 10, completion_tokens: 2, cost: 0 }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'hi', from: { ws: mine.id, tab: tab.id } })
+  assert.match((m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join('')))(or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'user')), /^\[This is not the user's message: it is from the agent of workspace mine\.\]\nhi/)
   await assert.rejects(rig.rpc('botAdd', { name: 'Mine', from: { ws: mine.id, tab: tab.id } }), /make a bot/)
 
   // an ask: its system prompt says who it is; the tool runs as the bot (another project: the tool's error back to it)
   or.answers.push(call('laki_new_workspace', { project: b2.id, prompt: 'look', preset: 'none', name: 'look' }), call('laki_new_workspace', { project: a.id, prompt: 'fix the typo', preset: 'none', name: 'typo' }), reply({ content: 'Started typo in repo.' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 }))
   assert.deepEqual(await rig.rpc('botAsk', { id: bot.id, text: 'fix the typo' }), { text: 'Started typo in repo.' })
-  const sys = or.hits[0].body.messages[0]
+  const sys = or.hits[1].body.messages[0]
   const sysText = typeof sys.content === 'string' ? sys.content : sys.content[0].text
   assert.match(sysText, /You are Helper, one of the user's bots in Laki/)
   assert.match(sysText, /I fix small things, one workspace each\./)
   assert.match(sysText, /You may act only in these projects: repo\./)
-  assert.match(or.hits[1].body.messages.at(-1).content, /Helper works in repo only, not in other/)
+  assert.match(or.hits[2].body.messages.at(-1).content, /Helper works in repo only, not in other/)
   const typo = (await rig.rpc('state')).workspaces.find((w: any) => w.id === 'typo')
   assert.deepEqual(typo.fromBot, { id: bot.id, name: 'Helper' })
   const chat = await rig.rpc('aiState', { chat: `bot:${bot.id}` })
-  assert.deepEqual(chat.chat.filter((m: any) => m.role !== 'tool').map((m: any) => [m.role, m.text]), [['user', 'fix the typo'], ['ai', 'Started typo in repo.']])
+  assert.deepEqual(chat.chat.filter((m: any) => m.role !== 'tool').map((m: any) => [m.role, m.text]), [['user', 'hi'], ['ai', 'On it.'], ['user', 'fix the typo'], ['ai', 'Started typo in repo.']])
   assert.equal(chat.calls[0].from, 'bots')
   assert.ok(existsSync(join(rig.data, 'bots', bot.id, 'chat.json')), 'its chat in its own folder')
   assert.equal((await rig.rpc('aiState')).chat.length, 0, "the AI page's chat: none of it")
@@ -78,7 +81,7 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
   assert.equal((await rig.rpc('state')).bots, undefined, 'none in the view')
   await rig.rpc('settingsSet', { ai: { on: true }, bots: false })
   await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'again' }), /Bots are off/)
-  assert.equal(or.hits.length, 3, 'nothing went')
+  assert.equal(or.hits.length, 4, 'nothing went')
   await rig.rpc('settingsSet', { bots: true })
 
   // deleted: its folder to the Trash, its chat gone with it, the workspace it started still says so

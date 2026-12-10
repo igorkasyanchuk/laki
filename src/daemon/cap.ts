@@ -11,11 +11,11 @@
 // every send, until tomorrow or you add to today's (wsCapRaise, the notice's choice). wsCapRaise: Needs you's Raise and
 // Continue, the user's alone (gates.ts)
 // ponytail: a host's tabs aren't metered
-import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
+import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { now as clock } from '../shared/clock.ts'
 import { changed, findWs, input, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
-import { meterView, todayView } from './meters.ts'
+import { botToday, meterView, todayView } from './meters.ts'
 import { dayOf } from './share.ts'
 import { flowPhone } from './phone.ts'
 
@@ -77,6 +77,10 @@ export function capView(w: Workspace, tabs?: readonly TabView[], proj?: Project)
 }
 export const capOver = (ws?: string) => !!ws && (!!state.workspaces.find(w => w.id === ws)?.capOver || dayOver())
 const today = () => dayOf(clock())
+// a bot's Spend a day (Bot.cap): its own asks (bots.ts botSpend) and its workspaces' agents today (meters.ts botToday:
+// the ledger's, a deleted workspace's too); at: with today's raise
+export const botSpent = (b: Bot) => Math.round(((b.spent?.day === today() ? b.spent.usd : 0) + botToday(b.id)) * 100) / 100
+export const botCapToday = (b: Bot) => (b.cap === undefined ? undefined : b.cap + (b.capToday?.day === today() ? (b.capToday.add ?? 0) : 0))
 export const dayOver = () => !!state.capDay?.over && state.capDay.day === today()
 // R8: a new chat's first prompt while its workspace is over its spend cap, or today's spend is over the daily one: it
 // waits first in the tab's queue, as one sent then would (core's send), and the agent starts without it (core's
@@ -179,6 +183,7 @@ export function capTick() {
     if (w.capOver) stopTurns(w)
   }
   dayTick()
+  botTick()
   costRead = state.settings?.contextMeter !== false || state.settings?.costs !== false // both off: meterTick read nothing, so turning one on later is a first read too
 }
 
@@ -283,6 +288,69 @@ function dayEnd() {
     if (!w.capOver) for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
   }
 }
+// a bot's Spend a day: at 80% one notice; at 100% bots.ts botMay refuses its asks, and its workspaces are held as one
+// over its own cap (capOver, capBot: turns stopped, sends wait), one notice: Add for today (and Continue them), or leave
+// it; a new day, a raise past it or its cap gone lifts it. Needs you's Raise on one of its workspaces raises the bot's
+function botTick() {
+  const day = today()
+  for (const b of state.bots ?? []) {
+    if (b.capToday && b.capToday.day !== day) (b.capToday = undefined), botLift(b.id), save()
+    const at = botCapToday(b)
+    if (at === undefined || b.off) {
+      if (b.capToday?.over) (b.capToday.over = undefined), botLift(b.id), save(), changed()
+      continue
+    }
+    const usd = botSpent(b)
+    const d = b.capToday
+    if (usd < at) {
+      if (d?.over) (d.over = undefined), botLift(b.id, true), save(), changed()
+      else if (usd >= at * WARN && !d?.told) (b.capToday = { ...d, day, told: true }), save(), botTell(b, `${b.name} has spent $${usd.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents).`)
+      continue
+    }
+    if (!d?.over) {
+      const over = Date.now()
+      b.capToday = { ...d, day, told: true, over }
+      save()
+      changed()
+      log(`bot ${b.id}: over its spend a day ($${at})`)
+      const add = `Add $${b.cap} today`
+      const text = `${b.name} spent $${usd.toFixed(2)} of its $${at} a day: it answers no more today, its workspaces' agents are stopped, and what you send them waits.`
+      flowPhone(b.name, undefined, 'is over its spend a day', text, 'Workspace')
+      botTell(b, text, [add, LEAVE], [add], a => a === add && botRaise(b.id, b.cap!, true))
+    }
+    for (const w of state.workspaces)
+      if (w.fromBot?.id === b.id && !w.archived && !w.capOver) (w.capOver = b.capToday!.over), (w.capBot = b.id), save(), changed()
+    for (const w of state.workspaces) if (w.capBot === b.id && w.capOver) stopTurns(w)
+  }
+}
+const botTell = (b: Bot, text: string, choices?: string[], mac?: string[], then?: (choice: string) => unknown) =>
+  void Promise.resolve(alertShow({ text, title: b.name, ...(choices && { choices }) }, 'notice', 'Laki', undefined, mac))
+    .then(a => a && 'choice' in a && a.choice && then?.(a.choice))
+    .catch(e => log(`bot ${b.id}: its spend a day's notice: ${(e as Error).message}`))
+// today's raise (the notice's, Needs you's on one of its workspaces): under it again, its workspaces go on
+function botRaise(id: string, usd: number, go?: boolean) {
+  const b = state.bots?.find(x => x.id === id)
+  if (!b || b.cap === undefined) return
+  const d = (b.capToday = b.capToday?.day === today() ? b.capToday : { day: today() })
+  d.add = Math.round(((d.add ?? 0) + usd) * 100) / 100
+  if (d.over && botSpent(b) < botCapToday(b)!) (d.over = undefined), botLift(id, go)
+  save()
+  changed()
+}
+// its workspaces let go: their queues go, and with go Continue to each agent it stopped
+function botLift(id: string, go?: boolean) {
+  for (const w of state.workspaces) {
+    if (w.capBot !== id) continue
+    const was = agents(w).filter(t => held.get(t.id) === w.capOver)
+    w.capOver = undefined
+    w.capBot = undefined
+    for (const t of agents(w)) stopped.delete(t.id)
+    if (capOver(w.id)) continue
+    for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
+    if (go) for (const t of was) held.delete(t.id), send({ target: t.id, text: 'Continue' })
+  }
+  changed()
+}
 // Needs you's Raise +$n and Continue (the user's alone: gates.ts): today's cap when it's that one, else the workspace's
 // own in dollars; go: Continue to each agent its cap stopped, once it's under
 export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
@@ -291,7 +359,8 @@ export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
   if (!(usd >= 1 && usd <= 10000)) throw new Error('raise it by how much? dollars, 1 to 10000')
   const was = agents(w).filter(t => w.capOver && held.get(t.id) === w.capOver) // kept till a raise gets it under
   if (w.capDay && dayOver()) dayRaise(usd) // today's cap only from a workspace it stopped; one over its own: its own
-  if (w.capOver && !w.capDay) {
+  if (w.capBot) botRaise(w.capBot, usd) // its bot's Spend a day: lifted with it, Continue below
+  else if (w.capOver && !w.capDay) {
     const c = capOf(w)
     if (!c?.usd) throw new Error(`its spend cap is ${c ? capText(c) : 'gone'}: change it in its Spend cap…`)
     capSet(w, { ...c, usd: Math.round((c.usd + usd) * 100) / 100 })

@@ -5,6 +5,8 @@
 // has a chat of its own (the Specs page's side panel), kept in its folder (.chat.json), which ends after PLAN_CHAT_IDLE
 // unused: the next ask starts a new one, unless aiContinue takes it up again. One ask at a time, in any chat. Its `ai`
 // event says which chat as `of` ('' the AI page's): an `id` would make it a reply.
+import { secretsIn } from '../shared/secrets.ts'
+import { vaultSaved } from './botVault.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile as readFileAsync } from 'node:fs/promises'
@@ -623,6 +625,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const t = thread(p.chat)
   const bot = botOf(t.id)
   if (bot) botMay(bot) // off, or past its spend a day: nothing goes, queued neither
+  // 4.2: a secret never goes to a bot's model: its vault takes it (the box's Save to vault…, its Settings › Vault)
+  if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
   if (p.queue && busy.has(t.id)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
     t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc })
@@ -671,7 +675,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // a bot hears whose message it is: only the user's own is their word (the daemon's to say, never the text's)
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${ask}` : ask
   const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: bot?.effort || pre?.effort || undefined }
-  const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat' }
+  const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
     await (backend === 'claude' ? claude(o) : backend === 'codex' ? codex(o) : isAcp(backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
     call.ok = true
@@ -687,7 +691,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, tools: r.calls, ms: Date.now() - t0 })
     busy.delete(t.id)
-    botSpend(t.id, r.cost) // a bot's spend a day
+    botSpend(t.id, call.plan ? undefined : r.cost) // a bot's spend a day: a plan's asks cost no dollars
     for (const p of perms.values()) if (p.chat === t.id) p.done(-1) // its agent is gone: nothing waits on them
     try {
       logCall(call)
@@ -1944,10 +1948,11 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
     return r
   }
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc)
+  if (act.kind === 'vault' && Number(p.n) === 0 && !vaultSaved(act.id, act.label, m.at)) throw new Error("type it on the card in Laki's window (or the bot's Settings › Vault): only there does it go to the vault")
   m.ask.picked = pick
   say(t, 'user', pick)
   const on = act.kind === 'widget'
-  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.' }
+  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }
   // only what they were shown: its files may have changed since (an agent's write, a save, a source set). Then the
   // question again, as it reads now
@@ -1975,6 +1980,10 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
       else await rpc('scheduleSet', { ...r, askBot: act.id })
       say(t, 'ai', `${r.rm ? 'Removed' : 'Saved'} the routine ${act.label}.`)
       return { done: true }
+    }
+    if (act.kind === 'vault') {
+      say(t, 'ai', `Saved ${act.label} to the vault.`)
+      return { saved: true }
     }
     if (act.kind === 'file') {
       await rpc('botFileAct', { id: act.id, ...JSON.parse(act.text ?? '{}') })
@@ -2369,7 +2378,7 @@ function toolOk(key: string, tool: string, i: Record<string, unknown>) {
 // the Usage page's Laki AI rows (main.ts usageDays): a day (this Mac's), what made it (aiFromOf) and model each, from the
 // call log and the one before it (rotateLog's .1), since a time
 export async function aiUsage(since: number) {
-  const sum = new Map<string, { day: string; from: AiFrom; model: string; tokens: number; cost: number }>()
+  const sum = new Map<string, { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string; plan?: true }>()
   const text = (await Promise.all([`${callsPath}.1`, callsPath].map(f => readFileAsync(f, 'utf8').catch(() => '')))).join('\n') // off the event loop: up to two 10 MB logs
   for (const l of text.split('\n')) {
     let c: AiCall
@@ -2382,10 +2391,12 @@ export async function aiUsage(since: number) {
     const t = new Date(c.at)
     const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
     const from = aiFromOf({ from: c.from, ask: String(c.ask ?? '') })
-    const key = `${day}|${from}|${c.model}`
-    const x = sum.get(key) ?? (sum.set(key, { day, from, model: String(c.model ?? c.backend), tokens: 0, cost: 0 }), sum.get(key)!)
+    const bot = typeof c.bot === 'string' ? c.bot : undefined
+    const plan = AI_CLIS.includes(c.backend) // a CLI's (an older line's too): its plan pays
+    const key = `${day}|${from}|${c.model}|${bot ?? ''}|${plan}`
+    const x = sum.get(key) ?? (sum.set(key, { day, from, model: String(c.model ?? c.backend), tokens: 0, cost: 0, ...(bot && { bot }), ...(plan && { plan: true as const }) }), sum.get(key)!)
     x.tokens += (Number(c.in) || 0) + (Number(c.out) || 0)
-    x.cost += Number(c.cost) || 0
+    x.cost += plan ? 0 : Number(c.cost) || 0 // a plan's: tokens, its cost "on your plan"
   }
   return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e4) / 1e4 }))
 }

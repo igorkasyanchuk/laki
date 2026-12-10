@@ -373,3 +373,6 @@ export async function botShell(o: { bot?: string; cmd?: string; cwd?: string }) 
     ),
   )
 }
+
+// main.ts' api: these methods as they are (GATES has each one's row)
+export const botWorkApi = { botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm }

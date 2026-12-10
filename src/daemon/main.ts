@@ -18,7 +18,7 @@ import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, API, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, API, wsShown, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -72,8 +72,9 @@ import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
+import * as vaultMod from './botVault.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
-const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell'])
+const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -311,26 +312,17 @@ const api = {
   botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, instructions: p?.instructions, group: p?.group, icon: p?.icon, color: p?.color, projects: p?.projects, backend: p?.backend, preset: p?.preset, model: p?.model }), // Bots (Labs; bots.ts)
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
-  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean }, c) => (b => (botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue }, aiRpcOf(c))))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
+  // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
+  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown }, c) =>
+    (b => (ws => (ws || botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue, ...(ws && { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
   botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Without asking, its own chat's; add only from the user's own message
-  // a bot's own tools (botWork.ts; call() gives its bot): check-ins, tasks, its workspaces, another bot, routines, folders, artifacts
-  botWake: (p: In<typeof botWork.botWake>) => botWork.botWake(p),
-  botTasks: (p: In<typeof botWork.botTasks>) => botWork.botTasks(p),
-  botWorkspaces: (p: In<typeof botWork.botWorkspaces>) => botWork.botWorkspaces(p),
-  botMessage: (p: In<typeof botWork.botMessage>) => botWork.botMessage(p),
-  botRoutine: (p: In<typeof botWork.botRoutine>) => botWork.botRoutine(p),
-  botFiles: (p: In<typeof botWork.botFiles>) => botWork.botFiles(p),
-  botRead: (p: In<typeof botWork.botRead>) => botWork.botRead(p),
-  botWrite: (p: In<typeof botWork.botWrite>) => botWork.botWrite(p),
-  botArtifact: (p: In<typeof botWork.botArtifact>) => botWork.botArtifact(p),
-  botShell: (p: In<typeof botWork.botShell>) => botWork.botShell(p),
-  // the user's: a delete or move in a bot's folder at their Yes, its Artifacts tab's list and delete
-  botFileAct: (p: In<typeof botWork.botFileAct>) => botWork.botFileAct(p),
-  botArtifacts: (p: In<typeof botWork.botArtifacts>) => botWork.botArtifacts(p),
-  botArtifactRead: (p: In<typeof botWork.botArtifactRead>) => botWork.botArtifactRead(p),
-  botArtifactRm: (p: In<typeof botWork.botArtifactRm>) => botWork.botArtifactRm(p),
+  // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run;
+  // call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
+  ...botWork.botWorkApi,
+  ...vaultMod.vaultApi,
+  botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
@@ -1996,6 +1988,8 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
+  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'allowTools', 'net'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites and Without asking: its Settings")
+  if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
   let r
@@ -2008,8 +2002,9 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
     // 3.2: a bot's own pages (plans.ts' `bot:<id>`): its own chat's (no project: its own), or the window's; nobody else's
     if (bot && /^plan/.test(method) && params && typeof params === 'object' && !params.project) params = { ...params, project: `bot:${bot}` }
-    if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app)) throw new Error("a bot's own pages: only its own chat, or Laki's window")
+    if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app && (remote || !!client || !!core.agentCaller(params.from)))) throw new Error("a bot's own pages: only its own chat, or yours (Laki's window, your terminal)")
     if (bot) botsMod.botScope(method, { ...params, bot })
+    if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2
     if (BOT_OWN.has(method)) params = { ...params, bot } // its own: the bot whose chat calls (none: refused)
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself

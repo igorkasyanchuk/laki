@@ -111,6 +111,7 @@ export const GATES: Record<string, Gate> = {
   botArtifact: { who: 'from', agent: { no: "a bot's artifacts (its own tool)" }, remote: 'answer' },
   botArtifactRm: { who: 'from', agent: { no: "delete a bot's artifact" }, remote: 'full' },
   botArtifacts: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
+  botCost: { who: 'from', agent: { no: "a bot's costs" }, remote: 'answer', read: true },
   botArtifactRead: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
   botFileAct: { who: 'from', agent: { no: "delete or move a file in a bot's folder (the user's Yes)" }, remote: 'full' },
   botFiles: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },
@@ -118,11 +119,16 @@ export const GATES: Record<string, Gate> = {
   botRead: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer', read: true },
   botRoutine: { who: 'from', agent: { no: "a bot's routines (its own tool)" }, remote: 'answer' },
   botShell: { who: 'from', agent: { no: "a bot's shell (its own tool, laki_bot_run)" }, remote: 'answer' },
+  botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
+  botVaultSet: { who: 'from', agent: { no: "write a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
+  botVaultRm: { who: 'from', agent: { no: "change a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
+  botVaultAsk: { who: 'from', agent: { no: "a bot's vault card (its own tool, laki_bot_vault_ask)" }, remote: 'answer' },
+  botHttp: { who: 'from', agent: { no: "a bot's request with its vault (its own tool, laki_bot_http)" }, remote: 'answer' },
   botTasks: { who: 'from', agent: { no: "a bot's tasks (its own tool)" }, remote: 'answer' },
   botWake: { who: 'from', agent: { no: "a bot's check-ins (its own tool)" }, remote: 'answer' },
   botWorkspaces: { who: 'from', agent: { no: "a bot's workspaces (its own tool)" }, remote: 'answer', read: true },
   botWrite: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },
-  botAsk: { who: 'from', agent: { no: "give one of the user's bots a task" }, remote: 'answer' },
+  botAsk: { who: 'from', agent: 'ok', remote: 'answer' }, // an agent's: its workspace's request, never the user's word (main.ts)
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's
   botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },
@@ -560,7 +566,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead'.split(' '))
+export const READ_METHODS = new Set('state botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead'.split(' '))
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method

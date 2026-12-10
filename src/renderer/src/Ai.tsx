@@ -623,6 +623,14 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
   const ticked = items?.filter(i => !off.has(i.id)) ?? []
   const answered = m.ask?.picked !== undefined
   const tick = (id: string, on: boolean) => setOff(s => (x => (on ? x.delete(id) : x.add(id), x))(new Set(s)))
+  // a bot's laki_bot_vault_ask: its value typed here, masked, straight to botVaultSet (the window's); then Save answers
+  const vault = m.ask?.act?.kind === 'vault' ? m.ask.act : undefined
+  const [secret, setSecret] = useState('')
+  const [vaultErr, setVaultErr] = useState('')
+  const pick = (n: number) =>
+    vault && n === 0
+      ? void api.call('botVaultSet', { id: vault.id, ...(JSON.parse(vault.text ?? '{}') as { name: string; note?: string; sites: string[] }), value: secret }).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
+      : onPick(m.ask!.id, n, items && n === 0 && off.size ? ticked.map(i => i.id) : undefined)
   if (m.role === 'error') return <div className="ai-msg ai-error">{m.text}</div>
   // a bot's wake-up (Bots): Laki's small line of what happened, the whole of it (the quoted answers) a click away
   if (m.laki)
@@ -680,16 +688,22 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
             </div>
           </>
         )}
+        {vault && !answered && (
+          <label className="ai-vault">
+            <input type="password" autoComplete="off" value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
+            {vaultErr && <span className="warn small">{vaultErr}</span>}
+          </label>
+        )}
         {m.ask && (
           // its options: one pick, then they stay as they were picked
           <div className={`ai-options ${m.ask.looks ? 'looks' : ''}`} role="group" aria-label="Answer">
             {m.ask.options.map((o, n) => (
               <button
                 key={o}
-                className={m.ask!.picked === o ? 'picked' : m.ask!.act && !['widget', 'run', 'profile', 'restore', 'relay'].includes(m.ask!.act.kind) && n === 0 ? 'danger' : m.ask!.perm && n === 0 && m.ask!.picked === undefined ? 'primary' : ''}
-                disabled={(busy && !m.ask!.perm) || m.ask!.picked !== undefined || (!!items && n === 0 && !ticked.length)} /* a tool its agent asks for: while it works */
+                className={m.ask!.picked === o ? 'picked' : m.ask!.act && !['widget', 'run', 'profile', 'restore', 'relay', 'vault'].includes(m.ask!.act.kind) && n === 0 ? 'danger' : m.ask!.perm && n === 0 && m.ask!.picked === undefined ? 'primary' : ''}
+                disabled={(busy && !m.ask!.perm) || m.ask!.picked !== undefined || (!!items && n === 0 && !ticked.length) || (!!vault && n === 0 && !secret.trim())} /* a tool its agent asks for: while it works */
                 aria-pressed={m.ask!.picked === o}
-                onClick={() => onPick(m.ask!.id, n, items && n === 0 && off.size ? ticked.map(i => i.id) : undefined)}
+                onClick={() => pick(n)}
               >
                 {(l =>
                   l && (

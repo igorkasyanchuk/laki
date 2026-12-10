@@ -173,3 +173,22 @@ otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes. From Telegram on
 card. One open question a chat (`oneQuestion`): the same again draws "already asked", another is refused; the turn's
 text after a question isn't shown; a typed yes or no answers it (`typedPick`), any other message closes it as answered
 in words. A bot's "Nothing new" draws no line.
+
+**Costs** (Part 4): `AiCall.bot` (a bot chat's asks; `plan` a CLI's: no dollars, Usage's "on your plan") and the usage
+ledger's `bot` (`meters.ts` `botMark`: a chat of a workspace a bot started, set as a Laki tab claims it, kept after the
+workspace is gone; `daysRows` and Today carry it). Usage (`Usage.tsx`: `ai:bots:<id>` a row per bot in Where it went, the
+*Bots* table: its asks, its workspaces, the total, by group); `laki usage`'s Bots lines; `botCost` (Settings › Limits:
+today and this month, apart). **Spend a day** (`cap.ts` `botSpent`: its asks' `Bot.spent` and `botToday`, its
+workspaces' today; `botCapToday` with `Bot.capToday.add`): `botTick` in `capTick` tells once at 80%; at 100% `botMay`
+refuses, each of its workspaces is held as one over its own cap (`capOver`, `capBot`: `stopTurns`, sends wait), one
+notice with *Add $n today* (`botRaise`, Continue to the held agents); Needs you's Raise on one of them (`wsCapRaise`)
+raises the bot's; a new day or a raise past it lifts it (`botLift`).
+
+**The vault** (`botVault.ts`): above. A secret in a bot's message is refused (`aiAsk`: `secretsIn`; the box's
+`useSecretHint` `vault`: *Save to vault…* opens Settings › Vault with it filled in); `{{vault:` in any call of a bot's
+but `botHttp` is refused (call()); the `vault` card's Save needs the window's `botVaultSet` since it came (`vaultSaved`).
+`ponytail:` where the Keychain isn't used, a CLI's own Read at Laki only could read a `.vault` file.
+
+**CLI** (`laki bot`): ls, new, set, ask (an agent's: `origin` its workspace, `botHeard` not called), tasks, routines,
+artifacts, workspaces, vault, on, off, rm; `laki plan --bot <name>` (`bot:<id>`: the user's terminal too, never an
+agent's, a client's or remote access). `botSet`'s level, folders, sites and Without asking: the window's alone (call()).

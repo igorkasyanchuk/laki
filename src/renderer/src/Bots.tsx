@@ -11,7 +11,7 @@ import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick } from './SettingsAgents'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotFolders, BotPermissions, BotRoutines, BotTasks } from './BotTabs'
+import { BotArtifacts, BotCost, BotFolders, BotPermissions, BotRoutines, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -76,7 +76,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
       <BotIcon b={x} size={12} />
       <span className="bot-text">
         <b>{x.name}</b>
-        <span className="muted small">{x.off ? 'off' : (x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
+        <span className="muted small">{x.off ? 'off' : x.over ? 'over its spend a day' : (x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
       </span>
       <span className="bot-end">
         {x.at && <span className="muted small">{short(x.at)}</span>}
@@ -136,7 +136,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                 <IconButton icon="more" title="Settings, group, pins, on or off, delete" onClick={e => openMenu(e, botMenu(b))} />
               </div>
               {tab === 'chat' ? (
-                <BotChat key={b.id} b={b} view={view} />
+                <BotChat key={b.id} b={b} view={view} onVault={v => ((vaultFill.v = v), setTab('settings'))} />
               ) : tab === 'tasks' ? (
                 <BotTasks key={b.id} b={b} />
               ) : tab === 'routines' ? (
@@ -208,8 +208,8 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 }
 
 // refused before it asked (bots.ts botMay, ai.ts aiAsk): the text back in the box; any other failure its chat says
-const REFUSED = /^(Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |\d+ messages wait already)|( is off: turn it on| a day: more tomorrow)/
-function BotChat({ b, view }: { b: BotView; view: View }) {
+const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |\d+ messages wait already)|( is off: turn it on| a day: more tomorrow)/
+function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value: string) => void }) {
   const chat = `bot:${b.id}`
   const [d, setD] = useState<ChatData>()
   const [err, setErr] = useState('')
@@ -295,6 +295,7 @@ function BotChat({ b, view }: { b: BotView; view: View }) {
             onImages={setImages}
             save={(data, ext) => api.call<string>('imageSave', { data, ext })}
             onSubmit={send}
+            vault={onVault}
             focus
             enter
             onBusy={setSaving}
@@ -313,7 +314,6 @@ function BotChat({ b, view }: { b: BotView; view: View }) {
   )
 }
 
-const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))
 // the icon picker projects and My Desk use (iconItems: every icon, Emoji…, No icon), from a button showing it
 function IconPick({ b, onPick }: { b: Pick<BotView, 'icon' | 'color'>; onPick: (icon?: string) => void }) {
   const [menu, openMenu] = useMenu()
@@ -327,19 +327,18 @@ function IconPick({ b, onPick }: { b: Pick<BotView, 'icon' | 'color'>; onPick: (
     </>
   )
 }
-type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms'
+type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault'
 const ALLOW_WORDS: Record<(typeof BOT_ALLOW)[number], string> = { ship: 'Ship a workspace (open its PR)', merge: 'Merge a PR whose checks pass', archive: 'Archive a workspace' }
-const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions']]
+const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault']]
 function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: string[] }) {
   const [err, setErr] = useState('')
-  const [part, setPart] = useState<Part>('general')
+  const [part, setPart] = useState<Part>(() => (vaultFill.v ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
   const efforts = backend === 'claude' || backend === 'codex' || backend === 'gemini' ? EFFORTS[backend] : undefined
   const projects = view.projects.filter(p => !p.kind)
   const mine = b.projects ?? []
-  const spent = b.spent?.day === dayOf(Date.now()) ? b.spent.usd : 0
   const tasks = (view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived)
   const others = (view.bots ?? []).filter(x => x.id !== b.id)
   return (
@@ -471,13 +470,14 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               <span>Spend a day</span>
               <span className="bot-cap">
                 $<input type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="no limit" onBlur={e => e.currentTarget.value !== String(b.cap ?? '') && void set({ cap: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
-                <span className="muted small">today ${spent.toFixed(2)}{backend === 'openrouter' || backend === 'endpoint' ? '' : ' (its plan: no cost shown)'}</span>
               </span>
             </label>
+            <BotCost b={b} />
           </>
         )}
         {part === 'folders' && <BotFolders b={b} />}
         {part === 'perms' && <BotPermissions b={b} />}
+        {part === 'vault' && <BotVault b={b} />}
         {err && <div className="ai-err">{err}</div>}
       </div>
     </div>
