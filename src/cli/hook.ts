@@ -2,7 +2,8 @@
 // the whole CLI (a node start per tool call). It runs as it's loaded: as the entry, or imported by main.ts' `hook`,
 // the same argv either way. It never fails or blocks the agent for more than a second, but for claude's PreToolUse
 // while an extension's tool gate is on (the daemon's tool-gates file, widgetEvents.ts toolGate): up to TOOL_WAIT,
-// then what the daemon answered (a deny, a changed input) printed as claude's JSON; no answer: the call goes. And
+// then what the daemon answered (a deny, a changed input) printed as claude's JSON; no answer: the call goes, unless
+// the tool-gates file says {"failClosed":true} (S11: an extension asked for it): then a deny saying try again. And
 // claude's Elicitation (#1, state elicit: an MCP server's form or link): while its card waits, ELICIT_WAIT at most (the
 // agent waits for you either way); no answer, or the daemon gone: nothing printed, claude asks in its own dialog
 import { existsSync, readFileSync } from 'node:fs'
@@ -29,6 +30,13 @@ try {
   }
 } catch {}
 const gated = state === 'running' && (payload as { hook_event_name?: unknown })?.hook_event_name === 'PreToolUse' && existsSync(join(dataDir(), 'tool-gates'))
+const closed = gated && (() => {
+  try {
+    return JSON.parse(readFileSync(join(dataDir(), 'tool-gates'), 'utf8')).failClosed === true
+  } catch {
+    return false // an empty one (an older daemon's), unreadable: as before
+  }
+})()
 const elicit = state === 'elicit'
 const wait = gated ? TOOL_WAIT : elicit ? ELICIT_WAIT : 700
 if (gated || elicit) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), wait + 100))
@@ -40,7 +48,10 @@ const key = process.env.LAKI_HOOK || (f => {
   } catch {} // gone: as none (laki hook never fails)
 })(process.env.LAKI_HOOK_FILE)
 // at: when this hook started (the process's start), so the daemon can tell one run in the background that comes late
-const said = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, wait).catch(() => undefined)
+const NONE = Symbol('no answer')
+const got = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, wait).catch(() => NONE)
+// S11: a fail-closed gate and no answer (the daemon restarting or stalled): claude's deny, so the call waits for Laki
+const said = got === NONE ? (closed ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: "Laki's tool gate didn't answer: try again once Laki is back" } } : undefined) : got
 // a pipe's write past its buffer ends later (macOS): exit once it's out, a second at most
 if ((gated || elicit) && said && typeof said === 'object' && 'hookSpecificOutput' in said) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), 1000)), process.stdout.write(JSON.stringify(said), () => process.exit(0))
 else process.exit(0)

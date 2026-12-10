@@ -112,3 +112,21 @@ test('tool gates: tool.call reaches an extension\'s on; a workflow never starts 
   assert.deepEqual([e.event, e.tool, e.input.file_path, e.ws.id, e.tab.id], ['tool.call', 'Edit', 'a.ts', ws.id, tab.id])
   assert.match(check({ id: 'x', name: 'x', where: 'worktree', session: 'new', on: 'tool.call', blocks: [{ id: 'start', kind: 'start', to: { next: 'done' } }, { id: 'done', kind: 'end', result: 'success' }] } as any).join('\n'), /on: tool\.call: every tool call/)
 })
+
+// S11: a gate's action with failClosed: its error denies the call (try again), and the flag tells the hook so for when
+// Laki doesn't answer at all (test/hook-gate.test.ts)
+test('tool gates: a failClosed one that fails denies the call; the flag says failClosed', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'strict' })
+  const tab = await until(async () => await rig.tab(ws.id), 'its tab')
+  make(rig, 'strict', { name: 'Strict', actions: { must: { run: 'exit 3', gate: ['tool'], failClosed: true } } })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'strict', on: true })
+  const flag = join(rig.data, 'tool-gates')
+  await until(() => existsSync(flag) && readFileSync(flag, 'utf8') === '{"failClosed":true}', 'the flag says failClosed')
+  const r = await rig.rpc('hook', { tab: tab.id, state: 'running', payload: pre('Bash', { command: 'ls' }) })
+  assert.equal(r?.hookSpecificOutput?.permissionDecision, 'deny')
+  assert.match(r.hookSpecificOutput.permissionDecisionReason, /Strict: its gate failed \(try again\)/)
+  await rig.rpc('widgetSet', { id: 'strict', on: false })
+})

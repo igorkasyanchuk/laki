@@ -401,6 +401,9 @@ or change its input:
   Anything else lets it go.
 - They run one after another (the next sees the input the one before changed), all within 3 seconds: past that, or
   on an error, the call goes, logged. Claude's hook waits only while an extension with a tool gate is on.
+- `"failClosed": true` on a tool gate's action (`{ "run": "./guard.sh", "gate": ["tool"], "failClosed": true }`) makes
+  it deny instead: its error, no time left, or Laki not answering at all (restarting, busy) refuses the call with *try
+  again once Laki is back*. For a gate that must hold; the agent waits on Laki while it's down.
 - Other agents have no hook before a tool call: `"on": { "tool.call": "<action>" }` sees each of Claude's after the
   fact (`tool`, `input`; a big one as `{ "cut": true }`). A workflow never starts on `tool.call`.
 - Not gated: deleting a workspace, and archived workspaces' clean-up.

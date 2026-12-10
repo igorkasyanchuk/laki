@@ -4,7 +4,7 @@
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomBytes } from 'node:crypto'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { CUSTOM_EVENT, type EventSent, type Gate, type GateHeld, type WidgetEvent, type WidgetStream, type Workspace } from '../shared/types.ts'
@@ -197,8 +197,11 @@ export async function widgetGates(step: Gate, x: Workspace, by: GateBy, facts: {
 // { gate: 'tool', ws, tab, tool, input } on stdin, one after another, all within TOOL_GATE_MS. {"ok": false, "why"}
 // denies it (claude gets the why), {"input": {…}} changes its input (the next gate sees the new one; claude then asks
 // you, showing it), anything else lets it go. An error, a timeout, no time left: it goes, never held past TOOL_GATE_MS.
-// The hook (src/cli/hook.ts) waits that long only while toolFlag's file is there (toolGateFlag: some gate is on)
+// The hook (src/cli/hook.ts) waits that long only while toolFlag's file is there (toolGateFlag: some gate is on).
+// S11: a gate's action with "failClosed": true denies instead: its error or no time left here, and the file's
+// {"failClosed":true} tells the hook to deny when the daemon doesn't answer at all (restarting, stalled)
 export const TOOL_GATE_MS = 3000
+const closedOf = (w: Entry, a: string) => (x => !!x && typeof x === 'object' && (x as { failClosed?: unknown }).failClosed === true)(w.m.actions?.[a])
 const TOOL_IN_MAX = 1 << 20 // a call's input past it (a big Write): gates see its long strings cut, and can only refuse it
 const CUT_AT = 64 << 10
 const cutBig = (v: unknown) => (isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' && x.length > CUT_AT ? `${x.slice(0, CUT_AT)}… (cut)` : x])) : v)
@@ -207,8 +210,9 @@ let gateOn = false
 export const toolGateOn = () => gateOn // some tool gate is on (as toolGateFlag last saw it)
 export function toolGateFlag() {
   const on = (gateOn = [...widgets.values()].some(w => onOf(w) && gatesOf(w, 'tool').length))
+  const body = [...widgets.values()].some(w => onOf(w) && gatesOf(w, 'tool').some(([a]) => closedOf(w, a))) ? '{"failClosed":true}' : '{}'
   try {
-    if (on) existsSync(toolFlag()) || writeFileSync(toolFlag(), '')
+    if (on) (existsSync(toolFlag()) && readFileSync(toolFlag(), 'utf8') === body) || writeFileSync(toolFlag(), body)
     else rmSync(toolFlag(), { force: true })
   } catch {}
 }
@@ -224,7 +228,8 @@ export async function toolGate(x: Workspace, tab: { id: string; name: string; pr
   for (const { w, a } of all) {
     const left = end - Date.now()
     if (left < 100) {
-      wLog(w, `gate ${a} (tool ${tool}): not run, no time left`, 'warn')
+      wLog(w, `gate ${a} (tool ${tool}): not run, no time left${closedOf(w, a) ? ': denied (failClosed)' : ''}`, 'warn')
+      if (closedOf(w, a)) return { deny: `${w.m.name || w.id}: its gate didn't answer in time (try again)` }
       continue
     }
     const name = w.m.name || w.id
@@ -256,7 +261,8 @@ export async function toolGate(x: Workspace, tab: { id: string; name: string; pr
     } catch (e) {
       const f = e as Failed
       ran(k, { at: t0, ms: Date.now() - t0, reason, why: tool, action: a, ok: false, bytes: 0, error: f.message, stderr: tail(f.stderr), exit: f.exit, gh: f.gh }, f.stderr)
-      wLog(w, `gate ${a} (tool ${tool}) failed: ${f.message}: went ahead`, 'error')
+      wLog(w, `gate ${a} (tool ${tool}) failed: ${f.message}: ${closedOf(w, a) ? 'denied (failClosed)' : 'went ahead'}`, 'error')
+      if (closedOf(w, a)) return { deny: `${name}: its gate failed (try again): ${f.message.slice(0, 200)}` }
     } finally {
       rmSync(file, { force: true })
     }

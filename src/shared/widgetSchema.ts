@@ -156,6 +156,7 @@ export const MANIFEST: Record<string, J> = {
             run: str('The command'),
             ...MENU,
             gate: { type: 'array', items: { enum: [...GATES] }, description: 'Steps it can hold: before Laki ships, merges or archives a workspace it runs, the step’s facts as JSON on stdin; { "ok": false, "why", "fix" } holds it (the user may do it anyway). tool: each tool call Claude makes ({ gate, ws, tab, tool, input }): { "ok": false, "why" } refuses it, { "input": {…} } changes it (Claude asks the user); 3 s for all. Command actions only' },
+            failClosed: { type: 'boolean', description: 'A tool gate that must hold: its error, no time left, or Laki not answering (restarting) denies the call (Claude may try again) instead of letting it go' },
             tool: {
               type: 'object',
               additionalProperties: false,
@@ -444,7 +445,9 @@ export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
       say('error', where, `a command (text), { "run": a command, "tool": … } or { "ai": a prompt }, not ${isObj(c) ? 'an object without run' : kindOf(c)}`)
       continue
     }
-    for (const k of Object.keys(c)) if (![...['run', 'tool', 'gate'], ...MENU_KEYS].includes(k)) say('warn', where, `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, [...['run', 'tool', 'gate'], ...MENU_KEYS]))}`)
+    for (const k of Object.keys(c)) if (![...['run', 'tool', 'gate', 'failClosed'], ...MENU_KEYS].includes(k)) say('warn', where, `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, [...['run', 'tool', 'gate', 'failClosed'], ...MENU_KEYS]))}`)
+    if (c.failClosed !== undefined && (c.failClosed !== true && c.failClosed !== false)) say('error', `${where}.failClosed`, 'true or false')
+    else if (c.failClosed === true && !(Array.isArray(c.gate) && c.gate.includes('tool'))) say('warn', `${where}.failClosed`, 'only a tool gate fails closed: add "tool" to its gate')
     menuCheck(where, c, say)
     if (c.gate !== undefined && !Array.isArray(c.gate)) say('error', `${where}.gate`, `a list of the steps it can hold: ${GATES.join(', ')}`)
     for (const g of Array.isArray(c.gate) ? c.gate : []) if (!(GATES as readonly unknown[]).includes(g)) say('error', `${where}.gate`, `${JSON.stringify(g)}: one of ${GATES.join(', ')}${(n => (n ? ` (did you mean ${n}?)` : ''))(near(String(g), GATES))}`)

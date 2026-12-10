@@ -60,11 +60,11 @@ export function realOf(p: string): string {
   }
 }
 // what a wrapped agent and its hooks read in the data folder: claude's settings and plugin, opencode's
-// config folder, the status line's script (laki hook's tool-gates: a stat, so not here). Pasted pictures and files: its
+// config folder, the status line's script, laki hook's tool-gates (S11: its failClosed). Pasted pictures and files: its
 // own workspace's (core's keepIn: images/<ws>/, files/<ws>/), and the ones with none (_global: a new workspace's or a
 // to-do's, pasted before it was there) its first prompt names, each alone (keptNamed). ponytail: one sent later from
 // _global (Laki AI's, a scheduled task's) isn't readable; the sender passing its ws is the fix
-const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh)
+const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh, join(dir, 'tool-gates'))
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const keptNamed = (env: Record<string, string>) => {
   const re = new RegExp(`${esc(join(dir, 'images', '_global'))}/\\d{10,}-[\\da-f]{6}\\.[A-Za-z]+|${esc(join(dir, 'files', '_global'))}/\\d{10,}-[\\da-f]{6}(?=/)`, 'g')
