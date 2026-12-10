@@ -474,4 +474,10 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   assert.equal(readFileSync(actsFile, 'utf8').trim().split('\n').length, 500)
   assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === bot.id).actsToday, 4)
   await assert.rejects(rig.rpc('botActs', { id: bot.id, from: { ws: mine.id, tab: tab.id } }), /a bot's activity/)
+
+  // a hand-off (its workspace's agent asks) under never ask: its own workspace's card is still Yes as the turn ends
+  or.answers.push(call('laki_archive', { id: mine.id }), reply({ content: 'Archived.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'archive deps', from: { ws: mine.id, tab: tab.id } })
+  await until(async () => (await wsOf(mine.id)).archived === true, 'archived as the turn ended')
+  assert.ok(!(await chat()).some((m: any) => / It isn't a workspace I started\.$/.test(m.text ?? '') && m.ask?.act?.id === mine.id), 'its own: never said not to be')
 })

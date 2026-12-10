@@ -5,7 +5,8 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type AiMsg, type BotAct, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
+import { BOT_STARTERS, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import type { AiMsg, BotAct, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -250,11 +251,11 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
           <h4 className="muted small">{d}</h4>
           {acts
             .filter(a => day(a.at) === d)
-            .map(a => {
+            .map((a, i) => {
               const w = view.workspaces.find(x => x.id === a.ws)
               const pr = a.kind === 'merge' ? w?.pr?.url : undefined
               return (
-                <div key={`${a.at}-${a.kind}-${a.label}`} className="bot-work-row">
+                <div key={`${a.at}-${i}`} className="bot-work-row">
                   <button className="bot-work-open" disabled={!w} onClick={() => openExternal(pr ?? wsLink(a.ws!))}>
                     <span className="muted small">{clock(a.at)}</span>
                     <span>

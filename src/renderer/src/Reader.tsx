@@ -132,12 +132,13 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     if (text !== kept.current) keepDraft(tab.id, (kept.current = text), api.draft)
   }, [text, tab.id, api.draft])
   useEffect(() => {
-    const carried = (e: Event) => (e as CustomEvent<string>).detail === tab.id && ((kept.current = ''), setText('')) // its draft went to a new tab (carryDraft)
+    // carryDraft: its draft went to a new tab (emptied), or came here (a box already drawn takes it, unless typed in)
+    const carried = (e: Event) => (d => (d.from === tab.id ? ((kept.current = ''), setText('')) : d.to === tab.id && setText(now => now || ((kept.current = d.text), d.text))))((e as CustomEvent<{ from: string; to: string; text: string }>).detail)
     addEventListener('laki-draft-carried', carried)
     return () => removeEventListener('laki-draft-carried', carried)
   }, [tab.id])
   useEffect(() => {
-    if (tab.drafted && !drafts.get(tab.id) && !draftsDue.has(tab.id)) void api.draft(tab.id).then(r => r.text && setText(now => now || ((kept.current = r.text!), r.text!))).catch(() => {}) // after a restart, or a tab brought back
+    if (tab.drafted && !drafts.get(tab.id) && !draftsDue.has(tab.id)) void api.draft(tab.id).then(r => r.text && setText(now => now || (drafts.set(tab.id, r.text!), (kept.current = r.text!), r.text!))).catch(() => {}) // after a restart, or a tab brought back (in drafts: carryDraft's too)
   }, [tab.id]) // eslint-disable-line
   const [hid, setHid] = useState<string>() // the guess Esc hid (settings.nextPrompt's tab.suggest)
   const ghost = !text && tab.status === 'idle' && tab.suggest && tab.suggest !== hid ? tab.suggest : undefined

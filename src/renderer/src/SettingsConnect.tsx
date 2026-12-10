@@ -1178,7 +1178,7 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
   const act = (f: () => Promise<unknown>) => (setBusy(true), setErr(''), f().then(load, e => setErr(String(e?.message ?? e))).finally(() => setBusy(false)))
   // a key hook not signed sends its secret in every request: on the internet only once you say so
   const expose = (on: boolean, via: string) =>
-    act(() => call('hookExpose', { on, via }).catch(async (e: Error) => (/expose anyway/.test(e.message) && (await ask(e.message.replace(/: turn on.*/, '.'), { text: 'Anyone who sees one request can send their own. Signed only on each of them keeps the secret off the wire.', ok: 'Expose anyway', danger: true })) ? call('hookExpose', { on, via, unsigned: true }) : Promise.reject(e))))
+    act(() => call('hookExpose', { on, via }).catch(async (e: Error) => (/expose anyway/.test(e.message) && (await ask(e.message.replace(/: turn on.*/, '.'), { text: 'Anyone who sees one request can send their own. Signed only on each of them keeps the secret off the wire.', ok: 'Expose anyway', danger: true })) ? call('hookExpose', { on, via, unsigned: true }) : /expose anyway/.test(e.message) ? undefined : Promise.reject(e)))) // Cancel: left as it was
   const copy = (text: string) => void navigator.clipboard.writeText(text).catch(e => setErr(`Not copied: ${e?.message ?? e}`))
   // an X-Laki-Key hook's Signed only (inbound.ts): its X-Laki-Key alone refused. The list read again first (the poll's
   // may be 4 s old: a hook added or removed since stays so), written as settings keep it (no local, url)

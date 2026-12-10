@@ -149,7 +149,7 @@ const secretOf = (name: string) => (NAME.test(name) ? keyRead(hookKey(name), joi
 const hooks = (): InHook[] => (Array.isArray(state.settings?.inHooks) ? state.settings!.inHooks! : [])
 let server: Server | undefined
 let port = 0
-type Pub = { via: 'cloudflared' | 'tailscale'; url?: string; down?: string; stop: () => void }
+type Pub = { via: 'cloudflared' | 'tailscale'; url?: string; down?: string; stop: () => void; unsigned?: true /* exposed with a key hook unsigned, as asked */ }
 let pub: Pub | undefined
 const seen = new Map<string, { at: number; n: number }>() // a hook's requests this minute
 const told = new Map<string, number>() // a hook's last 401 logged
@@ -263,7 +263,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
       if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request: its secret is locked in the Keychain while Laki's window is closed (Settings › Security › With Laki closed)`)
       return reply(503, { error: 'locked' }, 'locked')
     }
-    const only = hook.kind === 'key' && hook.signed === true
+    const only = hook.kind === 'key' && (hook.signed === true || (!!pub && !pub.unsigned)) // exposed: one added or unsigned since is signed only, unless Expose was asked with it
     if (!secret || !signed(hook.kind, secret, raw, req.headers, only)) {
       const what = hook.kind !== 'key' ? `${hook.kind} signature` : only || req.headers['x-laki-signature'] !== undefined ? 'X-Laki-Signature' : 'X-Laki-Key'
       if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request that failed its ${what} check`)
@@ -357,7 +357,7 @@ export async function hookExpose(o: { on: boolean; via?: string; unsigned?: bool
   if (!o.on) return hookList()
   if (!port) throw new Error('add a webhook first')
   const via = o.via === 'tailscale' ? 'tailscale' : 'cloudflared'
-  const p: Pub = { via, stop: () => {} }
+  const p: Pub = { via, stop: () => {}, ...(o.unsigned && { unsigned: true as const }) }
   pub = p
   try {
     const { cf, url } = await hookPublish(port, via, why => pub === p && ((p.down = why), (p.url = undefined), changed()))

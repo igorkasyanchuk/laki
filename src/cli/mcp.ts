@@ -171,7 +171,8 @@ async function call(name: string, args: unknown) {
 // clients); a slow tool's call with a progressToken hears notifications/progress every PROGRESS_MS until it answers
 const SLOW = new Set(['laki_wait', 'laki_browser', 'laki_ask'])
 const PROGRESS_MS = () => Number(process.env.LAKI_MCP_PROGRESS_MS) || 5000 // tests' knob
-async function toolCall(p: { name?: unknown; arguments?: unknown; _meta?: { progressToken?: unknown } } = {}) {
+async function toolCall(params?: { name?: unknown; arguments?: unknown; _meta?: { progressToken?: unknown } } | null) {
+  const p = params ?? {}
   const token = p._meta?.progressToken
   let n = 0
   const tick = (typeof token === 'string' || typeof token === 'number') && SLOW.has(String(p.name)) ? setInterval(() => out({ method: 'notifications/progress', params: { progressToken: token, progress: ++n, message: `${String(p.name)}: still working (${Math.round((n * PROGRESS_MS()) / 1000)} s)` } }), PROGRESS_MS()) : undefined

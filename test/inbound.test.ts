@@ -187,7 +187,17 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   assert.match(on.url, /^https:\/\/.+\.trycloudflare\.com$/)
   assert.equal(on.hooks.find((h: any) => h.name === 'gh').url, `${on.url}/hook/gh`)
   assert.ok(readFileSync(rig.env.FAKE_LOG, 'utf8').includes(`--url http://localhost:${st.port}`))
+  assert.equal(await post('/hook/any', body, { 'x-laki-key': k.secret }), 202, 'exposed with it unsigned, as asked: its key goes')
   assert.equal((await rig.rpc('hookExpose', { on: false })).url, undefined)
+  // exposed with every key hook signed: one added unsigned since (or unticked) is signed only while it lasts
+  await rig.rpc('settingsSet', { inHooks: (await rig.rpc('state')).settings.inHooks.map((h: any) => (h.name === 'any' ? { ...h, signed: true } : h)) })
+  await rig.rpc('hookExpose', { on: true })
+  const late = await rig.rpc('hookAdd', { name: 'late', kind: 'key', signed: false })
+  assert.equal(await post('/hook/late', body, { 'x-laki-key': late.secret }), 401, 'its key alone refused while exposed')
+  const ts = String(Date.now())
+  assert.equal(await post('/hook/late', body, { 'x-laki-timestamp': ts, 'x-laki-signature': `sha256=${createHmac('sha256', late.secret).update(`${ts}.${body}`).digest('hex')}` }), 202, 'signed: goes')
+  await rig.rpc('hookExpose', { on: false })
+  assert.equal(await post('/hook/late', body, { 'x-laki-key': late.secret }), 202, 'not exposed: its key goes')
   // an agent's tab: none of these
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', local: true })
   const tab = await until(() => rig.tab(ws.id), 'its agent')

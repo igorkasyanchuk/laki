@@ -10,7 +10,7 @@ test('carryDraft: text and its attached paths move to the new tab once; an exist
   const heard: string[] = []
   const bus = new EventTarget() // the window's, as the renderer has it
   Object.assign(globalThis, { addEventListener: bus.addEventListener.bind(bus), dispatchEvent: bus.dispatchEvent.bind(bus) })
-  addEventListener('laki-draft-carried', e => heard.push((e as CustomEvent<string>).detail))
+  addEventListener('laki-draft-carried', e => heard.push((e as CustomEvent<{ from: string }>).detail.from))
   const text = 'fix the login [pasted text, 40 lines: /tmp/laki/p1.txt] /tmp/laki/shot.png'
   keepDraft('old', text, save) // its save due in a moment: carried, it never goes
   assert.equal(carryDraft('old', 'new', save), true)

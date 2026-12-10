@@ -1770,17 +1770,18 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const b = botOf(t.id)
   let others: string[] = [] // a bot's own turn: the workspaces it didn't start (its card says so; never ask refuses them)
   if (act?.kind === 'archive' && b) {
+    const wsOf = (id: string) => state.workspaces.find(w => w.id === id)
     const all = act.items ?? [{ id: act.id, label: act.label }]
-    const now = all.filter(i => mayNow(t, state.workspaces.find(w => w.id === i.id)))
-    others = all.filter(i => !now.includes(i)).map(i => i.id)
+    others = all.filter(i => notMine(t, wsOf(i.id))).map(i => i.id)
     if (others.length && neverAsks(t)) {
+      const keep = all.filter(i => !others.includes(i.id))
       for (const i of all) if (others.includes(i.id)) out.push(refuseMine(bare(i.label), 'not archived'))
-      if (!now.length) throw new Error(out.join('; '))
-      if (now.length > 1) act.items = now
-      else Object.assign(act, { id: now[0].id, label: now[0].label }), delete act.items
+      if (!keep.length) throw new Error(out.join('; '))
+      if (keep.length > 1) act.items = keep
+      else Object.assign(act, { id: keep[0].id, label: keep[0].label }), delete act.items
       others = []
     }
-    if (!others.length) return archiveNow(t, act, left())
+    if ((act.items ?? [act]).every(i => mayNow(t, wsOf(i.id)))) return archiveNow(t, act, left())
   }
   const on = act?.kind === 'widget' ? widgetWhat(act.id) : undefined // what it runs, in Laki's words, before the user picks
   if (on?.on) throw new Error(`${on.name} is on already`)
@@ -1796,7 +1797,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     const over = have.length + more.length - items.length
     if (over) out.push(`${over} more than the ${AI_ITEMS} one question holds: ask about them once the user has answered`)
     if (items.length > 1) (was.items = items), delete was.text
-    open.text = askText(was)
+    open.text = askText(was) + (was.kind === 'archive' && items.some(i => notMine(t, state.workspaces.find(w => w.id === i.id))) ? NOT_MINE : '')
     open.ask.options = askOptions(was)
     t.chat.splice(t.chat.indexOf(open), 1) // last again, under the tool calls that came since
     t.chat.push(open)
@@ -2220,7 +2221,7 @@ const notMine = (t: Thread, ws?: { fromBot?: { id: string } }) => !t.own && !!bo
 const NOT_MINE = " It isn't a workspace I started."
 // Bots' Activity (botActs.ts): what a bot did on a turn not the user's own message, where that turn came from
 const originOf = (p: { sender?: { name: string }; origin?: string; laki?: boolean }, ask: string, from: string) =>
-  p.sender ? `another bot: ${p.sender.name}` : p.origin === 'a routine' ? `routine: ${/^\[Routine: ([^\]\n]*)\]/.exec(ask)?.[1] ?? '?'}` : p.laki ? (/^- Your check-in:/m.test(ask) ? 'check-in' : 'wake-up') : from.startsWith('Telegram') ? 'Telegram' : from
+  p.sender ? `another bot: ${p.sender.name}` : / \(another bot\)$/.test(p.origin ?? '') ? `another bot: ${p.origin!.replace(/ \(another bot\)$/, '')}` : p.origin === 'a routine' ? `routine: ${/^\[Routine: ([^\]\n]*)\]/.exec(ask)?.[1] ?? '?'}` : p.laki ? (/^- Your check-in:/m.test(ask) ? 'check-in' : 'wake-up') : from.startsWith('Telegram') ? 'Telegram' : from
 const bare = (label: string) => /“(.*)”$/s.exec(label)?.[1] ?? label // a card's label, its name alone
 type Did = { kind: BotAct['kind']; ws?: string; label: string; auto?: boolean }
 function botDid(t: Thread, a: Did) {

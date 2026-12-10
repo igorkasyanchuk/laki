@@ -44,6 +44,7 @@ export const actsToday = (id: string) => count(id).n
 export function botAct(id: string, a: Omit<BotAct, 'at'>) {
   const row: BotAct = { at: Date.now(), ...a, label: maskSecrets(a.label.replace(/\s+/g, ' ').trim()).slice(0, 120) }
   const f = fileOf(id)
+  const c = count(id) // today's from the file before this line goes in
   try {
     mkdirSync(dirname(f), { recursive: true, mode: 0o700 })
     appendFileSync(f, `${JSON.stringify(row)}\n`, { mode: 0o600 })
@@ -52,7 +53,7 @@ export function botAct(id: string, a: Omit<BotAct, 'at'>) {
   } catch (e) {
     log(`bot ${id}: its activity not written: ${(e as Error).message}`)
   }
-  count(id).n++
+  c.n++
   changed()
 }
 

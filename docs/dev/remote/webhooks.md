@@ -18,7 +18,7 @@ a signed one's timestamp required and its signature once within it (a copy with 
 keeps them through a restart (`test/inbound.test.ts`). Then `webhook` `{ name, event, body, project? }`, 202. `hookAdd` (a name,
 `NAME`; a kind; a project) keeps its secret by keychain.ts as `hook:<name>` (the Keychain where it's on, warmed at the start with the other names; else `<data>/hooks/<name>`, 0600, and a file from before is moved in as it's read; each read as the server starts, so a wrapped one unwraps as the window connects; one still locked, Laki's window closed and it not allowed With Laki closed, answers 503 `locked` and says so in the log, not as a bad signature; never state.json) and returns it once;
 `hookSecret` reads it again, `hookRm` drops both, `hookList` the hooks with their local and public URLs. `hookExpose`
-refuses while a `key` hook isn't signed (its secret in every request) unless `unsigned: true` (Settings asks first);
+refuses while a `key` hook isn't signed (its secret in every request) unless `unsigned: true` (Settings asks first); while exposed without it, a `key` hook added or unsigned since is signed only (`pub.unsigned`);
 remote.ts' `hookPublish`, a quick cloudflared tunnel to that port (`cloudflare`) or `tailscale funnel --https=8443`
 (`tailscale`, funnel, `HOOK_PORT`: remote access over tailscale keeps 443; the URL says `:8443`), its `url`, `down` when
 it went; 8443 held by another serve: tailscale refuses it and the error says how to find that one. All four but

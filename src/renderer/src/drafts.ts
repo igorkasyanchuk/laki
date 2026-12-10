@@ -26,6 +26,6 @@ export function carryDraft(from: string, to: string, save: Save) {
   drafts.delete(from)
   drafts.set(to, text)
   void Promise.all([save(from, ''), save(to, text)]).catch(() => {}) // background: the boxes have it now, and the next keystroke saves again
-  globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: from }))
+  globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from, to, text } })) // both boxes, if drawn already
   return true
 }
