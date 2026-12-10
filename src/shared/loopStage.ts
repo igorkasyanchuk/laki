@@ -3,6 +3,7 @@
 // already: its agent tabs' status, its Done check (verify.ts), its diff, its Since I reviewed mark and its PR. Pure
 // (test/loopStage.test.ts). ponytail: Review reads the mark, not whether the diff moved since it (the view has no tree
 // to compare); a merged PR makes the whole loop done
+import { CHECK_TRIES } from './types.ts'
 import type { CheckRun, PR, Stat, Status } from './types.ts'
 
 export type StageId = 'agent' | 'check' | 'review' | 'ship' | 'pr'
@@ -45,7 +46,7 @@ export function loopStages(w: LoopIn): Stage[] {
     : c.status === 'checking'
       ? ['active', 'Checking']
       : c.status === 'failed'
-        ? ['warn', `The check failed: sent back to the agent (try ${c.tries} of 3)`]
+        ? ['warn', `The check failed: sent back to the agent (try ${c.tries} of ${CHECK_TRIES})`]
         : c.status === 'over'
           ? ['warn', `The check failed ${c.tries} times: over to you`]
           : c.review?.state === 'note'

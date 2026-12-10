@@ -18,7 +18,8 @@ import { capsulesOf, collapseOf, fitTabs, TOOLBAR_GROUPS, TOOLBAR_ITEMS, toolbar
 import { placesOf } from '../../shared/types'
 import { click as extClick, WidgetStrip } from './Widgets'
 import { api, openExternal } from './api'
-import { loopStages, type StageId } from '../../shared/loopStage'
+import { loopStages } from '../../shared/loopStage'
+import type { StageId } from '../../shared/loopStage'
 import { fresh } from './motion'
 import { usualText } from '../../shared/nextStep'
 
@@ -293,7 +294,7 @@ function loopOf(app: AppCtx) {
   const stages = ws ? loopStages({ agents: agents.map(t => t.status), check: ws.check, stat: ws.stat, reviewed: ws.reviewed, pr: ws.pr }) : []
   const go: Record<StageId, (() => void) | undefined> = {
     agent: (t => t && (() => selectTab(t.id)))(agents.find(t => t.status === 'waiting') ?? agents.find(t => t.status === 'running') ?? agents[0]),
-    check: ws?.check && (c => () => selectTab(c.tab))(ws.check),
+    check: ws?.check && view.tabs.some(t => t.id === ws.check!.tab) ? (c => () => selectTab(c.tab))(ws.check) : undefined, // its tab still open
     review: ws && (ws.stat?.files || ws.pr?.state === 'OPEN') ? () => void openReview() : undefined,
     ship: () => setDialog('ship'),
     pr: ws?.pr && (u => () => openExternal(u))(ws.pr.url),

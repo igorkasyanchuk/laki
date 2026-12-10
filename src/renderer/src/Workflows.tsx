@@ -2679,25 +2679,27 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
   const [ev, setEv] = useState<'' | 'last' | 'sample' | 'fixture'>('')
   const [tried, setTried] = useState<Tried | null>(null)
   const [last, setLast] = useState<Tried['last']>()
+  const [heardAs, setHeardAs] = useState('') // the event the last one is (custom.*'s: custom.test): Save the last one's
   // fixtures: the project's saved events (.laki/workflows/fixtures/*.json), this workflow's event's first
   const [fixtures, setFixtures] = useState<{ name: string; event?: string }[]>([])
   const [fixture, setFixture] = useState('')
   const loadFixtures = () => item.on && project ? api.call<{ fixtures: { name: string; event?: string }[] }>('flowFixtures', { project }).then(x => setFixtures([...x.fixtures].sort((a, b) => +(b.event === item.on) - +(a.event === item.on))), () => setFixtures([])) : setFixtures([])
   useEffect(() => void loadFixtures(), [project])
   const fx = fixtures.some(f => f.name === fixture) ? fixture : fixtures[0]?.name ?? ''
+  useEffect(() => void (ev === 'fixture' && !fixtures.length && setEv('')), [fixtures]) // none in the project picked now
   const saveFixture = () => {
-    const name = `${item.on}-${new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}`.replace(/[^\w.-]/g, '-')
-    void api.call<{ name: string; path: string }>('flowFixtureSave', { project, event: item.on, name }).then(x => (api.toast(`Saved as ${x.path}`), void loadFixtures(), setFixture(x.name)), e => api.toast((e as Error).message))
+    const name = `${heardAs}-${new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}`.replace(/[^\w.-]/g, '-')
+    void api.call<{ name: string; path: string }>('flowFixtureSave', { project, event: heardAs, name }).then(x => (api.toast(`Saved as ${x.path}`), void loadFixtures(), setFixture(x.name)), e => api.toast((e as Error).message))
   }
   const evWs = ev === 'sample' || ev === 'fixture' ? fixed || ws : ''
   const ask = (use: '' | 'last' | 'sample' | 'fixture') => ({ id: item.id, source: item.source, project, use: use === 'last' ? use : 'sample', ...(use === 'fixture' && fx && { fixture: fx }), ...(evWs && { ws: evWs }), editor: true })
-  useEffect(() => void (item.on && api.call<Tried>('flowEvent', { id: item.id, source: item.source, project, use: 'sample' }).then(t => (setLast(t.last), !t.last && setEv(e => (e === 'last' ? '' : e))), () => {})), [project]) // the project's last one
+  useEffect(() => void (item.on && api.call<Tried>('flowEvent', { id: item.id, source: item.source, project, use: 'sample' }).then(t => (setLast(t.last), setHeardAs(t.name), !t.last && setEv(e => (e === 'last' ? '' : e))), () => {})), [project]) // the project's last one
   useEffect(() => void (ev ? api.call<Tried>('flowEvent', ask(ev)).then(t => (setTried(t), setErr('')), e => (setTried(null), setErr((e as Error).message))) : setTried(null)), [ev, evWs, project, fx])
   const go = () => {
     setBusy(true)
     setErr('')
     if (ev)
-      return void api.call<Tried>('flowEvent', { ...ask(ev), go: true, ...(sim ? { simulate: true } : { dry, budget }), ...(inputs.length && { inputs: vals }) }).then(
+      return void api.call<Tried>('flowEvent', { ...ask(ev), go: true, ...(sim ? { simulate: { ...(from && { from }) } } : { dry, budget }), ...(inputs.length && { inputs: vals }) }).then(
         r => onStarted(r.run!),
         e => (setBusy(false), setErr((e as Error).message)),
       )
@@ -2715,7 +2717,7 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
     <div className="overlay" onPointerDown={e => e.target === e.currentTarget && !busy && onClose()}>
       <form className="modal wf-start" onSubmit={e => (e.preventDefault(), go())} onKeyDown={e => e.key === 'Escape' && (e.stopPropagation(), onClose())}>
         <b>{sim ? 'Simulate' : 'Run'} {item.name}</b>
-        <span className="wf-hint">{sim ? 'Nothing runs: no workspace, agent, command or request. Each block shows what it would be sent; you pick the way it goes, or a run of it decides.' : `${fix ? `Runs in ${fix.name ?? fix.id}, the workspace you picked` : WHERES[item.where]} · ${SESSIONS[item.session]}`}</span>
+        <span className="wf-hint">{sim ? 'Nothing runs: no workspace, agent, command or request. Each block shows what it would be sent; a choice or case whose values are known goes as a run would, else a run of it decides, or you pick.' : `${fix ? `Runs in ${fix.name ?? fix.id}, the workspace you picked` : WHERES[item.where]} · ${SESSIONS[item.session]}`}</span>
         {item.untrusted && !sim && <span className="wf-agent">From this repo, {item.changed ? 'changed since you allowed it' : 'not allowed yet'}: read it before you run it.</span>}
         <label className="wf-field">
           <span>Project</span>

@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { effortsSaid } from './accounts.ts'
-import { CHECK_STEPS, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
+import { CHECK_STEPS, CHECK_TRIES, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { broadcast, changed, checkEnds, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, q, ring, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
 import { hostScript, hostUp, slot, sshOpts } from './hosts.ts'
@@ -39,7 +39,6 @@ function failsIn(ws: Workspace, f?: TestFails): TestFails | undefined {
   const roots = [ws.path, (() => { try { return realpathSync(ws.path) } catch { return ws.path } })()].map(r => `${r}/`)
   return { ...f, tests: f.tests.map(t => (root => (root ? { ...t, file: t.file!.slice(root.length) } : t))(t.file && roots.find(r => t.file!.startsWith(r)))) }
 }
-export const CHECK_TRIES = 3 // failures in a row sent back to the agent, then it's over to you
 const STEP_MIN = Number(process.env.LAKI_CHECK_MIN) || 10 // a script's minutes (tests' fewer)
 const OUT_LINES = 60
 const DIFF_MAX = 60000 // what the reviewer reads of the diff

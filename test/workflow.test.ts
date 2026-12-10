@@ -1506,6 +1506,10 @@ test('workflow dry-run trace: a fixture’s event decides the case; no command o
   r = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: st })), 'staging ends')
   assert.deepEqual((await rig.rpc('flowTrace', { id: st })).skipped, ['build', 'hook', 'bad'])
   assert.deepEqual(simTrace(r).visited.map((s: any) => s.block), ['start', 'which'], 'the page’s own, from flowGet')
+  // no event: its value unknown, the case is yours to pick
+  const bare = await rig.rpc('flowStart', { workflow: 'deploy', project: p.id, simulate: {} })
+  assert.equal((await until(async () => (x => x.status === 'waiting' && x)(await rig.rpc('flowGet', { id: bare.id })), 'it asks at which')).cur, 'which')
+  await rig.rpc('flowStop', { id: bare.id })
 
   // only a plain file in .laki/workflows/fixtures, by a name: no path, no link out, no folder linked in
   await assert.rejects(rig.rpc('flowEvent', { id: 'deploy', project: p.id, fixture: '../../outside' }), /a fixture's name/)

@@ -8,7 +8,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { VERSION } from '../shared/version.ts'
@@ -753,9 +753,10 @@ async function simWork(r: FlowRun, b: Block, vars: Record<string, string>) {
 }
 // a choice's or a case's way worked out as a run would (held: a matches test in the worker), when every value it tests
 // is known: a Start's input, the task, an event's field (a fixture's too), a variable a block before set. A js: branch
-// (it runs only in a real run), or a value nothing simulated set, is yours to pick: undefined
+// (it runs only in a real run), a value nothing simulated set, or an empty one (Simulate's task not given), is yours to
+// pick: undefined
 async function simDecide(r: FlowRun, b: Block, vars: Record<string, string>): Promise<{ exit: string; why: string } | undefined> {
-  const known = (of = '') => !!of && [of, `steps.${of}.answer`, `steps.${of}.output`].some(k => k in vars)
+  const known = (of = '') => !!of && [of, `steps.${of}.answer`, `steps.${of}.output`].some(k => !!vars[k]?.trim())
   const is = (of: string, v: string) => `${of} is ${clip(v.replace(/\s+/g, ' ').trim() || 'empty', 60)}`
   if (b.kind === 'choice') {
     const [yes, no] = b.options ?? []
@@ -2763,22 +2764,24 @@ function sampleOf(name: string): Record<string, unknown> {
 // last real one of its project, unless use: sample; else a sample), its {{event.…}}, each only when: test, whether it
 // would start and why not; go: started the way a real one would be (fromEvent), its trigger "try <name>". A person's
 // start: an untrusted repo workflow runs from the app's sheet (editor), never from the CLI; never a skip or a pause
-export async function flowEvent(o: Ref & { event?: string; payload?: Record<string, unknown>; use?: 'last' | 'sample'; fixture?: string; ws?: string; go?: boolean; dry?: boolean; simulate?: boolean; editor?: boolean; by?: 'agent'; agent?: string; budget?: string; inputs?: Record<string, string> }) {
+export async function flowEvent(o: Ref & { event?: string; payload?: Record<string, unknown>; use?: 'last' | 'sample'; fixture?: string; ws?: string; go?: boolean; dry?: boolean; simulate?: boolean | { from?: string }; editor?: boolean; by?: 'agent'; agent?: string; budget?: string; inputs?: Record<string, string> }) {
   on()
   const pick = o.ws ? picked(o.ws, o.project) : undefined
   const wf = flowFind({ id: o.id, source: o.source, project: pick?.project ?? o.project }) // the workspace's project's first, as flowStart
   if (wf.source === 'builtin') throw template(wf.name)
-  const name = String(o.event || (wf.on === 'custom.*' ? 'custom.test' : wf.on) || '')
+  const project = pick?.project ?? wf.project ?? (o.project ? findProject(o.project).id : undefined)
+  // a fixture's (.laki/workflows/fixtures), the repo's: data, in its own project (never a workspace it names: the one you
+  // picked, below); for custom.*, the custom event it says it is
+  const fx = o.fixture !== undefined && !o.payload ? fixtureRead(project, o.fixture) : undefined
+  const fxEvent = typeof fx?.event === 'string' && fx.event.startsWith('custom.') && fx.event !== 'custom.*' ? fx.event : undefined
+  const name = String(o.event || (wf.on === 'custom.*' ? (fxEvent ?? 'custom.test') : wf.on) || '')
   if (!name) throw new Error(`${wf.name} has no on: name an event (laki flow run --event <name>)`)
   if (name === 'custom.*' || !eventOk(name)) throw new Error(`${name}? an event: laki widget events lists them, or custom.<name>`)
   if (o.payload !== undefined && (!o.payload || typeof o.payload !== 'object' || Array.isArray(o.payload))) throw new Error('the event: a JSON object')
   if (o.payload && JSON.stringify(o.payload).length > 64 << 10) throw new Error('the event: 64 KB at most')
-  const project = pick?.project ?? wf.project ?? (o.project ? findProject(o.project).id : undefined)
   const last = [...heard.entries()].filter(([k]) => (project ? k === `${project}:${name}` : k.endsWith(`:${name}`))).map(([, v]) => v).sort((a, b) => b.at - a.at)[0]
   // an agent's try: never the last real one (another workspace's answer or question, which screen and send ask for)
-  // a fixture's (.laki/workflows/fixtures), the repo's: data, in its own project (never a workspace it names: the one you
-  // picked, below)
-  const fixed = o.fixture !== undefined && !o.payload ? (({ ws: _w, ...f }) => ({ ...f, event: name, at: Date.now(), project: { id: project!, name: findProject(project!).name } }))(fixtureRead(project, o.fixture)) : undefined
+  const fixed = fx && (({ ws: _w, ...f }) => ({ ...f, event: name, at: Date.now(), project: { id: project!, name: findProject(project!).name } }))(fx)
   const from = o.payload ? 'given' : fixed ? 'fixture' : o.use !== 'sample' && last && o.by !== 'agent' ? 'last' : 'sample'
   let payload: Record<string, unknown> = from === 'given' ? { event: name, at: Date.now(), ...o.payload } : fixed ? fixed : from === 'last' ? last!.payload : sampleOf(name)
   if (pick && from !== 'last') payload = { ...payload, ws: eventWs(pick) } // the workspace you picked is the event's
@@ -2801,7 +2804,7 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
   }
   if (!o.go) return res
   if (!h || 'why' in h) throw new Error(res.why)
-  if (o.simulate) return { ...res, run: (await flowStart({ ...h.start, simulate: {}, ...(o.inputs && { inputs: o.inputs }) })).id } // a dry run's trace: nothing runs, its ways worked out from the event where they can be
+  if (o.simulate) return { ...res, run: (await flowStart({ ...h.start, simulate: { ...(typeof o.simulate === 'object' && o.simulate.from && { from: String(o.simulate.from) }) }, ...(o.inputs && { inputs: o.inputs }) })).id } // a dry run's trace: nothing runs, its ways worked out from the event where they can be
   const run = await flowStart({ ...h.start, dry: !!o.dry, ...(o.by && { by: o.by }), ...(o.budget !== undefined && { budget: o.budget }), ...(o.inputs && { inputs: o.inputs }) }) // its Start's inputs, as Run's sheet has them
   return { ...res, run: run.id }
 }
@@ -2823,7 +2826,8 @@ function fixtureRoot(project?: string) {
 function fixtureRead(project: string | undefined, name: unknown): Record<string, unknown> {
   const p = fixtureRoot(project)
   const n = fixtureName(name)
-  const text = repoRead(p.path, `${FIXTURES}/${n}.json`)
+  const big = (lstatSync(join(p.path, FIXTURES, `${n}.json`), { throwIfNoEntry: false })?.size ?? 0) > FIXTURE_MAX // before it's read: repoRead takes 1 MB
+  const text = big ? undefined : repoRead(p.path, `${FIXTURES}/${n}.json`)
   if (text === undefined) throw new Error(`no fixture ${n} in ${p.name} (${FIXTURES}/${n}.json: a plain file there, ${FIXTURE_MAX >> 10} KB at most)`)
   if (text.length > FIXTURE_MAX) throw new Error(`${n}.json: ${FIXTURE_MAX >> 10} KB at most`)
   let v: unknown

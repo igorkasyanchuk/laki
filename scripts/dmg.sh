@@ -50,6 +50,7 @@ cp package.json package-lock.json docs/release-notes.md "$T/"
 undo() {
   local code=$?
   set +e # errexit would stop the trap at its first failing command (a pkill that finds no terminal), before the files are put back
+  [ -n "${UI:-}" ] && kill "$UI" 2> /dev/null # the window's walk, still going (a failure or ^C before its join)
   if [ -f "$H/data/daemon.json" ]; then # a smoke that failed before its own trap ran: its daemon, by the pid it wrote
     pid=$(node -p "require('$H/data/daemon.json').pid" 2> /dev/null || true)
     # only the bundle's own daemon (a stale file's pid may be another process's now)
@@ -94,7 +95,7 @@ else
   SMOKE_CODE=$(cat "$T/smoke.status" 2> /dev/null || echo 1)
 fi
 UI_CODE=0
-if [ -n "$UI" ]; then wait "$UI" || UI_CODE=$?; fi
+if [ -n "$UI" ]; then wait "$UI" || UI_CODE=$?; UI_DONE=$UI; UI=; fi
 if [ "$UI_CODE" != 0 ]; then
   tail -40 "$T/ui.log"
   loud "the window's smoke test failed: no dmg. Its screenshots: $ROOT/dist/ui-smoke"
@@ -104,7 +105,7 @@ if [ "$SMOKE_CODE" != 0 ]; then
   loud "the packaged app's smoke test failed: no dmg"
 fi
 [ "$UI_CODE" = 0 ] && [ "$SMOKE_CODE" = 0 ] || exit 1
-[ -n "$UI" ] && tail -3 "$T/ui.log"
+[ -n "${UI_DONE:-}" ] && tail -3 "$T/ui.log"
 [ "${LAKI_SKIP_SMOKE:-}" = 1 ] || tail -5 "$LOG"
 
 npx electron-builder --mac dmg --prepackaged "$APP" --publish never "-c.directories.output=$OUT"
