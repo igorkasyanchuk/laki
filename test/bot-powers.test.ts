@@ -46,8 +46,8 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   or.answers.push(call('laki_pr_merge', { ws: ws.id }), reply({ content: 'Merged PR #17.' }))
   await rig.rpc('scheduleRun', { id: s.id })
   await until(() => merges() === 2, 'merged from a routine')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended') // the merge lands mid-turn: its last call after it
   assert.match(lastUser(or.hits.at(-2)), /^\[This is not the user's message: it is from a routine\.\]\n\[Routine: Merger\]/)
-  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
   assert.ok(!(await chat()).some((m: any) => m.ask && m.ask.picked === undefined), 'no card')
 
   // failing checks: a merge-anyway card; a typed "no" closes it. Running: merge when they pass sets Merge when green

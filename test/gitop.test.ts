@@ -48,7 +48,7 @@ test('gitOp: a merge stopped on a conflict shows with its files; resolve tells t
   clash('2')
   const head = g(ws.path, 'rev-parse', 'HEAD')
   fails(ws.path, 'rebase', base)
-  const op = await until(async () => (o => o?.kind === 'rebase' && o)(await opOf()), 'the paused rebase')
+  const op = await until(async () => (o => o?.kind === 'rebase' && o.conflicts?.length && o)(await opOf()), 'the paused rebase') // its conflicts too: under load the scan can see the rebase first
   assert.deepEqual(op, { kind: 'rebase', branch: ws.branch, conflicts: ['clash.txt'] })
   // a todo with an exec line (what a sandboxed agent could leave): continue and abort refused, said where
   const todo = join(g(ws.path, 'rev-parse', '--absolute-git-dir'), 'rebase-merge', 'git-rebase-todo')
