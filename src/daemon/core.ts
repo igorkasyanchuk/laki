@@ -2827,10 +2827,10 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
   changed()
 }
 // a tab gone (closed, its workspace deleted, its start failed): its sandbox's settings file (netFile), its project's MCP
-// servers with their env (mcpFile), its start's keys, its proxy password (netProxy.ts)
+// servers with their env (mcpFile), its last answer, its start's keys, its proxy password (netProxy.ts)
 function tabFilesGone(id: string) {
   rmSync(join(dir, 'net', `${id}.json`), { force: true })
-  rmSync(join(dir, 'mcp', `${id}.json`), { force: true })
+  rmSync(join(dir, 'mcp', `${id}.json`), { force: true }), rmSync(join(runDir, `${id}.last`), { force: true }) // R7: its last answer (nothing reads a closed tab's: ⇧⌘T's is a tab of its own)
   rmSync(keysDir(id), { recursive: true, force: true }) // its start's keys (wrapBox.ts tabKeysPut)
   for (const a of ['opencode', 'pi', 'claude', 'codex', 'grok']) rmSync(join(dir, a, 'notes', `${id.replace(/[^\w.-]/g, '')}.md`), { force: true }) // memoryFile's
   proxyDrop(id)
@@ -3595,8 +3595,8 @@ const RESTORE_GAP = Number(process.env.LAKI_RESTORE_GAP ?? 2500)
 export const queued = new Set<string>()
 export const dormant = new Set<string>() // queued ones nextRestore skips (wsTrash.ts' restored tabs too)
 export function restoreAll() {
-  for (const f of readdirSync(runDir)) if (/\.(setup|go|err|sb)$/.test(f)) rmSync(join(runDir, f), { force: true }) // hostTab's too; mcpShare's profiles
   state.tabs = state.tabs.filter(t => t.kind === 'agent' || t.kind === 'shell' || (t.kind === 'dev' && t.again) || sessions.has(t.id)) // sessions: ptyAdopt's, still running
+  for (const f of readdirSync(runDir)) if (/\.(setup|go|err|sb)$/.test(f) || (f.endsWith('.last') && !state.tabs.some(t => `${t.id}.last` === f))) rmSync(join(runDir, f), { force: true }) // hostTab's too; mcpShare's profiles; R7: a gone tab's last answer
   const after = (Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0) * 60_000
   for (const ws of state.workspaces)
     if (!ws.archived)

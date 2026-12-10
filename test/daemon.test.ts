@@ -557,3 +557,27 @@ test("Ship's secret check: a staged key stops the ship, masked everywhere; Not a
   for (const said of [JSON.stringify([d, r, s]), cli.out, cli.err, logs, rig.out, JSON.stringify(await rig.rpc('state'))]) assert.equal(said.includes(KEY), false)
   assert.equal(JSON.stringify((await rig.rpc('state')).workspaces).includes('secretOk'), false, "the hashes stay out of the view")
 })
+
+test("R7: a tab's last answer (<data>/run/<tab>.last) goes with the tab: closed, its workspace deleted, or a stray one as the daemon starts", async t => {
+  const rig = await fresh(t)
+  const last = (id: string) => join(rig.data, 'run', `${id}.last`)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const a = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const b = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  for (const id of [a.id, b.id]) {
+    await rig.rpc('hook', { tab: id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit' } })
+    await rig.rpc('hook', { tab: id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: `done in ${id}` } })
+  }
+  assert.equal(readFileSync(last(a.id), 'utf8'), `done in ${a.id}`)
+  writeFileSync(join(rig.data, 'run', 'tab-gone.last'), 'from a tab gone') // a daemon before this one's
+  await rig.stop()
+  await rig.start()
+  await until(() => !existsSync(join(rig.data, 'run', 'tab-gone.last')), 'a stray one swept')
+  assert.ok(existsSync(last(a.id)) && existsSync(last(b.id)), "a tab's that's still here stays")
+  await rig.rpc('tabClose', { id: a.id })
+  assert.ok(!existsSync(last(a.id)), 'closed (⇧⌘T brings back a tab of its own)')
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).closed?.length, 1, 'still there to bring back')
+  await rig.rpc('wsRm', { id: ws.id, allowLose: true })
+  assert.ok(!existsSync(last(b.id)), 'its workspace deleted')
+})
