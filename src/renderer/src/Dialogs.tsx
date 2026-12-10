@@ -832,7 +832,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           call={call}
           onClose={() => setDialog(null)}
           onShip={async ({ autoLand, autoFix, ...a }) => {
-            const t = await gated(ws, 'ship', force => call<TabView | { held: GateHeld[] } | { secrets: SecretFound[] }>('ship', { ws: ws.id, ...a, force }))
+            const t = await gated(ws, 'ship', force => call<TabView | { held: GateHeld[] } | { secrets: SecretFound[] } | { hooks: string[] }>('ship', { ws: ws.id, ...a, force }))
             if (!t || !('id' in t)) return t // the secret check's finds: the sheet shows them
             // the PR's switches as the sheet left them (a PR the ship opens takes them)
             if (a.mode === 'pr') for (const [k, v] of [['autoLand', autoLand], ['autoFix', autoFix]] as const) if (!!ws[k] !== v) call('wsSet', { id: ws.id, [k]: v }).catch(() => {})

@@ -14,6 +14,7 @@ import { AGENT_NAMES, fillTemplate, type GateHeld, type PR, type SecretFound, ty
 import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
 import { reviewSteps } from './ai.ts'
 import * as cs from './codespace.ts'
+import { hookChanges } from './gitFence.ts'
 import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
@@ -56,7 +57,7 @@ const swapped = async (ws: Workspace, links: string[]) => (links.length ? (await
 // U5: the Ship sheet's, all optional (laki ship's flags; none: as before, every change, gh pr create --fill). files: the
 // changed paths to commit (treeOf's, the others stay uncommitted); mode: stop after the commit or the push; title and
 // body: the PR's (else gh's --fill); base: the PR's base branch; reviewers: GitHub logins or org/team names
-export type ShipOpts = GateOpts & { files?: string[]; title?: string; body?: string; draft?: boolean; base?: string; reviewers?: string[]; mode?: 'commit' | 'push' | 'pr'; allowSecrets?: true | string[]; proof?: boolean; walk?: boolean; close?: boolean } // walk: the Review tab's kept Walk through as a reading order in the PR's body (walkOf), only when true; proof: the last Done check's facts in the PR's body (proofOf): unset when current, true a stale one's note too, false none
+export type ShipOpts = GateOpts & { files?: string[]; title?: string; body?: string; draft?: boolean; base?: string; reviewers?: string[]; mode?: 'commit' | 'push' | 'pr'; allowSecrets?: true | string[]; allowHooks?: true | 'skip'; proof?: boolean; walk?: boolean; close?: boolean } // walk: the Review tab's kept Walk through as a reading order in the PR's body (walkOf), only when true; proof: the last Done check's facts in the PR's body (proofOf): unset when current, true a stale one's note too, false none
 const NAME_OK = /^[A-Za-z0-9][\w.-]*(\/[A-Za-z0-9][\w.-]*)?$/
 // what treeOf's tree changes against HEAD, each path once (no renames: a rename is its old path gone and its new one)
 async function changedIn(ws: Workspace, tree: string) {
@@ -293,10 +294,13 @@ export async function shipDraft(ref: string) {
   const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
   const closes = await closesOf(ws).catch(() => undefined) // the sheet's Close #n when merged, on
   const trailers = trailersOf(ws) // the sheet's + line under the message: what ship adds to it
-  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(failed && { secretsFailed: true }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
+  const hooks = await hooksOf(ws, tree).catch(() => [] as string[]) // S8: the sheet's warning, and its Run them
+  return { ...(hooks.length && { hooks }), title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(failed && { secretsFailed: true }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
 }
 
-export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
+// S8: the branch's hook files Ship's git would run as you (gitFence.ts hookChanges)
+const hooksOf = (ws: Workspace, tree: string) => hookChanges(ws, tree, (...a) => git(ws, ...a), findProject(ws.project).path)
+export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] } | { hooks: string[] }> {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')
   if (!message?.trim()) throw new Error('a commit message is needed')
@@ -358,6 +362,12 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   }
   if (allowed?.size) (ws.secretOk = [...new Set([...(ws.secretOk ?? []), ...allowed])].slice(-200)), save()
   if (o.allowSecrets === true) wsLog(ws, 'ship: secret check skipped, you said ship anyway')
+  // S8: hooks the branch added or changed run only at your yes (allowHooks: the sheet's Run them, laki ship
+  // --allow-hooks), never an agent's or over remote access (main.ts agentNo, remoteNo)
+  if (o.allowHooks && agentCaller(o.from)) throw new Error("an agent can't let Ship run the hooks its branch changed: it's the user's (ask them)")
+  const hooks = await hooksOf(ws, tree)
+  if (hooks.length && o.allowHooks === undefined) return wsLog(ws, `ship: stopped, the branch changed hooks Ship would run as you: ${hooks.slice(0, 5).join(', ')}${hooks.length > 5 ? '…' : ''}`), { hooks }
+  if (hooks.length) wsLog(ws, `ship: you said ${o.allowHooks === 'skip' ? 'skip the hooks' : "run the branch's changed hooks"}: ${hooks.slice(0, 5).join(', ')}`)
   // the last Done check's facts after the body (the template's too; none given and no template: shipWords' body, as the
   // sheet shows it, so --fill's words go): unset, when it checked this tree; true, a stale one's note too; false, none.
   // A body that has the section already (the sheet's, edited there) gets none
@@ -386,6 +396,8 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     // every git from here, gh's and glab's and a submodule's that one of them starts (git hands these on): no fsmonitor
     // program, whatever a repo's config names. Not core.hooksPath: Ship runs your pre-commit and pre-push hooks
     'n=${GIT_CONFIG_COUNT:-0}; export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.fsmonitor" "GIT_CONFIG_VALUE_$n=false"',
+    // S8's Skip them: no hook of any git from here (commit's, push's)
+    ...(o.allowHooks === 'skip' ? ['n=$GIT_CONFIG_COUNT; export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.hooksPath" "GIT_CONFIG_VALUE_$n=/dev/null"'] : []),
     // the commit: exactly the tree Laki checked ($LAKI_TREE) on the commit it checked from ($LAKI_PARENT), never the
     // worktree's index (the agent's to write while this runs). Your hooks run as git commit runs them, pre-commit on
     // an index of Laki's holding that tree (one that changes it stops the ship: ship again to check that); the branch

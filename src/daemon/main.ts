@@ -691,7 +691,7 @@ const api = {
   tunnelStart: async (p: In<typeof remoteMod.tunnelStart>) => (await exposeAsk(p), remoteMod.tunnelStart(p)), // S7: an agent's asks you, unless the project says who
   tunnelStop: (p: In<typeof remoteMod.tunnelStop>) => remoteMod.tunnelStop(p),
   tunnelCheck: (p: In<typeof remoteMod.tunnelCheck>) => remoteMod.tunnelCheck(p), // Settings › Tunnels: is the named tunnel ready
-  ship: (p: Parameters<typeof shipMod.ship>[2] & { ws: string; message: string }) => shipMod.ship(p.ws, p.message, { force: p.force === true, from: p.from, ...((p.allowSecrets === true || Array.isArray(p.allowSecrets)) && { allowSecrets: p.allowSecrets === true || p.allowSecrets.map(String) }), ...(Array.isArray(p.files) && { files: p.files.map(String) }), ...(typeof p.title === 'string' && { title: p.title }), ...(typeof p.body === 'string' && { body: p.body }), draft: p.draft === true, ...(typeof p.base === 'string' && { base: p.base }), ...(Array.isArray(p.reviewers) && { reviewers: p.reviewers.map(String) }), ...(typeof p.mode === 'string' && { mode: p.mode }), ...(typeof p.proof === 'boolean' && { proof: p.proof }), ...(p.walk === true && { walk: true }), ...(p.close === false && { close: false }) }),
+  ship: (p: Parameters<typeof shipMod.ship>[2] & { ws: string; message: string }) => shipMod.ship(p.ws, p.message, { force: p.force === true, from: p.from, ...((p.allowSecrets === true || Array.isArray(p.allowSecrets)) && { allowSecrets: p.allowSecrets === true || p.allowSecrets.map(String) }), ...((p.allowHooks === true || p.allowHooks === 'skip') && { allowHooks: p.allowHooks }), ...(Array.isArray(p.files) && { files: p.files.map(String) }), ...(typeof p.title === 'string' && { title: p.title }), ...(typeof p.body === 'string' && { body: p.body }), draft: p.draft === true, ...(typeof p.base === 'string' && { base: p.base }), ...(Array.isArray(p.reviewers) && { reviewers: p.reviewers.map(String) }), ...(typeof p.mode === 'string' && { mode: p.mode }), ...(typeof p.proof === 'boolean' && { proof: p.proof }), ...(p.walk === true && { walk: true }), ...(p.close === false && { close: false }) }),
   shipDraft: (p: { ws: string }) => shipMod.shipDraft(p.ws),
   shipBody: (p: In<typeof shipMod.shipBody>) => shipMod.shipBody(p), // Update description: a draft against the PR's body, or put on it
   shipDraftAi: (p: In<typeof shipDraftAi>) => shipDraftAi(p), // the Ship sheet's ✨ Draft from diff
@@ -967,7 +967,7 @@ const remoteNo = (method: string, p: Params) =>
   REMOTE_NO.has(method) ||
   (method === 'widgetSet' && (p?.on === true || p?.net === true || p?.source !== undefined)) ||
   (method === 'settingsSet' && changes(p, k => REMOTE_KEYS.test(k))) ||
-  (method === 'shareStart' && Number(p?.hours ?? 0) === 0) ||
+  (method === 'shareStart' && Number(p?.hours ?? 0) === 0) || (method === 'ship' && p?.allowHooks !== undefined) || // S8: the branch's hooks, the Mac's own yes
   (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined)) || // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
   (method === 'alertAnswer' && alertMacOnly(p) && BOUND_PICKS.includes(String(p?.choice))) // T13: a bound client's Revoke or Allow this program
 
@@ -1216,7 +1216,7 @@ function boundNotice(c: clientsMod.Client, prog: clientsMod.Prog) {
 // without yolo: no agent that never asks, by the mode it names or its profile's (as an agent's own laki new: agentNoCmd),
 // none outside its sandbox, no message into one running so (a prompt there is as strong as a command). No gate overridden
 // (force) and no secret check skipped. What asks you in the app still does: a handler's own asks, Touch ID
-type ClientCall = { kind?: unknown; preset?: unknown; presets?: unknown; cmd?: unknown; perm?: unknown; sandbox?: unknown; target?: unknown; enter?: unknown; text?: unknown; force?: unknown; allowSecrets?: unknown; codespace?: unknown; forkOf?: unknown; resume?: unknown; id?: unknown; ws?: unknown; project?: unknown }
+type ClientCall = { kind?: unknown; preset?: unknown; presets?: unknown; cmd?: unknown; perm?: unknown; sandbox?: unknown; target?: unknown; enter?: unknown; text?: unknown; force?: unknown; allowSecrets?: unknown; allowHooks?: unknown; codespace?: unknown; forkOf?: unknown; resume?: unknown; id?: unknown; ws?: unknown; project?: unknown }
 // T1: a trusted client's call is held by the rules agents already pass, a scope lifting one named refusal: the method
 // (gates.ts clientMethod: the reads, its scopes' methods), Recording mode (hiddenNo), then without cmd a command of its
 // own (core.ownCmd), a terminal's screen or send, keys without Enter, editing keys or a ! line (bangNo, boxNo's);
@@ -1233,7 +1233,7 @@ function clientNo(method: string, p: ClientCall, c: clientsMod.Client) {
   if (m) no(`call ${method}`, m.scope)
   clientHidden(method, p)
   clientProject(method, p, c)
-  if (p.force === true || (p.allowSecrets !== undefined && p.allowSecrets !== false)) no('override a gate or the secret check') // any method's, by the parameter: one that gains a force later too
+  if (p.force === true || (p.allowSecrets !== undefined && p.allowSecrets !== false) || p.allowHooks !== undefined) no('override a gate, the secret check or the hook check') // any method's, by the parameter: one that gains a force later too
   if (method === 'wsNew' || method === 'wsFan' || method === 'tabNew') {
     if (p.codespace !== undefined) no('start a cloud workspace (a codespace, billed to you)')
     // a chat by its id (claude's --resume, --fork-session) may be another project's or a hidden one's; no tab says whose
@@ -1710,7 +1710,7 @@ function agentNo(method: string, p: Params) {
   else if (method === 'tabReopen' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error('an agent can reopen a closed tab in its own workspace only')
   else if (method === 'prThreads' && p.all === true) notAgent(p, "read everyone's PR comments (only trusted reviewers' go to agents)")
   else if ((method === 'wsNew' || method === 'tabNew') && p.sandbox === false) notAgent(p, "start an agent outside its profile's sandbox")
-  else if (method === 'ship' && p.allowSecrets !== undefined && p.allowSecrets !== false) notAgent(p, 'ship past the secret check (the user says what is not a secret)')
+  else if (method === 'ship' && ((p.allowSecrets !== undefined && p.allowSecrets !== false) || p.allowHooks !== undefined)) notAgent(p, p.allowHooks !== undefined ? "let Ship run the hooks the branch changed (the user's yes)" : 'ship past the secret check (the user says what is not a secret)')
   else if (method === 'aiAsk' && String(p.chat ?? '').startsWith('widget:')) notAgent(p, "ask in an extension's page chat (what Laki AI changes there stays on)")
   else if (method === 'tunnelStart' && p.host !== undefined) notAgent(p, 'make a permanent tunnel (a public address that stays, a DNS record of yours)')
   else if (method === 'tabSet' && p.clip !== undefined) notAgent(p, 'let a tab copy to the clipboard (the user answers that)')

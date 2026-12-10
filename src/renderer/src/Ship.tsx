@@ -15,7 +15,7 @@ import { ChipsInput } from './ChipsInput'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[] }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[] }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -26,7 +26,7 @@ const SPLIT_FROM = 12 // files changed past which Ship offers Split into stack�
 type Detent = 'peek' | 'half' | 'full'
 const DETENTS: Detent[] = ['peek', 'half', 'full']
 const withProof = (body: string, md: string) => (md && !body.includes(md) ? [body.trimEnd(), md].filter(Boolean).join('\n\n') : body) // the section at the end, once
-export type ShipAsk = { message: string; files?: string[]; title?: string; body?: string; draft: boolean; base?: string; reviewers?: string[]; mode: ShipMode; autoLand: boolean; autoFix: boolean; allowSecrets?: string[]; proof?: boolean; walk?: boolean }
+export type ShipAsk = { message: string; files?: string[]; title?: string; body?: string; draft: boolean; base?: string; reviewers?: string[]; mode: ShipMode; autoLand: boolean; autoFix: boolean; allowSecrets?: string[]; allowHooks?: true | 'skip'; proof?: boolean; walk?: boolean }
 // Add reading order, per project (laki.shipWalk: the ones it's on for): off until you tick it
 const WALK_KEY = 'laki.shipWalk'
 const walkSaved = (): Record<string, true> => {
@@ -61,6 +61,12 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [found, setFound] = useState<SecretFound[]>([])
   const [ok, setOk] = useState<Set<string>>(new Set())
   const [tried, setTried] = useState<ShipMode | null>(null)
+  // S8: hooks the branch changed that Ship's git would run as you, until you say Run them or Skip them (this ship only)
+  const [hooks, setHooks] = useState<string[]>([])
+  const [hookPick, setHookPick] = useState<'run' | 'skip' | ''>('')
+  const [hookView, setHookView] = useState<{ path: string; fd?: FileDiff } | null>(null)
+  const viewHook = (path: string) =>
+    hookView?.path === path ? setHookView(null) : (setHookView({ path }), call<{ diff: string }>('diff', { ws: ws.id }).then(r => setHookView(v => (v?.path === path ? { path, fd: diffByFile(r.diff).get(path) ?? NO_DIFF } : v)), () => setHookView(v => (v?.path === path ? { path, fd: NO_DIFF } : v))))
   const [updating, setUpdating] = useState(false) // Update from <base> at work: the sheet's buttons wait
   const [drafting, setDrafting] = useState(false) // ✨ Draft from diff at work (Laki AI: shipDraftAi)
   const [mine, setMine] = useState<{ msg: string; title: string; body: string } | null>(null) // the words before Laki AI's, for Restore
@@ -82,7 +88,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
       x =>
         again
           ? (setOn(o => new Set(x.files.map(f => f.path).filter(p => o.has(p) || !d?.files.some(f => f.path === p)))), setD(x), setFound(x.secrets ?? []))
-          : (setD(x), setReviewers((x.owners ?? []).join(',')), setMsg(x.message), setPrTitle(x.title), setBody((b => (x.closes ? withCloses(b, x.closes.number) : b))(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body)), setCloseOn(!!x.closes), setProofOn(x.proof === 'yes'), setBase(x.base), setOn(new Set(x.files.map(f => f.path))), setFound(x.secrets ?? [])),
+          : (setD(x), setReviewers((x.owners ?? []).join(',')), setMsg(x.message), setPrTitle(x.title), setBody((b => (x.closes ? withCloses(b, x.closes.number) : b))(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body)), setCloseOn(!!x.closes), setProofOn(x.proof === 'yes'), setBase(x.base), setOn(new Set(x.files.map(f => f.path))), setFound(x.secrets ?? []), setHooks(x.hooks ?? [])),
       e => setErr(String(e?.message ?? e)),
     )
     call<{ diff: string }>('diff', { ws: ws.id, uncommitted: true }).then(r => (setDiffs(diffByFile(r.diff)), setRisks(risksOf(r.diff))), () => setDiffs(new Map()))
@@ -112,9 +118,11 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
     setTried(mode)
     try {
       // the files as ticked, always: one an agent wrote since the sheet opened isn't in it, so it stays out
-      const r = await onShip({ message: msg.trim(), files: picked.map(f => f.path), title: prTitle.trim() || undefined, body, draft, base: base.trim() && base.trim() !== d?.base ? base.trim() : undefined, reviewers: reviewers.split(/[\s,]+/).filter(Boolean), mode, autoLand, autoFix, ...(allow.size && { allowSecrets: [...allow] }), proof: false /* the section is in the body, as you left it */, ...(walkOn && d?.walk && { walk: true }) })
+      const r = await onShip({ message: msg.trim(), files: picked.map(f => f.path), title: prTitle.trim() || undefined, body, draft, base: base.trim() && base.trim() !== d?.base ? base.trim() : undefined, reviewers: reviewers.split(/[\s,]+/).filter(Boolean), mode, autoLand, autoFix, ...(allow.size && { allowSecrets: [...allow] }), ...(hookPick && { allowHooks: hookPick === 'run' ? true : 'skip' }), proof: false /* the section is in the body, as you left it */, ...(walkOn && d?.walk && { walk: true }) })
       const again = (r as { secrets?: SecretFound[] } | undefined)?.secrets
       if (again) setFound(again)
+      const hk = (r as { hooks?: string[] } | undefined)?.hooks
+      if (hk) setHooks(hk), setDet('full')
     } catch (e) {
       setErr(String((e as Error)?.message ?? e))
     } finally {
@@ -241,6 +249,11 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
                 ) : (
                   'no secrets found'
                 )}
+                {!!hooks.length && !hookPick && (
+                  <button type="button" className="link warn" onClick={() => setDet('full')}>
+                    {' · '}hooks changed
+                  </button>
+                )}
               </span>
               {reviewers.split(/[\s,]+/).filter(Boolean).map(r => (
                 <span key={r} className="chip">{r}</span>
@@ -269,6 +282,28 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
               <button type="button" className="ghost" onClick={() => setSplit(null)}>
                 Cancel
               </button>
+            </div>
+          </div>
+        )}
+        {!!hooks.length && (
+          <div className="ship-secrets" role="alert">
+            <div className="warn small">{tried && !hookPick ? 'Not shipped: ' : ''}this branch changed git hooks that Ship runs as you, outside the agent's sandbox. Look at them first.</div>
+            {hooks.map(f => (
+              <div key={f} className="ship-secret small">
+                <span className="ship-name mono" title={f}>{f}</span>
+                <button type="button" className="link" onClick={() => viewHook(f)}>
+                  {hookView?.path === f ? 'Hide' : 'View diff'}
+                </button>
+              </div>
+            ))}
+            {hookView && <div className="sp-diff ship-diff">{hookView.fd ? <DiffRows fd={hookView.fd} split={false} cls={l => lineClass(l)} row={() => ({})} head={l => l.text} /> : <div className="muted small">Loading…</div>}</div>}
+            <div className="row small">
+              <label>
+                <input type="radio" name="ship-hooks" checked={hookPick === 'run'} onChange={() => setHookPick('run')} /> Run them
+              </label>
+              <label>
+                <input type="radio" name="ship-hooks" checked={hookPick === 'skip'} onChange={() => setHookPick('skip')} /> Skip all hooks this time
+              </label>
             </div>
           </div>
         )}

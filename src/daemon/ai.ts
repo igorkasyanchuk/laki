@@ -2284,10 +2284,11 @@ async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
   }
   if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
   if (a.kind === 'ship') {
-    const r = await rpc<{ held?: GateHeld[]; secrets?: { file?: string }[] }>('ship', { ws: a.id, message: a.text })
+    const r = await rpc<{ held?: GateHeld[]; secrets?: { file?: string }[]; hooks?: string[] }>('ship', { ws: a.id, message: a.text })
     const no = held(r)
     if (no) throw no
     if (r?.secrets?.length) throw new Error(`not shipped: what looks like a secret in ${r.secrets.map(s => s.file).join(', ')}: look at it in Laki first`)
+    if (r?.hooks?.length) throw new Error(`not shipped: the branch changed git hooks Ship would run (${r.hooks.join(', ')}): look at them in Laki first`)
     return `Shipped ${a.label}.`
   }
   await rpc('send', { target: a.id, text: a.text })

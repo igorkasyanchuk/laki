@@ -3,7 +3,7 @@
 // that Laki's git would run as you (gitTampered, gitGuard: Ship, Update, a restack refuse). core re-exports them. Out of
 // core's import cycle: node and a type only.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
 
 // git Laki runs as you in a repo an agent wrote to: its hooks (a repo's own .git/hooks, core.hooksPath: husky's in its tree)
@@ -78,6 +78,30 @@ export function gitTampered(path: string): string | undefined {
     const k = /^\s*(fsmonitor|hookspath|sshcommand)\s*=|^\s*\[\s*include/im.exec(read(f))
     if (k) return `${f} sets ${k[1] ? `core.${k[1]}` : 'an include'} (a program git would run as you)`
   }
+}
+// S8: the hooks Ship's git runs as you (pre-commit, commit-msg, pre-push: SAFE_GIT leaves them on there) from the branch's
+// own files: core.hooksPath when it's inside the worktree, and .husky. Each such path the candidate tree (treeOf's)
+// changes against where the branch left its base, and each file on disk there git doesn't track (husky's ignored .husky/_)
+// that isn't the same as in the project's own checkout: an agent's edit there would run outside its sandbox at the next
+// Ship. g: core's git in the worktree (out of core's cycle); checkout: the project's folder. ponytail: a hook's script
+// may run more of the branch's files (package.json's scripts, lint-staged's config): those aren't checked
+export async function hookChanges(ws: Workspace, tree: string, g: (...args: string[]) => Promise<string>, checkout?: string): Promise<string[]> {
+  const dirs = new Set(['.husky'])
+  const hp = (await g('config', '--get', 'core.hooksPath').catch(() => '')).trim()
+  const rel = hp && relative(ws.path, resolve(ws.path, hp))
+  if (rel && !rel.startsWith('..') && !isAbsolute(rel)) dirs.add(rel)
+  const from = (await g('merge-base', ws.base, 'HEAD').catch(() => '')).trim() || ws.base
+  const out = (await g('diff-tree', '-r', '-z', '--name-only', '--no-renames', from, tree, '--', ...dirs)).split('\0').filter(Boolean)
+  if (ws.host || !checkout) return out
+  const loose = (await g('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...dirs).catch(() => '')).split('\0').filter(Boolean)
+  const same = (f: string) => {
+    try {
+      return readFileSync(join(ws.path, f)).equals(readFileSync(join(checkout, f)))
+    } catch {
+      return false
+    }
+  }
+  return [...out, ...loose.filter(f => !same(f))]
 }
 // a worktree's git worktree lock: its reason ('' when none given), undefined when it isn't locked (or isn't a worktree)
 export function worktreeLock(path: string): string | undefined {
