@@ -633,7 +633,7 @@ export function botSuggest(o: { bot?: string; title?: unknown; why?: unknown; pr
   const b = findBot(o.bot)
   const title = String(o.title ?? '').replace(/\s+/g, ' ').trim()
   const why = String(o.why ?? '').replace(/\s+/g, ' ').trim()
-  if (!title || title.length > 80) throw new Error('title: the task, in 80 characters at most')
+  if (!title || title.length > 80 || !sugKey(title)) throw new Error('title: the task in words, 80 characters at most')
   if (!why || why.length > 200) throw new Error('why: the reason, in 200 characters at most')
   const project = o.project === undefined || o.project === null || o.project === '' ? undefined : findProject(String(o.project)).id
   if (project && b.projects?.length && !b.projects.includes(project)) throw new Error(`${b.name} works in its own projects only (its Settings › Projects)`)

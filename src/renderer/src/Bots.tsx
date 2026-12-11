@@ -524,7 +524,8 @@ function BotSuggestions({ b }: { b: BotView }) {
     const t = setTimeout(() => setUndo(undefined), 8000)
     return () => clearTimeout(t)
   }, [undo])
-  const act = (id: string, a: 'start' | 'dismiss' | 'undo') => (setErr(''), api.call('botSuggestion', { id: b.id, suggestion: id, act: a }))
+  const [busy, setBusy] = useState<string>() // a card's call in flight: its buttons off
+  const act = (id: string, a: 'start' | 'dismiss' | 'undo') => (setErr(''), setBusy(id), api.call('botSuggestion', { id: b.id, suggestion: id, act: a }).finally(() => setBusy(undefined)))
   const list = b.suggestions ?? []
   if (!list.length && !undo) return null
   return (
@@ -543,10 +544,10 @@ function BotSuggestions({ b }: { b: BotView }) {
               <b>{s.title}</b>
               <span className="muted small">{s.why}</span>
             </span>
-            <button type="button" className="primary" onClick={() => void act(s.id, 'start').catch(fail(setErr))}>
+            <button type="button" className="primary" disabled={busy === s.id} onClick={() => void act(s.id, 'start').catch(fail(setErr))}>
               Start
             </button>
-            <button type="button" onClick={() => void act(s.id, 'dismiss').then(() => setUndo({ id: s.id, title: s.title }), fail(setErr))}>
+            <button type="button" disabled={busy === s.id} onClick={() => void act(s.id, 'dismiss').then(() => setUndo({ id: s.id, title: s.title }), fail(setErr))}>
               Dismiss
             </button>
           </div>
@@ -554,7 +555,7 @@ function BotSuggestions({ b }: { b: BotView }) {
       {undo && (
         <div className="bot-sug-undo muted small" role="status">
           Dismissed “{undo.title}” for 30 days.
-          <button type="button" className="link" onClick={() => void act(undo.id, 'undo').then(() => setUndo(undefined), fail(setErr))}>
+          <button type="button" className="link" disabled={busy === undo.id} onClick={() => void act(undo.id, 'undo').then(() => setUndo(undefined), fail(setErr))}>
             Undo
           </button>
         </div>
@@ -970,15 +971,18 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const pickTeam = (t?: (typeof BOT_TEAMS)[number]) => (setTeam(t), setNames(t?.bots.map(x => x.name) ?? []), setSkip(new Set()), setErr(''))
   const mac = /Mac/.test(navigator.platform) // Ask me runs in macOS's sandbox (bots.ts BOX_MISSING)
   const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
+  const [making, setMaking] = useState(false) // its call in flight: Create and Make the team off (a double click makes one)
   const make = () =>
-    api
+    (setMaking(true), api)
       .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) }) // one call: refused whole, never half made
       .then(b => onMade(b.id), fail(setErr))
+      .finally(() => setMaking(false))
   const kept = team?.bots.flatMap((x, i) => (skip.has(x.name) ? [] : [i])) ?? []
   const makeTeam = () =>
-    api
+    (setMaking(true), api)
       .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...(cap.trim() && { cap: Number(cap) }), ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) })
       .then(made => onMade(made[0].id), fail(setErr))
+      .finally(() => setMaking(false))
   const runs = (
     <>
       <div className="bot-field">
@@ -1045,7 +1049,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
           {runs}
           {err && <div className="ai-err">{err}</div>}
           <div className="row">
-            <button type="button" className="primary" disabled={kept.some(i => !names[i]?.trim())} onClick={() => void makeTeam()}>
+            <button type="button" className="primary" disabled={making || kept.some(i => !names[i]?.trim())} onClick={() => void makeTeam()}>
               Make the team ({kept.length} bots)
             </button>
             <button type="button" onClick={() => pickTeam()}>
@@ -1105,7 +1109,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
         {runs}
         {err && <div className="ai-err">{err}</div>}
         <div>
-          <button type="button" className="primary" disabled={!name.trim()} onClick={() => void make()}>
+          <button type="button" className="primary" disabled={making || !name.trim()} onClick={() => void make()}>
             Make the bot
           </button>
         </div>

@@ -848,7 +848,8 @@ test("A9: a bot suggests a task: a card (no notice), Start makes a task and wake
   // the same title (case and marks aside) once; the bounds
   const own = (args: object) => rig.rpc('botSuggest', { ...args, bot: a.id, botKey: BOT_KEY })
   assert.equal((await own({ title: 'bump the LOCKFILE!', why: 'again' })).already, true)
-  await assert.rejects(own({ title: 'x'.repeat(81), why: 'w' }), /title: the task, in 80 characters at most/)
+  await assert.rejects(own({ title: 'x'.repeat(81), why: 'w' }), /title: the task in words, 80 characters at most/)
+  await assert.rejects(own({ title: '!!! 🚀', why: 'w' }), /title: the task in words/)
   await assert.rejects(own({ title: 'ok', why: '' }), /why: the reason/)
   // another bot's turn naming Alpha: its own (Beta's) card; an agent: refused
   next.Beta = [call('laki_bot_suggest', { title: 'Beta idea', why: 'Mine.', bot: a.id }), reply({ content: 'done' })]

@@ -121,4 +121,6 @@ never see the binding, so none adds a step; each `Runtime.bindingCalled` is a `R
 `browserFlowSave` (browse.ts: `flowSteps` with REC_OPS, `secretsIn` masked again, `<storage>/flows/<name>.json` 0600,
 never over another; the workspace's last agent tab told once, `whenIdle`). A password's, a card's, a one-time code's
 or a token field's value never leaves the page (REC sends its kind). `laki browser batch` takes such a JSON file as well
-as lines: its `{{secret:<kind>}}` slots from `$LAKI_SECRET_<KIND>` or refused, naming the step.
+as lines: its `{{secret:<kind>}}` slots from `$LAKI_SECRET_<KIND>` or refused, naming the step. Its first step opens where it started:
+a local page by its path (`open /x`: the workspace's `$PORT` on replay), any other site whole (`redactUrl`). Record's
+`Runtime` and `Page` domains go off as it stops.

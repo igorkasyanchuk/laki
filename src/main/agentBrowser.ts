@@ -166,7 +166,9 @@ ipcMain.handle('agent-record', async (e, ws: unknown, on: unknown) => {
   const send = await cdp(wc)
   const rec: Rec = { evs: [], wc }
   const u = wc.getURL()
-  if (/^https?:/.test(u)) rec.evs.push({ kind: 'open', url: (x => x.pathname + x.search + x.hash)(new URL(u)) })
+  // where it starts: this Mac's dev server by its path (batch's open /path: the workspace's $PORT, any workspace's), any
+  // other site whole (stepOf redacts it)
+  if (/^https?:/.test(u)) rec.evs.push({ kind: 'open', url: local(u) ? (x => x.pathname + x.search + x.hash)(new URL(u)) : u })
   if (!heard.has(wc)) {
     heard.add(wc)
     wc.debugger.on('message', (_e, method, p: { name?: string; payload?: string }) => {
@@ -197,6 +199,7 @@ async function recStop(a: AgentWin) {
     await d.sendCommand('Runtime.removeBinding', { name: REC_BIND }).catch(() => {})
     const send = (m: string, p?: object) => d.sendCommand(m, p)
     await recWorld(send).then(contextId => send('Runtime.evaluate', { expression: 'window.__lakiRecOff?.()', contextId })).catch(() => {})
+    for (const m of ['Runtime.disable', 'Page.disable']) await send(m).catch(() => {}) // on only for Record: no console call crosses to main after
   }
   return flowOf(rec.evs)
 }
