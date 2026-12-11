@@ -62,7 +62,7 @@ import { Dialogs } from './Dialogs'
 import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
 import { statusBarOf } from './StatusBar'
-import { mainOf } from './MainArea'
+import { bleedOf, mainOf } from './MainArea'
 import { chromeOf, WinButtons } from './Chrome'
 import { wsActionsOf } from './WsActions'
 import { wsRemoveOf } from './WsRemove'
@@ -2304,10 +2304,10 @@ export function App() {
   const statusBar = statusBarOf(app)
   return (
     <div style={{ ...(rail && { '--rail-w': `${railIn ? railW : 0}px`, '--rail-real': `${railW}px` }), ...(!(aiFab && (!aiDock || noBar)) && { '--fab-room': '0px' }) /* no button in the corner
-      (minimized to the status bar, or off): no room kept for it */, '--page-zoom': (fontSize / FONT_SIZE) * pageZoom, '--page-own': own, ...(projTint && { '--proj': `var(--tc-${projTint})` }) } as CSSProperties /* the
+      (minimized to the status bar, or off): no room kept for it */, '--side-w': `${sideW}px`, '--page-zoom': (fontSize / FONT_SIZE) * pageZoom, '--page-own': own, ...(projTint && { '--proj': `var(--tc-${projTint})` }) } as CSSProperties /* the
       list pages' size (styles.css), as Settings'; the open page's own
       */} className={`app ${sideOpen || railUp ? '' : 'side-closed'} ${rail ? 'rail-on' : ''} ${listOff || (railUp && !sideOpen) ? 'list-off' : ''} ${narrow ? 'narrow phone-bar-on' : ''} ${mid && sideOpen && !listOff && !strip ? 'side-float' : ''} ${sideMoved ? 'side-moved' : ''} ${bare ? 'bare' : ''} \
-${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${settings.dimPanes !== false ? 'dim-panes' : ''} ${full ? 'full' : ''} ${wideBar ? 'wide-status' : ''} ${strip ? `strip-${strip}` : ''} ${fromSnap.current ? 'from-snap' : ''} ${projTint ? 'proj-tint' : ''} ${bridge?.winBtn ? 'own-head' : ''} ${settings.sideRight && !narrow ? 'side-right' : ''}`} data-pad={settings.termPad} data-inset={settings.paneInset ? '' : undefined} data-glow={settings.edgeGlow === true && !narrow && waitsElsewhere(view, tab?.id, front) ? '' : undefined} data-hdr={hdrOn(settings.hdrGlow, matchMedia('(dynamic-range: high)').matches, matchMedia('(prefers-reduced-motion: reduce)').matches, matchMedia('(prefers-reduced-transparency: reduce)').matches) ? '' : undefined} {...(dz => dz && !narrow && !full && { 'data-design': settings.design, 'data-dz': dz })(designTraits(settings.design)) /* Appearance › Design: none on a phone or in full screen */}>
+${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${settings.dimPanes !== false ? 'dim-panes' : ''} ${full ? 'full' : ''} ${wideBar ? 'wide-status' : ''} ${strip ? `strip-${strip}` : ''} ${fromSnap.current ? 'from-snap' : ''} ${projTint ? 'proj-tint' : ''} ${bridge?.winBtn ? 'own-head' : ''} ${settings.sideRight && !narrow ? 'side-right' : ''}`} data-bleed={bleedOf(app, mid)} data-pad={settings.termPad} data-inset={settings.paneInset ? '' : undefined} data-glow={settings.edgeGlow === true && !narrow && waitsElsewhere(view, tab?.id, front) ? '' : undefined} data-hdr={hdrOn(settings.hdrGlow, matchMedia('(dynamic-range: high)').matches, matchMedia('(prefers-reduced-motion: reduce)').matches, matchMedia('(prefers-reduced-transparency: reduce)').matches) ? '' : undefined} {...(dz => dz && !narrow && !full && { 'data-design': settings.design, 'data-dz': dz })(designTraits(settings.design)) /* Appearance › Design: none on a phone or in full screen */}>
       {bare && <div className="bare-drag drag" aria-hidden="true" />}
       {bridge?.winBtn && <WinButtons /> /* Linux, Laki's own head: the window's buttons */}
       {railBar}

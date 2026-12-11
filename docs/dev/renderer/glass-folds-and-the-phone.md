@@ -84,3 +84,11 @@
   macOS that holds to that a helper's taps are dropped, quietly (a native addon would, a new dependency). The strip's
   word still gives a little as an action arms.
 - **Continue on phone** (pwa.ts `continueLink`, `spotOf`): docs/dev/remote.md.
+- **V6: the bleed** (MainArea.tsx `bleedOf`, `.app[data-bleed]`, looks/frosted.css): in Frosted, with the list open on
+  the left (not closed, away behind a rail page or a strip, floating at a middle width, on a phone, full screen or on
+  the right), a page that isn't a terminal (Settings, the Board, Bots, the Reader, the full review) has the main card run
+  on under the list: the list takes back its width and the gap (`margin-right`, `--side-w`: App's `sideW`) and floats over
+  it as glass (`--overlay-blur`, above `--z-page`); every child of the card keeps its place and width (a margin of the
+  same), so no terminal under a page or the Reader resizes as the bleed comes and goes; a page (`.settings-page`) runs
+  its fill under the glass, its content inset (padding). Reduce transparency or more contrast: the list solid
+  (test/css.test.ts).

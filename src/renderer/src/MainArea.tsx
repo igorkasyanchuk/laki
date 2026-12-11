@@ -18,6 +18,15 @@ import { ruleFrom } from '../../shared/ask'
 import { xterms } from './Term'
 import { BareRepo, FolderGone } from './FolderGone'
 
+// V6: Frosted's bleed (looks/frosted.css .app[data-bleed]): a page that isn't a terminal (Settings, the Board, Bots, the
+// Reader, the review) runs on under the list, which floats over its edge as glass; never a terminal, a phone, full
+// screen, or a list closed, away (a rail page, a strip) or floating. ponytail: the list on the left only; Sidebar on
+// the right keeps its frame (its gaps there differ by layout)
+export const bleedOf = ({ settings, narrow, full, sideOpen, listOff, strip, dialog, reviewOn, inReader, tab }: AppCtx, mid: boolean) =>
+  settings.design === 'frosted' && !narrow && !full && !mid && sideOpen && !listOff && !strip && !settings.sideRight &&
+  (dialog === 'settings' || dialog === 'board' || (!!dialog && typeof dialog === 'object' && ('settings' in dialog || 'bots' in dialog)) || (!dialog && (reviewOn || (!!tab && inReader(tab.id)))))
+    ? '1'
+    : undefined
 export function mainOf(app: AppCtx) {
   const { alwaysAllow, call, connected, fail, full, glow, hung, inReader, keyOffer, kt, listOff, locked, narrow, news, newsSeen, oldSkills, panelOpen, previewed, restartDaemon, reviewOn, setDialog, setGlow, setHung, setKeyOffer, setLink, setOldSkills, settings, setTroubleSeen, sideOpen, skillsLater, tab, tabsAt, toast, toggleFull, touch, troubleSeen, updateSkills, video, view, ws } = app
   return (

@@ -251,3 +251,15 @@ test('text-box trim: every trimmed label gives it back as padding', () => {
   const sels = rules.map(r => r.sel).join(' | ')
   for (const s of ['.tag', ':is(.help, .palette-foot, .tip-keys) kbd', '.fr-counts', '.rd-tool-pill']) assert.ok(sels.includes(s), s)
 })
+
+// V6: the bleed takes back from the list as much as it gives the main card's children, so no terminal under a page or
+// the Reader resizes as it comes and goes; glass off for Reduce transparency
+test('frosted bleed: the list gives back what the main card insets, its glass off for Reduce transparency', () => {
+  const css = readFileSync(new URL('../src/renderer/src/looks/frosted.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const rule = (sel: string) => new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+  const at = "[data-look='frosted'] .app[data-dz][data-bleed]"
+  assert.match(rule(`${at} .sidebar`), /margin-right: calc\(-1 \* var\(--side-w\) - var\(--f-gap\)\)/)
+  assert.match(rule(`${at} .main > :not(.settings-page)`), /margin-inline-start: calc\(var\(--side-w\) \+ var\(--f-gap\)\)/)
+  assert.match(rule(`${at} .main > .settings-page`), /padding-inline-start: calc\(var\(--side-w\) \+ var\(--f-gap\)\)/)
+  assert.match(css, /prefers-reduced-transparency: reduce\) \{ \[data-look='frosted'\] \.app\[data-dz\]\[data-bleed\] \.sidebar \{[^}]*backdrop-filter: none/)
+})

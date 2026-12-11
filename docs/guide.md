@@ -3073,7 +3073,8 @@ and what it costs; a hint stays one line, the rest is in its ? card.
 agent and sign-ins; *Notifications*; *Look*: theme, interface font, terminal text; *Git & PRs*: worktrees, the Done
 check, PR checks), All every section. A new install starts on Basic, one with projects on All; Find a setting and a
 link to a section open All. Appearance is three sections: *Theme & type*, *Layout* (the rail, sidebar, rows, bars,
-window designs and, under them, *Window*: glass, how see-through each part is with a *Reset* (Frosted's *Window* starts at 0: the sidebar see-through, the main card solid, menus and dialogs frosted; past 0 they're tinted glass with a lit rim), the background picture) and *Extras* (floating bubbles, Dock icon, Custom CSS). *Reset the interface* is General ›
+window designs and, under them, *Window*: glass, how see-through each part is with a *Reset* (Frosted's *Window* starts at 0: the sidebar see-through, the main card solid, menus and dialogs frosted; past 0 they're tinted glass with a lit rim; Settings, the Board, Bots, the Reader and the
+review run on under the list, which floats over them as glass, a terminal never), the background picture) and *Extras* (floating bubbles, Dock icon, Custom CSS). *Reset the interface* is General ›
 *Reset* (type reset to go on). A new install starts with the base fetched from origin before each worktree (*Sync the
 base branch*: Origin's), the row's next-step chip on, memory compaction off until you turn it on (its line names who
 receives the text), no macOS notification as a turn finishes (asks still notify; finishes are in Needs you), and

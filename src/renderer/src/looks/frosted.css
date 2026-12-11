@@ -84,6 +84,16 @@
 [data-look='frosted'] .status.wide > .sb-foot:empty { display: none; }
 [data-look='frosted'] .status .sb-group { height: 26px; }
 [data-look='frosted'] .app[data-dz] .side-handle { transform: translateX(calc(-50% + 4px)); } /* in the gap (its left: App's at, the frame's padding too) */
+/* V6: the bleed (MainArea's bleedOf: a page that isn't a terminal, the list open on the left): the main card runs on
+   under the list from its left edge, the list a floating glass over it (raised past a page, --z-page). Everything in
+   the card keeps its place and width (a margin, the list's width and the gap, --side-w: App's), so no terminal under a
+   page or the Reader resizes; a page's own fill and rows run under the glass, its content inset past it */
+[data-look='frosted'] .app[data-dz][data-bleed] .sidebar { z-index: calc(var(--z-page) + 1); margin-right: calc(-1 * var(--side-w) - var(--f-gap)); border-radius: var(--f-r); background: color-mix(in oklch, var(--side) 58%, transparent); -webkit-backdrop-filter: var(--overlay-blur); backdrop-filter: var(--overlay-blur); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
+[data-look='frosted'] .app[data-dz][data-bleed] .side-handle { z-index: calc(var(--z-page) + 2); }
+[data-look='frosted'] .app[data-dz][data-bleed] .main > :not(.settings-page) { margin-inline-start: calc(var(--side-w) + var(--f-gap)); }
+[data-look='frosted'] .app[data-dz][data-bleed] .main > .settings-page { padding-inline-start: calc(var(--side-w) + var(--f-gap)); }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .app[data-dz][data-bleed] .sidebar { background: var(--side); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { [data-look='frosted'] .app[data-dz][data-bleed] .sidebar { background: var(--side); } }
 [data-look='frosted'] .app[data-dz] .side-scroll > .project { background: none; }
 /* lists that scroll (the Reader, a page) fade at an edge once there's more past it (scroll-driven: no script); the
    Reader stays in its well under the tab bar, as the terminal. Reduce transparency: no fade (the media query) */
