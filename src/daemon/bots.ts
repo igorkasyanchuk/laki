@@ -463,6 +463,7 @@ export function botFact(chat: string, busy: boolean, msgs: AiMsg[]) {
   facts.set(id, { busy, msgs })
   changed()
 }
+export const botMsgs = (id: string) => factOf(id).msgs // U12: its chat as the daemon has it (botWork.ts botsDigest)
 const factOf = (id: string) => facts.get(id) ?? (f => (facts.set(id, f), f))({ busy: false, msgs: (c => (Array.isArray(c) ? c : []))(readJson<{ chat?: AiMsg[] }>(botChatFile(id))?.chat) })
 // the view's: each bot with its state (at work, asks you: a question since your last message, not answered), its last words and
 // an unread mark (a message since you last read its chat)

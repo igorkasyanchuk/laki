@@ -113,6 +113,7 @@ export const GATES: Record<string, Gate> = {
   botArtifacts: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
   botActs: { who: 'from', agent: { no: "a bot's activity" }, remote: 'answer', read: true },
   botCost: { who: 'from', agent: { no: "a bot's costs" }, remote: 'answer', read: true },
+  botsDigest: { who: 'from', agent: { no: "every bot's digest" }, remote: 'answer', read: true }, // U12: While you were away
   botChats: { who: 'from', agent: { no: "a bot's previous chats" }, remote: 'answer', read: true },
   botChatRm: { who: 'from', agent: { no: "delete a bot's previous chat" }, remote: 'full' },
   botArtifactRead: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },

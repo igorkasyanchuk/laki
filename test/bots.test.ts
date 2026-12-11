@@ -652,3 +652,32 @@ test("bots board: the view's open question, answered from the card; what a waiti
   await until(async () => (x => !x.ask && x.state !== 'working')(await view()), 'answered: no question left')
   assert.ok((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((m: any) => m.ask?.picked === 'Yes'))
 })
+
+// U12: botsDigest from what's kept (acts.jsonl, the chat's Done: lines and failures), no model asked: a row per bot that
+// did something since, none for one that didn't, none at all after
+test('bots digest: what each bot did since a time, from its Activity and chat; none when nothing happened; no model asked', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Shipper' })
+  const quiet = await rig.rpc('botAdd', { name: 'Quiet' })
+  const t0 = Date.now() - 3600e3
+  const act = (at: number, kind: string, label: string) => JSON.stringify({ at, kind, label, origin: 'wake-up' })
+  writeFileSync(join(rig.data, 'bots', a.id, 'acts.jsonl'), [act(t0 - 1000, 'merge', 'old one'), act(t0 + 1000, 'merge', 'one'), act(t0 + 2000, 'merge', 'two'), act(t0 + 3000, 'ship', 'three'), act(t0 + 4000, 'archive', 'four'), act(t0 + 5000, 'send', 'five')].join('\n') + '\n')
+  or.answers.push(reply({ content: 'Looked.\nDone: merged two PRs' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 }))
+  await rig.rpc('botAsk', { id: a.id, text: 'go' })
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${a.id}` })).busy, 'its turn ended')
+  const hits = or.hits.length
+  const d = await rig.rpc('botsDigest', { since: t0 })
+  assert.equal(or.hits.length, hits, 'no model asked')
+  assert.equal(d.rows.length, 1, 'Quiet did nothing: no row')
+  assert.ok(!d.rows.some((r: any) => r.id === quiet.id))
+  const r = d.rows[0]
+  assert.deepEqual([r.name, r.merged, r.shipped, r.archived, r.other, r.failed], ['Shipper', 2, 1, 1, 1, 0])
+  assert.deepEqual(r.done, ['Done: merged two PRs'])
+  assert.ok(r.spend > 0 && d.spend === r.spend, 'its dollars since')
+  assert.equal(d.failed, undefined)
+  assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() + 1000 })).rows, [], 'nothing since: no rows')
+  await assert.rejects(rig.rpc('botsDigest', {}), /since: a time/)
+})

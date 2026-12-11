@@ -304,6 +304,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   if (botsOn(settings)) {
     a({ label: 'Bots: your assistants', icon: 'robot', run: () => setDialog({ bots: '' }) })
     a({ label: 'New bot…', icon: 'plus', run: () => setDialog({ bots: 'new' }) })
+    a({ label: 'What did my bots do', icon: 'history', hint: 'the last 24 hours, from their Activity', run: () => (keep('laki.digestAsk', true), dispatchEvent(new Event('laki-bots-digest')), setDialog({ bots: '' })) }) // U12: the page reads it as it opens, or hears it open
     a({ label: 'Bots: Board', icon: 'board', hint: 'Needs you · Working · Waiting', run: () => (keep('laki.botsBoard', true), dispatchEvent(new Event('laki-bots-board')), setDialog({ bots: '' })) }) // U9
     a({ label: settings.botsPaused ? 'Bots: Resume all' : 'Bots: Pause all', icon: settings.botsPaused ? 'run' : 'pause', hint: settings.botsPaused ? 'each hears where its workspaces stand' : 'your messages still go', run: () => void call('botsPause', { on: !settings.botsPaused }).then(r => app.toast(r.paused ? 'Bots paused' : 'Bots resumed'), (e: Error) => app.toast(e.message)) }) // R15
     for (const b of view?.bots ?? []) a({ label: `Bot: ${b.name}`, icon: 'robot', hint: b.state === 'asks' ? 'asks you' : b.state === 'working' ? 'working' : undefined, run: () => setDialog({ bots: b.id }) })

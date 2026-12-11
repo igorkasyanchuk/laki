@@ -2467,6 +2467,8 @@ export async function aiUsage(since: number) {
   }
   return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e4) / 1e4 }))
 }
+// U12: each bot's Laki AI dollars since a time (its chat's calls; a plan's none)
+export const botsSpentSince = (since: number) => readCalls().reduce((m, c) => (c.bot && c.at >= since && !AI_CLIS.includes(c.backend) ? m.set(c.bot, (m.get(c.bot) ?? 0) + (Number(c.cost) || 0)) : m), new Map<string, number>())
 function readCalls(): AiCall[] {
   try {
     return readFileSync(callsPath, 'utf8')

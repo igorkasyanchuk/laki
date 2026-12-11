@@ -2864,6 +2864,11 @@ chat; the arrow keys move between cards.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
+**While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
+(merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the
+failed one and Dismiss. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my
+bots do* shows the last 24 hours.
+
 ### Notes
 
 The rail's Notes (⌘K too; Settings › General › *Pages* turns it off) opens your notes: one list for every

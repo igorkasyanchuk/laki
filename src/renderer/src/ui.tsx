@@ -25,6 +25,16 @@ export const keep = (key: string, v: unknown) => {
     else localStorage.setItem(key, JSON.stringify(v))
   } catch {}
 }
+// U12: when the window was last seen (out of focus or hidden from then, kept across a quit): back after 4 hours or more,
+// laki.digestSince holds that time for the Bots page's While you were away
+const AWAY_DIGEST = 4 * 3600e3
+if (typeof document !== 'undefined' && typeof addEventListener === 'function') {
+  const gone = () => load('laki.awayFrom', 0) || keep('laki.awayFrom', Date.now())
+  const back = () => ((t => (keep('laki.awayFrom', undefined), t && Date.now() - t >= AWAY_DIGEST && keep('laki.digestSince', t)))(load('laki.awayFrom', 0)))
+  addEventListener('blur', gone)
+  addEventListener('focus', back)
+  document.addEventListener('visibilitychange', () => (document.hidden ? gone() : document.hasFocus() && back()))
+}
 // Esc for a page or a dialog: not one something on it took (a menu, a field's own Esc), nor one that ends dictation or an
 // IME's word
 // a setting's ? card (SettingsKit's HelpQ) is open: it takes Esc first (a browser without the Popover API has none, and

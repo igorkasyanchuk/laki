@@ -10,16 +10,16 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
-import { aiBotDid, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
+import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
+import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
 import { execGroup } from './resources.ts'
 import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botBox, botChat, botDir, botKeyOk, botMade, botMay, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
+import { botBox, botChat, botDir, botMsgs, botsView, botKeyOk, botMade, botMay, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
 import { inRig } from './dir.ts'
-import { botAct, botActs } from './botActs.ts'
+import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { keepIn } from './pasted.ts'
 
@@ -506,4 +506,23 @@ export function botsPause(o: { on?: boolean }) {
   }
   return { paused: on }
 }
-export const botWorkApi = { botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
+// U12: While you were away: what every bot did since a time, from what's kept (its Activity, its chat's lines and
+// failures, the call log's dollars), no model asked. A bot with none of it has no row
+export function botsDigest(p: { since?: number } = {}): BotDigest {
+  const since = Number(p.since)
+  if (!Number.isFinite(since) || since <= 0) throw new Error('since: a time (ms)')
+  const spent = botsSpentSince(since)
+  const rows = (state.bots ?? []).flatMap(b => {
+    const acts = actsSince(b.id, since)
+    const msgs = botMsgs(b.id).filter(m => (m.at ?? 0) >= since)
+    const done = msgs.flatMap(m => (m.role === 'ai' ? m.text.split('\n').filter(l => /^\s*Done:/.test(l)).map(l => l.trim().slice(0, 120)) : [])).slice(-3)
+    const failed = msgs.filter(m => m.role === 'error').length
+    const n = (k: string) => acts.filter(a => a.kind === k).length
+    if (!acts.length && !done.length && !failed) return []
+    return [{ id: b.id, name: b.name, merged: n('merge'), shipped: n('ship'), archived: n('archive'), other: acts.length - n('merge') - n('ship') - n('archive'), done, failed, spend: Math.round((spent.get(b.id) ?? 0) * 100) / 100 }]
+  })
+  const needs = (botsView() ?? []).filter(v => !v.off && (v.state === 'asks' || v.failed || v.over)).length
+  return { since, rows, spend: Math.round(rows.reduce((s, r) => s + r.spend, 0) * 100) / 100, needs, ...((f => f && { failed: f.id })(rows.find(r => r.failed))) }
+}
+
+export const botWorkApi = { botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }

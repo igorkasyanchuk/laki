@@ -268,3 +268,10 @@ toast never covers Send; gone with the page (the phone bar's offset still wins w
 U10: BotChat docks its open questions over the composer (`asking`: `askOpen` and `openAsks`, newest first, a pager past
 one): the first line, its options (`pick`, as the card's; a vault ask's none, Open only) and Open, which scrolls to the
 card (Ai.tsx Message's `data-ask`). Hidden while the bot works; gone as each is answered.
+
+U12: While you were away. ui.tsx keeps `laki.awayFrom` as the window loses focus or hides (kept across a quit) and, back
+after 4 hours or more, `laki.digestSince`; the Bots page asks `botsDigest({ since })` (botWork.ts; typed, read only,
+gates' `botsDigest`) and draws its card only when a bot did something (Dismiss clears `laki.digestSince`; ⌘K's What
+did my bots do: `laki.digestAsk`, the last 24 hours, said even when empty). No model: botActs.ts `actsSince` (merged,
+shipped, archived, the rest), the chat's `Done:` lines and error turns since (`botMsgs`), ai.ts `botsSpentSince` (the
+call log's dollars, a plan's none), and `botsView`'s Needs you count.

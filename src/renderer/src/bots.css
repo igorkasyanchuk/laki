@@ -120,3 +120,9 @@
 .bot-dock-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .bot-dock-pager { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .bot-dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* U12: While you were away: a row a bot, a failed one in --error; Dismiss */
+.bots-digest { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
+.bots-digest-head, .bots-digest-foot { display: flex; align-items: center; gap: var(--sp-3); }
+.bots-digest-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.bots-digest-row.failed { color: var(--error); }
+.bots-digest-done { flex-basis: 100%; padding-left: var(--sp-4); }

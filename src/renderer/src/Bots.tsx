@@ -6,7 +6,7 @@
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { askOpen, BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
-import type { AiMsg, BotAct, BotNext, BotView, View } from '../../shared/types'
+import type { AiMsg, BotAct, BotDigest, BotNext, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -18,7 +18,7 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { boardColumn, clock, dayClock, prPill } from './text'
+import { boardColumn, clock, dayClock, digestLine, prPill } from './text'
 import { ago } from '../../shared/widget'
 import { PromptInput, useDraft } from './PromptInput'
 import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
@@ -66,6 +66,19 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
     addEventListener('laki-bots-board', on)
     return () => removeEventListener('laki-bots-board', on)
   }, [])
+  // U12: While you were away (ui.tsx: back after 4 hours, laki.digestSince), only when a bot did something; ⌘K's What
+  // did my bots do: the last 24 hours, said even when none did. Dismiss: till the next time away
+  const [digest, setDigest] = useState<(BotDigest & { asked?: true }) | null>(null)
+  const digestOf = (since: number, asked = false) =>
+    api.call<BotDigest>('botsDigest', { since }).then(d => (d.rows.length || asked ? setDigest({ ...d, ...(asked && { asked: true as const }) }) : keep('laki.digestSince', undefined)), fail(setErr))
+  useEffect(() => {
+    const since = kept('laki.digestSince', 0)
+    const asked = () => !!kept('laki.digestAsk', false) && (keep('laki.digestAsk', undefined), void digestOf(Date.now() - 24 * 3600e3, true), true)
+    if (!asked() && since) void digestOf(since)
+    addEventListener('laki-bots-digest', asked)
+    return () => removeEventListener('laki-bots-digest', asked)
+  }, [])
+  const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
   const work = b ? followed(view, b.id).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
@@ -109,6 +122,42 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
   return (
     <Page title="Bots" head={<><b>Bots</b><div className="seg bots-view" role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
+      {digest && (
+        <div className="bots-digest" role="region" aria-label="While you were away">
+          <div className="bots-digest-head">
+            <b>{digest.asked ? 'Your bots, the last 24 hours' : `While you were away, since ${dayClock(digest.since)}`}</b>
+            <span className="grow" />
+            <button className="link" onClick={dismiss}>
+              Dismiss
+            </button>
+          </div>
+          {digest.rows.length ? (
+            digest.rows.map(r => (
+              <div key={r.id} className={`bots-digest-row${r.failed ? ' failed' : ''}`}>
+                <button className="link" onClick={() => onPick(r.id)}>
+                  {r.name}
+                </button>
+                <span>{digestLine(r)}</span>
+                {r.done.map((l, i) => (
+                  <span key={i} className="muted small bots-digest-done">
+                    {l}
+                  </span>
+                ))}
+              </div>
+            ))
+          ) : (
+            <p className="muted small">No bot did anything on its own.</p>
+          )}
+          <div className="bots-digest-foot muted small">
+            <span>{`$${digest.spend.toFixed(2)} spent${digest.needs ? ` · ${digest.needs} need${digest.needs === 1 ? 's' : ''} you` : ''}`}</span>
+            {digest.failed && (
+              <button className="link" onClick={() => (boardTo(false), setTab('chat'), onPick(digest.failed!))}>
+                Open the failed one
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {board ? (
         <BotsBoard bots={bots} onOpen={id => (boardTo(false), setTab('chat'), onPick(id))} />
       ) : (

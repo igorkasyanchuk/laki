@@ -64,13 +64,16 @@ export function vaultLast(id: string) {
   for (const a of read(id)) if (a.kind === 'vault-http' && a.http && a.http.status !== 'refused') for (const n of a.http.names) out[n] = { at: a.at, host: a.http.host }
   return out
 }
+// a row Recording mode (a private project's) or a hidden workspace keeps off the page
+const veiled = (a: BotAct) => (ws => hidden(ws) || (!!state.settings?.recording && !!state.projects.find(x => x.id === (a.project ?? ws?.project))?.private))(state.workspaces.find(w => w.id === a.ws))
+// U12: a bot's acts since a time, oldest first (the digest's)
+export const actsSince = (id: string, since: number) => read(id).filter(a => a.at >= since && !veiled(a))
 // the Activity tab's page: newest first, PAGE at most, before a time; Recording mode drops a private project's rows
 export function botActs(p: { id?: string; before?: number; limit?: number }) {
   const b = state.bots?.find(x => x.id === p.id)
   if (!b) throw new Error(`no bot ${String(p.id)}`)
   const limit = Math.min(PAGE, Math.max(1, Math.floor(Number(p.limit)) || PAGE))
   const before = Number(p.before) || Infinity
-  const veiled = (a: BotAct) => (ws => hidden(ws) || (!!state.settings?.recording && !!state.projects.find(x => x.id === (a.project ?? ws?.project))?.private))(state.workspaces.find(w => w.id === a.ws))
   const acts = read(b.id).filter(a => a.at < before && !veiled(a)).reverse()
   let n = limit
   while (n < acts.length && acts[n].at === acts[n - 1].at) n++ // the page ends between two times: the next asks for before it

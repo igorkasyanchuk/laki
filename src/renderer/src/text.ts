@@ -1333,3 +1333,11 @@ export const prFirst = (pr: boolean, whole: boolean | null, shown: boolean, loca
 // Waiting (the rest of the on ones); off ones apart
 export type BoardColumn = 'needs' | 'working' | 'waiting' | 'off'
 export const boardColumn = (b: { state: string; failed?: true; over?: true; off?: true }): BoardColumn => (b.off ? 'off' : b.state === 'asks' || b.failed || b.over ? 'needs' : b.state === 'working' ? 'working' : 'waiting')
+
+// U12: a bot's line in While you were away: what it did (merged, shipped, archived, the rest of its Activity), how many
+// turns failed, its dollars; nothing done: 'nothing on its own'
+export function digestLine(r: { merged: number; shipped: number; archived: number; other: number; failed: number; spend: number }) {
+  const n = (k: number, w: string) => (k ? [`${w} ${k}`] : [])
+  const parts = [...n(r.merged, 'merged'), ...n(r.shipped, 'shipped'), ...n(r.archived, 'archived'), ...(r.other ? [`${r.other} more`] : []), ...(r.failed ? [`${r.failed} failed`] : [])]
+  return [parts.join(' · ') || 'nothing on its own', ...(r.spend ? [`$${r.spend.toFixed(2)}`] : [])].join(' · ')
+}

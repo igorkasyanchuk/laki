@@ -328,3 +328,4 @@ needs no bump: `settingsSet` keeps any field.
 319: `botChats`, `botChatRm` (a bot's Previous chats) and `Bot.rotate` (R11: Fresh chat); `ship`'s `allowHooks` and its `{ hooks }` (S8: a changed git hook stops it); `botVault`'s `last` (S14: each secret's last request)
 320: `botsPause` (R15: Pause all and Resume, `settings.botsPaused`; `BotView.held`); `BotView.working` and `Bot.wip` (R14: Workspaces at once)
 321: `BotView.ask`, `next`, `spend` and `capAt` (U9: the Bots Board's cards: an open question answered on the card with `aiAnswer`, what a waiting bot waits on, today's spend)
+322: `botsDigest` (U12: While you were away, what every bot did since a time, from its Activity, chat and the call log; no model)
