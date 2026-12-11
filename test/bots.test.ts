@@ -206,7 +206,7 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   await end('before it sent')
   await sleep(400)
   assert.equal(or.hits.length, 0, 'not its workspace yet')
-  await rig.rpc('send', { target: tab.id, text: 'mute: fix the typo', mode: 'queue', bot: bot.id, botKey: BOT_KEY }) // mute: no Stop of the fake's own, late under load, to land on the next task (end is its turn's)
+  await rig.rpc('send', { target: tab.id, text: 'hush: fix the typo', mode: 'queue', bot: bot.id, botKey: BOT_KEY }) // hush: no hook of the fake's own, late under load, to land on the next task (end is its turn's)
   const ws = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === yours.id)
   assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper', tab: tab.id })
   assert.equal((await ws()).fromBot, undefined, 'not Created by it')
@@ -221,8 +221,7 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   await sleep(500)
   assert.equal(or.hits.length, 1, 'none after: until it sends again')
   // its agent tells it: woken with its words (quoted), its turn end still told after
-  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: {} }) // the fake's own prompt hook for what was typed: idle again
-  await rig.rpc('send', { target: tab.id, text: 'and the docs', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
+  await rig.rpc('send', { target: tab.id, text: 'hush: and the docs', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
   assert.deepEqual(await rig.rpc('botTell', { text: 'Blocked: which docs?', from: { tab: tab.id } }), { told: 'Helper' })
   await until(() => or.hits.length === 2, 'woken by its agent')
   assert.match((await lakis()).at(-1).text, /claude tells you:\n```text\nBlocked: which docs\?\n```/)
@@ -233,18 +232,18 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   await until(async () => or.hits.length === 3 && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn end told')
   // a send queued behind a running turn: that turn's end isn't its task's (skipped), its own is told
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'the user' } })
-  const q = await rig.rpc('send', { target: tab.id, text: 'after it', mode: 'queue', bot: bot.id, botKey: BOT_KEY }) // laki_send's default
+  const q = await rig.rpc('send', { target: tab.id, text: 'hush: after it', mode: 'queue', bot: bot.id, botKey: BOT_KEY }) // laki_send's default
   assert.equal(q.queued, 1)
   assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper', tab: tab.id, skip: 1 })
   await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'the running one' } })
-  await sleep(500)
-  if (or.hits.length === 3) await end('after it: done')
+  await until(async () => !(await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id).queue, 'its message typed') // 800 ms after that end (core's deliver): its turn's end only after
+  assert.equal(or.hits.length, 3, 'none for the turn before its message')
+  await end('after it: done')
   await until(() => or.hits.length === 4, 'its own turn told')
   assert.ok(!(await lakis()).at(-1).text.includes('the running one'), 'not the turn before its message')
   // its agent tells it TELL_MAX (5) times a task, then no more
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'free')
-  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: {} }) // idle, whatever the fake said of what was typed
-  await rig.rpc('send', { target: tab.id, text: 'more', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
+  await rig.rpc('send', { target: tab.id, text: 'hush: more', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
   for (let i = 0; i < 5; i++) await rig.rpc('botTell', { text: `note ${i}`, from: { tab: tab.id } })
   await assert.rejects(rig.rpc('botTell', { text: 'note 5', from: { tab: tab.id } }), /you told Helper 5 times for this task/)
   // laki_ask_agent's send (no mode): its answer is the tool's result, nobody told at its end
