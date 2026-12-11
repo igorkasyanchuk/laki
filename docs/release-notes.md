@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: a workflow's inspector and bar float as glass over its canvas, and Review's Next floats as a glass pill over the diff
 - Ship's sheet follows its grabber as you drag, stretches past its ends, snaps to the size a flick heads for, and taps the trackpad at each size
 - The cards on screen and the menu bar's Inbox take the theme's own colors for a diff, crisp buttons and fields in a light theme, and a lit glass rim
 - Frosted: the Bots page in glass, its cards, starters and open questions lit where the pointer is, a glass edge where a list scrolls
