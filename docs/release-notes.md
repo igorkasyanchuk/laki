@@ -6,6 +6,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- A bot on claude at Ask me or Full no longer fails with "OAuth token revoked" or opens macOS's Keychain Not Found: it signs in with a token of its own, set up from its chat in two steps [Try it](laki://bots)
+- New bot asks what it runs with (ready or why not) and what it may do, before it's made
+- claude's sign-in errors in Laki AI and bots now say what to do
 - A slide picked again mid-way and a swiped row let go keep their speed: no stop-and-start
 - Frosted: Settings, the Board, Bots, the Reader and the review run on under the sidebar, which floats over them as glass
 - In a bot's chat, @ picks another bot, a project or a workspace by name, and the bot gets its exact id

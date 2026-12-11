@@ -73,6 +73,12 @@
 .bot-mentions { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 0 var(--sp-2); }
 .bot-mention { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--hover); font-size: var(--fs-1); }
 .bot-mention.off { color: var(--waiting); background: color-mix(in srgb, var(--waiting) 14%, transparent); }
+/* a bot's sandboxed claude's sign-in (BotTabs.tsx BotSignIn): the steps, in the waiting color's edge */
+.bot-signin { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--waiting) 45%, transparent); border-radius: var(--r-m); background: color-mix(in srgb, var(--waiting) 8%, transparent); }
+.bot-signin > b { display: flex; align-items: center; gap: var(--sp-1); color: var(--waiting); }
+.bot-signin ol { margin: 0; padding-left: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-2); }
+.bot-signin input { flex: 1; min-width: 0; }
+.ai-thread .bot-signin { margin: 0 0 var(--sp-2); }
 .bot-art { display: flex; align-items: center; gap: var(--sp-2); }
 .bot-art-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: none; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; }
 .bot-art-open:hover { background: var(--hover); }

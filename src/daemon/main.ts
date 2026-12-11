@@ -1,6 +1,5 @@
-// The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only:
-// POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws ({ auth: <token> } first, or Bearer). The token lives in
-// <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
+// The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only: POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws
+// ({ auth: <token> } first, or Bearer). The token lives in <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
 import { execFileSync } from 'node:child_process'
@@ -530,6 +529,7 @@ const api = {
   aiContinue: (p: In<typeof aiContinue>) => aiContinue(p), // an ended chat (a spec's, unused 12 hours) taken up again
   aiTick: (p: { now?: number }) => aiTick(p.now), // tests move the clock
   aiKey: (p: In<typeof aiKey>) => aiKey(p),
+  botToken: (p: In<typeof botsMod.botToken>) => botsMod.botToken(p), // a bot's sandboxed claude's sign-in (claudeSignIn.ts)
   aiEndpointKey: (p: In<typeof aiEndpointKey>) => aiEndpointKey(p),
   aiEndpointTest: () => aiEndpointTest(),
   aiBackends: () => aiBackends(),

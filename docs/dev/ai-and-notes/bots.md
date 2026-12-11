@@ -299,3 +299,15 @@ gates' `botsDigest`) and draws its card only when a bot did something (Dismiss c
 did my bots do: `laki.digestAsk`, the last 24 hours, said even when empty). No model: botActs.ts `actsSince` (merged,
 shipped, archived, the rest), the chat's `Done:` lines and error turns since (`botMsgs`), ai.ts `botsSpentSince` (the
 call log's dollars, a plan's none), and `botsView`'s Needs you count.
+
+Sign-in in the sandbox (claudeSignIn.ts): at Ask me and Full a bot's CLI runs under sandbox-exec (botBox), whose profile
+denies `~/Library/Keychains` (wrap.ts SECRET_HOME), so `security` there finds no default keychain. Claude Code keeps its
+sign-in in the login Keychain: in the sandbox it read its stale fallback file instead (`~/.claude/.credentials.json`:
+"OAuth token revoked"), and saving a refreshed one opened macOS's "Keychain Not Found". Opening the Keychain to the
+sandbox would let its shell read every item `security` made (gh's token…), so the bot signs in with a token of its own:
+`claude setup-token`'s, pasted in its chat's card, Runs with or Permissions (BotTabs.tsx `BotSignIn`, `botToken`), kept
+per claude account as Laki AI's key is (keychain.ts keyWriteSafe), given only in the env as `CLAUDE_CODE_OAUTH_TOKEN` (it outranks /login's;
+never argv, a log or the view). Its env's own way (`CLAUDE_AUTH_ENV`: an API key, a gateway, a cloud) needs none. None:
+`cli` refuses before it starts (`BOX_SIGN_IN`), the view's `claudeToken: 'needed'` shows the card, and `fallbackWhy`
+skips such a claude. `signInHelp` says claude's own sign-in errors with what to do (sandboxed: a new token; else /login).
+The New bot form picks Runs with (`BackendPick`: ready or why not) and Laki only or Ask me before it's made.

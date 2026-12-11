@@ -6,13 +6,13 @@
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { askOpen, BOT_FALLBACKS, BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
-import type { AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotView, View } from '../../shared/types'
+import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotCost, BotFolders, BotFresh, BotPermissions, BotRoutines, BotTasks, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotCost, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -215,7 +215,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
             at && at !== 'new' ? (
               <p className="muted bots-gone">That bot is gone.</p>
             ) : (
-              <NewBot onMade={onPick} first={!bots.length} />
+              <NewBot onMade={onPick} first={!bots.length} view={view} />
             )
           ) : (
             <>
@@ -558,6 +558,7 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
             </div>
           </div>
         )}
+        {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
         <div ref={lift} className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
           {!!named.length && (
             <div className="bot-mentions">
@@ -737,6 +738,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             </div>
           </div>
         )}
+        {part === 'runs' && <BotSignIn b={b} />}
         {part === 'runs' && <BotFallbacks b={b} set={set} />}
         {part === 'limits' && (
           <>
@@ -807,13 +809,23 @@ function BotFallbacks({ b, set }: { b: BotView; set: (o: object) => Promise<unkn
   )
 }
 
-function NewBot({ onMade, first }: { onMade: (id: string) => void; first: boolean }) {
+// what it runs on (the picker says ready or why not, before it's made) and what it may do itself; Full stays in its
+// Settings (typed to confirm). Ask me with claude on a Mac: its chat then asks for its token first (BotSignIn)
+function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: boolean; view: View }) {
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('')
   const [about, setAbout] = useState('')
   const [rules, setRules] = useState('')
+  const [via, setVia] = useState<{ backend?: AiBackend; preset?: string }>({})
+  const [level, setLevel] = useState<'laki' | 'ask'>('laki')
   const [err, setErr] = useState('')
-  const make = () => api.call<BotView>('botAdd', { name, icon, about, instructions: rules }).then(b => onMade(b.id), fail(setErr))
+  const mac = /Mac/.test(navigator.platform) // Ask me runs in macOS's sandbox (bots.ts BOX_MISSING)
+  const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
+  const make = () =>
+    api
+      .call<BotView>('botAdd', { name, icon, about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }) })
+      .then(b => (level === 'ask' ? api.call('botSet', { id: b.id, level }) : Promise.resolve()).then(() => onMade(b.id)))
+      .catch(fail(setErr))
   return (
     <div className="ai-thread">
       <div className="ai-col bot-form">
@@ -843,6 +855,30 @@ function NewBot({ onMade, first }: { onMade: (id: string) => void; first: boolea
           <span>Instructions</span>
           <textarea value={rules} rows={4} placeholder="Its rules: how to report, what never to do, when to ask you first" onChange={e => setRules(e.target.value)} />
         </label>
+        <div className="bot-field">
+          <span>Runs with</span>
+          <BackendPick label="" value={via} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={setVia} />
+        </div>
+        <div className="bot-field">
+          <span>What it may do</span>
+          <div className="bot-perms">
+            <label className="bot-level">
+              <input type="radio" name="new-level" checked={level === 'laki'} onChange={() => setLevel('laki')} />
+              <span>
+                <b>Laki only</b>
+                <span className="muted small"> Laki's tools and reading files: it works through workspaces' agents.</span>
+              </span>
+            </label>
+            <label className={`bot-level${mac ? '' : ' off'}`}>
+              <input type="radio" name="new-level" checked={level === 'ask'} disabled={!mac} onChange={() => setLevel('ask')} />
+              <span>
+                <b>Ask me</b>
+                <span className="muted small"> Its CLI's own tools (shell, edit, web) in Laki's sandbox: a new kind of action asks you once.{mac ? '' : " macOS's sandbox only."}</span>
+              </span>
+            </label>
+            <span className="muted small">{level === 'ask' && claude ? "In the sandbox claude can't reach your Keychain: its chat asks for a sign-in token of its own first." : 'Full (no asks): in its Settings › Permissions.'}</span>
+          </div>
+        </div>
         {err && <div className="ai-err">{err}</div>}
         <div>
           <button type="button" className="primary" disabled={!name.trim()} onClick={() => void make()}>

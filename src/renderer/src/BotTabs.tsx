@@ -294,6 +294,55 @@ export function BotFolders({ b }: { b: BotView }) {
   )
 }
 
+// its sandboxed claude's sign-in (claudeSignIn.ts, the view's claudeToken): at Ask me and Full on a Mac, claude can't
+// reach your Keychain, where it keeps its sign-in, so it signs in with a token of its own: claude setup-token's, pasted
+// here (kept as Laki AI's key is, for its profile's account; never shown again). Set: a line with Remove. compact: the
+// chat's, over its box
+export function BotSignIn({ b, compact }: { b: BotView; compact?: boolean }) {
+  const [token, setToken] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  if (!b.claudeToken) return null
+  const save = (t: string) => (setBusy(true), setErr(''), api.call('botToken', { id: b.id, token: t }).then(() => setToken(''), fail(setErr)).finally(() => setBusy(false)))
+  if (b.claudeToken === 'set')
+    return compact ? null : (
+      <p className="muted small">
+        Its claude signs in with a token of its own, kept as Laki AI's key is.{' '}
+        <button type="button" className="link" disabled={busy} onClick={() => void save('')}>
+          Remove it
+        </button>
+      </p>
+    )
+  const copy = () => void navigator.clipboard.writeText('claude setup-token').then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), fail(setErr))
+  return (
+    <div className="bot-signin" role="note">
+      <b>
+        <Icon name="alertCircle" size={13} /> {b.name}'s claude can't sign in yet
+      </b>
+      <span className="small">At Ask me and Full it runs in macOS's sandbox, which hides your Keychain, where claude keeps its sign-in. Give it a token of its own (a year, on your plan):</span>
+      <ol className="small">
+        <li>
+          In a terminal, run <code>claude setup-token</code>: it opens your browser, then prints a token.{' '}
+          <button type="button" className="link" onClick={copy}>
+            {copied ? 'Copied' : 'Copy the command'}
+          </button>
+        </li>
+        <li>
+          <span className="bot-runs">
+            <input type="password" value={token} placeholder="Paste it here: sk-ant-oat01-…" aria-label="claude's token" autoComplete="off" spellCheck={false} onChange={e => setToken(e.target.value)} onKeyDown={e => e.key === 'Enter' && token.trim() && void save(token)} />
+            <button type="button" className="primary" disabled={!token.trim() || busy} onClick={() => void save(token)}>
+              Save
+            </button>
+          </span>
+        </li>
+      </ol>
+      {!compact && <span className="muted small">Or set its Permissions to Laki only: no sandbox, and claude signs in as it does in your terminal.</span>}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+
 // Settings › Permissions: what it may do itself (botSet level), its sites, Always for this bot
 const LEVELS = [
   ['laki', 'Laki only', "Laki's tools and reading files: it works through workspaces' agents."],
@@ -322,6 +371,7 @@ export function BotPermissions({ b }: { b: BotView }) {
       ))}
       {sandbox && <p className="muted small">{sandbox}</p>}
       {b.backend === 'codex' && level !== 'laki' && <p className="muted small">Codex can't ask per action: Ask me works as Full, inside the same sandbox.</p>}
+      <BotSignIn b={b} />
       <h4 className="muted small">Sites it reaches</h4>
       <input defaultValue={(b.net ?? []).join(', ')} placeholder="All: or list them (api.github.com, registry.npmjs.org)" aria-label="Sites" onBlur={e => void set(b, { net: e.target.value.split(/[\s,]+/).filter(Boolean) }, setErr)} />
       <h4 className="muted small">Always for this bot</h4>

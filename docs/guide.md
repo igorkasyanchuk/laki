@@ -2791,7 +2791,8 @@ them all on or off); drag its right edge to resize it (a double-click: back to i
 rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
 specs and brainstorms), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay). The rail's Bots opens on the one you had last. *+ New
 bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from
-nothing, its icon from the same picker as a project's. A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
+nothing, its icon from the same picker as a project's, then what it runs with (each choice says ready or why not) and
+what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
 its tool calls, its answers and questions, Stop. **Memory** is what it keeps in mind: yours, and what it learned (ask
 it to remember something and it keeps it there), with *Keep it as yours* and Delete. **Settings**, its last tab:
 *General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
@@ -2846,7 +2847,10 @@ words to an agent go verbatim, once, marked as yours.
 new kind of action asked once: *Allow once*, *Always for this bot*, *Deny*) or *Full* (type FULL to turn it on). At Ask
 me and Full it runs in Laki's sandbox (macOS): it writes only its work folder and its Read & write folders, reads your
 projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`. A write
-outside its folders is refused without asking.
+outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
+bot on claude at Ask me or Full signs in with a token of its own: run `claude setup-token` in a terminal (a year, on
+your plan) and paste what it prints where its chat, Runs with or Permissions asks for it (kept as Laki AI's key is; a
+key in its profile's env works too). Without one it says so and doesn't start, rather than fail to sign in.
 
 **From Telegram.** *Name: task* or *@Name task* goes to that bot, its answer back with its name, its questions as
 buttons; `/bots` lists them. A bot on a CLI backend answers there only with Settings › AI › From Telegram's full access.

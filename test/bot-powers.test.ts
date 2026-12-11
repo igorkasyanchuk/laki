@@ -288,11 +288,34 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   assert.deepEqual(run.args.slice(run.args.indexOf('--tools'), run.args.indexOf('--tools') + 2), ['--tools', 'Read'])
   assert.notEqual(run.mcp.cfg.mcpServers.laki.command, '/bin/sh')
   assert.ok(!existsSync(sbArgs))
+  // signed out outside the sandbox: what to do, as you would in a terminal
+  await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'revoked here' }), /^Error: claude isn't signed in \(it said: Failed to authenticate: OAuth token revoked\..*\)\. In a terminal, run claude and type \/login/)
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === b.id).claudeToken, undefined, 'Laki only: no token needed')
 
   // Full needs the typed FULL; Ask me: through sandbox-exec, its own tools on, Laki's tools through the socket
   await assert.rejects(rig.rpc('botSet', { id: b.id, level: 'full' }), /type FULL/)
   await assert.rejects(rig.rpc('botSet', { id: b.id, level: 'root' }), /laki, ask or full/)
   await rig.rpc('botSet', { id: b.id, level: 'ask' })
+  // the sandbox hides your Keychain, where claude keeps its sign-in: refused before it starts (no macOS dialog), the view
+  // says a token is needed; a pasted one checked, kept out of the view and argv, given as CLAUDE_CODE_OAUTH_TOKEN
+  const bot = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === b.id)
+  const before = rig.fakeLog().length
+  await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'hello signed out' }), /claude can't sign in from this bot's sandbox: .*Keychain.*claude setup-token/)
+  assert.match((await chat()).at(-1).text, /claude can't sign in from this bot's sandbox/, 'said in its chat too')
+  assert.equal(rig.fakeLog().length, before, 'claude never started')
+  assert.equal((await bot()).claudeToken, 'needed')
+  await assert.rejects(rig.rpc('botToken', { id: b.id, token: 'not a token' }), /claude setup-token prints one that starts sk-ant-/)
+  const token = 'sk-ant-fake-token-for-tests-only'
+  await rig.rpc('botToken', { id: b.id, token })
+  assert.equal((await bot()).claudeToken, 'set')
+  assert.ok(!JSON.stringify(await rig.rpc('state')).includes(token), 'never in the view')
+  await rig.rpc('botAsk', { id: b.id, text: 'hello again' })
+  run = lastClaude()
+  assert.equal(run.env.CLAUDE_CODE_OAUTH_TOKEN, token)
+  assert.ok(!run.args.join(' ').includes(token), 'never on argv')
+  // refused by claude: said with what to do
+  await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'revoked please' }), /claude refused this bot's token/)
+  assert.match((await chat()).at(-1).text, /^claude refused this bot's token \(it said: Failed to authenticate: OAuth token revoked\..*\)\. Make a new one: in a terminal, claude setup-token/)
   await rig.rpc('botAsk', { id: b.id, text: 'hello again' })
   run = lastClaude()
   assert.ok(!run.args.includes('--tools') && !run.args.includes('bypassPermissions'), 'its own tools, asked')
@@ -638,6 +661,7 @@ test("bot fallbacks: at its plan's limit a turn goes on the next one that can, s
   await rig.rpc('settingsSet', { bots: true })
   const b = await rig.rpc('botAdd', { name: 'Worker' })
   await rig.rpc('botSet', { id: b.id, backend: 'claude', level: 'ask' })
+  await rig.rpc('botToken', { id: b.id, token: 'sk-ant-fake-token-for-tests-only' }) // its sandboxed claude's sign-in (claudeSignIn.ts)
   await assert.rejects(rig.rpc('botSet', { id: b.id, fallbacks: [{ backend: 'nope' }] }), /fallback 1: a backend/)
   await assert.rejects(rig.rpc('botSet', { id: b.id, fallbacks: [1, 2, 3, 4].map(() => ({ backend: 'openrouter' })) }), /3 fallbacks at most/)
   await rig.rpc('botSet', { id: b.id, fallbacks: [{ backend: 'codex' }, { backend: 'openrouter', model: 'fake/fallback' }] })

@@ -34,6 +34,7 @@ import { fenced, untrusted } from '../shared/fence.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
+import { BOX_SIGN_IN, boxSignIn, signInHelp } from './claudeSignIn.ts'
 import { execGroup, own } from './resources.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
 import { accountEnv, accountUsed, accountView } from './accounts.ts'
@@ -633,7 +634,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
-type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
+type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string; tokened?: boolean /* its sandboxed claude signed in with its token (claudeSignIn.ts) */ } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 const runOnce = (o: Opts) => (o.backend === 'claude' ? claude(o) : o.backend === 'codex' ? codex(o) : isAcp(o.backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
 // R16: a bot's Runs with fallbacks (Bot.fallbacks): its backend at its plan's limit (limits.ts limitHit), the turn goes
 // on the next one that can (fallbackWhy, each one skipped said why), Laki's line in its chat; meanwhile its turns start
@@ -646,6 +647,7 @@ function fallbackWhy(b: Bot, f: BotFallback, own: AiBackend) {
   if (f.backend === 'endpoint' && !(state.settings?.aiEndpoint?.url && state.settings.aiEndpoint.model)) return 'Your endpoint has no URL and model'
   if (f.backend !== 'openrouter' && f.backend !== 'endpoint' && !onPath(CLI_OF[f.backend])) return `${CLI_OF[f.backend]} is not installed`
   if (b.level === 'ask' && f.backend === 'codex') return "codex exec can't ask per action: Ask me would run as Full" // its sandbox level kept
+  if (f.backend === 'claude' && b.level && b.level !== 'laki' && (p => !boxSignIn({ ...process.env, ...state.settings?.env, ...p?.env }, p?.account))(presetOf(f.preset, 'claude'))) return "claude can't sign in from the sandbox without its token (the bot's Settings › Runs with)"
 }
 function runsOn(b: Bot, t: Thread, own: AiBackend) {
   const l = b.limited
@@ -1164,7 +1166,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
         continue
       }
       if (backend === 'claude' && j.type === 'result') {
-        if (j.is_error) throw new Error(j.result || j.subtype)
+        if (j.is_error) throw signInHelp(new Error(j.result || j.subtype), false, false) // signed out: said with what to do
         text = j.result ?? ''
         call.cost = j.total_cost_usd
         call.in = (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + (j.usage?.cache_creation_input_tokens ?? 0)
@@ -1587,7 +1589,12 @@ function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void, b
   const cwd = box?.work ?? (id => (id ? botDir(id) : home))(botIdOf(o.t.id)) // a bot's: its own folder (Ask me, Full: its work folder)
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   return new Promise<void>((resolve, reject) => {
-    const env = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...cliAccount(o, cmd), ...box?.env, MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
+    const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...cliAccount(o, cmd), ...box?.env, MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
+    // a bot's sandboxed claude: its own token, as the sandbox hides your Keychain (claudeSignIn.ts); none: refused before it starts
+    const signIn = box && cmd === 'claude' ? boxSignIn(env, o.preset?.account) : {}
+    if (!signIn) return reject(new Error(BOX_SIGN_IN))
+    Object.assign(env, signIn)
+    o.tokened = !!signIn.CLAUDE_CODE_OAUTH_TOKEN
     const run = box ? box.wrap(cmd, args) : { cmd, args }
     const c = spawn(run.cmd, run.args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     o.spawned(c)
@@ -1666,13 +1673,13 @@ async function claude(o: Opts) {
       }
     }, box).catch(e => {
       if (resume[sk] && /session|conversation/i.test(e.message)) resume[sk] = undefined // gone: the next ask starts afresh
-      throw failed ? new Error(failed) : e // its own words over the exit code
+      throw signInHelp(failed ? new Error(failed) : e, !!box, !!o.tokened) // its own words over the exit code; signed out: what to do
     })
   } finally {
     for (const f of [cfg, sys.file]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
   }
-  if (failed) throw new Error(failed)
+  if (failed) throw signInHelp(new Error(failed), !!box, !!o.tokened)
 }
 
 // codex exec, read-only, only the laki tools (a long wsNew: 5 minutes); resume goes on with its thread

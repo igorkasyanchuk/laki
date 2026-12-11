@@ -31,6 +31,7 @@ import { dir, inRig } from './dir.ts'
 import { GATES } from './gates.ts'
 import { actsToday } from './botActs.ts'
 import { effortsSaid } from './accounts.ts'
+import { boxSignInState, claudeToken } from './claudeSignIn.ts'
 
 const BOT_CHAT = /^bot:([a-z0-9]{1,16})$/
 export const botChat = (id: string) => `bot:${id}`
@@ -541,6 +542,16 @@ function waitGuess(x: BotTask): BotTask {
   if (live.some(id => (pr => pr?.state === 'OPEN' && pr.checks === 'pending')(prOf(id)))) return { ...x, waitOn: 'ci', waitGuess: true }
   return x
 }
+// its sandboxed claude's sign-in (claudeSignIn.ts): at Ask me or Full, on claude (its own, else Settings › AI's), with its
+// profile's account and env
+const claudeProfile = (b: Bot) => presets().find(x => x.agent === 'claude' && x.name === (b.backend ? b.preset : state.settings?.ai?.preset))
+function signInOf(b: Bot) {
+  if (!b.level || b.level === 'laki' || (b.backend ?? state.settings?.ai?.backend) !== 'claude') return undefined
+  const p = claudeProfile(b)
+  return boxSignInState({ ...process.env, ...state.settings?.env, ...p?.env }, p?.account)
+}
+// its Settings › Runs with's token: for its claude profile's account (claudeSignIn.ts claudeToken)
+export const botToken = (o: { id?: string; token?: string | null }) => claudeToken({ token: o.token, account: claudeProfile(findBot(String(o.id)))?.account }).then(r => (changed(), r)) // the view's claudeToken again
 export function botsView(): BotView[] | undefined {
   if (state.settings?.bots !== true || !aiOn(state.settings) || !state.bots?.length) return undefined
   return state.bots.map(b => {
@@ -550,7 +561,8 @@ export function botsView(): BotView[] | undefined {
     const asks = asksYou(b.id)
     const lastSaid = said && line(doneAsked.has(b.id) ? said.text.replace(/^\s*Done:\s*/i, '') : said.text, 140) // R10: a Done: asked about: no notice yet
     const tasks = b.tasks?.some(x => x.state === 'waiting' && !x.waitOn) ? b.tasks.map(waitGuess) : b.tasks // U13
-    return { ...b, tasks, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: line(m.text, 200), ...(m.ask!.act?.kind === 'vault' ? { options: [], vault: true as const } : { options: m.ask!.options.slice(0, 4) }) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
+    const claudeToken = signInOf(b)
+    return { ...b, tasks, ...(claudeToken && { claudeToken }), state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: line(m.text, 200), ...(m.ask!.act?.kind === 'vault' ? { options: [], vault: true as const } : { options: m.ask!.options.slice(0, 4) }) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
 }
 // U9: the open question the Board's card shows (asksYou's: after your last message), the newest

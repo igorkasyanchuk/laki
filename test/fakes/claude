@@ -11,7 +11,7 @@ const noteFile = args.includes('--append-system-prompt-file') ? (v => { try { re
 // --mcp-config: a file's path (S13: never the JSON itself, ps shows argv); its mode and what it holds, logged
 const mcpCfg = () => { const v = args[args.indexOf('--mcp-config') + 1]; return JSON.parse(v.startsWith('{') ? v : fs.readFileSync(v, 'utf8')) }
 const mcp = args.includes('--mcp-config') ? (() => { const v = args[args.indexOf('--mcp-config') + 1]; try { return { mode: v.startsWith('{') ? null : fs.statSync(v).mode & 0o777, path: v, cfg: mcpCfg() } } catch { return null } })() : undefined
-fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ mcp, noteFile, bin: 'claude', tab: process.env.LAKI_TAB, port: process.env.PORT, storage: process.env.LAKI_STORAGE_FOLDER, args, largs: Object.entries(process.env).filter(([k]) => k.startsWith('LAKI_ARG_')).map(([, v]) => v), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('TEST_') || k === 'NPM_TOKEN' || k === 'ANTHROPIC_API_KEY' || k === 'LAKI_PROGRESS' || k === 'CLAUDE_CONFIG_DIR' || k === 'LAKI_STATUSLINE_CMD')) }) + '\n')
+fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ mcp, noteFile, bin: 'claude', tab: process.env.LAKI_TAB, port: process.env.PORT, storage: process.env.LAKI_STORAGE_FOLDER, args, largs: Object.entries(process.env).filter(([k]) => k.startsWith('LAKI_ARG_')).map(([, v]) => v), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('TEST_') || k === 'NPM_TOKEN' || k === 'ANTHROPIC_API_KEY' || k === 'CLAUDE_CODE_OAUTH_TOKEN' || k === 'LAKI_PROGRESS' || k === 'CLAUDE_CONFIG_DIR' || k === 'LAKI_STATUSLINE_CMD')) }) + '\n')
 // auth login (A2's Sign in): signs in as the real one would, its Keychain item (the fake security's: $HOME/keychain, an
 // account's $HOME/keychain-<its service>), one there already kept, then ends
 if (args[0] === 'auth' && args[1] === 'login') {
@@ -91,6 +91,7 @@ if (args[0] === '-p') {
   out({ type: 'system', subtype: 'init', session_id: session, model: 'fake-sonnet' })
   if (prompt.startsWith('fail')) return out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'it broke', session_id: session }), (process.exitCode = 1) // as the real one: its error, then 1
   // "limit…" (a bot's: after its origin line): its plan's limit, as the real one says it, then 1 (ai.ts runWith's fallbacks)
+  if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('revoked')) return out({ type: 'result', subtype: 'success', is_error: true, result: 'Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.', session_id: session }), (process.exitCode = 1) // its sign-in refused
   if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('limit')) return out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets in 3 seconds", session_id: session }), (process.exitCode = 1)
   if (prompt.startsWith('slow')) return setTimeout(() => {}, 60000)
   // a brainstorm (the Specs page's): its ideas written into the brainstorm, as the prompt names it

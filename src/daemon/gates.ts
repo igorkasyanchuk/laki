@@ -70,6 +70,7 @@ export const GATES: Record<string, Gate> = {
   aiHelp: { who: 'open', agent: 'ok', remote: 'full' },
   aiImage: { who: 'from', agent: { no: "read a picture from the user's Laki AI chats" }, remote: 'answer', read: true },
   aiKey: { who: 'from', agent: { no: "read or set Laki AI's key" }, remote: 'no' },
+  botToken: { who: 'from', agent: { no: "set a bot's claude sign-in token (the user's)" }, remote: 'no' },
   aiNew: { who: 'from', agent: 'ok', remote: 'answer' },
   aiOpen: { who: 'from', agent: { no: "open, delete or change the user's Laki AI chats" }, remote: 'answer' },
   // Laki AI's and a bot's merge, ship and relay (ai.ts): only while its chat's turn works (asking), never an agent's; what

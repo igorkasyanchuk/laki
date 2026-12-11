@@ -332,3 +332,4 @@ needs no bump: `settingsSet` keeps any field.
 323: `botOwner`, `botOwnerSet`, `botOwnerKeep` (A11: About you, `<data>/bots/owner.md`, in every bot's prompt; Keep it for every bot)
 324: `Project.bare` (the view's) and `folderMove`'s `fixBare` (R5: a repo whose config says core.bare=true, its card's Repair; `Doctor.bare`, laki doctor --fix)
 325: `botSet`'s `fallbacks` and the view's `Bot.limited` (R16: Runs with's fallbacks for when a bot's backend is at its plan's limit)
+326: `botToken` and the view's `BotView.claudeToken` (a bot's sandboxed claude signs in with a token of its own: claudeSignIn.ts)
