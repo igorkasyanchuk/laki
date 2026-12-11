@@ -27,6 +27,10 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: ' Helper ', about: 'I fix small things, one workspace each.', icon: '🛠', projects: [a.id] })
   assert.deepEqual([bot.name, bot.icon, bot.projects], ['Helper', '🛠', [a.id]])
+  // V14: its character: on with true, off with null or false, kept beside its icon
+  assert.equal((await rig.rpc('botSet', { id: bot.id, face: true })).face, true)
+  assert.equal((await rig.rpc('botSet', { id: bot.id, face: null })).face, undefined)
+  assert.equal((await rig.rpc('botSet', { id: bot.id, icon: '🛠' })).face, undefined)
   assert.equal(statSync(join(rig.data, 'bots', bot.id)).mode & 0o777, 0o700)
   const two = await rig.rpc('botAdd', { name: 'helper' })
   assert.equal(two.name, 'helper 2', 'a name of its own')

@@ -139,6 +139,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.railPin = o.railPin ? (b.railPin ?? now()) : undefined
   }
   if (o.icon !== undefined) b.icon = line(o.icon, 24) || undefined // an emoji or an icon's name (shared/icons.ts)
+  if (o.face !== undefined) b.face = o.face ? true : undefined // V14: its character over its icon
   if (o.color !== undefined) {
     if (o.color !== null && o.color !== '' && !TAB_COLORS.includes(String(o.color))) throw new Error(`a color: ${TAB_COLORS.join(', ')}`)
     b.color = o.color ? String(o.color) : undefined
@@ -343,15 +344,15 @@ function memoryOf(v: unknown, was: Memory[] = []): Memory[] | undefined {
   return out.length ? out : undefined
 }
 
-export function botAdd(o: { name: string; about?: string; instructions?: string; icon?: string; color?: string; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number; level?: string }): Bot {
+export function botAdd(o: { name: string; about?: string; instructions?: string; icon?: string; color?: string; face?: boolean; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number; level?: string }): Bot {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   const b: Bot = { id: randomUUID().replace(/-/g, '').slice(0, 8), name: '', about: '' }
-  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.instructions !== undefined && { instructions: o.instructions }), ...(o.group !== undefined && { group: o.group }), ...(o.projects !== undefined && { projects: o.projects }), ...(o.backend !== undefined && { backend: o.backend }), ...(o.preset !== undefined && { preset: o.preset }), ...(o.model !== undefined && { model: o.model }), ...(o.wip !== undefined && { wip: o.wip }), ...(o.level !== undefined && { level: o.level }) }) // level: the New bot form's Laki only or Ask me (Full: typed FULL, botSet), checked with the rest
+  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.face && { face: true }), ...(o.instructions !== undefined && { instructions: o.instructions }), ...(o.group !== undefined && { group: o.group }), ...(o.projects !== undefined && { projects: o.projects }), ...(o.backend !== undefined && { backend: o.backend }), ...(o.preset !== undefined && { preset: o.preset }), ...(o.model !== undefined && { model: o.model }), ...(o.wip !== undefined && { wip: o.wip }), ...(o.level !== undefined && { level: o.level }) }) // level: the New bot form's Laki only or Ask me (Full: typed FULL, botSet), checked with the rest
   mkdirSync(botDir(b.id), { recursive: true, mode: 0o700 })
   ;(state.bots ??= []).push(b)
   return done(b)
 }
-export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null }): Bot {
+export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   patch(next, o) // all or nothing: one bad value changes none

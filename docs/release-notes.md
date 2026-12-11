@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- Bots: a Character icon, a small face in the bot's color that shows what it's doing, in the list, on the rail and in its chat
 - Frosted: a faint light along the top of the workspace you're in, in its status color; with Laki in the background, tab colors soften as other Mac apps' do
 - Tabs dropped in a new place: the others slide aside; on a Force Touch trackpad a tap as a switch changes, a workflow block lines up, and voice starts or stops
 - A bot on claude at Ask me or Full no longer fails with "OAuth token revoked" or opens macOS's Keychain Not Found: it signs in with a token of its own, set up from its chat in two steps [Try it](laki://bots)

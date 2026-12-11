@@ -21,17 +21,17 @@ import { linkWorkspaces, wsLink } from './links'
 import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, prPill, withBotMentions } from './text'
 import { ago } from '../../shared/widget'
 import { PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
+import { ask as confirm, askText, BotFace, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const followed = (view: View, id: string) => view.workspaces.filter(w => w.fromBot?.id === id && !w.archived)
 
-export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; size?: number }) {
+export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'> & Partial<Pick<BotView, 'face' | 'state' | 'unread' | 'off'>>; size?: number }) {
   return (
     <span className="bot-icon" style={colorVar(b.color)} aria-hidden>
-      {b.icon && !isIconName(b.icon) ? b.icon : <Icon name={b.icon && isIconName(b.icon) ? b.icon : 'robot'} size={size} />}
+      {b.face ? <BotFace b={b} size={size} /> : b.icon && !isIconName(b.icon) ? b.icon : <Icon name={b.icon && isIconName(b.icon) ? b.icon : 'robot'} size={size} />}
     </span>
   )
 }
@@ -597,11 +597,13 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
 }
 
 // the icon picker projects and My Desk use (iconItems: every icon, Emoji…, No icon), from a button showing it
-function IconPick({ b, onPick }: { b: Pick<BotView, 'icon' | 'color'>; onPick: (icon?: string) => void }) {
+// V14: Character first: its face in place of an icon (BotFace), on or off; an icon picked: the face goes
+function IconPick({ b, onPick, onFace }: { b: Pick<BotView, 'icon' | 'color' | 'face'>; onPick: (icon?: string) => void; onFace: (on: boolean) => void }) {
   const [menu, openMenu] = useMenu()
+  const face: MenuItem = { label: 'Character', icon: 'robot', hint: b.face ? ON : undefined, run: () => onFace(!b.face) }
   return (
     <>
-      <button type="button" className="bot-icon-pick" aria-label="Icon" data-tip="Its icon: one of Laki's, or an emoji" onClick={e => openMenu(e, iconItems(b.icon, onPick))}>
+      <button type="button" className="bot-icon-pick" aria-label="Icon" data-tip="Its icon: a character that shows what it's doing, one of Laki's, or an emoji" onClick={e => openMenu(e, [face, null, ...iconItems(b.icon, onPick)])}>
         <BotIcon b={b} size={16} />
         <Icon name="chevron" size={10} />
       </button>
@@ -638,7 +640,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             <div className="bot-field">
               <span>Name and icon</span>
               <div className="bot-runs">
-                <IconPick b={b} onPick={icon => void set({ icon: icon ?? null })} />
+                <IconPick b={b} onPick={icon => void set({ icon: icon ?? null, face: null })} onFace={on => void set({ face: on || null })} />
                 <input defaultValue={b.name} maxLength={40} aria-label="Name" onBlur={blur('name', b.name)} />
               </div>
             </div>
@@ -814,6 +816,7 @@ function BotFallbacks({ b, set }: { b: BotView; set: (o: object) => Promise<unkn
 function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: boolean; view: View }) {
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('')
+  const [face, setFace] = useState(false)
   const [about, setAbout] = useState('')
   const [rules, setRules] = useState('')
   const [via, setVia] = useState<{ backend?: AiBackend; preset?: string }>({})
@@ -823,7 +826,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
   const make = () =>
     api
-      .call<BotView>('botAdd', { name, icon, about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) }) // one call: refused whole, never half made
+      .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) }) // one call: refused whole, never half made
       .then(b => onMade(b.id), fail(setErr))
   return (
     <div className="ai-thread">
@@ -842,7 +845,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
         <div className="bot-field">
           <span>Name and icon</span>
           <div className="bot-runs">
-            <IconPick b={{ icon: icon || undefined }} onPick={i => setIcon(i ?? '')} />
+            <IconPick b={{ icon: icon || undefined, face: face || undefined }} onPick={i => (setIcon(i ?? ''), setFace(false))} onFace={setFace} />
             <input value={name} maxLength={40} placeholder="Helper" aria-label="Name" onChange={e => setName(e.target.value)} />
           </div>
         </div>

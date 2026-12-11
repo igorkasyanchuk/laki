@@ -333,3 +333,4 @@ needs no bump: `settingsSet` keeps any field.
 324: `Project.bare` (the view's) and `folderMove`'s `fixBare` (R5: a repo whose config says core.bare=true, its card's Repair; `Doctor.bare`, laki doctor --fix)
 325: `botSet`'s `fallbacks` and the view's `Bot.limited` (R16: Runs with's fallbacks for when a bot's backend is at its plan's limit)
 326: `botToken` and the view's `BotView.claudeToken` (a bot's sandboxed claude signs in with a token of its own: claudeSignIn.ts)
+327: `Bot.face` on `botAdd`, `botSet` and the view (V14: a bot's character over its icon)

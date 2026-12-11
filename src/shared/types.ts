@@ -1379,7 +1379,7 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 // Bots (Labs, settings.bots; daemon/bots.ts): named assistants you give tasks to, each a Laki AI chat of its own
 // ('bot:<id>') with its own backend, model, About and memory. projects: the ones its tools act in (none: every one); cap: its
 // spend a day in dollars (spent: today's); seen: when you last read its chat (newer: unread); off: its asks refused
-export type Bot = { id: string; name: string; icon?: string; color?: string; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+export type Bot = { id: string; name: string; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
@@ -2057,7 +2057,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 326
+export const API = 327
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

@@ -2791,7 +2791,8 @@ them all on or off); drag its right edge to resize it (a double-click: back to i
 rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
 specs and brainstorms), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay). The rail's Bots opens on the one you had last. *+ New
 bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from
-nothing, its icon from the same picker as a project's, then what it runs with (each choice says ready or why not) and
+nothing, its icon from the same picker as a project's (or *Character*: a small face in its color that shows what it's
+doing: looking side to side while it works, a hand up when it asks, a smile for news, eyes shut when idle or off), then what it runs with (each choice says ready or why not) and
 what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
 its tool calls, its answers and questions, Stop. **Memory** is what it keeps in mind: yours, and what it learned (ask
 it to remember something and it keeps it there), with *Keep it as yours* and Delete. **Settings**, its last tab:

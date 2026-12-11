@@ -6,6 +6,8 @@ New Window; in `AGENT_SETTINGS_NO`), and only with Laki AI on (`shared/types.ts`
 and every ask is refused; their data stays.
 
 **A bot is a Laki AI chat** (`daemon/bots.ts`, `ai.ts`). `State.bots` holds each `Bot` (`id`, `name`, `icon` (an emoji),
+`face` (V14: `true`, its character over its icon: ui.tsx `BotFace`, `faceOf` from its state, bots.css `.bot-face`, a 7×7
+grid whose `--u` rounds to a whole pixel; the rail's pin draws it too, and Chrome.tsx loads bots.css for it),
 `color` (`TAB_COLORS`), `about` (up to `AI_CONTEXT_MAX`), `backend`, `model`, `effort`, `projects`, `cap`, `spent`,
 `memory`, `off`, `seen`). Its chat is Laki AI's thread `bot:<id>` (`ai.ts` `thread`: its file `<data>/bots/<id>/chat.json`,
 the folder 0700 from `botAdd`), so every model call, tool call, `laki_ask`, queue, Stop and cost line is the engine's,
@@ -20,7 +22,7 @@ Your instructions (`userSystem`).
 **Methods** (main.ts; each the user's alone in `GATES`: no agent, trusted client or Telegram; a phone at the AI page's
 level, `botAsk` and `botStop` at answer, the rest at Full):
 
-- `botAdd { name, about?, instructions?, icon?, color?, group?, projects?, backend?, preset?, model? }`: refused while
+- `botAdd { name, about?, instructions?, icon?, color?, face?, group?, projects?, backend?, preset?, model? }`: refused while
   Bots are off; a name taken gets ` 2`.
 - `botSet { id, … }`: every field checked first, all or nothing (`patch`): a color of `TAB_COLORS`, a backend of four,
   an effort of `EFFORTS`, projects that exist, a spend a day of 0.01 to 1000 dollars (null: none), the Memory list as
@@ -123,7 +125,7 @@ last words or About's first line, `at`'s time, an unread dot), `pinned` ones fir
 a row's right click is the bot's ⋯), then the picked one's tab bar (**Chat**: Ai.tsx's `turns`, `Tools`, `Message`
 and its composer, `botAsk` with `queue`; **Workspaces**; **Memory**: `Project.tsx` `MemoryList` with `bot`, its words,
 no Compact) and ⋯ (`botMenu`: Settings, Move to group, Pin to the top, Pin to the rail, Turn off, Delete… after a
-confirm). **Settings** (Back to chat): General (`IconPick`: ui.tsx `iconItems` in a menu; name, color, group (a
+confirm). **Settings** (Back to chat): General (`IconPick`: *Character* on or off, then ui.tsx `iconItems` in a menu; an icon picked clears `face`; name, color, group (a
 datalist of the groups, or a new name), About, Instructions, its scheduled tasks, On), Runs with (`BackendPick`,
 model, effort; R16: At its limit, `BotFallbacks`), Limits (Projects, Spend a day with today's). The rail (`Chrome.tsx` `botPins`, after the specs' pins,
 in `RAIL_PINS`' places: `core.ts` `railTaken` counts `railPin` bots while Bots are on): its icon and color, a dot while

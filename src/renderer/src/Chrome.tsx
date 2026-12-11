@@ -6,7 +6,7 @@ import type { BarItem } from './Phone'
 import type { Collision } from '../../shared/overlap'
 import { byOrder as extOrder, click as extClick, Glyph as ExtGlyph, inWs, type WidgetApi, WidgetButtons } from './Widgets'
 import { Glyph } from './Glyph'
-import { ask, colorVar, Icon, IconButton, type IconName, type MenuItem, Num, ProjectMark, TAB_COLORS } from './ui'
+import { ask, BotFace, colorVar, Icon, IconButton, type IconName, type MenuItem, Num, ProjectMark, TAB_COLORS } from './ui'
 import { PRELOAD } from './Dialogs'
 import { type AchievementsKept, aiOn, botsOn, type BotView, type MergeMethod, placesOf, type PlanKind, type PlanPin, type Project, RAIL_PINS, type Settings, type TabView, type View, type WidgetView, type WorkspaceView } from '../../shared/types'
 import { RAIL_ITEMS, railSorted, type RowMark, rowMarkOn } from './settingsBase'
@@ -107,6 +107,7 @@ export type ChromeIn = {
   wsTabMenu: (e: React.MouseEvent | DOMRect, items: MenuItem[], align?: 'left' | 'right') => void
 }
 
+let faceCss: Promise<unknown> | undefined
 export function chromeOf(r: ChromeIn) {
   const { achKept, allows, archive, byId, call, dialog, dropOn, dropProps, fail, find, flowsOn, hist, historyOn, kh, kindOf, kt, live, narrow, needing, needsYou, openMenu, order, picking, pickKey, placeName, prAct, prFix, gitOpAct, gitOpItems, project, projOf, projWords, quickNew, radarHid, rail, railKind, railOf, railTo, railW, railWords, rawKind, runsSeen, selectTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen, sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, video, view, watches, widgetApi, widgetsNow, ws, wsActions, wsHere, wsMenu, wsTabMenu } = r
   const schedulesFor = schedulesOf(dialog)
@@ -293,12 +294,13 @@ export function chromeOf(r: ChromeIn) {
   // works, asks or has news; a click opens it on the Bots page
   const botPins = rail && botsHere ? (view.bots ?? []).filter(b => b.railPin).sort((a, b) => a.railPin! - b.railPin!).slice(0, Math.max(0, RAIL_PINS - railPins.length - planPins.length)) : []
   const botButton = (b: BotView) => {
+    if (b.face) faceCss ??= import('./bots.css') // V14: its character draws from the Bots page's CSS, loaded once one's pinned
     const says = b.state === 'asks' ? 'asks you' : b.state === 'working' ? 'working' : b.unread ? 'news' : b.off ? 'off' : 'idle'
     const tip = `${b.name} · ${says} · right click: unpin, color`
     return (
       <button key={`bot:${b.id}`} type="button" className="rail-kind rail-pin nodrag" aria-current={botsOf(dialog)?.bots === b.id || undefined} aria-label={tip} data-tip={tip} onClick={e => (e.detail && e.currentTarget.blur(), setDialog({ bots: b.id }))} onContextMenu={e => (e.preventDefault(), openMenu(e, [{ label: 'Open', icon: 'robot', run: () => setDialog({ bots: b.id }) }, { label: 'Unpin from the rail', icon: 'pin', run: () => void call('botSet', { id: b.id, railPin: null }).catch(fail) }, { colors: TAB_COLORS, value: b.color, pick: c => void call('botSet', { id: b.id, color: c ?? null }).catch(fail) }]))}>
         <span className="rail-icon" style={colorVar(b.color)}>
-          {b.icon && !isIconName(b.icon) ? <span className="rail-emoji">{b.icon}</span> : <Icon name={b.icon && isIconName(b.icon) ? b.icon : 'robot'} size={18} />}
+          {b.face ? <BotFace b={b} size={18} /> : b.icon && !isIconName(b.icon) ? <span className="rail-emoji">{b.icon}</span> : <Icon name={b.icon && isIconName(b.icon) ? b.icon : 'robot'} size={18} />}
           {b.state !== 'idle' || b.unread ? <span className={`rail-dot${b.state === 'asks' ? ' bad' : ''}`} /> : null}
         </span>
         {railWords && <span className="rail-label">{b.name}</span>}
