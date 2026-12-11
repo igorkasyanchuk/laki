@@ -2,7 +2,7 @@
 // its +/− and its diff a click away), on the right the commit's and the PR's words (shipDraft's to start: no model
 // asked) and the PR's switches; a line on top with what to know first (Done check, Collision radar, behind its base)
 import type { Call } from '../../shared/api'
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SecretFound, WorkspaceView } from '../../shared/types'
 import type { SplitLayer } from '../../shared/split'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
@@ -10,10 +10,11 @@ import { risksOf } from '../../shared/walk'
 import { lineDiff } from '../../shared/ask'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
-import { shipPrimary } from './text'
+import { dragHeight, flickTo, nearestOf, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
+import { haptic } from './haptic'
 
 type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[] }
 type Size = { files: number; lines: number }
@@ -25,6 +26,13 @@ const SPLIT_FROM = 12 // files changed past which Ship offers Split into stack�
 // in sight and in reach; Half; Full, everything. ⌥↑ and ⌥↓ (not in the PR body) or its control step between them
 type Detent = 'peek' | 'half' | 'full'
 const DETENTS: Detent[] = ['peek', 'half', 'full']
+// V5: a drag of its grabber: the sheet's height follows it (up taller, down smaller), past Peek or Full on a rubber band
+// (a quarter of the way); a detent crossed on the way taps the trackpad (haptic alignment); let go, the detent nearest
+// where it's heading (its height 200 ms on at the last 80 ms' speed: a flick down goes down a short drag), the spring
+// settling it from there. ponytail: Peek's and Full's heights guessed but for the one it's at (Peek a strip, Full the
+// sheet's max-height); measuring them would mean drawing each
+type Drag = { y0: number; h0: number; el: HTMLElement; at: Detent; heights: Record<Detent, number>; samples: { t: number; y: number }[]; moved: boolean }
+const PEEK_H = 132
 const withProof = (body: string, md: string) => (md && !body.includes(md) ? [body.trimEnd(), md].filter(Boolean).join('\n\n') : body) // the section at the end, once
 export type ShipAsk = { message: string; files?: string[]; title?: string; body?: string; draft: boolean; base?: string; reviewers?: string[]; mode: ShipMode; autoLand: boolean; autoFix: boolean; allowSecrets?: string[]; allowHooks?: true | 'skip'; proof?: boolean; walk?: boolean }
 // Add reading order, per project (laki.shipWalk: the ones it's on for): off until you tick it
@@ -85,7 +93,42 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [det, setDetNow] = useState<Detent>(() => (x => (DETENTS.includes(x) ? x : 'full'))(kept<Detent>('laki.shipDetent', 'full')))
   const setDet = (x: Detent) => (setDetNow(x), keep('laki.shipDetent', x))
   const stepDet = (by: number) => setDet(DETENTS[Math.min(2, Math.max(0, DETENTS.indexOf(det) + by))])
-  const grabY = useRef<number | null>(null) // the grabber's press: where it went down
+  const drag = useRef<Drag | null>(null) // V5: the grabber's drag, from its press
+  const grabDown = (e: PointerEvent<HTMLDivElement>) => {
+    const el = e.currentTarget.closest<HTMLElement>('.modal')
+    if (!el) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const h0 = el.getBoundingClientRect().height
+    const max = Number.parseFloat(getComputedStyle(el).maxHeight) || innerHeight * 0.88
+    const heights = { peek: det === 'peek' ? h0 : PEEK_H, half: det === 'half' ? h0 : innerHeight * 0.5, full: det === 'full' ? h0 : max }
+    drag.current = { y0: e.clientY, h0, el, at: det, heights, samples: [{ t: e.timeStamp, y: e.clientY }], moved: false }
+  }
+  const grabMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d) return
+    const dy = e.clientY - d.y0
+    if (!d.moved && Math.abs(dy) < 8) return
+    d.moved = true
+    d.el.toggleAttribute('data-dragging', true)
+    d.samples = [...d.samples.filter(s => e.timeStamp - s.t <= 80), { t: e.timeStamp, y: e.clientY }]
+    const h = dragHeight(d.h0 - dy, d.heights.peek, d.heights.full)
+    d.el.style.height = `${Math.round(h)}px`
+    const near = nearestOf(h, d.heights)
+    if (near !== d.at) (d.at = near), haptic('alignment') // once per detent crossed
+  }
+  const grabEnd = (e: PointerEvent<HTMLDivElement>, cancel = false) => {
+    const d = drag.current
+    drag.current = null
+    if (!d) return
+    d.el.removeAttribute('data-dragging')
+    d.el.style.height = '' // the class's height again: the spring takes it from here
+    if (cancel) return
+    if (!d.moved) return setDet(det === 'full' ? 'half' : 'full') // a click: Half or Full
+    const first = d.samples[0], last = d.samples.at(-1)!
+    const v = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0
+    const to = flickTo(dragHeight(d.h0 - (e.clientY - d.y0), d.heights.peek, d.heights.full), v, d.heights)
+    if (to !== det) setDet(to)
+  }
   // X9b: Split into stack… (over SPLIT_FROM files changed): the plan's layers shown first, then Make n workspaces (wsSplitApply)
   const [split, setSplit] = useState<SplitLayer[] | 'busy' | null>(null)
   const [pick, setPick] = useState<BodyPick | null>(null) // Update description's draft against the PR's, until a yes
@@ -192,8 +235,10 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
           className="ship-grab"
           aria-label="Toggle sheet height"
           data-tip="Click: Half or Full · drag down or up"
-          onPointerDown={e => ((grabY.current = e.clientY), e.currentTarget.setPointerCapture(e.pointerId))}
-          onPointerUp={e => (dy => ((grabY.current = null), dy === undefined ? undefined : Math.abs(dy) < 12 ? setDet(det === 'full' ? 'half' : 'full') : stepDet(dy > 0 ? -1 : 1)))(grabY.current === null ? undefined : e.clientY - grabY.current)}
+          onPointerDown={grabDown}
+          onPointerMove={grabMove}
+          onPointerUp={e => grabEnd(e)}
+          onPointerCancel={e => grabEnd(e, true)}
           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey && (e.preventDefault(), setDet(det === 'full' ? 'half' : 'full'))} // ⌘↩ still ships
         />
         <div className="seg ship-det" role="group" aria-label="Sheet size (⌥↑ ⌥↓)">

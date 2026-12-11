@@ -1341,3 +1341,10 @@ export function digestLine(r: { merged: number; shipped: number; archived: numbe
   const parts = [...n(r.merged, 'merged'), ...n(r.shipped, 'shipped'), ...n(r.archived, 'archived'), ...(r.other ? [`${r.other} more`] : []), ...(r.failed ? [`${r.failed} failed`] : [])]
   return [parts.join(' · ') || 'nothing on its own', ...(r.spend ? [`$${r.spend.toFixed(2)}`] : [])].join(' · ')
 }
+
+// V5: a sheet's drag (Ship.tsx grabMove): its height past either end on a rubber band (a quarter of the way); the
+// detent nearest a height; where a let-go heads, its height 200 ms on at v px/ms (down positive: smaller)
+export const dragHeight = (h: number, lo: number, hi: number) => (h > hi ? hi + (h - hi) * 0.25 : h < lo ? lo - (lo - h) * 0.25 : h)
+export const nearestOf = <K extends string>(h: number, hs: Record<K, number>) => (Object.keys(hs) as K[]).reduce((m, x) => (Math.abs(hs[x] - h) < Math.abs(hs[m] - h) ? x : m))
+export const flickTo = <K extends string>(h: number, v: number, hs: Record<K, number>) => nearestOf(h - v * 200, hs)
+
