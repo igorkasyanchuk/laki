@@ -40,7 +40,13 @@
   Strength, guards.ts `glassStyle`) `attach`es an NSGlassEffectView under the window's content view (clear, regular, or
   regular tinted with the accent; Reduce transparency: no) in place of the vibrancy, and sends its corner radius
   (`glass-r`, the preload's `onGlassR`: themes.ts sets `--f-win-r`); off, the sidebar material, or a failed attach:
-  `detach` and the vibrancy as before. The floating panels (floater.ts) keep their vibrancy.
+  `detach` and the vibrancy as before. V15: main keeps each window's last ask (`glassOpts`) and applies it again
+  (`applyGlass`, guards.ts `glassPlan`) as Reduce transparency changes (nativeTheme's `updated`, the workspace's
+  accessibility notification: detached and solid `winBg()` at once, attached again after), the accent changes (Tinted's
+  tint) and the window enters or leaves full screen (radius 0, the addon's third argument, and `glass-r` 0: the page's
+  `--f-win-r` drops; null after: the look's own). Another attach sets the same glass view again (no flash). The side
+  panel and panelWin's glassy panels (quick, new, ai, tab, sim) get Laki Glass too, in the app window's Strength, else
+  their own material (sidebar, popover); floater.ts' panels keep their vibrancy.
 - **Concentric capsules** (Frosted, the tab bar): `--cap-h` 32px, `--cap-pad` 3px, `--cap-item-h` (the one less twice
   the other), `--cap-lift`: the tabs, the button groups, and the Terminal / Reader switch one height on one
   centerline, each item a pill inside a pill.

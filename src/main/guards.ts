@@ -49,6 +49,17 @@ export const dblClickAction = (pref: unknown): 'minimize' | 'none' | 'zoom' => (
 export const nativeGlass = (o: { platform: string; release: string; reduced: boolean; api: boolean }) => o.platform === 'darwin' && (Number.parseInt(o.release, 10) || 0) >= 25 && !o.reduced && o.api
 // V1: Laki Glass's style for Glass › Strength (themes.ts glassLevelOf's words; anything else: Regular)
 export const glassStyle = (level: unknown): 'clear' | 'regular' | 'tinted' => (level === 'clear' || level === 'tinted' ? level : 'regular')
+// V15: a window's glass as it is now (main's applyGlass, again as Reduce transparency, the accent or full screen change):
+// off or under Reduce transparency, solid; Laki Glass (native: nativeGlass) in Strength's style, square corners in full
+// screen (radius 0: the page's --f-win-r drops too), but not for the sidebar material alone (side); else the vibrancy, a
+// panel's own material (panel: the side panel's sidebar, the quick bar's popover), the sidebar's or under-window
+export type GlassPlan = { solid: true } | { solid: false; glass?: 'clear' | 'regular' | 'tinted'; radius?: number; vibrancy?: 'sidebar' | 'under-window' | 'popover' }
+export const glassPlan = (o: { on: boolean; native: boolean; reduced: boolean; full: boolean; side?: boolean; level?: unknown; panel?: 'sidebar' | 'popover' }): GlassPlan =>
+  !o.on || o.reduced
+    ? { solid: true }
+    : o.native && o.side !== true
+      ? { solid: false, glass: glassStyle(o.level), ...(o.full && { radius: 0 }) }
+      : { solid: false, vibrancy: o.panel ?? (o.side === true ? 'sidebar' : 'under-window') }
 // a haptic IPC's word for laki-haptic (main's haptic): a known one, on a Mac whose build has the helper; else nothing
 // (Linux, a dev run, a build without swiftc), quietly
 export const HAPTICS = ['alignment', 'levelChange', 'generic'] as const

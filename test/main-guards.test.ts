@@ -350,5 +350,26 @@ test('Laki Glass: Strength as its style; the addon guarded by name and macOS 26;
   assert.match(pack, /show-sdk-version[^]*< 26\) return console\.log\(`  • Laki Glass skipped/)
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
   assert.match(main, /if \(!mac \|\| !app\.isPackaged \|\| \(Number\.parseInt\(release\(\), 10\) \|\| 0\) < 25\) return undefined/)
-  assert.match(main, /setVibrancy\(on && !g\?\.ok \?/, 'the vibrancy when the glass is not on')
+  assert.match(main, /setVibrancy\(p\.solid \|\| g\?\.ok \? null : \(p\.vibrancy \?\? null\)\)/, 'the vibrancy when the glass is not on')
+})
+
+// V15: Laki Glass as it is now, again as Reduce transparency, the accent or full screen change (main's applyGlass), and on
+// the panels too
+test('glassPlan: solid under Reduce transparency, square corners in full screen, the vibrancy where Laki Glass is not', async () => {
+  const { glassPlan } = await import('../src/main/guards.ts')
+  const on = { on: true, native: true, reduced: false, full: false, level: 'tinted' }
+  assert.deepEqual(glassPlan(on), { solid: false, glass: 'tinted' })
+  assert.deepEqual(glassPlan({ ...on, full: true }), { solid: false, glass: 'tinted', radius: 0 }, 'full screen: radius 0, the page drops --f-win-r')
+  assert.deepEqual(glassPlan({ ...on, reduced: true }), { solid: true }, 'Reduce transparency on: solid at once')
+  assert.deepEqual(glassPlan({ ...on, on: false }), { solid: true })
+  assert.deepEqual(glassPlan({ ...on, side: true }), { solid: false, vibrancy: 'sidebar' }, 'the sidebar material alone')
+  assert.deepEqual(glassPlan({ ...on, native: false }), { solid: false, vibrancy: 'under-window' }, 'macOS 15: the vibrancy')
+  assert.deepEqual(glassPlan({ ...on, native: false, panel: 'popover' }), { solid: false, vibrancy: 'popover' }, "a panel's own material")
+  assert.deepEqual(glassPlan({ ...on, native: false, reduced: true, panel: 'sidebar' }), { solid: true })
+  assert.deepEqual(glassPlan({ ...on, level: undefined, panel: 'sidebar' }), { solid: false, glass: 'regular' }, 'a panel on macOS 26: Laki Glass')
+  const mm = readFileSync(new URL('../native/laki-glass.mm', import.meta.url), 'utf8')
+  assert.match(mm, /NSWindowStyleMaskFullScreen\) return 0/, 'the addon: square in full screen')
+  assert.match(mm, /napi_get_value_double/, 'and a radius given')
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+  for (const re of [/nativeTheme\.on\('updated'/, /NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', glassAgain/, /'enter-full-screen', 'leave-full-screen'\] as const\) w\.on\(ev as 'enter-full-screen', \(\) => applyGlass\(w\)\)/, /glassAgain\(\) \/\/ V15: Tinted's tint/, /trackGlass\(w, \{ on: true, panel: 'sidebar' \}\)/, /trackGlass\(w, \{ on: true, panel: 'popover' \}\)/]) assert.match(main, re)
 })

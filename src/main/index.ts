@@ -18,7 +18,7 @@ import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassStyle, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
@@ -918,8 +918,8 @@ ipcMain.on('full-screen', (e, on: boolean) => {
 // (no vibrancy type for it), so V1's addon (native/laki-glass.mm, built by after-pack.cjs into Resources/native) puts an
 // NSGlassEffectView under the window: loaded only in the packaged app on Darwin 25+; none (a dev run, a build without a
 // macOS 26 SDK, macOS 15 and older, Linux): GLASS_API false, the vibrancy below as before.
-// ponytail: the main window and New Windows; floater.ts' panels keep their vibrancy (popGlass)
-type GlassAddon = { available: () => boolean; attach: (handle: Buffer, style: string) => { ok: boolean; cornerRadius?: number }; detach: (handle: Buffer) => boolean }
+// V15: the main window, New Windows, the side panel and panelWin's glassy panels (floater.ts' keep their vibrancy, popGlass)
+type GlassAddon = { available: () => boolean; attach: (handle: Buffer, style: string, radius?: number) => { ok: boolean; cornerRadius?: number }; detach: (handle: Buffer) => boolean }
 const glassAddon = ((): GlassAddon | undefined => {
   if (!mac || !app.isPackaged || (Number.parseInt(release(), 10) || 0) < 25) return undefined
   try {
@@ -930,6 +930,32 @@ const glassAddon = ((): GlassAddon | undefined => {
 })()
 const GLASS_API = !!glassAddon?.available()
 const glassNative = () => nativeGlass({ platform: process.platform, release: release(), reduced: nativeTheme.prefersReducedTransparency, api: GLASS_API })
+// V15: each window's glass as last asked (the glass IPC's; a panel's own material), applied again as Reduce transparency
+// (solid at once), the accent (Tinted's tint) or full screen (square corners) change: guards.ts glassPlan
+type GlassOpts = { on: boolean; side?: boolean; panel?: 'sidebar' | 'popover' }
+const glassOpts = new WeakMap<BrowserWindow, GlassOpts>()
+let glassLevel: unknown // Glass › Strength, the app window's: the panels' too
+function applyGlass(w: BrowserWindow) {
+  const o = glassOpts.get(w)
+  if (!o || w.isDestroyed()) return
+  const p = glassPlan({ ...o, level: glassLevel, native: !!glassAddon && glassNative(), reduced: nativeTheme.prefersReducedTransparency, full: w.isFullScreen() })
+  const h = w.getNativeWindowHandle()
+  const g = !p.solid && p.glass && glassAddon ? glassAddon.attach(h, p.glass, p.radius) : undefined
+  if (glassAddon && !g?.ok) glassAddon.detach(h)
+  if (!o.panel) w.webContents.send('glass-r', g?.ok ? (g.cornerRadius ?? null) : null) // none: frosted.css' own
+  w.setVibrancy(p.solid || g?.ok ? null : (p.vibrancy ?? null))
+  w.setBackgroundColor(p.solid ? winBg() : '#00000000')
+}
+function trackGlass(w: BrowserWindow, o: GlassOpts) {
+  if (!glassOpts.has(w)) for (const ev of ['enter-full-screen', 'leave-full-screen'] as const) w.on(ev as 'enter-full-screen', () => applyGlass(w))
+  glassOpts.set(w, o)
+}
+const glassAgain = () => {
+  for (const w of BrowserWindow.getAllWindows()) applyGlass(w)
+}
+let reducedWas = nativeTheme.prefersReducedTransparency
+nativeTheme.on('updated', () => reducedWas !== nativeTheme.prefersReducedTransparency && ((reducedWas = nativeTheme.prefersReducedTransparency), glassAgain()))
+if (mac) systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', glassAgain) // Reduce transparency, whichever says it first
 // Glass (Settings › Appearance): macOS's blur behind the page, whose backgrounds go see-through; the translucent
 // sidebar's (side): the sidebar material under the sidebar and the rail, the main area a card over it
 // the title bar's empty room double clicked (the tab bar's, a page's head): what macOS's setting says, as a native title bar does
@@ -967,12 +993,11 @@ ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, 
   // ponytail: app-wide, so pages that follow prefers-color-scheme (an artifact, an extension's) follow the theme meanwhile
   nativeTheme.themeSource = on && light != null ? (light ? 'light' : 'dark') : 'system' // B3: no light given: a theme that follows the system, and so does the blur
   // V1: Glass on (not the sidebar material alone) and Liquid Glass here: the addon's glass in Strength's style instead of
-  // the vibrancy, its corner radius to the page (--f-win-r); else, or if it can't, the vibrancy
-  const g = w && glassAddon && on && side !== true && glassNative() ? glassAddon.attach(w.getNativeWindowHandle(), glassStyle(level)) : undefined
-  if (w && glassAddon && !g?.ok) glassAddon.detach(w.getNativeWindowHandle())
-  if (g?.ok && g.cornerRadius) e.sender.send('glass-r', g.cornerRadius) // none: frosted.css' own
-  w?.setVibrancy(on && !g?.ok ? (side === true ? 'sidebar' : 'under-window') : null) // V5's translucent sidebar: the sidebar material
-  w?.setBackgroundColor(on ? '#00000000' : winBg())
+  // the vibrancy, its corner radius to the page (--f-win-r); else, or if it can't, the vibrancy (V5's translucent
+  // sidebar: the sidebar material); the panels take the new Strength too (applyGlass)
+  glassLevel = level
+  if (w) trackGlass(w, { on, side: side === true })
+  glassAgain()
 })
 // V9: macOS's accent color (System Settings › Appearance) for Settings › Appearance › Accent color: System; none off a
 // Mac (the option is hidden there). A change goes to the app's own windows ('accent'); themes.ts paints them again
@@ -981,6 +1006,7 @@ ipcMain.handle('accent', e => (from(e, 'new', 'ai', 'tab', 'quick', 'panel') ? s
 const accentNow = () => {
   const c = sysAccent()
   for (const w of BrowserWindow.getAllWindows()) if (appPage(w.webContents.getURL())) w.webContents.send('accent', c)
+  glassAgain() // V15: Tinted's tint is the accent
 }
 if (mac) systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', accentNow) // macOS posts this one; Electron's accent-color-changed is Windows'
 systemPreferences.on('accent-color-changed', accentNow)
@@ -1245,13 +1271,14 @@ function panelOpen() {
     minWidth: 380,
     minHeight: 320,
     title: 'Side panel — Laki',
-    // T16: macOS's sidebar material behind the page (NewWindow.tsx' panel-glass), as the app window's glass; solid under
-    // Reduce transparency and off a Mac
-    ...(mac && !nativeTheme.prefersReducedTransparency ? { transparent: true, backgroundColor: '#00000000', vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const } : { backgroundColor: winBg() }),
+    // T16: macOS's sidebar material behind the page (NewWindow.tsx' panel-glass), as the app window's glass (V15: Laki
+    // Glass where the app window has it); solid under Reduce transparency and off a Mac (applyGlass, as either changes)
+    ...(mac ? { transparent: true, backgroundColor: '#00000000', visualEffectState: 'followWindow' as const } : { backgroundColor: winBg() }),
     ...(!mac && { autoHideMenuBar: true }),
     show: false,
     webPreferences: { preload: fileURLToPath(new URL('../preload/index.cjs', import.meta.url)), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true }, // the Preview tab's webview (will-attach-webview's guard)
   }))
+  if (mac) (trackGlass(w, { on: true, panel: 'sidebar' }), applyGlass(w))
   w.webContents.setWindowOpenHandler(({ url }) => (typeof url === 'string' && /^(https?:\/\/|mailto:)/i.test(url) && shell.openExternal(url), { action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault())
   spellMenu(w.webContents)
@@ -1281,6 +1308,7 @@ ipcMain.on('panel-float', (e, on: unknown) => {
 function panelWin(query: Record<string, string>, width: number, height: number, more: BrowserWindowConstructorOptions, down = 1 / 3) {
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
   ;[width, height] = [Math.min(width, d.width - 40), Math.min(height, d.height - 40)]
+  const glassy = mac && ['quick', 'new', 'ai', 'tab', 'sim'].includes(query.window)
   const w = new BrowserWindow({
     x: Math.round(d.x + (d.width - width) / 2),
     y: Math.round(d.y + (d.height - height) * down),
@@ -1290,9 +1318,10 @@ function panelWin(query: Record<string, string>, width: number, height: number, 
     type: 'panel', // an NSPanel: it takes the keyboard without bringing Laki forward
     frame: false, // the page's head is its title bar (a drag region)
     // the quick bar, the new-workspace window, a tab's own window and a floated simulator: macOS's popover material behind the page's tint
-    // (NewWindow.tsx' panel-glass), as the inbox's; solid under Reduce transparency and off a Mac. A tab's terminal stays
-    // solid on it (styles.css' .tab-win-body): nothing blurs or shows through xterm's canvas
-    ...(mac && !nativeTheme.prefersReducedTransparency && ['quick', 'new', 'ai', 'tab', 'sim'].includes(query.window) ? { transparent: true, backgroundColor: '#00000000', vibrancy: 'popover', visualEffectState: 'active', roundedCorners: true } : { backgroundColor: winBg() }), // T16: the AI window too
+    // (NewWindow.tsx' panel-glass), as the inbox's (V15: Laki Glass where the app window has it); solid under Reduce
+    // transparency and off a Mac (applyGlass, as either changes). A tab's terminal stays solid on it (styles.css'
+    // .tab-win-body): nothing blurs or shows through xterm's canvas
+    ...(glassy ? { transparent: true, backgroundColor: '#00000000', visualEffectState: 'active', roundedCorners: true } : { backgroundColor: winBg() }), // T16: the AI window too
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -1302,6 +1331,7 @@ function panelWin(query: Record<string, string>, width: number, height: number, 
     show: false,
     webPreferences: { preload: fileURLToPath(new URL('../preload/index.cjs', import.meta.url)), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
+  if (glassy) (trackGlass(w, { on: true, panel: 'popover' }), applyGlass(w))
   pin(w)
   spellMenu(w.webContents) // the new-workspace and AI windows' prompts
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

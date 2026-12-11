@@ -1155,7 +1155,7 @@ export const blurred = (o: Paint) => !asked(LESS_CLEAR) && (!!o.glass || materia
 export const mac26Glass = (o: Paint) => !!o.glass && !!(globalThis as { laki?: { nativeGlass?: boolean } }).laki?.nativeGlass && !asked(LESS_CLEAR) // main's nativeGlass: Darwin 25+, an Electron with the material
 export const macApp = () => !!(globalThis as { laki?: unknown }).laki && /Mac/.test(globalThis.navigator?.userAgent ?? '')
 // V1: under Liquid Glass (main's Laki Glass), the window's own corner radius: Frosted's concentric corners from it
-;(globalThis as { laki?: { onGlassR?: (f: (r: number) => void) => void } }).laki?.onGlassR?.(r => document.documentElement.style.setProperty('--f-win-r', `${r}px`))
+;(globalThis as { laki?: { onGlassR?: (f: (r: number | null) => void) => void } }).laki?.onGlassR?.(r => (r == null ? document.documentElement.style.removeProperty('--f-win-r') : document.documentElement.style.setProperty('--f-win-r', `${r}px`)))
 export const material = (o: Paint) => !o.glass && o.translucent !== false && (!o.design || o.design === 'classic') && macApp() && !asked(LESS_CLEAR) // a Design frames the window its own way
 export const MATERIAL = 85 // its tint of the sidebar's color (%): the wallpaper only tints it
 // the sidebar's words on it (--side-fg, --side-muted): its text and hints made to pass AA over the brightest and the

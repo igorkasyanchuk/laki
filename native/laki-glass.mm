@@ -5,9 +5,11 @@
 // Darwin 25+ only. NSGlassEffectView is asked for by name (NSClassFromString) and set through key-value coding, so it
 // builds with an older SDK and answers { ok: false } on an older macOS, with Reduce transparency on, or with no window.
 //   available(): the class is there
-//   attach(handle, style): handle, BrowserWindow.getNativeWindowHandle() (its NSView *); style 'clear', 'regular' or
-//     'tinted'. One glass view under the window's content view (another attach replaces it), as wide and tall, its
-//     corners the window's. { ok: true, cornerRadius } (cornerRadius only when AppKit says it) or { ok: false }
+//   attach(handle, style, radius?): handle, BrowserWindow.getNativeWindowHandle() (its NSView *); style 'clear',
+//     'regular' or 'tinted'. One glass view under the window's content view (another attach sets the same one again:
+//     its style, its corners, Tinted's tint from the accent as it is now), as wide and tall, its corners the window's,
+//     or radius when given (V15: 0 in full screen), as they are in full screen anyway. { ok: true, cornerRadius }
+//     (cornerRadius when given, full screen's or AppKit's) or { ok: false }
 //   detach(handle): the glass view gone (the vibrancy back is main's)
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -27,6 +29,7 @@ napi_status napi_get_buffer_info(napi_env env, napi_value value, void **data, si
 napi_status napi_get_value_string_utf8(napi_env env, napi_value value, char *buf, size_t size, size_t *result);
 napi_status napi_create_object(napi_env env, napi_value *result);
 napi_status napi_get_boolean(napi_env env, bool value, napi_value *result);
+napi_status napi_get_value_double(napi_env env, napi_value value, double *result);
 napi_status napi_create_double(napi_env env, double value, napi_value *result);
 napi_status napi_set_named_property(napi_env env, napi_value object, const char *name, napi_value value);
 napi_status napi_create_function(napi_env env, const char *name, size_t length, napi_callback cb, void *data, napi_value *result);
@@ -44,7 +47,7 @@ static napi_value answer(napi_env env, bool ok, CGFloat radius) {
   napi_value o;
   napi_create_object(env, &o);
   napi_set_named_property(env, o, "ok", boolOf(env, ok));
-  if (ok && radius > 0) {
+  if (ok && radius >= 0) { // < 0: not known
     napi_value r;
     napi_create_double(env, radius, &r);
     napi_set_named_property(env, o, "cornerRadius", r);
@@ -60,12 +63,14 @@ static NSWindow *windowOf(napi_env env, napi_value handle) {
   NSView *view = (__bridge NSView *)(*(void **)data);
   return [view isKindOfClass:[NSView class]] ? view.window : nil;
 }
-// the window's corner radius: AppKit's own where it answers (a private getter, asked only if it's there), else 0
+// the window's corner radius: 0 in full screen, AppKit's own where it answers (a private getter, asked only if it's
+// there), else -1 (not known)
 static CGFloat radiusOf(NSWindow *win) {
+  if (win.styleMask & NSWindowStyleMaskFullScreen) return 0;
   SEL s = NSSelectorFromString(@"_cornerRadius");
-  if (![win respondsToSelector:s]) return 0;
+  if (![win respondsToSelector:s]) return -1;
   NSNumber *n = [win valueForKey:@"_cornerRadius"];
-  return [n isKindOfClass:[NSNumber class]] && n.doubleValue > 0 ? n.doubleValue : 0;
+  return [n isKindOfClass:[NSNumber class]] && n.doubleValue > 0 ? n.doubleValue : -1;
 }
 static void drop(NSWindow *win) {
   NSView *old = objc_getAssociatedObject(win, &kGlass);
@@ -80,30 +85,39 @@ static napi_value available(napi_env env, napi_callback_info) {
 }
 
 static napi_value attach(napi_env env, napi_callback_info info) {
-  size_t argc = 2;
-  napi_value argv[2];
+  size_t argc = 3;
+  napi_value argv[3];
   if (napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr) != 0 || argc < 1) return answer(env, false, 0);
   char style[16] = "regular";
   if (argc > 1) napi_get_value_string_utf8(env, argv[1], style, sizeof style, nullptr);
+  double given = -1; // radius: not a number (undefined), or none given: the window's
+  if (argc > 2 && napi_get_value_double(env, argv[2], &given) != 0) given = -1;
   NSWindow *win = windowOf(env, argv[0]);
   Class G = glassClass();
   if (!win || !G || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency) return answer(env, false, 0);
   if (@available(macOS 26, *)) {
     NSView *content = win.contentView;
     if (!content) return answer(env, false, 0);
-    drop(win);
-    CGFloat r = radiusOf(win);
-    NSView *glass = [[G alloc] initWithFrame:content.bounds];
-    glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    CGFloat r = given >= 0 && given < 64 ? given : radiusOf(win);
+    NSView *glass = objc_getAssociatedObject(win, &kGlass);
+    bool fresh = !glass || glass.superview != content; // V15: the same one again, set anew (no flash as the accent or full screen changes)
+    if (fresh) {
+      drop(win);
+      glass = [[G alloc] initWithFrame:content.bounds];
+      glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    }
     @try {
-      [glass setValue:@(r > 0 ? r : kRadius) forKey:@"cornerRadius"];
+      [glass setValue:@(r >= 0 ? r : kRadius) forKey:@"cornerRadius"];
       [glass setValue:@(strcmp(style, "clear") == 0 ? 1 : 0) forKey:@"style"]; // NSGlassEffectViewStyleRegular 0, Clear 1
-      if (strcmp(style, "tinted") == 0) [glass setValue:[NSColor.controlAccentColor colorWithAlphaComponent:0.18] forKey:@"tintColor"];
+      [glass setValue:(strcmp(style, "tinted") == 0 ? [NSColor.controlAccentColor colorWithAlphaComponent:0.18] : nil) forKey:@"tintColor"];
     } @catch (NSException *) {
+      if (!fresh) drop(win);
       return answer(env, false, 0); // a macOS whose class has none of these keys
     }
-    [content addSubview:glass positioned:NSWindowBelow relativeTo:nil]; // under the web contents
-    objc_setAssociatedObject(win, &kGlass, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (fresh) {
+      [content addSubview:glass positioned:NSWindowBelow relativeTo:nil]; // under the web contents
+      objc_setAssociatedObject(win, &kGlass, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     return answer(env, true, r);
   }
   return answer(env, false, 0);

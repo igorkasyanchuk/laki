@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('laki', {
   accent: (): Promise<string | null> => ipcRenderer.invoke('accent'), // V9: macOS's accent color, #rrggbb (null off a Mac)
   onAccent: (cb: (c: string | null) => void) => void ipcRenderer.on('accent', (_e, c: string | null) => cb(c)), // as it changes
   glass: (on: boolean, light?: boolean, float?: boolean, side?: boolean, level?: string) => ipcRenderer.send('glass', on, light, float, side, level), // the window's blur behind see-through backgrounds (level: Glass › Strength, V1's Liquid Glass)
-  onGlassR: (f: (r: number) => void) => void ipcRenderer.on('glass-r', (_e, r: unknown) => typeof r === 'number' && r > 0 && r < 64 && f(r)), // V1: the window's corner radius under Liquid Glass (themes.ts: --f-win-r)
+  onGlassR: (f: (r: number | null) => void) => void ipcRenderer.on('glass-r', (_e, r: unknown) => f(typeof r === 'number' && r >= 0 && r < 64 ? r : null)), // V1: the window's corner radius under Liquid Glass (themes.ts: --f-win-r); V15: 0 in full screen, null: the look's own
   ...(process.platform === 'darwin' && { haptic: (kind: string) => ipcRenderer.send('haptic', kind) }), // the trackpad's tap (main's laki-haptic): renderer haptic.ts
   nativeGlass: process.argv.includes('--laki-native-glass'), // macOS 26's Liquid Glass under the window (main's glassNative): themes.ts' html.mac26-glass
   // Linux: the window's own head (main's ownHead: no system frame), its three buttons; systemBar: Settings' switch for the next start
