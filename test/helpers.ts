@@ -13,6 +13,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { type Channel, channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
 import { STARTER_ENV } from '../src/shared/env.ts'
+import { historyPaths } from '../scripts/test-report.ts'
 
 // what started the tests (a terminal's GIT_CONFIG_PARAMETERS, GIT_DIR, npm's npm_*) never reaches a test's own git:
 // gone from this process too (test:one runs no test-run.ts), the colors' left to node --test
@@ -98,10 +99,10 @@ const profile = () => {
 
 // npm test's time in fresh(): a line per call (its test file, the ms until its daemon answered) that
 // scripts/test-history.ts sums per file into .test-history.jsonl (fresh), npm run test:report's top 10
-const FRESH_LOG = join(process.cwd(), '.test-fresh.jsonl')
+const FRESH_LOG = historyPaths().fresh // E5: the repo's shared git folder's, each line with its checkout (cwd)
 const freshTook = (ms: number) => {
   try {
-    appendFileSync(FRESH_LOG, `${JSON.stringify({ file: relative(process.cwd(), process.argv[1] ?? ''), ms: Math.round(ms), at: Date.now() })}\n`)
+    appendFileSync(FRESH_LOG, `${JSON.stringify({ file: relative(process.cwd(), process.argv[1] ?? ''), ms: Math.round(ms), at: Date.now(), cwd: process.cwd() })}\n`)
   } catch {}
 }
 

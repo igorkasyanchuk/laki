@@ -1,25 +1,19 @@
 // node --test's reporter beside spec (npm test, npm run test:one): as each test file ends, a JSON line in
-// .test-history.jsonl (gitignored): date, the git sha, the file, its time, pass or fail, its failed tests' names, the
+// the history (test-report.ts historyPaths: <git common dir>/laki/test-history.jsonl, every worktree's): date, the git sha, the file, its time, pass or fail, its failed tests' names, the
 // SLOW multiplier (test/helpers.ts' way) and the load average as it began; the newest HISTORY_MAX lines kept. At the
 // run's end two lines: its slowest file, and any that failed now but passed on this sha before (likely flaky).
 // npm run test:report reads it (scripts/test-report.ts)
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { join, relative } from 'node:path'
-import { capped, HISTORY, parse, type Run, runEnd } from './test-report.ts'
+import { capped, historyPaths, historyText, parse, type Run, rewrite, runEnd } from './test-report.ts'
 
 type Ev = { type: string; data: { file?: string; name?: string; nesting?: number; duration_ms?: number; success?: boolean } }
-const at = join(process.cwd(), HISTORY)
-const read = () => {
-  try {
-    return readFileSync(at, 'utf8')
-  } catch {
-    return ''
-  }
-}
-// fresh()'s time per call (test/helpers.ts): this checkout's own, emptied as a run starts with no other going
-const FRESH = join(process.cwd(), '.test-fresh.jsonl')
+const paths = historyPaths()
+const at = paths.history
+// fresh()'s time per call (test/helpers.ts), beside it: each line with its checkout's folder (cwd), read for this one's
+const FRESH = paths.fresh
 const readLines = (f: string) => {
   try {
     return readFileSync(f, 'utf8').split('\n').filter(Boolean)
@@ -28,16 +22,8 @@ const readLines = (f: string) => {
   }
 }
 // a run's lines are read as its files end: older ones (6 hours: no run takes that long) dropped as one starts
-const freshTrim = () => {
-  const keep = readLines(FRESH).filter(l => (j => j && Date.now() - j.at < 6 * 3600e3)((() => { try { return JSON.parse(l) } catch { return null } })()))
-  try {
-    writeFileSync(FRESH, keep.length ? `${keep.join('\n')}\n` : '')
-  } catch {}
-}
-const cap = () => {
-  const lines = read().split('\n').filter(Boolean)
-  if (lines.length > capped(lines).length) writeFileSync(at, `${capped(lines).join('\n')}\n`)
-}
+const freshTrim = () => rewrite(FRESH, lines => lines.filter(l => (j => j && Date.now() - j.at < 6 * 3600e3)((() => { try { return JSON.parse(l) } catch { return null } })())))
+const cap = () => rewrite(at, lines => capped(lines)) // E5: other worktrees' runs append to it too
 // a run of some tests only (a name pattern, --test-only): not the file's time, so not kept
 const part = process.argv.some(a => /^--test-(name-pattern|skip-pattern|only)\b/.test(a)) || process.execArgv.some(a => /^--test-(name-pattern|skip-pattern|only)\b/.test(a))
 export default async function* history(source: AsyncIterable<Ev>) {
@@ -59,13 +45,13 @@ export default async function* history(source: AsyncIterable<Ev>) {
       return false
     }
   })()
-  const before = parse(read())
+  const before = parse(historyText())
   const t0 = Date.now() // fresh()'s lines from this run on (test/helpers.ts' .test-fresh.jsonl)
   const freshOf = (file: string) => {
     const mine = readLines(FRESH).flatMap(l => {
       try {
         const j = JSON.parse(l)
-        return j.file === file && j.at >= t0 ? [Number(j.ms) || 0] : []
+        return j.file === file && j.at >= t0 && (!j.cwd || j.cwd === process.cwd()) ? [Number(j.ms) || 0] : []
       } catch {
         return []
       }

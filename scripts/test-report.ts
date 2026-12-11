@@ -2,8 +2,9 @@
 // npm test and npm run test:one): the ten slowest files by their median over the last 20 runs (over 60 s flagged), and
 // the flaky ones: a file (and its tests) that both passed and failed on one git sha, or failed in fewer than a third of
 // its last 20 runs, with counts. --json for tools. Local only: no CI
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export type Run = { date: string; sha: string; file: string; ms: number; pass: boolean; fresh?: { n: number; ms: number } /* its fresh() calls and their time (test/helpers.ts) */; failed?: string[]; slow?: number; load?: number; rerun?: boolean; dirty?: boolean } // rerun: npm run test:release's second try, alone (test-rerun.ts)
@@ -21,6 +22,56 @@ export const parse = (text: string): Run[] =>
   })
 // the newest max lines of the history
 export const capped = (lines: string[], max = HISTORY_MAX) => (lines.length > max ? lines.slice(-max) : lines)
+// E5: where it lives: the repo's shared git folder (<git common dir>/laki/), so each of its worktrees (a fresh release
+// one too) has the same order and flaky list, fresh()'s times beside it; outside a repo, this folder's own. legacy: this
+// checkout's own from before, read beside it (historyText), never deleted
+export function historyPaths(cwd = process.cwd()) {
+  try {
+    const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    if (common) {
+      const dir = join(resolve(cwd, common), 'laki')
+      mkdirSync(dir, { recursive: true })
+      return { history: join(dir, 'test-history.jsonl'), fresh: join(dir, 'test-fresh.jsonl'), legacy: join(cwd, HISTORY) }
+    }
+  } catch {}
+  return { history: join(cwd, HISTORY), fresh: join(cwd, '.test-fresh.jsonl'), legacy: join(cwd, HISTORY) }
+}
+export const readOr = (f: string) => {
+  try {
+    return readFileSync(f, 'utf8')
+  } catch {
+    return ''
+  }
+}
+// the shared history with a legacy one's lines it hasn't got, those first (older)
+export function historyText(cwd = process.cwd()) {
+  const p = historyPaths(cwd)
+  const text = readOr(p.history)
+  if (p.legacy === p.history) return text
+  const have = new Set(text.split('\n'))
+  const old = readOr(p.legacy).split('\n').filter(l => l && !have.has(l))
+  return old.length ? `${old.join('\n')}\n${text}` : text
+}
+// a file rewritten whole (the cap, fresh()'s trim): to a sibling, renamed over it; read again just before, and once
+// more if it grew meanwhile (another worktree's run appending), so its new lines aren't lost
+export function rewrite(f: string, keep: (lines: string[]) => string[]) {
+  for (let i = 0; i < 3; i++) {
+    const text = readOr(f)
+    const lines = text.split('\n').filter(Boolean)
+    const out = keep(lines)
+    if (out.length === lines.length) return
+    const tmp = `${f}.${process.pid}.tmp`
+    try {
+      writeFileSync(tmp, out.length ? `${out.join('\n')}\n` : '')
+      if ((statSync(f, { throwIfNoEntry: false })?.size ?? 0) !== Buffer.byteLength(text)) continue // grew: again
+      return renameSync(tmp, f)
+    } catch {
+      return
+    } finally {
+      rmSync(tmp, { force: true })
+    }
+  }
+}
 export const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b)
   const n = s.length
@@ -88,10 +139,6 @@ export function reportText(r: Report) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  let text = ''
-  try {
-    text = readFileSync(join(process.cwd(), HISTORY), 'utf8')
-  } catch {}
-  const r = report(parse(text))
+  const r = report(parse(historyText()))
   console.log(process.argv.includes('--json') ? JSON.stringify(r, null, 2) : reportText(r))
 }

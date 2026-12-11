@@ -3,9 +3,9 @@
 // .test-history.jsonl (scripts/test-report.ts' parse and median), longest first, ties by name. No history at all: name
 // order. Run alone, it prints the paths, one a line. npm test (test-run.ts) runs them through node:test's run(), which
 // keeps that order; node --test sorts its files by name (test/test-order.test.ts tests order())
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { HISTORY, median, parse, type Run } from './test-report.ts'
+import { historyText, median, parse, type Run } from './test-report.ts'
 
 export function order(files: string[], runs: Run[], last = 20): string[] {
   const by = new Map<string, number[]>()
@@ -20,6 +20,6 @@ export function order(files: string[], runs: Run[], last = 20): string[] {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const files = readdirSync('test').filter(f => f.endsWith('.test.ts')).map(f => `test/${f}`)
-  const runs = existsSync(HISTORY) ? parse(readFileSync(HISTORY, 'utf8')) : []
+  const runs = parse(historyText())
   console.log(order(files, runs).join('\n'))
 }
