@@ -330,3 +330,12 @@ in its box, not queued). `botMade` stores the thread a workspace was started fro
 a wake-up there while it's open, when every event in it is that thread's (a mix: the main chat, whole). `botsWake` and
 scheduled asks wait while any of its chats works. `botRm` forgets each thread's chat; its folder (threads too) goes to
 the Trash. Fresh chat (R11) is the main chat's only.
+
+F10, its memory's trail (`Memory.from`, `MemoryFrom`, `Memory.was`, `Bot.memoryTrash`): `botRemember` takes the source
+of the turn it's in (`aiWake.memo`: ai.ts' `Thread.memo`, set as aiAsk starts: its `memo` param, else the chat: `label`
+whose, `ref` a thread): a workspace's wake-up (botsWake: the first workspace among its events, id and name), a routine
+(schedule.ts askBot: its id and name). An edit keeps the text before (`memoryOf`'s `was`). A line gone from the list
+`botSet` gets goes to `memoryTrash` with where it was (`memorySet`, the newest MEMORY_MAX); `botMemoryRestore` (the
+window's, GATES) puts it back there (refused past MEMORY_MAX of its kind); `botsTick` drops one past MEMORY_TRASH_DAYS.
+The Memory tab (Project.tsx MemoryList with `restore`): find, All | Yours | Learned, the source as a link (a workspace,
+a routine: its Routines tab), `was:` in the time's tip, a delete at once with Undo (8 s) and *Deleted* with Restore.

@@ -254,7 +254,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
               ) : tab === 'memory' ? (
                 <div className="ai-thread" key={b.id}>
                   <div className="ai-col bot-mem-tab">
-                    <MemoryList memory={b.memory ?? []} save={m => api.call('botSet', { id: b.id, memory: m })} bot={b.name} forAll={m => api.call('botOwnerKeep', { id: b.id, memory: m.id })} />
+                    <MemoryList memory={b.memory ?? []} save={m => api.call('botSet', { id: b.id, memory: m })} bot={b.name} forAll={m => api.call('botOwnerKeep', { id: b.id, memory: m.id })} trash={b.memoryTrash} restore={id => api.call('botMemoryRestore', { id: b.id, memory: id })} onFrom={f => (f.kind === 'workspace' ? openExternal(wsLink(f.ref!)) : setTab('routines'))} />
                   </div>
                 </div>
               ) : (

@@ -18,7 +18,7 @@ import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_FALLBACKS, BOT_WAIT_ON, type BotFallback, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_FALLBACKS, BOT_WAIT_ON, type BotFallback, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { trashRoot } from './archive.ts'
@@ -172,7 +172,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.cap = c
   }
   if (o.off !== undefined) b.off = o.off === true || undefined
-  if (o.memory !== undefined) b.memory = memoryOf(o.memory, b.memory)
+  if (o.memory !== undefined) memorySet(b, o.memory)
   if (o.tasks !== undefined) b.tasks = tasksOf(o.tasks, b.tasks)
   if (o.wakes !== undefined) b.wakes = Array.isArray(o.wakes) ? b.wakes?.filter(w => (o.wakes as unknown[]).includes(w.id)) : undefined // Cancel: the ids kept
   if (o.folders !== undefined) b.folders = o.folders === null ? undefined : foldersOf(o.folders)
@@ -341,9 +341,31 @@ function memoryOf(v: unknown, was: Memory[] = []): Memory[] | undefined {
     const old = was.find(m => m.id === (x as Memory)?.id)
     // one sent without auto: yours (Keep it as yours drops auto and by); never made a learned one here
     const mine = old?.auto && !(x as Memory)?.auto
-    out.push(old ? { ...old, text, ...((old.text !== text || mine) && { edited: now() }), ...(mine && { auto: undefined, by: undefined }) } : { id: randomUUID().slice(0, 8), text, at: now() })
+    out.push(old ? { ...old, text, ...((old.text !== text || mine) && { edited: now() }), ...(old.text !== text && { was: old.text.slice(0, 2000) }), ...(mine && { auto: undefined, by: undefined }) } : { id: randomUUID().slice(0, 8), text, at: now() })
   }
   return out.length ? out : undefined
+}
+// F10: a bot's list as edited: a line gone from it to its memoryTrash, MEMORY_TRASH_DAYS (botsTick), where it was kept
+function memorySet(b: Bot, v: unknown) {
+  const was = b.memory ?? []
+  b.memory = memoryOf(v, was)
+  const gone = was.filter(m => !b.memory?.some(x => x.id === m.id))
+  if (gone.length) b.memoryTrash = [...(b.memoryTrash ?? []), ...gone.map(m => ({ ...m, gone: now(), i: was.indexOf(m) }))].slice(-MEMORY_MAX)
+}
+// its Undo and Restore (the Memory tab's): back where it was
+export function botMemoryRestore(o: { id?: unknown; memory?: unknown }) {
+  const b = findBot(o.id)
+  const m = b.memoryTrash?.find(x => x.id === o.memory)
+  if (!m) throw new Error(`not among its deleted lines (kept ${MEMORY_TRASH_DAYS} days)`)
+  const { gone, i, ...line } = m
+  void gone
+  const list = b.memory ?? []
+  if (list.filter(x => !!x.auto === !!line.auto).length >= MEMORY_MAX) throw new Error(`${MEMORY_MAX} at most: delete one first`)
+  list.splice(Math.min(i, list.length), 0, line)
+  b.memory = list
+  b.memoryTrash = b.memoryTrash!.filter(x => x !== m)
+  if (!b.memoryTrash.length) delete b.memoryTrash
+  return done(line)
 }
 
 export function botAdd(o: { name: string; about?: string; instructions?: string; icon?: string; color?: string; face?: boolean; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number; level?: string }): Bot {
@@ -477,7 +499,8 @@ export function botRemember(o: { text?: string; bot?: string }, len = MEMORY_AUT
   const list = b.memory ?? []
   const autos = list.filter(m => m.auto)
   const drop = autos.length >= MEMORY_MAX ? autos[0].id : undefined
-  b.memory = [...list.filter(m => m.id !== drop), { id: randomUUID().slice(0, 8), text, at: now(), auto: true, by: b.name }]
+  const from = wake?.memo(botNow(b.id)) // F10: where it learned it: the turn's (its chat, a workspace's wake-up, a routine)
+  b.memory = [...list.filter(m => m.id !== drop), { id: randomUUID().slice(0, 8), text, at: now(), auto: true, by: b.name, ...(from && { from }) }]
   return done({ remembered: text, ...(drop && { dropped: list.find(m => m.id === drop)!.text }) })
 }
 // a workspace its wsNew made: Created by, by the bot's name now
@@ -589,8 +612,8 @@ function nextOf(b: Bot): BotNext | undefined {
 // at most WAKE_MAX per workspace, then one line and no more until your next message (botHeard). Stop, off, Done: none
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
-export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[] }
-export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; active: (id: string) => string | undefined }
+export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */ }
+export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
@@ -840,7 +863,8 @@ export function botsWake() {
     save()
     if (!go.length) continue
     const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}`
-    wake.ask(chat, text).then(
+    const ws = state.workspaces.find(w => w.id === go.find(e => e.ws)?.ws) // F10: a line it learns now: from there
+    wake.ask(chat, text, ws && { memo: { kind: 'workspace', ref: ws.id, label: wsShown(ws) } }).then(
       r => {
         refusedSaid.delete(id)
         if (!/^\s*Done:/i.test(r.text ?? '')) return

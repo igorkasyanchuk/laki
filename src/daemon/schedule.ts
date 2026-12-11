@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { aiOn, type AwayKept, flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
+import { aiOn, type AwayKept, flowsOn, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
@@ -195,7 +195,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void } = {}
+export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1138,7 +1138,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       r.what = `asked ${b.name}`
       const id = r.id
       // W7: on an event, its turn's origin says so (not the user's message), what came with it fenced as data (fillEvent)
-      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), o.event ? { origin: 'an event' } : undefined).then(
+      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), { origin: o.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: s.id, label: s.name || r.name } }).then(
         a => botEnded(id, a.text),
         e => botEnded(id, undefined, e),
       )

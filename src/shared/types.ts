@@ -396,7 +396,11 @@ export type Project = { unanswered?: number /* Needs you › Unanswered: its age
 }
 // each mark unset: on; at: where a row shows them (unset: start, by the status circle)
 export type PRMarks = { approved?: boolean; mine?: boolean; commented?: boolean; at?: 'start' | 'name' | 'end' }
-export type Memory = { id: string; text: string; at: number; edited?: number; auto?: boolean; by?: string } // at: when it was added; auto: an agent's (auto-memory), else the user's; by: who (an agent, its workspace)
+export type Memory = { id: string; text: string; at: number; edited?: number; auto?: boolean; by?: string; from?: MemoryFrom; was?: string } // at: when it was added; auto: an agent's (auto-memory), else the user's; by: who (an agent, its workspace); F10: from: a bot's learned line's source; was: its text before the last edit
+// F10: where a bot learned a line (bots.ts botRemember: the turn's): your chat with it (ref: a thread), a workspace's
+// wake-up (ref: its id), a routine (ref: its id), another bot's or agent's message (chat, label: whose); label: its name then
+export type MemoryFrom = { kind: 'you' | 'chat' | 'workspace' | 'routine'; ref?: string; label?: string }
+export const MEMORY_TRASH_DAYS = 30 // a bot's deleted memory lines: Undo, or Restore for this long (botMemoryRestore)
 export const MEMORY_MAX = 100 // each kind's: the user's (refused past it), agents' (the oldest goes)
 export const MEMORY_AUTO_LEN = 600 // an agent's memory: the gist, in a line or two
 // a compaction of a project's learned memories (daemon/memory.ts): why (you: Compact now; days: its every N days; full:
@@ -1383,7 +1387,7 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 // F9: a side thread of a bot's (bots.ts botThread): its own chat, bot:<id>:<thread>; from: the main chat's message (its at) it
 // was started from, quote: that message, its first ask's context; n: its messages; at: its last; archived: closed
 export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number }
-export type Bot = { id: string; name: string; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+export type Bot = { id: string; name: string; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
@@ -2061,7 +2065,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 328
+export const API = 329
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

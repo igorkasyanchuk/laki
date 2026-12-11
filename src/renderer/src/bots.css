@@ -186,3 +186,12 @@
 .bot-thread-chip { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; height: var(--h-s); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); font-size: var(--fs-1); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-thread-chip:hover { color: var(--fg); border-color: var(--accent); }
 .bot-thread-chip.off { opacity: 0.7; }
+/* F10: a bot's Memory tab (Project.tsx MemoryList with restore): find and which, a delete's Undo, its deleted lines */
+.mem-find { display: flex; align-items: center; gap: var(--sp-3); }
+.mem-find input { flex: 1; min-width: 0; }
+.mem-undo, .mem-trash-row { display: flex; align-items: center; gap: var(--sp-3); }
+.mem-undo { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
+.mem-trash { margin-top: var(--sp-4); }
+.mem-trash summary { cursor: var(--cur-act); }
+.mem-trash-row { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.mem-from { font-size: inherit; }

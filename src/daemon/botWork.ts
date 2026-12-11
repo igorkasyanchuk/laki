@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, MEMORY_TRASH_DAYS, wsShown } from '../shared/types.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
@@ -19,7 +19,7 @@ import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botBox, botChat, botNow, botDir, botMsgs, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
+import { botBox, botChat, botNow, botDir, botMemoryRestore, botMsgs, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
 import { inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -95,6 +95,9 @@ export function botsTick(t = now()) {
     }
     const old = b.tasks?.filter(x => x.state === 'done' && (x.doneAt ?? x.at) < t - 30 * 86400e3) ?? []
     if (old.length) (b.tasks = b.tasks!.filter(x => !old.includes(x))), (moved = true)
+    // F10: its deleted memory lines, past MEMORY_TRASH_DAYS: gone for good
+    const kept = b.memoryTrash?.filter(m => t - m.gone < MEMORY_TRASH_DAYS * 86400e3)
+    if (kept && kept.length !== b.memoryTrash!.length) (b.memoryTrash = kept.length ? kept : undefined), (moved = true)
     if (b.rotate && !botsPaused()) void botRotate(b.id, t)
   }
   if (moved) save(), changed()
@@ -572,4 +575,4 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
   return { since, rows, spend: Math.round(rows.reduce((s, r) => s + r.spend, 0) * 100) / 100, needs, ...((f => f && { failed: f.id })(rows.find(r => r.failed))) }
 }
 
-export const botWorkApi = { botOwner, botOwnerSet, botOwnerKeep, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
+export const botWorkApi = { botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }

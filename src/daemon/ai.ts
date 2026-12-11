@@ -21,7 +21,7 @@ import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tool
 import { codexCost } from '../shared/types.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
-import type { BotFallback } from '../shared/types.ts'
+import type { BotFallback, MemoryFrom } from '../shared/types.ts'
 import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
@@ -388,7 +388,8 @@ export function aiMayAlert(chat?: string) {
 
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
-type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+type Thread = { id: string; file: string; chat: AiMsg[];
+  memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -696,7 +697,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -749,7 +750,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   }
   say(t, 'user', ask, images, p.laki)
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
-  Object.assign(t, { own: !from, origin: from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
+  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from, origin: from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
   t.asked = false
   t.signal = ctl.signal
   t.shots = undefined
@@ -800,6 +801,7 @@ export const aiWake: BotWake = {
   busy: chat => busy.has(chat),
   full: () => busy.size >= AI_AT_ONCE,
   say: (chat, text) => say(thread(chat), 'ai', text),
+  memo: chat => (busy.has(chat) ? thread(chat).memo : undefined), // F10: where its turn's ask came from
   active: id => [...busy.keys()].find(k => botIdOf(k) === id), // F9: its chat at work (one at a time)
 }
 // what was sent while it worked (an ask, a Yes to several): the first sender's in a row as one ask, with that sender's

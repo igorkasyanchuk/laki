@@ -2803,7 +2803,10 @@ of the main chat; a chip under the message (*Thread: <title> · n*) opens it aga
 keeps it (the bar's *Threads* lists them, closed ones last, *Open again*). 5 open at most; one quiet for 7 days closes
 itself. Memory, tasks, vault and limits are the bot's; one of its chats works at a time (a message to another waits for
 you to send it again), and a workspace started from a thread wakes that thread. **Memory** is what it keeps in mind: yours, and what it learned (ask
-it to remember something and it keeps it there), with *Keep it as yours* and Delete. **Settings**, its last tab:
+it to remember something and it keeps it there), with *Keep it as yours* and Delete: find in it, *All*, *Yours* or
+*Learned*; each learned line says where it came from (*from <workspace>*, a click opens it; *routine <name>*; *in your
+chat*), an edited one shows its text before on hover, and a deleted one has *Undo* for a few seconds, then *Deleted*
+(restore it there for 30 days). **Settings**, its last tab:
 *General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
 to report and what never to do, after About in its every prompt; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›
 AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it

@@ -3,7 +3,7 @@
 // (settings.specs, on unless turned off; the Specs page opens one) and its Settings (Settings' own project section). Notes are
 // the user's alone: kept with the project in the daemon. App.tsx passes a ProjectApi.
 import { useEffect, useState } from 'react'
-import { type CompactLogLine, type Memory, MEMORY_MAX, type Plan, type PlanKind, type Project, type ProjectConfig, type RunAction, type Schedule, type Template } from '../../shared/types'
+import { type CompactLogLine, type Memory, type MemoryFrom, MEMORY_MAX, MEMORY_TRASH_DAYS, type Plan, type PlanKind, type Project, type ProjectConfig, type RunAction, type Schedule, type Template } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { describe } from '../../shared/when'
 import { Markdown } from './MarkdownView'
@@ -243,7 +243,9 @@ function Specs({ specs }: { specs: NonNullable<ProjectApi['specs']> }) {
 // memory, the user's rules for every project (no learned ones)
 const newId = () => `m-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 // bot: a bot's name, its memory's words (Bots.tsx; no Compact)
-export function MemoryList({ memory, save, global, compact, last, bot, forAll }: { memory: Memory[]; save: (m: Memory[]) => Promise<unknown>; global?: boolean; compact?: CompactApi; last?: Project['compacted']; bot?: string; forAll?: (m: Memory) => Promise<unknown> /* A11: a bot's line to About you */ }) {
+// F10, a bot's (restore): find, All | Yours | Learned, where each line came from (onFrom), its text before an edit, a
+// delete at once with Undo, its deleted lines for MEMORY_TRASH_DAYS (trash) with Restore
+export function MemoryList({ memory, save, global, compact, last, bot, forAll, trash, restore, onFrom }: { memory: Memory[]; save: (m: Memory[]) => Promise<unknown>; global?: boolean; compact?: CompactApi; last?: Project['compacted']; bot?: string; forAll?: (m: Memory) => Promise<unknown> /* A11: a bot's line to About you */; trash?: Memory[]; restore?: (id: string) => Promise<unknown>; onFrom?: (f: MemoryFrom) => void }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState<CompactLogLine[] | null>(null)
@@ -255,6 +257,11 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll }:
   }
   const toggleLog = () => (log ? setLog(null) : void compact!.log().then(setLog, e => setErr((e as Error).message)))
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const [q, setQ] = useState('')
+  const [only, setOnly] = useState<'all' | 'yours' | 'learned'>('all')
+  const [undo, setUndo] = useState<Memory>()
+  useEffect(() => { if (undo) { const t = setTimeout(() => setUndo(undefined), 8000); return () => clearTimeout(t) } }, [undo])
+  const hit = (m: Memory) => !q.trim() || m.text.toLowerCase().includes(q.trim().toLowerCase())
   const mine = memory.filter(m => !m.auto)
   const learned = memory.filter(m => m.auto)
   const full = mine.length >= MEMORY_MAX
@@ -262,7 +269,8 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll }:
   // a learned one kept as yours: the agents' rolling list no longer drops it
   const keep = (m: Memory) => !full && save([...memory.filter(x => x.id !== m.id), { ...m, auto: undefined, by: undefined, edited: Date.now() }]).catch(() => {})
   const update = () => editing?.text.trim() && save(memory.map(m => (m.id === editing.id ? { ...m, text: editing.text.trim(), edited: Date.now() } : m))).then(() => setEditing(null), () => {})
-  const remove = (m: Memory) => void ask('Delete this memory?', { text: m.text.length > 120 ? `${m.text.slice(0, 120)}…` : m.text, ok: 'Delete', danger: true }).then(y => y && save(memory.filter(x => x.id !== m.id)).catch(() => {}))
+  const back = (id: string) => void restore!(id).then(() => setUndo(u => (u?.id === id ? undefined : u)), e => setErr(String(e?.message ?? e)))
+  const remove = (m: Memory) => restore ? void save(memory.filter(x => x.id !== m.id)).then(() => setUndo(m), e => setErr(String(e?.message ?? e))) : void ask('Delete this memory?', { text: m.text.length > 120 ? `${m.text.slice(0, 120)}…` : m.text, ok: 'Delete', danger: true }).then(y => y && save(memory.filter(x => x.id !== m.id)).catch(() => {}))
   // ⌘⏎ does it; Esc leaves the box (the page's Esc would close it, the text with it)
   const keys = (f: () => unknown) => (e: React.KeyboardEvent<HTMLTextAreaElement>) =>
     e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), f()) : e.key === 'Escape' && !e.nativeEvent.isComposing && e.currentTarget.value.trim() && (e.preventDefault(), e.currentTarget.blur())
@@ -284,6 +292,28 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll }:
           </button>
         </div>
       </div>
+      {restore && (
+        <div className="mem-find">
+          <input type="search" value={q} placeholder="Find in its memory" aria-label="Find in its memory" onChange={e => setQ(e.target.value)} />
+          <div className="seg" role="radiogroup" aria-label="Which">
+            {(['all', 'yours', 'learned'] as const).map(k => (
+              <button key={k} type="button" role="radio" aria-checked={only === k} className={only === k ? 'on' : ''} onClick={() => setOnly(k)}>
+                {k === 'all' ? 'All' : k === 'yours' ? 'Yours' : 'Learned'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {undo && (
+        <div className="mem-undo small" role="status">
+          <span className="grow">Deleted “{undo.text.length > 60 ? `${undo.text.slice(0, 60)}…` : undo.text}”</span>
+          <button type="button" className="link" onClick={() => back(undo.id)}>
+            Undo
+          </button>
+        </div>
+      )}
+      {only !== 'learned' && (
+        <>
       <div className="mem-head">
         <b>Yours</b>
         <span className="muted small">
@@ -291,8 +321,11 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll }:
         </span>
       </div>
       {!mine.length && <p className="muted small">Nothing yet.</p>}
-      {[...mine].reverse().map(m => item(m))}
-      {!global && (
+      {!!mine.length && !mine.some(hit) && <p className="muted small">None has “{q.trim()}”.</p>}
+      {[...mine].reverse().filter(hit).map(m => item(m))}
+        </>
+      )}
+      {!global && only !== 'yours' && (
         <>
       <div className="mem-head">
         <b>{bot ? `Learned by ${bot}` : 'Learned by agents'}</b>
@@ -340,11 +373,41 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll }:
         </div>
       )}
       {!learned.length && <p className="muted small">{bot ? 'Nothing yet: it adds what it learns as it works.' : 'Nothing yet: agents add what they learn as they work here.'}</p>}
-      {[...learned].reverse().map(m => item(m))}
+      {!!learned.length && !learned.some(hit) && <p className="muted small">None has “{q.trim()}”.</p>}
+      {[...learned].reverse().filter(hit).map(m => item(m))}
         </>
+      )}
+      {restore && !!trash?.length && (
+        <details className="mem-trash">
+          <summary className="muted small">
+            Deleted · {trash.length} (kept {MEMORY_TRASH_DAYS} days)
+          </summary>
+          {[...trash].reverse().map(m => (
+            <div key={m.id} className="mem-trash-row small">
+              <span className="grow">{m.text.length > 120 ? `${m.text.slice(0, 120)}…` : m.text}</span>
+              <button type="button" className="link" onClick={() => back(m.id)}>
+                Restore
+              </button>
+            </div>
+          ))}
+        </details>
       )}
     </>
   )
+  // F10: where a learned line came from: a workspace (a click opens it), a routine, a chat
+  function source(f: MemoryFrom) {
+    const word = f.kind === 'workspace' ? `from ${f.label ?? 'a workspace'}` : f.kind === 'routine' ? `routine ${f.label ?? ''}`.trim() : f.label ? `from ${f.label}` : f.ref ? 'in a thread' : 'in your chat'
+    return onFrom && (f.kind === 'workspace' || f.kind === 'routine') && f.ref ? (
+      <>
+        {' · '}
+        <button type="button" className="link mem-from" onClick={() => onFrom(f)}>
+          {word}
+        </button>
+      </>
+    ) : (
+      ` · ${word}`
+    )
+  }
   function item(m: Memory) {
     return (
         editing?.id === m.id ? (
@@ -364,9 +427,10 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll }:
               <Markdown src={m.text} />
             </div>
             <div className="mem-foot">
-              <span className="muted small grow" data-tip={new Date(m.edited ?? m.at).toLocaleString()}>
+              <span className="muted small grow" data-tip={`${new Date(m.edited ?? m.at).toLocaleString()}${m.was ? `\nwas: ${m.was.length > 200 ? `${m.was.slice(0, 200)}…` : m.was}` : ''}`}>
                 {m.edited ? `edited ${ago(m.edited)}` : `added ${ago(m.at)}`}
-                {m.by ? ` · ${m.by}` : ''}
+                {m.by && !m.from ? ` · ${m.by}` : ''}
+                {m.from && source(m.from)}
               </span>
               {m.auto && <IconButton icon="pin" title={full ? `${MEMORY_MAX} of yours at most` : 'Keep it as yours'} onClick={() => void keep(m)} />}
               {forAll && <IconButton icon="users" title="Keep it for every bot (Bots › About you)" onClick={() => void forAll(m).catch(e => setErr(String(e?.message ?? e)))} />}

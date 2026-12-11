@@ -880,3 +880,48 @@ test("F9: a bot's thread: its messages stay out of the main chat, its first has 
   assert.equal(existsSync(join(rig.data, 'bots', bot.id)), false)
   await assert.rejects(rig.rpc('aiState', { chat: `bot:${bot.id}:${th.id}` }), /no bot/)
 })
+
+// F10: a bot's memory with its source, its text before an edit, a delete's Undo and its 30-day trash
+test("F10: a learned line says where it came from (your chat, a workspace's wake-up); an edit keeps its text before; a delete goes to its trash, restored in place, gone after 30 days", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const mem = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id)
+  or.answers.push(call('laki_bot_remember', { text: 'Small PRs.' }), reply({ content: 'Kept.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'I like small PRs' })
+  assert.deepEqual((await mem()).memory[0].from, { kind: 'chat' })
+
+  // a workspace's wake-up: from there, by its id and name
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  or.answers.push(call('laki_bot_remember', { text: 'The cart tests are slow.' }), reply({ content: 'Noted.' }))
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Done, slowly.' } })
+  await until(async () => (await mem()).memory.length === 2, 'learned in the wake-up')
+  assert.deepEqual((await mem()).memory[1].from, { kind: 'workspace', ref: ws.id, label: 'cart' })
+
+  // an edit: its text before; a delete: to its trash, where it was
+  let list = (await mem()).memory
+  await rig.rpc('botSet', { id: bot.id, memory: [{ ...list[0], text: 'Small PRs, one change each.' }, list[1], { text: 'mine' }] })
+  list = (await mem()).memory
+  assert.equal(list[0].was, 'Small PRs.')
+  await rig.rpc('botSet', { id: bot.id, memory: [list[0], list[2]] })
+  const b = await mem()
+  assert.deepEqual(b.memory.map((m: any) => m.text), ['Small PRs, one change each.', 'mine'])
+  assert.deepEqual(b.memoryTrash.map((m: any) => [m.text, m.i]), [['The cart tests are slow.', 1]])
+  await rig.rpc('botMemoryRestore', { id: bot.id, memory: list[1].id })
+  assert.deepEqual((await mem()).memory.map((m: any) => m.text), ['Small PRs, one change each.', 'The cart tests are slow.', 'mine'], 'back in place')
+  assert.equal((await mem()).memoryTrash, undefined)
+  await assert.rejects(rig.rpc('botMemoryRestore', { id: bot.id, memory: list[1].id }), /not among its deleted lines \(kept 30 days\)/)
+
+  // 30 days on: gone for good
+  await rig.rpc('botSet', { id: bot.id, memory: [list[0]] })
+  assert.equal((await mem()).memoryTrash.length, 2)
+  await rig.rpc('scheduleTick', { now: Date.now() + 29 * 86400e3 })
+  assert.equal((await mem()).memoryTrash.length, 2, 'not yet')
+  await rig.rpc('scheduleTick', { now: Date.now() + 31 * 86400e3 })
+  assert.equal((await mem()).memoryTrash, undefined)
+})
