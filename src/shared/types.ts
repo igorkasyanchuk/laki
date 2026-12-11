@@ -1408,7 +1408,9 @@ export const BOT_FALLBACKS = 3
 // summarize: its chat summed up into one learned memory line first
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
 export type BotWakeAt = { id: string; at: number; note: string }
-export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */ }
+export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */; waitOn?: BotWaitOn /* U13: what it waits on (botsView guesses agent or ci for a waiting one without) */; waitNote?: string /* U13: 80 characters */; waitGuess?: true /* U13: the view's: waitOn guessed from its workspaces */ }
+export const BOT_WAIT_ON = ['agent', 'ci', 'review', 'you', 'time'] as const
+export type BotWaitOn = (typeof BOT_WAIT_ON)[number]
 export type BotFolder = { path: string; write?: true }
 export const BOT_LEVELS = ['laki', 'ask', 'full'] as const
 export type BotLevel = (typeof BOT_LEVELS)[number]

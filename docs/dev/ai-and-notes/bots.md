@@ -144,7 +144,11 @@ Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 day
 `Bot.tasks`, `BOT_TASKS`; botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). R12: a task's `waitAt`
 (as it starts waiting, gone as it leaves); `botsTick` wakes the bot once (`checkedAt`) for one waiting `WAIT_CHECK` (3
 days) with no check-in that names it (`checkIn`) and no workspace of its it follows, a bot off, paused or past its spend
-skipped: set a check-in, open it again or mark it done. **Its workspaces**
+skipped: set a check-in, open it again or mark it done. U13: a waiting one's `waitOn` (`BOT_WAIT_ON`: agent, ci,
+review, you, time) and `waitNote` (80 characters), from `botTasks` or the Tasks tab (`tasksOf`), both checked and gone
+as it leaves waiting; botsView's `waitGuess` fills in agent or ci for one that says neither from its workspaces (an
+agent at work or asking; its PR's checks running), never kept (a guess sent back isn't taken). The Tasks tab's
+`WaitLine`: on what, the note, how long; on you in `--waiting`. **Its workspaces**
 (`laki_bot_workspaces`: the ones it started, each one's agents, PR, checks, Done check and last line). **Another bot**
 (`laki_bot_message { to, text, wait, files }`): `botRun` with `sender` and `origin` "<name> (another bot)", never the
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day

@@ -674,3 +674,44 @@ test("bot fallbacks: at its plan's limit a turn goes on the next one that can, s
   await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'limit again' }), /hit your limit/)
   assert.equal((await lakis()).length, 3)
 })
+
+// U13: a waiting task says on what (waitOn, waitNote 80 characters): kept, gone as it leaves waiting, a wrong one
+// refused; one that doesn't say, in a workspace whose agent works: the view guesses its agent (not kept)
+test('bot tasks: a waiting one says on what, gone as it leaves waiting; a wrong one refused; none: guessed from its workspace in the view', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: a.id, botKey: BOT_KEY })
+  const view = async (id: string) => (await rig.rpc('state')).bots[0].tasks.find((x: any) => x.id === id)
+  const x = (await A('botTasks', { op: 'add', text: 'Merge PR #9', state: 'waiting', waitOn: 'ci', waitNote: `its checks ${'x'.repeat(100)}` })).task
+  assert.deepEqual([x.waitOn, x.waitNote.length], ['ci', 80])
+  await assert.rejects(A('botTasks', { op: 'set', id: x.id, waitOn: 'weather' }), /waitOn: agent, ci, review, you, time/)
+  await A('botTasks', { op: 'set', id: x.id, waitOn: 'you', waitNote: 'your OK on the plan' })
+  assert.deepEqual([(await view(x.id)).waitOn, (await view(x.id)).waitNote], ['you', 'your OK on the plan'])
+  await A('botTasks', { op: 'set', id: x.id, state: 'open' })
+  assert.deepEqual([(await view(x.id)).waitOn, (await view(x.id)).waitNote], [undefined, undefined], 'reopened: gone')
+  await A('botTasks', { op: 'set', id: x.id, state: 'waiting', waitOn: 'review' })
+  await A('botTasks', { op: 'done', id: x.id })
+  assert.equal((await view(x.id)).waitOn, undefined, 'done: gone')
+  // the Tasks tab's edits: a wrong one refused there too
+  const y = (await A('botTasks', { op: 'add', text: 'Wait for the deploy', state: 'waiting', waitOn: 'time', waitNote: 'Monday 9am' })).task
+  await assert.rejects(rig.rpc('botSet', { id: a.id, tasks: [{ id: y.id, text: y.text, state: 'waiting', waitOn: 'soon' }] }), /waitOn/)
+  await rig.rpc('botSet', { id: a.id, tasks: [{ id: y.id, text: y.text, state: 'waiting' }] })
+  assert.deepEqual([(await view(y.id)).waitOn, (await view(y.id)).waitNote], ['time', 'Monday 9am'], 'kept')
+  // none said, its workspace's agent at work: on its agent, in the view only
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one', bot: a.id, botKey: BOT_KEY })
+  await rig.rpc('botFollow', { id: a.id, ws: ws.id, on: false })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const z = (await A('botTasks', { op: 'add', text: 'Wait for the fix', state: 'waiting', ws: ws.id })).task
+  assert.equal(z.waitOn, undefined)
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await until(async () => (await view(z.id)).waitOn === 'agent', 'on its agent')
+  assert.equal((await view(z.id)).waitGuess, true)
+  assert.equal((await A('botTasks', {})).tasks.find((t: any) => t.id === z.id).waitOn, undefined, 'not kept')
+  // the guess sent back by the Tasks tab isn't taken for its word
+  await rig.rpc('botSet', { id: a.id, tasks: (await rig.rpc('state')).bots[0].tasks })
+  assert.equal((await A('botTasks', {})).tasks.find((t: any) => t.id === z.id).waitOn, undefined)
+})

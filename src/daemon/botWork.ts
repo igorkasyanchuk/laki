@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
@@ -189,19 +189,23 @@ function notDone(b: Bot, x: BotTask) {
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
-export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string }) {
+export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const op = o.op ?? 'list'
   if (op === 'list') return { tasks: list }
   const st = o.state === undefined ? undefined : (['open', 'waiting', 'done'] as const).find(x => x === o.state)
   if (o.state !== undefined && !st) throw new Error('a state: open, waiting or done')
+  // U13: what a waiting one waits on, and a note: gone as it leaves waiting
+  const on = o.waitOn === undefined || o.waitOn === null || o.waitOn === '' ? undefined : BOT_WAIT_ON.find(x => x === o.waitOn)
+  if (on === undefined && o.waitOn !== undefined && o.waitOn !== null && o.waitOn !== '') throw new Error(`waitOn: ${BOT_WAIT_ON.join(', ')}`)
+  const note = o.waitNote === undefined ? undefined : line(o.waitNote, 80)
   const ws = o.ws === undefined ? undefined : (Array.isArray(o.ws) ? o.ws : [o.ws]).map(x => findWs(String(x)).id)
   if (op === 'add') {
     const text = line(o.text, 300)
     if (!text) throw new Error('the task (text)')
     if (list.length >= BOT_TASKS) throw new Error(`${BOT_TASKS} tasks at most: mark some done`)
-    const x: BotTask = { id: randomUUID().slice(0, 8), text, state: st ?? 'open', at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now() }) }
+    const x: BotTask = { id: randomUUID().slice(0, 8), text, state: st ?? 'open', at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
     list.push(x)
     return done({ task: x })
   }
@@ -214,11 +218,16 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
     if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
     botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(botChat(b.id)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
   }
-  if (op === 'done') Object.assign(x, { state: 'done', doneAt: now(), waitAt: undefined, checkedAt: undefined })
+  if (op === 'done') Object.assign(x, { state: 'done', doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text
     if (st && st !== x.state) Object.assign(x, { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }) // R12: its wait starts over
     if (st) Object.assign(x, { state: st, doneAt: st === 'done' ? now() : undefined })
+    if (x.state !== 'waiting') Object.assign(x, { waitOn: undefined, waitNote: undefined })
+    else {
+      if (o.waitOn !== undefined) x.waitOn = on
+      if (note !== undefined) x.waitNote = note || undefined
+    }
     if (ws) x.ws = ws.length ? ws : undefined
   } else throw new Error('op: add, set, done or list')
   return done({ task: x })

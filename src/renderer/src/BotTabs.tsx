@@ -4,7 +4,7 @@
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
 import { useEffect, useState } from 'react'
-import { BOT_FOLDERS, type BotFolder, type BotTask, type BotView, type Schedule, type View } from '../../shared/types'
+import { BOT_FOLDERS, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, type View } from '../../shared/types'
 import type { AiMsg } from '../../shared/types'
 import { api, bridge } from './api'
 import { recentGroups } from './fold'
@@ -17,6 +17,19 @@ const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) => (err(''), api.call('botSet', { id: b.id, ...o }).catch(fail(err)))
 
 // Tasks: open and waiting first, done ones folded; check-ins under them
+// U13: what a waiting task waits on (its own word, or the view's guess from its workspaces), its note, how long; on you
+// in the waiting color
+const WAIT_ON: Record<BotWaitOn, string> = { agent: 'its agent', ci: 'CI', review: 'a review', you: 'you', time: 'a time' }
+const since = (at: number) => (m => (m < 1 ? 'just now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`))(Math.floor((Date.now() - at) / 60e3))
+function WaitLine({ x }: { x: BotTask }) {
+  const at = x.waitAt ?? x.at
+  return (
+    <span className={`bot-wait muted small${x.waitOn === 'you' ? ' on-you' : ''}`} data-tip={x.waitGuess ? 'Guessed from its workspaces' : undefined}>
+      {x.waitOn ? `on ${WAIT_ON[x.waitOn]}` : 'waiting'}
+      {x.waitNote && `: ${x.waitNote}`} · {x.waitOn === 'you' && since(at) !== 'just now' ? `asked ${since(at)} ago` : since(at)}
+    </span>
+  )
+}
 export function BotTasks({ b }: { b: BotView }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
@@ -26,7 +39,7 @@ export function BotTasks({ b }: { b: BotView }) {
     <li key={x.id} className={`bot-task t-${x.state}`}>
       <input type="checkbox" aria-label="Done" checked={x.state === 'done'} onChange={e => save(tasks.map(t => (t.id === x.id ? { ...t, state: e.target.checked ? 'done' : 'open' } : t)))} />
       <input className="bot-task-text" defaultValue={x.text} aria-label="Task" onBlur={e => e.target.value.trim() && e.target.value !== x.text && save(tasks.map(t => (t.id === x.id ? { ...t, text: e.target.value } : t)))} />
-      {x.state === 'waiting' && <span className="muted small">waiting</span>}
+      {x.state === 'waiting' && <WaitLine x={x} />}
       <IconButton icon="x" title="Delete" onClick={() => save(tasks.filter(t => t.id !== x.id))} />
     </li>
   )

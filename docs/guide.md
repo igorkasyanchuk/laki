@@ -2815,7 +2815,8 @@ asks one or reports to one; an agent may hand one a task (`laki bot ask`), and t
 request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
 no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.
 
-**Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; tick, edit or delete one, *Show
+**Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; a waiting one says what it waits on,
+its agent, CI, a review, you or a time, and for how long; tick, edit or delete one, *Show
 done*), with its check-ins (*in 2h, look at the checks*: Cancel). **Routines** are its scheduled tasks (on or off, *Run
 now*, *Skip next*, *New routine* from a starter), at times or on an event in one of its projects (a PR opened or
 labeled, CI failed, a webhook: `laki schedule add --bot Triage --on pr.opened --label bug "Triage it"`; 20 a day at
