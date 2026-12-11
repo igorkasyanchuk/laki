@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Review: a file whose diff didn't load (past 100 new files, or a very big diff) is never counted viewed; Load diff reads it, and Ship's files are all listed
 - Bots: Pause all (the Bots page, ⌘K, laki bot pause): nothing a bot would do on its own goes till Resume, while your own messages and agents at work go on; on Resume each hears where its workspaces stand
 - Bots: Workspaces at once (Settings › Limits, 3 unless you change it): a bot starts no more workspaces while that many of its own have an agent at work or asking; its Work tab says how many
 - Bots: a bot can't mark a task done while its agent still works or asks, its PR is open or a check-in is about it, unless it says why (in its Activity)

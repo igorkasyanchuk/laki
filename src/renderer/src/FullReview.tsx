@@ -110,7 +110,15 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const [d, err, reload] = useLoad(all ? api.prChanges : api.changes, `${ws}#${scope}#${noSpace ? 'w' : ''}`, all ? 60000 : 15000)
   const first = useRef(true)
   useEffect(() => (first.current ? void (first.current = false) : reload()), [stat]) // its files moved: read again, the scroll and comments kept
-  const byFile = useMemo(() => diffByFile(d?.diff ?? ''), [d])
+  // U1: a file whose diff the load left out (past 100 new files, cut by the size cap): never viewed till Load diff reads
+  // it alone (loaded: this load's)
+  const [loaded, setLoaded] = useState<Map<string, FileDiff>>(new Map())
+  useEffect(() => setLoaded(new Map()), [d])
+  const omitted = useMemo(() => new Set(all ? [] : [...(d?.omitted?.untracked ?? []), ...(d?.omitted?.truncated ?? [])]), [d, all])
+  const unloaded = (p: string) => omitted.has(p) && !loaded.has(p)
+  const loadDiff = (p: string) => void api.changes(undefined, undefined, p).then(r => setLoaded(m => new Map(m).set(p, diffByFile(r.diff).get(p) ?? NO_DIFF)), (e: Error) => setLoadErr(`${p}: ${e.message}`))
+  const [loadErr, setLoadErr] = useState('')
+  const byFile = useMemo(() => (m => (loaded.forEach((fd, p) => m.set(p, fd)), m))(diffByFile(d?.diff ?? '')), [d, loaded])
   const files = d?.files ?? []
   const rv = useRevert(api, byFile, all, reload, `${ws}#${scope}`, noSpace)
   const sp = useSplit() // T18: one column under 900px
@@ -162,7 +170,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const [local, setLocal] = useState<Record<string, string>>(() => readAll<Record<string, string>>(VIEWED)[ws] ?? {})
   const hashes = useMemo(() => new Map(files.map(f => [f.path, hash(byFile.get(f.path)?.hunks.join('\n') ?? f.status)])), [byFile, files])
   const hashOf = (p: string) => hashes.get(p) ?? ''
-  const viewed = (p: string) => (gh.viewedOf(p) !== undefined ? gh.viewedOf(p) === 'VIEWED' : local[p] === hashOf(p))
+  const viewed = (p: string) => (gh.viewedOf(p) !== undefined ? gh.viewedOf(p) === 'VIEWED' : !unloaded(p) && local[p] === hashOf(p))
   const [flip, setFlip] = useState<Set<string>>(new Set()) // folded or not, against what Viewed (or generated) says
   const gn = useGenerated(files) // a generated file folds to its row with Show; Show generated opens them all
   const folded = (p: string) => viewed(p) || gn.folds(p)
@@ -191,7 +199,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     if (on && files.length && files.every(f => ps.includes(f.path) || viewed(f.path))) void wsApi.mark().catch(() => {}) // R11: the last one viewed: a review done
     setFlip(s => new Set([...s].filter(p => !ps.includes(p))))
     gh.mark(ps.filter(p => gh.viewedOf(p) !== undefined && viewed(p) !== on), on)
-    const mine = ps.filter(p => gh.viewedOf(p) === undefined)
+    const mine = ps.filter(p => gh.viewedOf(p) === undefined && !(on && unloaded(p))) // U1: never one unread
     if (mine.length)
       setLocal(l => {
         const next = { ...l }
@@ -1049,6 +1057,15 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                   </label>
                 </div>
                 <Fold open={shown(f.path)}>
+                {unloaded(f.path) && (
+                  <div className="muted small pad fr-unloaded">
+                    {d?.omitted?.truncated.includes(f.path) ? 'Its diff is cut: past the size cap.' : 'Its diff is not loaded: past 100 new files.'} Ship commits it all.{' '}
+                    <button type="button" className="link" onClick={() => loadDiff(f.path)}>
+                      Load diff
+                    </button>
+                    {loadErr.startsWith(`${f.path}: `) && <span className="warn"> {loadErr.slice(f.path.length + 2)}</span>}
+                  </div>
+                )}
                 {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
                 {spaceOnly(noSpace, byFile, f) && <SpaceOnly open={() => api.preview(f.path)} />}
                 {(!IMAGE.test(f.path) || all) && !spaceOnly(noSpace, byFile, f) && (

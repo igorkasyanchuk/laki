@@ -111,3 +111,30 @@ test("everyone's comments for the full review: prThreads all keeps them, the age
   writeFileSync(join(gh, 'refuse'), 'GraphQL: Resource not accessible by integration')
   await assert.rejects(rig.rpc('prSay', { ws: ws.id, body: 'hi' }), /gh couldn't comment: GraphQL: Resource not accessible/)
 })
+
+// U1: past 100 new files every one is still in files (Ship commits them all), the rest's diffs left out and said so
+// (omitted.untracked), and one read alone by its path (Review's Load diff); a file the 4 MB cap cuts: omitted.truncated
+test('diff: past 100 new files all listed, the rest omitted and loaded one by one; one the size cap cuts says so', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  mkdirSync(join(ws.path, 'many'))
+  for (let i = 0; i < 105; i++) writeFileSync(join(ws.path, 'many', `f${String(i).padStart(3, '0')}.txt`), `line ${i}\n`)
+  const d = await rig.rpc('diff', { ws: ws.id })
+  assert.equal(d.files.filter((f: any) => f.path.startsWith('many/')).length, 105, 'every one listed')
+  assert.equal(d.omitted.untracked.length, 5)
+  assert.deepEqual(d.omitted.truncated, [])
+  const last = d.omitted.untracked.at(-1)
+  assert.ok(!d.diff.includes(`b/${last}`), 'its diff left out')
+  const one = await rig.rpc('diff', { ws: ws.id, path: last })
+  assert.deepEqual(one.files, [{ path: last, add: 1, del: 0, status: 'A' }])
+  assert.match(one.diff, new RegExp(`\\+line 104`))
+  assert.equal(one.omitted, undefined)
+  await assert.rejects(rig.rpc('diff', { ws: ws.id, path: '../x' }), /a file of the workspace/)
+  // the size cap: the file it cuts into, and every one after it
+  writeFileSync(join(ws.path, 'big.txt'), ('y'.repeat(99) + '\n').repeat(45000))
+  gitIn(rig, ws.path, 'add', 'big.txt')
+  const cut = await rig.rpc('diff', { ws: ws.id })
+  assert.ok(cut.diff.endsWith('\n… (cut)'))
+  assert.ok(cut.omitted.truncated.includes('big.txt'))
+})

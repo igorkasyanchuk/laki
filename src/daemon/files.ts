@@ -90,14 +90,20 @@ const AB = ['--src-prefix=a/', '--dst-prefix=b/']
 // since: a commit of the branch (Changes' Since: only what changed after it, what isn't committed too), by its sha:
 // one HEAD has behind it, never a flag or another ref's name to git. noSpace: Hide whitespace (git diff -w) for the
 // text only: files' +/- (numstat) stay git's, and a file whose changes are all whitespace is in files, not in the text
-export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean) {
+// U1: every untracked file is in files (Ship commits them all), its diff only for the first UNTRACKED_MAX; omitted says
+// which files' diffs aren't here (untracked: past those; truncated: cut by the size cap), so Review never marks one
+// viewed unread; path: that one file's diff alone (Review's Load diff)
+const UNTRACKED_MAX = 100
+export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean, path?: string) {
   const ws = findWs(ref)
+  if (path !== undefined && (typeof path !== 'string' || !path || path.startsWith('/') || path.split('/').includes('..'))) throw new Error(`${String(path)}: a file of the workspace, by its path in it`)
+  const only = path === undefined ? [] : ['--', `:(literal)${path}`]
   if (since !== undefined && (!/^[0-9a-f]{7,64}$/.test(since) || !(await git(ws, 'merge-base', '--is-ancestor', since, 'HEAD').then(() => true, () => false)))) throw new Error(`${since.slice(0, 12)} isn't a commit of this branch`)
   const from = since ?? (await diffBase(ws, uncommitted))
   const [text, numstat, untracked] = await Promise.all([
-    exec(ws, 'git', ['diff', '--no-color', '--no-ext-diff', ...AB, ...(noSpace ? ['-w'] : []), '-M', from]).then(r => r.stdout.replace(/\n$/, '')),
-    git(ws, 'diff', '--numstat', '-M', from),
-    git(ws, 'ls-files', '--others', '--exclude-standard'),
+    exec(ws, 'git', ['diff', '--no-color', '--no-ext-diff', ...AB, ...(noSpace ? ['-w'] : []), '-M', from, ...only]).then(r => r.stdout.replace(/\n$/, '')),
+    git(ws, 'diff', '--numstat', '-M', from, ...only),
+    git(ws, 'ls-files', '--others', '--exclude-standard', ...only),
   ])
   const files = numstat
     .split('\n')
@@ -107,7 +113,8 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
       return { path: p.join('\t'), add: Number(add) || 0, del: Number(del) || 0, status: 'M' }
     })
   let out = text
-  const newFiles = untracked.split('\n').filter(Boolean).slice(0, 100)
+  const allNew = untracked.split('\n').filter(Boolean)
+  const newFiles = allNew.slice(0, UNTRACKED_MAX)
   // a host's in one go, each after a NUL (git's diff of a file with one says Binary files … differ)
   const each = 'for f; do printf "\\000"; git diff --no-color --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$f"; done; true'
   const diffs = !ws.host
@@ -127,8 +134,13 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
     out += (out ? '\n' : '') + d.replace(/\n$/, '')
     files.push({ path: f, add: d.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).length, del: 0, status: 'A' })
   }
+  const over = allNew.slice(UNTRACKED_MAX)
+  for (const f of over) files.push({ path: f, add: 0, del: 0, status: 'A' })
   const MAX = 4 << 20
-  return { base: ws.base, from, files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out }
+  // the files whose diff the cap cuts into or off (by its header: diffFiles' way)
+  const heads = out.length > MAX ? [...out.matchAll(/^diff --git a\/.* b\/(.*)$/gm)] : []
+  const truncated = heads.flatMap((m, i) => ((heads[i + 1]?.index ?? out.length) > MAX ? [m[1]] : []))
+  return { base: ws.base, from, files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out, ...((over.length || truncated.length) && { omitted: { untracked: over, truncated } }) }
 }
 const CUT = '\n… (cut)'
 // the changed files' generated mark (gen: Changes and Review fold it; nothing else reads it): shared/overlap.ts

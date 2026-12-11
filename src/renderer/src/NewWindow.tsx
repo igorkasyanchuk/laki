@@ -424,7 +424,7 @@ export function PanelWindow() {
     openFile: file => void api.call('openIn', { ws, app: 'editor', file }).catch(fail),
     preview: (path, line) => preview(path, line),
     ...(hasCap(view, 'diff.space') && { noSpaceOk: true }),
-    changes: (uncommitted, noSpace) => api.call<Changes>('diff', { ws, uncommitted, ...(noSpace && { noSpace }) }),
+    changes: (uncommitted, noSpace, path) => api.call<Changes>('diff', { ws, uncommitted, ...(noSpace && { noSpace }), ...(path && { path }) }),
     prChanges: () => api.call<Changes>('prDiff', { ws }),
     sinceChanges: noSpace => api.call<Changes>('diff', { ws, since: true, ...(noSpace && { noSpace }) }),
     commitChanges: (sha, noSpace) => api.call<Changes>('diff', { ws, since: sha, ...(noSpace && { noSpace }) }),

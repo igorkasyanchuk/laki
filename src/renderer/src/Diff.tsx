@@ -57,7 +57,7 @@ export function useScope(store: string, pr: boolean, linked: boolean, worktree: 
 }
 // the api as Uncommitted reads and reverts: against HEAD
 export const atHead = <T extends PanelApi>(api: T, on: boolean): T =>
-  on ? { ...api, changes: () => api.changes(true), read: (p, base) => api.read(p, base, true), undoHunk: (p, h, l, then) => api.undoHunk(p, h, l, then, true), undoFile: (p, then) => api.undoFile(p, then, true) } : api
+  on ? { ...api, changes: (_u, n, p) => api.changes(true, n, p), read: (p, base) => api.read(p, base, true), undoHunk: (p, h, l, then) => api.undoHunk(p, h, l, then, true), undoFile: (p, then) => api.undoFile(p, then, true) } : api
 // the switch: Branch (its words: branch), Uncommitted (a worktree's), PR #n
 // since: how many files changed since your last review (R11; 0 or none: no button)
 export function ScopeSeg({ scope, onScope, pr, worktree, branch = 'Branch', turn, since }: { scope: Scope; onScope: (s: Scope) => void; pr?: { number: number; forge?: 'gitlab' }; worktree: boolean; branch?: string; turn?: boolean; since?: number }) {
@@ -152,7 +152,7 @@ export function useHideSpace(project?: string) {
 }
 export const HideSpace = ({ h }: { h: ReturnType<typeof useHideSpace> }) => <IconButton icon="alignLeft" title={h.on ? 'Whitespace hidden (git diff -w): show it' : 'Hide whitespace: changes of indents and spaces only (git diff -w); kept for this project'} on={h.on} onClick={() => h.pick(!h.on)} />
 export const spaceless = <T extends PanelApi>(api: T, on: boolean): T =>
-  on ? { ...api, changes: u => api.changes(u, true), turnChanges: n => api.turnChanges(n, true), ...(api.sinceChanges && { sinceChanges: () => api.sinceChanges!(true) }), ...(api.commitChanges && { commitChanges: (sha: string) => api.commitChanges!(sha, true) }) } : api
+  on ? { ...api, changes: (u, _n, p) => api.changes(u, true, p), turnChanges: n => api.turnChanges(n, true), ...(api.sinceChanges && { sinceChanges: () => api.sinceChanges!(true) }), ...(api.commitChanges && { commitChanges: (sha: string) => api.commitChanges!(sha, true) }) } : api
 export const spaceOnly = (on: boolean, byFile: Map<string, FileDiff>, f: { path: string; status: string; add?: number; del?: number }) => on && f.status[0] === 'M' && (f.add ?? 0) + (f.del ?? 0) > 0 && !byFile.has(f.path)
 export const SpaceOnly = ({ open }: { open: () => void }) => (
   <button type="button" className="link small muted pad" data-tip="Its changes are all whitespace (hidden): open the file" onClick={open}>
