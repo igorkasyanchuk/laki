@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- In a bot's chat, @ picks another bot, a project or a workspace by name, and the bot gets its exact id
 - A bot's waiting task says what it waits on (its agent, CI, a review, you or a time) and for how long
 - Review's file list head wraps in a narrow column: Mark all viewed is never cut short
 - A bot's Runs with takes up to three fallbacks: when its backend hits its plan's limit, the turn goes on the next one, and back once it resets

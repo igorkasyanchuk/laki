@@ -796,3 +796,21 @@ test('R10: a Done: that says too little is asked about once, its answer taken; n
   assert.equal((await rig.rpc('state')).bots[0].last, 'Done: ok.')
   assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() - 600e3 })).rows[0].done, ['Done: ok.'], 'the answer, not the line asked about')
 })
+
+// U14: @ in a bot's chat: the Mentioned: block names each pick by its exact id, two workspaces of like names apart; one
+// outside its Projects marked; another bot listed, never itself
+test("U14: a bot chat's @ mentions: exact ids in a Mentioned: block, like-named workspaces apart, out of its Projects marked", async () => {
+  const { botMentionsOf, withBotMentions } = await import('../src/renderer/src/text.ts')
+  const v: any = {
+    projects: [{ id: 'shop', name: 'shop' }, { id: 'blog', name: 'blog' }],
+    workspaces: [{ id: 'fix-login', name: 'fix login', project: 'shop', branch: 'fix-login' }, { id: 'fix-login-2', name: 'fix login', project: 'shop', branch: 'fix-login-2' }, { id: 'post', name: 'post', project: 'blog' }],
+    bots: [{ id: 'b1', name: 'Helper' }, { id: 'b2', name: 'Shipper' }],
+  }
+  const ms = botMentionsOf(v, { id: 'b1', projects: ['shop'] })
+  assert.deepEqual(ms.map(m => m.token), ['b2', 'shop', 'blog', 'fix-login', 'fix-login-2', 'post'], 'bots first, never itself')
+  const sent = withBotMentions('merge @fix-login-2, not @fix-login; ask @b2', ms)
+  assert.equal(sent, 'merge @fix-login-2, not @fix-login; ask @b2\n\nMentioned:\n- bot "Shipper" (id b2)\n- workspace "fix login" (id fix-login, branch fix-login, project shop)\n- workspace "fix login" (id fix-login-2, branch fix-login-2, project shop)')
+  assert.match(ms.find(m => m.token === 'post')!.off ?? '', /outside its Projects/)
+  assert.equal(ms.find(m => m.token === 'fix-login')!.off, undefined)
+  assert.equal(withBotMentions('no picks', ms), 'no picks')
+})

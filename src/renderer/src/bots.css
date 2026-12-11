@@ -70,6 +70,9 @@
 .bot-task.t-done .bot-task-text { color: var(--muted); text-decoration: line-through; }
 .bot-wait { flex: none; white-space: nowrap; }
 .bot-wait.on-you { color: var(--waiting); }
+.bot-mentions { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 0 var(--sp-2); }
+.bot-mention { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--hover); font-size: var(--fs-1); }
+.bot-mention.off { color: var(--waiting); background: color-mix(in srgb, var(--waiting) 14%, transparent); }
 .bot-art { display: flex; align-items: center; gap: var(--sp-2); }
 .bot-art-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: none; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; }
 .bot-art-open:hover { background: var(--hover); }

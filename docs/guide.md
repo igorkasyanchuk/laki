@@ -2810,7 +2810,9 @@ bot: the form's *Run with* lists the bots after the agents; at its times the tas
 line (after its work, as your message would), and the run ends with its answer, the first line its result. Past its
 spend a day, or with the bot off, the run is skipped, saying why; a deleted bot's tasks turn off (*its bot is gone*).
 Its Settings › General list its scheduled tasks with their next run (`laki schedule add --bot <name> "<when>" "<task>"`).
-A bot's question shows in Needs you and as a notification. Agents can't make or change a bot, nor make a task that
+In its chat, `@` picks another bot, a project or a workspace by its exact id (a chip over the box, amber when it's
+outside the bot's Projects); the message ends with a *Mentioned:* list of them, so it acts on that one and never one of
+a like name, and a bot named there isn't messaged. A bot's question shows in Needs you and as a notification. Agents can't make or change a bot, nor make a task that
 asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
 request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
 no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.

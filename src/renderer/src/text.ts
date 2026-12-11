@@ -787,7 +787,7 @@ export function foldersOf(paths: readonly string[]) {
 // @ in Reader's box: one of your workspaces or projects by its id (the one it's in left out; Terminals and Browsers
 // have none). As it's sent, a line for each @id in the text tells the agent what it is and how to reach it: context,
 // nothing started
-export type Mention = { token: string; label: string; sub: string; line: string }
+export type Mention = { token: string; label: string; sub: string; line: string; off?: string /* U14: a bot can't act there: why */ }
 export function mentionsOf(v: Pick<View, 'workspaces' | 'projects' | 'tabs'> | null | undefined, here?: string): Mention[] {
   if (!v) return []
   const projects = v.projects.filter(p => !p.kind && !p.archived)
@@ -805,6 +805,29 @@ export function mentionsOf(v: Pick<View, 'workspaces' | 'projects' | 'tabs'> | n
       return { token: p.id, label: p.name, sub: 'project', line: `[Laki project @${p.id}: ${p.name}, ${where(p.path, p.host)}${its.length ? `, workspaces ${its.slice(0, 12).join(', ')}${its.length > 12 ? '…' : ''}` : ''}. Context only]` }
     }),
   ]
+}
+// U14: @ in a bot's chat: another bot, a project or a workspace by its exact id, bots first; sent with a Mentioned: block
+// at the end (each one's kind, name and id; a workspace's branch and project), so it acts on that one, never a guess by
+// name. off: a project, or a workspace's, outside its ticked Projects (it can't act there). A bot named is context only:
+// never messaged by it
+export function botMentionsOf(v: Pick<View, 'workspaces' | 'projects' | 'bots'> | null | undefined, bot: { id: string; projects?: string[] }): Mention[] {
+  if (!v) return []
+  const projects = v.projects.filter(p => !p.kind && !p.archived)
+  const off = (p: string) => (bot.projects?.length && !bot.projects.includes(p) ? 'outside its Projects: it can\'t act there' : undefined)
+  const ws = v.workspaces.filter(w => !w.archived && !w.term && projects.some(p => p.id === w.project))
+  return [
+    ...(v.bots ?? []).filter(x => x.id !== bot.id).map(x => ({ token: x.id, label: x.name, sub: 'bot', line: `- bot "${x.name}" (id ${x.id})` })),
+    ...projects.map(p => ({ token: p.id, label: p.name, sub: 'project', line: `- project "${p.name}" (id ${p.id})`, ...(off(p.id) && { off: off(p.id) }) })),
+    ...ws.map(w => {
+      const p = projects.find(p => p.id === w.project)!
+      return { token: w.id, label: w.name || w.id, sub: `workspace · ${p.name}`, line: `- workspace "${w.name || w.id}" (id ${w.id}${w.branch ? `, branch ${w.branch}` : ''}, project ${p.id})`, ...(off(p.id) && { off: off(p.id) }) }
+    }),
+  ]
+}
+export const mentionsIn = (text: string, ms: Mention[]) => (named => ms.filter((m, i) => named.has(m.token) && ms.findIndex(x => x.token === m.token) === i))(new Set([...text.matchAll(/(?:^|\s)@([\w.-]+)/g)].map(m => m[1].replace(/[.-]+$/, ''))))
+export function withBotMentions(text: string, ms: Mention[]) {
+  const named = mentionsIn(text, ms)
+  return named.length ? `${text}\n\nMentioned:\n${named.map(m => m.line).join('\n')}` : text
 }
 // the text as sent: a line for each @id it names (a workspace's and a project's when they share one), once each
 export function withMentions(text: string, ms: Mention[]) {

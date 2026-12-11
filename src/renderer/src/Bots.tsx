@@ -18,7 +18,7 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { boardColumn, clock, dayClock, digestLine, prPill } from './text'
+import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, prPill, withBotMentions } from './text'
 import { ago } from '../../shared/widget'
 import { PromptInput, useDraft } from './PromptInput'
 import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
@@ -467,6 +467,8 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
   // read here: its unread dot goes
   useEffect(() => void (b.unread && api.call('botSet', { id: b.id, seen: Date.now() }).catch(fail(setErr))), [b.unread, b.id])
   const can = !b.off && !saving && (!!text.trim() || !!images.length)
+  const mentions = useMemo(() => botMentionsOf(view, b), [view.workspaces, view.projects, view.bots, b.id, b.projects])
+  const named = mentionsIn(text, mentions) // U14: the chips over the box
   const send = () => {
     if (!can) return
     setErr('')
@@ -474,7 +476,7 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
     setText('')
     setImages([])
     // refused before it asked (off, its spend a day, Laki AI off): said here, and back in the box
-    api.call('botAsk', { id: b.id, text: sent.text, images: sent.images.map(i => i.path), queue: true }).catch(e => {
+    api.call('botAsk', { id: b.id, text: withBotMentions(sent.text, mentions), images: sent.images.map(i => i.path), queue: true }).catch(e => {
       if (!REFUSED.test(e.message)) return // it asked, and failed: the chat says so
       setErr(e.message)
       setText(sent.text)
@@ -557,7 +559,17 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
           </div>
         )}
         <div ref={lift} className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
+          {!!named.length && (
+            <div className="bot-mentions">
+              {named.map(m => (
+                <span key={m.token} className={`bot-mention${m.off ? ' off' : ''}`} data-tip={m.off ? `${m.label}: ${m.off}` : `${m.sub} · @${m.token}: it gets this exact one`}>
+                  @{m.label} <span className="muted">{m.sub.split(' · ')[0]}</span>
+                </span>
+              ))}
+            </div>
+          )}
           <PromptInput
+            complete={{ key: chat, mentions: () => mentions }}
             value={text}
             onChange={setText}
             images={images}

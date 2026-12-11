@@ -286,6 +286,9 @@ U7: a page with a composer at the window's foot (a bot's chat, Laki AI) sets `--
 drawn (ui.tsx `useToastLift`: its top's distance from the foot and `--sp-6`, as it grows or the window resizes), so a
 toast never covers Send; gone with the page (the phone bar's offset still wins when it's higher).
 
+U14: BotChat's `@` (PromptInput's `complete.mentions`): text.ts `botMentionsOf` (other bots, projects, workspaces, by
+exact id; `off` past its Projects), chips over the box (`mentionsIn`), and `withBotMentions` adds a `Mentioned:` block
+as it's sent (each one's kind, name, id, a workspace's branch and project); botSystem says to use those exact ids.
 U10: BotChat docks its open questions over the composer (`asking`: `askOpen` and `openAsks`, newest first, a pager past
 one): the first line, its options (`pick`, as the card's; a vault ask's none, Open only) and Open, which scrolls to the
 card (Ai.tsx Message's `data-ask`). Hidden while the bot works; gone as each is answered.
