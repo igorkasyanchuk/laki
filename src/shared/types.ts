@@ -1403,7 +1403,7 @@ export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
 export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
 export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
-export type BotAskCard = { id: string; text: string; options: string[] }
+export type BotAskCard = { id: string; text: string; options: string[]; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
 export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: string[]; failed: number; spend: number }
 export type BotDigest = { since: number; rows: BotDigestRow[]; spend: number; needs: number; failed?: string }

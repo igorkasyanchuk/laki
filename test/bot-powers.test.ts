@@ -541,6 +541,7 @@ test('bot powers: workspaces at once holds its wsNew and wsFan; idle frees one; 
   const yours = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(mine.id)), 'its agent up')
   await rig.rpc('hook', { tab: yours.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
   const ws = await A('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  await assert.rejects(A('wsNew', { project: p.id, preset: 'claude', name: 'too soon' }), /1 of 1 are working/) // still starting (no hook yet): counted
   const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent up')
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
   await assert.rejects(A('wsNew', { project: p.id, preset: 'claude', name: 'two' }), /1 of 1 are working: wait for one, or raise it in Limits/)

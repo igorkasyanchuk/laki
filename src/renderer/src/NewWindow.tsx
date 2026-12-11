@@ -443,7 +443,7 @@ export function PanelWindow() {
     threads: () => api.call<Thread[]>('prThreads', { ws }),
     threadReply: (thread, body) => api.call('prThreadReply', { ws, thread, body }),
     threadResolve: (thread, resolved, body) => api.call('prThreadResolve', { ws, thread, resolved, body }),
-    apply: async (path, edits, then) => {
+    apply: async (path, edits, then, said) => {
       const was = (await api.call<FileContent>('fileRead', { ws, path })).text
       if (was === undefined) return toast(`${path} isn't text`)
       let text: string
@@ -454,7 +454,7 @@ export function PanelWindow() {
       }
       await api.call('fileWrite', { ws, path, text, was })
       then?.()
-      done(`Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`}`, () => void api.call('fileWrite', { ws, path, text: was, was: text }).then(() => (then?.(), done('Back as it was')), fail))
+      done(said ?? `Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`}`, () => void api.call('fileWrite', { ws, path, text: was, was: text }).then(() => (then?.(), done('Back as it was')), fail))
     },
     comment: c => api.call('prComment', { ws, ...c }).then(() => toast(`Commented on PR #${w.pr?.number}`)),
     ...(aiOn(view.settings) && { promptBlame: (path: string, hunk: string, tab: string) => api.call<{ quote?: string }>('promptBlame', { ws, tab, hunk: { path, text: hunk } }) }),

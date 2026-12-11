@@ -274,6 +274,7 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
     if (!at || !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return
     const cols = [...e.currentTarget.querySelectorAll('.bot-col')].map(c => [...c.querySelectorAll<HTMLElement>('.bot-card')]).filter(c => c.length)
     const c = cols.findIndex(x => x.includes(at))
+    if (c < 0) return // an off one's (Show off): no column
     const i = cols[c].indexOf(at)
     const to = e.key === 'ArrowUp' ? cols[c][i - 1] : e.key === 'ArrowDown' ? cols[c][i + 1] : (x => x?.[Math.min(i, x.length - 1)])(cols[c + (e.key === 'ArrowLeft' ? -1 : 1)])
     if (to) e.preventDefault(), to.focus()
@@ -291,8 +292,13 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
         <div className="bot-card-ask" onClick={e => e.stopPropagation()}>
           <span>{b.ask.text}</span>
           <div className="bot-card-opts">
+            {b.ask.vault && (
+              <button className="primary" onClick={() => onOpen(b.id)}>
+                Type it in its chat
+              </button>
+            )}
             {b.ask.options.map((o, n) => (
-              <button key={o} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
+              <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
                 {o}
               </button>
             ))}

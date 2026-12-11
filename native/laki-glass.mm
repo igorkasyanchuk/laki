@@ -7,7 +7,7 @@
 //   available(): the class is there
 //   attach(handle, style): handle, BrowserWindow.getNativeWindowHandle() (its NSView *); style 'clear', 'regular' or
 //     'tinted'. One glass view under the window's content view (another attach replaces it), as wide and tall, its
-//     corners the window's. { ok: true, cornerRadius } or { ok: false }
+//     corners the window's. { ok: true, cornerRadius } (cornerRadius only when AppKit says it) or { ok: false }
 //   detach(handle): the glass view gone (the vibrancy back is main's)
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -33,7 +33,7 @@ napi_status napi_create_function(napi_env env, const char *name, size_t length, 
 }
 
 static char kGlass; // the window's glass view (an associated object of its NSWindow)
-static const CGFloat kRadius = 16; // a titled window's corners when AppKit doesn't say (macOS 26)
+static const CGFloat kRadius = 16; // the glass view's corners when AppKit doesn't say (then none is reported: the page keeps its own)
 
 static napi_value boolOf(napi_env env, bool v) {
   napi_value r;
@@ -44,7 +44,7 @@ static napi_value answer(napi_env env, bool ok, CGFloat radius) {
   napi_value o;
   napi_create_object(env, &o);
   napi_set_named_property(env, o, "ok", boolOf(env, ok));
-  if (ok) {
+  if (ok && radius > 0) {
     napi_value r;
     napi_create_double(env, radius, &r);
     napi_set_named_property(env, o, "cornerRadius", r);
@@ -60,12 +60,12 @@ static NSWindow *windowOf(napi_env env, napi_value handle) {
   NSView *view = (__bridge NSView *)(*(void **)data);
   return [view isKindOfClass:[NSView class]] ? view.window : nil;
 }
-// the window's corner radius: AppKit's own where it answers (a private getter, asked only if it's there), else kRadius
+// the window's corner radius: AppKit's own where it answers (a private getter, asked only if it's there), else 0
 static CGFloat radiusOf(NSWindow *win) {
   SEL s = NSSelectorFromString(@"_cornerRadius");
-  if (![win respondsToSelector:s]) return kRadius;
+  if (![win respondsToSelector:s]) return 0;
   NSNumber *n = [win valueForKey:@"_cornerRadius"];
-  return [n isKindOfClass:[NSNumber class]] && n.doubleValue > 0 ? n.doubleValue : kRadius;
+  return [n isKindOfClass:[NSNumber class]] && n.doubleValue > 0 ? n.doubleValue : 0;
 }
 static void drop(NSWindow *win) {
   NSView *old = objc_getAssociatedObject(win, &kGlass);
@@ -96,7 +96,7 @@ static napi_value attach(napi_env env, napi_callback_info info) {
     NSView *glass = [[G alloc] initWithFrame:content.bounds];
     glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     @try {
-      [glass setValue:@(r) forKey:@"cornerRadius"];
+      [glass setValue:@(r > 0 ? r : kRadius) forKey:@"cornerRadius"];
       [glass setValue:@(strcmp(style, "clear") == 0 ? 1 : 0) forKey:@"style"]; // NSGlassEffectViewStyleRegular 0, Clear 1
       if (strcmp(style, "tinted") == 0) [glass setValue:[NSColor.controlAccentColor colorWithAlphaComponent:0.18] forKey:@"tintColor"];
     } @catch (NSException *) {

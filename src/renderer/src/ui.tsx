@@ -34,6 +34,7 @@ if (typeof document !== 'undefined' && typeof addEventListener === 'function') {
   addEventListener('blur', gone)
   addEventListener('focus', back)
   document.addEventListener('visibilitychange', () => (document.hidden ? gone() : document.hasFocus() && back()))
+  if (document.hasFocus()) back() // loaded in focus: no focus event comes, so a time kept from before a quit goes now
 }
 // Esc for a page or a dialog: not one something on it took (a menu, a field's own Esc), nor one that ends dictation or an
 // IME's word

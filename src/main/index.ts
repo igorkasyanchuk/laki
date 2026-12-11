@@ -970,7 +970,7 @@ ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, 
   // the vibrancy, its corner radius to the page (--f-win-r); else, or if it can't, the vibrancy
   const g = w && glassAddon && on && side !== true && glassNative() ? glassAddon.attach(w.getNativeWindowHandle(), glassStyle(level)) : undefined
   if (w && glassAddon && !g?.ok) glassAddon.detach(w.getNativeWindowHandle())
-  if (g?.ok) e.sender.send('glass-r', g.cornerRadius)
+  if (g?.ok && g.cornerRadius) e.sender.send('glass-r', g.cornerRadius) // none: frosted.css' own
   w?.setVibrancy(on && !g?.ok ? (side === true ? 'sidebar' : 'under-window') : null) // V5's translucent sidebar: the sidebar material
   w?.setBackgroundColor(on ? '#00000000' : winBg())
 })

@@ -167,7 +167,9 @@ function patch(b: Bot, o: Record<string, unknown>) {
 }
 // R14: Workspaces at once (Bot.wip, BOT_WIP when unset): its own workspaces (fromBot) with an agent at work or asking.
 // A wsNew or wsFan past it is refused, never queued (a check-in waits for one); the user's own workspaces never count
-export const botWorking = (id: string) => state.workspaces.filter(w => w.fromBot?.id === id && !w.archived && state.tabs.some(t => t.workspace === w.id && t.kind === 'agent' && (s => s === 'running' || s === 'waiting')(rtOf(t.id).status))).length
+// one still starting counts too (idle, no hook heard yet, made in the last 2 minutes): a few wsNew in one turn never pass
+// it before their agents are up. ponytail: 2 minutes; an agent that never hooks stops counting then
+export const botWorking = (id: string, t = now()) => state.workspaces.filter(w => w.fromBot?.id === id && !w.archived && state.tabs.some(x => x.workspace === w.id && x.kind === 'agent' && (r => r.status === 'running' || r.status === 'waiting' || (r.status === 'idle' && !r.hooked && t - w.created < 120e3))(rtOf(x.id)))).length
 function botWip(b: Bot, more: number) {
   const n = botWorking(b.id), max = b.wip ?? BOT_WIP
   if (n + more > max) throw new Error(`${n} of ${max} are working: wait for one, or raise it in Limits`)
@@ -355,7 +357,7 @@ const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
   BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
-  if (method === 'wsNew' || method === 'wsFan') botWip(b, method === 'wsFan' && Array.isArray(p.presets) ? p.presets.length : 1)
+  if (method === 'wsNew' || method === 'wsFan') botWip(b, method === 'wsFan' && Array.isArray(p.presets) ? new Set(p.presets.map(x => String(x).trim()).filter(Boolean)).size : 1) // wsFan's own count (core.ts)
   if (!b.projects?.length || p.project === botChat(b.id)) return // its own pages (plans.ts)
   const got = new Set<string>()
   const ws = (ref: unknown) => {
@@ -474,7 +476,7 @@ export function botsView(): BotView[] | undefined {
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const asks = asksYou(b.id)
-    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: line(m.text, 200), options: m.ask!.options.slice(0, 4) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
+    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: line(m.text, 200), ...(m.ask!.act?.kind === 'vault' ? { options: [], vault: true as const } : { options: m.ask!.options.slice(0, 4) }) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
 }
 // U9: the open question the Board's card shows (asksYou's: after your last message), the newest

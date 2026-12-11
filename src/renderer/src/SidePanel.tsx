@@ -69,7 +69,7 @@ export type PanelApi = {
   issue?: { view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
   threadReply?: (thread: string, body: string) => Promise<unknown> // a reply on a review thread, as you (prThreadReply)
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given
-  apply: (path: string, edits: Suggestion[], then?: () => void) => Promise<unknown> // Review's suggestions put in the file, Undo in the toast; then: after it and after its Undo
+  apply: (path: string, edits: Suggestion[], then?: () => void, said?: string) => Promise<unknown> // said: its toast's words (U5's Edit this line);  Review's suggestions put in the file, Undo in the toast; then: after it and after its Undo
   comment: (c: { path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }) => Promise<unknown> // on the PR, at a diff line
   promptBlame?: (path: string, hunk: string, tab: string) => Promise<{ quote?: string }> // a hunk header's Prompt? (Laki AI on): the sentence of yours that asked for it (the daemon's promptBlame)
   toAgent: (text: string, line?: boolean, tab?: string) => Promise<unknown> // to the workspace's agent (tab: that one), when its turn ends; line: a comment on a line (an achievement)

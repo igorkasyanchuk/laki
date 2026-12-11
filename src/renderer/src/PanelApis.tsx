@@ -68,7 +68,7 @@ export function panelApisOf(r: PanelApisIn) {
     threadResolve: (thread, resolved, body) => api.call('prThreadResolve', { ws: w.id, thread, resolved, body }).then(() => toast(`${resolved ? 'Resolved' : 'Unresolved'} on ${forgeName(w.pr)}`)),
     // the file read again: its lines must still be what the review saw (applySuggestions), and fileWrite's was keeps an
     // agent's write meanwhile; Undo writes the text back the same way
-    apply: async (path, edits, then) => {
+    apply: async (path, edits, then, said) => {
       const was = (await call<FileContent>('fileRead', { ws: w.id, path })).text
       if (was === undefined) return toast(`${path} isn't text`)
       let text: string
@@ -79,7 +79,7 @@ export function panelApisOf(r: PanelApisIn) {
       }
       await call('fileWrite', { ws: w.id, path, text, was })
       then?.()
-      done(`Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`} to ${path.split('/').pop()}`, () => void call('fileWrite', { ws: w.id, path, text: was, was: text }).then(() => (then?.(), done('Back as it was')), () => {}))
+      done(said ?? `Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`} to ${path.split('/').pop()}`, () => void call('fileWrite', { ws: w.id, path, text: was, was: text }).then(() => (then?.(), done('Back as it was')), () => {}))
     },
     comment: c => api.call('prComment', { ws: w.id, ...c }).then(() => (earn('comment'), toast(`Commented on PR #${w.pr?.number}`))),
     ...(view && aiOn(view.settings) && { promptBlame: (path: string, hunk: string, tab: string) => api.call<{ quote?: string }>('promptBlame', { ws: w.id, tab, hunk: { path, text: hunk } }) }),

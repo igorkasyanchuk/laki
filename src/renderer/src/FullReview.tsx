@@ -462,7 +462,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const lineSave = (value: string) => {
     const e = lineEdit
     setLineEdit(null)
-    if (e && value !== e.text) void api.apply(e.path, [{ start: e.line, end: e.line, seen: [e.text], lines: [value] }], reload)
+    if (e && value !== e.text) void api.apply(e.path, [{ start: e.line, end: e.line, seen: [e.text], lines: [value] }], reload, `Edited line ${e.line} of ${e.path.split('/').pop()}`)
   }
   const add = () => {
     if (!at?.text.trim()) return

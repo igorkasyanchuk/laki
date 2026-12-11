@@ -55,14 +55,16 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [on, setOn] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
   const [diffs, setDiffs] = useState<Map<string, FileDiff> | null>(null)
-  // U5: hunks left out of a file changed in place (its diff's boxes); a new read of the diffs forgets them (their indexes move)
+  // U5: hunks left out of a file changed in place (its diff's boxes); a new read of the diffs forgets them (their indexes
+  // move), and a file that had some left out is unpicked then: nothing you left out goes without a new pick
   const [cut, setCut] = useState<Map<string, Set<number>>>(new Map())
-  useEffect(() => setCut(new Map()), [diffs])
+  useEffect(() => void (cut.size && (setOn(o => new Set([...o].filter(p => !cut.get(p)?.size))), setCut(new Map()))), [diffs])
   const hunkSet = (path: string, i: number, keep: boolean) => {
-    const s = new Set(cut.get(path))
+    const n = diffs?.get(path)?.hunks.length ?? 0
+    const s = on.has(path) ? new Set(cut.get(path)) : new Set([...Array(n).keys()]) // a file not picked: only the hunk you tick
     keep ? s.delete(i) : s.add(i)
     setCut(m => new Map(m).set(path, s))
-    setOn(o => (n => (s.size < (diffs?.get(path)?.hunks.length ?? 0) ? n.add(path) : n.delete(path), n))(new Set(o))) // every hunk out: the file out
+    setOn(o => (x => (s.size < n ? x.add(path) : x.delete(path), x))(new Set(o))) // every hunk out: the file out
   }
   const [risks, setRisks] = useState<Map<string, string[]>>(new Map()) // riskOf's words per file (walk.ts): a mark, nothing more
   const [going, setGoing] = useState<ShipMode | null>(null)

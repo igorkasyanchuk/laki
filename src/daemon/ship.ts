@@ -130,7 +130,7 @@ async function treePick(ws: Workspace, tree: string, files: string[], hunks: Rec
   else if (picked.length) await inChunks(picked, part => gAt(ws, idx, ['update-index', '--add', ...part.flatMap(x => ['--cacheinfo', `${x.mode},${x.sha},${x.path}`])]))
   const gone = whole.filter(f => !there.has(f))
   if (gone.length) await inChunks(gone, part => gAt(ws, idx, ['update-index', '--force-remove', '--', ...part]))
-  for (const [f, hs] of part) await gIn(ws, idx, ['apply', '--cached', '-'], await hunkPatch(ws, tree, f, hs))
+  for (const [f, hs] of part) await gIn(ws, idx, ['apply', '--cached', '--whitespace=nowarn', '-'], await hunkPatch(ws, tree, f, hs)) // as the diff shows it, whatever apply.whitespace says
   return (await gAt(ws, idx, ['write-tree'])).trim()
 }
 // U5: a file's diff from HEAD to tree (git diff's, as Ship's sheet shows it: the same hunks) with only the hunks keep
