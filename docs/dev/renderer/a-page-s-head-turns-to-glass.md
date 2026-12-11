@@ -1,7 +1,7 @@
 ## A page's head turns to glass
 
 A list's scroll edge (ui.tsx `ScrollEdge glass`: the Reader, the sidebar's list with Needs you, a menu's bottom past the
-window) gets `.edge-glass`: sticky, 48px, its height given back by a margin, three `<i>` layers of `backdrop-filter`
+window, the Bots page's list and its tabs (V3)) gets `.edge-glass`: sticky, 48px, its height given back by a margin, three `<i>` layers of `backdrop-filter`
 blur at 0.15, 0.45 and 1 times `--glass-blur`, each masked shorter, the first with a fade to `--surface-bg`; shown while
 the sentinel says content is under it (`data-glass-top` + `data-scrolled`, `data-glass-end` + `data-more`), the list's
 own mask fade off then. html.opaque, full glass, Reduce transparency and Increase contrast: none, the mask fade. Never

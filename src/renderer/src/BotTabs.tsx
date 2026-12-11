@@ -10,7 +10,7 @@ import { api, bridge } from './api'
 import { recentGroups } from './fold'
 import { FolderField } from './SettingsProject'
 import { dayClock } from './text'
-import { ask, askText, Icon, IconButton, Switch } from './ui'
+import { ask, askText, Icon, IconButton, ScrollEdge, Switch } from './ui'
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) => (err(''), api.call('botSet', { id: b.id, ...o }).catch(fail(err)))
@@ -32,6 +32,7 @@ export function BotTasks({ b }: { b: BotView }) {
   const done = tasks.filter(t => t.state === 'done')
   return (
     <div className="bot-tab">
+      <ScrollEdge glass />
       {!tasks.length && <p className="muted">Its task list: it keeps one as it works (ask it to). None yet.</p>}
       <ul className="bot-tasks">{tasks.filter(t => t.state !== 'done').map(row)}</ul>
       {!!done.length && (
@@ -78,6 +79,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
   const page = (a: Art) => void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, ''))
   return (
     <div className="bot-tab bot-arts">
+      <ScrollEdge glass />
       {recentGroups(list, a => a.at, () => false).map(g => (
         <section key={g.id} aria-label={g.label}>
           <h4 className="muted small">{g.label}</h4>
@@ -122,6 +124,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
   const add = () => draft && void run(api.call('scheduleSet', { askBot: b.id, name: draft.name, when: draft.when, prompt: draft.prompt, ...(b.projects?.[0] && { project: b.projects[0] }) })).then(r => r && setDraft(undefined))
   return (
     <div className="bot-tab">
+      <ScrollEdge glass />
       {!mine.length && !draft && <p className="muted">A routine asks it at its times (every weekday at 9am). None yet.</p>}
       {mine.map(s => (
         <div key={s.id} className="bot-routine">

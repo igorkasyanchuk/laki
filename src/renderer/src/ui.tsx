@@ -1729,7 +1729,7 @@ export function Num({ value, format }: { value: number | string; format?: (v: nu
 let lit: HTMLElement | null = null
 let litRect: DOMRect | null = null
 const LIT_BASE = '.capsule, .finder, .modal.palette'
-const LIT_FROST = ".capsule, .finder, .modal.palette, html[data-look='frosted'] :is(button.primary, .board-card, .wf-node, .modal), html[data-look='frosted'].glass .app[data-dz] :is(.need, .side-panel, .rail, .sidebar)" // T19: the primary buttons, a board's cards, a workflow's blocks too // a Needs you card in the list: it, not the list
+const LIT_FROST = ".capsule, .finder, .modal.palette, html[data-look='frosted'] :is(button.primary, .board-card, .wf-node, .modal, .bot-starter, .bot-art-view, .bot-card), html[data-look='frosted'].glass .app[data-dz] :is(.need, .side-panel, .rail, .sidebar)" // T19: the primary buttons, a board's cards, a workflow's blocks too // a Needs you card in the list: it, not the list
 let litAt: { x: number; y: number } | null = null
 let litFrame = 0
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

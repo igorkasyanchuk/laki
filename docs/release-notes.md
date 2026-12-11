@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: the Bots page in glass, its cards, starters and open questions lit where the pointer is, a glass edge where a list scrolls
 - Frosted: with the sidebar on the right, its head and the rail sit flush at the top, no room left for the window's buttons
 - macOS 26: Glass is Apple's own Liquid Glass under the window (Clear, Regular, Tinted as Glass › Strength), with its true corner radius
 - Bots: While you were away, back after 4 hours the Bots page says what each bot did and spent, read from their Activity (no AI); ⌘K What did my bots do

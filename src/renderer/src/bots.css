@@ -126,3 +126,20 @@
 .bots-digest-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
 .bots-digest-row.failed { color: var(--error); }
 .bots-digest-done { flex-basis: 100%; padding-left: var(--sp-4); }
+
+/* V3: Frosted's Liquid Glass on the Bots page (looks/frosted.css' tokens, as board.css): the list a soft well, cards as
+   glass (a translucent fill, a lit top rim, a soft drop) lit where the pointer is (ui.tsx LIT_FROST), rows filled as the
+   rail's; squircle corners where the browser draws them (a 1.25× radius, as it reads smaller); solid under Reduce
+   transparency, still under Reduce motion */
+[data-look='frosted'] .bots-list { background: color-mix(in srgb, var(--side) 60%, transparent); }
+[data-look='frosted'] .bots-list .bot-row { border-radius: var(--r-m); transition: background var(--t-fast); }
+[data-look='frosted'] .bots-list .bot-row.on { background: var(--f-fill-up); box-shadow: var(--f-up); }
+[data-look='frosted'] :is(.bot-starter, .bot-art-view, .bot-mem, .bot-routine, .bot-card, .bot-dock, .bots-digest) { border-color: transparent; border-radius: var(--r-l); background: color-mix(in srgb, var(--panel) 72%, transparent); box-shadow: inset 0 1px 0 var(--f-hi), 0 8px 22px -14px var(--f-drop); }
+[data-look='frosted'] :is(.bot-starter, .bot-art-view, .bot-card)[data-lit] { background-image: radial-gradient(circle 140px at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--fg) 6%, transparent), transparent 70%); }
+[data-look='frosted'] .bot-starter:hover, [data-look='frosted'] .bot-starter.on { background-color: color-mix(in srgb, var(--accent) 10%, var(--panel)); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--accent), 0 8px 22px -14px var(--f-drop); }
+[data-look='frosted'] .bot-col-needs .bot-card { box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--waiting), 0 8px 22px -14px var(--f-drop); }
+[data-look='frosted'] .bot-dock { box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--waiting), 0 8px 22px -14px var(--f-drop); }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.bot-starter, .bot-art-view, .bot-mem, .bot-routine, .bot-card, .bot-dock, .bots-digest) { corner-shape: squircle; border-radius: calc(var(--r-l) * 1.25); } }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] :is(.bots-list, .bot-starter, .bot-art-view, .bot-mem, .bot-routine, .bot-card, .bot-dock, .bots-digest) { background: var(--panel); } }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .bot-card { transition: scale var(--t-fast) var(--spring); } html:not([data-motion='none'])[data-look='frosted'] .bot-card:active { scale: 0.985; } }
+@media (prefers-reduced-motion: reduce) { [data-look='frosted'] .bots-list .bot-row { transition: none; } }

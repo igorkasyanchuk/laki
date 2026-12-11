@@ -24,7 +24,8 @@
   the flat edge.
   Its far corner's tints are the accent's (`oklch(from var(--accent) …)`), so a warm, green, rose or grey theme's rim
   is its own. The pointer lights the rim alone (a 1px ring, `mask-composite: exclude`) on capsules, ⌘K, dialogs and a
-  board's cards (ui.tsx `LIT_FROST`); none on a touch screen or with Reduce motion (ui.tsx stops following the pointer,
+  board's cards, the Bots page's starters, cards and artifact views (ui.tsx `LIT_FROST`; V3: bots.css' Frosted glass,
+  squircle corners 1.25× where `corner-shape` is drawn); none on a touch screen or with Reduce motion (ui.tsx stops following the pointer,
   `--glass-light` none), Reduce transparency, Motion: None or the window away.
 - **Two blurs** (Frosted): `--panel-blur` (the page's floats; none in glass-full, where a CSS blur over the window's
   native one costs the compositor and flickers) and `--overlay-blur` (`blur(18px) saturate(1.45)`: menus, dialogs, ⌘K,

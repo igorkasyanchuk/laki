@@ -21,7 +21,7 @@ import { linkWorkspaces, wsLink } from './links'
 import { boardColumn, clock, dayClock, digestLine, prPill } from './text'
 import { ago } from '../../shared/widget'
 import { PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
+import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
@@ -163,6 +163,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
       ) : (
       <div className="ai-page ai-split bots-page">
         <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>
+          <ScrollEdge glass />
           {paused && (
             <div className="bots-paused" role="status">
               <b>Bots are paused</b>
