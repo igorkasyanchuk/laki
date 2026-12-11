@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- A slide picked again mid-way and a swiped row let go keep their speed: no stop-and-start
 - Frosted: Settings, the Board, Bots, the Reader and the review run on under the sidebar, which floats over them as glass
 - In a bot's chat, @ picks another bot, a project or a workspace by name, and the bot gets its exact id
 - A bot's waiting task says what it waits on (its agent, CI, a review, you or a time) and for how long

@@ -12,6 +12,7 @@
 // looks/frosted.css (its corners the pick's own: --ind-r); every other look draws its own. A tab or
 // row come, gone or moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there
 // (useFlip) have landed
+import { animateSpring, springStop } from './spring.ts'
 const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .tab-list, .project-ws'
 const SLIDES_IN = 'frosted' // the look .seg and .settings-nav slide in
 const LISTS_IN = new Set(['', 'frosted']) // the looks .project-ws slides in (.tab-list: SLIDES_IN's only)
@@ -30,6 +31,19 @@ function fillAt(g: HTMLElement, was: number[]) {
   if (!t || t === 'none') return was
   const [x, y = '0'] = t.split(' ')
   return [parseFloat(x) || 0, parseFloat(y) || 0]
+}
+
+// the fill's CSS transition under way (translate, on its ::before), if any
+const ownTransition = (g: HTMLElement) => g.getAnimations({ subtree: true }).find((a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === 'translate' && (a.effect as KeyframeEffect | null)?.pseudoElement === '::before')
+// how fast the fill goes now (px/s), mid-transition: where it was a frame ago (its transition stepped back, then on)
+function speedOf(g: HTMLElement, now: number[]) {
+  const a = ownTransition(g)
+  const t = Number(a?.currentTime)
+  if (!a || !(t > 16)) return undefined
+  a.currentTime = t - 16
+  const then = fillAt(g, now)
+  a.currentTime = t
+  return now.map((x, i) => ((x - then[i]) * 1000) / 16)
 }
 
 // the pick's rect as it lands: one growing in (a new tab's v-tab, a scale from its left edge; a new row's v-row) or
@@ -57,6 +71,11 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   const z = a.width / g.offsetWidth || 1
   const target = [g.style.getPropertyValue('--ind-x'), g.style.getPropertyValue('--ind-y')].map(v => parseFloat(v) || 0)
   const was = still ? target : fillAt(g, target) // a click while it slides: on from where it is, no jump back
+  // V8: and at its speed (spring.ts): retargeted mid-way, a spring takes over from the CSS transition (whose new one
+  // would start from rest: a hiccup); a click with the fill at rest keeps the transition (--spring)
+  const retarget = !still && !stillNow() && Math.hypot(was[0] - target[0], was[1] - target[1]) > 0.5
+  const vel = retarget ? speedOf(g, was) : undefined
+  if (still) springStop(g, 'translate', '::before')
   if (still) g.setAttribute('data-still', '')
   g.style.setProperty('--ind-x', `${(b.left + b.width / 2 - a.left) / z - t.offsetWidth / 2 - g.clientLeft + g.scrollLeft}px`)
   g.style.setProperty('--ind-y', `${(b.top + b.height / 2 - a.top) / z - t.offsetHeight / 2 - g.clientTop + g.scrollTop}px`)
@@ -67,6 +86,10 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   else {
     const [dx, dy] = [parseFloat(g.style.getPropertyValue('--ind-x')) - was[0], parseFloat(g.style.getPropertyValue('--ind-y')) - was[1]]
     g.style.setProperty('--ind-t', `${slideMs(Math.hypot(dx, dy), Math.abs(dx) >= Math.abs(dy) ? t.offsetWidth : t.offsetHeight)}ms`)
+    if (retarget) {
+      ownTransition(g)?.cancel() // the one the new place just started
+      animateSpring(g, 'translate', { pseudo: '::before', from: was, to: [was[0] + dx, was[1] + dy], velocity: vel })
+    }
   }
   if (!still && !stillNow() && g.matches('.seg, .settings-nav, .tab-list, .rail-list, .reader-switch')) {
     // where it was from where it goes (Frosted's drop left behind as it moves: looks/frosted.css f-drip)

@@ -7,6 +7,7 @@
 // dragged (ui.tsx useRowDrag's lift: data-lifted) cancels it. Motion: None: off. Every action is in the row's menu too
 import { useEffect, useRef } from 'react'
 import { haptic } from './haptic.ts'
+import { animateSpring, SPRING_SOFT } from './spring.ts'
 
 export const SWIPE_LOCK = 10 // px that settle a move's direction (Phone.tsx' drawer's)
 export const SWIPE_ARM = 64
@@ -31,8 +32,6 @@ export const swipeAct = (s: Swipe, has: SwipeActs, dragging = false): SwipeAct |
 // them): once per crossing, never again while it stays on the same side of a threshold; the strip gives a little
 // (useRowSwipe's paint), and a Force Touch trackpad taps as an action arms (haptic.ts: levelChange)
 export const swipeDetent = (was: SwipeAct | undefined, now: SwipeAct | undefined) => was !== now
-// the let-go's spring back: a quick flick's settles at once, a slow one's softly; v: the row's px/ms over its last moves
-export const settleMs = (v: number) => Math.round(Math.min(320, Math.max(140, 320 - Math.abs(v) * 120)))
 // #26: the row's kick as it crosses one, px for a frame then back: out the way it goes as an action arms or a second
 // one passes it, a smaller one back as it lets go of one; 0: no crossing
 const RANK: Record<SwipeAct, number> = { left: 1, right: 1, left2: 2 }
@@ -63,7 +62,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
     let at = { x: 0, y: 0 }
     let ate = false // a finger's swipe: the click its lift makes isn't one
     let armedWas: SwipeAct | undefined // what a let-go ran at the last move: swipeDetent
-    let [speed, movedAt, dxWas] = [0, 0, 0] // settleMs': the row's px/ms at its last move, and when
+    let [speed, movedAt, dxWas] = [0, 0, 0] // the let-go's spring's start: the row's px/ms at its last move, and when
     const track = (t: number) => {
       if (movedAt && t > movedAt) speed = (s!.dx - dxWas) / (t - movedAt)
       ;[movedAt, dxWas] = [t, s!.dx]
@@ -117,13 +116,17 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       const a = run && s ? swipeAct(s, acts, dragging()) : undefined
       const r = row
       const act = a && acts[a]
+      const shown = s ? swipeShown(s.dx, acts) : 0
       ate = pid !== undefined && s?.lock === 'x'
       ;[s, row, pid, box] = [null, null, undefined, undefined]
       strip?.remove()
       strip = null
       if (r) {
-        r.style.transition = still() ? 'none' : `transform ${settleMs(performance.now() - movedAt < SWIPE_IDLE + 100 ? speed : 0)}ms var(--spring-soft)` // it springs back, as fast as it was let go (a wheel's ends SWIPE_IDLE after its last move)
+        // V8: it springs back from where it is at the speed it was let go with (spring.ts, --spring-soft's: a wheel's
+        // ends SWIPE_IDLE after its last move, at rest), over translate: the row's own place is back at once
+        r.style.transition = 'none'
         r.style.setProperty('--swipe', '0px')
+        if (shown) animateSpring(r, 'translate', { ...SPRING_SOFT, from: [shown], to: [0], velocity: [performance.now() - movedAt < SWIPE_IDLE + 100 ? speed * 1000 : 0] })
         delete r.dataset.rowSwipe
         setTimeout(() => r.dataset.rowSwipe === undefined && ['transform', 'transition', '--swipe'].forEach(p => r.style.removeProperty(p)), 400)
       }

@@ -36,3 +36,10 @@
   contrast (each changed pixel against its neighborhood's background, the 90th percentile per picture) fell on both:
   to 0.69× on the dark desktop (Settings), 0.91× on the bright one (Settings, light), as well as rising elsewhere. Not
   shipped again.
+- **V8: springs that keep their speed** (spring.ts): `springKeyframes` samples scripts/spring.ts' damped spring with a
+  start velocity at 60 fps (600 ms at most, the last frame exactly the target); `animateSpring` plays it with
+  `Element.animate()` and takes over one still running on the same element and property from its place and speed
+  (`springAt`). slide.ts: a pick that moves while its fill still slides cancels the CSS transition the new place
+  started and springs from where the fill is at its speed (`speedOf`: the transition stepped back a frame); a click at
+  rest keeps the transition (`--spring`). swipe.ts: the let-go springs back over `translate` from where the row was
+  drawn at its last speed (`SPRING_SOFT`, `--spring-soft`'s), replacing `settleMs`. Motion: None or Reduce motion: none.
