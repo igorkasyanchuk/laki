@@ -156,3 +156,5 @@ html[data-kb] .fr-thumb-bar { display: none; }
 [data-look='frosted'] .fr-filter { border-color: transparent; background: color-mix(in srgb, var(--panel) 60%, transparent); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge); }
 [data-look='frosted'] .fr-strip { border-left-color: transparent; background: color-mix(in srgb, var(--panel) 55%, transparent); box-shadow: inset 1px 0 0 var(--f-edge); }
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .app:not(.narrow) .full-review > .fr-next { background: var(--panel); backdrop-filter: none; } [data-look='frosted'] :is(.fr-filter, .fr-strip) { background: var(--panel); } }
+/* V10: the file list's counts and find hits trimmed to their capitals (styles.css' V21), each its height kept */
+@supports (text-box: trim-both cap alphabetic) { :is(.fr-counts, .fr-hits) { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); } }

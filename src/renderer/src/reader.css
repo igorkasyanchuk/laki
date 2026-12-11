@@ -113,3 +113,5 @@
 [data-look='frosted'] .rd-tool > summary:hover .rd-tool-pill { background: var(--f-fill-up); color: var(--fg); }
 [data-look='frosted'] .rd-tool > summary:focus-visible { outline: none; } [data-look='frosted'] .rd-tool > summary:focus-visible .rd-tool-pill { box-shadow: 0 0 0 2px var(--f-ring); }
 @supports (corner-shape: squircle) { [data-look='frosted'] :is(.rd-ask, .rd-tool pre) { corner-shape: squircle; } }
+/* V10: a tool call's pill trimmed to its capitals (styles.css' V21), its height kept */
+@supports (text-box: trim-both cap alphabetic) { .rd-tool-pill { text-box: trim-both cap alphabetic; padding-block: calc(1px + (1lh - 1cap) / 2); } }

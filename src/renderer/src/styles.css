@@ -4112,6 +4112,15 @@ html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: cal
      trim given back as padding, 4px and more past a cap: room for a descender, Ї's or Й's mark, under a tab's clip) */
   :is(.row, .row-buttons) > button:is(:not([class]), .primary) { text-box: trim-both cap alphabetic; padding-block: calc(var(--sp-2) + (1lh - 1cap) / 2); }
   :is(.tab .mid > span, .status .sb-cost) { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }
+  /* V10: a tag (an inline block for it, by :where so any page's display wins: an inline box paints by its font's box) and
+     a key's cap (Help's, ⌘K's foot, a tooltip's, the ready screen's) the same, each its height kept. Not .seg's buttons:
+     their padding is each place's own (a sidebar's find, Changes' tools…), so the trim given back would differ */
+  :where(.tag, .tag-soft) { display: inline-block; text-box: trim-both cap alphabetic; }
+  .tag { padding-block: calc((1lh - 1cap) / 2); }
+  .tag-soft { padding-block: calc(1px + (1lh - 1cap) / 2); }
+  :is(.ai-user > .tag, .desk-files .tag) { padding-block: 0; } /* inline-flex there: no trim to give back */
+  :is(.help, .palette-foot, .tip-keys) kbd { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }
+  .ready-start kbd { text-box: trim-both cap alphabetic; padding-block: calc(1px + (1lh - 1cap) / 2); }
 }
 
 /* V13: view transitions that keep the place (ui.tsx morph, rowsMorph). The root has no name: only what's named is

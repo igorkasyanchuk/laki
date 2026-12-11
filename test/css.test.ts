@@ -240,3 +240,14 @@ test('ask.html: diff colors and wells from the theme, no hardcoded ones past its
   assert.match(f, /:root\[data-light\] \{ --well:/)
   assert.match(f, /:is\(button\.opt, [^)]*\.inbox-filter[^)]*\) \{ corner-shape: squircle/)
 })
+
+// V10 (V21's): a label trimmed to its capitals (text-box: trim-both cap alphabetic) gives the trim back as padding, so it
+// keeps its height: each such rule sets padding-block too, but a :where() one (a display, the trim alone) whose
+// padding is the next rule's; the tags, keys' caps, Review's counts and the Reader's tool pill among them
+test('text-box trim: every trimmed label gives it back as padding', () => {
+  const files = ['styles.css', 'review.css', 'reader.css'].map(f => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, ''))
+  const rules = files.flatMap(f => [...f.matchAll(/([^{};]+)\{([^{}]*text-box: trim-both cap alphabetic[^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] })))
+  for (const r of rules) if (!r.sel.startsWith(':where(')) assert.match(r.body, /padding-block: calc\(/, r.sel)
+  const sels = rules.map(r => r.sel).join(' | ')
+  for (const s of ['.tag', ':is(.help, .palette-foot, .tip-keys) kbd', '.fr-counts', '.rd-tool-pill']) assert.ok(sels.includes(s), s)
+})

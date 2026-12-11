@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Tags, key caps, Review's counts and the Reader's tool pills center their words on the capitals
 - What scrolls under a page's head blurs away into it on more pages: Settings, Review, Notes, Workflows' runs, Laki AI and a bot's chat, Usage and Scheduled tasks
 - Frosted: a workflow's inspector and bar float as glass over its canvas, and Review's Next floats as a glass pill over the diff
 - Ship's sheet follows its grabber as you drag, stretches past its ends, snaps to the size a flick heads for, and taps the trackpad at each size
