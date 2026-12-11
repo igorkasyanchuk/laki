@@ -9,7 +9,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { accessSync, constants, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { homedir, tmpdir } from 'node:os'
-import { getFollow, localUrl } from './netAddr.ts'
+import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import { AI_SOURCE_EVERY, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
 import { fill, hasFull, hasScript, openOk, pageOf, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
@@ -1509,6 +1509,11 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
   let length: number
   let body: AsyncIterable<Uint8Array> | Iterable<Uint8Array>
   if (localUrl(url)) {
+    try {
+      refuseOwnPort(url)
+    } catch (e) {
+      throw new Error(`${bare}: ${(e as Error).message}`)
+    }
     const res = await fetch(url, { signal, headers, redirect: 'error' }).catch(e => {
       throw new Error(`${bare}: ${(e as { cause?: Error }).cause?.message ?? (e as Error).message}`) // a redirect: "unexpected redirect"
     })

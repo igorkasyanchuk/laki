@@ -377,3 +377,24 @@ test('workflow wait for a time: the run waits holding nothing, goes on at its ti
   assert.equal((await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get(r.id)), 'on after the restart', 30000)).status, 'done')
   assert.match((await get(r.id)).log.join('\n'), /waited until/)
 })
+
+// S16: a webhook block at Laki's own port on this Mac (its API, the hooks' inbound port) is refused before any request
+test("a webhook block at Laki's own port is refused; another service on this Mac isn't", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const flow = (url: string) => `# Own\nx\n\n## start\nnext: hook\n\n## hook\nwebhook: ${url}\nok: done\nerror: bad\n\n## done\nend: success\n\n## bad\nend: failed\n`
+  const ended = async () => {
+    const run = await rig.rpc('flowStart', { workflow: 'own', project: p.id })
+    return until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'it ends', 20000)
+  }
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'own', text: flow(`http://127.0.0.1:${rig.info().port}/rpc`) })
+  const r = await ended()
+  assert.equal(r.status, 'failed')
+  assert.ok(r.log.some((l: string) => /can't call Laki's own port/.test(l)), r.log.join('\n'))
+  const srv = createServer((_q, res) => res.end('{}'))
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  await rig.rpc('flowSave', { id: 'own', text: flow(`http://localhost:${(srv.address() as AddressInfo).port}/x`) })
+  assert.equal((await ended()).status, 'done')
+})

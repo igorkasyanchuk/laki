@@ -12,6 +12,9 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { type Agent, AGENT_NAMES, type Remote, type RemoteCheck, type RemoteDevice, REMOTE_TRIES, type SavedDevice, type Tunnel } from '../shared/types.ts'
 import { broadcast, changed, findWs, firstLine, log, onPath, projectConfig, resolveTarget, run, save, screen, settingsSet, state } from './core.ts'
 import { dir, inRig } from './dir.ts'
+import { hookPort } from './inbound.ts'
+import { setOwnPorts } from './netAddr.ts'
+import { proxyPort } from './netProxy.ts'
 import { policyRemote } from './policy.ts'
 import { type Tail, tailOf } from './meters.ts'
 import { b64u, type Passkey, register, verifyGet } from './passkey.ts'
@@ -618,7 +621,8 @@ const ONE_MAIL = /^[^\s@*,]+@[^\s@*,]+\.[^\s@*,]+$/ // one address: no *@domain
 type RemoteRun = { serve?: boolean; start?: StartOpts; e2e: Buffer; byLock?: boolean; graceUntil?: number; check?: RemoteCheck; fails?: number; checking?: Promise<RemoteCheck | undefined>; mail: string; open?: boolean; until?: number; token: string; url?: string; cf?: Cf; pin?: string; access: string; used?: boolean; left?: number; via?: 'tailscale'; funnel?: boolean; peers?: number; host?: string; named?: string; tries: number; was?: string; moved?: boolean; down?: string; timer?: ReturnType<typeof setTimeout>; keyUntil?: number; lockUntil?: number; locks?: number; wrong?: number[] } // keyUntil: an Add a device link's 10 minutes; lockUntil, locks: D5's wait, how many this start; wrong: today's wrong PINs' times
 let remote: RemoteRun | undefined
 export let daemonPort = 0
-export const setDaemonPort = (p: number) => (daemonPort = p)
+// S16: and Laki's own ports, each refused as a webhook's or a source's address (netAddr.ts refuseOwnPort)
+export const setDaemonPort = (p: number) => ((daemonPort = p), setOwnPorts(() => [daemonPort, proxyPort(), hookPort(), sharePort()]))
 const hashOf = (t: string) => createHash('sha256').update(t).digest('hex')
 // the page's token (remote access's origin only): the one remotePin gave, while it runs
 export const accessOk = (t: unknown) => !!remote?.used && !!remote.access && typeof t === 'string' && !!t && same(hashOf(t), remote.access)

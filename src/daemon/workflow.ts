@@ -36,7 +36,7 @@ import { chatCost, chatCostBefore } from './meters.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { hostScript, hostUp, live as hostLive, sshOpts } from './hosts.ts'
-import { fetchPublic, localUrl } from './netAddr.ts'
+import { fetchPublic, localUrl, refuseOwnPort } from './netAddr.ts'
 
 const MAX_FILE = 256 << 10
 const FLOWS_KEPT = 100 // ended runs kept (live ones always)
@@ -1959,6 +1959,7 @@ function hookSend(b: Block, vars: Record<string, string>, envs: Record<string, s
   }
   const send: Send = async (signal, say) => {
     say(`${blockName(b)}: ${method} ${urlOf(masked).replace(/\?.*$/, '?…')}`, body instanceof Blob ? `(${b.from}, ${body.size} bytes)` : shown)
+    refuseOwnPort(url) // S16: never Laki's own (its API, the proxy, inbound webhooks, a share)
     for (let n = 1; ; n++) {
       let res: Response | undefined
       try {

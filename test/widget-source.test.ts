@@ -385,5 +385,8 @@ test("a URL source reaches this Mac only as written, never by a redirect; elsewh
   await idle()
   await rig.rpc('widgetSet', { id: 'u', source: { kind: 'url', url: 'http://lan.example/x.json?key=SECRET' } })
   const e = await said(/https only/)
-  assert.doesNotMatch(e, /SECRET/)
+  assert.doesNotMatch(e, /SECRET/)  // S16: Laki's own port on this Mac: refused before a request
+  await idle()
+  await rig.rpc('widgetSet', { id: 'u', source: { kind: 'url', url: `http://127.0.0.1:${rig.info().port}/rpc` } })
+  await said(/can't call Laki's own port/)
 })

@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { type AgentUsage, HOME_ACCOUNT, QUOTA_MAX, type QuotaSource, type Resets, type UsageWindow } from '../shared/types.ts'
 import { forecast, keep, type Reading } from '../shared/forecast.ts'
-import { getFollow, localUrl } from './netAddr.ts'
+import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import type { Get } from './netAddr.ts'
 import { newer } from '../shared/update.ts'
 
@@ -511,6 +511,7 @@ export async function quotaGet(s: QuotaSource, token: string, get?: Get): Promis
     let body: AsyncIterable<Uint8Array> | Iterable<Uint8Array>
     let drop: () => void // an answer not read: its socket let go at once
     if (localUrl(s.url)) {
+      refuseOwnPort(s.url)
       const r = await fetch(s.url, { signal, headers, redirect: 'error' })
       ;[status, body, drop] = [r.status, r.body ?? [], () => void r.body?.cancel().catch(() => {})]
     } else {

@@ -42,6 +42,17 @@ export const addrPrivate = (ip: string): boolean => {
 // hostname (a userinfo's localhost@ is no host); a URL that won't parse isn't. URL's hostname keeps ::1's brackets
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const localUrl = (u: string) => /^https?:\/\//i.test(u) && URL.canParse(u) && LOCAL_HOSTS.has(new URL(u).hostname)
+// S16: Laki's own ports on this Mac (the daemon's, the Outbound proxy's, inbound webhooks', a share's), as main.ts names
+// them (out of their modules' cycle); a URL on this Mac at one is never a workflow's webhook, an extension's or a quota's
+// source, nor a bot's site (botVault.ts). Theirs only by its port: no redirect is followed there (manual, error)
+let own: () => (number | undefined)[] = () => []
+export const setOwnPorts = (f: typeof own) => void (own = f)
+export const ownPorts = () => own().filter((p): p is number => !!p)
+export function refuseOwnPort(u: string) {
+  if (!localUrl(u)) return
+  const x = new URL(u)
+  if (ownPorts().includes(Number(x.port || (x.protocol === 'https:' ? 443 : 80)))) throw new Error(`${x.host}: can't call Laki's own port`)
+}
 
 type Look = (host: string) => Promise<LookupAddress[]>
 // the rig's resolver (LAKI_TEST_DNS: { name: address }), only in its daemon (dir.ts inRig): a test names a host that
