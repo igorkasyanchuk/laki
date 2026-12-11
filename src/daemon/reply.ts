@@ -39,7 +39,7 @@ export async function screenReply(target: string, lines?: number, by?: string): 
     .trim()
   if (text) return { text, source: 'transcript' }
   const r = tab.kind === 'agent' ? rtOf(tab.id) : undefined
-  if (tab.preset === 'opencode' && r?.last && r.status === 'idle') return { text: r.last, source: 'transcript' } // waiting: mid-turn, r.last the turn before's
+  if (tab.preset === 'opencode' && r?.last && (r.status === 'idle' || r.status === 'exited')) return { text: r.last, source: 'transcript' } // waiting: mid-turn, r.last the turn before's
   const s = tab.kind === 'agent' ? sessions.get(tab.id) : undefined
   const turn = s && (await s.flushed(), s.turnLines())
   const said2 = turn && turnClean(turn)

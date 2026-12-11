@@ -32,7 +32,7 @@ export const HAS_REF = /\{\{\s*vault:/i
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 const item = (b: Bot, name: string) => `bot:${b.id}:${name}`
-export const vaultNames = (st?: { bots?: Bot[] }) => (st?.bots ?? []).flatMap(b => (b.vault ?? []).map(v => item(b, v.name))) // R2: main.ts' kcWarm
+export const vaultNames = (st?: { bots?: Bot[] }) => (Array.isArray(st?.bots) ? st.bots : []).flatMap(b => (Array.isArray(b?.vault) ? b.vault : []).map(v => item(b, String(v?.name)))) // R2: main.ts' kcWarm (state.json as read: never a throw at start)
 const fileOf = (b: Bot, name: string) => join(botDir(b.id), '.vault', name)
 const valueOf = (b: Bot, name: string) => keyRead(item(b, name), fileOf(b, name))
 keyFiles(() => (state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => [item(b, v.name), fileOf(b, v.name)] as [string, string]))) // keychain.ts keySweep's
