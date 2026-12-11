@@ -626,3 +626,51 @@ test('bot tasks: one waiting 3 days with nothing to bring it back wakes its bot 
   await A('botTasks', { op: 'set', id: named.id, state: 'open' })
   assert.equal((await A('botTasks', {})).tasks.find((x: any) => x.id === named.id).waitAt, undefined, 'out of waiting: its wait gone')
 })
+
+// R16: Runs with's fallbacks: its backend at its plan's limit, the turn goes on the next that can (one its sandbox level
+// can't keep skipped, said why), Laki's line, the call log naming the one that ran; meanwhile there; back once it resets;
+// none: the error as ever
+test("bot fallbacks: at its plan's limit a turn goes on the next one that can, said in its chat; back once it resets; none: the error", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n', { mode: 0o755 })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Worker' })
+  await rig.rpc('botSet', { id: b.id, backend: 'claude', level: 'ask' })
+  await assert.rejects(rig.rpc('botSet', { id: b.id, fallbacks: [{ backend: 'nope' }] }), /fallback 1: a backend/)
+  await assert.rejects(rig.rpc('botSet', { id: b.id, fallbacks: [1, 2, 3, 4].map(() => ({ backend: 'openrouter' })) }), /3 fallbacks at most/)
+  await rig.rpc('botSet', { id: b.id, fallbacks: [{ backend: 'codex' }, { backend: 'openrouter', model: 'fake/fallback' }] })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat
+  const lakis = async () => (await chat()).filter((m: any) => m.laki && m.role === 'tool').map((m: any) => m.text.split('\n- ')[1])
+  const claudes = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.args[0] === '-p').length
+
+  or.answers.push(reply({ content: 'From OpenRouter.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'limit now' })
+  const said = await lakis()
+  assert.match(said[0], /^Skipped codex exec: codex exec can't ask per action/, 'its sandbox level kept')
+  assert.match(said[1], /^claude -p is at its limit until .+\. Continuing on OpenRouter\.$/)
+  assert.equal((await chat()).at(-1).text, 'From OpenRouter.')
+  assert.equal(or.hits[0].body.model, 'fake/fallback')
+  const call = (await rig.rpc('aiState')).calls.find((c: any) => c.bot === b.id)
+  assert.deepEqual([call.backend, call.plan, call.ok], ['openrouter', undefined, true], 'the one that ran (its model: the one its answer names)')
+
+  // meanwhile: there at once
+  const n = claudes()
+  or.answers.push(reply({ content: 'Still here.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'next' })
+  assert.equal(claudes(), n)
+  assert.equal(or.hits.length, 2)
+
+  // its limit reset: back on its own, said
+  await sleep(3200)
+  await rig.rpc('botAsk', { id: b.id, text: 'again' })
+  assert.equal(claudes(), n + 1)
+  assert.equal((await lakis()).at(-1), "claude -p's limit has reset: back on it.")
+  assert.equal((await rig.rpc('state')).bots[0].limited, undefined)
+
+  // no fallbacks: the error, as ever
+  await rig.rpc('botSet', { id: b.id, fallbacks: null })
+  await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'limit again' }), /hit your limit/)
+  assert.equal((await lakis()).length, 3)
+})

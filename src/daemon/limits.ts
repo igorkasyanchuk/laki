@@ -7,6 +7,8 @@ const durRe = /(\d+)\s*(days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)
 const timeRe = /^(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?,?\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)?$/i
 const MONTHS = 'janfebmaraprmayjunjulaugsepoctnovdec'
 
+// R16: a plan's limit said anywhere in text (a bot's failed turn: ai.ts runWith), its reset known or not
+export const limitHit = (text: string) => text.split('\n').some(l => lineRe.test(l))
 export function limitReset(text: string, now: Date): Date | null {
   const lines = text.split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {

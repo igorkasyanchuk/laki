@@ -5,8 +5,8 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { askOpen, BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
-import type { AiMsg, BotAct, BotDigest, BotNext, BotView, View } from '../../shared/types'
+import { askOpen, BOT_FALLBACKS, BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import type { AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -725,6 +725,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             </div>
           </div>
         )}
+        {part === 'runs' && <BotFallbacks b={b} set={set} />}
         {part === 'limits' && (
           <>
             <div className="bot-field">
@@ -755,6 +756,40 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
         {part === 'perms' && <BotPermissions b={b} />}
         {part === 'vault' && <BotVault b={b} />}
         {err && <div className="ai-err">{err}</div>}
+      </div>
+    </div>
+  )
+}
+
+// R16: Runs with's fallbacks, in order: a turn goes on the next one when its backend is at its plan's limit (ai.ts
+// runWith), back on its own once it resets
+function BotFallbacks({ b, set }: { b: BotView; set: (o: object) => Promise<unknown> }) {
+  const fs = b.fallbacks ?? []
+  const put = (next: BotFallback[]) => void set({ fallbacks: next.length ? next : null })
+  const at = (i: number, f: BotFallback) => put(fs.map((x, j) => (j === i ? f : x)))
+  const on = b.limited && b.fallbacks?.[b.limited.on]
+  return (
+    <div className="bot-field">
+      <span>At its limit</span>
+      <div className="bot-fallbacks">
+        {fs.map((f, i) => (
+          <div key={`${i}:${f.backend}:${f.preset ?? ''}:${f.model ?? ''}`} className="bot-runs">
+            <BackendPick label="" value={f} onPick={v => v.backend && at(i, { backend: v.backend, ...(v.preset && { preset: v.preset }) })} />
+            <input defaultValue={f.model ?? ''} placeholder="its model" aria-label="Model" onBlur={e => e.currentTarget.value.trim() !== (f.model ?? '') && at(i, { ...f, model: e.currentTarget.value.trim() || undefined })} />
+            {!!i && (
+              <button type="button" className="ghost small" title="Try it before the one above" onClick={() => put([...fs.slice(0, i - 1), f, fs[i - 1], ...fs.slice(i + 1)])}>
+                Up
+              </button>
+            )}
+            <IconButton icon="x" title="Remove" onClick={() => put(fs.filter((_, j) => j !== i))} />
+          </div>
+        ))}
+        {fs.length < BOT_FALLBACKS && (
+          <button type="button" className="ghost small" onClick={() => put([...fs, { backend: 'openrouter' }])}>
+            Add a fallback
+          </button>
+        )}
+        <span className="muted small">{on ? `On ${BACKENDS[on.backend]} until ${new Date(b.limited!.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: its own is at its limit.` : "When its backend is at its plan's limit, a turn goes on the next one here, then back."}</span>
       </div>
     </div>
   )

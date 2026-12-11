@@ -1398,8 +1398,12 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   rotate?: BotRotate // R11: a fresh chat on its own (botWork.ts botRotate)
   rotatedAt?: number // its last fresh chat
   wip?: number // R14: Workspaces at once (1 to 10; unset: BOT_WIP): its own with an agent at work or asking (bots.ts botWip)
+  fallbacks?: BotFallback[] // R16: Runs with's next ones, in order (BOT_FALLBACKS at most), for when its backend is at its plan's limit (ai.ts runWith)
+  limited?: { backend: AiBackend; until: number; on: number } // R16: its backend at its limit until then; on: the fallback it runs on meanwhile
 }
 export const BOT_WIP = 3
+export type BotFallback = { backend: AiBackend; preset?: string; model?: string; effort?: string }
+export const BOT_FALLBACKS = 3
 // R11: a bot's fresh chat: daily at a local HH:MM, after its chat's turns, at a % of its context (a 200k window);
 // summarize: its chat summed up into one learned memory line first
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
@@ -2051,7 +2055,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 324
+export const API = 325
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

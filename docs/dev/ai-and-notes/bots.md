@@ -125,7 +125,7 @@ and its composer, `botAsk` with `queue`; **Workspaces**; **Memory**: `Project.ts
 no Compact) and ⋯ (`botMenu`: Settings, Move to group, Pin to the top, Pin to the rail, Turn off, Delete… after a
 confirm). **Settings** (Back to chat): General (`IconPick`: ui.tsx `iconItems` in a menu; name, color, group (a
 datalist of the groups, or a new name), About, Instructions, its scheduled tasks, On), Runs with (`BackendPick`,
-model, effort), Limits (Projects, Spend a day with today's). The rail (`Chrome.tsx` `botPins`, after the specs' pins,
+model, effort; R16: At its limit, `BotFallbacks`), Limits (Projects, Spend a day with today's). The rail (`Chrome.tsx` `botPins`, after the specs' pins,
 in `RAIL_PINS`' places: `core.ts` `railTaken` counts `railPin` bots while Bots are on): its icon and color, a dot while
 it works, asks or has news; a click opens it, a right click unpins or colors it. *New bot*: three starters
 (`BOT_STARTERS`: Maintainer, Reviewer, Release helper) fill in a name, an icon, an About and Instructions (`rules`) to
@@ -165,6 +165,13 @@ to an agent `keepIn('files', ws)`, their paths after the text; `FILES_MAX`, `FIL
 project `bot:<id>`: `<bot>/artifacts/docs`, the same layout and checks, no Specs switch): its own chat's (no project:
 its own), or the window's (call() refuses anyone else's). `ponytail:` its pages show in Artifacts as files; the spec
 editor inside its page comes later; they have no plan chat.
+
+**Fallbacks** (R16, `Bot.fallbacks`, `BOT_FALLBACKS`; botSet checks each as its own backend, profile and effort): a
+turn whose error says a plan's limit (`limits.ts` `limitHit`) goes on the next one `fallbackWhy` passes (not its own,
+ready, and for Ask me not codex exec, which can't ask per action), each skipped one a Laki line; `Bot.limited` (its
+backend, the reset `limitReset` read, else an hour, the fallback's index) starts later turns there (`runsOn`) till the
+reset, then a line and back. The call log's row names the backend that ran (`runWith` sets it). A new list or backend
+clears `limited`.
 
 **Levels** (`Bot.level`: Laki only unless set; Settings › Permissions; Full needs botSet's `confirm: 'FULL'`). At Ask me
 and Full its CLI runs under `sandbox-exec` (`bots.ts` `botBox`, `shared/wrap.ts` `wrapProfile`): cwd and writes its

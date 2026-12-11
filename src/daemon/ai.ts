@@ -19,6 +19,9 @@ import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
 import { codexCost } from '../shared/types.ts'
+import { now as clockNow } from '../shared/clock.ts'
+import { limitHit, limitReset } from './limits.ts'
+import type { BotFallback } from '../shared/types.ts'
 import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
@@ -631,6 +634,55 @@ export function aiState(p: { chat?: string } = {}) {
 type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
 type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
+const runOnce = (o: Opts) => (o.backend === 'claude' ? claude(o) : o.backend === 'codex' ? codex(o) : isAcp(o.backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
+// R16: a bot's Runs with fallbacks (Bot.fallbacks): its backend at its plan's limit (limits.ts limitHit), the turn goes
+// on the next one that can (fallbackWhy, each one skipped said why), Laki's line in its chat; meanwhile its turns start
+// there (Bot.limited, runsOn), back on its own once the limit resets. The call log names the one that ran
+const lakiNote = (t: Thread, text: string) => say(t, 'tool', `[Laki] Runs with\n- ${text}`, undefined, true) // a Laki line: not the model's, not its last
+const whenOf = (at: number) => new Date(at).toLocaleString('en-US', { ...(at - clockNow() > 20 * 3600e3 && { weekday: 'short' }), hour: 'numeric', minute: '2-digit' })
+function fallbackWhy(b: Bot, f: BotFallback, own: AiBackend) {
+  if (f.backend === own) return 'it is its own backend'
+  if (f.backend === 'openrouter' && !hasKey()) return 'no OpenRouter API key'
+  if (f.backend === 'endpoint' && !(state.settings?.aiEndpoint?.url && state.settings.aiEndpoint.model)) return 'Your endpoint has no URL and model'
+  if (f.backend !== 'openrouter' && f.backend !== 'endpoint' && !onPath(CLI_OF[f.backend])) return `${CLI_OF[f.backend]} is not installed`
+  if (b.level === 'ask' && f.backend === 'codex') return "codex exec can't ask per action: Ask me would run as Full" // its sandbox level kept
+}
+function runsOn(b: Bot, t: Thread, own: AiBackend) {
+  const l = b.limited
+  if (!l) return undefined
+  const f = l.backend === own ? b.fallbacks?.[l.on] : undefined
+  if (f && clockNow() < l.until) return f
+  b.limited = undefined
+  save()
+  if (f) lakiNote(t, `${AI_BACKENDS[own]}'s limit has reset: back on it.`)
+}
+async function runWith(o: Opts, b: Bot | undefined, call: AiCall) {
+  for (;;) {
+    try {
+      return await runOnce(o)
+    } catch (e) {
+      const msg = (e as Error).message
+      const fs = b?.fallbacks
+      if (!b || !fs?.length || o.signal.aborted || !limitHit(msg)) throw e
+      const own = b.backend ?? state.settings?.ai?.backend ?? 'openrouter'
+      let i = b.limited ? b.limited.on + 1 : 0
+      for (let why; i < fs.length && (why = fallbackWhy(b, fs[i], own)); i++) lakiNote(o.t, `Skipped ${AI_BACKENDS[fs[i].backend]}: ${why}.`)
+      if (i >= fs.length) throw e
+      const reset = limitReset(msg, new Date(clockNow()))?.getTime()
+      b.limited = { backend: own, until: b.limited?.until ?? reset ?? clockNow() + 3600e3, on: i } // ponytail: no reset said: its own tried again in an hour
+      save()
+      const f = fs[i]
+      lakiNote(o.t, `${AI_BACKENDS[o.backend]} is at its limit${reset ? ` until ${whenOf(reset)}` : ''}. Continuing on ${AI_BACKENDS[f.backend]}.`)
+      const pre = presetOf(f.preset, f.backend)
+      const model = f.model || pre?.model?.trim() || (f.backend === 'endpoint' ? undefined : state.settings?.ai?.models?.[f.backend]) || undefined
+      Object.assign(o, { backend: f.backend, preset: pre, model, effort: f.effort || pre?.effort || undefined })
+      Object.assign(o.r, { text: '', model: model || (f.backend === 'endpoint' ? state.settings?.aiEndpoint?.model || f.backend : f.backend === 'openrouter' ? AI_MODEL : f.backend), calls: 0, in: 0, out: 0, cached: undefined, cost: undefined, est: undefined, last: undefined })
+      call.backend = f.backend
+      if (AI_CLIS.includes(f.backend)) call.plan = true
+      else delete call.plan
+    }
+  }
+}
 // Telegram's asks' rpc (main.ts tgHooks: telegram.ts' act): such an ask, queued too, takes Settings › AI › From
 // Telegram's backend (types.ts tgBackend), not the Mac's
 export const tgRpcs = new WeakSet<Rpc>()
@@ -670,9 +722,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // 3.7: a bot from Telegram keeps its own backend: a CLI's (its tools call Laki as you) only with From Telegram's full access
   const own = bot?.backend ?? s.backend ?? 'openrouter'
   if (tg && bot && AI_CLIS.includes(own) && state.settings?.tgAi !== 'mac') throw new Error(`${bot.name} runs on ${AI_BACKENDS[own]}: from Telegram only with Settings › AI › From Telegram set to ${AI_BACKENDS[own]}'s full access`)
-  const backend = tg ? (bot ? own : tgBackend(state.settings)) : own
+  const on = bot && !tg ? runsOn(bot, t, own) : undefined // R16: its backend at its limit: the fallback it went on
+  const backend = on?.backend ?? (tg ? (bot ? own : tgBackend(state.settings)) : own)
   if (!backend) throw new Error(`Laki AI on ${AI_BACKENDS[s.backend ?? 'openrouter']} doesn't answer from Telegram: Settings › AI › From Telegram picks its backend (or Full access)`)
-  const pre = presetOf(bot?.backend && !tg ? bot.preset : s.preset, backend)
+  const pre = presetOf(on ? on.preset : bot?.backend && !tg ? bot.preset : s.preset, backend)
   if (backend === 'openrouter' && !hasKey()) throw new Error('no OpenRouter API key: Settings › AI')
   if (backend === 'endpoint') target(backend) // its URL and model set, before anything is said
   if (t.ended) fresh(t)
@@ -693,15 +746,15 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   t.signal = ctl.signal
   t.shots = undefined
   const t0 = Date.now()
-  const model = bot?.model || pre?.model?.trim() || (backend === 'endpoint' ? undefined : s.models?.[backend]) || undefined // the model order: the bot's, its profile's, Settings › AI's, the CLI's own
+  const model = (on ? on.model : bot?.model) || pre?.model?.trim() || (backend === 'endpoint' ? undefined : s.models?.[backend]) || undefined // the model order: the bot's, its profile's, Settings › AI's, the CLI's own
   const r: Run = { text: '', model: model || (backend === 'endpoint' ? state.settings?.aiEndpoint?.model || backend : backend === 'openrouter' ? AI_MODEL : backend), calls: 0, in: 0, out: 0 }
   const where = typeof p.context === 'string' ? p.context.trim().slice(0, CONTEXT_MAX) : ''
   // a bot hears whose message it is: only the user's own is their word (the daemon's to say, never the text's)
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${ask}` : ask
-  const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: bot?.effort || pre?.effort || undefined }
+  const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
-    await (backend === 'claude' ? claude(o) : backend === 'codex' ? codex(o) : isAcp(backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
+    await runWith(o, bot && !tg ? bot : undefined, call)
     call.ok = true
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only

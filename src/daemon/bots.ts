@@ -18,7 +18,7 @@ import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_FALLBACKS, type BotFallback, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { trashRoot } from './archive.ts'
@@ -200,6 +200,27 @@ function patch(b: Bot, o: Record<string, unknown>) {
     if (n !== undefined && !(Number.isInteger(n) && n >= 1 && n <= 10)) throw new Error('workspaces at once: 1 to 10')
     b.wip = n
   }
+  // R16: Runs with's fallbacks, in order, for when its backend is at its plan's limit (ai.ts runWith): each one's profile
+  // and effort checked as its own are; a new list (or backend): back on its own at the next turn
+  if (o.fallbacks !== undefined) {
+    const list = Array.isArray(o.fallbacks) ? o.fallbacks : []
+    if (list.length > BOT_FALLBACKS) throw new Error(`${BOT_FALLBACKS} fallbacks at most`)
+    const fs = list.map((x, i): BotFallback => {
+      const f = (x ?? {}) as Record<string, unknown>
+      const backend = f.backend as AiBackend
+      if (!BACKENDS.includes(backend)) throw new Error(`fallback ${i + 1}: a backend: ${BACKENDS.join(', ')}`)
+      const name = line(f.preset, 60)
+      const p = name ? presets().find(y => y.name === name && y.agent === backend) : undefined
+      if (name && !p) throw new Error(`fallback ${i + 1}: no profile ${name} of ${AI_BACKENDS[backend]}`)
+      const e = line(f.effort, 20)
+      if (e && !Object.values(EFFORTS).some(l => l?.includes(e))) throw new Error(`fallback ${i + 1}: no effort ${e}`)
+      const model = line(f.model, 120)
+      return { backend, ...(p && { preset: p.name }), ...(model && { model }), ...(e && { effort: e }) }
+    })
+    b.fallbacks = fs.length ? fs : undefined
+    b.limited = undefined
+  }
+  if (o.backend !== undefined) b.limited = undefined
 }
 // R14: Workspaces at once (Bot.wip, BOT_WIP when unset): its own workspaces (fromBot) with an agent at work or asking.
 // A wsNew or wsFan past it is refused, never queued (a check-in waits for one); the user's own workspaces never count
@@ -326,7 +347,7 @@ export function botAdd(o: { name: string; about?: string; instructions?: string;
   ;(state.bots ??= []).push(b)
   return done(b)
 }
-export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null }): Bot {
+export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   patch(next, o) // all or nothing: one bad value changes none

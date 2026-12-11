@@ -90,6 +90,8 @@ if (args[0] === '-p') {
   const session = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : 'sess-p1'
   out({ type: 'system', subtype: 'init', session_id: session, model: 'fake-sonnet' })
   if (prompt.startsWith('fail')) return out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'it broke', session_id: session }), (process.exitCode = 1) // as the real one: its error, then 1
+  // "limit…" (a bot's: after its origin line): its plan's limit, as the real one says it, then 1 (ai.ts runWith's fallbacks)
+  if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('limit')) return out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets in 3 seconds", session_id: session }), (process.exitCode = 1)
   if (prompt.startsWith('slow')) return setTimeout(() => {}, 60000)
   // a brainstorm (the Specs page's): its ideas written into the brainstorm, as the prompt names it
   const b = prompt.startsWith('Brainstorm session') && /laki_plan_read \(project (\S+), kind brainstorm, slug (\S+)\)/.exec(prompt)

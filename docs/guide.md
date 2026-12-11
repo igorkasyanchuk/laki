@@ -1182,7 +1182,10 @@ Settings › AI › *Backends* lists every choice, a row each (OpenRouter, Your 
 your profiles that has env or a name of its own): *Ready* or why not (not installed, no key, signed out, the last
 error), who pays (tokens, your plan, your server), whether Telegram may use it (an agent's CLI only at *Full access*),
 and who uses it (Laki AI, Telegram, each bot); *Test* asks it to say OK and shows how long it took. Pi isn't one: it has
-no MCP, so it can't use Laki's tools. A bot's *Runs with* picks from the same list.
+no MCP, so it can't use Laki's tools. A bot's *Runs with* picks from the same list. Its *At its limit* list (three at
+most, in order) is where a turn goes when that backend says it's at its plan's limit: the next one that can (one that
+can't keep the bot's level, as codex exec for Ask me, is skipped, said why), a line in its chat, then back on its own
+once the limit resets.
 
 *Steps* (unset: 20) caps the rounds of tool calls one ask may make. *Keep pasted images* (Settings › AI › *Pasted
 images*: 30 days unless changed) is how long Laki keeps what you paste into its chats and new workspaces' prompts, files you attach too. *Show costs ($)* (Settings › AI › Spending, on by
