@@ -2704,7 +2704,7 @@ export function settingsSet(o: Settings, own = false) {
   const { accounts: _, widgetDevAgent, quotaSources: _q, ...rest } = o // Laki's own (accountAdd…, quotaSourceSet): folders it made, never one from an import; a quota source with its token's, only there
   o = own && widgetDevAgent ? { ...rest, widgetDevAgent } : rest
   const was = state.settings
-  state.settings = { ...state.settings, ...o }
+  state.settings = { ...state.settings, ...o, botsPaused: state.settings?.botsPaused } // R15: Pause all's (botsPause), never a settings page's old copy
   for (const k of ['tmExclude', 'spotlightExclude'] as const) if (k in o && !!o[k] !== !!was?.[k]) void excludeAll(k, !!o[k]) // every worktree there is, in or out
   if (Array.isArray(o.actions)) slugActions(state.settings.actions)
   setIconLook(lookOf(state.settings)) // a change: the widgets' icons, so the app asks for their HTML again

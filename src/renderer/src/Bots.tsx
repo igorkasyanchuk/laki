@@ -60,6 +60,10 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const work = b ? followed(view, b.id).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
+  // R15: Pause all: what each would do on its own waits (held) till Resume
+  const paused = !!view.settings?.botsPaused
+  const held = bots.filter(x => x.held)
+  const pause = (on: boolean) => (setErr(''), api.call('botsPause', { on }).catch(fail(setErr)))
   const groups = [...new Set(bots.map(x => x.group).filter((g): g is string => !!g))].sort((x, y) => x.localeCompare(y))
   const moveTo = (keys: string[], g: string) => keys.forEach(id => void set(id, { group: g || null }))
   const groupItems = (x: BotView): MenuItem[] => [
@@ -95,9 +99,16 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   )
   const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
   return (
-    <Page title="Bots" head={<b>Bots</b>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
+    <Page title="Bots" head={<><b>Bots</b><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
       <div className="ai-page ai-split bots-page">
         <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>
+          {paused && (
+            <div className="bots-paused" role="status">
+              <b>Bots are paused</b>
+              <span className="muted small">{held.length ? `Waiting: ${held.map(x => `${x.name} ${x.held}`).join(', ')}` : 'Nothing waits yet.'} Your messages still go.</span>
+              <button className="primary" onClick={() => pause(false)}>Resume</button>
+            </div>
+          )}
           <button className="ai-new primary" onClick={() => onPick('new')}>
             <Icon name="plus" size={12} /> New bot
           </button>

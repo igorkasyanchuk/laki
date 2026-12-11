@@ -752,6 +752,7 @@ function aiNo(bot?: string) {
   const b = state.settings?.ai?.backend
   if (!levelAtLeast('answer')) return 'This chat gets pushes only now (Settings › Telegram)'
   if (state.settings?.ai?.on === false) return 'Laki AI is off: Settings › AI, on your Mac'
+  if (bot && state.settings?.botsPaused) return 'Bots are paused: Resume on the Bots page on your Mac' // R15
   if (!bot && !tgBackend(state.settings)) return `Laki AI on ${AI_BACKENDS[b ?? 'openrouter']} doesn't answer from Telegram: Settings › AI › From Telegram picks OpenRouter or Your endpoint for it (or Full access: ${AI_BACKENDS[b ?? 'openrouter']} as on your Mac)`
   return state.telegram?.detail ? `${plainWhy()}: Laki AI's answers could carry what's on a screen` : ''
 }

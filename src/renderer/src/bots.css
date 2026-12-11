@@ -8,6 +8,11 @@
 .bots-list .sched-list > * + *, .bots-list .grp > * + * { border-top: none; }
 .bots-list .grp-head { padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); background: none; border-radius: var(--r-s); font-size: var(--fs-2); }
 .bots-pinned { display: flex; flex-direction: column; }
+/* R15: Pause all: the head's button, and the list's banner while paused (what waits, Resume) */
+.bots-pause { margin-left: var(--sp-3); display: inline-flex; align-items: center; gap: var(--sp-2); }
+.bots-paused { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--waiting); border-radius: var(--r-m); background: var(--hover); }
+.bots-paused > button { align-self: flex-start; }
+.bot-work-wip { margin: 0 0 var(--sp-2); }
 .bots-list .bot-row { width: 100%; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: none; border-radius: var(--r-control); background: none; color: var(--muted); text-align: left; font-weight: 400; }
 .bots-list .bot-row .bot-icon { width: 20px; height: 20px; font-size: var(--fs-2); }
 .bot-row.on { background: color-mix(in srgb, var(--accent) 14%, var(--sel-fill)); color: var(--fg); }

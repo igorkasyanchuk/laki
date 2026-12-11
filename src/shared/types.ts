@@ -1010,6 +1010,7 @@ export type Settings = {
   briefs?: boolean // Labs: Brief (shared/brief.ts), a page sent to an agent; off unless true
   desktops?: boolean // Labs: Desktops, projects grouped into desktops (Personal, Work), the sidebar's head switching them; off unless true
   bots?: boolean // Labs: Bots (daemon/bots.ts, Bots.tsx), named assistants on Laki AI; off unless true (and Laki AI on: botsOn)
+  botsPaused?: boolean // R15: Pause all (botWork.ts botsPause; settingsSet never changes it): nothing of a bot's own goes till Resume
   labs?: boolean // Settings › General › Pages' Labs switch: LABS' pages and buttons all at once (core.ts load: a new install starts with false and each of them off)
   specs?: boolean // Settings › General › Pages: Specs & Brainstorms, on unless false (specsOn)
   workflows?: boolean // Settings › General › Pages: Workflows, on unless false (flowsOn)
@@ -1401,7 +1402,7 @@ export const BOT_SENDS = 50 // a day, to other bots
 export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
 export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
-export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */ }
+export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */ }
 // a bot's Activity (daemon/botActs.ts): what it did on a turn that was not the user's own message; origin: 'wake-up',
 // 'check-in', 'routine: <name>', 'another bot: <name>', 'Telegram'; auto: a card Never ask answered Yes
 // http: S14, a laki_bot_http that used a vault secret (botVault.ts): what, where (the path, never a query), which secrets by
@@ -2028,7 +2029,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 319
+export const API = 320
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

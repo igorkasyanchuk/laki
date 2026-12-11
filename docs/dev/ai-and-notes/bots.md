@@ -246,3 +246,10 @@ R14: Workspaces at once (`Bot.wip`, 1 to 10, `BOT_WIP` 3 when unset; Settings â€
 `wsNew` (one more) or `wsFan` (one per preset) once its own workspaces (`fromBot`, not archived) with an agent at work
 or asking (`botWorking`) would pass it: "n of max are working", never queued (a check-in waits for one). The user's own
 workspaces never count. `botsView`'s `working` is the Work tab's "n of max working".
+
+R15: Pause all (`botsPause` in botWork.ts, `settings.botsPaused`; `settingsSet` keeps the value it has, so a settings
+page's old copy never changes it): `botsWake` holds everything (its workspaces' events, check-ins, reports, `botRun`'s
+asks), `botsView`'s `held` counts them (the banner); `botHooks.may` (main.ts) skips a scheduled task's ask with "bots are
+paused", `botMessage` refuses another bot's, Telegram's `aiNo` says so; `botsTick` weighs no Fresh chat. Your own
+messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale), `botsCatchUp` queues
+where each followed workspace stands, then `botsWake` sends each bot one message with the rest (check-ins, reports).

@@ -1583,7 +1583,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
 Object.assign(scheduleMod.botHooks, {
-  may: (id: string) => { try { botsMod.botMay(botsMod.findBot(id)) } catch (e) { return (e as Error).message } },
+  may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { botsMod.botMay(botsMod.findBot(id)) } catch (e) { return (e as Error).message } },
   ask: botsMod.botRun,
   stop: (id: string) => void aiStop({ chat: botsMod.botChat(id) }),
   report: botsMod.botReport,

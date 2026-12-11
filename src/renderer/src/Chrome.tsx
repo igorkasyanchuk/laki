@@ -206,8 +206,9 @@ export function chromeOf(r: ChromeIn) {
   const botsHere = botsOn(settings)
   const toBots = () => setDialog(d => (botsOf(d) ? null : { bots: '' }))
   const botsAsk = (view?.bots ?? []).filter(b => b.state === 'asks').length
-  const botsMark = botsHere && (botsAsk || view?.bots?.some(b => b.unread)) ? <span className={`rail-dot${botsAsk ? ' bad' : ''}`} /> : undefined
-  const BOTS_TIP = `Bots: your assistants${botsAsk ? ` · ${botsAsk} ${botsAsk === 1 ? 'asks' : 'ask'} you` : ''}`
+  const botsPaused = !!view?.settings?.botsPaused // R15: Pause all
+  const botsMark = botsHere && botsPaused ? <span className="rail-dot rail-paused" /> : botsHere && (botsAsk || view?.bots?.some(b => b.unread)) ? <span className={`rail-dot${botsAsk ? ' bad' : ''}`} /> : undefined
+  const BOTS_TIP = `Bots: your assistants${botsPaused ? ' · paused' : ''}${botsAsk ? ` · ${botsAsk} ${botsAsk === 1 ? 'asks' : 'ask'} you` : ''}`
   const toSettings = () => setDialog(d => (settingsOf(d) ? null : 'settings'))
   const BOARD_TIP = 'Board: every workspace by where it is, and to-dos'
   const achHidden = achKept.hidden ?? []

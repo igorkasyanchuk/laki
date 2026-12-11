@@ -304,6 +304,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   if (botsOn(settings)) {
     a({ label: 'Bots: your assistants', icon: 'robot', run: () => setDialog({ bots: '' }) })
     a({ label: 'New bot…', icon: 'plus', run: () => setDialog({ bots: 'new' }) })
+    a({ label: settings.botsPaused ? 'Bots: Resume all' : 'Bots: Pause all', icon: settings.botsPaused ? 'run' : 'pause', hint: settings.botsPaused ? 'each hears where its workspaces stand' : 'your messages still go', run: () => void call('botsPause', { on: !settings.botsPaused }).then(r => app.toast(r.paused ? 'Bots paused' : 'Bots resumed'), (e: Error) => app.toast(e.message)) }) // R15
     for (const b of view?.bots ?? []) a({ label: `Bot: ${b.name}`, icon: 'robot', hint: b.state === 'asks' ? 'asks you' : b.state === 'working' ? 'working' : undefined, run: () => setDialog({ bots: b.id }) })
   }
   a({ label: "Release notes: what's new in Laki", icon: 'file', run: () => setDialog({ section: 'notes' }) })

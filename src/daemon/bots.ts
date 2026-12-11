@@ -473,7 +473,7 @@ export function botsView(): BotView[] | undefined {
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const asks = asksYou(b.id)
-    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))) }
+    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)) }
   })
 }
 
@@ -611,12 +611,23 @@ export function botsCatchUp(id?: string) {
     if (says.length) event(ws.id, `${says.join('; ')}${quotes.length ? '. Quoted:' : ''}`, quotes.join('\n\n'), true, 'done', undefined, f.b.id)
   }
 }
+// R15: Pause all (settings.botsPaused, in state.json): nothing of a bot's own goes. botsWake holds its workspaces'
+// events, check-ins and reports; a scheduled task's ask is skipped (main.ts botHooks.may), another bot's message refused
+// (botWork.ts botMessage), Telegram's said no; your own messages in its chat still go, agents at work go on. Resume: the
+// workspace events held drop, each bot hears where its workspaces stand now (botsCatchUp) with the rest, one message
+export const botsPaused = () => state.settings?.botsPaused === true
+export const botHeld = (id: string) => (pending.get(id)?.length ?? 0) + (asks.get(id)?.length ?? 0)
+export function botsResume() {
+  for (const [id, list] of pending) pending.set(id, list.filter(e => !e.ws)) // stale: botsCatchUp's lines instead
+  botsCatchUp()
+  setImmediate(botsWake)
+}
 // a question of its in its chat not answered: a message from Laki now would pass it by (its buttons grey)
 const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askOpen))(factOf(id).msgs)
 // each bot with events whose chat is free (an ask's end calls it, ai.ts): one message from Laki; past its spend a day,
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
 export function botsWake() {
-  if (!wake) return
+  if (!wake || botsPaused()) return // R15: held till Resume
   for (const [id, list] of asks) {
     const chat = botChat(id)
     if (!state.bots?.some(x => x.id === id)) {

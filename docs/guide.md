@@ -2844,7 +2844,15 @@ off them isn't followed), with each value scrubbed from the answer. A secret typ
 *Save to vault…* takes it there; from Telegram, add it in the app. Deleting the bot deletes its vault.
 
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
-`bot on|off|rm`; its level, folders, sites, vault and Never ask me are set in the app.
+`bot on|off|rm`, `bot pause|resume`; its level, folders, sites, vault and Never ask me are set in the app.
+
+**Pause all** (the Bots page's head, ⌘K, `laki bot pause`): no bot does anything on its own till you Resume. What
+happens in their workspaces, check-ins and reports wait (the banner says how many each), a scheduled task that asks a
+bot is skipped, Telegram and another bot's messages are turned away; your own messages in a bot's chat still go and
+agents at work go on. Resume: each bot hears where its workspaces stand now, once.
+
+*Workspaces at once* (a bot's Settings › Limits, 3 unless you change it): a bot starts no more workspaces while that
+many of its own have an agent at work or asking. Its Work tab says how many.
 
 ### Notes
 

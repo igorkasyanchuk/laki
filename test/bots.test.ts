@@ -579,3 +579,48 @@ test('bots: a fresh chat after 2 turns, the old one in Previous chats; an open q
   assert.equal((await rig.cli('bot', 'set', 'Helper', '--fresh', 'never')).code, 0)
   assert.equal((await rig.rpc('state')).bots[0].rotate, undefined)
 })
+
+// R15: Pause all (botsPause, settings.botsPaused): a workspace's turn ends wait (held, counted), a scheduled task's ask is
+// skipped, Telegram's and another bot's refused; a settings page's save keeps it; your own message still goes; Resume:
+// the stale lines go, one catch-up of where its workspaces stand
+test('bots: Pause all holds its wake-ups and skips its scheduled asks; your message goes; Resume catches up once', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(mine.id), 'its agent')
+  const end = async (last: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: last } })
+  }
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const view = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id)
+
+  assert.deepEqual(await rig.rpc('botsPause', { on: true }), { paused: true })
+  await rig.rpc('settingsSet', { notes: true, botsPaused: false }) // a settings page's save, its old copy: still paused
+  assert.equal((await rig.rpc('state')).settings.botsPaused, true)
+  await end('First try.')
+  await end('Second try.')
+  await until(async () => (await view()).held === 2, 'two held')
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'look at it', when: 'every day at 9am', name: 'Look' })
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => ((await rig.rpc('state')).runs ?? []).some((r: any) => r.schedule === s.id && r.what === 'skipped: bots are paused'), 'skipped')
+  await sleep(600)
+  assert.equal(or.hits.length, 0, 'nothing of its own')
+  await rig.rpc('aiAsk', { chat: `bot:${bot.id}`, text: 'Still there?' }) // yours: goes
+  await until(() => or.hits.length === 1, 'your message')
+  await until(async () => !(await chat()).busy, 'answered')
+
+  assert.deepEqual(await rig.rpc('botsPause', { on: false }), { paused: false })
+  await until(() => or.hits.length === 2, 'one catch-up')
+  await until(async () => !(await chat()).busy, 'its turn ended')
+  await sleep(600)
+  assert.equal(or.hits.length, 2, 'once')
+  const laki = (await chat()).chat.filter((m: any) => m.laki).at(-1).text
+  assert.equal(laki.match(/claude ended its turn/g)?.length, 1, 'where it stands now, not each held end')
+  assert.doesNotMatch(laki, /First try/)
+  assert.equal((await view()).held, undefined)
+})

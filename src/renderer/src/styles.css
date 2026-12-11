@@ -345,6 +345,7 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .rail-count { position: absolute; top: -4px; right: -6px; min-width: 17px; height: 17px; padding: 0 var(--sp-2); box-sizing: border-box; border-radius: var(--r-l); border: 2px solid var(--rail-bg); background: var(--waiting); color: var(--on-waiting); font-size: var(--fs-1); font-weight: 700; line-height: 13px; text-align: center; }
 .rail-dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--running); }
 .rail-dot.bad { background: var(--error); }
+.rail-dot.rail-paused { background: var(--waiting); } /* R15: Bots paused */
 /* the rail's quick access: a line, then the pinned workspaces (initials in their color), terminals and browsers, bare as
    the buttons above */
 /* back and forward (experimental): ‹ › at the rail's top, else after the sidebar head's hide button */

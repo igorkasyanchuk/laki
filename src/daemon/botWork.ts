@@ -17,7 +17,7 @@ import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botBox, botChat, botDir, botKeyOk, botMade, botMay, botRemember, botReport, botRun, botSent, botSpend, findBot } from './bots.ts'
+import { botBox, botChat, botDir, botKeyOk, botMade, botMay, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
 import { inRig } from './dir.ts'
 import { botAct, botActs } from './botActs.ts'
 import { changed, checks, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -84,7 +84,7 @@ export function botsTick(t = now()) {
     }
     const old = b.tasks?.filter(x => x.state === 'done' && (x.doneAt ?? x.at) < t - 30 * 86400e3) ?? []
     if (old.length) (b.tasks = b.tasks!.filter(x => !old.includes(x))), (moved = true)
-    if (b.rotate) void botRotate(b.id, t)
+    if (b.rotate && !botsPaused()) void botRotate(b.id, t)
   }
   if (moved) save(), changed()
 }
@@ -211,6 +211,7 @@ export function botWorkspaces(o: { bot?: string }) {
 const WAIT_MS = 10 * 60e3
 export async function botMessage(o: { bot?: string; to?: string; text?: string; wait?: boolean; files?: unknown }) {
   const from = mine(o.bot)
+  if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)') // R15
   const turn = aiTurn(botChat(from.id))
   const k = String(o.to ?? '').trim().toLowerCase()
   const to = state.bots?.find(b => b.id === o.to) ?? state.bots?.find(b => b.name.toLowerCase() === k)
@@ -495,4 +496,14 @@ export function botCalled(bot: string, method: string, params: { target?: unknow
   if (params?.mode) botSent(w, bot, tab, r as { queued?: unknown; steered?: unknown }) // that tab's next turn end wakes it (bots.ts)
   aiBotDid(botChat(bot), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
 }
-export const botWorkApi = { botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
+// R15: Pause all and Resume (the Bots page, ⌘K, laki bot pause|resume): settings.botsPaused (bots.ts botsPaused)
+export function botsPause(o: { on?: boolean }) {
+  const on = o.on !== false
+  if (on !== botsPaused()) {
+    state.settings = { ...state.settings, botsPaused: on || undefined }
+    if (!on) botsResume()
+    log(on ? 'bots paused' : 'bots resumed'), save(), changed()
+  }
+  return { paused: on }
+}
+export const botWorkApi = { botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
