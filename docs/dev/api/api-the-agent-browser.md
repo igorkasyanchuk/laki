@@ -70,7 +70,7 @@ window: it can run the agent browser). Tabs on screen in a focused window get no
   An agent's tab (`from`) gets its own workspace's only; Recording mode leaves private workspaces' out; remote access
   can't (REMOTE_NO). The CLI loops on it (`--once`, `--timeout`: exit 3), never starting a daemon. Not the WebSocket:
   that one carries the whole view, and the CLI has no client for it.
-- `viewTick` (`{ after?, wait? }`): `{ seq }`, a number core.ts `changed()` moves each time the view may have (every
+- `viewTick` (`{ after?, wait?, on? }`; A5: `on: 'tools'`, a number that moves only as the extensions' tools do, widgetTools.ts `toolsKey`: laki mcp's tools/list_changed): `{ seq }`, a number core.ts `changed()` moves each time the view may have (every
   call of it, before its 30 ms debounce sends anything), long-polled (`viewWait`: `wait` seconds, 25 at most, while
   `seq` is still `after`; an `after` that isn't now's, or none, answers at once). `laki mcp`'s subscribed resources wait
   on it, then read `state` as they may; never a WebSocket client (one counts in `clients`: asks, sleep and Done decide

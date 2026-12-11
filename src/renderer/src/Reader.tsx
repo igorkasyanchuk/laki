@@ -1,5 +1,6 @@
 // Reader view: an agent tab's chat as a conversation instead of its terminal (the daemon's chatRead: claude's or
-// codex's transcript, asked every 1.5 s while shown). Your messages on the right, its answers as Markdown, a run of
+// codex's transcript, read again as the daemon says it grew: meters.ts chatTold, A5). Your messages on the right, its
+// answers as Markdown, a run of
 // tool calls folded into one line, what it does now; its menu as buttons, a box that sends (send whenIdle). Over the
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
@@ -52,7 +53,7 @@ type App = { id: string; at: number; server: string; tool: string; src: string; 
 export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
-  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; appCall?: (tab: string,
+  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
@@ -176,6 +177,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     addEventListener('laki-reader-jump', on)
     return () => removeEventListener('laki-reader-jump', on)
   }, [tab.id])
+  const goRef = useRef<() => void>(undefined)
   useEffect(() => {
     let alive = true
     v.current = undefined
@@ -185,10 +187,19 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
         r => alive && (setNone(!!r.none), r.said && ((v.current = r.v), setSaid(r.said), setEarlier(r.earlier ?? 0), setBg(r.bg ?? []), setApps(r.apps ?? []), setKeptBy(!!r.kept))),
         () => {},
       )
+    goRef.current = go
     go()
-    const t = setInterval(() => document.visibilityState === 'visible' && go(), 1500)
-    return () => ((alive = false), clearInterval(t))
+    // A5: read again as it's told its chat grew (meters.ts chatTold: its transcript watched once read) and as you come
+    // back to the window; every 1.5 s only till there's a chat to read (none written yet: nothing to watch) or without
+    // the event. Its status or session moving reads it too (below: a /clear's new chat)
+    const seen = () => document.visibilityState === 'visible' && go()
+    const off = api.onChat?.(tab.id, seen)
+    const t = setInterval(() => (off && v.current !== undefined ? clearInterval(t) : seen()), 1500)
+    addEventListener('focus', seen)
+    document.addEventListener('visibilitychange', seen)
+    return () => ((alive = false), off?.(), clearInterval(t), removeEventListener('focus', seen), document.removeEventListener('visibilitychange', seen))
   }, [tab.id, limit])
+  useEffect(() => void goRef.current?.(), [tab.status, tab.resumeId])
   // at the bottom, it stays there as the chat grows: while it runs, a glide over --t-spring-soft (its new lines come in
   // under it), else at once; none under Motion: None or Reduce motion. Its own scrolls keep it pinned (glideAt: where it
   // put it); one of yours meanwhile ends it (onScroll)
@@ -271,8 +282,9 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     let alive = true
     const go = () => api.bgOutput!(tab.id, out.task.id).then(got => alive && setOut(o => (o?.task.id === out.task.id ? { ...o, got, err: undefined } : o)), e => alive && setOut(o => o && (o.got ? { ...o, ended: true } : { ...o, err: (e as Error).message }))) // ended: its last output stays
     go()
-    const t = setInterval(() => document.visibilityState === 'visible' && go(), 2000)
-    return () => ((alive = false), clearInterval(t))
+    const seen = () => document.visibilityState === 'visible' && go()
+    const off = api.onChat?.(tab.id, seen) ?? (t => () => clearInterval(t))(setInterval(seen, 2000)) // A5: as its file grows
+    return () => ((alive = false), off())
   }, [out?.task.id, out?.ended, tab.id])
   const live = tab.status !== 'exited' ? bg : []
   // a subagent in this turn (its call's id) stops with the turn (Esc); a background one or a shell: the agent is asked

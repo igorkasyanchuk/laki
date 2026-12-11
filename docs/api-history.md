@@ -338,3 +338,4 @@ needs no bump: `settingsSet` keeps any field.
 329: `botMemoryRestore`, `Memory.from` and `was`, `Bot.memoryTrash` in the view (F10: a bot's memory trail and its deleted lines)
 330: `botTaskGive`, `botTasks`' `pri` and `give`, `BotTask.pri` and `from` (F11: a bot task's priority and Give to…)
 331: `botTeam`, `Bot.under` on `botSet` and the view (F12: a bot team and helpers under a lead)
+332: the `chat` event (A5: a tab's chat grew, once read), `viewTick` `on: 'tools'`

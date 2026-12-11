@@ -66,7 +66,7 @@ import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
 import { helperBin } from '../shared/helper.ts'
-import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools } from './widgets.ts'
+import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { phone, phoneLong, prune, pushed } from './phone.ts'
@@ -1113,21 +1113,23 @@ export function hello(c: Conn) {
   c.send({ ev: 'state', view: view() })
 }
 // laki mcp's subscriptions (viewTick): a number that moves as the view may have, long-polled; no WebSocket client of its
-// own (one would count in clients: asks, sleep and Done decide by it)
-let viewSeq = 0
-const viewWaits = new Set<() => void>()
-export const viewWait = (after: number, ms: number) => new Promise<{ seq: number }>(ok => {
-  if (after !== viewSeq || !ms) return ok({ seq: viewSeq })
-  const f = () => (clearTimeout(t), viewWaits.delete(f), ok({ seq: viewSeq }))
+// own (one would count in clients: asks, sleep and Done decide by it). A5: on 'tools', one that moves only as the
+// extensions' tools do (widgetTools.ts toolsKey: one on or off, one's tool added or gone): its tools/list_changed
+const [seqs, waits] = [{ view: 0, tools: 0 }, { view: new Set<() => void>(), tools: new Set<() => void>() }]
+let toolsWas = ''
+export const viewWait = (after: number, ms: number, on: 'view' | 'tools' = 'view') => new Promise<{ seq: number }>(ok => {
+  if (after !== seqs[on] || !ms) return ok({ seq: seqs[on] })
+  const f = () => (clearTimeout(t), waits[on].delete(f), ok({ seq: seqs[on] }))
   const t = setTimeout(f, ms)
-  viewWaits.add(f)
+  waits[on].add(f)
 })
+const tick = (on: 'view' | 'tools') => (seqs[on]++, [...waits[on]].forEach(f => f()))
 export function changed() {
   if (pending) return
   pending = setTimeout(() => {
     pending = null
-    viewSeq++
-    for (const f of [...viewWaits]) f()
+    tick('view')
+    if (toolsKey() !== toolsWas) (toolsWas = toolsKey()), tick('tools')
     const v = view()
     for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now

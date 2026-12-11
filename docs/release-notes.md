@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- The Reader shows new lines as the agent writes them, with no polling; laki mcp tells clients at once when extension tools change, and fills in workspace and project ids and prompt arguments as you type
 - Bots: Start from a team (a lead and helpers, made at once), and Move under to make one bot a helper of another: a helper's Done: goes to its lead, not to you
 - A bot's tasks have a priority flag (high first) and Give to…: hand one to another bot, or to your own To-dos
 - A bot's memory shows where it learned each line (a workspace, a routine, your chat), finds and filters, and a deleted line has Undo and stays restorable for 30 days

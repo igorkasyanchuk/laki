@@ -29,8 +29,13 @@ with `templated` as the new-workspace page does, one user message; read-only (`t
 or plan (memory refused); while one is subscribed, `follow` long-polls `viewTick` (never starts a daemon) and, as its
 `seq` moves, `look` reads the view (250 ms at least between looks; a daemon without `viewTick`: a look every
 `LAKI_MCP_WATCH_MS`, 5 s, as before) and sends `notifications/resources/updated` when one's mark changed (the plan's `planMd`, the diff's `stat` but conflicts, with its `fp`: a mark of the diff's content, so an edit
-that keeps its numbers is told too) and, a look every `LAKI_MCP_WATCH_MS`, `notifications/tools/list_changed` when `extNames(extTools())` did (since
-the client's last `tools/list`); `listChanged` advertised for every client but a trusted one (no extension tools). Each tool is
+that keeps its numbers is told too) and `notifications/tools/list_changed` when `extNames(extTools())` did (since
+the client's last `tools/list`): A5, `watch` long-polls `viewTick` `on: 'tools'` (core.ts: a number that moves only as
+widgetTools.ts `toolsKey` does), a look as it moves, a trusted client's scopes as each 20 s wait ends; no daemon, or one
+without `viewTick`: a look every `LAKI_MCP_WATCH_MS` (5 s). `listChanged` advertised for every client but a trusted one
+(no extension tools). `completion/complete` (A5, `completions: {}`): a template's `{id}` (the workspaces and projects
+`resources/list` has), a prompt's `project`, `workspace`, `branch` and `base` from the view (the caller's first), by
+the typed start, 100 at most. Each tool is
 one or two `rpc` calls (`shared/tools.ts` `tools(rpc)`: Laki AI passes the daemon's own); none deletes, archives or ships.
 `laki_wait` (A5) is `laki wait`'s `waitTabs` (`state` every 3 s until no named agent tab runs or has a queue), capped at
 4.5 minutes a call, under a client's MCP_TOOL_TIMEOUT (5): `timedOut` and *still running* past it. The CLI's own (A4):

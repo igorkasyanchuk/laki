@@ -1,7 +1,7 @@
 // The daemon end to end: real PTYs, git worktrees, hooks via the CLI, fake agents.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
@@ -580,4 +580,26 @@ test("R7: a tab's last answer (<data>/run/<tab>.last) goes with the tab: closed,
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).closed?.length, 1, 'still there to bring back')
   await rig.rpc('wsRm', { id: ws.id, allowLose: true })
   assert.ok(!existsSync(last(b.id)), 'its workspace deleted')
+})
+
+test('A5: the Reader is told as a chat it read grows (the chat event), not by asking every 1.5 s', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const line = (o: object) => JSON.stringify(o) + '\n'
+  const file = join(dir, 'chat-r.jsonl')
+  writeFileSync(file, line({ type: 'user', message: { content: 'Hello' } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-r' } })
+  const c = await connect(rig)
+  t.after(() => c.close())
+  const read = await until(async () => (r => r.said?.length === 1 && r)(await rig.rpc('chatRead', { tab: tab.id })), 'its chat read')
+  await sleep(300)
+  assert.equal(c.events.filter(e => e.ev === 'chat').length, 0, 'nothing grew yet')
+  appendFileSync(file, line({ type: 'assistant', message: { content: [{ type: 'text', text: 'Hi.' }] } }))
+  await until(() => c.events.some(e => e.ev === 'chat' && e.tab === tab.id), 'told', 5000)
+  const now = await rig.rpc('chatRead', { tab: tab.id, v: read.v })
+  assert.equal(now.said.at(-1).text, 'Hi.')
 })

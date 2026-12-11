@@ -49,6 +49,8 @@ export function ungrant(id: string, action?: string, ws?: string) {
 export const widgetGrantRm = (o: { id: string; action: string; ws: string }) => (ungrant(find(o.id).id, String(o.action), String(o.ws ?? '')), { ok: true })
 // each tool of the extensions that are on: its name (id.action), what it does, its input as a JSON Schema, the
 // extension's AGENTS.md (when to use them)
+// A5: every on extension's tools, any project's, as a key (core.ts: laki mcp's tools tick moves as it does)
+export const toolsKey = () => [...widgets.values()].filter(onOf).flatMap(w => toolsOf(w).map(([action]) => `${w.id}.${action}`)).sort().join(' ')
 export function widgetTools(o: { ws?: unknown } = {}) {
   const x = typeof o.ws === 'string' ? state.workspaces.find(v => v.id === o.ws) : undefined // a repo's only in its project's workspaces
   return [...widgets.values()].filter(w => onOf(w) && inProj(w, x)).flatMap(w => toolsOf(w).map(([action, t]) => ({ tool: `${w.id}.${action}`, id: w.id, action, name: w.m.name || w.id, description: t.description, input: toolSchema(t), ask: t.ask, ...(scoped(w) && { scope: 'workspace' }), ...(a => a && { agents: a })(agentsOf(w)) })))

@@ -2,7 +2,7 @@
 // imports it, and its users import it directly.
 
 import { now as clock } from '../shared/clock.ts' // the day sums' today: the rig's LAKI_NOW too
-import { closeSync, createReadStream, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { closeSync, createReadStream, existsSync, type FSWatcher, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -10,7 +10,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
 import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
-import { changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
+import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
@@ -73,8 +73,27 @@ function readOn(file: string, t: { pos?: number }, fresh: () => void): string | 
   return view.subarray(0, cut).toString('utf8')
 }
 
+// A5: the Reader told as a chat it reads grows (the chat event, its tab's id; 250 ms apart at most) instead of asking
+// every 1.5 s: the transcript chatRead last read watched (fs.watch; a /clear's new one once it's read again: the
+// Reader does as the tab's status moves), an ACP tab's as acp.ts adds, the background output shown (bgOutput) the same.
+// ponytail: a watch per tab a window read, closed at the next read after its tab's gone
+const watched = new Map<string, { file: string; w: FSWatcher }>() // by the tab's id; its shown output's: '<tab> bg'
+const told = new Set<string>()
+export const chatTold = (tab: string) => void (told.has(tab) || (told.add(tab), setTimeout(() => (told.delete(tab), broadcast({ ev: 'chat', tab })), 250).unref()))
+function watchOn(key: string, tab: string, file: string | undefined) {
+  const had = watched.get(key)
+  if (had?.file === file) return
+  had?.w.close()
+  watched.delete(key)
+  if (!file) return
+  try {
+    const w = watch(file, { persistent: false }, () => chatTold(tab))
+    w.on('error', () => (w.close(), watched.delete(key)))
+    watched.set(key, { file, w })
+  } catch {} // gone meanwhile: the next read watches what's there
+}
 // Reader view: a claude or codex tab's chat as what was said (share.ts' chatOf), read on as it grows; v moves with it
-// (the renderer asks every 1.5 s with the v it has: the same, no said back); none: no transcript (another agent, a
+// (the renderer asks again as it's told, A5, with the v it has: the same, no said back); none: no transcript (another agent, a
 // host's, not written yet). ponytail: the newest 400 sent whole at each change
 // bg: what a claude chat runs in the background now (share.ts bgOf: the chips over the Reader's box). past: the tab's
 // earlier chats (a /clear, codex's /new: its session changed), each ending in a New session line; chat: the one read now
@@ -89,6 +108,7 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) throw new Error('no such tab')
   for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id) // closed tabs'
+  for (const [k, x] of watched) if (!state.tabs.some(t => t.id === k.split(' ')[0])) x.w.close(), watched.delete(k)
   const n = Number.isInteger(p.limit) ? Math.min(Math.max(p.limit!, 1), READ_MAX) : 400
   const acp = acpChat(tab.id) // an ACP tab's: what acp.ts kept as it came
   if (acp) return p.v === acp.v ? { v: acp.v } : { v: acp.v, said: acp.said.slice(-n), ...(acp.said.length > n && { earlier: acp.said.length - n }) }
@@ -98,6 +118,7 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
     r.chat = tab.resumeId
     ;(r.said = []), (r.bg = bgNew()), (r.calls = new Map()), (r.ids = new Map()), r.v++
   })
+  watchOn(tab.id, tab.id, r.file)
   if (text === undefined && !r.past) return { none: true } // a /clear's chat not written yet: the earlier ones and the line
   if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, r.ids), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too; codex: its spawn_agent calls
   if (tab.preset === 'codex' && r.file && !r.kept && tab.resumeId && r.file.endsWith(`${tab.resumeId}.jsonl`) && kidsInto(r, r.file, tab.resumeId)) r.v++
@@ -230,7 +251,7 @@ export function bgLeft(tab: Tab): BgTask[] {
 
 // the Reader's MCP calls (mcpApps.ts); the newest 200. bumpReader: something to draw came in (a server's apps)
 export const callsOf = (tab: string) => [...(readers.get(tab)?.calls.values() ?? [])].slice(-200)
-export const bumpReader = (tab: string) => void (readers.get(tab) && readers.get(tab)!.v++)
+export const bumpReader = (tab: string) => void (readers.get(tab) && (readers.get(tab)!.v++, chatTold(tab)))
 
 // a background task's output, the Reader's chip's Show output: the end of its file (64 KB), only for a task its chat
 // started (chatRead's list, read just now), never another path
@@ -238,6 +259,7 @@ export function bgOutput(p: { tab: string; id: string }) {
   chatRead({ tab: p.tab })
   const t = readers.get(p.tab)?.bg.bg.get(p.id)
   if (!t?.out) throw new Error('no output for that task (it ended, or it says none)')
+  watchOn(`${p.tab} bg`, p.tab, t.out)
   const size = statSync(t.out, { throwIfNoEntry: false })?.size
   if (size === undefined) return { text: '', size: 0 }
   const n = Math.min(size, 64 << 10)

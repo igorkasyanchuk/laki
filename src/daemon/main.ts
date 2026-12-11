@@ -856,7 +856,7 @@ const api = {
   },
   // laki mcp's subscribed resources (core.ts viewWait): a number that moves as the view may have, long-polled (wait: 25 s
   // at most); then it reads the view as it may (state)
-  viewTick: (p: { after?: number; wait?: number }) => core.viewWait(Number.isInteger(p?.after) ? p.after! : -1, Math.max(0, Math.min(25, Number(p?.wait) || 0)) * 1000),
+  viewTick: (p: { after?: number; wait?: number; on?: string }) => core.viewWait(Number.isInteger(p?.after) ? p.after! : -1, Math.max(0, Math.min(25, Number(p?.wait) || 0)) * 1000, p?.on === 'tools' ? 'tools' : 'view'),
   mcpAppCall: (p: In<typeof mcpAppCall>) => mcpAppCall(p), // an MCP App's own tool call, once you allowed it
   bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
   checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts

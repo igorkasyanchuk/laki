@@ -158,3 +158,36 @@ test('laki mcp: structuredContent for a read; notifications/progress for a slow 
   c.send({ id: 4, method: 'tools/call', params: { name: 'laki_diff', arguments: { ws: ws.id } } })
   assert.equal((await c.answer(4)).result.structuredContent, undefined, 'a text answer: text only')
 })
+
+test('A5: laki mcp tells tools/list_changed by the daemon (viewTick on tools), with no look between; completion/complete fills a template\'s {id} and a prompt\'s arguments', async t => {
+  const rig = await world(t)
+  rig.env.LAKI_MCP_WATCH_MS = '600000' // no looks: only the daemon's tick can tell it
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await rig.rpc('settingsSet', { templates: [{ name: 'Fix', text: 'Fix {{prompt}} in {{project}} on {{branch}}' }] })
+  const c = client(rig, t)
+  c.send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+  assert.deepEqual((await c.answer(0)).result.capabilities.completions, {})
+  c.send({ id: 1, method: 'tools/list' })
+  await c.answer(1)
+  await sleep(500) // its first tick answered, the next one waiting
+  mkdirSync(join(rig.data, 'widgets', 'h'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'h', 'widget.json'), JSON.stringify({ name: 'H', actions: { echo: { run: 'echo hi', tool: { description: 'Echo it', ask: 'never' } } } }))
+  await rig.rpc('widgetReload')
+  const at = Date.now()
+  await rig.rpc('widgetSet', { id: 'h', on: true })
+  await until(async () => c.said('notifications/tools/list_changed').length === 1, 'tools/list_changed', 5000)
+  assert.ok(Date.now() - at < 2000, `told in ${Date.now() - at} ms`)
+  await rig.rpc('widgetSet', { id: 'h', on: false })
+
+  c.send({ id: 2, method: 'completion/complete', params: { ref: { type: 'ref/resource', uri: 'laki://ws/{id}/diff' }, argument: { name: 'id', value: ws.id.slice(0, 3) } } })
+  assert.ok((await c.answer(2)).result.completion.values.includes(ws.id))
+  c.send({ id: 3, method: 'completion/complete', params: { ref: { type: 'ref/resource', uri: 'laki://project/{id}/memory' }, argument: { name: 'id', value: '' } } })
+  assert.ok((await c.answer(3)).result.completion.values.includes(p.id))
+  c.send({ id: 4, method: 'completion/complete', params: { ref: { type: 'ref/prompt', name: 'Fix' }, argument: { name: 'branch', value: '' } } })
+  assert.ok((await c.answer(4)).result.completion.values.includes(ws.branch))
+  c.send({ id: 5, method: 'completion/complete', params: { ref: { type: 'ref/resource', uri: 'laki://ws/{id}/plan' }, argument: { name: 'id', value: 'zzz-none' } } })
+  assert.deepEqual((await c.answer(5)).result.completion, { values: [], total: 0, hasMore: false })
+})

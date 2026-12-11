@@ -264,11 +264,12 @@ async function readResource(uri: unknown) {
 // ---------- live: tools/list_changed as the extensions' tools change, notifications/resources/updated as a subscribed
 // workspace's plan or diff does. Subscribed: the daemon's viewTick, long-polled (a number that moves as the view may have:
 // core.ts viewWait), then the view, 250 ms at least between looks; laki mcp has no event socket of its own (one would
-// count as a window's: asks, sleep and Done decide by them). The extensions' tools, and the resources on a daemon without
-// viewTick: a look every WATCH_MS while a daemon runs (never one started for it).
+// count as a window's: asks, sleep and Done decide by them). A5: the extensions' tools by viewTick on 'tools' (watch: a
+// number that moves only as they do), so no look in between; a trusted client's scopes when the wait ends (20 s). On a
+// daemon without viewTick, and while none runs (never one started for it): a look every WATCH_MS.
 // A diff by its stat (lines, files, dirty, ahead) and the stat's fp, a mark of its content (files.ts statOf): an edit that
-// keeps every number is told too. ponytail: the extensions' tools by a look every 5 s; a diff only of a workspace the
-// daemon keeps a stat for (one on screen, or all with Settings' diff sizes), as often as its scan (10 s)
+// keeps every number is told too. ponytail: a diff only of a workspace the daemon keeps a stat for (one on screen, or all
+// with Settings' diff sizes), as often as its scan (10 s)
 const WATCH_MS = Number(process.env.LAKI_MCP_WATCH_MS) || 5000
 const subs = new Map<string, string | undefined>() // a subscribed uri → what it was at the last look
 let extWas: string | undefined
@@ -332,6 +333,47 @@ async function follow() {
     if (ticks) ticks = undefined
   }
 }
+async function watch(send: (o: object) => void) {
+  let seq = -1
+  for (;;) {
+    let r: { seq: number } | undefined
+    try {
+      if (await live()) r = await own<{ seq: number }>('viewTick', { after: seq, wait: 20, on: 'tools' }, 30000)
+    } catch (e) {
+      if ((e as Error).message === 'unknown method viewTick') return void setInterval(() => void look(send), WATCH_MS).unref() // an older daemon
+    }
+    if (!r) {
+      seq = -1 // none running, or it restarted: its numbers start again
+      await look(send)
+      await nap(WATCH_MS)
+    } else if (r.seq !== seq) {
+      seq = r.seq
+      await look(send) // the first: what it has now (tools/list's may be older)
+      await nap(250)
+    } else if (client) await scopes.get().catch(() => {}) // the wait ended: its scopes, once their ttl's gone
+  }
+}
+// A5: completion/complete: a template's {id} (the workspaces and projects resources/list has), a prompt template's
+// arguments from the view ({{project}}, {{workspace}}, {{branch}}, {{base}}: the caller's first), 100 at most
+async function complete(p: { ref?: { type?: string; uri?: string; name?: string }; argument?: { name?: string; value?: string } } = {}) {
+  const typed = String(p.argument?.value ?? '').toLowerCase()
+  const out = (all: (string | undefined)[]) => (l => ({ completion: { values: l.slice(0, 100), total: l.length, hasMore: l.length > 100 } }))([...new Set(all.filter((x): x is string => !!x && x.toLowerCase().startsWith(typed)))])
+  if (!(await live())) return out([])
+  const v = await viewOf()
+  const me = process.env.LAKI_WORKSPACE
+  const mine = v.workspaces.find(w => w.id === me)
+  const list = v.workspaces.filter(w => !w.archived && (me ? w.id === me : true))
+  const name = p.argument?.name
+  if (p.ref?.type === 'ref/resource') {
+    if (name !== 'id') return out([])
+    if (/^laki:\/\/project\//.test(String(p.ref.uri))) return out([...new Set(list.map(w => w.project))])
+    return out(list.map(w => w.id))
+  }
+  if (p.ref?.type !== 'ref/prompt') throw new Error('ref: ref/resource or ref/prompt')
+  const ws = mine ? [mine, ...list.filter(w => w !== mine)] : list
+  const proj = (id: string) => v.projects.find(x => x.id === id)
+  return out(name === 'project' ? ws.map(w => proj(w.project)?.name) : name === 'workspace' ? ws.map(w => w.name ?? w.id) : name === 'branch' ? ws.map(w => w.branch) : name === 'base' ? ws.map(w => w.base) : [])
+}
 async function subscribe(uri: unknown, on: boolean) {
   const u = String(uri ?? '')
   const m = RES.exec(u)
@@ -350,7 +392,7 @@ async function answer(m: any): Promise<object | undefined> {
       elicits = !!m.params?.capabilities?.elicitation
       return {
         protocolVersion: typeof m.params?.protocolVersion === 'string' ? m.params.protocolVersion : '2025-06-18',
-        capabilities: { tools: client ? {} : { listChanged: true }, ...(!process.env.LAKI_PERM_EXT && { resources: { subscribe: true }, prompts: {} }) },
+        capabilities: { tools: client ? {} : { listChanged: true }, ...(!process.env.LAKI_PERM_EXT && { resources: { subscribe: true }, prompts: {}, completions: {} }) },
         serverInfo: { name: 'laki', version: `api ${API}` },
         instructions: 'Laki runs coding agents side by side, each task in its own git worktree. Ask the user before scheduling tasks.',
       }
@@ -391,6 +433,8 @@ async function answer(m: any): Promise<object | undefined> {
       const vars = Object.fromEntries(Object.entries(args).filter(([k, v]) => k !== 'prompt' && typeof v === 'string')) as Record<string, string>
       return { description: t.name.trim(), messages: [{ role: 'user', content: { type: 'text', text: templated(t, typeof args.prompt === 'string' ? args.prompt : '', vars) } }] }
     }
+    case 'completion/complete':
+      return process.env.LAKI_PERM_EXT ? undefined : complete(m.params)
     case 'tools/call':
       return toolCall(m.params)
   }
@@ -401,7 +445,7 @@ export function mcp(every = false) {
   const send = (o: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
   out = send
   changed = () => send({ method: 'notifications/tools/list_changed' })
-  if (!process.env.LAKI_PERM_EXT) setInterval(() => void look(send), WATCH_MS).unref() // watch: the extensions' tools, and subscribed resources without viewTick
+  if (!process.env.LAKI_PERM_EXT) void watch(send) // the extensions' tools, and subscribed resources without viewTick
   const busy = new Set<Promise<unknown>>()
   const going = new Map<unknown, AbortController>() // the requests being answered, by id
   const lines = createInterface({ input: process.stdin })

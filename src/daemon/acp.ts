@@ -22,6 +22,7 @@ import type { PlanItem } from '../shared/todos.ts'
 import type { AgentModel } from '../shared/types.ts'
 import { changed, hook, presetOf, rtOf, save, state } from './core.ts'
 import { acpSignedOut, acpWaiting } from './signin.ts'
+import { chatTold } from './meters.ts' // A5: the Reader told as its chat grows
 import { toolGate } from './widgetEvents.ts'
 
 export const ACP_VERSION = 1
@@ -173,6 +174,7 @@ export class AcpPty implements Pty {
     if (join && last?.who === who) last.text += text
     else this.chat.said = [...this.chat.said, { who, text, at: Date.now() }].slice(-SAID_MAX)
     this.chat.v++
+    chatTold(this.tab)
   }
 
   private async start() {
@@ -276,7 +278,7 @@ export class AcpPty implements Pty {
         return this.loading ? undefined : hook({ tab: this.tab, state: 'running' })
       }
       case 'tool_call_update':
-        if (u.status === 'failed') (l => l?.who === 'tool' && ((l.fail = (l.fail ?? 0) + 1), this.chat.v++))(this.chat.said.at(-1))
+        if (u.status === 'failed') (l => l?.who === 'tool' && ((l.fail = (l.fail ?? 0) + 1), this.chat.v++, chatTold(this.tab)))(this.chat.said.at(-1))
         return
       case 'plan': {
         // the live plan, whole each time (ACP's): pending, in_progress, completed

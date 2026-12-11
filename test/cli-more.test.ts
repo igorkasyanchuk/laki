@@ -541,7 +541,7 @@ test('laki mcp: resources (a diff, a plan, memory) and prompts (the templates); 
     req(8, 'prompts/get', { name: 'Fix it', arguments: { prompt: 'the flaky test', branch: 'main' } }),
     req(9, 'resources/read', { uri: 'laki://ws/../etc/diff' }),
   ])
-  assert.deepEqual(Object.keys(by[1].result.capabilities).sort(), ['prompts', 'resources', 'tools'])
+  assert.deepEqual(Object.keys(by[1].result.capabilities).sort(), ['completions', 'prompts', 'resources', 'tools'])
   const uris = by[2].result.resources.map((r: any) => r.uri)
   for (const u of [`laki://ws/${ws.id}/diff`, `laki://ws/${ws.id}/plan`, `laki://ws/${other.id}/diff`, `laki://project/${p.id}/memory`]) assert.ok(uris.includes(u), u)
   assert.ok(by[2].result.resources.every((r: any) => r.name && r.description && r.mimeType))
