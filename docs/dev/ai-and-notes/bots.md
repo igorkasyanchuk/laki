@@ -85,7 +85,10 @@ spend a day: said once that day, `I stop following my workspaces until then`, an
 workspace (`fromBot.wakes`; one refused before it asked, no key or endpoint: not counted, said once in its chat,
 `I can't look at my workspaces: …`), then `I stop following <workspace>: say continue` and `fromBot.stopped`; an answer that
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too, and the window
-says it in a notification (`botAsks.ts`); Stop (`botStop`: `botQuiet`) drops its events and stops following all of
+says it in a notification (`botAsks.ts`); R10: one that says too little (shared/botDone.ts `doneOk`, a rule: 6 words past
+filler, not refs alone, not its workspaces' names again) gets one follow-up, `DONE_ASK` (what changed and where), its
+answer taken as it is; meanwhile (`doneAsked`) the view's `last` drops the `Done:` (no notice), and `botsDigest` shows
+the answer, not the line asked about; Stop (`botStop`: `botQuiet`) drops its events and stops following all of
 them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0. botSystem tells it a
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
 After a restart (the queue is memory only): `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a

@@ -20,6 +20,7 @@ import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
+import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { trashRoot } from './archive.ts'
 import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, rtOf, save, sessions, state, turnEnds, turnWaits } from './core.ts'
 import { chatRead } from './meters.ts'
@@ -513,7 +514,8 @@ export function botsView(): BotView[] | undefined {
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const asks = asksYou(b.id)
-    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: line(m.text, 200), ...(m.ask!.act?.kind === 'vault' ? { options: [], vault: true as const } : { options: m.ask!.options.slice(0, 4) }) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
+    const lastSaid = said && line(doneAsked.has(b.id) ? said.text.replace(/^\s*Done:\s*/i, '') : said.text, 140) // R10: a Done: asked about: no notice yet
+    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: line(m.text, 200), ...(m.ask!.act?.kind === 'vault' ? { options: [], vault: true as const } : { options: m.ask!.options.slice(0, 4) }) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
 }
 // U9: the open question the Board's card shows (asksYou's: after your last message), the newest
@@ -563,6 +565,7 @@ export function botReport(id: string, what: string, quoted?: string) {
   return true
 }
 const capSaid = new Map<string, string>() // bot id → the day it said its spend a day is reached
+const doneAsked = new Set<string>() // R10: bots asked once to say more of a Done: (its answer taken as it is)
 const refusedSaid = new Map<string, string>() // bot id → the refusal it said last (no key…), once till one goes
 // a workspace it started and still follows, else one it messaged (botWith: with), the bot there and on
 function followed(id?: string) {
@@ -734,8 +737,20 @@ export function botsWake() {
       r => {
         refusedSaid.delete(id)
         if (!/^\s*Done:/i.test(r.text ?? '')) return
-        for (const ws of new Set(go.map(e => e.ws))) (fb => fb && (fb.stopped = true))(state.workspaces.find(w => w.id === ws)?.fromBot)
-        save()
+        const stop = () => {
+          for (const ws of new Set(go.map(e => e.ws))) (fb => fb && (fb.stopped = true))(state.workspaces.find(w => w.id === ws)?.fromBot)
+          save()
+        }
+        // R10: a Done: that says too little ("Done: task complete"): asked once what changed and where, before you're
+        // told; its answer taken as it is (the view's last isn't a Done: meanwhile: botsView)
+        const tasks = [...new Set(go.flatMap(e => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === e.ws))))].join(' ')
+        if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
+        doneAsked.add(id)
+        changed()
+        wake.ask(chat, DONE_ASK).then(
+          () => (doneAsked.delete(id), stop(), changed()),
+          () => (doneAsked.delete(id), stop(), changed()),
+        )
       },
       e => {
         if (!state.bots?.some(x => x.id === id)) return // deleted meanwhile (botRm): nothing to say, nowhere

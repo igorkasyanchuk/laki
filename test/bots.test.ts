@@ -103,7 +103,7 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.02 }
   const delta = (d: object, more: object = {}) => ({ model: 'm', choices: [{ delta: d }], ...more })
   let n = 0
-  const or = await openrouter(t, [], () => (++n === 1 ? { sse: [delta({ content: 'Waiting' }), delta({ content: ' for it.' }), delta({}, { usage })], gap: 400 } : reply({ content: n === 3 ? 'Done: typo is fixed.' : 'Waiting.' }, usage)))
+  const or = await openrouter(t, [], () => (++n === 1 ? { sse: [delta({ content: 'Waiting' }), delta({ content: ' for it.' }), delta({}, { usage })], gap: 400 } : reply({ content: n === 3 ? 'Done: the typo in README.md is fixed on its branch, PR #4 open with green checks.' : 'Waiting.' }, usage)))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -153,7 +153,7 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   // Done: it follows that one no more, until your message
   await end(tab.id, 'All green.')
   await until(() => or.hits.length === 3, 'a wake-up')
-  await until(async () => (await rig.rpc('state')).bots[0].last === 'Done: typo is fixed.', 'its Done:')
+  await until(async () => (await rig.rpc('state')).bots[0].last === 'Done: the typo in README.md is fixed on its branch, PR #4 open with green checks.', 'its Done:')
   await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot.stopped === true, 'followed no more')
   await end(tab.id, 'anything')
   await sleep(600)
@@ -675,7 +675,7 @@ test('bots digest: what each bot did since a time, from its Activity and chat; n
   assert.ok(!d.rows.some((r: any) => r.id === quiet.id))
   const r = d.rows[0]
   assert.deepEqual([r.name, r.merged, r.shipped, r.archived, r.other, r.failed], ['Shipper', 2, 1, 1, 1, 0])
-  assert.deepEqual(r.done, ['Done: merged two PRs'])
+  assert.deepEqual(r.done, ['Done: merged two PRs'], 'your own turn: no follow-up, kept as it is')
   assert.ok(r.spend > 0 && d.spend === r.spend, 'its dollars since')
   assert.equal(d.failed, undefined)
   assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() + 1000 })).rows, [], 'nothing since: no rows')
@@ -761,4 +761,38 @@ test("bots: a turn mid-summary holds the fresh chat; a 32k model's % is of 32k; 
   await until(async () => readdirSync(d).length === 30 && !readdirSync(d).includes('2020-01-03T00-00-00-000Z.json'), 'the oldest gone')
   assert.ok(readdirSync(d).some(f => f.startsWith('2026') || !f.startsWith('2020')), 'the new one kept')
   assert.equal((await rig.rpc('botChats', { id: b2.id })).chats.length, 30)
+})
+
+// R10: a bot's Done: that says too little (shared/botDone.ts doneOk, a rule): one follow-up from Laki, its answer taken as
+// it is (no loop); no Done: notice meanwhile (the view's last); the Activity digest's row is the answer
+test('R10: doneOk: what changed and where, not filler, refs alone or the task again', async () => {
+  const { doneOk } = await import('../src/shared/botDone.ts')
+  assert.equal(doneOk('Done: opened PR #482 fixing the login redirect in auth.ts, checks green'), true)
+  assert.equal(doneOk('Done: done'), false)
+  assert.equal(doneOk('Done: task complete, see above.'), false)
+  assert.equal(doneOk('Done: a1b2c3d 4e5f6a7 #12 #13 #14 9f8e7d6'), false, 'refs alone')
+  assert.equal(doneOk('Done: fix the flaky checkout test in the payments service', 'fix the flaky checkout test in payments service'), false, 'the task again')
+  assert.equal(doneOk('Done: fixed the flaky checkout test: a race in cart.ts, PR #31 green', 'fix the flaky checkout test'), true)
+})
+
+test('R10: a Done: that says too little is asked about once, its answer taken; no notice meanwhile', async t => {
+  let n = 0
+  const or = await openrouter(t, [], () => (++n === 1 ? reply({ content: 'Done: task complete.' }) : { ...reply({ content: 'Done: ok.' }), delay: 800 }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'All green.' } })
+  await until(() => or.hits.length === 2, 'the follow-up')
+  assert.ok(JSON.stringify(or.hits[1].body.messages.at(-1)).includes('Say what changed and where (a PR, a workspace, or a file)'))
+  assert.ok(!/^Done:/.test((await rig.rpc('state')).bots[0].last), 'no Done: notice while it is asked')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped === true, 'followed no more')
+  await sleep(600)
+  assert.equal(or.hits.length, 2, 'asked once: its weak answer taken')
+  assert.equal((await rig.rpc('state')).bots[0].last, 'Done: ok.')
+  assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() - 600e3 })).rows[0].done, ['Done: ok.'], 'the answer, not the line asked about')
 })

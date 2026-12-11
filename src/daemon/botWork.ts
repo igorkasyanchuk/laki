@@ -12,6 +12,7 @@ import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
+import { DONE_ASK } from '../shared/botDone.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
 import { execGroup } from './resources.ts'
 import { MAX_TEXT } from './files.ts'
@@ -539,7 +540,8 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
   const rows = (state.bots ?? []).flatMap(b => {
     const acts = actsSince(b.id, since)
     const msgs = botMsgs(b.id).filter(m => (m.at ?? 0) >= since)
-    const done = msgs.flatMap(m => (m.role === 'ai' ? m.text.split('\n').filter(l => /^\s*Done:/.test(l)).map(l => l.trim().slice(0, 120)) : [])).slice(-3)
+    // R10: not a Done: Laki asked about (said too little: its answer after it is the one)
+    const done = msgs.flatMap((m, i) => (m.role === 'ai' ? m.text.split('\n').filter(l => /^\s*Done:/.test(l) && !msgs[i + 1]?.text?.includes(DONE_ASK)).map(l => l.trim().slice(0, 120)) : [])).slice(-3)
     const failed = msgs.filter(m => m.role === 'error').length
     const n = (k: string) => acts.filter(a => a.kind === k).length
     if (!acts.length && !done.length && !failed) return []
