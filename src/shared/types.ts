@@ -1387,7 +1387,7 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 // F9: a side thread of a bot's (bots.ts botThread): its own chat, bot:<id>:<thread>; from: the main chat's message (its at) it
 // was started from, quote: that message, its first ask's context; n: its messages; at: its last; archived: closed
 export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number }
-export type Bot = { id: string; name: string; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+export type Bot = { id: string; name: string; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
@@ -1450,6 +1450,14 @@ export const BOT_STARTERS: { name: string; icon: string; about: string; rules?: 
   { name: 'Maintainer', icon: '🛠', about: "I keep the projects I'm given in shape. Given a task, I start one workspace per project it touches, tell its agent exactly what to do, and follow it to a PR. I report a line per workspace: what was done, what's left, what needs you.", rules: 'Report each workspace in one line: its project, what changed, its PR. Never merge or ship: ask me first.' },
   { name: 'Reviewer', icon: '🔍', about: "I review work before you do. Given a PR or a workspace, I read its diff, ask its agent to fix what's wrong, and tell you in short what I found and what's still open. I never merge.", rules: 'Never approve or merge a PR yourself. List what\'s wrong, the most serious first, one line each.' },
   { name: 'Release helper', icon: '🚀', about: 'I get releases ready. I look at what was merged since the last tag, start a workspace to write the release notes and bump the version, and list what still blocks the release. Shipping and tagging I leave to you.', rules: 'Never tag or publish a release: ask me first. List what still blocks it, one line each.' },
+]
+// F12: Start from a team (NewBot): a main bot and helpers under it, made at once (bots.ts botTeam); a helper's Done: goes
+// to its lead. The first of each is its lead
+const HELPS = ' I help a lead bot: I do what it gives me, and end with a line that starts with Done: and says what changed and where; that line goes to my lead, not to you. Questions I ask you myself.'
+export const BOT_TEAMS: { name: string; about: string; bots: { name: string; icon: string; about: string; rules?: string; helper?: true }[] }[] = [
+  { name: 'Release crew', about: 'A release lead, with a notes writer and a checker under it', bots: [{ ...BOT_STARTERS[2], name: 'Release lead' }, { name: 'Notes writer', icon: '📝', about: `I write release notes from what was merged since the last tag, a line per change the user would notice.${HELPS}` }, { name: 'Release checker', icon: '✅', about: `I check a release is ready: its CI green, its version bumped, nothing open that blocks it.${HELPS}`, rules: 'Never tag, ship or merge.' }].map((x, i) => (i ? { ...x, helper: true as const } : x)) },
+  { name: 'Maintenance', about: 'A maintainer, with a dependency bumper and a flaky-test hunter under it', bots: [BOT_STARTERS[0], { name: 'Dependency bumper', icon: '📦', about: `I bump outdated dependencies a few at a time, one workspace each, and follow each to a PR with green checks.${HELPS}` }, { name: 'Flaky test hunter', icon: '🧪', about: `I find tests that fail now and then, start a workspace to fix each one, and say what made it flaky.${HELPS}` }].map((x, i) => (i ? { ...x, helper: true as const } : x)) },
+  { name: 'Review desk', about: 'A lead reviewer, with a security reviewer and a docs reviewer under it', bots: [{ ...BOT_STARTERS[1], name: 'Lead reviewer' }, { name: 'Security reviewer', icon: '🛡', about: `I read a PR's diff for security: secrets, injection, unsafe input, new permissions.${HELPS}`, rules: 'Never approve or merge.' }, { name: 'Docs reviewer', icon: '📚', about: `I check a PR's docs and messages: what changed for the user is written down, plainly.${HELPS}`, rules: 'Never approve or merge.' }].map((x, i) => (i ? { ...x, helper: true as const } : x)) },
 ]
 // Settings › AI › From Telegram (settings.tgAi): Laki AI's backend for an ask from the Telegram chat. Unset: the Mac's
 // when it's OpenRouter or Your endpoint (their tools go through the chat's gate), none with a CLI's (AI_CLIS: claude,
@@ -2067,7 +2075,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 330
+export const API = 331
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

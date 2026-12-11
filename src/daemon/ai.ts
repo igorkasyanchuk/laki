@@ -46,7 +46,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake } from './bots.ts'
+import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { botAct } from './botActs.ts'
 import { botRotate } from './botWork.ts'
@@ -750,7 +750,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   }
   say(t, 'user', ask, images, p.laki)
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
-  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from, origin: from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
+  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from, origin: from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
   t.asked = false
   t.signal = ctl.signal
   t.shots = undefined
@@ -770,6 +770,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     if (!t.asked && !(from && /^\s*nothing new\b/i.test(r.text))) say(t, 'ai', r.text || '(no answer)')
+    if (bot?.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead
     return { text: r.text }
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message

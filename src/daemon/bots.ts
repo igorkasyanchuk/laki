@@ -18,7 +18,7 @@ import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_FALLBACKS, BOT_WAIT_ON, type BotFallback, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, type BotFallback, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { trashRoot } from './archive.ts'
@@ -141,6 +141,15 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.railPin = o.railPin ? (b.railPin ?? now()) : undefined
   }
   if (o.icon !== undefined) b.icon = line(o.icon, 24) || undefined // an emoji or an icon's name (shared/icons.ts)
+  // F12: Move under ›, Move out: one level, a lead never under another, a helper never a lead
+  if (o.under !== undefined) {
+    const to = o.under === null || o.under === '' ? undefined : state.bots?.find(x => x.id === o.under)
+    if (o.under && !to) throw new Error(`no bot ${String(o.under)}`)
+    if (to?.id === b.id) throw new Error('not under itself')
+    if (to?.under) throw new Error(`${to.name} helps another bot itself: one level only`)
+    if (to && state.bots?.some(x => x.under === b.id)) throw new Error(`${b.name} has helpers of its own: move them out first`)
+    b.under = to?.id
+  }
   if (o.face !== undefined) b.face = o.face ? true : undefined // V14: its character over its icon
   if (o.color !== undefined) {
     if (o.color !== null && o.color !== '' && !TAB_COLORS.includes(String(o.color))) throw new Error(`a color: ${TAB_COLORS.join(', ')}`)
@@ -377,7 +386,7 @@ export function botAdd(o: { name: string; about?: string; instructions?: string;
   ;(state.bots ??= []).push(b)
   return done(b)
 }
-export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null }): Bot {
+export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   patch(next, o) // all or nothing: one bad value changes none
@@ -385,11 +394,48 @@ export function botSet(o: { id: string; name?: string; about?: string; instructi
   for (const k of Object.keys(b) as (keyof Bot)[]) if (b[k] === undefined) delete b[k]
   return done(b)
 }
+// F12: a helper's Done: (ai.ts, as its turn ends) to its lead's chat as Laki's line, never a notice of yours (botAsks.ts):
+// a hop (BOT_HOPS, its turn's own plus one); past them, or its lead off or paused, its chat says so and you read it there
+export function botDoneUp(b: Bot, text: string, hops: number) {
+  const lead = state.bots?.find(x => x.id === b.under)
+  if (!lead) return
+  const no = lead.off ? `${lead.name} is off` : botsPaused() ? 'bots are paused' : hops + 1 > BOT_HOPS ? 'too many hand-offs' : ''
+  if (no) return void wake?.say(botChat(b.id), `${lead.name} wasn't told (${no}): read my Done: above.`)
+  void botRun(lead.id, `[Laki] ${b.name}, your helper, is done. ${untrusted('Its answer')}\n${fenced(text.trim().slice(0, 2000))}`, () => {}, { origin: `${b.name} (your helper)`, hops: hops + 1 }).catch(e => log(`bot ${b.name}: its Done: to ${lead.name}: ${(e as Error).message}`))
+}
+// F12: Start from a team (BOT_TEAMS): its lead and the helpers ticked, each under the lead, the same projects, the
+// spend a day split evenly; names: each one's as typed (the team's order). All or none: one refused, the ones made go
+export function botTeam(o: { team?: unknown; helpers?: unknown; names?: unknown; projects?: string[]; cap?: unknown; backend?: AiBackend; level?: string }) {
+  const team = BOT_TEAMS.find(t => t.name === o.team)
+  if (!team) throw new Error(`a team: ${BOT_TEAMS.map(t => t.name).join(', ')}`)
+  const picked = team.bots.filter(x => !x.helper || !Array.isArray(o.helpers) || o.helpers.includes(x.name))
+  const cap = o.cap === undefined || o.cap === null || o.cap === '' ? undefined : Math.floor((Number(o.cap) / picked.length) * 100) / 100
+  if (cap !== undefined && !(cap >= 0.01)) throw new Error(`a spend a day of ${picked.length} × $0.01 at least`)
+  const names = Array.isArray(o.names) ? o.names : []
+  const made: Bot[] = []
+  try {
+    for (const [i, x] of picked.entries()) {
+      const b = botAdd({ name: names[i] ?? x.name, about: x.about, icon: x.icon, ...(x.rules && { instructions: x.rules }), ...(o.projects?.length && { projects: o.projects }), ...(o.backend && { backend: o.backend }), ...(o.level && { level: o.level }) })
+      made.push(b)
+      if (cap !== undefined) patch(b, { cap })
+      if (i) b.under = made[0].id
+    }
+  } catch (e) {
+    for (const b of made) {
+      state.bots = state.bots!.filter(x => x !== b)
+      rmSync(botDir(b.id), { recursive: true, force: true })
+    }
+    save(), changed()
+    throw e
+  }
+  return done(made)
+}
 // after the window's ask: its folder (its chat, what its backend wrote there) to the Trash; the workspaces it started
 // stay (their Created by names it still). Its ask stopped and its chat forgotten first (main.ts: ai.ts')
 export function botRm(o: { id: string }) {
   const b = findBot(o.id)
   state.bots = state.bots!.filter(x => x.id !== b.id)
+  for (const x of state.bots) if (x.under === b.id) delete x.under // F12: its helpers on their own, none orphaned
   facts.delete(b.id)
   // its scheduled tasks: off, saying why, never deleted (a report to it comes to you: reportRun)
   for (const s of state.schedules ?? []) if (s.askBot === b.id) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
@@ -531,8 +577,12 @@ export function botSent(ws: Workspace | undefined, bot: string, tab?: string, r?
 export function botSystem(b: Bot) {
   const where = b.projects?.length ? ` You may act only in these projects: ${b.projects.map(p => state.projects.find(x => x.id === p)?.name ?? p).join(', ')}.` : ''
   const owner = ownerRead()
+  // F12: its lead, or its helpers
+  const lead = b.under ? state.bots?.find(x => x.id === b.under) : undefined
+  const helpers = state.bots?.filter(x => x.under === b.id) ?? []
+  const team = lead ? ` You help ${lead.name}: it gives you work (a message from it). When a task of its is done, start your answer with Done: and say what changed and where: that line goes to ${lead.name}, not the user.` : helpers.length ? ` Your helpers: ${helpers.map(x => x.name).join(', ')}. Give them work with laki_bot_message; each one's Done: comes to you as a message from Laki.` : ''
   const mem = `${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
-  return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}
+  return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}
 For a task that names a project, find it with laki_state; when two fit or none does, ask with laki_ask. For several projects, start one workspace in each and report each by name, one line each.
 When the user asks you to remember something, or you learn how they want the work done, keep it with laki_bot_remember (a line; it is in every prompt of yours after this).
 You follow the workspaces you start: a message from Laki ([Laki] …) says what happened in them. One you didn't start that you message (laki_send, laki_ask_agent): Laki tells you when its agent ends that turn or asks the user, and its agent may tell you itself (laki_tell_bot). So never wait on an agent (no laki_wait, no laki_bot_wake for it): send, say what you sent in a line, and end your turn. Then message that workspace's agent or read its state as the task needs; start no new workspace unless the user's task asked for more. Answer such a message in one short line, or with the next step; when it changes nothing you already said, answer exactly "Nothing new" (the user isn't shown it). When the task is done (its PR open with its checks passed, or the agent finished and its Done check passed), say so once in a line that starts with "Done:" (the user is told), and follow it no more.

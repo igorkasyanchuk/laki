@@ -2792,9 +2792,10 @@ its icon, name and last words, the time, a dot for what you haven't read), *Pinn
 group, then each group under a head that folds (drag a row onto a head, ⌘-click to pick several; a group's ⋯ turns
 them all on or off); drag its right edge to resize it (a double-click: back to its width). A row's right click has the bot's ⋯: *Move to group*, *Pin to the top*, *Pin to the
 rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
-specs and brainstorms), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay). The rail's Bots opens on the one you had last. *+ New
+specs and brainstorms), *Move under ›* a lead or *Move out* (a helper's Done: goes to its lead, not to you; its questions still come to you; a lead's helpers fold under it, *▸ N helper bots*; one level only), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay; a lead's helpers move out). The rail's Bots opens on the one you had last. *+ New
 bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from
-nothing, its icon from the same picker as a project's (or *Character*: a small face in its color that shows what it's
+nothing, or from a team (*Release crew*, *Maintenance*, *Review desk*: a lead and helpers under it, the helpers ticked,
+each one's name, the projects they share and a spend a day split evenly; made all at once or not at all), its icon from the same picker as a project's (or *Character*: a small face in its color that shows what it's
 doing: looking side to side while it works, a hand up when it asks, a smile for news, eyes shut when idle or off), then what it runs with (each choice says ready or why not) and
 what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
 its tool calls, its answers and questions, Stop. A message's *Start a thread* (over it on hover) opens a side thread

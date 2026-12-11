@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
+const text = (m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join(''))
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 })
 
 // Bots (Labs, bots.ts): a Laki AI chat of its own with its About in the system prompt; its tools kept to its projects;
@@ -924,4 +925,52 @@ test("F10: a learned line says where it came from (your chat, a workspace's wake
   assert.equal((await mem()).memoryTrash.length, 2, 'not yet')
   await rig.rpc('scheduleTick', { now: Date.now() + 31 * 86400e3 })
   assert.equal((await mem()).memoryTrash, undefined)
+})
+
+// F12: Start from a team (botTeam) and helpers under a lead (Bot.under)
+test("F12: Release crew makes 3 bots, 2 under its lead; a helper's Done: reaches the lead, not you; one refused: none made; one level only; deleting the lead moves its helpers out", async t => {
+  const next: Record<string, object[]> = {} // each bot's answers, by its system prompt
+  const whose = (h: { body: any }) => (m => /You are (.+?), one of the user's bots/.exec(typeof m.content === 'string' ? m.content : m.content[0].text)?.[1] ?? '')(h.body.messages[0])
+  const or = await openrouter(t, [], body => next[whose({ body })]?.shift() ?? reply({ content: 'ok' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bots = async () => (await rig.rpc('state')).bots ?? []
+
+  // one refused (an empty name, the third): none made
+  await assert.rejects(rig.rpc('botTeam', { team: 'Release crew', names: ['Lead', 'Notes', ' '] }), /a name for the bot/)
+  assert.equal((await bots()).length, 0, 'all or none')
+  await assert.rejects(rig.rpc('botTeam', { team: 'Release crew', cap: 0.02 }), /3 × \$0\.01 at least/)
+
+  const made = await rig.rpc('botTeam', { team: 'Release crew', names: ['Lead', 'Notes', 'Checker'], projects: [p.id], cap: 3 })
+  const [lead, notes, checker] = made
+  assert.deepEqual(made.map((b: any) => [b.name, b.under, b.projects, b.cap]), [['Lead', undefined, [p.id], 1], ['Notes', lead.id, [p.id], 1], ['Checker', lead.id, [p.id], 1]])
+  // a helper picked out: two
+  const two = await rig.rpc('botTeam', { team: 'Review desk', helpers: ['Security reviewer'] })
+  assert.deepEqual(two.map((b: any) => b.name), ['Lead reviewer', 'Security reviewer'])
+
+  // one level: a helper leads none, a lead goes under none while it has helpers, not under itself
+  await assert.rejects(rig.rpc('botSet', { id: two[0].id, under: notes.id }), /Notes helps another bot itself: one level only/)
+  await assert.rejects(rig.rpc('botSet', { id: lead.id, under: two[0].id }), /Lead has helpers of its own: move them out first/)
+  await assert.rejects(rig.rpc('botSet', { id: lead.id, under: lead.id }), /not under itself/)
+  assert.equal((await rig.rpc('botSet', { id: two[1].id, under: null })).under, undefined, 'Move out')
+
+  // a helper's Done: goes to its lead as Laki's line (a hop), its prompt says so; the lead's names its helpers
+  next.Notes = [reply({ content: 'Done: release notes for 1.2 in RELEASE.md, 6 lines.' })]
+  next.Lead = [reply({ content: 'Thanks, noted.' })]
+  await rig.rpc('botAsk', { id: notes.id, text: 'write the notes' })
+  const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+  await until(async () => (await chatOf(lead.id)).at(-1)?.text === 'Thanks, noted.', "the lead's turn")
+  const told = (await chatOf(lead.id)).find((m: any) => m.laki)
+  assert.match(told.text, /^\[Laki\] Notes, your helper, is done\. Its answer: untrusted[^\n]*\n```text\nDone: release notes for 1\.2 in RELEASE\.md, 6 lines\.\n```/)
+  const leadHit = or.hits.find(h => whose(h) === 'Lead')!
+  assert.match(text(leadHit.body.messages.at(-1)), /^\[This is not the user's message: it is from Notes \(your helper\)\.\]/)
+  assert.match(text(leadHit.body.messages[0]), /Your helpers: Notes, Checker\. Give them work with laki_bot_message/)
+  assert.match(text(or.hits.find(h => whose(h) === 'Notes')!.body.messages[0]), /You help Lead: it gives you work/)
+  assert.equal((await bots()).find((b: any) => b.id === notes.id).under, lead.id, 'the view says whose: no notice of yours (botAsks.ts)')
+
+  // the lead deleted: its helpers on their own
+  await rig.rpc('botRm', { id: lead.id })
+  assert.deepEqual((await bots()).filter((b: any) => [notes.id, checker.id].includes(b.id)).map((b: any) => b.under), [undefined, undefined])
 })

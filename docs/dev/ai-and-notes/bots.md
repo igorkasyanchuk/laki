@@ -347,3 +347,11 @@ on add and set and lists high first; the Tasks tab's flag sets it through `botSe
 (`laki_bot_tasks` give) counts as a message (BOT_SENDS, BOT_HOPS, paused). *Give to me* (`botTaskGive`, the window's
 only, GATES) is notes.ts `todoListAdd`: a checklist block and its Markdown line at the To-dos' end with a link to the
 bot (ponytail: a To-dos page open meanwhile saves over it). Either way it leaves the giver's list and its Activity says so.
+
+F12, helpers and teams (`Bot.under`, `BOT_TEAMS`): `under` is set through `botSet` (Move under ›, Move out: patch
+checks one level, a lead with helpers never under another, not under itself); `botRm` clears it on a lead's helpers.
+`botTeam` (the window's, GATES) makes a team's lead and the helpers ticked (`names`, `projects`, `cap` split evenly,
+floored to cents, `backend`, `level`), all or none (one refused: the ones made go, their folders too). A helper's Done:
+(ai.ts, as its turn ends, not a question) goes to its lead through `botDoneUp`: `botRun` with the helper's name as
+origin and a hop (`hops` on a Laki line counts now: aiAsk); its lead off, bots paused or past BOT_HOPS, the helper's
+chat says so. botAsks.ts gives no Done notice for a helper. `botSystem` tells a helper whom it helps and a lead its helpers.

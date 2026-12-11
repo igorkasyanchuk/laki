@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { askOpen, BOT_FALLBACKS, BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { askOpen, BOT_FALLBACKS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
@@ -102,9 +102,16 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   ]
   const rm = (x: BotView) =>
     void confirm(`Delete ${x.name}?`, { text: 'Its chat goes to the Trash. The workspaces it started stay.', ok: 'Delete', danger: true }).then(y => void (y && api.call('botRm', { id: x.id }).then(() => x.id === b?.id && onPick(''), fail(setErr))))
+  // F12: helpers under their lead (Bot.under): folded under its row (▸ N helper bots), Move under › and Move out
+  const [unfolded, setUnfolded] = useState<string[]>(() => kept<string[]>('laki.botHelpers', []))
+  const helpersOf = (x: BotView) => bots.filter(y => y.under === x.id)
+  const fold = (id: string) => setUnfolded(u => (n => (keep('laki.botHelpers', n), n))(u.includes(id) ? u.filter(x => x !== id) : [...u, id]))
+  const leads = (x: BotView) => bots.filter(l => l.id !== x.id && !l.under)
+  const teamItems = (x: BotView): MenuItem[] => (x.under ? [{ label: 'Move out', icon: 'logOut', run: () => void set(x.id, { under: null }) }] : !helpersOf(x).length && leads(x).length ? [{ label: 'Move under', icon: 'users', items: leads(x).map(l => ({ label: l.name, icon: 'users', run: () => void set(x.id, { under: l.id }) }) as MenuItem) }] : [])
   // its ⋯, and a row's right click
   const botMenu = (x: BotView, move = groupItems(x)): MenuItem[] => [
     { label: 'Move to group', icon: 'folder', items: move },
+    ...teamItems(x),
     { label: x.pinned ? 'Unpin from the top' : 'Pin to the top', icon: 'pin', run: () => void set(x.id, { pinned: !x.pinned || null }) },
     { label: x.railPin ? 'Unpin from the rail' : 'Pin to the rail', icon: 'pin', run: () => void set(x.id, { railPin: !x.railPin || null }) },
     { label: x.off ? 'Turn on' : 'Turn off', icon: x.off ? 'run' : 'pause', run: () => void set(x.id, { off: !x.off }) },
@@ -112,7 +119,8 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
     { label: 'Delete…', icon: 'trash', danger: true, run: () => rm(x) },
   ]
   const row = (x: BotView) => (
-    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
+    <>
+    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}${x.under ? ' helper' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
       <Glyph s={markOf(x)} />
       <BotIcon b={x} size={12} />
       <span className="bot-text">
@@ -125,7 +133,18 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
         {x.unread && <span className="bot-dot" role="img" aria-label="unread" />}
       </span>
     </button>
+    {!x.under && (hs => !!hs.length && (
+      <button type="button" className="bot-helpers-fold muted small" aria-expanded={unfolded.includes(x.id)} onClick={() => fold(x.id)}>
+        <Icon name={unfolded.includes(x.id) ? 'chevron' : 'chevronRight'} size={10} />
+        {hs.length} helper bot{hs.length === 1 ? '' : 's'}
+        {!unfolded.includes(x.id) && hs.some(h => h.state === 'asks') && <span className="bot-helpers-asks"> · one asks you</span>}
+      </button>
+    ))(helpersOf(x))}
+    </>
   )
+  // the list's rows: each lead, then its helpers while unfolded (or one of them open), in the lead's group
+  const listed = bots.filter(x => !x.pinned && !x.under).flatMap(x => [x, ...(unfolded.includes(x.id) || helpersOf(x).some(h => h.id === b?.id) ? helpersOf(x).filter(h => !h.pinned) : [])])
+  const leadOf = (x: BotView) => (x.under ? bots.find(l => l.id === x.under) : undefined)
   const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
   return (
     <Page title="Bots" head={<><b>Bots</b><div className="seg bots-view" role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button><IconButton icon="more" title="More" onClick={e => openMenu(e, [{ label: 'About you…', icon: 'user', run: aboutYou }])} /></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
@@ -194,7 +213,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
               ))}
             </div>
           )}
-          <Grouped items={bots.filter(x => !x.pinned)} keyOf={x => x.id} groupOf={x => x.group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
         </aside>
         <div
           className="bots-handle"
@@ -891,12 +910,100 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const [via, setVia] = useState<{ backend?: AiBackend; preset?: string }>({})
   const [level, setLevel] = useState<'laki' | 'ask'>('laki')
   const [err, setErr] = useState('')
+  // F12: Start from a team: its bots (the lead always, helpers ticked), each one's name, the projects all share, a spend a day split evenly
+  const [team, setTeam] = useState<(typeof BOT_TEAMS)[number]>()
+  const [names, setNames] = useState<string[]>([])
+  const [skip, setSkip] = useState<Set<string>>(new Set())
+  const [projects, setProjects] = useState<string[]>([])
+  const [cap, setCap] = useState('')
+  const pickTeam = (t?: (typeof BOT_TEAMS)[number]) => (setTeam(t), setNames(t?.bots.map(x => x.name) ?? []), setSkip(new Set()), setErr(''))
   const mac = /Mac/.test(navigator.platform) // Ask me runs in macOS's sandbox (bots.ts BOX_MISSING)
   const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
   const make = () =>
     api
       .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) }) // one call: refused whole, never half made
       .then(b => onMade(b.id), fail(setErr))
+  const kept = team?.bots.flatMap((x, i) => (skip.has(x.name) ? [] : [i])) ?? []
+  const makeTeam = () =>
+    api
+      .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...(cap.trim() && { cap: Number(cap) }), ...(via.backend && { backend: via.backend }), ...(level === 'ask' && { level }) })
+      .then(made => onMade(made[0].id), fail(setErr))
+  const runs = (
+    <>
+      <div className="bot-field">
+        <span>Runs with</span>
+        <BackendPick label="" value={via} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={setVia} />
+      </div>
+      <div className="bot-field">
+        <span>What {team ? 'they' : 'it'} may do</span>
+        <div className="bot-perms">
+          <label className="bot-level">
+            <input type="radio" name="new-level" checked={level === 'laki'} onChange={() => setLevel('laki')} />
+            <span>
+              <b>Laki only</b>
+              <span className="muted small"> Laki's tools and reading files: {team ? 'they work' : 'it works'} through workspaces' agents.</span>
+            </span>
+          </label>
+          <label className={`bot-level${mac ? '' : ' off'}`}>
+            <input type="radio" name="new-level" checked={level === 'ask'} disabled={!mac} onChange={() => setLevel('ask')} />
+            <span>
+              <b>Ask me</b>
+              <span className="muted small"> Its CLI's own tools (shell, edit, web) in Laki's sandbox: a new kind of action asks you once.{mac ? '' : " macOS's sandbox only."}</span>
+            </span>
+          </label>
+          <span className="muted small">{level === 'ask' && claude ? "In the sandbox claude can't reach your Keychain: its chat asks for a sign-in token of its own first." : 'Full (no asks): in its Settings › Permissions.'}</span>
+        </div>
+      </div>
+    </>
+  )
+  if (team)
+    return (
+      <div className="ai-thread">
+        <div className="ai-col bot-form">
+          <h2>{team.name}</h2>
+          <p className="muted">{team.about}. Each helper's Done: goes to the lead, not to you; their questions come to you.</p>
+          <div className="bot-field">
+            <span>Its bots</span>
+            <div className="bot-team-pick">
+              {team.bots.map((x, i) => (
+                <div key={x.name} className={`bot-team-row${x.helper ? ' helper' : ''}${skip.has(x.name) ? ' off' : ''}`}>
+                  <input type="checkbox" checked={!skip.has(x.name)} disabled={!x.helper} aria-label={x.helper ? `Make ${x.name}` : `${x.name} leads it`} onChange={e => setSkip(s => (n => (e.target.checked ? n.delete(x.name) : n.add(x.name), n))(new Set(s)))} />
+                  <span className="bot-icon">{x.icon}</span>
+                  <input value={names[i] ?? ''} maxLength={40} aria-label="Name" disabled={skip.has(x.name)} onChange={e => setNames(ns => ns.map((n, j) => (j === i ? e.target.value : n)))} />
+                  <span className="muted small grow">{x.helper ? 'helper' : 'lead'} · {x.about.split('. ')[0]}.</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="bot-field">
+            <span>Projects</span>
+            <div className="bot-team-projects">
+              {view.projects.map(p => (
+                <label key={p.id} className="small">
+                  <input type="checkbox" checked={projects.includes(p.id)} onChange={e => setProjects(ps => (e.target.checked ? [...ps, p.id] : ps.filter(x => x !== p.id)))} /> {p.name}
+                </label>
+              ))}
+              <span className="muted small">{projects.length ? 'Each of them works in these only.' : 'None ticked: every project.'}</span>
+            </div>
+          </div>
+          <label>
+            <span>Spend a day</span>
+            <input type="number" min={0.01} step={0.5} value={cap} placeholder="none" onChange={e => setCap(e.target.value)} />
+            <span className="muted small">{cap.trim() && Number(cap) > 0 ? `$${(Math.floor((Number(cap) / kept.length) * 100) / 100).toFixed(2)} each, split evenly` : 'Split evenly between them; none: no cap.'}</span>
+          </label>
+          {runs}
+          {err && <div className="ai-err">{err}</div>}
+          <div className="row">
+            <button type="button" className="primary" disabled={kept.some(i => !names[i]?.trim())} onClick={() => void makeTeam()}>
+              Make the team ({kept.length} bots)
+            </button>
+            <button type="button" onClick={() => pickTeam()}>
+              One bot instead
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   return (
     <div className="ai-thread">
       <div className="ai-col bot-form">
@@ -910,6 +1017,24 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
               <span className="muted small">{s.about.split('. ')[0]}.</span>
             </button>
           ))}
+        </div>
+        <div className="bot-field">
+          <span>Or start from a team</span>
+          <div className="bot-starters">
+            {BOT_TEAMS.map(t => (
+              <button key={t.name} type="button" className="bot-starter" onClick={() => pickTeam(t)}>
+                <span className="bot-team-icons">
+                  {t.bots.map(x => (
+                    <span key={x.name} className="bot-icon">
+                      {x.icon}
+                    </span>
+                  ))}
+                </span>
+                <b>{t.name}</b>
+                <span className="muted small">{t.about}.</span>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="bot-field">
           <span>Name and icon</span>
@@ -926,30 +1051,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
           <span>Instructions</span>
           <textarea value={rules} rows={4} placeholder="Its rules: how to report, what never to do, when to ask you first" onChange={e => setRules(e.target.value)} />
         </label>
-        <div className="bot-field">
-          <span>Runs with</span>
-          <BackendPick label="" value={via} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={setVia} />
-        </div>
-        <div className="bot-field">
-          <span>What it may do</span>
-          <div className="bot-perms">
-            <label className="bot-level">
-              <input type="radio" name="new-level" checked={level === 'laki'} onChange={() => setLevel('laki')} />
-              <span>
-                <b>Laki only</b>
-                <span className="muted small"> Laki's tools and reading files: it works through workspaces' agents.</span>
-              </span>
-            </label>
-            <label className={`bot-level${mac ? '' : ' off'}`}>
-              <input type="radio" name="new-level" checked={level === 'ask'} disabled={!mac} onChange={() => setLevel('ask')} />
-              <span>
-                <b>Ask me</b>
-                <span className="muted small"> Its CLI's own tools (shell, edit, web) in Laki's sandbox: a new kind of action asks you once.{mac ? '' : " macOS's sandbox only."}</span>
-              </span>
-            </label>
-            <span className="muted small">{level === 'ask' && claude ? "In the sandbox claude can't reach your Keychain: its chat asks for a sign-in token of its own first." : 'Full (no asks): in its Settings › Permissions.'}</span>
-          </div>
-        </div>
+        {runs}
         {err && <div className="ai-err">{err}</div>}
         <div>
           <button type="button" className="primary" disabled={!name.trim()} onClick={() => void make()}>

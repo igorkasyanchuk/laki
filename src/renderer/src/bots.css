@@ -201,3 +201,19 @@
 .bot-task-pri.p-high { color: var(--waiting); opacity: 1; }
 .bot-task-pri.p-low { opacity: 0.2; }
 .bot-task-pri:hover { background: var(--hover); }
+/* F12: helpers under their lead in the list (Bots.tsx: ▸ N helper bots), and Start from a team's picker */
+.bots-list .bot-row.helper { padding-left: var(--sp-6); }
+.bot-helpers-fold { display: flex; align-items: center; gap: var(--sp-1); width: 100%; padding: 0 var(--sp-3) var(--sp-1) var(--sp-6); border: 0; background: none; font-size: var(--fs-1); text-align: left; }
+.bot-helpers-fold:hover { color: var(--fg); }
+.bot-helpers-asks { color: var(--waiting); }
+.bot-team-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
+.bot-team-row { display: flex; align-items: center; gap: var(--sp-3); }
+.bot-team-row.helper { padding-left: var(--sp-5); }
+.bot-team-row.off > :not(input[type='checkbox']) { opacity: 0.5; }
+.bot-team-row > input[type='checkbox'] { flex: none; width: auto; margin: 0; }
+.bot-team-row > input:not([type]) { flex: none; width: 180px; }
+.bot-team-row > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-team-projects { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.bot-team-projects label { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.bot-team-projects input { width: auto; margin: 0; }
+.bot-team-icons { display: inline-flex; gap: var(--sp-1); }
