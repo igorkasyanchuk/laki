@@ -311,13 +311,13 @@ const api = {
   devCapture: (p: { target?: unknown; state?: unknown; from?: unknown }) => devCapture(p), // laki dev capture: a screen fixture (from source only; devCapture.ts)
   botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, instructions: p?.instructions, group: p?.group, icon: p?.icon, color: p?.color, face: p?.face, projects: p?.projects, backend: p?.backend, preset: p?.preset, model: p?.model, level: p?.level }), // Bots (Labs; bots.ts)
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
-  botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
+  botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), b.threads?.forEach(x => aiForget(botsMod.botChat(b.id, x.id))), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
-  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown }, c) =>
-    (b => (ws => (ws || botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue, ...(ws && { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
+  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string }, c) =>
+    (b => (ws => (ws || botsMod.botHeard(b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue, ...(ws && { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
-  botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
-  botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Never ask, its own chat's; on only from the user's own message
+  botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_remember: a bot's chat's only (call() gives its bot); laki_bot_allow: Never ask, its own chat's, on only from the user's own message
+  botThread: (p: In<typeof botsMod.botThread>) => botsMod.botThread(p), // F9: a side thread's new, rename, close, open (the window's)
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run; call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
   ...botWork.botWorkApi, ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
@@ -325,7 +325,7 @@ const api = {
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
-  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), // and its wake-ups: none until your next message
+  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botNow(b.id) })))(botsMod.findBot(p?.id)), // the chat of its at work (F9: a thread's too), and its wake-ups: none until your next message
   botTell: (p: In<typeof botsMod.botTell>) => botsMod.botTell(p), // laki_tell_bot, laki bot tell: an agent's tab's own
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),

@@ -46,7 +46,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
+import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { botAct } from './botActs.ts'
 import { botRotate } from './botWork.ts'
@@ -416,7 +416,7 @@ function asking(chat?: string) {
 }
 function thread(id = ''): Thread {
   if (id.startsWith('bot:') && !botOf(id)) throw new Error(`no bot ${id.slice(4)}`)
-  const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!) : planOfChat(id).file // a spec's gone, or off: that says so, each time
+  const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!, botThreadOf(id)) : planOfChat(id).file // a spec's gone, or off: that says so, each time
   const known = threads.get(id)
   if (known) return known
   const j = readJson<{ chat?: unknown; resume?: Thread['resume']; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
@@ -440,6 +440,7 @@ function changed(t: Thread) {
   try {
     if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued?.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
+  if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
   const p = parts.get(t.id)
   if (p) p.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
   broadcast({ ev: 'ai', of: t.id, chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
@@ -704,6 +705,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const t = thread(p.chat)
   const bot = botOf(t.id)
   if (bot) botMay(bot) // off, or past its spend a day: nothing goes, queued neither
+  // F9: one turn a bot at once, its main chat's or a thread's. ponytail: a message to another of its chats meanwhile is
+  // refused (said, back in its box), not queued behind it; a wake-up waits (botsWake)
+  const at = bot && aiWake.active(bot.id)
+  if (at && at !== t.id) throw new Error(`${bot.name} is at work in ${botThreadOf(at) ? `its thread “${bot.threads?.find(x => x.id === botThreadOf(at))?.title ?? botThreadOf(at)}”` : 'its main chat'}: send it once that's done, or Stop it there`)
   // 4.2: a secret never goes to a bot's model: its vault takes it (the box's Save to vault…, its Settings › Vault)
   if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
   if (p.queue && busy.has(t.id)) {
@@ -753,7 +758,9 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const r: Run = { text: '', model: model || (backend === 'endpoint' ? state.settings?.aiEndpoint?.model || backend : backend === 'openrouter' ? AI_MODEL : backend), calls: 0, in: 0, out: 0 }
   const where = typeof p.context === 'string' ? p.context.trim().slice(0, CONTEXT_MAX) : ''
   // a bot hears whose message it is: only the user's own is their word (the daemon's to say, never the text's)
-  const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${ask}` : ask
+  // F9: a side thread's first message: the main chat's message it was started from, with it (the model's only)
+  const quote = bot && t.chat.filter(m => m.role === 'user').length === 1 ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
+  const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
   const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
@@ -783,7 +790,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     } catch {}
     drain(t)
     setImmediate(botsWake) // a bot's events waiting for this chat, or for a free one of AI_AT_ONCE: after drain's own
-    if (botIdOf(t.id)) setImmediate(() => void botRotate(botIdOf(t.id)!)) // R11: a fresh chat, if it's due and the chat free
+    if (botIdOf(t.id) && !botThreadOf(t.id)) setImmediate(() => void botRotate(botIdOf(t.id)!)) // R11: a fresh chat, if it's due and the chat free (its main one's)
   }
 }
 // Bots' wake-ups (bots.ts botsWire, main.ts: after every module's load): one turn of its chat with Laki's message, on the
@@ -793,6 +800,7 @@ export const aiWake: BotWake = {
   busy: chat => busy.has(chat),
   full: () => busy.size >= AI_AT_ONCE,
   say: (chat, text) => say(thread(chat), 'ai', text),
+  active: id => [...busy.keys()].find(k => botIdOf(k) === id), // F9: its chat at work (one at a time)
 }
 // what was sent while it worked (an ask, a Yes to several): the first sender's in a row as one ask, with that sender's
 // rpc (one caller's: main.ts aiRpcOf), the rest after it ends; refused before it asked (Laki AI off, too many chats at

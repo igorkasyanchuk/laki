@@ -169,3 +169,20 @@
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] :is(.bots-list, .bot-starter, .bot-art-view, .bot-mem, .bot-routine, .bot-card, .bot-dock, .bots-digest) { background: var(--panel); } }
 @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .bot-card { transition: scale var(--t-fast) var(--spring); } html:not([data-motion='none'])[data-look='frosted'] .bot-card:active { scale: 0.985; } }
 @media (prefers-reduced-motion: reduce) { [data-look='frosted'] .bots-list .bot-row { transition: none; } }
+/* F9: a side thread beside the bot's chat (Bots.tsx BotChats); a phone: over it, ‹ back */
+.bot-split { flex: 1; min-height: 0; display: flex; position: relative; }
+.bot-split-main, .bot-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bot-split-main { flex: 1; }
+.bot-side { flex: none; width: min(420px, 46%); border-left: 1px solid var(--line); background: var(--bg); }
+.bot-side-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-l); padding: 0 var(--sp-3) 0 var(--sp-4); border-bottom: 1px solid var(--line); color: var(--muted); }
+.bot-side-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); }
+.bot-side-back { display: none; }
+.narrow .bot-side { position: absolute; inset: 0; width: auto; border-left: 0; z-index: 1; }
+.narrow .bot-side-back { display: inline-flex; }
+.bot-thread-act { position: absolute; bottom: 100%; right: 0; padding-bottom: var(--sp-1); font-size: var(--fs-1); line-height: 1; opacity: 0; transition: opacity 0.12s; }
+.ai-user > .bot-thread-act { right: auto; left: 0; }
+.ai-user:hover > .bot-thread-act, .ai-answer:hover .bot-thread-act, .bot-thread-act:focus-visible { opacity: 1; }
+.bot-thread-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.bot-thread-chip { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; height: var(--h-s); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); font-size: var(--fs-1); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-thread-chip:hover { color: var(--fg); border-color: var(--accent); }
+.bot-thread-chip.off { opacity: 0.7; }

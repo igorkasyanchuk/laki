@@ -12,7 +12,7 @@ import { now } from '../shared/clock.ts'
 import type { Bot } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
 import { botAct, vaultLast } from './botActs.ts'
-import { botChat, botDir, findBot } from './bots.ts'
+import { botChat, botDir, botNow, findBot } from './bots.ts'
 import { changed, save, state } from './core.ts'
 import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
@@ -97,7 +97,7 @@ export function botVaultAsk(o: { bot?: string; name?: string; note?: string; sit
   if (!NAME.test(name)) throw new Error('a name like GITHUB_TOKEN: capitals, digits and _')
   const sites = sitesOf(o.sites)
   const note = String(o.note ?? '').trim().slice(0, 200)
-  return aiCard(botChat(b.id), `${b.name} asks for a secret, ${name}${note ? ` (${note})` : ''}, for ${sites.join(', ')}. Type it here: it goes to its vault, never to the AI.`, ['Save', "Don't save"], { kind: 'vault', id: b.id, label: name, text: JSON.stringify({ name, ...(note && { note }), sites }) })
+  return aiCard(botNow(b.id), `${b.name} asks for a secret, ${name}${note ? ` (${note})` : ''}, for ${sites.join(', ')}. Type it here: it goes to its vault, never to the AI.`, ['Save', "Don't save"], { kind: 'vault', id: b.id, label: name, text: JSON.stringify({ name, ...(note && { note }), sites }) })
 }
 // its Save (aiAnswer): the window saved it since the card came
 export const vaultSaved = (id: string, name: string, since: number) => !!state.bots?.find(b => b.id === id)?.vault?.some(v => v.name === name && v.at >= since)
@@ -111,7 +111,7 @@ export const vaultSaved = (id: string, name: string, since: number) => !!state.b
 export async function botHttp(o: { bot?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
-  const signal = aiTurn(botChat(b.id)).signal // Stop ends it
+  const signal = aiTurn(botNow(b.id)).signal // Stop ends it
   const method = String(o.method ?? 'GET').toUpperCase()
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) throw new Error('method: GET, POST, PUT, PATCH, DELETE or HEAD')
   const headers = Object.fromEntries(Object.entries(o.headers && typeof o.headers === 'object' ? o.headers : {}).map(([k, v]) => [String(k), String(v)]))

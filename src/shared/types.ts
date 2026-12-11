@@ -542,7 +542,7 @@ export type Workspace = {
   suggests?: Suggestion[] // #5: tasks its agents suggested (laki suggest, daemon/suggest.ts): the open ones' cards, the answered kept to refuse again
   client?: string // T1: the trusted client (an app outside Laki: laki client) that started it, by its name then: Created by
   botWith?: { id: string; name: string; tab?: string; skip?: number; told?: number } // Bots: a bot that messaged its agent (tab) and didn't start it: told of that tab's next turn end or question, once (bots.ts botSent: skip, the ends before its message's turn; told, its agent's laki_tell_bot)
-  fromBot?: { id: string; name: string; wakes?: number; stopped?: true; unfollowed?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it; unfollowed: you stopped following it here (the bot's Work tab), your messages don't bring it back, Follow again does
+  fromBot?: { id: string; name: string; thread?: string /* F9: started from that thread of its: its events wake that one */; wakes?: number; stopped?: true; unfollowed?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it; unfollowed: you stopped following it here (the bot's Work tab), your messages don't bring it back, Follow again does
   autoArchived?: number // the merged PR it was archived for (settings.archiveMerged): once, so an Undo stays
   touchedAt?: number // settings.archiveIdle's: the last look it saw, or when it was restored (ms)
   fork?: boolean // a fork's PR (or a fork of one): its .laki.json isn't read, the repo's is
@@ -1380,7 +1380,10 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 // Bots (Labs, settings.bots; daemon/bots.ts): named assistants you give tasks to, each a Laki AI chat of its own
 // ('bot:<id>') with its own backend, model, About and memory. projects: the ones its tools act in (none: every one); cap: its
 // spend a day in dollars (spent: today's); seen: when you last read its chat (newer: unread); off: its asks refused
-export type Bot = { id: string; name: string; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+// F9: a side thread of a bot's (bots.ts botThread): its own chat, bot:<id>:<thread>; from: the main chat's message (its at) it
+// was started from, quote: that message, its first ask's context; n: its messages; at: its last; archived: closed
+export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number }
+export type Bot = { id: string; name: string; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
@@ -2058,7 +2061,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 327
+export const API = 328
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

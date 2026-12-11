@@ -818,3 +818,65 @@ test("U14: a bot chat's @ mentions: exact ids in a Mentioned: block, like-named 
   assert.equal(ms.find(m => m.token === 'fix-login')!.off, undefined)
   assert.equal(withBotMentions('no picks', ms), 'no picks')
 })
+
+// F9: a side thread: a chat of its own beside the bot's main one (bots.ts botThread)
+test("F9: a bot's thread: its messages stay out of the main chat, its first has the message it came from; a workspace it starts wakes it there; one chat at work at a time; 5 open at most; gone with the bot", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const mainChat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const threadChat = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${bot.id}:${id}` })).chat
+  const userText = (h: { body: any }) => (m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join('')))(h.body.messages.findLast((m: any) => m.role === 'user'))
+
+  or.answers.push(reply({ content: 'The plan: fix the cart.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'the plan' })
+  const from = (await mainChat()).at(-1)
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', from: from.at, quote: from.text, title: 'Cart' })
+  assert.deepEqual([th.id, th.title, th.from], ['t1', 'Cart', from.at])
+  await assert.rejects(rig.rpc('aiState', { chat: `bot:${bot.id}:t9` }), /no bot/, 'no such thread')
+
+  // its first message: the main chat's with it, for the model; it starts a workspace from there
+  or.answers.push(call('laki_new_workspace', { project: p.id, prompt: 'fix the cart', preset: 'claude', name: 'cart' }), reply({ content: 'Started cart.' }))
+  assert.deepEqual(await rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'start on it' }), { text: 'Started cart.' })
+  assert.match(userText(or.hits[1]), /\[A side thread of your chat with the user, started from this message of your main chat:\]\n```text\nThe plan: fix the cart\.\n```\n\nstart on it$/)
+  assert.equal((await mainChat()).length, 2, 'none of it in the main chat')
+  assert.deepEqual((await threadChat(th.id)).filter((m: any) => m.role !== 'tool').map((m: any) => m.text), ['start on it', 'Started cart.'])
+  assert.ok(existsSync(join(rig.data, 'bots', bot.id, 'threads', `${th.id}.json`)))
+  const ws = (await rig.rpc('state')).workspaces.find((w: any) => w.fromBot?.id === bot.id)
+  assert.deepEqual(ws.fromBot, { id: bot.id, name: 'Helper', thread: th.id })
+  assert.equal((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).threads[0].n, 2, "its chip's count: its messages, not its tool lines")
+
+  // its workspace's turn end wakes the thread, not the main chat
+  or.answers.push(reply({ content: 'Cart done, noted.' }))
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Fixed the cart.' } })
+  await until(async () => (await threadChat(th.id)).some((m: any) => m.laki) && !(await rig.rpc('aiState', { chat: `bot:${bot.id}:${th.id}` })).busy, 'the thread woken')
+  assert.equal((await mainChat()).length, 2, 'the main chat not woken')
+  assert.match(userText(or.hits[3]), /"cart" \(repo\): claude ended its turn/)
+
+  // one of its chats at work at a time: another's message is refused, said back
+  or.answers.push({ delay: 800, ...reply({ content: 'Slow.' }) })
+  const slow = rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'take your time' })
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}:${th.id}` })).busy, 'at work')
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'meanwhile' }), /Helper is at work in its thread “Cart”: send it once that's done, or Stop it there/)
+  await slow
+
+  // rename; 5 open at most; a closed one refuses messages till it's open again
+  assert.equal((await rig.rpc('botThread', { id: bot.id, op: 'rename', thread: th.id, title: ' Cart fix ' })).title, 'Cart fix')
+  for (let i = 0; i < 4; i++) await rig.rpc('botThread', { id: bot.id, op: 'new' })
+  await assert.rejects(rig.rpc('botThread', { id: bot.id, op: 'new' }), /5 threads open already: close one first/)
+  assert.ok((await rig.rpc('botThread', { id: bot.id, op: 'close', thread: th.id })).archived)
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'more' }), /no such thread open/)
+  const six = await rig.rpc('botThread', { id: bot.id, op: 'new' })
+  assert.equal(six.id, 't6')
+  await assert.rejects(rig.rpc('botThread', { id: bot.id, op: 'open', thread: th.id }), /5 threads open already/)
+
+  // deleted: its threads go with its folder
+  await rig.rpc('botRm', { id: bot.id })
+  assert.equal(existsSync(join(rig.data, 'bots', bot.id)), false)
+  await assert.rejects(rig.rpc('aiState', { chat: `bot:${bot.id}:${th.id}` }), /no bot/)
+})

@@ -316,3 +316,17 @@ to open Laki (`BOX_LOCKED`). At Ask me its commands don't get the token (`CLAUDE
 they do, as the scrub would force claude's default mode. `signInHelp` says claude's own sign-in errors with what to do
 by how it signed in (`signInWay`: its token, a new one; its env's key, check it; else /login).
 The New bot form picks Runs with (`BackendPick`: ready or why not) and Laki only or Ask me before it's made.
+
+F9, side threads (`Bot.threads`, `BotThread`; bots.ts `botThread`: new, rename, close, open; the window's only, GATES):
+a thread is a chat of its own, `bot:<id>:t<n>` (`BOT_CHAT`, `botThreadOf`), its file `<bot>/threads/t<n>.json`
+(`botChatFile(id, thread)`), loaded and saved by ai.ts like the main one (`botOf` knows it only while it's in
+`b.threads`); `botAsk`'s `thread` picks it (`botAskChat`: an open one, else refused). Its first message carries the main
+chat's message it was started from (`quote`, fenced, the model's only: ai.ts `said`). `n` and `at` follow each save
+(`botThreadSaid`, the chip's count without tool lines). 5 open (`THREADS_OPEN`); 30 kept with the closed ones, the oldest
+closed one's file gone past that; one quiet for 7 days closes as `botsView` is made (`threadsTidy`). One chat of a bot at
+work at once: `aiWake.active(id)` is the busy one, `botNow(id)` is it (else the main chat) for its tools' cards, asks,
+Activity lines and `botOfCall`'s turn check; aiAsk refuses another of its chats meanwhile (ponytail: refused, said back
+in its box, not queued). `botMade` stores the thread a workspace was started from (`fromBot.thread`); `wokenChat` sends
+a wake-up there while it's open, when every event in it is that thread's (a mix: the main chat, whole). `botsWake` and
+scheduled asks wait while any of its chats works. `botRm` forgets each thread's chat; its folder (threads too) goes to
+the Trash. Fresh chat (R11) is the main chat's only.

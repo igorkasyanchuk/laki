@@ -18,7 +18,7 @@ import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_FALLBACKS, BOT_WAIT_ON, type BotFallback, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_FALLBACKS, BOT_WAIT_ON, type BotFallback, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { trashRoot } from './archive.ts'
@@ -33,11 +33,13 @@ import { actsToday } from './botActs.ts'
 import { effortsSaid } from './accounts.ts'
 import { boxSignInState, claudeToken } from './claudeSignIn.ts'
 
-const BOT_CHAT = /^bot:([a-z0-9]{1,16})$/
-export const botChat = (id: string) => `bot:${id}`
+// a bot's chat, bot:<id>; F9: a side thread of it, bot:<id>:t<n> (botThread), the bot's own all the same (botIdOf)
+const BOT_CHAT = /^bot:([a-z0-9]{1,16})(?::(t[0-9]{1,6}))?$/
+export const botChat = (id: string, thread?: string) => `bot:${id}${thread ? `:${thread}` : ''}`
 export const botIdOf = (chat?: string) => BOT_CHAT.exec(chat ?? '')?.[1]
+export const botThreadOf = (chat?: string) => BOT_CHAT.exec(chat ?? '')?.[2]
 export const botDir = (id: string) => join(dir, 'bots', id)
-export const botChatFile = (id: string) => join(botDir(id), 'chat.json')
+export const botChatFile = (id: string, thread?: string) => join(botDir(id), ...(thread ? ['threads', `${thread}.json`] : ['chat.json']))
 // A11: what every bot knows of you (<data>/bots/owner.md, 0600, OWNER_MAX characters; in a backup with the bots' folders):
 // Bots › About you writes it, and a bot's memory line's Keep it for every bot moves one there; never a bot or an agent
 // (gates.ts: the user's alone). Each bot's system prompt has it (botSystem), ahead of its own memory
@@ -73,7 +75,7 @@ export function botOwnerKeep(o: { id?: unknown; memory?: unknown }) {
   if (!b.memory.length) b.memory = undefined
   return done(botOwner())
 }
-export const botOf = (chat?: string) => (id => (id ? state.bots?.find(b => b.id === id) : undefined))(botIdOf(chat))
+export const botOf = (chat?: string) => (b => (b && (!botThreadOf(chat) || b.threads?.some(t => t.id === botThreadOf(chat))) ? b : undefined))(state.bots?.find(x => x.id === botIdOf(chat))) // a thread: one of its
 // its laki mcp's key (ai.ts mcpServer's LAKI_AI_KEY): a call over /rpc that names the bot shows it (botWork.ts botOfCall);
 // minted once a run, never on disk, never in the view
 const keys = new Map<string, string>()
@@ -483,7 +485,8 @@ export function botMade(w: { id?: string } | undefined, bot: unknown) {
   const b = state.bots?.find(x => x.id === bot)
   const ws = b && state.workspaces.find(x => x.id === w?.id)
   if (!ws) return
-  ws.fromBot = { id: b.id, name: b.name }
+  const thread = botThreadOf(botNow(b.id)) // F9: started from a thread: its events wake that one
+  ws.fromBot = { id: b.id, name: b.name, ...(thread && { thread }) }
   delete ws.botWith
   save()
   changed()
@@ -556,6 +559,7 @@ export const botToken = (o: { id?: string; token?: string | null }) => claudeTok
 export function botsView(): BotView[] | undefined {
   if (state.settings?.bots !== true || !aiOn(state.settings) || !state.bots?.length) return undefined
   return state.bots.map(b => {
+    threadsTidy(b)
     const f = factOf(b.id)
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
@@ -586,8 +590,12 @@ function nextOf(b: Bot): BotNext | undefined {
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[] }
-export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void }
+export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; active: (id: string) => string | undefined }
 let wake: BotWake | undefined
+// F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
+// tools' cards, asks and Activity lines go, and what a workspace it starts is from
+export const botNow = (id: string) => wake?.active(id) ?? botChat(id)
+const botBusy = (id: string) => !!wake?.active(id)
 const pending = new Map<string, { ws: string; text: string; stand?: true; with?: true }[]>() // bot id → its events, oldest first (stand: a catch-up's; with: a workspace it messaged, botSent)
 const lasts = new Map<string, string | undefined>() // a tab's last answer, held while its Done check runs
 // scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
@@ -729,6 +737,57 @@ export function botsResume() {
 }
 // a question of its in its chat not answered: a message from Laki now would pass it by (its buttons grey)
 const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askOpen))(factOf(id).msgs)
+// F9: the chat a bot's events wake: the thread every workspace among them was started from, while it's open; else its
+// main chat. ponytail: a mix of a thread's and others' goes to the main chat, whole
+function wokenChat(b: Bot, evs: { ws: string }[]) {
+  const from = new Set(evs.map(e => state.workspaces.find(w => w.id === e.ws)?.fromBot?.thread))
+  const [th] = from
+  return from.size === 1 && th && b.threads?.some(t => t.id === th && !t.archived) ? botChat(b.id, th) : botChat(b.id)
+}
+// F9: side threads (Bots.tsx' Start a thread): THREADS_OPEN open at most, a closed one kept (read, opened again), the
+// oldest closed past THREADS_KEPT gone with its file; one with nothing said for THREAD_QUIET closed as its bot's view is
+// made (threadsTidy). Its memory, tasks, vault, limits and spend are the bot's; its context its own
+export const THREADS_OPEN = 5
+const THREADS_KEPT = 30
+const THREAD_QUIET = 7 * 86_400_000
+export function botThread(o: { id?: unknown; op?: unknown; thread?: unknown; title?: unknown; from?: unknown; quote?: unknown }) {
+  const b = findBot(o.id)
+  const list = (b.threads ??= [])
+  const open = () => list.filter(t => !t.archived).length
+  if (o.op === 'new') {
+    if (open() >= THREADS_OPEN) throw new Error(`${THREADS_OPEN} threads open already: close one first`)
+    const n = list.reduce((m, t) => Math.max(m, Number(t.id.slice(1)) || 0), 0) + 1
+    mkdirSync(join(botDir(b.id), 'threads'), { recursive: true, mode: 0o700 })
+    const t: BotThread = { id: `t${n}`, title: line(String(o.title ?? ''), 60) || `Thread ${n}`, at: now(), ...(typeof o.from === 'number' && { from: o.from }), ...(typeof o.quote === 'string' && o.quote.trim() && { quote: o.quote.trim().slice(0, 2000) }) }
+    list.push(t)
+    for (const old of list.filter(x => x.archived).sort((x, y) => x.archived! - y.archived!).slice(0, Math.max(0, list.length - THREADS_KEPT))) rmSync(botChatFile(b.id, old.id), { force: true }), list.splice(list.indexOf(old), 1)
+    return done(t)
+  }
+  const t = list.find(x => x.id === o.thread)
+  if (!t) throw new Error('no such thread')
+  if (o.op === 'rename') t.title = line(String(o.title ?? ''), 60) || t.title
+  else if (o.op === 'close') t.archived = now()
+  else if (o.op === 'open') {
+    if (t.archived && open() >= THREADS_OPEN) throw new Error(`${THREADS_OPEN} threads open already: close one first`)
+    delete t.archived
+  } else throw new Error('op: new, rename, close or open')
+  return done(t)
+}
+// botAsk's chat: the main one, or an open thread's (its first message has the one it was started from with it: ai.ts)
+export function botAskChat(b: Bot, thread?: unknown) {
+  if (!thread) return { chat: botChat(b.id) }
+  const t = b.threads?.find(x => x.id === thread && !x.archived)
+  if (!t) throw new Error('no such thread open: open it again')
+  return { chat: botChat(b.id, t.id) }
+}
+// ai.ts, as a thread's chat is written: its count and last time (the chip's)
+export function botThreadSaid(chat: string, n: number) {
+  const t = botOf(chat)?.threads?.find(x => x.id === botThreadOf(chat))
+  if (t && t.n !== n) Object.assign(t, { n, at: now() }), save(), changed()
+}
+function threadsTidy(b: Bot) {
+  for (const t of b.threads ?? []) if (!t.archived && now() - t.at > THREAD_QUIET && !wake?.busy(botChat(b.id, t.id))) t.archived = now()
+}
 // each bot with events whose chat is free (an ask's end calls it, ai.ts): one message from Laki; past its spend a day,
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
 export function botsWake() {
@@ -740,7 +799,7 @@ export function botsWake() {
       for (const a of list) a.no(new Error('its bot is gone'))
       continue
     }
-    if (wake.busy(chat) || wake.full() || asksYou(id)) continue
+    if (botBusy(id) || wake.full() || asksYou(id)) continue // one turn a bot at once (F9: its threads')
     const a = list.shift()!
     if (!list.length) asks.delete(id)
     botHeard(id) // as your message: it follows its workspaces again
@@ -749,12 +808,12 @@ export function botsWake() {
   }
   for (const [id, evs] of pending) {
     const b = state.bots?.find(x => x.id === id)
-    const chat = botChat(id)
+    const chat = b ? wokenChat(b, evs) : botChat(id)
     if (!b || !evs.length) {
       pending.delete(id)
       continue
     }
-    if (wake.busy(chat) || wake.full() || asksYou(id)) continue // its own end, or another chat's (your answer's too), calls this again
+    if (botBusy(id) || wake.full() || asksYou(id)) continue // its own end, or another chat's (your answer's too), calls this again
     try {
       botMay(b)
     } catch (e) {

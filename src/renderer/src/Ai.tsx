@@ -3,7 +3,7 @@
 // folded into one line, the composer at the bottom; Calls: each ask with its tokens, cost and time; Info: how it runs
 // and pays, what it spent, what it can do. Off, or OpenRouter without a key: a note.
 import { sendKeyName, sendTip } from '../../shared/keys'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
 import { api, bridge, openExternal } from './api'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
@@ -624,7 +624,8 @@ const Stamp = ({ at }: { at: number }) => (
     {new Date(at).toDateString() === new Date().toDateString() ? clock(at) : dayClock(at)}
   </time>
 )
-export function Message({ m, link, busy, onPick, stamp }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void; stamp?: boolean }) {
+// act: beside its time over it on hover (F9: a bot's Start a thread); foot: under it (its threads' chips)
+export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void; stamp?: boolean; act?: ReactNode; foot?: ReactNode }) {
   const at = stamp && m.at > 0 ? <Stamp at={m.at} /> : null
   // several in one question (ask.act.items): a box each, all ticked; the text's first paragraph is the question (its
   // list, there for the model and the CLI, is drawn here as the boxes)
@@ -665,8 +666,10 @@ export function Message({ m, link, busy, onPick, stamp }: { m: AiMsg; link: (tex
     return (
       <div className="ai-msg ai-user">
         {at}
+        {act}
         {m.text}
         {!!m.images?.length && <Thumbs paths={m.images} />}
+        {foot}
       </div>
     )
   return (
@@ -676,6 +679,7 @@ export function Message({ m, link, busy, onPick, stamp }: { m: AiMsg; link: (tex
       </span>
       <div className="ai-body">
         {at}
+        {act}
         <Markdown src={src} chat />
         {!!m.images?.length && <Thumbs paths={m.images} /> /* a screenshot it took (laki_screenshot) */}
         {items && (
@@ -743,6 +747,7 @@ export function Message({ m, link, busy, onPick, stamp }: { m: AiMsg; link: (tex
             ))}
           </div>
         )}
+        {foot}
       </div>
     </div>
   )

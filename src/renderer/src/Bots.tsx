@@ -6,7 +6,7 @@
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { askOpen, BOT_FALLBACKS, BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
-import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotView, View } from '../../shared/types'
+import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -56,6 +56,8 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : (bots.find(x => x.id === kept('laki.botLast', '')) ?? bots[0])))
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
   const [tab, setTab] = useState<Tab>('chat')
+  const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
+  useEffect(() => setThread(undefined), [b?.id]) // another bot: its chat alone
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
   // U9: List or Board, kept; ⌘K's Bots: Board opens it (laki-bots-board)
@@ -230,10 +232,15 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                   ))}
                 </div>
                 <span className="grow" />
+                {!!b.threads?.length && (
+                  <button type="button" className="link small bot-threads" data-tip="Its side threads: open ones, then closed ones" onClick={e => openMenu(e, (b.threads ?? []).toSorted((x, y) => Number(!!x.archived) - Number(!!y.archived) || y.at - x.at).map(t => ({ label: t.title, icon: t.archived ? 'archive' : 'messages', hint: t.archived ? 'closed' : `${t.n ?? 0}`, run: () => (setTab('chat'), setThread(t.id)) })))}>
+                    Threads {b.threads.filter(t => !t.archived).length || ''}
+                  </button>
+                )}
                 <IconButton icon="more" title="Group, pins, on or off, delete" onClick={e => openMenu(e, botMenu(b))} />
               </div>
               {tab === 'chat' ? (
-                <BotChat key={b.id} b={b} view={view} onVault={v => ((vaultFill.v = v), setTab('settings'))} />
+                <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} />
               ) : tab === 'tasks' ? (
                 <BotTasks key={b.id} b={b} />
               ) : tab === 'routines' ? (
@@ -446,9 +453,49 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
 }
 
 // refused before it asked (bots.ts botMay, ai.ts aiAsk): the text back in the box; any other failure its chat says
-const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |\d+ messages wait already)|( is off: turn it on| a day: more tomorrow)/
-function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value: string) => void }) {
-  const chat = `bot:${b.id}`
+const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |no such thread|\d+ messages wait already)|( is at work in its| is off: turn it on| a day: more tomorrow)/
+// F9: its chat and, beside it, the thread you opened (a message's Start a thread, its chip, the bar's Threads): a chat of
+// its own under a head (its title: a click renames it; Close thread or Open again; ×); a narrow window: over the chat,
+// ‹ back to it. Its memory, tasks, vault and limits are the bot's; one of its chats at work at a time (the daemon's)
+function BotChats({ b, view, open, setOpen, onVault }: { b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void }) {
+  const th = b.threads?.find(t => t.id === open)
+  const [err, setErr] = useState('')
+  const op = (o: object) => (setErr(''), api.call<BotThread>('botThread', { id: b.id, thread: th?.id, ...o }).catch(fail(setErr)))
+  const start = (m: AiMsg) => api.call<BotThread>('botThread', { id: b.id, op: 'new', from: m.at, title: m.text.split('\n').find(l => l.trim())?.replace(/^[#>*\s-]+/, '').replace(/^(.{40,56}?)[\s,.;:].*$/, '$1…'), quote: m.text }).then(t => setOpen(t.id))
+  const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} />
+  if (!th) return main
+  const rename = () => void askText('Rename the thread', { value: th.title, ok: 'Rename' }).then(title => void (title?.trim() && op({ op: 'rename', title })))
+  return (
+    <div className="bot-split">
+      <div className="bot-split-main">{main}</div>
+      <aside className="bot-side" aria-label={`Thread: ${th.title}`}>
+        <div className="bot-side-head">
+          <IconButton icon="chevronLeft" title="Back to the chat" className="bot-side-back" onClick={() => setOpen(undefined)} />
+          <Icon name="messages" size={13} />
+          <button type="button" className="link bot-side-title" data-tip="Rename it" onClick={rename}>
+            {th.title}
+          </button>
+          <span className="grow" />
+          {th.archived ? (
+            <button type="button" className="small" onClick={() => void op({ op: 'open' })}>
+              Open again
+            </button>
+          ) : (
+            <button type="button" className="link small" data-tip="Closed, it's kept: the bar's Threads opens it again" onClick={() => void op({ op: 'close' }).then(t => t && setOpen(undefined))}>
+              Close thread
+            </button>
+          )}
+          <IconButton icon="x" title="Hide it (it stays open)" onClick={() => setOpen(undefined)} />
+        </div>
+        {err && <div className="ai-err">{err}</div>}
+        <BotChat key={th.id} b={b} view={view} onVault={onVault} thread={th} />
+      </aside>
+    </div>
+  )
+}
+
+function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown> }) {
+  const chat = `bot:${b.id}${thread ? `:${thread.id}` : ''}`
   const lift = useToastLift()
   const [d, setD] = useState<ChatData>()
   const [err, setErr] = useState('')
@@ -465,7 +512,7 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
   }, [chat])
   useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [d?.chat.length, d?.busy]) // void: Chromium's scroll methods return a promise now
   // read here: its unread dot goes
-  useEffect(() => void (b.unread && api.call('botSet', { id: b.id, seen: Date.now() }).catch(fail(setErr))), [b.unread, b.id])
+  useEffect(() => void (!thread && b.unread && api.call('botSet', { id: b.id, seen: Date.now() }).catch(fail(setErr))), [b.unread, b.id])
   const can = !b.off && !saving && (!!text.trim() || !!images.length)
   const mentions = useMemo(() => botMentionsOf(view, b), [view.workspaces, view.projects, view.bots, b.id, b.projects])
   const named = mentionsIn(text, mentions) // U14: the chips over the box
@@ -476,7 +523,7 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
     setText('')
     setImages([])
     // refused before it asked (off, its spend a day, Laki AI off): said here, and back in the box
-    api.call('botAsk', { id: b.id, text: withBotMentions(sent.text, mentions), images: sent.images.map(i => i.path), queue: true }).catch(e => {
+    api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: withBotMentions(sent.text, mentions), images: sent.images.map(i => i.path), queue: true }).catch(e => {
       if (!REFUSED.test(e.message)) return // it asked, and failed: the chat says so
       setErr(e.message)
       setText(sent.text)
@@ -493,6 +540,28 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
   const [page, setPage] = useState(0)
   const docked = asking[Math.min(page, asking.length - 1)]
   const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  // F9: the main chat's: a message's Start a thread (over it on hover) and its threads' chips (under it)
+  const threadsOf = (m: AiMsg) => {
+    if (!onStart || !onThread || !m.at || (m.role !== 'user' && m.role !== 'ai') || m.laki) return {}
+    const ts = (b.threads ?? []).filter(t => t.from === m.at)
+    return {
+      act: (
+        <button type="button" className="link bot-thread-act" onClick={() => void onStart(m).catch(fail(setErr))}>
+          Start a thread
+        </button>
+      ),
+      foot: ts.length ? (
+        <span className="bot-thread-chips">
+          {ts.map(t => (
+            <button key={t.id} type="button" className={`bot-thread-chip${t.archived ? ' off' : ''}`} onClick={() => onThread(t.id)}>
+              <Icon name="messages" size={11} />
+              {`Thread: ${t.title} · ${t.n ?? 0}`}
+            </button>
+          ))}
+        </span>
+      ) : undefined,
+    }
+  }
   return (
     <>
       <div className="ai-thread" aria-live="polite">
@@ -501,11 +570,11 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
           {!groups.length ? (
             <div className="ai-hello">
               <BotIcon b={b} size={22} />
-              <h2>Give {b.name} a task</h2>
-              <p className="muted">{b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
+              <h2>{thread ? thread.title : `Give ${b.name} a task`}</h2>
+              <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            groups.map((g, i) => (Array.isArray(g) ? <Tools key={i} list={g} live={!!d?.busy && i === groups.length - 1} /> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp />))
+            groups.map((g, i) => (Array.isArray(g) ? <Tools key={i} list={g} live={!!d?.busy && i === groups.length - 1} /> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...threadsOf(g)} />))
           )}
           {d?.busy && (
             <div className="ai-working">
@@ -582,7 +651,7 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
             enter
             onBusy={setSaving}
             rows={2}
-            placeholder={b.off ? `${b.name} is off: its Settings` : `A task for ${b.name}…`}
+            placeholder={b.off ? `${b.name} is off: its Settings` : thread ? `Reply in ${thread.title}…` : `A task for ${b.name}…`}
             send={
               <button className="primary ai-send" aria-label={`Send (${sendKeyName()})`} data-tip={d?.busy ? `Queue it (${sendKeyName()}): sent when this answer ends` : sendTip('Send')} disabled={!can} onClick={send}>
                 <Icon name="arrowRight" size={14} />

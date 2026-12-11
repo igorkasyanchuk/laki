@@ -2797,7 +2797,12 @@ bot* starts from a Maintainer, a Reviewer or a Release helper (each with an Abou
 nothing, its icon from the same picker as a project's (or *Character*: a small face in its color that shows what it's
 doing: looking side to side while it works, a hand up when it asks, a smile for news, eyes shut when idle or off), then what it runs with (each choice says ready or why not) and
 what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
-its tool calls, its answers and questions, Stop. **Memory** is what it keeps in mind: yours, and what it learned (ask
+its tool calls, its answers and questions, Stop. A message's *Start a thread* (over it on hover) opens a side thread
+beside the chat (over it on a phone, ‹ back): a chat of its own that knows the message it came from, its talk kept out
+of the main chat; a chip under the message (*Thread: <title> · n*) opens it again, its title renames it, *Close thread*
+keeps it (the bar's *Threads* lists them, closed ones last, *Open again*). 5 open at most; one quiet for 7 days closes
+itself. Memory, tasks, vault and limits are the bot's; one of its chats works at a time (a message to another waits for
+you to send it again), and a workspace started from a thread wakes that thread. **Memory** is what it keeps in mind: yours, and what it learned (ask
 it to remember something and it keeps it there), with *Keep it as yours* and Delete. **Settings**, its last tab:
 *General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
 to report and what never to do, after About in its every prompt; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›

@@ -334,3 +334,4 @@ needs no bump: `settingsSet` keeps any field.
 325: `botSet`'s `fallbacks` and the view's `Bot.limited` (R16: Runs with's fallbacks for when a bot's backend is at its plan's limit)
 326: `botToken` and the view's `BotView.claudeToken` (a bot's sandboxed claude signs in with a token of its own: claudeSignIn.ts)
 327: `Bot.face` on `botAdd`, `botSet` and the view (V14: a bot's character over its icon)
+328: `botThread` (new, rename, close, open), `botAsk`'s `thread`, `Bot.threads` in the view (F9: a bot's side threads)
