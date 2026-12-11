@@ -163,7 +163,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await rpc('settingsSet', { bots: true })
       const b = await rpc<{ id: string }>('botAdd', { name: 'Helper' })
       const project = (await rpc<View>('state')).projects.find(p => !p.kind)!.id
-      const w = await rpc<{ id: string }>('wsNew', { project, preset: 'none', name: 'bot-work', ...({ bot: b.id } as object) }) // as its tools' wsNew does (call() gives a bot's chat its bot)
+      // its own turn makes it (a bot's tool call counts only from its turn: botWork.ts botOfCall): a fake model that
+      // calls laki_new_workspace, then says it's done
+      const fake = createServer((q, r) => {
+        let body = ''
+        q.on('data', c => (body += c)).on('end', () => {
+          const message = (JSON.parse(body) as { messages: { role: string }[] }).messages.some(m => m.role === 'tool') ? { content: 'Started bot-work.' } : { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_new_workspace', arguments: JSON.stringify({ project, prompt: 'look', preset: 'none', name: 'bot-work' }) } }] }
+          r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message }], usage: { prompt_tokens: 10, completion_tokens: 2 } }))
+        })
+      })
+      await new Promise<void>(ok => fake.listen(0, '127.0.0.1', ok))
+      try {
+        await rpc('settingsSet', { aiEndpoint: { url: `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1`, model: 'fake' } })
+        await rpc('botSet', { id: b.id, backend: 'endpoint' })
+        await rpc('botAsk', { id: b.id, text: 'Start bot-work' })
+      } finally {
+        fake.close()
+      }
+      const w = (await rpc<View>('state')).workspaces.find(x => x.fromBot?.id === b.id)
+      if (!w) throw new Error('its turn made no workspace of its own')
       helper = { bot: b.id, ws: w.id, project }
       await link(`laki://bots/${b.id}`)()
       await waitFor(() => hasText('.bots-page .seg button', 'Workspaces 1'), 'its Workspaces tab')
@@ -188,7 +206,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['workflows', async () => {
       const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
       for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })
-      for (const w of v.workspaces.filter(x => x.name === 'bot-work')) await rpc('wsRm', { id: w.id, allowLose: true })
+      for (const w of v.workspaces.filter(x => x.id === helper?.ws)) await rpc('wsRm', { id: w.id, allowLose: true })
       await rpc('settingsSet', { bots: false })
       await click('[data-rail="workflows"]')()
     }, '.wf-page, .sched-empty'],
