@@ -7,6 +7,7 @@
 // parsed everything written before it, so every query is seen by exactly one answering emulator.
 import pty from '@lydell/node-pty'
 import headless from '@xterm/headless'
+import type { IMarker } from '@xterm/headless'
 import serializeAddon from '@xterm/addon-serialize'
 import { askOf, STEPS, stepAt } from '../shared/ask.ts'
 import type { Ask } from '../shared/types.ts'
@@ -20,6 +21,7 @@ export type Pty = { pid: number; write(d: string): void; resize(cols: number, ro
 export type PtyOpts = { file: string; args: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number }
 
 const SCROLLBACK = 5000
+const TURN_MAX = 512 << 10 // A1: a full-screen agent's turn, the rows it scrolled off: the newest kept
 // a size given before its program's first output is applied at that output (begin): a shell still starting reads the
 // size and writes it back as its line editor sets up (bash's readline: get, then set, before its first prompt), and a
 // size set in between was lost (1 run in 200 of api.test's resize under load). One that prints nothing gets it this long after it starts
@@ -147,6 +149,7 @@ export class Session {
     this.term.parser.registerOscHandler(7501, d => (this.programReport(d), true))
     this.term.parser.registerOscHandler(133, d => (d.startsWith('A') && this.program.prompt(), this.mark(d[0]), false)) // a new prompt; a command's marks
     this.term.parser.registerEscHandler({ final: 'c' }, () => (this.program.clear(), false)) // RIS
+    this.term.onWriteParsed(() => this.turn?.alt && this.term.buffer.active.type === 'alternate' && this.turnSnap())
     // headless replies go to the PTY only while no client answers instead
     this.term.onData(d => {
       if (!this.responder && !this.exited && !this.muted) this.pty.write(d)
@@ -316,6 +319,72 @@ export class Session {
     const out: string[] = []
     for (let i = Math.max(from, end - lines); i < end; i++) out.push(b.getLine(i)?.translateToString(true) ?? '')
     return out.join('\n')
+  }
+
+  // A1 (laki screen --reply): the turn of an agent whose chat Laki doesn't read (agy, grok; opencode's while it works),
+  // from the Enter that began it (turnMark): on the normal screen the mirror's own lines below that line (a marker, kept
+  // in place as the scrollback is trimmed); on the alternate screen (a full-screen TUI keeps only what fits) the rows it
+  // scrolls off, found by comparing each screen it draws with the one before (its rows moved up by d), then the new rows
+  // still on it. What was on the screen when it began (an earlier answer, its frame) is left out by its text.
+  // ponytail: a heuristic: a TUI that redraws a view scrolled by more than a screen at once loses what's between
+  private turn?: { alt: boolean; at?: IMarker; left: Map<string, number>; prev: string[]; off: string[]; size: number }
+  turnMark() {
+    if (!this.agent) return
+    this.turn?.at?.dispose()
+    const alt = this.term.buffer.active.type === 'alternate'
+    const rows = this.rows()
+    const left = new Map<string, number>()
+    for (const x of rows) if (x.trim()) left.set(x, (left.get(x) ?? 0) + 1)
+    this.turn = { alt, at: alt ? undefined : this.term.registerMarker(0), left, prev: rows, off: [], size: 0 }
+  }
+  private rows(): string[] {
+    const b = this.term.buffer.active
+    return Array.from({ length: this.term.rows }, (_, i) => b.getLine(b.baseY + i)?.translateToString(true) ?? '')
+  }
+  private turnSnap() {
+    const t = this.turn!
+    const cur = this.rows()
+    const prev = t.prev
+    t.prev = cur
+    const n = Math.min(prev.length, cur.length)
+    let best = 0
+    let d = 0
+    let top = 0
+    for (let k = 1; k < n; k++) {
+      let m = 0
+      let tp = -1
+      for (let i = 0; i + k < n; i++) if (cur[i].trim() && cur[i] === prev[i + k] && cur[i] !== prev[i]) (m++, tp < 0 && (tp = i)) // moved up by k, not a row that stood still (its frame)
+      if (m > best) (best = m), (d = k), (top = tp)
+    }
+    if (best < 2) return
+    for (const x of prev.slice(top, top + d)) {
+      const was = t.left.get(x)
+      if (was) t.left.set(x, was - 1) // there when it began: an earlier turn's
+      else t.off.push(x), (t.size += x.length + 1)
+    }
+    while (t.size > TURN_MAX && t.off.length) t.size -= t.off.shift()!.length + 1
+  }
+  // the turn's lines (turnMark's), undefined when none was marked or its screen changed kind since
+  turnLines(): string[] | undefined {
+    const t = this.turn
+    const b = this.term.buffer.active
+    if (!t || t.alt !== (b.type === 'alternate')) return
+    if (t.alt) {
+      const left = new Map(t.left)
+      const now = this.rows().filter(x => {
+        const was = left.get(x)
+        return !was || (left.set(x, was - 1), false)
+      })
+      return [...t.off, ...now]
+    }
+    const out: string[] = []
+    for (let i = t.at && !t.at.isDisposed ? t.at.line + 1 : 0, end = this.lineCount(); i < end; i++) {
+      const l = b.getLine(i)
+      const x = l?.translateToString(!b.getLine(i + 1)?.isWrapped) ?? ''
+      if (l?.isWrapped && out.length) out[out.length - 1] += x
+      else out.push(x)
+    }
+    return out
   }
 
   // the line the cursor is on, counted as screenText(lines) counts them; none while it's hidden

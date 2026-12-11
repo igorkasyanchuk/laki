@@ -41,6 +41,7 @@ export function typeInto(s: Session, text: string | Promise<string>, enter = tru
       s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))
       if (!enter) return done()
       setTimeout(() => {
+        s.turnMark() // A1: a message sent: its turn's lines from here (reply.ts; agents' only)
         s.write('\r') // as a separate key, so it isn't part of the paste
         if (!prompted.has(s)) prompted.set(s, Date.now())
         setTimeout(done, 50)

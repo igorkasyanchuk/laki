@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- `laki screen --reply` gives Grok's, Antigravity's and OpenCode's whole last answer, not the end of their screen
 - The floating bubble, the notch island and Talk's pill match the app's glass: a lit rim, softer shadows, the theme's red when recording
 - Tags, key caps, Review's counts and the Reader's tool pills center their words on the capitals
 - What scrolls under a page's head blurs away into it on more pages: Settings, Review, Notes, Workflows' runs, Laki AI and a bot's chat, Usage and Scheduled tasks

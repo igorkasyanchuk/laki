@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // fake grok: records its args, answers each prompt (no hooks: Laki reads its screen and title), then goes quiet;
-// "ask…" waits on a permission prompt (its title says Action Required) until y
+// "ask…" waits on a permission prompt (its title says Action Required) until y; "long N" answers N lines; "tui" goes to
+// the alternate screen as a full-screen TUI (a title row, its chat in the rows under it, an input box at the bottom),
+// where each answer's line is drawn as a new frame, the chat's older rows scrolled off its top (laki screen --reply)
 // Laki AI over ACP (daemon/aiAcp.ts): `grok agent … stdio` speaks ACP as the acp-agent fake does, its args and env logged
 if (process.argv[2] === 'agent' && process.argv.at(-1) === 'stdio') {
   const fs = require('fs')
@@ -27,9 +29,23 @@ if (ri >= 0 && args[ri + 1].startsWith('gone-')) {
 process.stdout.write(`\x1b[?2004hfake grok ${args.join(' ')}\r\n`)
 const title = t => process.stdout.write(`\x1b]2;${t}\x07`)
 let asking = ''
+let tui = false
+const chat = []
+const draw = () => {
+  const rows = process.stdout.rows || 24
+  process.stdout.write(`\x1b[H\x1b[2Jfake grok tui\r\n${chat.slice(-(rows - 4)).join('\r\n')}\x1b[${rows - 2};1H╭────────╮\r\n│ > ${line}`)
+}
 const turn = t => {
   title('⠋ - Thinking - s - grok')
   if (t.startsWith('ask')) return void ((asking = t), title('⚠ Action Required - s - grok'), process.stdout.write('allow? (y/n)\r\n'))
+  if (t === 'tui') return void ((tui = true), process.stdout.write('\x1b[?1049h'), draw(), title('s - grok'))
+  if (tui) chat.push(`> ${t}`)
+  const n = Number(/^long (\d+)$/.exec(t)?.[1] ?? 0)
+  if (n) {
+    let i = 0
+    const next = () => (i++ < n ? ((x => (tui ? (chat.push(x), draw()) : process.stdout.write(`${x}\r\n`)))(`line ${i} of the answer`), setTimeout(next, 4)) : (title('s - grok'), tui ? draw() : process.stdout.write('> ')))
+    return void next()
+  }
   setTimeout(() => (title('s - grok'), process.stdout.write(`answer: ${t}\r\n> `)), 300)
 }
 const flags = ['--resume', '--session-id', '--model', '--rules']
@@ -40,7 +56,7 @@ else process.stdout.write('> ')
 let line = ''
 process.stdin.on('data', d => {
   for (const ch of d.toString().replace(/\x1b\[20[01]~/g, '')) {
-    if (ch === '\r') { process.stdout.write('\r\n'); const t = line; line = ''; if (t === 'exit') process.exit(0); if (asking && t === 'y') { asking = ''; turn('allowed') } else turn(t) }
+    if (ch === '\r') { if (!tui) process.stdout.write('\r\n'); const t = line; line = ''; if (t === 'exit') process.exit(0); if (asking && t === 'y') { asking = ''; turn('allowed') } else turn(t) }
     else if (ch === '\x03') process.exit(130)
     else { line += ch; process.stdout.write(ch) }
   }

@@ -4102,6 +4102,7 @@ export function input(id: string, data: string, c?: Client) {
     // ponytail: Enter in an idle agent starts a turn (claude's hook says so itself); codex's notify ends it, the
     // others' quiet screen (sweepRunning)
     Object.assign(rtOf(id), { status: 'running', since: Date.now() })
+    s.turnMark() // A1: its turn's lines from here (reply.ts)
     changed()
   }
   if (tab && tracked(tab) && (data === '\x1b' || data === '\x03')) interrupted(tab.id, s)

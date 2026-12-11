@@ -40,3 +40,34 @@ test('laki screen --reply: the whole last answer from its chat, not its screen; 
   assert.equal(s.source, 'pty')
   assert.match(s.text, /on-its-screen/)
 })
+
+// A1: an agent whose chat Laki doesn't read (grok): the turn as the terminal's mirror kept it, from the message that
+// began it (source turn-buffer), on the normal screen (the scrollback) and on a full-screen TUI's (the rows it scrolled
+// off its top, each frame compared with the one before), its frame and prompt off, the earlier turn's rows left out
+test('laki screen --reply: an agent with no chat to read: its whole turn from the terminal, a full-screen one too', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'grok', name: 'grok' })
+  const ws = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(w.id)), 'grok idle', 15000) // its tab: the target below
+  const all = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1} of the answer`).join('\n')
+  const said = async (text: string, last: string) => {
+    await rig.rpc('send', { target: ws.id, text })
+    await until(async () => (await rig.rpc('screen', { target: ws.id, lines: 40 })).includes(last), `${text}: its answer`, 15000)
+  }
+
+  await said('long 150', 'line 150 of')
+  assert.ok(!(await rig.rpc('screen', { target: ws.id, lines: 30 })).includes('line 1 of the answer'), 'its screen has only the end')
+  const r = await rig.rpc('screen', { target: ws.id, reply: true })
+  assert.equal(r.source, 'turn-buffer')
+  assert.equal(r.text, all(150), 'every line, the prompt off its end')
+
+  // a full-screen TUI: a 121-line answer under a 30-row screen, its earlier rows scrolled off and gone from the mirror
+  await said('tui', '╭─')
+  await said('long 121', 'line 121 of')
+  const f = await rig.rpc('screen', { target: ws.id, reply: true })
+  assert.equal(f.source, 'turn-buffer')
+  assert.equal(f.text, `fake grok tui\n> long 121\n${all(121)}`.split('\n').slice(1).join('\n'), 'the prompt, then every line in order; its title row and input box off')
+  const cli = await rig.cli('screen', ws.id, '--reply')
+  assert.equal(cli.code, 0, cli.err)
+  assert.match(cli.out, /^> long 121\nline 1 of the answer\n[\s\S]*\nline 121 of the answer\n?$/)
+})
