@@ -219,3 +219,13 @@ test("main.tsx awaits each window's import on its own: each preloads its own CSS
   assert.match(src, /= await import\('\.\/NewWindow'\)/)
   assert.doesNotMatch(src, /[?:]\s*import\('\.\/(App|NewWindow)'\)/, 'no import of either in a ternary')
 })
+
+// V2: Frosted's traffic-light room (the list's head up past the lights, the list and the rail under their row) is the
+// left side's: with the sidebar on the right the lights are over the main card, so none of it applies there
+test("frosted: the traffic lights' .side-head, .sidebar and .rail room leaves out .side-right", () => {
+  const f = readFileSync(new URL('../src/renderer/src/looks/frosted.css', import.meta.url), 'utf8')
+  const rules = f.split('\n').filter(l => /var\(--lights-h\)/.test(l) && /(\.side-head|\.sidebar|\.rail) \{/.test(l))
+  assert.ok(rules.length >= 3, rules.join('\n'))
+  for (const r of rules) assert.match(r, /\.side-right/, r)
+})
+

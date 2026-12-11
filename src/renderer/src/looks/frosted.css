@@ -49,9 +49,10 @@
    more than the classic 74: its button at 84px, its glyph the lights' own gap past them), out of its card. A page beside the rail is a card from the top, its head level with the lights, so it starts
    past them (--f-clear) */
 [data-look='frosted'] .app[data-dz].electron { --f-clear: max(var(--f-gap), calc(80px - var(--f-gap) - var(--rail-w, 68px))); }
-[data-look='frosted'] .app[data-dz].electron .rail { margin-top: var(--lights-h); padding-top: var(--sp-4); border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
-[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar { margin-top: var(--lights-h); }
-[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .side-head { margin: calc(-1px - var(--lights-h)) 0 var(--sp-2); padding-left: max(var(--sp-3), calc(84px - 2 * var(--f-gap) - var(--rail-w, 68px))); }
+[data-look='frosted'] .app[data-dz].electron .rail { border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
+[data-look='frosted'] .app[data-dz].electron:not(.side-right) .rail { margin-top: var(--lights-h); padding-top: var(--sp-4); } /* V2: on the right (Sidebar on the right) the lights are over the main card, not the rail */
+[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left, .side-right) .sidebar { margin-top: var(--lights-h); }
+[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left, .side-right) .side-head { margin: calc(-1px - var(--lights-h)) 0 var(--sp-2); padding-left: max(var(--sp-3), calc(84px - 2 * var(--f-gap) - var(--rail-w, 68px))); }
 [data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left { margin-top: var(--lights-h); padding-top: var(--sp-4); } /* its first button level with the rail's */
 [data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left .strip-drag { height: var(--sp-1); margin-bottom: 0; }
 /* every page's first row on that line too (the Board's columns, the Calendar's bar, My Desk's tabs), as the AI page's
