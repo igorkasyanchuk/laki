@@ -147,3 +147,4 @@ html[data-kb] .fr-thumb-bar { display: none; }
 [data-look='frosted'] .fr-agent-row.on { background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] :is(.fr-note, .fr-gh) { background: var(--panel); } }
 .fr-prim { gap: var(--sp-2); white-space: nowrap; } .fr-prim-n { font-variant-numeric: tabular-nums; opacity: 0.6; font-size: var(--fs-1); } /* the head's next step: n/total until all are viewed */
+.fr-line-edit { position: sticky; left: 8px; width: calc(100% - 16px); margin: var(--sp-1) 8px; padding: var(--sp-1) var(--sp-2); font-size: inherit; } /* U5: Edit this line */

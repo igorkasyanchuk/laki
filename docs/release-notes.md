@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Ship: tick hunks of a file to commit only those (open its diff in the sheet); Review: right-click a line, Edit this line, to fix it in place
 - Review opens on the branch's own diff while it has commits or uncommitted files its PR hasn't (what Ship pushes); the PR's view says what it leaves out, and its expanded lines are of the exact commit shown
 - Review: a file whose diff didn't load (past 100 new files, or a very big diff) is never counted viewed; Load diff reads it, and Ship's files are all listed
 - Bots: Pause all (the Bots page, ⌘K, laki bot pause): nothing a bot would do on its own goes till Resume, while your own messages and agents at work go on; on Resume each hears where its workspaces stand

@@ -26,6 +26,7 @@
 .ship-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ship-risk { flex: none; display: inline-flex; color: var(--waiting); } /* Read with care: riskOf's words (Diff.tsx RiskMark) */
 .ship-diff { max-height: 260px; overflow: auto; margin: 2px 0 6px 22px; }
+.ship-hunk { display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; }
 .ship-form { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; overflow-y: auto; padding: var(--sp-2); margin: calc(-1 * var(--sp-2)); } /* its Base, Reviewers and switches were cut off under the buttons; the padding: a field's focus ring, not clipped */
 .ship-form > * { flex-shrink: 0; }
 .ship-form textarea { resize: vertical; font: inherit; }

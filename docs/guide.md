@@ -854,7 +854,8 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
 - ship: the Ship sheet, then commit, push and open a PR, in a *ship* tab (nothing uncommitted and no commit the base
   lacks: *nothing to ship*; a fork with no `gh repo set-default`: the PR opens on origin's repo; into the workspace's
   base branch when origin has it, else the repo's default). The sheet: on the left the uncommitted files, each with a
-  box (unticked ones stay uncommitted) and its +/−, a click shows its diff, and a mark after the name on one to read
+  box (unticked ones stay uncommitted) and its +/−, a click shows its diff (a box on each hunk: unticked ones stay
+  uncommitted too), and a mark after the name on one to read
   with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
   branch and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any),

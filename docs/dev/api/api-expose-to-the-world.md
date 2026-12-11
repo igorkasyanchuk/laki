@@ -8,7 +8,8 @@
   origin's branches, `gone`; a new `Workspace.base`, local else `origin/<b>`, its own branch refused, agent-refused),
   `run`, `ship` (U5, the Ship sheet's, all optional: `files`, the paths to commit, each `inside` and one of
   `treeOf`'s changes against HEAD (no renames), the commit's tree HEAD's with only those taken from it, the rest left
-  uncommitted; `title`/`body` gh's `--title`/`--body` (glab's `--description`) instead of `--fill`; `draft`; `base`,
+  uncommitted; `hunks` (`{ path: [index] }`, a picked file changed in place: only those hunks of its `git diff HEAD
+  <tree>`, `hunkPatch`, put on HEAD's by `git apply --cached` into the pick index; this Mac's only); `title`/`body` gh's `--title`/`--body` (glab's `--description`) instead of `--fill`; `draft`; `base`,
   the PR's (said: always passed); `reviewers`, logins or org/team, `--reviewer`; `mode` `commit` or `push` stops the
   script there; `allowSecrets`: below), `shipBody` (Update description: scans.md), `shipDraft` (the sheet's start: `treeOf`'s files with +/−, `ahead` of the base, `secrets`: the secret check's finds over every uncommitted file, a `title` from the
   name, else the first prompt's words, a `body` from the first prompt and the agent's last answer, no model asked;

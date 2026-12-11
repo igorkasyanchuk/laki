@@ -456,6 +456,14 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const outdated = (n: ReviewNote) => !!d && !(byFile.get(n.path)?.lines ?? []).some(l => numOf(l, n.side) === n.line && l.text === n.quote)
   const [at, setAt] = useState<At | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  // U5: a line of the worktree's file edited in place (a line's right click: Edit this line), yours only: saved by
+  // PanelApi's apply (fileRead, the line must still be as shown, fileWrite with was), Undo in its toast; then the diff
+  const [lineEdit, setLineEdit] = useState<{ path: string; line: number; text: string } | null>(null)
+  const lineSave = (value: string) => {
+    const e = lineEdit
+    setLineEdit(null)
+    if (e && value !== e.text) void api.apply(e.path, [{ start: e.line, end: e.line, seen: [e.text], lines: [value] }], reload)
+  }
   const add = () => {
     if (!at?.text.trim()) return
     const side = at.line.new === undefined ? 'LEFT' : 'RIGHT'
@@ -625,6 +633,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     const dirs = foldersOf(p)
     const items: MenuItem[] = [
       ...(!all && !gone ? ([{ label: 'Show the file', icon: 'file', run: () => api.preview(p, l?.new) }, { label: 'Open in the editor', icon: 'code', run: () => api.openFile(p) }] as MenuItem[]) : []),
+      ...(!all && !gone && l?.new !== undefined && !IMAGE.test(p) && !byFile.get(p)?.cut ? ([{ label: 'Edit this line', icon: 'pencil', sub: 'here, in the file: Enter saves, Esc leaves it', run: () => setLineEdit({ path: p, line: l.new!, text: l.text.slice(1).replace(/\r$/, '') }) }] as MenuItem[]) : []),
       ...(!all && !IMAGE.test(p) ? ([{ label: blamed.has(p) ? 'Hide blame' : 'Blame', icon: 'history', key: 'b', sub: "who last changed each line: the base's for lines taken out, the branch's for the rest", run: () => blame(p) }] as MenuItem[]) : []),
       ...webItems(all ? { ...api, page: undefined } : api, p, baseName, branch, l), // a PR's file may not be this worktree's: no View as page
       null,
@@ -1098,6 +1107,9 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                       gutter={gutterOf(f.path, fdx)}
                       after={l => (
                         <>
+                          {lineEdit?.path === f.path && l.new === lineEdit.line && !l.text.startsWith('@@') && (
+                            <input className="fr-line-edit mono" aria-label={`Line ${l.new} of ${f.path}`} autoFocus defaultValue={lineEdit.text} spellCheck={false} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), lineSave(e.currentTarget.value)) : e.key === 'Escape' && (e.stopPropagation(), setLineEdit(null)))} onBlur={() => setLineEdit(null)} />
+                          )}
                           {rv.blameBox(f.path, l)}
                           <AnnotRows as={annotsOn(annots, f.path, l)} add={a => addAnnot(f.path, a, l)} />
                           {threadsAt(f.path, l).map(t => (

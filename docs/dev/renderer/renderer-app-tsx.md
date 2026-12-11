@@ -21,7 +21,8 @@
     (an item's `acts`: Changes, Ship; *All actions* is the old ⇥ list), Esc back; the box is `aria-describedby` it, not
     live. Recording mode's private workspaces: `null`. Tested in `test/units-more.test.ts`.
   - Ship (U5): `Ship.tsx`' sheet, Dialogs' `ship`: `shipDraft` and the `diff` (uncommitted) as it opens (`load`), a
-    file's diff on a click (`diffByFile`), Diff.tsx' `RiskMark` after a file's name from walk.ts `risksOf` (`fileRisk`:
+    file's diff on a click (`diffByFile`; a file changed in place with more than one hunk: a box on each hunk's head, the
+    ones left out sent as `hunks`; every one out: the file out), Diff.tsx' `RiskMark` after a file's name from walk.ts `risksOf` (`fileRisk`:
     every hunk's `riskWords`, each once; the Review tab's files and its *Read with care (n)* chip too (beside it Diff.tsx'
     `useHideTests`: walk.ts `isTestPath` files out of Review's and Changes' lists, `laki.hideTests` per project, `OnlyTests`
     when that's all; test/walk.test.ts; `useHideSpace`: Hide whitespace, `laki.hideSpace` per project, ⌘K's item and the

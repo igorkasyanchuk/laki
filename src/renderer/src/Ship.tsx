@@ -55,6 +55,15 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [on, setOn] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
   const [diffs, setDiffs] = useState<Map<string, FileDiff> | null>(null)
+  // U5: hunks left out of a file changed in place (its diff's boxes); a new read of the diffs forgets them (their indexes move)
+  const [cut, setCut] = useState<Map<string, Set<number>>>(new Map())
+  useEffect(() => setCut(new Map()), [diffs])
+  const hunkSet = (path: string, i: number, keep: boolean) => {
+    const s = new Set(cut.get(path))
+    keep ? s.delete(i) : s.add(i)
+    setCut(m => new Map(m).set(path, s))
+    setOn(o => (n => (s.size < (diffs?.get(path)?.hunks.length ?? 0) ? n.add(path) : n.delete(path), n))(new Set(o))) // every hunk out: the file out
+  }
   const [risks, setRisks] = useState<Map<string, string[]>>(new Map()) // riskOf's words per file (walk.ts): a mark, nothing more
   const [going, setGoing] = useState<ShipMode | null>(null)
   // the secret check's finds (the draft's, then a ship's that stopped), the ones you said aren't (their hashes), the last try
@@ -105,6 +114,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const peek = (path: string) => setOpen(o => (o === path ? null : path))
   const all = d?.files ?? []
   const picked = all.filter(f => on.has(f.path))
+  const hunks = Object.fromEntries(picked.flatMap(f => (c => (c?.size ? [[f.path, [...Array(diffs?.get(f.path)?.hunks.length ?? 0).keys()].filter(i => !c.has(i))]] : []))(cut.get(f.path))))
   const nothing = !picked.length && !d?.ahead
   const shown = found.filter(f => (f.commit || on.has(f.file)) && !ok.has(f.hash)) // an unticked file's aren't committed; a commit's goes with the push
   // the primary (and ⌘↵): Open PR, Push to PR, Merge (App's prAct: its confirm, Touch ID, an extension's gate) or Merge
@@ -118,7 +128,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
     setTried(mode)
     try {
       // the files as ticked, always: one an agent wrote since the sheet opened isn't in it, so it stays out
-      const r = await onShip({ message: msg.trim(), files: picked.map(f => f.path), title: prTitle.trim() || undefined, body, draft, base: base.trim() && base.trim() !== d?.base ? base.trim() : undefined, reviewers: reviewers.split(/[\s,]+/).filter(Boolean), mode, autoLand, autoFix, ...(allow.size && { allowSecrets: [...allow] }), ...(hookPick && { allowHooks: hookPick === 'run' ? true : 'skip' }), proof: false /* the section is in the body, as you left it */, ...(walkOn && d?.walk && { walk: true }) })
+      const r = await onShip({ message: msg.trim(), files: picked.map(f => f.path), ...(Object.keys(hunks).length && { hunks }), title: prTitle.trim() || undefined, body, draft, base: base.trim() && base.trim() !== d?.base ? base.trim() : undefined, reviewers: reviewers.split(/[\s,]+/).filter(Boolean), mode, autoLand, autoFix, ...(allow.size && { allowSecrets: [...allow] }), ...(hookPick && { allowHooks: hookPick === 'run' ? true : 'skip' }), proof: false /* the section is in the body, as you left it */, ...(walkOn && d?.walk && { walk: true }) })
       const again = (r as { secrets?: SecretFound[] } | undefined)?.secrets
       if (again) setFound(again)
       const hk = (r as { hooks?: string[] } | undefined)?.hooks
@@ -345,7 +355,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             {all.map(f => (
               <div key={f.path}>
                 <div className="ship-file">
-                  <input type="checkbox" aria-label={`Commit ${f.path}`} checked={on.has(f.path)} onChange={e => setOn(s => (n => (e.target.checked ? n.add(f.path) : n.delete(f.path), n))(new Set(s)))} />
+                  <input type="checkbox" aria-label={`Commit ${f.path}`} checked={on.has(f.path)} onChange={e => (setOn(s => (n => (e.target.checked ? n.add(f.path) : n.delete(f.path), n))(new Set(s))), setCut(m => (m.delete(f.path) ? new Map(m) : m)))} />
                   <span className={`st st-${f.status}`}>{f.status}</span>
                   <button type="button" className="link ship-name" title={f.path} onClick={() => peek(f.path)}>
                     {f.path}
@@ -354,8 +364,9 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
                   <span className="mono small">
                     <span className="add">+{f.add}</span> <span className="del">−{f.del}</span>
                   </span>
+                  {hunks[f.path] && <span className="muted small">{`${hunks[f.path].length} of ${diffs?.get(f.path)?.hunks.length} hunks`}</span>}
                 </div>
-                {open === f.path && <div className="sp-diff ship-diff">{diffs ? <DiffRows fd={diffs.get(f.path) ?? NO_DIFF} split={false} cls={l => lineClass(l)} row={() => ({})} head={l => l.text} /> : <div className="muted small">Loading…</div>}</div>}
+                {open === f.path && <div className="sp-diff ship-diff">{diffs ? <DiffRows fd={diffs.get(f.path) ?? NO_DIFF} split={false} cls={l => lineClass(l)} row={() => ({})} head={l => (f.status === 'M' && l.hunk !== undefined && (diffs.get(f.path)?.hunks.length ?? 0) > 1 ? <label className="ship-hunk"><input type="checkbox" aria-label={`Commit hunk ${l.hunk + 1} of ${f.path}`} checked={on.has(f.path) && !cut.get(f.path)?.has(l.hunk)} onChange={e => hunkSet(f.path, l.hunk!, e.target.checked)} /> {l.text}</label> : l.text)} /> : <div className="muted small">Loading…</div>}</div>}
               </div>
             ))}
           </div>

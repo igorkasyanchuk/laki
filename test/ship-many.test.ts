@@ -44,3 +44,37 @@ test('ship: 5,000 picked files with long paths (past the 1 MB argument limit) co
   assert.equal(pushed.filter(f => f.startsWith('gen/')).length, 5000)
   assert.ok(!pushed.includes('not-picked.txt'), 'only what was picked')
 })
+
+// U5: Ship's per-hunk boxes: only hunk 0 of a file with two goes in the commit; hunk 1 stays in the worktree, uncommitted
+test('ship: hunks picks part of a file, the rest stays uncommitted; a new file or a bad index refused', async t => {
+  const rig = await fresh(t)
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`)
+  writeFileSync(join(rig.repo, 'two.txt'), lines.join('\n') + '\n')
+  execFileSync('git', ['add', 'two.txt'], { cwd: rig.repo, env: rig.env })
+  execFileSync('git', ['commit', '-qm', 'two'], { cwd: rig.repo, env: rig.env })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const now = [...lines]
+  now[2] = 'line 2 kept'
+  now[35] = 'line 35 debug'
+  writeFileSync(join(ws.path, 'two.txt'), now.join('\n') + '\n')
+  writeFileSync(join(ws.path, 'new.txt'), 'new\n')
+  await assert.rejects(rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'commit', files: ['new.txt'], hunks: { 'new.txt': [0] } }), /ships whole/)
+  await assert.rejects(rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'commit', files: ['two.txt'], hunks: { 'two.txt': [5] } }), /changed since Ship read it/)
+  await assert.rejects(rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'commit', files: ['two.txt'], hunks: { 'two.txt': [] } }), /which hunks/)
+  const tab = await rig.rpc('ship', { ws: ws.id, message: 'Only the first', mode: 'commit', files: ['two.txt'], hunks: { 'two.txt': [0] } })
+  const ended = await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)), 'ship done', 60000)
+  assert.equal(ended.code, 0, await rig.screen(tab.id))
+  const committed = execFileSync('git', ['show', 'HEAD:two.txt'], { cwd: ws.path, encoding: 'utf8' })
+  assert.match(committed, /^line 2 kept$/m)
+  assert.match(committed, /^line 35$/m, 'hunk 1 not committed')
+  const left = execFileSync('git', ['diff', 'HEAD', '--', 'two.txt'], { cwd: ws.path, encoding: 'utf8' })
+  assert.match(left, /^\+line 35 debug$/m, 'hunk 1 still uncommitted')
+  assert.doesNotMatch(left, /line 2 kept/)
+  // the last hunk alone, past two that add lines: its place moved back by what they added
+  writeFileSync(join(ws.path, 'two.txt'), [...lines.slice(0, 2), 'a', 'b', ...lines.slice(2, 18), 'c', ...lines.slice(18, 36), 'end', ...lines.slice(36)].join('\n') + '\n')
+  const tab2 = await rig.rpc('ship', { ws: ws.id, message: 'Only the last', mode: 'commit', files: ['two.txt'], hunks: { 'two.txt': [2] } })
+  const ended2 = await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === tab2.id)), 'ship done', 60000)
+  assert.equal(ended2.code, 0, await rig.screen(tab2.id))
+  assert.equal(execFileSync('git', ['show', 'HEAD:two.txt'], { cwd: ws.path, encoding: 'utf8' }), [...lines.slice(0, 2), 'line 2 kept', ...lines.slice(3, 36), 'end', ...lines.slice(36)].join('\n') + '\n') // hunk 0 (line 2 back, a and b) not in it
+})
