@@ -3,7 +3,7 @@
 // them, its address kept (remote.ts)
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -57,7 +57,8 @@ test('a permanent tunnel: set up in Settings, its DNS record, one cloudflared fo
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'perm' })
   const tunnels = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).tunnels
-  const ingress = () => readFileSync(join(rig.data, 'cloudflared/ingress.yml'), 'utf8')
+  // each connector's own ingress file (R19): the newest one's
+  const ingress = () => (d => readFileSync(join(d, readdirSync(d).filter(f => /^ingress-.*\.yml$/.test(f)).sort((a, b) => +a.split('-')[2].split('.')[0] - +b.split('-')[2].split('.')[0]).at(-1)!), 'utf8'))(join(rig.data, 'cloudflared'))
   const own = JSON.parse(readFileSync(join(rig.data, 'daemon.json'), 'utf8')).port // Laki's API: never through a tunnel
   await assert.rejects(rig.rpc('tunnelStart', { ws: ws.id, port: own }), /Laki's own port/)
   await assert.rejects(rig.rpc('tunnelStart', { ws: ws.id, port: 3000, host: 'shop' }), /set your named tunnel and its domain in Settings › Tunnels first/)
@@ -80,7 +81,7 @@ test('a permanent tunnel: set up in Settings, its DNS record, one cloudflared fo
   const shop = await rig.rpc('tunnelStart', { ws: ws.id, port: 3000, host: 'Shop' })
   assert.deepEqual(shop, { port: 3000, url: 'https://shop.example.com', mails: [], host: 'shop.example.com' })
   assert.match(log(), /cloudflared tunnel route dns laki shop\.example\.com\n/)
-  assert.match(log(), new RegExp(`cloudflared tunnel --no-autoupdate --config ${join(rig.data, 'cloudflared/ingress.yml')} run laki\n`))
+  assert.match(log(), new RegExp(`cloudflared tunnel --no-autoupdate --config ${join(rig.data, 'cloudflared/ingress-')}\\d+-\\d+\\.yml run laki\n`))
   assert.match(ingress(), /- hostname: shop\.example\.com\n {4}service: http:\/\/localhost:3000\n {2}- service: http_status:404\n/)
   assert.deepEqual(await rig.rpc('tunnelStart', { ws: ws.id, port: 3000, host: 'shop.example.com' }), shop) // the same: that one
   await assert.rejects(rig.rpc('tunnelStart', { ws: ws.id, port: 3000, host: 'other' }), /:3000 is exposed already at shop\.example\.com: stop that first/)
@@ -96,6 +97,9 @@ test('a permanent tunnel: set up in Settings, its DNS record, one cloudflared fo
   assert.equal(api.url, 'https://api.example.com')
   assert.match(ingress(), /api\.example\.com[^]*shop\.example\.com/)
   await until(() => log().split('cloudflared named stopped').length === 2, 'the first connector stopped for the second')
+  // R19: the second started (and registered) before the first was stopped: no gap for shop
+  const runs = [...log().matchAll(/cloudflared tunnel --no-autoupdate --config \S+ run laki\n/g)].map(m => m.index!)
+  assert.ok(runs.length >= 2 && runs[1] < log().indexOf('cloudflared named stopped'), log())
   assert.deepEqual((await tunnels()).map((x: any) => [x.port, x.url, x.host]), [[3000, 'https://shop.example.com', 'shop.example.com'], [4000, 'https://api.example.com', 'api.example.com']])
   await rig.rpc('tunnelStop', { ws: ws.id, port: 3000 })
   await until(() => !/shop/.test(ingress()), 'shop taken off')
@@ -124,11 +128,16 @@ test('a permanent tunnel: set up in Settings, its DNS record, one cloudflared fo
   await rig.rpc('tunnelStart', { ws: ws.id, port: 5000, host: 'web' })
   assert.match((await tunnels())[0].down, /goes to your tunnel laki, not laki2/)
   assert.doesNotMatch(ingress(), /api/)
-  const running = () => spawnSync('pgrep', ['-f', join(rig.data, 'cloudflared/ingress.yml')]).status === 0
+  const running = () => spawnSync('pgrep', ['-f', join(rig.data, 'cloudflared/ingress-')]).status === 0
   assert.ok(running(), 'the connector runs while a tunnel is up')
   await rig.rpc('tunnelStop', { ws: ws.id, port: 5000 })
   await rig.rpc('tunnelStop', { ws: ws.id, port: 4000 })
   // none left: the connector stops. By its process, not by a stop line per start in the fake's log: one that ended
   // with the daemon's restart above may be gone before its trap wrote (R9: seen under load)
   await until(() => !running(), 'none left: the connector stops').catch(e => assert.fail(`${e.message}\n${log()}`))
+  // R19: the daemon stopped while one replaces another: both stop with it
+  await rig.rpc('tunnelStart', { ws: ws.id, port: 5000, host: 'web' })
+  await rig.rpc('tunnelStart', { ws: ws.id, port: 6000, host: 'docs' })
+  await rig.stop()
+  await until(() => !running(), 'none left after the daemon stopped').catch(e => assert.fail(`${e.message}\n${log()}`))
 })

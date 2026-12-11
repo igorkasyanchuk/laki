@@ -939,7 +939,8 @@ address on your own domain (below). It needs
   tunnel's name and the domain, and checks each step. The popup then offers *Address*: *A random one, for a while* or
   *Permanent, on example.com* with a name (one word, prefilled from the workspace and port). Laki adds its DNS record
   once (`cloudflared tunnel route dns`, never over a record that's there) and runs one cloudflared for all of them
-  (`<data>/cloudflared/ingress.yml`). *Stop* takes it off the tunnel; the DNS record stays. Anyone can open a
+  (`<data>/cloudflared/ingress-*.yml`; a change starts the new one beside the old, which serves until the new one is
+  up: no gap for the others). *Stop* takes it off the tunnel; the DNS record stays. Anyone can open a
   permanent address, and certificate logs make such names easy to find: protect it with Cloudflare Access in your
   dashboard (Zero Trust › Access) when it shouldn't be open. An agent can't make one.
 

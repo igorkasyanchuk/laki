@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -30,7 +30,7 @@ const ping = (port: number, token: string, origin?: string) => farFetch(`http://
 test('D1: My domain, a stable address on your named tunnel: the same origin each start, a PIN always, the connector shared; refusals', async t => {
   const rig = await fresh(t)
   const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8')
-  const ingress = () => readFileSync(join(rig.data, 'cloudflared/ingress.yml'), 'utf8')
+  const ingress = () => (d => readFileSync(join(d, readdirSync(d).filter(f => /^ingress-.*\.yml$/.test(f)).sort((a, b) => +a.split('-')[2].split('.')[0] - +b.split('-')[2].split('.')[0]).at(-1)!), 'utf8'))(join(rig.data, 'cloudflared')) // the newest connector's (R19)
   await assert.rejects(rig.rpc('remoteStart', { hours: 1, host: '' }), /My domain: set your named tunnel and its domain in Settings › Tunnels first/)
   await named(rig)
   await assert.rejects(rig.rpc('remoteStart', { hours: 1, via: 'tailscale', host: 'x' }), /My domain is through cloudflare/)
@@ -67,7 +67,7 @@ test('D1: My domain, a stable address on your named tunnel: the same origin each
 
   // stopped: the connector with it (nothing else on it), its origin refused; started again: the same address (a bookmark works), a new link
   await rig.rpc('remoteStop')
-  await until(() => spawnSync('pgrep', ['-f', join(rig.data, 'cloudflared/ingress.yml')]).status !== 0, 'none left on the connector: it stops')
+  await until(() => spawnSync('pgrep', ['-f', join(rig.data, 'cloudflared/ingress-')]).status !== 0, 'none left on the connector: it stops')
   assert.equal(await rpcAt(port, url, jar), 403)
   const again = await rig.rpc('remoteStart', { hours: 2, host: 'laki' })
   assert.equal(again.url, url)

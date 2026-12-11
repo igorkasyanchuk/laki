@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import { secret as e2eSecret, unwrap, wrap } from './e2e.ts'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -350,12 +350,28 @@ async function routeDns(name: string, host: string) {
     throw new Error(`cloudflared couldn't route ${host} to ${name}: ${out.split('\n').filter(l => /ERR|error|failed/i.test(l)).pop()?.trim() ?? firstLine(e)}`)
   })
 }
-type Connector = { cf: Cf; key: string; ready: Promise<void>; up?: boolean }
+// file: its ingress, one of its own (the one before reads its own as long as it runs); hosts: what it serves; prev: the
+// one it replaces, serving till this one is up (restored if this one fails while that one still runs)
+type Connector = { cf: Cf; key: string; ready: Promise<void>; up?: boolean; file: string; hosts: Set<string>; prev?: Connector; ended?: boolean }
 let conn: Connector | undefined
 let connTries = 0
 let connTimer: ReturnType<typeof setTimeout> | undefined
-// every permanent tunnel through one cloudflared, started again as their list changes (ponytail: cloudflared reads its
-// ingress only as it starts, so the others are off the air for a second or two) or when it ends on its own; none: stopped
+let connSeq = 0
+// R19: replaced ones, each stopped CONN_GRACE after the new one registered (its requests in flight finish), or OVERLAP_MAX
+// after the new one started if it's slow to; shutdown stops them too (tunnelsDown)
+const draining = new Set<Connector>()
+const CONN_GRACE = 1500
+const OVERLAP_MAX = 10_000
+function retire(c?: Connector) {
+  if (!c || c === conn || draining.has(c)) return
+  retire(c.prev) // the one it was still to replace: goes too
+  c.prev = undefined
+  draining.add(c)
+  setTimeout(() => (c.cf.stop(), draining.delete(c), rmSync(c.file, { force: true })), CONN_GRACE).unref?.()
+}
+// every permanent tunnel through one cloudflared, started again as their list changes (cloudflared reads its ingress only
+// as it starts: the new one starts beside the one before, which serves till the new one registered, R19) or when it
+// ends on its own; none: stopped
 function connect(): Promise<void> {
   const n = named()
   // one whose DNS record goes to another named tunnel (its name changed in Settings) can't be served by this one
@@ -369,8 +385,9 @@ function connect(): Promise<void> {
   const key = JSON.stringify([n?.name, ins])
   if (conn?.key === key) return conn.ready
   clearTimeout(connTimer)
-  conn?.cf.stop()
+  const prev = conn
   conn = undefined
+  if (!ins.length || !n) retire(prev)
   if (!ins.length) return Promise.resolve()
   if (!n) {
     for (const t of list) t.down = 'no named tunnel set: Settings › Tunnels'
@@ -379,9 +396,11 @@ function connect(): Promise<void> {
   }
   const folder = join(dir, 'cloudflared')
   mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const file = join(folder, 'ingress.yml')
+  const file = join(folder, `ingress-${process.pid}-${++connSeq}.yml`)
+  const live = new Set([prev, ...draining].map(c => c?.file))
+  for (const f of readdirSync(folder)) if (/^ingress.*\.yml$/.test(f) && !live.has(join(folder, f))) rmSync(join(folder, f), { force: true }) // a crash's, an older Laki's ingress.yml
   writeAtomic(file, `# Laki's permanent tunnels (Settings › Tunnels): written each time one starts or stops\ningress:\n${ins.map(([h, to]) => `  - hostname: ${h}\n    service: ${to}\n`).join('')}  - service: http_status:404\n`, 0o600)
-  const me = {} as Connector
+  const me = { file, hosts: new Set(ins.map(([h]) => h)), prev } as Connector
   const { cf, url } = publisher('cloudflared', 'cloudflared', ['tunnel', '--no-autoupdate', '--config', file, 'run', n.name], /Registered tunnel connection/, why => connDown(me, `cloudflared ended (${why})`), ['Permanent tunnels', 'tunnel:named'])
   Object.assign(me, {
     cf,
@@ -393,6 +412,8 @@ function connect(): Promise<void> {
         for (const t of list) if (tunnels.get(keyOf(t)) === t) Object.assign(t, { url: `https://${t.host}`, down: undefined })
         me.up = true
         if (far && remote === far) far.down = undefined // up: the page reconnects at its own address
+        retire(me.prev)
+        me.prev = undefined
         keep()
         changed()
       },
@@ -404,14 +425,18 @@ function connect(): Promise<void> {
   })
   me.ready.catch(() => {})
   conn = me
+  if (prev) setTimeout(() => (retire(me.prev), (me.prev = undefined)), OVERLAP_MAX).unref?.() // slow to register: the one before goes anyway (not one restored as conn)
   return me.ready
 }
 function connDown(me: Connector, why: string) {
+  me.ended = true
   if (conn !== me) return
-  conn = undefined
+  // the one it replaced still serving: back to it (its own hosts stay up) till the next start
+  const back = me.prev && !me.prev.ended && !draining.has(me.prev) ? me.prev : undefined
+  conn = back
   if (connTries < AGAIN.length) log(`permanent tunnels: ${why}; starting cloudflared again`)
-  for (const t of tunnels.values()) if (t.host) t.down = why
-  if (remote?.host) remote.down = why
+  for (const t of tunnels.values()) if (t.host && !back?.hosts.has(t.host)) t.down = why
+  if (remote?.host && !back?.hosts.has(remote.host)) remote.down = why
   changed()
   connTimer = setTimeout(() => void connect().catch(() => {}), AGAIN[Math.min(connTries++, AGAIN.length - 1)])
   connTimer.unref?.()
@@ -467,7 +492,8 @@ export function stopTunnels(ws?: string, permanent = false) {
 export function tunnelsDown() {
   for (const t of tunnels.values()) clearTimeout(t.timer), t.cf?.stop()
   clearTimeout(connTimer)
-  conn?.cf.stop()
+  for (const c of [conn, conn?.prev, ...draining]) c?.cf.stop()
+  draining.clear()
   conn = undefined
   tunnels.clear()
 }

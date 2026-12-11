@@ -18,8 +18,12 @@ popup's *Address* when `cloudflared`'s `named` is there): a locally managed name
 login`'s `~/.cloudflared/cert.pem`, `tunnel create`'s `<id>.json`), `hostOf` (one label, `LABEL`, under the domain:
 Cloudflare's universal certificate covers one level), `routeDns` (`tunnel route dns <name> <host>` once, never
 `--overwrite-dns`: a record that's another's is refused), then `connect`: one cloudflared for all of them, `tunnel
---no-autoupdate --config <data>/cloudflared/ingress.yml run <name>` (an ingress rule per hostname, then 404), up at
-`Registered tunnel connection`, started again as the list changes (the `key`) or when it ends (`connDown`, `AGAIN`);
+--no-autoupdate --config <data>/cloudflared/ingress-<pid>-<n>.yml run <name>` (an ingress rule per hostname, then 404; a
+file each, so the one before keeps its own), up at `Registered tunnel connection`, started again as the list changes (the
+`key`) or when it ends (`connDown`, `AGAIN`). R19: a change starts the new one beside the one before (`prev`), which
+serves till the new one registered, then `retire` stops it `CONN_GRACE` (1.5 s) later, or `OVERLAP_MAX` (10 s) after the
+start if the new one is slow; a new one that fails while the one before runs goes back to it (`connDown`); `tunnelsDown`
+stops the draining ones too;
 `url` is `https://<host>` and stays. A tunnel's `via` is the named tunnel its record goes to: after another name in
 Settings, `connect` leaves the others out, `down` (*stop it, remove that record…*). A random start on a port a permanent
 one has is refused, as the other way round; the hostname is checked free again after `routeDns`. Who gets in is Cloudflare Access's (your dashboard): Laki sets none, and the popup
