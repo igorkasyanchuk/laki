@@ -207,3 +207,20 @@ test("release.sh's awake: a build's run starts again under caffeinate once, on m
   const notarize = release.indexOf('npx electron-builder --mac dmg zip')
   assert.ok(release.lastIndexOf('the notary credentials are not readable now (a locked screen hides them)', notarize) > release.indexOf('say "Checks"'), 'asked again right before the notarization')
 })
+
+// E4: a release's rerun on the very clean tree whose tests passed skips them (scripts/test-stamp.ts), loudly; anything
+// else runs them: another tree, another node, a dirty tree, --retest, no stamp or a broken one
+test("release.sh's test stamp: the same clean tree and node skip the tests; another tree, node, a dirty tree or --retest run them", async () => {
+  const { stampSkip } = await import('../scripts/test-stamp.ts')
+  const stamp = JSON.stringify({ tree: 'abc123', node: 'v26.13.1', at: '2026-12-11T10:00:00.000Z' })
+  assert.equal(stampSkip(stamp, { tree: 'abc123', node: 'v26.13.1' }), 'tests: passed on this tree at 2026-12-11T10:00:00.000Z, skipped (--retest runs them)')
+  assert.equal(stampSkip(stamp, { tree: 'def456', node: 'v26.13.1' }), undefined, 'another tree')
+  assert.equal(stampSkip(stamp, { tree: 'abc123', node: 'v24.0.0' }), undefined, 'another node')
+  assert.equal(stampSkip(stamp, { tree: 'abc123', node: 'v26.13.1', dirty: true }), undefined, 'a dirty tree')
+  assert.equal(stampSkip(stamp, { tree: 'abc123', node: 'v26.13.1', retest: true }), undefined, '--retest')
+  assert.equal(stampSkip(undefined, { tree: 'abc123', node: 'v26.13.1' }), undefined, 'no stamp')
+  assert.equal(stampSkip('{', { tree: 'abc123', node: 'v26.13.1' }), undefined, 'a broken one')
+  const bad = spawnSync('bash', ['scripts/release.sh', '--from=deploy'], { cwd: root, encoding: 'utf8' })
+  assert.equal(bad.status, 1)
+  assert.match(bad.stderr, /--from: build, sign, smoke or upload/)
+})

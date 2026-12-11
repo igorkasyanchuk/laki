@@ -172,12 +172,13 @@ changing it: [AGENTS.md](../AGENTS.md).
   that start a workspace.
 - **Laki AI** (optional): ask in plain words, or paste a screenshot of PR links, and it works Laki for you: starts
   workspaces, reviews PRs in their own worktrees, sends prompts, tells you what your agents are doing, makes extensions. It runs on
-  OpenRouter (your API key) or on claude -p / codex exec, and every ask's tokens and cost are logged.
+  OpenRouter (your API key), claude -p / codex exec, Grok, Antigravity or OpenCode (on your plan) or your own
+  endpoint, and every ask's tokens and cost are logged.
 - **Git**: ship (commit, push, open a PR), fork a workspace with its chat, archive and restore.
 - **Scripts and ports**: setup, teardown, run, test, lint, format and deploy scripts per project (any number of
   lines); ▷ Run starts the run script in its tab, ■ stops it, Run ▾ runs the others, each in a tab of its own; listening ports you click to open, name (`.laki.json`), stop (✕), or expose to
   the world (a public trycloudflare.com link and its QR code, optionally only for some email addresses).
-- **Look**: 104 themes, including Warp-style gradients and eighty-two that also change shapes, borders and type;
+- **Look**: 104 themes, including Warp-style gradients and 82 that also change shapes, borders and type;
   glass (a see-through window, as see-through as you set, with a color glow); Inter and 25 terminal fonts
   built in (JetBrains Mono, Fira Code, Cascadia Code, Source Code Pro, IBM Plex Mono, Geist Mono, Hack, Iosevka,
   Inconsolata, Roboto Mono, Victor Mono; Omarchy's iA Writer Mono, Cascadia Mono, Noto Sans Mono and DejaVu Sans Mono;

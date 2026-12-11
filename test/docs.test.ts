@@ -275,6 +275,7 @@ test("docs: the theme and look counts features.md and the guide state are themes
   assert.match(features, new RegExp(`\\b${total} themes, ${looks} of which change shapes`), 'docs/features.md')
   const guide = readFileSync(new URL('../docs/guide.md', import.meta.url), 'utf8')
   assert.match(guide, new RegExp(`\\b${total} themes\\b`), 'docs/guide.md')
+  assert.match(guide, new RegExp(`\\b${looks} that also change shapes`), 'docs/guide.md: its looks')
 })
 
 

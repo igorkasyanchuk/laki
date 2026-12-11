@@ -1,4 +1,4 @@
-// npm test: every test file, 4 at a time, the longest first (test-order.ts), through node:test's run(), which keeps
+// npm test: every test file, 4 at a time (LAKI_TEST_CONCURRENCY: 1 to 16), the longest first (test-order.ts), through node:test's run(), which keeps
 // the order it's given (node --test sorts its files by name); the spec reporter and test-history.ts' on stdout, as
 // the CLI's flags gave them. Files named: those only, in that order. Exit 1 on a failure
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
@@ -16,7 +16,8 @@ for (const k of Object.keys(process.env)) if (STARTER_ENV.test(k) && k !== 'FORC
 const named = process.argv.slice(2)
 const all = readdirSync('test').filter(f => f.endsWith('.test.ts')).map(f => `test/${f}`)
 const files = named.length ? named : order(all, parse(historyText()))
-const s = run({ files: files.map(f => resolve(f)), concurrency: 4, execArgv: ['--experimental-strip-types', '--no-warnings'] })
+const at = Math.min(16, Math.max(1, Math.floor(Number(process.env.LAKI_TEST_CONCURRENCY)) || 4)) // 4: 6 was no quicker on an 8-core Mac
+const s = run({ files: files.map(f => resolve(f)), concurrency: at, execArgv: ['--experimental-strip-types', '--no-warnings'] })
 s.on('test:fail', e => void (e.todo === undefined || e.todo === false ? (process.exitCode = 1) : 0)) // a todo test's failure fails nothing, as with node --test
 s.compose(spec).pipe(process.stdout)
 s.compose(history).pipe(process.stdout)

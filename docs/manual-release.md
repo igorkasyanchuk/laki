@@ -185,6 +185,8 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 | `--adhoc` | no Developer ID: ad-hoc signed, not notarized |
 | `--any-branch` | release from a branch other than `main` |
 | `--fresh-install` | `npm ci` even when package-lock.json and node are as at the last release (it skips it then) |
+| `--retest` | the tests even when they passed on this very clean tree and node (`node_modules/.laki-tests-ok`, `scripts/test-stamp.ts`: a rerun skips them then, said loudly; a tree with anything uncommitted always runs them) |
+| `--from=build\|sign\|smoke\|upload` | a rerun after a later stage failed starts there, each stage before it skipped loudly (the checks too): `build` (the build, its size, the window's smoke test, the sheet), `sign` (electron-builder: signing, notarizing), `smoke` (pack-smoke, the memory budget), `upload` (commit, tag, upload); each needs what the one before left in `dist/release/<v>` |
 | `scripts/release.sh upload <v>` | upload `dist/release/<v>` to its draft again (`--clobber`), e.g. after a failed upload |
 | `scripts/release.sh publish <v>` | push the tag `v<v>`; the draft goes live and, unless it's a pre-release, *latest* and the tap's cask; its contact sheet becomes the baseline |
 | `LAKI_SKIP_EVAL=1` | no Laki AI evals against a model (said loudly); without `OPENROUTER_API_KEY` they're skipped with a warning too |
@@ -195,7 +197,8 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 
 ## When something fails
 
-- **Before the commit** (checks, a build, a smoke test): the version and notes are back as they were. Fix it, run again.
+- **Before the commit** (checks, a build, a smoke test): the version and notes are back as they were. Fix it, run again:
+  on the same clean tree the tests are skipped (`--retest` runs them); `--from=<stage>` starts at the stage that failed.
 - **The upload**: the commit, the tag and the builds are kept. `scripts/release.sh upload <v>`.
 - **The tap**: the release is live anyway. `scripts/release.sh tap <v>`.
 - **Notarization rejected**: `xcrun notarytool history --keychain-profile laki-notary`, then

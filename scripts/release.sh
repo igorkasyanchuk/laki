@@ -3,7 +3,7 @@
 # (signed and notarized with the Developer ID in the Keychain), Linux arm64 and x64 AppImages (Docker), each one
 # smoke-tested (and the window walked first: npm run test:ui, LAKI_SKIP_UI=1 skips it, loudly; then the contact sheet against the last release's, LAKI_SKIP_SHEET=1; the memory budget after: npm run mem, LAKI_SKIP_MEM=1), then a draft release on the public releases repo (package.json's build.publish). Nothing goes live
 # until `publish`.
-#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install]
+#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install] [--retest] [--from=build|sign|smoke|upload]
 #   scripts/release.sh upload <x.y.z>     upload dist/release/<x.y.z> to its draft (again, after a failed upload)
 #   scripts/release.sh publish <x.y.z>    push the tag, and the draft goes live, then the Homebrew tap follows it
 #   scripts/release.sh tidy <x.y.z>       the other published releases' builds out of every worktree's dist/release (publish's)
@@ -197,13 +197,16 @@ case $1 in
   cask) [ -f "$3" ] || die "usage: scripts/release.sh cask <version> <SHA256SUMS.txt>"; cask "${2#v}" "$3" || die "no Laki-${2#v}-arm64.dmg in $3"; exit ;;
 esac
 
-BUMP=minor UPLOAD=1 ADHOC=0 SKIP= ANY=0 FRESH=0
+BUMP=minor UPLOAD=1 ADHOC=0 SKIP= ANY=0 FRESH=0 RETEST=0 FROM=
 for a in "$@"; do
   case $a in
     --no-upload) UPLOAD=0 ;;
     --adhoc) ADHOC=1 ;;
     --any-branch) ANY=1 ;;
     --fresh-install) FRESH=1 ;;
+    --retest) RETEST=1 ;;
+    --from=build | --from=sign | --from=smoke | --from=upload) FROM=${a#--from=} ;;
+    --from=*) die "--from: build, sign, smoke or upload" ;;
     --skip=*) SKIP=${a#--skip=} ;;
     -h | --help) sed -n '2,8p' "$0"; exit ;;
     -*) die "unknown option $a (--help)" ;;
@@ -278,6 +281,20 @@ else
 fi
 echo "Releases: $REPO$([ $UPLOAD = 1 ] || echo ' (not this time: --no-upload)')"
 
+# --from=<stage>: a rerun after a later stage failed starts there, the stages before taken as done, said loudly (the
+# Checks too): build (the renderer's and main's build, size, the window's smoke test, the sheet), sign (electron-builder, its checks),
+# smoke (pack-smoke, the memory budget), upload (commit, tag, upload); each needs what the one before left in dist
+STAGES=(checks build sign smoke upload)
+at() { # the stage $1 runs: none of --from's, or at or after it
+  local s f=0
+  [ -n "$FROM" ] || return 0
+  for s in "${STAGES[@]}"; do
+    [ "$s" = "$FROM" ] && f=1
+    [ "$s" = "$1" ] && return $((1 - f))
+  done
+}
+skipped() { printf '\n\033[1;31m!!! --from=%s: %s SKIPPED\033[0m\n\n' "$FROM" "$1"; }
+
 say "Checks"
 # npm ci only when package-lock.json or node changed since the last one here (node_modules/.laki-lock-sha), or
 # --fresh-install: a release after another on the same dependencies skips the reinstall
@@ -288,6 +305,7 @@ if [ $FRESH = 1 ] || [ "$(cat node_modules/.laki-lock-sha 2>/dev/null)" != "$LOC
 else
   echo "npm ci: skipped, package-lock.json and node as at the last one (--fresh-install runs it)"
 fi
+if at checks; then
 npm run typecheck
 # the dependency audit and Laki AI's evals run beside the tests (the registry and a model: mostly waiting), each into
 # a log of its own, read out and judged once the tests are done. bg: their pids, stopped if the tests fail
@@ -308,7 +326,15 @@ else
   (nice -n 10 npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log" 2>&1; echo $? > "$BG/eval.code") & bg+=($!)
 fi
 bgStop() { for p in "${bg[@]}"; do pkill -TERM -P "$p" 2> /dev/null; kill "$p" 2> /dev/null; done; rm -rf "$BG"; } # each one's npm too (it ends its own child): the eval spends money
-npm run test:release || { [ ${#bg[@]} = 0 ] || bgStop; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+# a rerun on the very clean tree whose tests passed (scripts/test-stamp.ts: node_modules/.laki-tests-ok, its tree and
+# node) skips them, loudly; --retest runs them. A tree with anything uncommitted: always run, never stamped
+TREE=$(git rev-parse 'HEAD^{tree}') DIRTY=$(git status --porcelain)
+if said=$(node --experimental-strip-types --no-warnings scripts/test-stamp.ts check "$TREE" "$(node -v)" ${DIRTY:+dirty} $([ $RETEST = 1 ] && echo retest)); then
+  printf '\n\033[1;33m!!! %s\033[0m\n\n' "$said"
+else
+  npm run test:release || { [ ${#bg[@]} = 0 ] || bgStop; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+  [ -n "$DIRTY" ] || node --experimental-strip-types --no-warnings scripts/test-stamp.ts write "$TREE" "$(node -v)"
+fi
 [ ${#bg[@]} = 0 ] || wait "${bg[@]}" || true
 if [ -f "$BG/audit.code" ]; then
   say "The dependency audit"
@@ -321,6 +347,7 @@ if [ -f "$BG/eval.code" ]; then
   [ "$(cat "$BG/eval.code")" = 0 ] || die "Laki AI's evals failed more than 2 asks: no release. Its results: $ROOT/dist/ai-evals"
 fi
 rm -rf "$BG"
+else skipped "the typecheck, the tests, the dependency audit and Laki AI's evals are"; fi
 
 say "Version"
 BUMPED=0 DONE=0
@@ -385,6 +412,7 @@ if [ ${#MAC[@]} -gt 0 ]; then
   if want mac-x64; then # node-pty's Intel binary next to this Mac's (npm installs only the host's), as pack:x64 does: the tarball package-lock.json pins, its integrity checked
     node --experimental-strip-types --no-warnings scripts/x64-pty.ts || die "node-pty's Intel binary: not as package-lock.json pins it"
   fi
+  if at build; then
   npm run build
   # the window's first load against package.json's lakiSize (scripts/size.ts, 3% allowed), as dmg.sh checks it
   npm run size || die "over the first load's size budget: no release. Smaller, or raised on purpose: npm run size -- --write"
@@ -414,7 +442,9 @@ if [ ${#MAC[@]} -gt 0 ]; then
     fi
     rm -f "$SHEET_LOG"
   fi
+  else skipped "the build, its size, the window's smoke test and the sheet are"; fi
   linuxStart # Docker beside the signing and Apple's notarization
+  if at sign; then
   if [ $ADHOC = 0 ]; then # asked at the preflight too, an hour of tests and builds ago: a locked screen hides them since
     xcrun notarytool history --keychain-profile "$PROFILE" > /dev/null 2>&1 ||
       die "the notary credentials are not readable now (a locked screen hides them): unlock the Mac and run npm run release again"
@@ -427,6 +457,8 @@ if [ ${#MAC[@]} -gt 0 ]; then
       xcrun stapler validate "$app"
     fi
   done
+  else skipped "electron-builder (signing, notarizing) is: $OUT's builds as they are"; fi
+  if at smoke; then
   T=${TMPDIR:-/tmp}
   if want mac-arm64; then say "Smoke test: macOS arm64"; APP=$ROOT/$OUT/mac-arm64/Laki.app bash scripts/pack-smoke.sh "$T/laki-smoke-arm64"; fi
   if want mac-x64; then say "Smoke test: macOS x64"; APP=$ROOT/$OUT/mac/Laki.app bash scripts/pack-smoke.sh "$T/laki-smoke-x64"; fi
@@ -439,6 +471,7 @@ if [ ${#MAC[@]} -gt 0 ]; then
     say "Memory: the $HOSTMAC build in a demo world (npm run mem: its window shows for about a minute)"
     APP=$ROOT/$OUT/$HOSTMAC/Laki.app npm run mem || die "over the memory budget: no release. Smaller, or raised on purpose: npm run mem -- --write"
   fi
+  else skipped "the packaged app's smoke test and the memory budget are"; linuxWait; fi
 fi
 
 # no Mac build: Linux now; with one, it started as signing did
