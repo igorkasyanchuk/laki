@@ -10,7 +10,7 @@ import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
 import { describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle } from '../../shared/when'
 import { runIcon, runLine } from './runs'
-import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, Switch, useMenu, act } from './ui'
+import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
 import './schedules.css'
 import './pagetitle.css'
@@ -883,6 +883,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   )
   return (
     <Page title="Scheduled tasks" big esc={false} onClose={onClose} side={side}>
+      <ScrollEdge glass />
       <div className="schedules">
         <header className="sched-hero">
           <span className="sched-hero-icon">

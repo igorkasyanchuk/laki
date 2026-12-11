@@ -1457,7 +1457,7 @@ function HistoryDialog({ item, dirty, api, onClose, onBack }: { item: WorkflowIt
       ) : (
         <div className="wf-hist">
           <div className="wf-hist-list">
-            <ScrollEdge />
+            <ScrollEdge glass />
             {list.map(v => (
               <button key={v.at} className={`wf-hist-row ${v.at === sel ? 'on' : ''}`} onClick={() => setSel(v.at)}>
                 <b>{ago(v.at)}</b>

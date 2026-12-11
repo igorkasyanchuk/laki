@@ -12,7 +12,7 @@ import { linkWorkspaces, wsLink } from './links'
 import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import { type Complete, type Inserts, PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, Page, usePageSide, useToastLift } from './ui'
+import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, Page, ScrollEdge, usePageSide, useToastLift } from './ui'
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
@@ -198,6 +198,7 @@ export function AiPage({
   const thread = (
           <>
             <div className="ai-thread" aria-live="polite">
+              <ScrollEdge glass />
               <div className="ai-col">
                 {note && <div className="ai-note">{note}</div>}
                 {!groups.length ? (

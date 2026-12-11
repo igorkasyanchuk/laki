@@ -4053,6 +4053,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 [data-menu-open] { opacity: 0.55; }
 .scroll-edge { display: block; height: 1px; margin-bottom: -1px; flex: none; pointer-events: none; }
 .settings-main > .scroll-edge { margin-bottom: calc(-1px - var(--sp-6)); } /* its column's gap */
+html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: calc(-48px - var(--sp-6)); } /* V9: its glass, the same */
 .scroll-edge.end { margin-bottom: 0; margin-top: -1px; } /* the last child: data-more on its list while more is below */
 /* macOS 26's scroll edge effect (ui.tsx ScrollEdge glass: the Reader, the sidebar's list with Needs you, a menu's
    bottom past the window): over the edge, three blurs of --glass-blur (0.15, 0.45 and 1 times), each shorter, faded

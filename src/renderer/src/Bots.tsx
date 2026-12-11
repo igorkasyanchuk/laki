@@ -489,6 +489,7 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
   return (
     <>
       <div className="ai-thread" aria-live="polite">
+        <ScrollEdge glass />
         <div className="ai-col">
           {!groups.length ? (
             <div className="ai-hello">

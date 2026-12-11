@@ -992,7 +992,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
         )}
         {!filesOff && <Edge x={{ left: fw }} to={(x, box) => setFw(Math.round(Math.max(140, Math.min(x - box.left, 640, box.width - right - 320))))} done={() => store(FILES_W, fw)} reset={() => (setFw(FILES_INIT), store(FILES_W, FILES_INIT))} init={FILES_INIT} />}
         <div className="fr-diff" ref={el => void ((body.current = el), sp.room(el))} onScroll={() => (clearTimeout(spyAt.current), (spyAt.current = setTimeout(() => ((spyAt.current = undefined), spy()), 120)))}>
-          <ScrollEdge />
+          <ScrollEdge glass />
           <DiffFind
             at={root}
             within={body}

@@ -1107,7 +1107,7 @@ export function SettingsPage(p: {
         <Fresh.Provider value={freshHere}>
         <Shown.Provider value={shown}>
         <div className="settings-main form" data-basic={basic ? '' : undefined}>
-          <ScrollEdge />
+          <ScrollEdge glass />
           {basic && <h2 className="basic-head">{basic.label}</h2>}
           {p.managed && (
             <div className="setting-box managed-box" role="note">

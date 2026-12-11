@@ -3,7 +3,7 @@
 // sign-in, at most every 5 minutes (usage.ts); Settings › Appearance picks the agents. Under them, today's tokens and
 // their ≈ cost at API prices (the daemon's meters, View.today); and the words a tab's context and usage are said in.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, Page, act } from './ui'
+import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, Page, ScrollEdge, act } from './ui'
 import { ago as agoOf } from './Info'
 import { FORECAST_WARN } from '../../shared/forecast'
 import { median, type ModelScore, type ScoreDay, scoresOf } from '../../shared/scores'
@@ -674,6 +674,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
   }
   return (
     <Page title="Usage" big onClose={onClose} wide>
+      <ScrollEdge glass />
       <div className="usage-page">
         <div className="usage-filters" role="toolbar" aria-label="Filters">
           <span className="seg">
