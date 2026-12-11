@@ -86,6 +86,21 @@ test("a bot's costs: its asks and its workspaces' agents (a deleted one's too), 
   assert.equal((await cost()).today.own.usd, 0.5, 'its plan asks cost no dollars')
 })
 
+// A4: a codex bot (codex exec says no dollars): its tokens priced toward its Spend a day, gpt-5.5's with no model named,
+// so a routine on it stops as one on OpenRouter does; Usage still shows the ask on your plan
+test("a codex bot's asks count toward its Spend a day, priced from its tokens; over it: it answers no more", async t => {
+  const rig = await fresh(t, { env: { FAKE_CODEX_USAGE: JSON.stringify({ input_tokens: 200000, cached_input_tokens: 100000, output_tokens: 20000 }) } })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Coder' })
+  await rig.rpc('botSet', { id: bot.id, backend: 'codex', cap: 1 })
+  await rig.rpc('botAsk', { id: bot.id, text: 'look around' })
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  const c = await rig.rpc('botCost', { id: bot.id })
+  assert.equal(c.spent, 1.15, '100k at $5, 100k cached at $0.50, 20k out at $30 a million')
+  assert.equal(c.today.own.usd, 0, 'Usage: on your plan')
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'more' }), /Coder spent \$1\.15 of its \$1 a day/)
+})
+
 test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_http fills it in for its sites only and scrubs the answer; the window alone writes it; deleting the bot drops it", async t => {
   const SECRET = 'ghp_fakeVaultValue1234567890abcdefABCDEF'
   const or = await openrouter(t, [])

@@ -70,7 +70,7 @@ export function botCost(id: unknown, ai: { day: string; bot?: string; tokens: nu
   const month = day.slice(0, 8) + '01'
   return { today: { own: add(own, day), ws: add(ws, day) }, month: { own: add(own, month), ws: add(ws, month) }, ...(own.some(r => r.plan) && { plan: true as const }), spent: botSpent(b), ...(botCapToday(b) !== undefined && { at: botCapToday(b) }) }
 }
-// an ask's cost (ai.ts, as it ends): today's spend. ponytail: codex exec says no cost, so its asks count nothing
+// an ask's cost (ai.ts, as it ends): today's spend; codex exec's priced from its tokens (ai.ts codexCost)
 export function botSpend(chat: string, usd?: number) {
   const b = botOf(chat)
   if (!b || !usd) return

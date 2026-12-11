@@ -378,7 +378,7 @@ test('ai: claude -p and codex exec reach Laki through `laki mcp`, and go on with
   assert.deepEqual(cx[1].args.slice(0, 3), ['exec', 'resume', 'thread-x1'])
   assert.ok(!cx[0].args.some((x: string) => x.startsWith('model_reasoning_effort')), 'unset: its own')
   a = await rig.rpc('aiState')
-  assert.deepEqual({ ...a.calls[0], at: 0, ms: 0 }, { at: 0, ms: 0, backend: 'codex', model: 'codex', in: 300, out: 30, tools: 1, ok: true, ask: 'more', from: 'chat', plan: true })
+  assert.deepEqual({ ...a.calls[0], at: 0, ms: 0, cost: Math.round(a.calls[0].cost * 1e6) }, { at: 0, ms: 0, backend: 'codex', model: 'codex', in: 300, cachedIn: 100, cost: 1950, out: 30, tools: 1, ok: true, ask: 'more', from: 'chat', plan: true }) // A4: priced at gpt-5.5's (no model named): $0.00195
   await assert.rejects(rig.rpc('aiAsk', { text: 'fail' }), /it broke/)
   await rig.rpc('settingsSet', { ai: { on: true, backend: 'codex', efforts: { codex: 'xhigh' } } })
   await rig.rpc('aiAsk', { text: 'and harder' })

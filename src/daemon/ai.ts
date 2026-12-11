@@ -18,6 +18,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
+import { codexCost } from '../shared/types.ts'
 import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
@@ -94,7 +95,7 @@ type Delta = { content?: string; reasoning?: string; reasoning_details?: Record<
 type Reply = { error?: ApiError; model?: string; usage?: Usage; text?: unknown; answers?: unknown; data?: { id?: unknown; name?: unknown; pricing?: { prompt?: unknown; completion?: unknown } }[]; choices?: { message?: Message; delta?: Delta }[] }
 const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
 // a line of claude -p's stream-json or codex exec's --json, as it may come
-type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
+type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; cached_input_tokens?: number /* codex's: of input_tokens */ }
 type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; name?: unknown; input?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
 type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; tool?: string; arguments?: unknown }; error?: { message?: string } }
 const target = (backend = state.settings?.ai?.backend): Target => {
@@ -625,7 +626,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 // ---------- asking
 
-type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
+type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
 type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 // Telegram's asks' rpc (main.ts tgHooks: telegram.ts' act): such an ask, queued too, takes Settings › AI › From
@@ -710,14 +711,14 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     say(t, 'error', msg)
     throw new Error(msg)
   } finally {
-    Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, tools: r.calls, ms: Date.now() - t0 })
+    Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
     if (r.in) t.lastIn = r.last ?? r.in // its context now: the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id)
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
     t.autoYes = undefined
     // never ask: its cards' Yes, now its turn is over (not after a Stop), each past its checks before drain starts another
     for (const id of yes) aiAnswer({ id, n: 0, chat: t.id, auto: true }, rpc).catch(() => {}) // an act's error: said in the chat by aiAnswer; answered by hand meanwhile: nothing to do
-    botSpend(t.id, call.plan ? undefined : r.cost) // a bot's spend a day: a plan's asks cost no dollars
+    botSpend(t.id, r.cost) // A4: a bot's spend a day, a plan's asks too at their API price (Usage shows them on your plan): a runaway on a plan stops as well
     for (const p of perms.values()) if (p.chat === t.id) p.done(-1) // its agent is gone: nothing waits on them
     try {
       logCall(call)
@@ -1663,7 +1664,7 @@ async function codex(o: Opts) {
       const it = j.item
       if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, say(o.t, 'tool', `${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
-      if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0)
+      if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
       if (resume[sk] && /thread|session|conversation|not found/i.test(e.message + failed)) resume[sk] = undefined // gone: the next ask starts afresh
@@ -1672,6 +1673,7 @@ async function codex(o: Opts) {
   } finally {
     for (const f of [tokenFile, keyFile, mineFile]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
+    Object.assign(r, codexCost(r, args.join('').length, r.text.length)) // a failed or stopped one's too
   }
   if (failed) throw new Error(failed)
 }

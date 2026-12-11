@@ -258,6 +258,16 @@ export function costOf(model: string | undefined, n: Parts): number | undefined 
   return usd / 1e6
 }
 
+// A4: codex exec says no dollars: its tokens at their API price (shared/prices.json by its model; none named, or one Laki
+// has no row for: CODEX_GUESS's, a dear one, so a bot's Spend a day isn't under-counted); no tokens said (an older codex,
+// a crash): what went in and came out at 4 characters a token, marked est. ponytail: CODEX_GUESS by hand, 2026-12
+const CODEX_GUESS = 'gpt-5.5'
+export function codexCost(n: { model?: string; in: number; out: number; cached?: number }, sent: number, got: number): { cost?: number; est?: true } {
+  const m = priceOf(n.model) ? n.model : CODEX_GUESS
+  if (n.in || n.out) return { cost: costOf(m, { in: Math.max(0, n.in - (n.cached ?? 0)), rd: n.cached ?? 0, out: n.out }) } // a turn's requests summed: no long-prompt rates
+  return sent ? { cost: costOf(m, { in: Math.ceil(sent / 4), out: Math.ceil(got / 4) }), est: true } : {}
+}
+
 // Cache went cold (C4): a chat idle past its prompt cache's life with over COLD_MIN tokens in its context, so its next
 // message reads them all again: at a cache write's price (claude: it caches them again) or full input (codex), not a
 // cached read's. Its life: claude's 5 minutes, an hour when its last answer wrote the hour's cache (hour); codex's
@@ -1460,7 +1470,7 @@ export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', '
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
-export type AiCall = { at: number; backend: AiBackend; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom; bot?: string /* a bot's chat's: Usage's row per bot */; plan?: true /* a CLI's: paid by your plan */ } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
+export type AiCall = { at: number; backend: AiBackend; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom; bot?: string /* a bot's chat's: Usage's row per bot */; plan?: true /* a CLI's: paid by your plan */; est?: true /* A4: cost guessed from its words (codex exec said no tokens) */ } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
 // what made a Laki AI call (the Usage page's Where it went): a chat (the AI page's), a spec's or brainstorm's, an agent's
 // laki ai, an extension (its studio's chat, its AI source or action), a workflow's block, memory's compaction, the Done
 // check's review, the next prompt guessed, the side chat, Ask me first, an ask explained

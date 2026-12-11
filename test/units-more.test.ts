@@ -2330,3 +2330,16 @@ test('modelOf: an id, a name or words of one (case aside) is that model; none: n
   assert.equal(modelOf(undefined, 'Neon'), undefined)
   assert.equal(modelOf(said, ''), undefined)
 })
+
+// A4: codex exec's asks priced from its tokens (input less the cached, the cached at its read price, output), by its
+// model, one with no row (or none named) at gpt-5.5's; no tokens said: its words at 4 characters a token, marked est
+test('codexCost: tokens priced by its model or gpt-5.5, no tokens: its words estimated', async () => {
+  const { codexCost, costOf } = await import('../src/shared/types.ts')
+  assert.equal(codexCost({ model: 'gpt-5.4', in: 1e6, cached: 4e5, out: 1e5 }, 0, 0).cost, costOf('gpt-5.4', { in: 6e5, rd: 4e5, out: 1e5 }))
+  const guess = codexCost({ model: 'codex', in: 2e5, cached: 1e5, out: 2e4 }, 0, 0)
+  assert.equal(Math.round(guess.cost! * 1e4) / 1e4, 1.15, '100k at $5, 100k cached at $0.50, 20k out at $30 a million')
+  assert.equal(guess.est, undefined)
+  const est = codexCost({ model: 'codex', in: 0, out: 0 }, 400_000, 40_000)
+  assert.deepEqual([Math.round(est.cost! * 1e4) / 1e4, est.est], [0.8, true], '100k in, 10k out')
+  assert.deepEqual(codexCost({ in: 0, out: 0 }, 0, 0), {})
+})

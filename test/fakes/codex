@@ -56,7 +56,7 @@ if (args[0] === 'exec') {
   out({ type: 'item.started', item: { type: 'mcp_tool_call', server: 'laki', tool: 'laki_state', arguments: {} } })
   return require('./mcp.cjs')({ command: JSON.parse(cfg('command')), args: JSON.parse(cfg('args')), env }, 'laki_state', {}).then(text => {
     out({ type: 'item.completed', item: { type: 'agent_message', text: `${JSON.parse(text).projects.length} projects, asked: ${prompt}` } })
-    out({ type: 'turn.completed', usage: { input_tokens: 300, cached_input_tokens: 100, output_tokens: 30 } })
+    out({ type: 'turn.completed', ...(process.env.FAKE_CODEX_USAGE !== 'none' && { usage: process.env.FAKE_CODEX_USAGE ? JSON.parse(process.env.FAKE_CODEX_USAGE) : { input_tokens: 300, cached_input_tokens: 100, output_tokens: 30 } }) }) // FAKE_CODEX_USAGE: its tokens (JSON), none: no usage said
   })
 }
 const n = args.find(a => a.startsWith('notify='))
