@@ -32,7 +32,7 @@ test('view: tabs in each state, their workspace and project, as pinned', async t
   await until(async () => (await tab(wait)).status === 'waiting' && (await tab(gone)).status === 'exited' && (await tab(sleepy)).asleep && (await tab(first.id)).status === 'running', 'each in its state')
 
   const names = new Map<string, string>([[realpathSync(rig.home), '<home>'], [rig.home, '<home>'], [rig.data, '<data>'], [ws.id, '<ws>'], [p.id, '<project>'], [first.id, '<t-run>'], [wait, '<t-wait>'], [done, '<t-done>'], [gone, '<t-gone>'], [sleepy, '<t-sleep>']])
-  const norm = (s: string) => [...names].reduce((x, [a, b]) => x.split(a).join(b), s).replace(/\b[0-9a-f]{32,}\b/g, '<key>')
+  const norm = (s: string) => [...names].reduce((x, [a, b]) => x.split(a).join(b), s).replace(/\b[0-9a-f]{32,}\b/g, '<key>').replace(/\.localhost:\d+/g, '.localhost:<port>') // wsProxy's: 5254, else any free one
   const snap = async () => {
     const v = await rig.rpc('state')
     return JSON.stringify({ projects: v.projects, workspaces: v.workspaces, tabs: v.tabs }, (k, x) => {

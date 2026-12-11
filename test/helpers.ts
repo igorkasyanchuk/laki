@@ -487,6 +487,9 @@ export function apiKeys(): string[] {
     if (!body) throw new Error(`main.ts spreads ${mod ? `${mod}.` : ''}${name}: no \`export const ${name} = { … }\` in ${file ?? mod ?? name}`)
     return body.split(',').map(x => x.trim()).filter(Boolean)
   })
-  return [...[...table.matchAll(/^ {2}(\w+): /gm)].map(m => m[1]), ...spread]
+  // a line's methods, several to a line (`a: (p) => f(p), b: (p) => g(p), // …`): its first, then each after a call's `), `
+  const own = [...table.matchAll(/^ {2}(?!\.\.\.).*$/gm)].flatMap(([line]) =>
+    [...line.replace(/\s\/\/.*$/, '').matchAll(/^ {2}(\w+): |\), (\w+): (?:async )?\(/g)].map(m => m[1] ?? m[2]))
+  return [...own, ...spread]
 }
 

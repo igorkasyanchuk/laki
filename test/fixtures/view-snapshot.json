@@ -21,6 +21,7 @@
    "turnBranch": "laki/<ws>",
    "setup": false,
    "ports": "<moves>",
+   "url": "http://<ws>.<project>.localhost:<port>",
    "tunnels": [],
    "pr": {
     "number": 42,
