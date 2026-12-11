@@ -194,7 +194,7 @@ export function statusBarOf(app: AppCtx) {
               {!project?.kind && ( // a terminal in your home folder: no $PORT of its own to show
               <span className="port-item">
                 {/* only its globe: the popup says $PORT, whether it listens, and opens it */}
-                <TunnelButton key={ws.id} port={ws.port} tunnel={ws.tunnels?.find(t => t.port === ws.port)} api={tunnelApi(ws)} main={{ up: portUp, name: ws.portNames?.[ws.port], open: () => openPort(ws.port) }} />
+                <TunnelButton key={ws.id} port={ws.port} tunnel={ws.tunnels?.find(t => t.port === ws.port)} api={tunnelApi(ws)} main={{ up: portUp, name: ws.portNames?.[ws.port], url: ws.url, open: u => openPort(ws.port, u) }} />
                 {portStop(ws, ws.port)}
               </span>
               )}

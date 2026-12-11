@@ -96,7 +96,7 @@ export function widgetsOf(r: WidgetsIn) {
     const at: WidgetCtx = x ? { ws: x.id, tab: ctx.tab } : {}
     return insertMenus(view?.widgets, x?.id, x?.project ?? project).map(({ w, m }) => ({ label: m.title, sub: w.name, run: () => new Promise<Inserted | undefined>(res => void extRun(w, m, at, res).then(() => res(undefined))) }))
   }
-  const openPort = (port: number) => openExternal(`http://localhost:${port}`)
+  const openPort = (port: number, url?: string) => openExternal(url ?? `http://localhost:${port}`) // url: its own address (F5)
   // widgets: the sidebar's grid and a widget's dialog (Widgets.tsx)
   const widgetApi: WidgetApi = {
     store: (id, op, key, value, ws) => api.call('widgetStore', { id, op, key, value, ws }),

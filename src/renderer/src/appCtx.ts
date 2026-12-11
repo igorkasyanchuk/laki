@@ -264,7 +264,7 @@ export type AppBase = {
   openInItems: (where?: Where) => MenuItem[]
   openMenu: (e: DOMRect | React.MouseEvent<Element, MouseEvent>, items: MenuItem[], align?: "left" | "right" | undefined) => void
   wsTabMenu: AppBase['openMenu'] // a workspace's or a tab's: macOS's with Menus: macOS
-  openPort: (port: number) => void | Window | null
+  openPort: (port: number, url?: string) => void | Window | null
   openProject: () => Promise<void>
   openReview: () => void | null
   reviewGo: (w: WorkspaceView) => void // another workspace's Review tab (its Next bar, ⌘K's Review next)

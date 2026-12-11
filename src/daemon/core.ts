@@ -118,6 +118,7 @@ export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
 import { peek } from './browse.ts'
 import { run } from './toolStop.ts'
+import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
 export { fileSave, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
 export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
 
@@ -418,6 +419,7 @@ export function load() {
   if (state.settings) for (const k of CORE_ON.slice(ran).flat()) if (state.settings[k] === false) delete state.settings[k]
   state.coreOn = CORE_ON.length
   slugActions() // actions from before slugs
+  wsProxyOn() // F5: workspace addresses listen before a tab starts
 }
 
 export const machine: { load?: MachineLoad } = {} // #1: resources.ts loadTick's, while the Mac is short on memory or overloaded
@@ -981,6 +983,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     ports: ports.get(w.id) ?? [],
     procs: procs.get(w.id),
     portNames,
+    url: wsProxyUrl(w), // F5: <ws>.<project>.localhost (wsProxy.ts)
     tunnels: tunnelsOf(w.id),
     pr: prs.get(w.id),
     run: !!c.run,
@@ -1937,6 +1940,7 @@ export function lakiEnv(ws: Workspace, tab: Tab, extra: Record<string, string> =
     LAKI_WORKSPACE: ws.id,
     LAKI_TAB: tab.id,
     PORT: String(ws.port),
+    ...((u => u && { LAKI_URL: u })(wsProxyUrl(ws))), // F5: its own address, by the workspace proxy, to $PORT
     ...isolationEnv(ws.port, ws.project), // F7: LAKI_SLOT, PORT_1…9, LAKI_DB_SUFFIX, COMPOSE_PROJECT_NAME
     ...(!ws.host && { LAKI_HOME: dir }), // the laki CLI's: there's none on a host
     LAKI_PROJECT_PATH: (p => (p?.host || !ws.host ? p?.path : undefined))(state.projects.find(p => p.id === ws.project)) ?? ws.path, // the repo itself: setup copies .env etc. from it (a codespace's: its own)

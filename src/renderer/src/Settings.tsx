@@ -173,6 +173,7 @@ export type AppSettings = Paint & {
   hoverFocus?: boolean // the pane under the mouse gets the keyboard (unset: on)
   splitNew?: boolean // a new tab opens beside the pane you're on (the daemon's layoutPlace)
   closeNoAsk?: boolean // closing a tab whose process still runs doesn't ask first (unset: it asks)
+  wsUrls?: false // F5: no <ws>.<project>.localhost addresses, no $LAKI_URL (daemon's wsProxy.ts)
   pageZoom?: number // Settings', Help's and the list pages' size (App's --page-zoom), one of PAGE_ZOOMS (unset: 1)
   worktrees?: string // where new worktrees go, a folder per project inside (unset: <data>/worktrees)
   storageDir?: string // workspaces' storage folders, one per workspace inside (unset: <data>/storage)
@@ -2467,6 +2468,7 @@ export function SettingsPage(p: {
                   <Switch className="switch-row" on={!!s.closeNoAsk} onChange={v => set({ closeNoAsk: v })}>
                     <Says title="Close tabs without asking" hint="No question when a tab you close still runs something (an agent, a server): it's stopped at once" />
                   </Switch>
+                  <Switch className="switch-row" on={s.wsUrls !== false} onChange={v => set({ wsUrls: v ? undefined : false })}><Says title="Workspace addresses" hint="Each workspace's dev server at an address of its own, like fix-login.shop.localhost:5254, with its own cookies and storage; agents get it as $LAKI_URL" /></Switch>
                   <Switch className="switch-row" on={!!s.progress} onChange={v => set({ progress: v })}>
                     <Says title="Progress on tabs" hint="Claude and Codex estimate how far along their task is and report it every 20-30 seconds, shown on the tab; agents started from now on (other agents need the laki skill, Settings › Agent skill)" />
                   </Switch>

@@ -2248,7 +2248,8 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .bg-foot { display: flex; align-items: center; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .tunnel-pop a { color: var(--accent-ink); }
 .tunnel-head { display: flex; align-items: center; gap: var(--sp-4); }
-.tunnel-port { display: flex; align-items: center; gap: var(--sp-3); } /* $PORT's line: the status bar's globe for it */
+.tunnel-port { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); } /* $PORT's line: the status bar's globe for it */
+.tunnel-addr { flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* F5: its own address, a row of its own */
 .tunnel-qr { width: 200px; height: 200px; align-self: center; border-radius: var(--r-m); }
 .tunnel-code { display: flex; align-items: center; gap: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); }
 .tunnel-code code { flex: 1; min-width: 0; word-break: break-all; font: var(--fs-2) var(--mono); }

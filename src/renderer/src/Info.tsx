@@ -41,6 +41,7 @@ export type PRInfo = {
   asOf?: number // GitHub didn't answer three scans in a row: what this says is as of then (dimmed)
 }
 export type WsInfo = {
+  url?: string // F5: its own address to $PORT (wsProxy.ts)
   id: string
   project?: string // its project (Hide tests is kept per project)
   name?: string

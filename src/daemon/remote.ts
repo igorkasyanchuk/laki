@@ -14,6 +14,7 @@ import { broadcast, changed, findWs, firstLine, log, onPath, projectConfig, reso
 import { dir, inRig } from './dir.ts'
 import { hookPort } from './inbound.ts'
 import { setOwnPorts } from './netAddr.ts'
+import { wsProxyPort } from './wsProxy.ts'
 import { proxyPort } from './netProxy.ts'
 import { policyRemote } from './policy.ts'
 import { type Tail, tailOf } from './meters.ts'
@@ -650,7 +651,7 @@ type RemoteRun = { serve?: boolean; start?: StartOpts; e2e: Buffer; byLock?: boo
 let remote: RemoteRun | undefined
 export let daemonPort = 0
 // S16: and Laki's own ports, each refused as a webhook's or a source's address (netAddr.ts refuseOwnPort)
-export const setDaemonPort = (p: number) => ((daemonPort = p), setOwnPorts(() => [daemonPort, proxyPort(), hookPort(), sharePort()]))
+export const setDaemonPort = (p: number) => ((daemonPort = p), setOwnPorts(() => [daemonPort, proxyPort(), hookPort(), sharePort(), wsProxyPort()]))
 const hashOf = (t: string) => createHash('sha256').update(t).digest('hex')
 // the page's token (remote access's origin only): the one remotePin gave, while it runs
 export const accessOk = (t: unknown) => !!remote?.used && !!remote.access && typeof t === 'string' && !!t && same(hashOf(t), remote.access)

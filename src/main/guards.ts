@@ -93,8 +93,9 @@ export function uploadsOk(files: unknown, root: string): string[] {
   })
 }
 
-// this Mac's localhost over http, no userinfo (http://localhost@evil.example is evil.example's), any port
-export const local = (u: string) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u)
+// this Mac's localhost over http, no userinfo (http://localhost@evil.example is evil.example's), any port; F5: a name
+// under .localhost too (a workspace's address: Chromium sends every *.localhost to this Mac, never to DNS)
+export const local = (u: string) => /^http:\/\/((?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u)
 // a website: http(s) only (not file:, javascript:, a custom scheme)
 export const web = (u: unknown): u is string => typeof u === 'string' && /^https?:\/\//.test(u)
 

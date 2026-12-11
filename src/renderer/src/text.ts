@@ -265,7 +265,7 @@ export function importable(v: Record<string, unknown>, mine?: { presets?: EnvPre
 // the preview's address bar: a path on the port (/x), :5173/x, localhost:5173/x, a whole URL, or a site's address
 // (example.com/x, docs.example.com:8080: https). ponytail: index.html typed bare reads as a site; /index.html is the path
 const SITE = /^[\w-]+(\.[\w-]+)+(:\d+)?([/?#]|$)/
-const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?([/?#]|$)/
+const LOCAL_HOST = /^((?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1)(:\d+)?([/?#]|$)/ // F5: a workspace's <ws>.<project>.localhost too
 export function previewUrl(typed: string, port: number) {
   const a = typed.trim()
   if (/^https?:\/\//i.test(a)) return a.replace(/^https?/i, x => x.toLowerCase()) // HTTP://: load takes it lowercase
@@ -275,7 +275,7 @@ export function previewUrl(typed: string, port: number) {
   return `http://localhost:${port}${a.startsWith('/') ? a : `/${a}`}`
 }
 // and what it shows for a URL: this Mac's without the http://
-export const previewAddr = (url: string) => url.replace(/^http:\/\/(?=(localhost|127\.0\.0\.1)(:\d+)?([/?#]|$))/, '')
+export const previewAddr = (url: string) => url.replace(/^http:\/\/(?=((?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1)(:\d+)?([/?#]|$))/, '')
 
 // the preview's sizes (Preview's devices bar): the page laid out at that width and height, scaled down to fit the panel
 export const SIZES: [string, number, number][] = [

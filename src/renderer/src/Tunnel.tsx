@@ -40,7 +40,7 @@ export const RELEASES = 'https://github.com/cloudflare/cloudflared/releases'
 export const portsOf = (listening: number[] = [], tunnels: Tunnel[] = []) => [...new Set([...listening, ...tunnels.map(t => t.port)])].sort((a, b) => a - b)
 
 // main: the workspace's own port ($PORT): the status bar shows only this globe for it, its popup says the port first
-export type PortMain = { up: boolean; name?: string; open: () => void }
+export type PortMain = { up: boolean; name?: string; url?: string /* F5: the workspace's own address to it */; open: (url?: string) => void }
 export function TunnelButton({ port, tunnel, api, main }: { port: number; tunnel?: Tunnel; api: TunnelApi; main?: PortMain }) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const up = !!tunnel?.url && !tunnel.down
@@ -302,7 +302,14 @@ function TunnelPop({ anchor, port, tunnel, api, main, onClose }: { anchor: DOMRe
               <span className="muted"> · {main.up ? 'listening' : 'nothing listens yet'}</span>
             </span>
             <span className="grow" />
-            <button onClick={() => (main.open(), onClose())}>Open localhost:{port}</button>
+            <button className={main.url ? 'link small' : undefined} data-tip={main.url ? 'The same server, at localhost: its cookies and storage shared with every other port there' : undefined} onClick={() => (main.open(), onClose())}>
+              {main.url ? '' : 'Open '}localhost:{port}
+            </button>
+            {main.url && (
+              <button className="tunnel-addr" data-tip="Its own address (Settings › Terminal › Workspace addresses): its sign-ins and storage its own" onClick={() => (main.open(main.url), onClose())}>
+                Open {new URL(main.url).host}
+              </button>
+            )}
           </div>
         )}
         {body}

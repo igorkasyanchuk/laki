@@ -1073,7 +1073,7 @@ export function DeviceTab({ api, ws, only }: { api: SimTabApi; ws?: string; only
   )
 }
 
-const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/ // main's will-attach-webview's first page; the iframe's only ones
+const LOCAL = /^http:\/\/((?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1)(:\d+)?(\/|$)/ // main's will-attach-webview's first page; the iframe's only ones
 const canFrame = !bridge && ['localhost', '127.0.0.1'].includes(location.hostname) // a browser on this Mac: an iframe
 
 // the size the page is laid out at (null: the panel's), and whether the sizes bar is open; per viewer and workspace
@@ -1096,7 +1096,7 @@ const keptSize = (ws: string): Size => {
 // ponytail: ⌘ keys don't reach the app while the page has the focus (the guest gets them); a size is only the
 // viewport's: no touch, no phone's user agent
 function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void }) {
-  const first = `http://localhost:${w.port}/` // $PORT's
+  const first = `${w.url ?? `http://localhost:${w.port}`}/` // $PORT's: by its own address (F5, wsProxy.ts) when it has one
   const [port, setPort] = useState(w.port) // for a path typed bare
   const [addr, setAddr] = useState(previewAddr(first)) // the address bar: a path on the port, or a whole URL
   const [url, setUrl] = useState(first) // what's shown

@@ -80,6 +80,9 @@ test('main guards: localhost is this Mac’s, over http; userinfo, look-alikes a
 
 test('main guards: webviews by partition; open-external sites and laki: links only', () => {
   assert.equal(webviewOk(PREVIEW, 'http://localhost:3000/'), true)
+  assert.equal(webviewOk(PREVIEW, 'http://fix-login.shop.localhost:5254/'), true, 'F5: a workspace address')
+  assert.equal(webviewOk(PREVIEW, 'http://localhost.evil.example/'), false)
+  assert.equal(webviewOk(PREVIEW, 'http://x.localhost@evil.example/'), false)
   assert.equal(webviewOk(PREVIEW, 'https://example.com/'), false, 'the Preview starts on localhost')
   assert.equal(webviewOk(PREVIEW, 'http://localhost@evil.example/'), false)
   assert.equal(webviewOk(BROWSER, 'https://example.com/'), true)

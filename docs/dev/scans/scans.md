@@ -34,6 +34,14 @@
   An agent tab's own processes (its pid and what it runs with no shell between: `ps`'s `comm`, `SHELLS`; its browser
   bridge, an MCP server, the browser that drives) and any of `THEIRS` (a browser, an Android emulator's qemu-system and netsimd) listen for the agent: `own` in `procs` (sleep still
   sees them), left out of `ports`; what its shell tool starts (a dev server) is the workspace's.
+- Workspace addresses (F5, `daemon/wsProxy.ts`): a server on 127.0.0.1 (`PREFERRED` 5254, else any port; core.ts `load`
+  starts it, unref'd) maps a request's Host `<label(ws.id)>.<label(project name)>.localhost` (a project whose label
+  another's has: `-<its id>`) to that live, local workspace's `$PORT` (never an SSH host's or a codespace's, nor one of
+  `ownPorts()`): HTTP (its own Host kept, `X-Forwarded-*` added, the answer's raw headers back) and upgrades (its
+  request line and headers written to a socket, then piped both ways); any other Host a 404, a port with nothing on it a
+  502 that says so. `WorkspaceView.url` and the tabs' `$LAKI_URL` are `http://<host>:<port>` once it listens;
+  `settings.wsUrls` false closes it (`wsProxyOn`, on every view). main's `local` (guards.ts: the Preview's first page,
+  the agent browser) and the CSP's `frame-src` take `*.localhost` (`test/ws-proxy.test.ts`).
   `portKill` (the status bar's ✕, after `ask`): that pid, if it still listens there and is yours (uid), gets SIGTERM,
   and SIGKILL 3 s later if `ps`'s uid and start time are the same. First,
   `syncBranches`: each workspace's `branch` follows its folder's HEAD (`headOf` reads the file, no git run; detached
