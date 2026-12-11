@@ -26,7 +26,7 @@ import { imagesVia, layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } fro
 import type { SayModal } from '../../shared/widget'
 import type { WorkflowItem } from '../../shared/workflow'
 import { floatChip, flowChip } from '../../shared/island'
-import { Glyph } from './Glyph'
+import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
 import { sayStore } from './announce'
@@ -2316,7 +2316,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       {sideOpen && !listOff && !strip && (narrow || mid ? <div role="presentation" className="side-backdrop" onClick={() => setSideOpen(false)} /> : <SideHandle right={!!settings.sideRight} width={sideW} onWidth={setSideW} init={SIDE} at={(railIn ? railW : 0) + (settings.design === 'frosted' ? (railIn && bridge && /Mac/.test(navigator.userAgent) ? 16 : 8) : 0) /* its frame's padding (looks/ --f-gap), the Mac app's gap after the rail's card too */} />)}
 
       {narrow && !sideOpen && <div className="drawer-edge" aria-hidden="true" /> /* a swipe from the left edge opens the drawer (Phone.tsx) */}
-      <main inert={narrow && sideOpen /* a phone's drawer over it */} className={`main ${wsTint ? 'ws-tint' : ''}`} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>
+      <main inert={narrow && sideOpen /* a phone's drawer over it */} className={`main ${wsTint ? 'ws-tint' : ''}`} data-ws-state={ws ? wsState(tabs, !!ws.setup) : undefined} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>
         {mainOf(app)}
         {!wideBar && statusBar}
         {aiFab && (

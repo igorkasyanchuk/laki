@@ -156,7 +156,11 @@ as `accent`. themes.ts asks once as it loads and keeps it (`setSystemAccent`, `s
 `--accent-fg` and `--accent-ink` as for any. ponytail: terminals' cursor takes a new system accent at their next
 repaint (the paint key is the settings'). Behind another app (`html.away`, main's `front`), styles.css' `html.away .app`
 sets `--accent`, `--accent-fg` and `--sel` to neutrals of the text's color: fills, the picked row and focus rings go
-grey; `--accent-ink` (resolved on `<html>`) and the status colors stay. ui-smoke's `inactive` step sends `front` false.
+grey; `--accent-ink` (resolved on `<html>`) and the status colors stay. V13: the tab colors (`--tc-*`, a tab's stripe, a
+row's bar, a tinted icon) go 55% of the way to `--muted` (`--tca-*`, made on `<html>`; more contrast: kept). Frosted's
+main card has a 2px light along its top rim in its workspace's status color at 14% (App's `.main` `data-ws-state`,
+Glyph.tsx `wsState`: running, waiting, done or error; none idle, under a page, away or with more contrast), and a
+finished turn's check draws itself in 260 ms on `--spring-soft`. ui-smoke's `inactive` step sends `front` false.
 Its endless animations stop where they are (motion.ts `away`: `getAnimations()`' infinite ones, and each that starts
 meanwhile); a finite one plays out, so a row or page that comes in meanwhile never stays at an unseen first frame (a CSS
 pause of every animation did that: the filter's rows blank, a page there to type in but not seen). The page's `focus` is

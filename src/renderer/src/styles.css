@@ -3723,7 +3723,7 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
   :where(.tab.v-new) { animation: v-tab var(--t-mid) var(--ease-out); transform-origin: left; }
   :where(.glyph.g-waiting) { animation: v-breathe 1.8s ease-in-out infinite; }
   :where(.glyph[data-fx='done']) { animation: fx-done var(--t-slow) var(--ease-pop); }
-  :where(.glyph[data-fx='done']:is(.g-ok, .g-finished) path) { stroke-dasharray: 22; animation: fx-draw var(--t-slow) var(--ease-out); }
+  :where(.glyph[data-fx='done']:is(.g-ok, .g-finished) path) { stroke-dasharray: 22; animation: fx-draw 260ms var(--spring-soft); } /* V13: on the soft spring */
   :where(.glyph[data-fx='ask']) { animation: fx-ask var(--t-spring) var(--spring); }
   :where(.glyph[data-fx='err']) { animation: fx-err var(--t-slow) linear; }
 }
@@ -3740,6 +3740,14 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
    go to a neutral, as AppKit's do when a window isn't key. The accent as text (links: --accent-ink, resolved on <html>)
    and the status colors (running, waiting, error) stay: they're information. On .app: applyTheme's are <html>'s own */
 html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --accent-fg: var(--fg); --sel: color-mix(in srgb, var(--fg) 10%, var(--panel)); }
+/* V13: the tab colors too (a tab's stripe, a row's bar, a tinted icon) go 55% of the way to --muted, as a window that isn't
+   key greys its own; the status colors stay. Made on <html> from its own (themes.ts sets them there), used on .app: one
+   made from itself on one element is a cycle. --tc-gray is --muted already */
+@media (prefers-contrast: no-preference) {
+  html.away { --tca-red: color-mix(in oklch, var(--tc-red) 45%, var(--muted)); --tca-orange: color-mix(in oklch, var(--tc-orange) 45%, var(--muted)); --tca-yellow: color-mix(in oklch, var(--tc-yellow) 45%, var(--muted)); --tca-lime: color-mix(in oklch, var(--tc-lime) 45%, var(--muted)); --tca-green: color-mix(in oklch, var(--tc-green) 45%, var(--muted)); }
+  html.away { --tca-teal: color-mix(in oklch, var(--tc-teal) 45%, var(--muted)); --tca-blue: color-mix(in oklch, var(--tc-blue) 45%, var(--muted)); --tca-purple: color-mix(in oklch, var(--tc-purple) 45%, var(--muted)); --tca-pink: color-mix(in oklch, var(--tc-pink) 45%, var(--muted)); --tca-brown: color-mix(in oklch, var(--tc-brown) 45%, var(--muted)); }
+  html.away .app { --tc-red: var(--tca-red); --tc-orange: var(--tca-orange); --tc-yellow: var(--tca-yellow); --tc-lime: var(--tca-lime); --tc-green: var(--tca-green); --tc-teal: var(--tca-teal); --tc-blue: var(--tca-blue); --tc-purple: var(--tca-purple); --tc-pink: var(--tca-pink); --tc-brown: var(--tca-brown); }
+}
 @media (prefers-reduced-motion: no-preference) { .app :is(.rail, .sidebar, .tabbar, .status) { transition: background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out; } } /* away and back: a cross-fade */
 
 /* hold ⌘ (KeyOverlay.tsx): a veil, a badge at each element's top right, a strip of the keys with nothing on screen */

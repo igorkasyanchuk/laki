@@ -20,6 +20,10 @@ export function rollup(tabs: TabView[]) {
   return limit && best !== 'waiting' && best !== 'running' ? 'limit' : best
 }
 
+// V13: the workspace you're in, as one word for its main card's top rim (App's .main data-ws-state, frosted.css): its
+// tabs' rollup, a setup script running; none or a limit: idle, an error: error
+export const wsState = (tabs: TabView[], setup?: boolean) => (setup ? 'running' : (s => (s === 'exited' ? 'error' : s === 'limit' ? 'idle' : s))(tabs.length ? rollup(tabs) : 'idle'))
+
 // ◆ needs you, spinner running (setup: a setup script), ● finished while you looked away, ◷ usage limit,
 // ✖ exited, ○ idle, ✓ ended fine. V1: each the icon pack's shape (one weight, Settings › Appearance › Icons), not a
 // font's character; ◆ and ● filled (styles.css .glyph), sized to read as the characters did
