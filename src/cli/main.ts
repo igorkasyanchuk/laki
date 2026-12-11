@@ -1658,6 +1658,7 @@ async function main() {
       const o = { about: str('about'), instructions: str('instructions'), backend: str('backend'), preset: str('profile'), icon: str('icon'), group: str('group') }
       const opts = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
       if (sub === 'pause' || sub === 'resume') return (r => out(r, r.paused ? 'bots paused (laki bot resume)' : 'bots resumed'))(await rpc<{ paused: boolean }>('botsPause', { on: sub === 'pause' })) // R15
+      if (sub === 'owner') return (r => out(r, r.path))(await rpc<{ text: string; path: string }>('botOwner')) // A11: About you's file (--json: its text too)
       if (sub === 'tell') return (r => out(r, `told ${r.told}`))(await rpc<{ told: string }>('botTell', { text: [name, ...words].join(' '), from: caller() })) // its workspace's bot: an agent's tab's
       if (sub === 'ls') {
         const bots = (await view()).bots ?? []

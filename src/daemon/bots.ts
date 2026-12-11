@@ -8,7 +8,7 @@
 // messaged and didn't start (botSent: ws.botWith), its agent's next turn end or question, once; that agent may tell it
 // something itself (botTell: laki_tell_bot, laki bot tell)
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -16,7 +16,7 @@ import { wrapProfile } from '../shared/wrap.ts'
 import { realOf, sandboxBin } from './wrapBox.ts'
 import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
-import { move, readJson } from '../shared/conn.ts'
+import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -36,6 +36,41 @@ export const botChat = (id: string) => `bot:${id}`
 export const botIdOf = (chat?: string) => BOT_CHAT.exec(chat ?? '')?.[1]
 export const botDir = (id: string) => join(dir, 'bots', id)
 export const botChatFile = (id: string) => join(botDir(id), 'chat.json')
+// A11: what every bot knows of you (<data>/bots/owner.md, 0600, OWNER_MAX characters; in a backup with the bots' folders):
+// Bots › About you writes it, and a bot's memory line's Keep it for every bot moves one there; never a bot or an agent
+// (gates.ts: the user's alone). Each bot's system prompt has it (botSystem), ahead of its own memory
+export const OWNER_MAX = 4000
+export const ownerFile = () => join(dir, 'bots', 'owner.md')
+const ownerRead = () => {
+  try {
+    return readFileSync(ownerFile(), 'utf8').trim().slice(0, OWNER_MAX)
+  } catch {
+    return '' // none written
+  }
+}
+export function botOwner() { // a declaration: botWork.ts' botWorkApi takes it while this module still loads
+  return { text: ownerRead(), path: ownerFile(), max: OWNER_MAX }
+}
+export function botOwnerSet(o: { text?: unknown }) {
+  const text = String(o.text ?? '').replace(/\r\n?/g, '\n').trim()
+  if (text.length > OWNER_MAX) throw new Error(`About you: ${OWNER_MAX.toLocaleString('en-US')} characters at most`)
+  mkdirSync(join(dir, 'bots'), { recursive: true, mode: 0o700 })
+  if (text) writeAtomic(ownerFile(), `${text}\n`, 0o600)
+  else rmSync(ownerFile(), { force: true })
+  changed()
+  return botOwner()
+}
+// Keep it for every bot: a line of a bot's memory to About you, out of its own memory
+export function botOwnerKeep(o: { id?: unknown; memory?: unknown }) {
+  const b = findBot(o.id)
+  const m = b.memory?.find(x => x.id === o.memory)
+  if (!m) throw new Error('no such line in its memory')
+  const was = ownerRead()
+  if (!was.split('\n').some(l => l.replace(/^- /, '') === m.text)) botOwnerSet({ text: [was, `- ${m.text}`].filter(Boolean).join('\n') }) // too long: refused, its memory as it was
+  b.memory = b.memory!.filter(x => x.id !== m.id)
+  if (!b.memory.length) b.memory = undefined
+  return done(botOwner())
+}
 export const botOf = (chat?: string) => (id => (id ? state.bots?.find(b => b.id === id) : undefined))(botIdOf(chat))
 // its laki mcp's key (ai.ts mcpServer's LAKI_AI_KEY): a call over /rpc that names the bot shows it (botWork.ts botOfCall);
 // minted once a run, never on disk, never in the view
@@ -357,6 +392,7 @@ const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
   BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
+  if (method === 'botOwnerSet' || method === 'botOwnerKeep') throw new Error("About you is the user's to write (Bots › About you): tell them the line, they keep it for every bot") // A11: never a bot's, kept to its projects or not
   if (method === 'wsNew' || method === 'wsFan') botWip(b, method === 'wsFan' && Array.isArray(p.presets) ? new Set(p.presets.map(x => String(x).trim()).filter(Boolean)).size : 1) // wsFan's own count (core.ts)
   if (!b.projects?.length || p.project === botChat(b.id)) return // its own pages (plans.ts)
   const got = new Set<string>()
@@ -440,7 +476,8 @@ export function botSent(ws: Workspace | undefined, bot: string, tab?: string, r?
 // the BOT part of its system prompt (ai.ts userSystem, after SYSTEM and SKILL): who it is, then its About and memory
 export function botSystem(b: Bot) {
   const where = b.projects?.length ? ` You may act only in these projects: ${b.projects.map(p => state.projects.find(x => x.id === p)?.name ?? p).join(', ')}.` : ''
-  const mem = b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''
+  const owner = ownerRead()
+  const mem = `${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
   return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}
 For a task that names a project, find it with laki_state; when two fit or none does, ask with laki_ask. For several projects, start one workspace in each and report each by name, one line each.
 When the user asks you to remember something, or you learn how they want the work done, keep it with laki_bot_remember (a line; it is in every prompt of yours after this).

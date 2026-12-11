@@ -86,6 +86,11 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const paused = !!view.settings?.botsPaused
   const held = bots.filter(x => x.held)
   const pause = (on: boolean) => (setErr(''), api.call('botsPause', { on }).catch(fail(setErr)))
+  // A11: About you (<data>/bots/owner.md): what every bot knows of you, ahead of its own memory
+  const aboutYou = () =>
+    void api.call('botOwner', {}).then(o =>
+      askText('About you', { text: `Every bot gets this with each ask, ahead of its own memory: how you like to work, who you are. ${o.max.toLocaleString()} characters at most.`, value: o.text, placeholder: 'I review PRs in the morning; short reports, links first…', multi: true, ok: 'Save' }).then(t => void (t !== null && t !== o.text && api.call('botOwnerSet', { text: t }).catch(fail(setErr)))),
+    fail(setErr))
   const groups = [...new Set(bots.map(x => x.group).filter((g): g is string => !!g))].sort((x, y) => x.localeCompare(y))
   const moveTo = (keys: string[], g: string) => keys.forEach(id => void set(id, { group: g || null }))
   const groupItems = (x: BotView): MenuItem[] => [
@@ -121,7 +126,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   )
   const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
   return (
-    <Page title="Bots" head={<><b>Bots</b><div className="seg bots-view" role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
+    <Page title="Bots" head={<><b>Bots</b><div className="seg bots-view" role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button><IconButton icon="more" title="More" onClick={e => openMenu(e, [{ label: 'About you…', icon: 'user', run: aboutYou }])} /></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
       {digest && (
         <div className="bots-digest" role="region" aria-label="While you were away">
           <div className="bots-digest-head">
@@ -242,7 +247,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
               ) : tab === 'memory' ? (
                 <div className="ai-thread" key={b.id}>
                   <div className="ai-col bot-mem-tab">
-                    <MemoryList memory={b.memory ?? []} save={m => api.call('botSet', { id: b.id, memory: m })} bot={b.name} />
+                    <MemoryList memory={b.memory ?? []} save={m => api.call('botSet', { id: b.id, memory: m })} bot={b.name} forAll={m => api.call('botOwnerKeep', { id: b.id, memory: m.id })} />
                   </div>
                 </div>
               ) : (

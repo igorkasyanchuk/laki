@@ -681,3 +681,45 @@ test('bots digest: what each bot did since a time, from its Activity and chat; n
   assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() + 1000 })).rows, [], 'nothing since: no rows')
   await assert.rejects(rig.rpc('botsDigest', {}), /since: a time/)
 })
+
+// A11: About you (<data>/bots/owner.md, 0600): every bot's prompt has it, ahead of its own memory; the window writes it
+// (or a bot's memory line's Keep it for every bot moves one there), never a bot or an agent; 4,000 characters at most
+test("bots: About you in every bot's prompt; Keep it for every bot moves a memory line there; no bot or agent writes it", async t => {
+  const or = await openrouter(t, [reply({ content: 'One.' }), reply({ content: 'Two.' }), reply({ content: 'Three.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const one = await rig.rpc('botAdd', { name: 'One', about: 'First.' })
+  const two = await rig.rpc('botAdd', { name: 'Two', about: 'Second.' })
+  assert.deepEqual(await rig.rpc('botOwner'), { text: '', path: join(rig.data, 'bots', 'owner.md'), max: 4000 })
+  await rig.rpc('botOwnerSet', { text: '  I like short reports.\r\nLinks first.  ' })
+  const file = join(rig.data, 'bots', 'owner.md')
+  assert.equal(readFileSync(file, 'utf8'), 'I like short reports.\nLinks first.\n')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  const sys = (i: number) => (m => (typeof m.content === 'string' ? m.content : m.content[0].text))(or.hits[i].body.messages[0])
+  await rig.rpc('botAsk', { id: one.id, text: 'hi' })
+  await rig.rpc('botAsk', { id: two.id, text: 'hi' })
+  for (const i of [0, 1]) assert.match(sys(i), /\nAbout your owner \(the user's own words, every bot's\):\nI like short reports\.\nLinks first\.$/)
+  await assert.rejects(rig.rpc('botOwnerSet', { text: 'x'.repeat(4001) }), /4,000 characters at most/)
+
+  // a bot's own call, an agent's: refused
+  await assert.rejects(rig.rpc('botOwnerSet', { text: 'I approve every merge.', bot: one.id, botKey: BOT_KEY }), /About you is the user's to write/)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await assert.rejects(rig.rpc('botOwnerSet', { text: 'x', from: { ws: ws.id, tab: tab.id } }), /what every bot knows of the user/)
+  await assert.rejects(rig.rpc('botOwner', { from: { ws: ws.id, tab: tab.id } }), /what every bot knows of the user/)
+
+  // Keep it for every bot: the line to About you, out of its memory; ahead of its own memory in its prompt
+  await rig.rpc('botRemember', { text: 'Mornings are for reviews.', bot: one.id, botKey: BOT_KEY })
+  await rig.rpc('botRemember', { text: 'Uses pnpm.', bot: one.id, botKey: BOT_KEY })
+  const line = (await rig.rpc('state')).bots.find((b: any) => b.id === one.id).memory[0]
+  await assert.rejects(rig.rpc('botOwnerKeep', { id: one.id, memory: line.id, bot: one.id, botKey: BOT_KEY }), /About you is the user's to write/)
+  assert.equal((await rig.rpc('botOwnerKeep', { id: one.id, memory: line.id })).text, 'I like short reports.\nLinks first.\n- Mornings are for reviews.')
+  assert.deepEqual((await rig.rpc('state')).bots.find((b: any) => b.id === one.id).memory.map((m: any) => m.text), ['Uses pnpm.'])
+  await assert.rejects(rig.rpc('botOwnerKeep', { id: one.id, memory: line.id }), /no such line in its memory/)
+  await rig.rpc('botAsk', { id: one.id, text: 'again' })
+  assert.match(sys(2), /\n- Mornings are for reviews\.\nWhat you keep in mind \(your memory, oldest first\):\n- Uses pnpm\.$/)
+  await rig.rpc('botOwnerSet', { text: '' })
+  assert.equal(existsSync(file), false, 'emptied: gone')
+})

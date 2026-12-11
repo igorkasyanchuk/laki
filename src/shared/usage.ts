@@ -193,6 +193,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)
   laki bot on|off|rm <name>                   turn it on or off | delete it (yours only)
+  laki bot owner                              About you's file: what every bot knows of you (Bots › ⋯ › About you)
   laki bot pause|resume                       pause every bot (what it would do on its own waits; your messages still
                                               go) | resume them: each hears where its workspaces stand
   laki completion zsh|bash|fish               a completion script for your shell: eval it from your rc file (docs/guide.md)

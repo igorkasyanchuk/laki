@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots › ⋯ › About you: what every bot knows of you, in each one's prompt; a memory line's Keep it for every bot moves it there
 - A bot on Codex or claude -p counts its asks toward its *Spend a day* at their API price, so a runaway stops there too
 - `laki screen --reply` gives Grok's, Antigravity's and OpenCode's whole last answer, not the end of their screen
 - The floating bubble, the notch island and Talk's pill match the app's glass: a lit rim, softer shadows, the theme's red when recording

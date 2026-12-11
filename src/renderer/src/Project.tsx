@@ -243,7 +243,7 @@ function Specs({ specs }: { specs: NonNullable<ProjectApi['specs']> }) {
 // memory, the user's rules for every project (no learned ones)
 const newId = () => `m-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 // bot: a bot's name, its memory's words (Bots.tsx; no Compact)
-export function MemoryList({ memory, save, global, compact, last, bot }: { memory: Memory[]; save: (m: Memory[]) => Promise<unknown>; global?: boolean; compact?: CompactApi; last?: Project['compacted']; bot?: string }) {
+export function MemoryList({ memory, save, global, compact, last, bot, forAll }: { memory: Memory[]; save: (m: Memory[]) => Promise<unknown>; global?: boolean; compact?: CompactApi; last?: Project['compacted']; bot?: string; forAll?: (m: Memory) => Promise<unknown> /* A11: a bot's line to About you */ }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState<CompactLogLine[] | null>(null)
@@ -310,7 +310,7 @@ export function MemoryList({ memory, save, global, compact, last, bot }: { memor
           </span>
         )}
       </div>
-      {compact && (last || err) && (
+      {(compact ? last || err : err) && ( // a bot's list: Keep it for every bot's error
         <p className={`small ${err || (last && !last.ok) ? 'field-err' : 'muted'}`}>
           {err || (last!.ok ? `Compacted ${ago(last!.at)}: ${last!.before} → ${last!.after}${last!.why === 'you' ? '' : last!.why === 'full' ? ' (it was full)' : ' (every few days)'}` : `Compacting failed ${ago(last!.at)}: ${last!.error}`)}
         </p>
@@ -369,6 +369,7 @@ export function MemoryList({ memory, save, global, compact, last, bot }: { memor
                 {m.by ? ` · ${m.by}` : ''}
               </span>
               {m.auto && <IconButton icon="pin" title={full ? `${MEMORY_MAX} of yours at most` : 'Keep it as yours'} onClick={() => void keep(m)} />}
+              {forAll && <IconButton icon="users" title="Keep it for every bot (Bots › About you)" onClick={() => void forAll(m).catch(e => setErr(String(e?.message ?? e)))} />}
               <IconButton icon="pencil" title="Edit" onClick={() => setEditing({ id: m.id, text: m.text })} />
               <IconButton icon="trash" title="Delete" onClick={() => remove(m)} />
             </div>

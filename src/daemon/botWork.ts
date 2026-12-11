@@ -17,7 +17,7 @@ import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botBox, botChat, botDir, botMsgs, botsView, botKeyOk, botMade, botMay, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
+import { botBox, botChat, botDir, botMsgs, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
 import { inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -525,4 +525,4 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
   return { since, rows, spend: Math.round(rows.reduce((s, r) => s + r.spend, 0) * 100) / 100, needs, ...((f => f && { failed: f.id })(rows.find(r => r.failed))) }
 }
 
-export const botWorkApi = { botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
+export const botWorkApi = { botOwner, botOwnerSet, botOwnerKeep, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }

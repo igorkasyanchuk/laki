@@ -2840,6 +2840,11 @@ their API price (claude -p's own figure, codex's tokens priced; Grok's, Antigrav
 100% it answers no more today and its workspaces' agents stop (what you send them waits), with *Add $n today* on the
 notice or Raise in Needs you; tomorrow it starts again.
 
+**About you.** The Bots page's ⋯ › **About you…**: what every bot knows of you (how you like to work, who you are;
+4,000 characters, kept in `<data>/bots/owner.md`, `laki bot owner` prints its path), in each bot's every prompt ahead of
+its own memory. A line a bot learned goes there with its Memory's **Keep it for every bot** (people icon). Only you
+write it: a bot or an agent is refused.
+
 **Its vault.** Settings › **Vault** keeps the tokens and keys it uses, each for the sites you list (`api.github.com`),
 in the Keychain: no AI ever sees a value, and it isn't shown again (Replace, Delete). It may ask for one on a masked
 card in its chat. It uses one only in `laki_bot_http`, a request Laki makes to that secret's sites (https; a redirect

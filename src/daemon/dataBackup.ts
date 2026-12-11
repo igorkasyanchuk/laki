@@ -52,7 +52,7 @@ export function countsOf(root: string, s: { projects?: unknown[]; workspaces?: u
     extensions: entries(join(root, 'widgets')).length,
     aiChats: entries(join(root, 'ai-chats')).length + (existsSync(join(root, 'ai-chat.json')) ? 1 : 0),
     prompts: (a => (Array.isArray(a) ? a.length : 0))(json(join(root, 'prompts.json'))),
-    bots: entries(join(root, 'bots')).length,
+    bots: entries(join(root, 'bots')).filter(n => n !== 'owner.md').length, // About you's file (bots.ts ownerFile): not a bot
     reviewComments: entries(join(root, 'review-notes')).filter(n => n.endsWith('.json')).reduce((n, f) => n + (a => (Array.isArray(a) ? a.length : 0))(json(join(root, 'review-notes', f))?.notes), 0),
   }
 }
