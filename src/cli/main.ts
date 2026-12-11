@@ -859,7 +859,7 @@ async function main() {
     case 'restack': {
       // a workspace whose parent's PR merged, onto that base; --all: the ones stacked on it too, in order, to the first conflict
       const p = { ws: rest[0], from: caller() }
-      const line = (m: { ws: string; base: string; pushed?: boolean }) => `${m.ws} onto ${m.base.replace(/^origin\//, '')}${m.pushed ? ', pushed' : ''}`
+      const line = (m: { ws: string; base: string; pushed?: boolean; held?: string }) => `${m.ws} onto ${m.base.replace(/^origin\//, '')}${m.pushed ? ', pushed' : m.held ? `, ${m.held}` : ''}`
       if (!flags.all) {
         const r = await rpc('wsRestack', p, 300000)
         return out(r, 'toAgent' in r ? 'It conflicts: sent to its agent' : line({ ws: rest[0], ...r }))

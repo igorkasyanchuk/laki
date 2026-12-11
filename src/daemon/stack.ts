@@ -17,6 +17,7 @@ import type { Workspace } from '../shared/types.ts'
 import { changed, exec, findProject, findWs, git, gitGuard, prs, SAFE_GIT, rtOf, save, send, state, tabsOf, tracked, wsLog, wsRm } from './core.ts'
 import { scanStats, splitPlan } from './files.ts'
 import { scanPRs } from './pr.ts'
+import { hooksOf, shipSecrets } from './ship.ts'
 
 type NewOn = { on?: unknown; project?: unknown; base?: unknown }
 // wsNew's: on, a workspace whose branch it starts from
@@ -98,9 +99,17 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   }
   const pr = prs.get(ws.id)
   let pushed: boolean = false
+  let held: string | undefined
   if (pr?.state === 'OPEN') {
     const base = ((follow && stackBase(ws)) || onto).replace(/^origin\//, '')
-    await git(ws, 'push', '--force-with-lease', 'origin', `HEAD:${ws.branch}`).then(() => (pushed = true), e => wsLog(ws, `restack: not pushed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
+    // S17: Ship's checks before the push (it publishes): a secret not passed yet or a hook the branch changed (a push
+    // runs pre-push as you) holds it, for Ship to show and you to pass; its PR's base still moves
+    const tree = await git(ws, 'rev-parse', 'HEAD^{tree}')
+    const found = await shipSecrets(ws, tree).then(r => r.found.length, () => -1)
+    const hooks = found ? [] : await hooksOf(ws, tree).catch(() => ['(not checked)'])
+    held = found > 0 ? `${found} possible secret${found === 1 ? '' : 's'} in it` : found < 0 ? "its secret check didn't run" : hooks.length ? `it changed git hooks a push runs as you (${hooks.slice(0, 3).join(', ')})` : undefined
+    if (held) wsLog(ws, `restack: not pushed, ${held}: ship it to look and push`)
+    else await git(ws, 'push', '--force-with-lease', 'origin', `HEAD:${ws.branch}`).then(() => (pushed = true), e => wsLog(ws, `restack: not pushed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
     await exec(ws, 'gh', ['pr', 'edit', String(pr.number), '--base', base], { timeout: 30000 }).catch(e => wsLog(ws, `restack: its PR's base not changed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
     void scanPRs()
   }
@@ -108,7 +117,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   save()
   changed()
   void scanStats()
-  return { base: onto, ...(pushed ? { pushed: true } : {}) }
+  return { base: onto, ...(pushed ? { pushed: true } : {}), ...(held && { held: `not pushed: ${held}. Ship it to look and push` }) }
 }
 
 // Move stack (n): this workspace and the ones stacked on it, breadth-first (children by parent): each whose parent's PR
@@ -145,7 +154,7 @@ type Made = { project: string; base?: string; on?: string; name: string; preset:
 export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p: Made) => Promise<Workspace>) {
   const w = findWs(o.ws)
   if (w.kind !== 'worktree' || w.host || w.codespace !== undefined || w.archived || !existsSync(w.path)) throw new Error(`${w.name ?? w.id}: only a local worktree splits`)
-  if (await git(w, 'status', '--porcelain', '--untracked-files=all')) throw new Error(`${w.name ?? w.id} has uncommitted changes: commit them first, then split`)
+  if (await git(w, ...SAFE_GIT, 'status', '--porcelain', '--untracked-files=all')) throw new Error(`${w.name ?? w.id} has uncommitted changes: commit them first, then split`)
   const plan = await splitPlan({ ws: w.id })
   const all = plan.layers.flatMap(l => l.files.map(f => f.path))
   const asked = o.layers === undefined ? plan.layers.map(l => l.files.map(f => f.path)) : o.layers
@@ -155,12 +164,12 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
   if (flat.length !== all.length || new Set(flat).size !== flat.length || !all.every(f => flat.includes(f))) throw new Error("layers: each changed file once, all of them (laki split --dry's)")
   if (layers.length < 2) throw new Error(`${w.name ?? w.id}'s diff is one layer: nothing to split`)
   const titles = layers.map((l, i) => plan.layers.find(x => x.files.length === l.length && x.files.every(f => l.includes(f.path)))?.title ?? `Part ${i + 1}`)
-  const head = await git(w, 'rev-parse', 'HEAD')
-  let prev = await git(w, 'merge-base', w.base, 'HEAD')
+  const head = await git(w, ...SAFE_GIT, 'rev-parse', 'HEAD')
+  let prev = await git(w, ...SAFE_GIT, 'merge-base', w.base, 'HEAD')
   const index = join(tmpdir(), `laki-split-${randomUUID()}`)
   const g = (args: string[], input?: string) =>
     new Promise<string>((ok, no) => {
-      const c = execFile('git', ['-C', w.path, ...args], { env: { ...process.env, GIT_INDEX_FILE: index }, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out.trim())))
+      const c = execFile('git', ['-C', w.path, ...SAFE_GIT, ...args], { env: { ...process.env, GIT_INDEX_FILE: index }, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out.trim())))
       if (input !== undefined) c.stdin?.end(input)
     })
   const commits: string[] = []
@@ -179,13 +188,13 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
   } finally {
     rmSync(index, { force: true })
   }
-  if ((await git(w, 'rev-parse', `${prev}^{tree}`)) !== (await git(w, 'rev-parse', `${head}^{tree}`))) throw new Error("the split's last layer isn't the same as its HEAD: nothing was made")
+  if ((await git(w, ...SAFE_GIT, 'rev-parse', `${prev}^{tree}`)) !== (await git(w, ...SAFE_GIT, 'rev-parse', `${head}^{tree}`))) throw new Error("the split's last layer isn't the same as its HEAD: nothing was made")
   const made: Workspace[] = []
   try {
     for (const [i, c] of commits.entries()) {
       const ws = await make({ project: w.project, ...(i ? { on: made[i - 1].id } : { base: w.base }), name: `${w.name ?? w.id} ${i + 1} of ${commits.length}`, preset: 'none', noSetup: true })
       made.push(ws)
-      await git(ws, 'reset', '--hard', '-q', c) // the one below already moved: stackNew's parentTip is its commit
+      await git(ws, ...SAFE_GIT, 'reset', '--hard', '-q', c) // the one below already moved: stackNew's parentTip is its commit
     }
   } catch (e) {
     for (const x of made.reverse()) await wsRm(x.id).then(() => git(findProject(x.project), ...SAFE_GIT, 'branch', '-D', x.branch)).catch(() => {})

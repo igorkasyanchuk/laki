@@ -338,7 +338,7 @@ export async function shipDraft(ref: string) {
 }
 
 // S8: the branch's hook files Ship's git would run as you (gitFence.ts hookChanges)
-const hooksOf = (ws: Workspace, tree: string) => hookChanges(ws, tree, (...a) => git(ws, ...a), findProject(ws.project).path)
+export const hooksOf = (ws: Workspace, tree: string) => hookChanges(ws, tree, (...a) => git(ws, ...a), findProject(ws.project).path)
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] } | { hooks: string[] }> {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')

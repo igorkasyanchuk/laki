@@ -3906,7 +3906,7 @@ laki project add devbox:~/code/app                      # a folder over SSH (bel
 laki new app --prompt "fix the login redirect"          # worktree + claude with that prompt
 laki new app --preset codex --base develop --name dark
 laki new app --on dark --name dark-tests              # stacked: on the workspace dark's branch; once its PR merges, Move onto its base
-laki restack dark-tests --all                          # dark merged: dark-tests onto its base, then the ones stacked on it, each onto the one below
+laki restack dark-tests --all                          # dark merged: dark-tests onto its base, then the ones stacked on it, each onto the one below; an open PR's branch pushed again unless it has a secret or changed a git hook (then: ship it)
 laki new app --model opus --effort high --prompt "…"   # the agent's model and effort
 laki new app --issue https://github.com/o/app/issues/12 # a GitHub issue as the prompt (gh; a GitLab project's: --issue 12, glab)
 laki new app --pr 57 --prompt "address the review"     # a worktree on PR #57's branch (gh pr checkout, forks too)
