@@ -761,3 +761,65 @@ test('bot tasks: a waiting one says on what, gone as it leaves waiting; a wrong 
   await rig.rpc('botSet', { id: a.id, tasks: (await rig.rpc('state')).bots[0].tasks })
   assert.equal((await A('botTasks', {})).tasks.find((t: any) => t.id === z.id).waitOn, undefined)
 })
+
+// F11: a task's priority, high first; Give to… another bot (its talk settings; a bot's own counts as a message) or me
+test("F11: tasks high first, a flag through botSet; Give to another bot moves it with one Laki line, refused past talk settings; a bot's own give counts as a message; Give to me: a To-do", async t => {
+  const next: Record<string, object[]> = { Alpha: [], Beta: [], Gamma: [] } // each bot's answers, by its system prompt
+  const whose = (h: { body: any }) => /You are (\w+), one of the user's bots/.exec(text(h.body.messages[0]))?.[1] ?? ''
+  const or = await openrouter(t, [], body => next[whose({ body })]?.shift() ?? reply({ content: 'ok' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const b = await rig.rpc('botAdd', { name: 'Beta' })
+  const c = await rig.rpc('botAdd', { name: 'Gamma' })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: a.id, botKey: BOT_KEY })
+  const bot = async (id: string) => (await rig.rpc('state')).bots.find((x: any) => x.id === id)
+  const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+
+  await A('botTasks', { op: 'add', text: 'tidy', pri: 'low' })
+  const mid = (await A('botTasks', { op: 'add', text: 'review' })).task
+  const high = (await A('botTasks', { op: 'add', text: 'ship the fix', pri: 'high' })).task
+  assert.deepEqual((await A('botTasks', { op: 'list' })).tasks.map((x: any) => x.text), ['ship the fix', 'review', 'tidy'])
+  await assert.rejects(A('botTasks', { op: 'add', text: 'x', pri: 'urgent' }), /pri: high, normal or low/)
+  await rig.rpc('botSet', { id: a.id, tasks: (await bot(a.id)).tasks.map((x: any) => (x.id === mid.id ? { ...x, pri: 'low' } : x)) })
+  assert.equal((await bot(a.id)).tasks.find((x: any) => x.id === mid.id).pri, 'low', "the Tasks tab's flag")
+
+  // Give to: within its talk settings, the other's too
+  await rig.rpc('botSet', { id: a.id, talk: { to: [c.id] } })
+  await assert.rejects(rig.rpc('botTaskGive', { id: a.id, task: high.id, to: b.id }), /Alpha may message only Gamma/)
+  await rig.rpc('botSet', { id: a.id, talk: null })
+  await rig.rpc('botSet', { id: b.id, talk: { closed: true } })
+  await assert.rejects(rig.rpc('botTaskGive', { id: a.id, task: high.id, to: b.id }), /Beta takes no messages from other bots/)
+  await rig.rpc('botSet', { id: b.id, talk: null })
+  assert.equal((await bot(a.id)).tasks.length, 3, 'refused: kept')
+
+  // given: gone from Alpha's, in Beta's with its priority and from, one Laki line wakes Beta
+  next.Beta.push(reply({ content: 'On it.' }))
+  assert.deepEqual(await rig.rpc('botTaskGive', { id: a.id, task: high.id, to: b.id }), { gave: high.id, to: 'Beta' })
+  assert.ok(!(await bot(a.id)).tasks.some((x: any) => x.id === high.id))
+  const got = (await bot(b.id)).tasks[0]
+  assert.deepEqual([got.text, got.pri, got.from, got.state], ['ship the fix', 'high', 'Alpha', 'open'])
+  await until(async () => (await chatOf(b.id)).at(-1)?.text === 'On it.', "Beta's wake-up")
+  assert.match((await chatOf(b.id)).find((m: any) => m.laki).text, /Alpha gave you a task \(\w+, in your Tasks\): ship the fix/)
+
+  // a bot's own give: a message of its day's; to me: the user's only
+  next.Alpha.push(call('laki_bot_tasks', { op: 'give', id: mid.id, to: 'me' }), call('laki_bot_tasks', { op: 'give', id: mid.id, to: 'Gamma' }), reply({ content: 'Given.' }))
+  next.Gamma.push(reply({ content: 'Got it.' }))
+  await rig.rpc('botAsk', { id: a.id, text: 'give the review to Gamma' })
+  const alpha = or.hits.filter(h => whose(h) === 'Alpha')
+  assert.match(text(alpha[1].body.messages.at(-1)), /only the user gives a task to their To-dos/)
+  assert.match(text(alpha[2].body.messages.at(-1)), /"gave"/)
+  assert.equal((await bot(a.id)).sent.n, 1, 'counted as a message')
+  assert.equal((await bot(c.id)).tasks[0].text, 'review')
+  await until(async () => (await chatOf(c.id)).at(-1)?.text === 'Got it.', "Gamma's wake-up")
+
+  // Give to me: a To-do with a link back, gone from its list
+  const tidy = (await bot(a.id)).tasks.find((x: any) => x.text === 'tidy')
+  await rig.rpc('botTaskGive', { id: a.id, task: tidy.id, to: 'me' })
+  assert.equal((await bot(a.id)).tasks?.length ?? 0, 0)
+  const l = await rig.rpc('todoListGet')
+  assert.equal(l.md, `- [ ] tidy [from Alpha](laki://bots/${a.id})\n`)
+  assert.equal(l.blocks.at(-1).type, 'checkListItem')
+  await assert.rejects(rig.rpc('botTaskGive', { id: a.id, task: tidy.id, to: 'me' }), /no task/)
+})

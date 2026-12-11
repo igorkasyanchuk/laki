@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- A bot's tasks have a priority flag (high first) and Give to…: hand one to another bot, or to your own To-dos
 - A bot's memory shows where it learned each line (a workspace, a routine, your chat), finds and filters, and a deleted line has Undo and stays restorable for 30 days
 - A bot's side threads: *Start a thread* on any message opens a chat beside it that knows where it came from, kept out of the main chat; a chip under the message opens it again, and a workspace started there reports back there
 - Each workspace has an address of its own for its dev server, like fix-login.shop.localhost:5254, with its own cookies and storage; agents get it as $LAKI_URL [Try it](laki://settings/terminal)

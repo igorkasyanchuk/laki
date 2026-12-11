@@ -4,13 +4,13 @@
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
 import { useEffect, useState } from 'react'
-import { BOT_FOLDERS, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, type View } from '../../shared/types'
+import { BOT_FOLDERS, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg } from '../../shared/types'
 import { api, bridge } from './api'
 import { recentGroups } from './fold'
 import { FolderField } from './SettingsProject'
 import { dayClock } from './text'
-import { ask, askText, Icon, IconButton, ScrollEdge, Switch } from './ui'
+import { ask, askText, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
@@ -30,16 +30,29 @@ function WaitLine({ x }: { x: BotTask }) {
     </span>
   )
 }
-export function BotTasks({ b }: { b: BotView }) {
+// F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
+// your To-dos (botTaskGive)
+const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
+export function BotTasks({ b, bots }: { b: BotView; bots: BotView[] }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
+  const [menu, openMenu] = useMenu()
   const tasks = b.tasks ?? []
   const save = (next: BotTask[]) => void set(b, { tasks: next }, setErr)
+  const give = (x: BotTask, to: string) => void (setErr(''), api.call('botTaskGive', { id: b.id, task: x.id, to }).catch(fail(setErr)))
+  const takers = bots.filter(y => y.id !== b.id && !y.talk?.closed && (!b.talk?.to || b.talk.to.includes(y.id)))
   const row = (x: BotTask) => (
     <li key={x.id} className={`bot-task t-${x.state}`}>
       <input type="checkbox" aria-label="Done" checked={x.state === 'done'} onChange={e => save(tasks.map(t => (t.id === x.id ? { ...t, state: e.target.checked ? 'done' : 'open' } : t)))} />
+      {x.state !== 'done' && (
+        <button type="button" className={`bot-task-pri p-${x.pri ?? 'normal'}`} data-tip={`${x.pri === 'high' ? 'High' : x.pri === 'low' ? 'Low' : 'Normal'} priority: a click changes it`} aria-label={`Priority: ${x.pri ?? 'normal'}`} onClick={() => save(tasks.map(t => (t.id === x.id ? { ...t, pri: (p => (p === 'normal' ? undefined : p))(PRI_NEXT[x.pri ?? 'normal']) } : t)))}>
+          <Icon name="flag" size={12} />
+        </button>
+      )}
       <input className="bot-task-text" defaultValue={x.text} aria-label="Task" onBlur={e => e.target.value.trim() && e.target.value !== x.text && save(tasks.map(t => (t.id === x.id ? { ...t, text: e.target.value } : t)))} />
+      {x.from && <span className="muted small" data-tip={`Given by ${x.from}`}>from {x.from}</span>}
       {x.state === 'waiting' && <WaitLine x={x} />}
+      {x.state !== 'done' && <IconButton icon="more" title="Give to…" onClick={e => openMenu(e, [{ label: 'Give to me', icon: 'checkSquare', hint: 'your To-dos', run: () => give(x, 'me') }, ...takers.map(y => ({ label: `Give to ${y.name}`, icon: 'gift' as const, run: () => give(x, y.id) }))], 'right')} />}
       <IconButton icon="x" title="Delete" onClick={() => save(tasks.filter(t => t.id !== x.id))} />
     </li>
   )
@@ -47,8 +60,9 @@ export function BotTasks({ b }: { b: BotView }) {
   return (
     <div className="bot-tab">
       <ScrollEdge glass />
+      {menu}
       {!tasks.length && <p className="muted">Its task list: it keeps one as it works (ask it to). None yet.</p>}
-      <ul className="bot-tasks">{tasks.filter(t => t.state !== 'done').map(row)}</ul>
+      <ul className="bot-tasks">{tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y)).map(row)}</ul>
       {!!done.length && (
         <>
           <button type="button" className="link small" onClick={() => setShowDone(!showDone)}>

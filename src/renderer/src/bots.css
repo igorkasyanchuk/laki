@@ -195,3 +195,9 @@
 .mem-trash summary { cursor: var(--cur-act); }
 .mem-trash-row { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .mem-from { font-size: inherit; }
+/* F11: a task's priority flag (BotTabs.tsx BotTasks): normal faint, high in the waiting color, low fainter still */
+.bot-task-pri { flex: none; display: inline-grid; place-items: center; width: var(--h-s); height: var(--h-s); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); opacity: 0.35; }
+.bot-task:hover .bot-task-pri, .bot-task-pri:focus-visible { opacity: 0.8; }
+.bot-task-pri.p-high { color: var(--waiting); opacity: 1; }
+.bot-task-pri.p-low { opacity: 0.2; }
+.bot-task-pri:hover { background: var(--hover); }

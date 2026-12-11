@@ -336,3 +336,4 @@ needs no bump: `settingsSet` keeps any field.
 327: `Bot.face` on `botAdd`, `botSet` and the view (V14: a bot's character over its icon)
 328: `botThread` (new, rename, close, open), `botAsk`'s `thread`, `Bot.threads` in the view (F9: a bot's side threads)
 329: `botMemoryRestore`, `Memory.from` and `was`, `Bot.memoryTrash` in the view (F10: a bot's memory trail and its deleted lines)
+330: `botTaskGive`, `botTasks`' `pri` and `give`, `BotTask.pri` and `from` (F11: a bot task's priority and Give to…)

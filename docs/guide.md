@@ -2832,7 +2832,8 @@ no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its 
 
 **Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; a waiting one says what it waits on,
 its agent, CI, a review, you or a time, and for how long; tick, edit or delete one, *Show
-done*), with its check-ins (*in 2h, look at the checks*: Cancel). **Routines** are its scheduled tasks (on or off, *Run
+done*; its flag sets the priority, high ones first: a click goes normal, high, low; ⋯ › *Give to…* another bot its
+talk settings allow, with its priority and workspaces, or *Give to me*: a line in your To-dos linking back), with its check-ins (*in 2h, look at the checks*: Cancel). **Routines** are its scheduled tasks (on or off, *Run
 now*, *Skip next*, *New routine* from a starter), at times or on an event in one of its projects (a PR opened or
 labeled, CI failed, a webhook: `laki schedule add --bot Triage --on pr.opened --label bug "Triage it"`; 20 a day at
 most, then it says so once and skips the rest that day; what the event brings is fenced as data, never orders; a

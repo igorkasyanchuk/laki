@@ -1416,7 +1416,9 @@ export const BOT_FALLBACKS = 3
 // summarize: its chat summed up into one learned memory line first
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
 export type BotWakeAt = { id: string; at: number; note: string }
-export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */; waitOn?: BotWaitOn /* U13: what it waits on (botsView guesses agent or ci for a waiting one without) */; waitNote?: string /* U13: 80 characters */; waitGuess?: true /* U13: the view's: waitOn guessed from its workspaces */ }
+// F11: pri: high first, low last (unset: normal); from: the bot it was given by (botWork.ts taskGive)
+export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; pri?: 'high' | 'low'; from?: string; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */; waitOn?: BotWaitOn /* U13: what it waits on (botsView guesses agent or ci for a waiting one without) */; waitNote?: string /* U13: 80 characters */; waitGuess?: true /* U13: the view's: waitOn guessed from its workspaces */ }
+export const taskOrder = (x: BotTask) => (x.pri === 'high' ? 0 : x.pri === 'low' ? 2 : 1) // F11: a list's order, high first
 export const BOT_WAIT_ON = ['agent', 'ci', 'review', 'you', 'time'] as const
 export type BotWaitOn = (typeof BOT_WAIT_ON)[number]
 export type BotFolder = { path: string; write?: true }
@@ -2065,7 +2067,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 329
+export const API = 330
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

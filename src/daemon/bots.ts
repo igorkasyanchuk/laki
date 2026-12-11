@@ -325,7 +325,8 @@ export function tasksOf(v: unknown, was: BotTask[] = []): BotTask[] | undefined 
     const on = (x as BotTask).waitGuess ? undefined : (x as BotTask).waitOn // the view's guess sent back: not its word
     if (on !== undefined && on !== null && !(BOT_WAIT_ON as readonly unknown[]).includes(on)) throw new Error(`waitOn: ${BOT_WAIT_ON.join(', ')}`)
     const wait = st === 'waiting' ? { waitOn: on === null ? undefined : (on ?? old.waitOn), waitNote: (x as BotTask).waitNote === undefined ? old.waitNote : line((x as BotTask).waitNote, 80) || undefined } : { waitOn: undefined, waitNote: undefined } // U13: gone as it leaves waiting
-    return [{ ...old, text: line((x as BotTask).text, 300) || old.text, state: st, ...(st === 'done' ? { doneAt: old.doneAt ?? now() } : { doneAt: undefined }), ...(st !== old.state && { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }), ...wait }] // R12: its wait starts over
+    const pri = (x as BotTask).pri === 'high' || (x as BotTask).pri === 'low' ? (x as BotTask).pri : undefined // F11: the flag's click
+    return [{ ...old, pri, text: line((x as BotTask).text, 300) || old.text, state: st, ...(st === 'done' ? { doneAt: old.doneAt ?? now() } : { doneAt: undefined }), ...(st !== old.state && { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }), ...wait }] // R12: its wait starts over
   })
   return out.length ? out : undefined
 }

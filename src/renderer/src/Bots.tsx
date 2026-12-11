@@ -242,7 +242,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
               {tab === 'chat' ? (
                 <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} />
               ) : tab === 'tasks' ? (
-                <BotTasks key={b.id} b={b} />
+                <BotTasks key={b.id} b={b} bots={bots} />
               ) : tab === 'routines' ? (
                 <BotRoutines key={b.id} b={b} view={view} />
               ) : tab === 'arts' ? (

@@ -5,7 +5,7 @@
 // The renderer's Notes.tsx: BlockNote, as specs have it (SpecEditor).
 // To-dos (settings.todoList, on unless false; the rail's To-dos, ⌘K): one checklist of the user's, Notion's way (checklist
 // items, headings, nested ones, dragged into order), its blocks and Markdown in <data>/todo-list.json; no files (TodoList.tsx).
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { basename, extname, join } from 'node:path'
@@ -179,6 +179,15 @@ export function todoListSave(p: { blocks?: unknown[]; md?: string }) {
   const l: TodoList = { blocks: p.blocks, md: String(p.md ?? ''), at: Date.now() }
   writeAtomic(listFile, JSON.stringify(l), 0o600)
   return { at: l.at }
+}
+// F11: a line at its end (a bot task's Give to… me), unticked, with a link (its bot); the page loads it as it opens.
+// ponytail: a To-dos page open meanwhile keeps the list it loaded, and its next edit saves over this line
+export function todoListAdd(text: string, link?: { label: string; href: string }) {
+  const l = todoListGet()
+  const content = [{ type: 'text', text, styles: {} }, ...(link ? [{ type: 'text', text: ' ', styles: {} }, { type: 'link', href: link.href, content: [{ type: 'text', text: link.label, styles: {} }] }] : [])]
+  const block = { id: randomUUID(), type: 'checkListItem', props: { textColor: 'default', backgroundColor: 'default', textAlignment: 'left', checked: false }, content, children: [] }
+  const md = `${l.md.replace(/\s*$/, '')}${l.md.trim() ? '\n' : ''}- [ ] ${text}${link ? ` [${link.label}](${link.href})` : ''}\n`
+  return todoListSave({ blocks: [...l.blocks, block], md })
 }
 const exists = (f: string) => {
   try {

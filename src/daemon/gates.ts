@@ -144,6 +144,7 @@ export const GATES: Record<string, Gate> = {
   botSet: { who: 'from', agent: { no: "change one of the user's bots" }, remote: 'full' },
   botsPause: { who: 'from', agent: { no: 'pause or resume every bot' }, remote: 'answer' }, // R15: a phone may stop them too
   botStop: { who: 'from', agent: { no: "stop one of the user's bots" }, remote: 'answer' },
+  botTaskGive: { who: 'from', agent: { no: "give away one of the user's bots' tasks" }, remote: 'full' }, // F11
   botMemoryRestore: { who: 'from', agent: { no: "restore a line of one of the user's bots' memory" }, remote: 'full' }, // F10
   botThread: { who: 'from', agent: { no: "open or change a thread of one of the user's bots" }, remote: 'full' }, // F9
   browse: { who: 'open', agent: 'ok', remote: 'full' },

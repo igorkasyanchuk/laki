@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, MEMORY_TRASH_DAYS, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, MEMORY_TRASH_DAYS, taskOrder, wsShown } from '../shared/types.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
@@ -23,6 +23,7 @@ import { botBox, botChat, botNow, botDir, botMemoryRestore, botMsgs, botsView, b
 import { inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findWs, log, prOf, rtOf, save, state } from './core.ts'
+import { todoListAdd } from './notes.ts'
 import { keepIn } from './pasted.ts'
 
 // Laki AI's tool calls made in this process (main.ts aiRpcOf: a bot's chat on OpenRouter or an endpoint): their params,
@@ -192,11 +193,13 @@ function notDone(b: Bot, x: BotTask) {
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
-export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string }) {
+export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const op = o.op ?? 'list'
-  if (op === 'list') return { tasks: list }
+  if (op === 'list') return { tasks: list.toSorted((x, y) => taskOrder(x) - taskOrder(y)) }
+  const pri = o.pri === undefined ? undefined : (['high', 'normal', 'low'] as const).find(x => x === o.pri)
+  if (o.pri !== undefined && !pri) throw new Error('pri: high, normal or low')
   const st = o.state === undefined ? undefined : (['open', 'waiting', 'done'] as const).find(x => x === o.state)
   if (o.state !== undefined && !st) throw new Error('a state: open, waiting or done')
   // U13: what a waiting one waits on, and a note: gone as it leaves waiting
@@ -208,12 +211,13 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
     const text = line(o.text, 300)
     if (!text) throw new Error('the task (text)')
     if (list.length >= BOT_TASKS) throw new Error(`${BOT_TASKS} tasks at most: mark some done`)
-    const x: BotTask = { id: randomUUID().slice(0, 8), text, state: st ?? 'open', at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
+    const x: BotTask = { id: randomUUID().slice(0, 8), text, state: st ?? 'open', ...(pri && pri !== 'normal' && { pri }), at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
     list.push(x)
     return done({ task: x })
   }
   const x = list.find(x => x.id === o.id)
   if (!x) throw new Error(`no task ${String(o.id)}: laki_bot_tasks list`)
+  if (op === 'give') return taskGive(b, x, o.to, true)
   const held = x.state !== 'done' && (op === 'done' || (op === 'set' && st === 'done')) && notDone(b, x)
   if (held) {
     const why = line(o.why, 300)
@@ -232,8 +236,50 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
       if (note !== undefined) x.waitNote = note || undefined
     }
     if (ws) x.ws = ws.length ? ws : undefined
-  } else throw new Error('op: add, set, done or list')
+    if (pri) x.pri = pri === 'normal' ? undefined : pri
+  } else throw new Error('op: add, set, done, give or list')
   return done({ task: x })
+}
+// F11: Give to…: a task of a bot's to another bot (its text, priority and workspaces, from: its name; one Laki line
+// tells it) or to the user's To-dos ('me': a line there with a link back to the bot); gone from its list. Another bot:
+// its talk settings either way; a bot's own give (laki_bot_tasks give) counts as a message (BOT_SENDS, BOT_HOPS)
+function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean) {
+  if (x.state === 'done') throw new Error('a done task stays: give an open one')
+  let name = 'your To-dos'
+  if (to === 'me') {
+    if (byBot) throw new Error("only the user gives a task to their To-dos: ask them (its Tasks tab's Give to…)")
+    todoListAdd(x.text, { label: `from ${b.name}`, href: `laki://bots/${b.id}` })
+  } else {
+    const k = String(to ?? '').trim().toLowerCase()
+    const them = state.bots?.find(y => y.id === to) ?? state.bots?.find(y => y.name.toLowerCase() === k)
+    if (!them || them.id === b.id) throw new Error(`no bot ${String(to)} to give it to: another bot's name, or me`)
+    if (b.talk?.to && !b.talk.to.includes(them.id)) throw new Error(`${b.name} may message only ${b.talk.to.map(id => state.bots?.find(y => y.id === id)?.name ?? id).join(', ') || 'no bot'}: its Settings › General`)
+    if (them.talk?.closed) throw new Error(`${them.name} takes no messages from other bots: its Settings › General`)
+    if ((them.tasks?.length ?? 0) >= BOT_TASKS) throw new Error(`${them.name} has ${BOT_TASKS} tasks already`)
+    if (byBot) {
+      if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)')
+      if (aiTurn(botNow(b.id)).hops >= BOT_HOPS) throw new Error('too many hand-offs: ask the user')
+      const day = dayOf(now())
+      const n = b.sent?.day === day ? b.sent.n : 0
+      if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
+      b.sent = { day, n: n + 1 }
+    }
+    const y: BotTask = { id: randomUUID().slice(0, 8), text: x.text, state: 'open', ...(x.pri && { pri: x.pri }), from: b.name, at: now(), ...(x.ws?.length && { ws: x.ws }) }
+    ;(them.tasks ??= []).push(y)
+    name = them.name
+    botReport(them.id, `${b.name} gave you a task (${y.id}, in your Tasks): ${y.text}`)
+  }
+  b.tasks = b.tasks!.filter(t => t !== x)
+  botAct(b.id, { kind: 'task', label: `gave “${line(x.text, 60)}” to ${name}`, origin: byBot ? 'on its own' : 'your click' })
+  save(), changed()
+  return { gave: x.id, to: name }
+}
+// the window's Give to… (BotTasks' ⋯): to another bot (its id) or me
+export function botTaskGive(o: { id?: unknown; task?: unknown; to?: unknown }) {
+  const b = findBot(o.id)
+  const x = b.tasks?.find(t => t.id === o.task)
+  if (!x) throw new Error(`no task ${String(o.task)}`)
+  return taskGive(b, x, o.to, false)
 }
 // ---------- the workspaces it started, in one call: each one's project, its agents' state, its PR with checks, its Done
 // check, its last line (the Workspaces tab shows the same)
@@ -575,4 +621,4 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
   return { since, rows, spend: Math.round(rows.reduce((s, r) => s + r.spend, 0) * 100) / 100, needs, ...((f => f && { failed: f.id })(rows.find(r => r.failed))) }
 }
 
-export const botWorkApi = { botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
+export const botWorkApi = { botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }

@@ -339,3 +339,11 @@ whose, `ref` a thread): a workspace's wake-up (botsWake: the first workspace amo
 window's, GATES) puts it back there (refused past MEMORY_MAX of its kind); `botsTick` drops one past MEMORY_TRASH_DAYS.
 The Memory tab (Project.tsx MemoryList with `restore`): find, All | Yours | Learned, the source as a link (a workspace,
 a routine: its Routines tab), `was:` in the time's tip, a delete at once with Undo (8 s) and *Deleted* with Restore.
+
+F11, a task's priority and Give to… (`BotTask.pri`, `from`; `taskOrder`): `botTasks` takes `pri` (high, normal, low)
+on add and set and lists high first; the Tasks tab's flag sets it through `botSet` (`tasksOf` keeps it). `taskGive`
+(botWork.ts): another bot gets the text, priority and workspaces, `from` the giver's name, and one Laki line
+(`botReport`); refused past the giver's `talk.to`, the taker's `talk.closed` or its BOT_TASKS; a bot's own give
+(`laki_bot_tasks` give) counts as a message (BOT_SENDS, BOT_HOPS, paused). *Give to me* (`botTaskGive`, the window's
+only, GATES) is notes.ts `todoListAdd`: a checklist block and its Markdown line at the To-dos' end with a link to the
+bot (ponytail: a To-dos page open meanwhile saves over it). Either way it leaves the giver's list and its Activity says so.
