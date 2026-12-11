@@ -650,13 +650,14 @@ export function botSuggest(o: { bot?: string; title?: unknown; why?: unknown; pr
   save(), changed()
   return { id: s.id }
 }
-// the window's: Start (one of its tasks, and it's asked to start it, as your message), Dismiss (refused SUGGEST_DAYS),
-// Undo (a dismissed one back)
+// the window's: Start (one of its tasks, and it's asked to start it: Laki's line, never your message, as its words are
+// the bot's), Dismiss (refused SUGGEST_DAYS), Undo (a dismissed one back, within SUGGEST_MAX)
 export function botSuggestion(o: { id: string; suggestion: string; act: 'start' | 'dismiss' | 'undo' }) {
   const b = findBot(o.id)
   if (o.act === 'undo') {
     const x = b.dismissedSuggestions?.find(s => s.id === o.suggestion)
     if (!x) throw new Error('that suggestion is gone')
+    if ((b.suggestions?.length ?? 0) >= SUGGEST_MAX) throw new Error(`${SUGGEST_MAX} suggestions wait already: Start or Dismiss one first`)
     const { gone: _, ...s } = x
     b.dismissedSuggestions = b.dismissedSuggestions!.filter(y => y !== x)
     if (!b.dismissedSuggestions.length) delete b.dismissedSuggestions
@@ -666,11 +667,11 @@ export function botSuggestion(o: { id: string; suggestion: string; act: 'start' 
   const s = b.suggestions?.find(x => x.id === o.suggestion)
   if (!s) throw new Error('that suggestion is gone')
   if (o.act !== 'start' && o.act !== 'dismiss') throw new Error('act: start, dismiss or undo')
-  if (o.act === 'start') botTasks({ bot: b.id, op: 'add', text: s.title }) // its list full: refused, the card stays
+  if (o.act === 'start') botMay(b), botTasks({ bot: b.id, op: 'add', text: s.title }) // off, past its spend, its list full: refused, the card stays
   b.suggestions = b.suggestions!.filter(x => x !== s)
   if (!b.suggestions.length) delete b.suggestions
   if (o.act === 'dismiss') b.dismissedSuggestions = [...(b.dismissedSuggestions ?? []), { ...s, gone: now() }].slice(-50)
   save(), changed()
-  if (o.act === 'start') void botRun(b.id, `Start: ${s.title}\n\n(Your suggestion: ${s.why})`, () => {}, { you: true }).catch(e => log(`bot ${b.name}: its suggestion's Start: ${(e as Error).message}`))
+  if (o.act === 'start') void botRun(b.id, `Start: ${s.title}\n\n(Your suggestion: ${s.why})`, () => {}, { origin: 'Laki (the user started your suggestion)' }).catch(e => log(`bot ${b.name}: its suggestion's Start: ${(e as Error).message}`))
 }
 export const botWorkApi = { botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }

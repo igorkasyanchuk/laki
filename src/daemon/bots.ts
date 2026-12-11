@@ -405,7 +405,7 @@ export function botDoneUp(b: Bot, text: string, hops: number) {
 }
 // F12: Start from a team (BOT_TEAMS): its lead and the helpers ticked, each under the lead, the same projects, the
 // spend a day split evenly; names: each one's as typed (the team's order). All or none: one refused, the ones made go
-export function botTeam(o: { team?: unknown; helpers?: unknown; names?: unknown; projects?: string[]; cap?: unknown; backend?: AiBackend; level?: string }) {
+export function botTeam(o: { team?: unknown; helpers?: unknown; names?: unknown; projects?: string[]; cap?: unknown; backend?: AiBackend; preset?: string; level?: string }) {
   const team = BOT_TEAMS.find(t => t.name === o.team)
   if (!team) throw new Error(`a team: ${BOT_TEAMS.map(t => t.name).join(', ')}`)
   const picked = team.bots.filter(x => !x.helper || !Array.isArray(o.helpers) || o.helpers.includes(x.name))
@@ -415,7 +415,7 @@ export function botTeam(o: { team?: unknown; helpers?: unknown; names?: unknown;
   const made: Bot[] = []
   try {
     for (const [i, x] of picked.entries()) {
-      const b = botAdd({ name: names[i] ?? x.name, about: x.about, icon: x.icon, ...(x.rules && { instructions: x.rules }), ...(o.projects?.length && { projects: o.projects }), ...(o.backend && { backend: o.backend }), ...(o.level && { level: o.level }) })
+      const b = botAdd({ name: names[i] ?? x.name, about: x.about, icon: x.icon, ...(x.rules && { instructions: x.rules }), ...(o.projects?.length && { projects: o.projects }), ...(o.backend && { backend: o.backend, ...(o.preset && { preset: o.preset }) }), ...(o.level && { level: o.level }) })
       made.push(b)
       if (cap !== undefined) patch(b, { cap })
       if (i) b.under = made[0].id
@@ -665,7 +665,7 @@ function nextOf(b: Bot): BotNext | undefined {
 // at most WAKE_MAX per workspace, then one line and no more until your next message (botHeard). Stop, off, Done: none
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
-export type BotFrom = { you?: true /* A9: the user's own click (a suggestion's Start): their message */; origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */ }
+export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */ }
 export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its

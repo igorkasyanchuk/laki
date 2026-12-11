@@ -150,6 +150,10 @@ ipcMain.handle('agent-hold', (e, ws: unknown, on: unknown) => {
 // (browserFlowSave). Never outside Take over. ponytail: the tab on screen as you took it over; another tab's isn't kept
 type Rec = { evs: RecEv[]; wc: Electron.WebContents; script?: string }
 const recSrc = `(${String(REC)})(${JSON.stringify(REC_BIND)}, ${String(selCands)})`
+// REC and its binding in a world of their own (each document's, by name): the page's scripts never see the binding, so
+// none can add a step of its own to your flow
+const REC_WORLD = 'laki-rec'
+const recWorld = async (send: (m: string, p?: object) => Promise<unknown>) => ((await send('Page.createIsolatedWorld', { frameId: ((await send('Page.getFrameTree')) as { frameTree: { frame: { id: string } } }).frameTree.frame.id, worldName: REC_WORLD })) as { executionContextId: number }).executionContextId
 const heard = new WeakSet<Electron.WebContents>()
 ipcMain.handle('agent-record', async (e, ws: unknown, on: unknown) => {
   if (e.sender !== win?.webContents || typeof ws !== 'string') return undefined
@@ -177,9 +181,9 @@ ipcMain.handle('agent-record', async (e, ws: unknown, on: unknown) => {
   }
   await send('Page.enable')
   await send('Runtime.enable') // the binding in each new document too (without it, the first page's only)
-  await send('Runtime.addBinding', { name: REC_BIND })
-  rec.script = ((await send('Page.addScriptToEvaluateOnNewDocument', { source: recSrc })) as { identifier: string }).identifier
-  await send('Runtime.evaluate', { expression: recSrc })
+  await send('Runtime.addBinding', { name: REC_BIND, executionContextName: REC_WORLD })
+  rec.script = ((await send('Page.addScriptToEvaluateOnNewDocument', { source: recSrc, worldName: REC_WORLD })) as { identifier: string }).identifier
+  await send('Runtime.evaluate', { expression: recSrc, contextId: await recWorld(send) })
   a.rec = rec
   return { n: flowOf(rec.evs).length }
 })
@@ -191,7 +195,8 @@ async function recStop(a: AgentWin) {
     const d = rec.wc.debugger
     await d.sendCommand('Page.removeScriptToEvaluateOnNewDocument', { identifier: rec.script }).catch(() => {})
     await d.sendCommand('Runtime.removeBinding', { name: REC_BIND }).catch(() => {})
-    await rec.wc.executeJavaScript('window.__lakiRecOff?.()', true).catch(() => {})
+    const send = (m: string, p?: object) => d.sendCommand(m, p)
+    await recWorld(send).then(contextId => send('Runtime.evaluate', { expression: 'window.__lakiRecOff?.()', contextId })).catch(() => {})
   }
   return flowOf(rec.evs)
 }

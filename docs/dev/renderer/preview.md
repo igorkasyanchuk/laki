@@ -112,8 +112,10 @@ URL, and whether it failed. The frame runs in the window's op queue, so the next
 starts afresh) and draws the card in `.term-wrap`'s corner. `agent-hold` (Take over) sets `AgentWin.held`, shows the
 window and refuses ops (*the user has the page*) until Give back, or the window's close, which hides it instead and
 says `held: false`; while held the 10-minute idle never closes the window under you. A7: `agent-record` (Record,
-only while held) puts shared/browserRecord.ts `REC` in the tab (`Runtime.addBinding` `__lakiRec`, `Runtime.enable` so
-it's in each new document, `Page.addScriptToEvaluateOnNewDocument`); each `Runtime.bindingCalled` is a `RecEv`, kept
+only while held) puts shared/browserRecord.ts `REC` in the tab, in an isolated world of its own (`laki-rec`: the
+binding `__lakiRec` with `executionContextName`, `Page.addScriptToEvaluateOnNewDocument` with `worldName`, and
+`Page.createIsolatedWorld` for the page there now; `Runtime.enable` so it's in each new document): the page's scripts
+never see the binding, so none adds a step; each `Runtime.bindingCalled` is a `RecEv`, kept
 (REC_MAX) and counted to the card (`agent-frame` `rec`); off, Give back or the close takes it out and answers
 `flowOf`'s steps (the close's `agent-frame` carries `flow`), which AgentLive.tsx saves through the daemon's
 `browserFlowSave` (browse.ts: `flowSteps` with REC_OPS, `secretsIn` masked again, `<storage>/flows/<name>.json` 0600,

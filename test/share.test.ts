@@ -192,7 +192,7 @@ test("pi: its session file as what was said (chatOf): your words, its answers, i
   const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its session')
   const r = await until(async () => (x => x.said?.some((s: any) => s.who === 'agent') && x)(await rig.rpc('chatRead', { tab: tab.id })), 'its answer')
   assert.deepEqual(r.said.map((s: any) => [s.who, s.text]), [['you', 'hello pi'], ['agent', 'answer: hello pi']])
-  assert.deepEqual(await rig.rpc('chatRead', { tab: tab.id, v: r.v }), { v: r.v }, 'nothing new')
+  assert.deepEqual(await rig.rpc('chatRead', { tab: tab.id, v: r.v }), { v: r.v, live: true }, 'nothing new (its file watched: A5)')
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
   await rig.rpc('input', { tab: tab.id, data: 'use a tool\r' })
   const r2 = await until(async () => (x => x.said?.length === 5 && x)(await rig.rpc('chatRead', { tab: tab.id, v: r.v })), 'the next turn')

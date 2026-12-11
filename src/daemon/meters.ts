@@ -104,14 +104,14 @@ const bgDone = (): BgRead => ({ ...bgNew(), done: { n: 0, last: [] } })
 // limit: the newest this many (400 unless asked: the Reader's Load earlier asks 200 more each time, up to READ_MAX);
 // earlier: how many came before them (the Reader's Load earlier)
 const READ_MAX = 4000
-export function chatRead(p: { tab: string; v?: number; limit?: number }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; kept?: true; earlier?: number } {
+export function chatRead(p: { tab: string; v?: number; limit?: number }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; kept?: true; earlier?: number; live?: true } {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) throw new Error('no such tab')
   for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id) // closed tabs'
   for (const [k, x] of watched) if (!state.tabs.some(t => t.id === k.split(' ')[0])) x.w.close(), watched.delete(k)
   const n = Number.isInteger(p.limit) ? Math.min(Math.max(p.limit!, 1), READ_MAX) : 400
   const acp = acpChat(tab.id) // an ACP tab's: what acp.ts kept as it came
-  if (acp) return p.v === acp.v ? { v: acp.v } : { v: acp.v, said: acp.said.slice(-n), ...(acp.said.length > n && { earlier: acp.said.length - n }) }
+  if (acp) return p.v === acp.v ? { v: acp.v, live: true } : { v: acp.v, said: acp.said.slice(-n), ...(acp.said.length > n && { earlier: acp.said.length - n }), live: true }
   const r = readers.get(tab.id) ?? (readers.set(tab.id, { said: [], v: 0, bg: bgNew(), calls: new Map(), ids: new Map(), ...(k => k && { past: [...keptSaid(tab.preset!, k), { who: 'new', text: '' } as Said], old: true })(keptOnly(tab)) }), readers.get(tab.id)!)
   const text = tailOf(tab, r, was => {
     if (r.chat && r.chat !== tab.resumeId && r.said.length) (r.past = [...(r.past ?? []), ...r.said, { who: 'new', text: '' } as Said].slice(-400)), was && (r.old = true) // the chat read from Laki's copy, now above a new one
@@ -119,16 +119,18 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
     ;(r.said = []), (r.bg = bgNew()), (r.calls = new Map()), (r.ids = new Map()), r.v++
   })
   watchOn(tab.id, tab.id, r.file)
+  // live: its file watched now (chatTold tells as it grows); not yet (a /clear's chat not written): the Reader asks again
+  const live = !!r.file && watched.get(tab.id)?.file === r.file ? { live: true as const } : {}
   if (text === undefined && !r.past) return { none: true } // a /clear's chat not written yet: the earlier ones and the line
   if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, r.ids), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too; codex: its spawn_agent calls
   if (tab.preset === 'codex' && r.file && !r.kept && tab.resumeId && r.file.endsWith(`${tab.resumeId}.jsonl`) && kidsInto(r, r.file, tab.resumeId)) r.v++
   if (r.calls.size > 300) for (const k of [...r.calls.keys()].slice(0, r.calls.size - 200)) r.calls.delete(k) // the newest 200 (callsOf's)
   if (r.ids.size > 3000) for (const k of [...r.ids.keys()].slice(0, r.ids.size - 2000)) r.ids.delete(k) // a result comes soon after its call
-  if (p.v === r.v) return { v: r.v }
+  if (p.v === r.v) return { v: r.v, ...live }
   const all = r.past ? [...r.past, ...r.said] : r.said
   const cut = Math.max(0, all.length - n)
   const from = cut - (r.past?.length ?? 0) // said[k] is what's sent's [k - from]: MCP Apps' at (mcpApps.ts)
-  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }) }
+  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }), ...live }
 }
 // #2: a codex chat's subagents, its own threads (codexKids whose parent is the chat), oldest first, each with when its
 // rollout was last written; looked for every KID_LOOK, each read again as it grows (kidRead). One silent KID_QUIET isn't

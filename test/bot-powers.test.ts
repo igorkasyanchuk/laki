@@ -867,9 +867,18 @@ test("A9: a bot suggests a task: a card (no notice), Start makes a task and wake
   await until(async () => (await chatOf(a.id)).at(-1)?.text === 'On it.', 'woken')
   const asked = (await chatOf(a.id)).findLast((m: any) => m.role === 'user')
   assert.match(asked.text, /^Start: Bump the lockfile\n\n\(Your suggestion: Three security fixes/)
-  assert.ok(!asked.laki, "the user's own")
+  assert.ok(asked.laki, "Laki's line: the words are the bot's, never the user's own")
+  assert.match(text(or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'user')), /This is not the user's message: it is from Laki \(the user started your suggestion\)/)
   A = await bot(a.id)
   assert.deepEqual([A.suggestions, A.tasks.map((x: any) => x.text)], [undefined, ['Bump the lockfile']])
+
+  // an off bot's Start: refused, the card kept
+  const s1 = await own({ title: 'Tidy the README', why: 'Its install steps are out of date.' })
+  await rig.rpc('botSet', { id: a.id, off: true })
+  await assert.rejects(rig.rpc('botSuggestion', { id: a.id, suggestion: s1.id, act: 'start' }), /Alpha is off/)
+  await rig.rpc('botSet', { id: a.id, off: false })
+  assert.deepEqual([(await bot(a.id)).suggestions.map((s: any) => s.title), (await bot(a.id)).tasks.length], [['Tidy the README'], 1])
+  await rig.rpc('botSuggestion', { id: a.id, suggestion: s1.id, act: 'dismiss' })
 
   // Dismiss: refused for 30 days, Undo puts it back
   const s2 = await own({ title: 'Rename the CLI', why: 'Its name clashes with another tool.' })

@@ -977,7 +977,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const kept = team?.bots.flatMap((x, i) => (skip.has(x.name) ? [] : [i])) ?? []
   const makeTeam = () =>
     api
-      .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...(cap.trim() && { cap: Number(cap) }), ...(via.backend && { backend: via.backend }), ...(level === 'ask' && { level }) })
+      .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...(cap.trim() && { cap: Number(cap) }), ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) })
       .then(made => onMade(made[0].id), fail(setErr))
   const runs = (
     <>

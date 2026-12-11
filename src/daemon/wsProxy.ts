@@ -3,7 +3,8 @@
 // 127.0.0.1 (PREFERRED, else any port: another daemon has it), by the request's Host to a live workspace's $PORT on this
 // Mac, plain HTTP and WebSocket upgrades; any other Host: 404. Never Laki's own ports (the daemon's, its own). Settings ›
 // General › Workspace addresses (settings.wsUrls false): off, the port closed. Its cookies and storage are its own
-// (another origin than localhost:<port>, and than every other workspace's).
+// (another origin than localhost:<port>, and than every other workspace's). No token or Origin check, as the dev servers
+// it fronts have none: it never reaches Laki's own API (ownPorts), and a Host not a workspace's (DNS rebinding) is a 404
 // ponytail: local workspaces only (an SSH host's or a codespace's port is forwarded elsewhere); a tab started before the
 // server listens (the daemon's first tick) has no $LAKI_URL; two workspace ids alike but for case or punctuation in
 // one project share an address (the oldest wins)

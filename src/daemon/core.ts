@@ -1129,7 +1129,7 @@ export function changed() {
   pending = setTimeout(() => {
     pending = null
     tick('view')
-    if (toolsKey() !== toolsWas) (toolsWas = toolsKey()), tick('tools')
+    if ((k => k !== toolsWas && ((toolsWas = k), true))(toolsKey())) tick('tools')
     const v = view()
     for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now

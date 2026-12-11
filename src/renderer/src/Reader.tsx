@@ -53,7 +53,7 @@ type App = { id: string; at: number; server: string; tool: string; src: string; 
 export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
-  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
+  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
@@ -178,23 +178,25 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     return () => removeEventListener('laki-reader-jump', on)
   }, [tab.id])
   const goRef = useRef<() => void>(undefined)
+  const watching = useRef(false) // A5: the daemon watches its chat's file (chatRead's live): told as it grows, no asking
   useEffect(() => {
     let alive = true
     v.current = undefined
+    watching.current = false
     setOpened(new Set()) // by their place in the list: another tab's, or more above them
     const go = () =>
       api.read(tab.id, v.current, limit).then(
-        r => alive && (setNone(!!r.none), r.said && ((v.current = r.v), setSaid(r.said), setEarlier(r.earlier ?? 0), setBg(r.bg ?? []), setApps(r.apps ?? []), setKeptBy(!!r.kept))),
+        r => alive && ((watching.current = !!r.live), setNone(!!r.none), r.said && ((v.current = r.v), setSaid(r.said), setEarlier(r.earlier ?? 0), setBg(r.bg ?? []), setApps(r.apps ?? []), setKeptBy(!!r.kept))),
         () => {},
       )
     goRef.current = go
     go()
     // A5: read again as it's told its chat grew (meters.ts chatTold: its transcript watched once read) and as you come
-    // back to the window; every 1.5 s only till there's a chat to read (none written yet: nothing to watch) or without
-    // the event. Its status or session moving reads it too (below: a /clear's new chat)
+    // back to the window; every 1.5 s while its file isn't watched (none written yet, a /clear's new one: live false) or
+    // without the event (an older daemon). Its status or session moving reads it too (below)
     const seen = () => document.visibilityState === 'visible' && go()
     const off = api.onChat?.(tab.id, seen)
-    const t = setInterval(() => (off && v.current !== undefined ? clearInterval(t) : seen()), 1500)
+    const t = setInterval(() => (off && watching.current ? undefined : seen()), 1500)
     addEventListener('focus', seen)
     document.addEventListener('visibilitychange', seen)
     return () => ((alive = false), off?.(), clearInterval(t), removeEventListener('focus', seen), document.removeEventListener('visibilitychange', seen))
