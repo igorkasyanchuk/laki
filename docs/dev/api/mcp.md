@@ -39,7 +39,7 @@ usage.ts `FLAGS`, each command's options read off its USAGE lines (`EXTRA` in ma
 `__VERSION__` or package.json beside the source; `ping { caps: true }`'s `version` for the daemon's) and `laki doctor`
 (`doctor`'s fields as ✓ ● ✗ lines with a fix each: `types.ts` `doctorRows`, `doctorText`). R6: `laki doctor --bundle [--out f]`
 (`diagnostics`, core.ts; FROM, refused for an agent's caller (`notAgent`), REMOTE_NO and ANSWER_NO): the version, build,
-API, OS, node and Electron, `doctorText`, each agent's `--version`, counts, the Labs on, `tailOf` daemon.log and app.log's
+API, OS, node and Electron, `doctorText`, R9's daemon.log of the last 24 hours by shape (`doctor`'s `logs`: shared/logSummary.ts `summarizeLog` over its tail, on demand: placeholders for numbers, addresses, ports, ids and paths, "N more in the last minute" folded in, the top 5, 100 or more ● and a doctor row; `laki doctor` prints them too), each agent's `--version`, counts, the Labs on, `tailOf` daemon.log and app.log's
 last 200 lines, all through `diagRedact` (shared/secrets.ts, `laki logs`' too: the home folder as ~, `SECRETS`' shapes, 48+ hex characters, `NAME=value`,
 what's before a URL's @, JSON's prompt/text/message…, `--prompt`, an alert's words). Help's head, About and ⌘K's *Copy
 diagnostics* (panels.tsx `CopyDiagnostics`) copy it. The daemon's uncaughtException and unhandledRejection (main.ts)

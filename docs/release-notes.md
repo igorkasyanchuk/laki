@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- laki doctor and Copy diagnostics list the daemon log's most repeated lines of the last 24 hours, flagging any seen 100 times or more
 - On Linux, a profile's wrapper sandbox runs the agent under bubblewrap (bwrap): secrets and Laki's data hidden, the system read-only
 - A bot's routine can wake on an event (a PR opened or labeled, CI failed, a webhook) in one of its projects, 20 a day at most
 - On a phone, the Reader's message box spans the screen, its buttons and Send on a row under it

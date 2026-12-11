@@ -1,5 +1,6 @@
 // laki: the command line for the daemon. `laki hook <state>` is hook.ts: it never fails or blocks the agent for more
 // than a second.
+import { logSummaryText } from '../shared/logSummary.ts'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -1146,6 +1147,7 @@ async function main() {
       if (json) return out(fixed ? { fixed, doctor: d } : d)
       const rows = doctorRows(d)
       console.log(doctorText(rows))
+      if (d.logs?.length) console.log(`\ndaemon.log, the last 24 hours (its most repeated, ● at 100 or more):\n${logSummaryText(d.logs)}`) // R9
       if (rows.some(r => r[0] === '✗')) process.exitCode = 1
       return
     }
