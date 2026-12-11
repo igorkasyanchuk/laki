@@ -77,7 +77,10 @@
   `facts` say `layout` when a phone's field is under 80% of the box (ui-sheet.ts prints it).
 - **Haptics** (haptic.ts, Settings › Layout › Haptics, on unless off; macOS's app only): a swipe's action arming
   (swipe.ts: levelChange, once per crossing), a split or a panel onto a snap point (ui.tsx `snapped`: alignment), an
-  ask's Allow or Yes (App's and the tab bar's answer, Needs you's Allow all: generic). Main plays them through
+  ask's Allow or Yes (App's and the tab bar's answer, Needs you's Allow all: generic); V12: another choice of a `.seg`
+  picked (slide.ts' capture click: alignment), a workflow block lining up with one it doesn't carry (Workflows.tsx' move),
+  voice starting and stopping (voice.ts). One of a kind at most every `HAPTIC_GAP` (60 ms), and a bridge that throws is
+  quiet. Main plays them through
   laki-haptic (native/laki-haptic.swift, after-pack.cjs beside laki-speech): one helper, started on the first tap and
   kept till quit, a word a line on its stdin (guards.ts `hapticOf`: a known word, a Mac, the helper there; else nothing).
   Electron has no haptic binding; NSHapticFeedbackManager may play only for the frontmost app's own process, so on a

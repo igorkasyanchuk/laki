@@ -67,7 +67,9 @@
   translate on `--t-spring`/`--spring`), each placed against its closest `.project-ws` or `.needs-cards`; every commit reads
   only their ids in order, a new order reads their places once (≤0.3 ms with 200 rows) and diffs them with `flip.ts`'
   `flipMoves` (none over 40 moved); skipped with Motion: None, Reduce motion, `data-away`, `[data-swiping]` (a swipe, or a
-  row drag: `useRowDrag` marks its list) and `.v-new`. A menu sets `--ox`/`--oy` as it's placed (its button's middle, the
+  row drag: `useRowDrag` marks its list) and `.v-new`. V12: the tabs too (TabList's `.tab-list`, TabStrip's: axis x, a
+  left strip's y; `soft`: `--t-spring-soft`/`--spring-soft`): the others slide aside as one is dropped, which lands where it
+  was let go (`flipDropped`, Panes.tsx useTabDrag's, half a second). A menu sets `--ox`/`--oy` as it's placed (its button's middle, the
   pointer, a submenu's item on the side it touches), as do LinkPeek (the pointer) and the sidebar's peek (its row's middle):
   their `transform-origin`. Menus' items and ⌘K's first screen stagger in (CSS `sibling-index()`) only while
   `data-opening` (their first 250 ms), Needs you's cards under `html[data-unfold]`. A switch's knob widens by half on a

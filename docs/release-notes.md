@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- Tabs dropped in a new place: the others slide aside; on a Force Touch trackpad a tap as a switch changes, a workflow block lines up, and voice starts or stops
 - A bot on claude at Ask me or Full no longer fails with "OAuth token revoked" or opens macOS's Keychain Not Found: it signs in with a token of its own, set up from its chat in two steps [Try it](laki://bots)
 - New bot asks what it runs with (ready or why not) and what it may do, before it's made
 - claude's sign-in errors in Laki AI and bots now say what to do

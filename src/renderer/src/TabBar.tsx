@@ -6,7 +6,7 @@ import type { BriefItem } from '../../shared/brief'
 import type { AppBase, AppCtx } from './appCtx'
 import { type RoleLayout, type SavedLayout, type Role, fillRoles, tabsOf, toRoles, LAYOUT_PRESETS, allAgents } from '../../shared/layout'
 import { type PanelTab, RunButton } from './SidePanel'
-import { AcctBadge, askText, type MenuItem, markOf, ON, Icon, colorVar, TurnTime, IconButton, act, MidText, titleDbl, Kept } from './ui'
+import { AcctBadge, askText, type MenuItem, markOf, ON, Icon, colorVar, TurnTime, IconButton, act, MidText, titleDbl, Kept, useFlip } from './ui'
 import { type TabView, GOAL_SAYS, HOME_ACCOUNT, PERMS, creatorOf } from '../../shared/types'
 import { ctxPct, ctxText, usageText, level, levelWord, Ring } from './Usage'
 import { colorOf, tabGlyph, wsName } from './appCtx'
@@ -114,6 +114,7 @@ export function TabList({ app }: { app: AppCtx }) {
   // shows. One ResizeObserver, its width read as it changes. A strip beside them scrolls instead
   const fit = app.tabsAt === 'top'
   const box = useRef<HTMLDivElement>(null)
+  useFlip(box, '.tab-list', { axis: 'x', soft: true }) // V12: a tab dropped in a new place, the others slide aside (ui.tsx; a strip's: TabStrip)
   const [room, setRoom] = useState({ w: 0, min: 120 })
   const measure = () => {
     const el = box.current
@@ -170,6 +171,7 @@ export function TabList({ app }: { app: AppCtx }) {
         return <Kept key={ts[0]?.id} deps={deps} render={() => (
           <div
             data-gi={gi}
+            data-flip={ts[0]?.id}
             className={`tab nodrag ${g === group && !reviewOn ? 'sel' : ''}${ts.some(t => t.asleep) ? ' asleep' : ''}${ts.length && ts.every(t => t.kind === 'agent' && t.status === 'exited') ? ' ended' : ''}${isNew ? ' v-new' : ''}`}
             style={colorVar(colorOf(ts[0]))}
             {...act(() => L().selectGroup(g))}
@@ -241,8 +243,10 @@ export function TabList({ app }: { app: AppCtx }) {
 // the tabs as a strip under or beside the terminals (settings.tabsAt)
 export function TabStrip({ app }: { app: AppCtx }) {
   const { tabsAt } = app
+  const strip = useRef<HTMLDivElement>(null)
+  useFlip(strip, '.tabstrip', { axis: tabsAt === 'bottom' ? 'x' : 'y', soft: true }) // V12, as TabList's
   return (
-    <div className={`tabstrip ${tabsAt}`} data-tabbar>
+    <div className={`tabstrip ${tabsAt}`} data-tabbar ref={strip}>
       <TabList app={app} />
     </div>
   )

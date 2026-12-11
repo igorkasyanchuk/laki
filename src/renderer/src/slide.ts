@@ -13,6 +13,7 @@
 // row come, gone or moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there
 // (useFlip) have landed
 import { animateSpring, springStop } from './spring.ts'
+import { haptic } from './haptic.ts'
 const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .tab-list, .project-ws'
 const SLIDES_IN = 'frosted' // the look .seg and .settings-nav slide in
 const LISTS_IN = new Set(['', 'frosted']) // the looks .project-ws slides in (.tab-list: SLIDES_IN's only)
@@ -135,6 +136,8 @@ export const slideAgain = (g: HTMLElement): void => {
 }
 
 export function slideStart() {
+  // V12: another choice of a segmented control picked: the trackpad taps (haptic.ts, its own gap); the one on: none
+  addEventListener('click', e => (e.target as Element | null)?.closest?.(`.seg > :not(${PICKED.replace(':scope > :is(', '').slice(0, -1)})`) && haptic('alignment'), true)
   const sizes = new WeakMap<Element, string>() // its first report is its size as observed: not a change (the first slide plays)
   const ro = new ResizeObserver(es =>
     es.forEach(e => {

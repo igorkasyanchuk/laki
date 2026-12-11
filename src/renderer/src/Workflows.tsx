@@ -25,6 +25,7 @@ import './stats.css'
 import './workflows.css'
 import './pagetitle.css'
 import { hc, dayClock, clock } from './text'
+import { haptic } from './haptic'
 
 export type WorkflowsApi = {
   call: Call
@@ -716,7 +717,14 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
     if (group.length === 1) onMany?.([])
     onPick?.(b.id)
   }
-  const move = (e: PE) => drag && onMove && setDrag({ ...drag, x: Math.max(0, Math.round((e.clientX - drag.dx) / 10) * 10), y: Math.max(0, Math.round((e.clientY - drag.dy) / 10) * 10), moved: true })
+  const move = (e: PE) => {
+    if (!drag || !onMove) return
+    const [x, y] = [Math.max(0, Math.round((e.clientX - drag.dx) / 10) * 10), Math.max(0, Math.round((e.clientY - drag.dy) / 10) * 10)]
+    // V12: lined up with a block it doesn't carry, as it gets there: the trackpad taps (haptic.ts)
+    const lined = (v: number, i: 0 | 1) => [...pos].some(([id, p]) => p[i] === v && !drag.from.some(([f]) => f === id))
+    if ((x !== drag.x && lined(x, 0)) || (y !== drag.y && lined(y, 1))) haptic('alignment')
+    setDrag({ ...drag, x, y, moved: true })
+  }
   const up = () => {
     if (drag?.moved) onMove?.(shift(drag))
     else if (drag && drag.from.length > 1) onMany?.([]) // a click on one of the picked ones: just it

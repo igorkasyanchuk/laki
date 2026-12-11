@@ -992,8 +992,11 @@ export const iconItems = (now: string | undefined, set: (icon?: string) => void)
 // new order reads every row's place once, then animates the moved ones (translate, --t-spring on --spring, the two read
 // once). Skipped: Motion: None or Reduce motion, a drag or swipe in it ([data-swiping]), a sidebar behind a page
 // (data-away), a row coming in (.v-new). ponytail: the places kept are the last order's, so a row that grew since (an
-// opened card) glides from a stale place once; getSnapshotBeforeUpdate would need a class component
-export function useFlip(ref: { current: HTMLElement | null }, within: string) {
+// opened card) glides from a stale place once; getSnapshotBeforeUpdate would need a class component. V12: axis x (a
+// tab bar's tabs, by their left) on the softer spring (--t-spring-soft, --spring-soft): the others slide aside as one is
+// dropped in its new place
+export const flipDropped = new Set<string>() // a tab just dropped (Panes.tsx useTabDrag, for half a second): it lands where it was let go, no glide
+export function useFlip(ref: { current: HTMLElement | null }, within: string, o: { axis?: 'x' | 'y'; soft?: boolean } = {}) {
   const last = useRef({ order: '', at: new Map<string, number>() })
   useLayoutEffect(() => {
     const box = ref.current
@@ -1002,7 +1005,7 @@ export function useFlip(ref: { current: HTMLElement | null }, within: string) {
     const order = els.map(el => el.dataset.flip).join()
     if (order === last.current.order) return
     const tops = new Map<Element, number>()
-    const top = (el: Element) => tops.get(el) ?? (t => (tops.set(el, t), t))(el.getBoundingClientRect().top)
+    const top = (el: Element) => tops.get(el) ?? (t => (tops.set(el, t), t))(el.getBoundingClientRect()[o.axis === 'x' ? 'left' : 'top'])
     const at = new Map(els.map(el => [el.dataset.flip!, top(el) - top(el.parentElement?.closest(within) ?? box)]))
     const was = last.current.at
     last.current = { order, at }
@@ -1011,10 +1014,10 @@ export function useFlip(ref: { current: HTMLElement | null }, within: string) {
     const moves = flipMoves(was, at)
     if (!moves?.length) return
     const cs = getComputedStyle(root)
-    const duration = parseFloat(cs.getPropertyValue('--t-spring')) || 600 // ms (styles.css' :root)
-    const easing = cs.getPropertyValue('--spring').trim() || 'ease-out'
+    const duration = parseFloat(cs.getPropertyValue(o.soft ? '--t-spring-soft' : '--t-spring')) || 600 // ms (styles.css' :root)
+    const easing = cs.getPropertyValue(o.soft ? '--spring-soft' : '--spring').trim() || 'ease-out'
     const byId = new Map(els.map(el => [el.dataset.flip!, el]))
-    for (const [id, dy] of moves) (el => el && !el.classList.contains('v-new') && el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration, easing }))(byId.get(id))
+    for (const [id, d] of moves) (el => el && !el.classList.contains('v-new') && !flipDropped.has(id) && el.animate([{ translate: o.axis === 'x' ? `${d}px 0` : `0 ${d}px` }, { translate: '0 0' }], { duration, easing }))(byId.get(id))
   })
 }
 

@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react'
 import { earconsOn, type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
 import { earcon } from './earcon'
+import { haptic } from './haptic'
 import { api, bridge } from './api'
 import { wsShown } from './text'
 import { levels, MIC, wavB64 } from './voiceRec'
@@ -71,6 +72,7 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
   // ⏎ in the field it listens for ends it (not a terminal: its ⏎ is the agent's or the shell's): a box that sends, sent
   const enter = how === 'hold' || !isField(target) || isTerm(target) ? undefined : target!.dataset.voiceSend !== undefined ? 'send' : 'insert'
   set({ phase: 'listening', locked: how === 'lock', held: how === 'hold', enter })
+  haptic('alignment') // V12: the trackpad taps as it starts listening, and as it stops (voiceStop)
   // a stop before the mic opens (a permission prompt, a device that never answers): nothing heard, so idle at once, and
   // the stream, if it comes, closed; a start meanwhile is a recording of its own
   let dropped = false
@@ -122,7 +124,7 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
 }
 // send: write it down and insert it; else drop it (Esc). only: insert it, never send it (Send as you stop talking).
 // force: send it where it goes (a box that sends), the setting or not: ⏎ there, its Send button
-export const voiceStop = (send = true, only = false, why?: string, force = false) => rec?.stop(send, only, why, force)
+export const voiceStop = (send = true, only = false, why?: string, force = false) => rec && (haptic('alignment'), rec.stop(send, only, why, force))
 // is the recording under way this box's (its Send then ends it)
 export const voiceIn = (el: HTMLElement | null) => !!el && rec?.at === el
 

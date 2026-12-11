@@ -2,7 +2,7 @@
 // resize handle. Panes are absolutely placed siblings keyed by session, so splitting never remounts a terminal.
 import { useRef, useState, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { type Bar, type Layout, place, type Spot } from '../../shared/layout'
-import { colorVar, keep, Kept, snapped, snapStart } from './ui'
+import { colorVar, flipDropped, keep, Kept, snapped, snapStart } from './ui'
 
 export type Drag = { tab: string; whole: boolean; x: number; y: number; over?: Spot; line?: { left: number; top: number; width: number; height: number } }
 // a drop's place in the panes, as parts of them: the half of the pane its edge names, the whole pane for its center.
@@ -79,7 +79,7 @@ export function useTabDrag(onDrop: (tab: string, whole: boolean, over: Spot) => 
       if (cur) move(ev) // where it's released
       const over = cur?.over
       stop()
-      if (over) cb.current.onDrop(tab, whole, over)
+      if (over) flipDropped.add(tab), setTimeout(() => flipDropped.delete(tab), 500), cb.current.onDrop(tab, whole, over) // V12: the others slide aside, it lands
     }
     const stop = () => {
       window.removeEventListener('pointermove', move)

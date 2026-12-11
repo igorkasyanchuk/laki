@@ -327,6 +327,17 @@ test("haptics: main's hapticOf plays a known word on a Mac with the helper, noth
     haptic('levelChange')
     allowTap('Allow')
     assert.deepEqual(sent, ['alignment', 'generic'], 'off in Settings: none')
+    // V12: one of a kind at most every HAPTIC_GAP ms; a bridge that throws is quiet
+    setHaptics(true)
+    sent.length = 0
+    const { HAPTIC_GAP } = await import('../src/renderer/src/haptic.ts')
+    haptic('levelChange', 1e9)
+    haptic('levelChange', 1e9 + HAPTIC_GAP - 1)
+    haptic('generic', 1e9 + 1)
+    haptic('levelChange', 1e9 + HAPTIC_GAP)
+    assert.deepEqual(sent, ['levelChange', 'generic', 'levelChange'])
+    g.laki = { haptic: () => { throw new Error('old main') } }
+    assert.doesNotThrow(() => haptic('alignment', 2e9))
   } finally {
     setHaptics(true)
     g.laki = was
