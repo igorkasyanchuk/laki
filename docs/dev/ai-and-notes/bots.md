@@ -145,7 +145,11 @@ user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask
 (`Bot.sent`), `Bot.talk` (`closed`: none may message it; `to`: the ones it may message), an off one refuses; without
 `wait` the answer comes back as Laki's line "From <name>:", with it the call returns it (10 minutes at most).
 **Routines** (`laki_bot_routine`): add, set and rm are a card (`AI_LAKI_ACTS` `routine`), `aiAnswer` saves it at the Yes
-(`scheduleSet` with `askBot`). **Folders** (`Bot.folders`, `foldersOf` checks each as it's set: there, a folder, never
+(`scheduleSet` with `askBot`). W7: a routine on an event (`on`: a `TaskTrigger`, schedule.ts' events, no new kind)
+instead of `when`, in a project of its Projects only (`botRoutine`, and `scheduleSet` for any caller); its ask's
+origin `an event` (ai.ts `originOf`: `event: <name>`), what came with it fenced by `fillEvent`; `BOT_EVENT_DAY` (20) a
+day at most (its `perDay` up to it), the rest `dropped:`, said once a day in its chat (`botHooks.say`, bots.ts
+`botSay`); an event on a bot's own workspace's branch (`fromBot`) skipped (except: @bots). **Folders** (`Bot.folders`, `foldersOf` checks each as it's set: there, a folder, never
 `/`, Laki's data folder or one holding it): `laki_bot_files` (list, search; delete and move a card, `botFileAct` at the
 Yes, a delete to the Trash), `laki_bot_read` (256 KB), `laki_bot_write` (Read & write ones only); `pathIn` realpaths
 every path inside its folders or its own artifacts, never its `.vault`. **Artifacts** (`laki_bot_artifact`, into

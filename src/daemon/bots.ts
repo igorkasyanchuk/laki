@@ -551,6 +551,8 @@ export function botRun(id: string, text: string, began: () => void, o: BotFrom =
     setImmediate(botsWake)
   })
 }
+// W7: a line of its own in its chat, no turn (schedule.ts botHooks.say: its routine's events past their most a day)
+export const botSay = (id: string, text: string) => wake?.say(botChat(id), text)
 // a scheduled run's report (schedule.ts reportTo 'bot:<id>'): one line of its own, no workspace's; false: gone or off
 export function botReport(id: string, what: string, quoted?: string) {
   const b = state.bots?.find(x => x.id === id)

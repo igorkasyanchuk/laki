@@ -138,6 +138,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               'Nothing to report' stays quiet
   laki schedule add --bot <name> "<when>" "<task>" [--project p]  a bot (Bots) asked in its chat at those times;
                                               it picks its workspaces; the run ends with its answer
+  laki schedule add --bot <name> --on pr.opened|… [--label l] [--project p] "<task>"  or on an event, in one of
+                                              its projects: 20 a day at most, what came with it fenced as data
   laki schedule on|off|run|copy|archive|restore|rm <id> [--force]  turn one on or off, run it now, duplicate it (off, … (copy)), archive or restore it, delete it
   laki schedule release <run>                 start a run held for your click (a fork's PR, on an event)
   laki schedule skip <id> [--undo]            skip only its next run (never caught up); --undo: it runs after all

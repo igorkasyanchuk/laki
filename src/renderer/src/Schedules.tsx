@@ -3,13 +3,14 @@
 // the tasks and the runs' log (all, or one project's), the form. App.tsx passes a SchedulesApi over the daemon.
 import { secretLabel } from '../../shared/env'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskEvent, TaskNotify, TaskTrigger, View } from '../../shared/types'
+import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskNotify, TaskTrigger, View } from '../../shared/types'
 import { aiOn, botsOn, wsShown } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
 import { describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle } from '../../shared/when'
 import { runIcon, runLine } from './runs'
+import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
 import './schedules.css'
@@ -43,9 +44,6 @@ const ONLY: [string, string][] = [['commits', 'new commits on its base'], ['prs:
 const onlyKey = (o?: OnlyIf) => (!o ? '' : o.kind === 'prs' ? `prs:${o.what}` : o.kind === 'limit' ? `limit:${o.window}` : o.kind)
 const limitWords = (o: { window: '5h' | 'week'; left: number }) => `${o.left}% of the ${o.window === '5h' ? '5-hour' : 'weekly'} plan limit is left`
 const onlyWords = (o?: OnlyIf) => (!o ? 'always runs' : `only if ${o.kind === 'limit' ? limitWords(o) : o.kind === 'issues' && o.label ? `new issues labeled ${o.label}` : o.kind === 'cmd' ? `\`${o.cmd.slice(0, 40)}\` says so` : (ONLY.find(x => x[0] === onlyKey(o))?.[1] ?? o.kind)}`)
-// T4: what a task can start on, in words
-const EVENT_WORDS: [TaskEvent, string, IconName][] = [['ci.failed', 'CI fails', 'x'], ['pr.opened', 'a PR is opened', 'pr'], ['pr.review', 'a PR gets a review', 'pr'], ['issue.opened', 'an issue is opened', 'alertCircle'], ['push', 'someone pushes', 'fork'], ['comment', 'someone comments /laki', 'message'], ['webhook', 'a webhook comes', 'zap'], ['away', 'I step away', 'moon'], ['back', 'I’m back', 'sun']]
-export const triggerWords = (t: TaskTrigger) => t.event === 'away' ? `when I step away for ${t.away ?? 10} min` : t.event === 'back' ? `when I’m back from ${t.away ?? 10} min away` : t.event === 'comment' ? `when someone comments /laki${t.word ? ` ${t.word}` : ''}` : t.event === 'webhook' ? `when webhook ${t.hook ?? '?'}${t.hookEvent ? ` (${t.hookEvent})` : ''} comes` : `when ${EVENT_WORDS.find(x => x[0] === t.event)?.[1] ?? t.event}${t.branch ? ` ${t.event.startsWith('pr.') ? 'into' : 'on'} ${t.branch}` : t.event === 'ci.failed' || t.event === 'push' ? ' on its main branch' : ''}${t.label ? `, labeled ${t.label}` : ''}${t.by === 'others' ? ', by others' : t.by === 'me' ? ', by me' : ''}`
 const KEEPS = [1, 2, 3, 5, 10, 0] // T5: a task's run workspaces kept (0: all)
 const LIMITS = [15, 30, 45, 60, 120, 240, 0] // T8: a run's time limit, minutes of its agent's working time (0: none)
 const AT_ONCE = [1, 2, 3, 5, 0] // T8: runs going at once (0: no cap)

@@ -454,25 +454,31 @@ export function botSendFiles(bot: string, target: unknown, files: unknown) {
 
 // ---------- routines: a bot's scheduled tasks (schedule.ts askBot), set up when asked; add, set and rm at the user's Yes
 // (the routine act, ai.ts aiAnswer: scheduleSet as the user)
-export function botRoutine(o: { bot?: string; op?: string; id?: string; name?: string; prompt?: string; when?: string; project?: string }) {
+// W7: on (an event of Laki's scheduled tasks': pr.opened, a webhook…, TaskTrigger's fields) instead of when: in a project
+// of its own Projects only (scheduleSet says the rest as the user's Yes saves it)
+export function botRoutine(o: { bot?: string; op?: string; id?: string; name?: string; prompt?: string; when?: string; on?: unknown; project?: string }) {
   const b = mine(o.bot)
   const mineOf = () => (state.schedules ?? []).filter(s => s.askBot === b.id)
   const op = o.op ?? 'list'
-  if (op === 'list') return mineOf().map(s => ({ id: s.id, name: s.name, prompt: s.prompt, when: s.when, on: s.on, ...(s.next && { next: new Date(s.next).toISOString() }) }))
+  if (op === 'list') return mineOf().map(s => ({ id: s.id, name: s.name, prompt: s.prompt, when: s.when, ...(s.trigger && { event: s.trigger, project: s.project }), on: s.on, ...(s.next && { next: new Date(s.next).toISOString() }) }))
   const old = o.id ? mineOf().find(s => s.id === o.id) : undefined
   if ((op === 'set' || op === 'rm') && !old) throw new Error(`no routine ${String(o.id)} of ${b.name}'s: laki_bot_routine list`)
   if (op === 'rm') return aiCard(botChat(b.id), `Remove ${b.name}'s routine “${old!.name || old!.prompt}”?`, ['Yes, remove it', 'No, keep it'], { kind: 'routine', id: b.id, label: `“${old!.name || old!.prompt}”`, text: JSON.stringify({ rm: old!.id }) })
   if (op !== 'add' && op !== 'set') throw new Error('op: add, set, rm or list')
-  const when = o.when !== undefined ? line(o.when, 120) : old?.when
+  const on = o.on !== undefined && o.on !== null && o.on !== '' ? (typeof o.on === 'string' ? { event: o.on } : (o.on as Record<string, unknown>)) : o.when === undefined ? old?.trigger : undefined
+  if (on && (typeof on !== 'object' || typeof on.event !== 'string')) throw new Error('on which event? { event: pr.opened, label… }')
+  if (on && o.when !== undefined) throw new Error('when or on an event, not both')
+  const when = on ? '' : o.when !== undefined ? line(o.when, 120) : old?.when
   const prompt = o.prompt !== undefined ? String(o.prompt).trim().slice(0, 4000) : old?.prompt
   if (!prompt) throw new Error('what to do each time (prompt)')
-  if (!when) throw new Error('when (every weekday at 9am)')
-  const rule = parseWhen(when)
-  if ('error' in rule) throw new Error(rule.error)
+  if (!when && !on) throw new Error('when (every weekday at 9am), or on an event (on: { event: pr.opened })')
+  if (when) (rule => { if ('error' in rule) throw new Error(rule.error) })(parseWhen(when))
   const name = line(o.name, 80) || old?.name || line(prompt, 40)
   const project = o.project ?? old?.project ?? b.projects?.[0]
-  const r = { ...(old && { id: old.id }), name, prompt, when, ...(project && { project }) }
-  return aiCard(botChat(b.id), `${old ? 'Change' : 'Add'} ${b.name}'s routine “${name}”: ${when}, “${line(prompt, 200)}”?`, [old ? 'Yes, change it' : 'Yes, add it', "No, don't"], { kind: 'routine', id: b.id, label: `“${name}”`, text: JSON.stringify(r) })
+  if (on && project && b.projects?.length && !b.projects.includes(project)) throw new Error(`a routine on an event is in one of your projects only: ${b.projects.join(', ')}`)
+  const r = { ...(old && { id: old.id }), name, prompt, when, ...(on ? { trigger: on } : old?.trigger && { trigger: null }), ...(project && { project }) }
+  const at = on ? `on ${String(on.event)}${on.label ? ` (labeled ${line(on.label, 40)})` : ''}${on.hook ? ` (webhook ${line(on.hook, 40)})` : ''}${project ? ` in ${state.projects.find(p => p.id === project)?.name ?? project}` : ''}` : when
+  return aiCard(botChat(b.id), `${old ? 'Change' : 'Add'} ${b.name}'s routine “${name}”: ${at}, “${line(prompt, 200)}”?`, [old ? 'Yes, change it' : 'Yes, add it', "No, don't"], { kind: 'routine', id: b.id, label: `“${name}”`, text: JSON.stringify(r) })
 }
 
 // ---------- 3.9 laki_bot_run: a shell command of a bot at Ask me or Full (OpenRouter's and Your endpoint's only shell),

@@ -194,7 +194,8 @@ function archiveSet(s: Schedule, on: boolean) {
 // Bots (bots.ts, wired by main.ts): a task's bot (askBot, a name or an id; '' or none: no bot), only while Bots are on;
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
-export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; tick?: (now: number) => void } = {}
+// W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
+export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -364,6 +365,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (!trig || what(trig) !== what(old?.trigger)) delete s.marks, delete s.seen
   if (trig && HEARD.includes(trig.event) && proj.kind) throw new Error(`on ${trig.event === 'webhook' ? 'a webhook' : `${trig.event}`}: ${proj.name} isn't a project an agent works in`) // heard by Laki, on every project
   else if (trig && !HEARD.includes(trig.event) && (proj.kind || proj.git === false || (!proj.host && !onGitHub(proj.path)))) throw new Error(`on an event: ${proj.name} isn't a GitHub repository (its origin), so there's nothing to hear`)
+  // W7: a bot's routine on an event: only in a project it works in (its Projects), as its tools are (bots.ts botScope)
+  if (trig && bot?.projects?.length && !bot.projects.includes(proj.id)) throw new Error(`${bot.name} works in ${bot.projects.map(x => state.projects.find(p => p.id === x)?.name ?? x).join(', ')}: not ${proj.name}, so its events can't ask it (its Projects first)`)
   if (trig) Object.assign(s, { trigger: trig, when: '', rule: { days: [], times: [] } })
   else delete s.trigger
   if (aft) Object.assign(s, { after: aft, when: '', rule: { days: [], times: [] } })
@@ -599,6 +602,7 @@ export const EVENTS: TaskEvent[] = ['ci.failed', 'pr.opened', 'pr.review', 'issu
 const HEARD: TaskEvent[] = ['webhook', 'away', 'back']
 const EVENT_GAP = 30 // minutes between a task's runs (unset)
 const EVENT_DAY = 10 // runs a day at most (unset)
+const BOT_EVENT_DAY = 20 // W7: a bot's routine's, at most (its perDay up to it): the rest that day dropped, said once in its chat
 const SEEN_KEPT = 50
 const COMMENT_PAGES = 5 // a comment task's pages of 100 a kind a tick, at most
 const HUNK_MAX = 4000 // a review comment's diff lines in the prompt: its last ones (the line it's on ends the hunk)
@@ -774,7 +778,14 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
   // runs a day, held ones too: outsiders' fork PRs can't fill the log or the notifications without end
   const day = new Date(now).setHours(0, 0, 0, 0)
   const mine = (state.runs ?? []).filter(r => r.schedule === s.id && r.event && !r.skipped && r.at >= day)
-  if (mine.length >= (t.perDay ?? EVENT_DAY)) return void logRun({ ...base, skipped: true, what: `skipped: ${ev.words}, ${mine.length} today already (its most)` })
+  const most = s.askBot ? Math.min(t.perDay ?? BOT_EVENT_DAY, BOT_EVENT_DAY) : (t.perDay ?? EVENT_DAY)
+  if (mine.length >= most) {
+    const said = s.askBot && (state.runs ?? []).some(r => r.schedule === s.id && r.skipped && r.at >= day && r.what.startsWith('dropped:'))
+    if (s.askBot && !said) botHooks.say?.(s.askBot, `My routine “${titleOf(s)}” heard ${mine.length} events today, its most: I skip the rest until tomorrow.`)
+    return void logRun({ ...base, skipped: true, what: `${s.askBot ? 'dropped' : 'skipped'}: ${ev.words}, ${mine.length} today already (its most)` })
+  }
+  // W7 (except: @bots): a bot's routine never hears what a bot's own workspace did (its PR, its push): no loop of bots
+  if (s.askBot && ev.branch && state.workspaces.some(w => w.fromBot && w.project === s.project && w.branch === ev.branch)) return void logRun({ ...base, skipped: true, what: `skipped: ${ev.words}, a bot's own workspace (except: @bots)` })
   if (ev.fork) {
     // a fork's PR (or a CI run of one): its text and code are a stranger's, so no agent starts on it until you say;
     // told once a gap at most
@@ -1126,7 +1137,8 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       Object.assign(r, { bot: b.id, state: 'running' })
       r.what = `asked ${b.name}`
       const id = r.id
-      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id))).then(
+      // W7: on an event, its turn's origin says so (not the user's message), what came with it fenced as data (fillEvent)
+      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), o.event ? { origin: 'an event' } : undefined).then(
         a => botEnded(id, a.text),
         e => botEnded(id, undefined, e),
       )

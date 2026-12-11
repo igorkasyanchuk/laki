@@ -1,0 +1,6 @@
+// T4: what a scheduled task can start on, in words (Schedules.tsx; W7: a bot's routine on an event, BotTabs.tsx)
+import type { TaskEvent, TaskTrigger } from '../../shared/types'
+import type { IconName } from './ui'
+
+export const EVENT_WORDS: [TaskEvent, string, IconName][] = [['ci.failed', 'CI fails', 'x'], ['pr.opened', 'a PR is opened', 'pr'], ['pr.review', 'a PR gets a review', 'pr'], ['issue.opened', 'an issue is opened', 'alertCircle'], ['push', 'someone pushes', 'fork'], ['comment', 'someone comments /laki', 'message'], ['webhook', 'a webhook comes', 'zap'], ['away', 'I step away', 'moon'], ['back', 'I’m back', 'sun']]
+export const triggerWords = (t: TaskTrigger) => t.event === 'away' ? `when I step away for ${t.away ?? 10} min` : t.event === 'back' ? `when I’m back from ${t.away ?? 10} min away` : t.event === 'comment' ? `when someone comments /laki${t.word ? ` ${t.word}` : ''}` : t.event === 'webhook' ? `when webhook ${t.hook ?? '?'}${t.hookEvent ? ` (${t.hookEvent})` : ''} comes` : `when ${EVENT_WORDS.find(x => x[0] === t.event)?.[1] ?? t.event}${t.branch ? ` ${t.event.startsWith('pr.') ? 'into' : 'on'} ${t.branch}` : t.event === 'ci.failed' || t.event === 'push' ? ' on its main branch' : ''}${t.label ? `, labeled ${t.label}` : ''}${t.by === 'others' ? ', by others' : t.by === 'me' ? ', by me' : ''}`

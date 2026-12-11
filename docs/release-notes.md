@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- A bot's routine can wake on an event (a PR opened or labeled, CI failed, a webhook) in one of its projects, 20 a day at most
 - On a phone, the Reader's message box spans the screen, its buttons and Send on a row under it
 - `laki browser snapshot` lists a page's buttons, links and fields with short refs: `click --ref e13`, no selector to guess
 - macOS 26's glass follows Reduce transparency, the accent color and full screen as they change, and the quick bar and side panel get it too

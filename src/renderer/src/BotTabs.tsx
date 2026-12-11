@@ -11,6 +11,7 @@ import { recentGroups } from './fold'
 import { FolderField } from './SettingsProject'
 import { dayClock } from './text'
 import { ask, askText, Icon, IconButton, ScrollEdge, Switch } from './ui'
+import { triggerWords } from './triggerWords' // W7: a routine on an event
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) => (err(''), api.call('botSet', { id: b.id, ...o }).catch(fail(err)))
@@ -132,7 +133,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
           <div className="grow">
             <b>{s.name || s.prompt.slice(0, 60)}</b>
             <div className="muted small">
-              {s.when}
+              {s.trigger ? `On: ${triggerWords(s.trigger).replace(/^when /, '')} in ${view.projects.find(p => p.id === s.project)?.name ?? s.project}` : s.when}
               {s.next ? ` · next ${dayClock(s.next)}` : ''}
             </div>
           </div>

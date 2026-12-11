@@ -1586,7 +1586,7 @@ Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { botsMod.botMay(botsMod.findBot(id)) } catch (e) { return (e as Error).message } },
   ask: botsMod.botRun,
   stop: (id: string) => void aiStop({ chat: botsMod.botChat(id) }),
-  report: botsMod.botReport,
+  report: botsMod.botReport, say: botsMod.botSay, // W7: say: a line of its own (its routine's events past their most)
   tick: botWork.botsTick,
 } satisfies typeof scheduleMod.botHooks)
 scheduleMod.reportHooks.ai = (from, text) => {
