@@ -75,7 +75,7 @@ import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
 import * as vaultMod from './botVault.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
-const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
+const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'

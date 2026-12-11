@@ -513,6 +513,56 @@ function BotChats({ b, view, open, setOpen, onVault }: { b: BotView; view: View;
   )
 }
 
+// A9: its suggestions (laki_bot_suggest), quiet under its questions: folded to a line, each with why, Start (a task of
+// its, and it's asked to start it) and Dismiss (not again for 30 days; Undo for a few seconds). Never a notice
+function BotSuggestions({ b }: { b: BotView }) {
+  const [open, setOpen] = useState(false)
+  const [undo, setUndo] = useState<{ id: string; title: string }>()
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!undo) return
+    const t = setTimeout(() => setUndo(undefined), 8000)
+    return () => clearTimeout(t)
+  }, [undo])
+  const act = (id: string, a: 'start' | 'dismiss' | 'undo') => (setErr(''), api.call('botSuggestion', { id: b.id, suggestion: id, act: a }))
+  const list = b.suggestions ?? []
+  if (!list.length && !undo) return null
+  return (
+    <div className="bot-sugs" role="region" aria-label={`${b.name}'s suggestions`}>
+      {!!list.length && (
+        <button type="button" className="bot-sugs-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          <Icon name={open ? 'chevron' : 'chevronRight'} size={10} />
+          {list.length} suggestion{list.length === 1 ? '' : 's'}
+          {!open && <span className="muted"> · {list[0].title}</span>}
+        </button>
+      )}
+      {open &&
+        list.map(s => (
+          <div key={s.id} className="bot-sug">
+            <span className="grow">
+              <b>{s.title}</b>
+              <span className="muted small">{s.why}</span>
+            </span>
+            <button type="button" className="primary" onClick={() => void act(s.id, 'start').catch(fail(setErr))}>
+              Start
+            </button>
+            <button type="button" onClick={() => void act(s.id, 'dismiss').then(() => setUndo({ id: s.id, title: s.title }), fail(setErr))}>
+              Dismiss
+            </button>
+          </div>
+        ))}
+      {undo && (
+        <div className="bot-sug-undo muted small" role="status">
+          Dismissed “{undo.title}” for 30 days.
+          <button type="button" className="link" onClick={() => void act(undo.id, 'undo').then(() => setUndo(undefined), fail(setErr))}>
+            Undo
+          </button>
+        </div>
+      )}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
 function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown> }) {
   const chat = `bot:${b.id}${thread ? `:${thread.id}` : ''}`
   const lift = useToastLift()
@@ -646,6 +696,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; 
             </div>
           </div>
         )}
+        {!thread && <BotSuggestions b={b} />}
         {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
         <div ref={lift} className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
           {!!named.length && (

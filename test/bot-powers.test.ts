@@ -823,3 +823,65 @@ test("F11: tasks high first, a flag through botSet; Give to another bot moves it
   assert.equal(l.blocks.at(-1).type, 'checkListItem')
   await assert.rejects(rig.rpc('botTaskGive', { id: a.id, task: tidy.id, to: 'me' }), /no task/)
 })
+
+// A9: a bot's suggestions (laki_bot_suggest): a quiet card, Start makes a task and asks it to start, Dismiss refuses the
+// title for 30 days (a restart on a clock 31 days on takes it again), Undo; only its own chat's, never an agent's
+test("A9: a bot suggests a task: a card (no notice), Start makes a task and wakes it, Dismiss and Undo, refused for 30 days; another bot's or an agent's call isn't its", async t => {
+  const next: Record<string, object[]> = { Alpha: [], Beta: [] }
+  const whose = (h: { body: any }) => /You are (\w+), one of the user's bots/.exec(text(h.body.messages[0]))?.[1] ?? ''
+  const or = await openrouter(t, [], body => next[whose({ body })]?.shift() ?? reply({ content: 'ok' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const b = await rig.rpc('botAdd', { name: 'Beta' })
+  const bot = async (id: string) => (await rig.rpc('state')).bots.find((x: any) => x.id === id)
+  const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+
+  // its own tool, from its turn: a card, the bot idle (no ask, no notice)
+  next.Alpha = [call('laki_bot_suggest', { title: 'Bump the lockfile', why: 'Three security fixes landed upstream this week.' }), reply({ content: 'Suggested it.' })]
+  await rig.rpc('botAsk', { id: a.id, text: 'anything to do?' })
+  await until(async () => (await chatOf(a.id)).at(-1)?.text === 'Suggested it.', 'its turn')
+  let A = await bot(a.id)
+  assert.deepEqual(A.suggestions.map((s: any) => [s.title, s.why]), [['Bump the lockfile', 'Three security fixes landed upstream this week.']])
+  assert.equal(A.state, 'idle')
+  // the same title (case and marks aside) once; the bounds
+  const own = (args: object) => rig.rpc('botSuggest', { ...args, bot: a.id, botKey: BOT_KEY })
+  assert.equal((await own({ title: 'bump the LOCKFILE!', why: 'again' })).already, true)
+  await assert.rejects(own({ title: 'x'.repeat(81), why: 'w' }), /title: the task, in 80 characters at most/)
+  await assert.rejects(own({ title: 'ok', why: '' }), /why: the reason/)
+  // another bot's turn naming Alpha: its own (Beta's) card; an agent: refused
+  next.Beta = [call('laki_bot_suggest', { title: 'Beta idea', why: 'Mine.', bot: a.id }), reply({ content: 'done' })]
+  await rig.rpc('botAsk', { id: b.id, text: 'go' })
+  await until(async () => (await chatOf(b.id)).at(-1)?.text === 'done', "Beta's turn")
+  assert.deepEqual([(await bot(a.id)).suggestions.length, (await bot(b.id)).suggestions?.[0]?.title], [1, 'Beta idea'])
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => rig.tab(ws.id), 'an agent')
+  await assert.rejects(rig.rpc('botSuggest', { bot: a.id, title: 'From an agent', why: 'no', from: { tab: tab.id } }), /a bot's suggestion/)
+  await assert.rejects(rig.rpc('botSuggestion', { id: a.id, suggestion: A.suggestions[0].id, act: 'start', from: { tab: tab.id } }), /start or dismiss a bot's suggestion/)
+
+  // Start: a task, and it's asked (your message) to start it
+  next.Alpha = [reply({ content: 'On it.' })]
+  await rig.rpc('botSuggestion', { id: a.id, suggestion: A.suggestions[0].id, act: 'start' })
+  await until(async () => (await chatOf(a.id)).at(-1)?.text === 'On it.', 'woken')
+  const asked = (await chatOf(a.id)).findLast((m: any) => m.role === 'user')
+  assert.match(asked.text, /^Start: Bump the lockfile\n\n\(Your suggestion: Three security fixes/)
+  assert.ok(!asked.laki, "the user's own")
+  A = await bot(a.id)
+  assert.deepEqual([A.suggestions, A.tasks.map((x: any) => x.text)], [undefined, ['Bump the lockfile']])
+
+  // Dismiss: refused for 30 days, Undo puts it back
+  const s2 = await own({ title: 'Rename the CLI', why: 'Its name clashes with another tool.' })
+  await rig.rpc('botSuggestion', { id: a.id, suggestion: s2.id, act: 'dismiss' })
+  await assert.rejects(own({ title: 'rename the cli', why: 'again' }), /the user dismissed “Rename the CLI” on \d{4}-\d\d-\d\d: not again before \d{4}-\d\d-\d\d/)
+  await rig.rpc('botSuggestion', { id: a.id, suggestion: s2.id, act: 'undo' })
+  assert.deepEqual((await bot(a.id)).suggestions.map((s: any) => s.title), ['Rename the CLI'])
+  await rig.rpc('botSuggestion', { id: a.id, suggestion: s2.id, act: 'dismiss' })
+  // 31 days on (the daemon's clock, shared/clock.ts): suggested again
+  await rig.stop()
+  rig.env.LAKI_NOW = new Date(Date.now() + 31 * 86400e3).toISOString()
+  rig.env.LAKI_NOW_AT = String(Date.now())
+  await rig.start()
+  assert.ok((await own({ title: 'Rename the CLI', why: 'Still clashes.' })).id)
+})

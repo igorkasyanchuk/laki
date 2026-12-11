@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, MEMORY_TRASH_DAYS, taskOrder, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, wsShown } from '../shared/types.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
@@ -22,7 +22,7 @@ import { trashRoot } from './archive.ts'
 import { botBox, botChat, botNow, botDir, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot } from './bots.ts'
 import { inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
-import { changed, checks, findWs, log, prOf, rtOf, save, state } from './core.ts'
+import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { todoListAdd } from './notes.ts'
 import { keepIn } from './pasted.ts'
 
@@ -99,6 +99,7 @@ export function botsTick(t = now()) {
     // F10: its deleted memory lines, past MEMORY_TRASH_DAYS: gone for good
     const kept = b.memoryTrash?.filter(m => t - m.gone < MEMORY_TRASH_DAYS * 86400e3)
     if (kept && kept.length !== b.memoryTrash!.length) (b.memoryTrash = kept.length ? kept : undefined), (moved = true)
+    if (b.dismissedSuggestions && sugTidy(b, t)) moved = true // A9: past SUGGEST_DAYS, a title it may suggest again
     if (b.rotate && !botsPaused()) void botRotate(b.id, t)
   }
   if (moved) save(), changed()
@@ -621,4 +622,55 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
   return { since, rows, spend: Math.round(rows.reduce((s, r) => s + r.spend, 0) * 100) / 100, needs, ...((f => f && { failed: f.id })(rows.find(r => r.failed))) }
 }
 
-export const botWorkApi = { botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
+// A9: laki_bot_suggest: a bot proposes a concrete task (title, why; one of its projects), a quiet card in its chat
+// (Suggestions, under its questions): never a notice, never in Needs you, never started by itself (Never ask me too).
+// SUGGEST_MAX open, the same title (its words, case and marks aside) once; one you dismissed refused SUGGEST_DAYS
+const sugKey = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const sugTidy = (b: Bot, t = now()) => (l => l.length !== (b.dismissedSuggestions?.length ?? 0) && ((b.dismissedSuggestions = l.length ? l : undefined), true))((b.dismissedSuggestions ?? []).filter(x => t - x.gone < SUGGEST_DAYS * 86400e3))
+const ymd = (t: number) => new Date(t).toISOString().slice(0, 10)
+export function botSuggest(o: { bot?: string; title?: unknown; why?: unknown; project?: unknown }) {
+  if (!o.bot) throw new Error("only in a bot's chat: a bot's suggestion to the user")
+  const b = findBot(o.bot)
+  const title = String(o.title ?? '').replace(/\s+/g, ' ').trim()
+  const why = String(o.why ?? '').replace(/\s+/g, ' ').trim()
+  if (!title || title.length > 80) throw new Error('title: the task, in 80 characters at most')
+  if (!why || why.length > 200) throw new Error('why: the reason, in 200 characters at most')
+  const project = o.project === undefined || o.project === null || o.project === '' ? undefined : findProject(String(o.project)).id
+  if (project && b.projects?.length && !b.projects.includes(project)) throw new Error(`${b.name} works in its own projects only (its Settings › Projects)`)
+  sugTidy(b)
+  const key = sugKey(title)
+  const no = b.dismissedSuggestions?.find(x => sugKey(x.title) === key)
+  if (no) throw new Error(`the user dismissed “${no.title}” on ${ymd(no.gone)}: not again before ${ymd(no.gone + SUGGEST_DAYS * 86400e3)}`)
+  const had = b.suggestions?.find(x => sugKey(x.title) === key)
+  if (had) return { id: had.id, already: true }
+  if ((b.suggestions?.length ?? 0) >= SUGGEST_MAX) throw new Error(`${SUGGEST_MAX} suggestions wait for the user already: none more till they Start or Dismiss one`)
+  const s = { id: randomUUID().slice(0, 8), title, why, ...(project && { project }), at: now() }
+  b.suggestions = [...(b.suggestions ?? []), s]
+  botAct(b.id, { kind: 'task', label: `suggested “${line(title, 60)}”`, origin: 'on its own' })
+  save(), changed()
+  return { id: s.id }
+}
+// the window's: Start (one of its tasks, and it's asked to start it, as your message), Dismiss (refused SUGGEST_DAYS),
+// Undo (a dismissed one back)
+export function botSuggestion(o: { id: string; suggestion: string; act: 'start' | 'dismiss' | 'undo' }) {
+  const b = findBot(o.id)
+  if (o.act === 'undo') {
+    const x = b.dismissedSuggestions?.find(s => s.id === o.suggestion)
+    if (!x) throw new Error('that suggestion is gone')
+    const { gone: _, ...s } = x
+    b.dismissedSuggestions = b.dismissedSuggestions!.filter(y => y !== x)
+    if (!b.dismissedSuggestions.length) delete b.dismissedSuggestions
+    b.suggestions = [...(b.suggestions ?? []), s]
+    return void (save(), changed())
+  }
+  const s = b.suggestions?.find(x => x.id === o.suggestion)
+  if (!s) throw new Error('that suggestion is gone')
+  if (o.act !== 'start' && o.act !== 'dismiss') throw new Error('act: start, dismiss or undo')
+  if (o.act === 'start') botTasks({ bot: b.id, op: 'add', text: s.title }) // its list full: refused, the card stays
+  b.suggestions = b.suggestions!.filter(x => x !== s)
+  if (!b.suggestions.length) delete b.suggestions
+  if (o.act === 'dismiss') b.dismissedSuggestions = [...(b.dismissedSuggestions ?? []), { ...s, gone: now() }].slice(-50)
+  save(), changed()
+  if (o.act === 'start') void botRun(b.id, `Start: ${s.title}\n\n(Your suggestion: ${s.why})`, () => {}, { you: true }).catch(e => log(`bot ${b.name}: its suggestion's Start: ${(e as Error).message}`))
+}
+export const botWorkApi = { botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }

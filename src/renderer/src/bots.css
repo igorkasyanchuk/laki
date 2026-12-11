@@ -217,3 +217,10 @@
 .bot-team-projects label { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .bot-team-projects input { width: auto; margin: 0; }
 .bot-team-icons { display: inline-flex; gap: var(--sp-1); }
+/* A9: a bot's suggestions, quiet over its composer (Bots.tsx BotSuggestions) */
+.bot-sugs { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 auto var(--sp-2); width: min(100%, 740px); }
+.bot-sugs-head { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-1); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bot-sugs-head:hover { color: var(--fg); }
+.bot-sug { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); }
+.bot-sug .grow { display: flex; flex-direction: column; min-width: 0; }
+.bot-sug-undo { display: flex; align-items: center; gap: var(--sp-2); }

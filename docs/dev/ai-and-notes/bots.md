@@ -355,3 +355,11 @@ floored to cents, `backend`, `level`), all or none (one refused: the ones made g
 (ai.ts, as its turn ends, not a question) goes to its lead through `botDoneUp`: `botRun` with the helper's name as
 origin and a hop (`hops` on a Laki line counts now: aiAsk); its lead off, bots paused or past BOT_HOPS, the helper's
 chat says so. botAsks.ts gives no Done notice for a helper. `botSystem` tells a helper whom it helps and a lead its helpers.
+
+A9, suggestions (`Bot.suggestions`, `dismissedSuggestions`; botWork.ts): `laki_bot_suggest` (`botSuggest`, its own chat's:
+main.ts BOT_OWN gives the bot; BOT_ANY and BOT_WHERE: a kept bot's project its own) adds `{ title ≤80, why ≤200, project? }`,
+SUGGEST_MAX open, the same title (`sugKey`: case and marks aside) once, one dismissed refused SUGGEST_DAYS ("dismissed on
+<date>"). The window's `botSuggestion` (`start`: `botTasks` add, then `botRun` with `you: true`, the user's own message
+"Start: <title>"; `dismiss`; `undo`). botsTick drops dismissals past 30 days. Nothing notifies: botAsks.ts reads only
+`last` and `state`. Bots.tsx `BotSuggestions` over the main chat's composer (none in a thread), Dismiss's Undo inline.
+`laki_bot_suggest` is left out of ALWAYS_LOAD (its schema past 24 KB).

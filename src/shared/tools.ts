@@ -7,7 +7,7 @@ import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
-import { AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { WORKFLOW_FORMAT } from './workflow.ts'
@@ -32,14 +32,14 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
-  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots, its vault", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run', 'laki_bot_vault', 'laki_bot_vault_ask', 'laki_bot_http'] },
+  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots, its vault", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_suggest', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run', 'laki_bot_vault', 'laki_bot_vault_ask', 'laki_bot_http'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }
 // the tools an agent that loads MCP tools lazily (agy) gets up front: tools/list's _meta "antigravity/alwaysLoad" (laki
 // mcp); the rest it finds and calls by agy's call_mcp_tool (daemon/aiAcp.ts). Their schemas stay under 24 KB together
 // (test/cli-more.test.ts): each one here is context in every turn
-export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_stop', 'laki_find', 'laki_project', ...GROUPS.bot.tools])
+export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_stop', 'laki_find', 'laki_project', ...GROUPS.bot.tools.filter(n => n !== 'laki_bot_suggest')]) // A9's: its schema past 24 KB
 // a bot's chat's only (its group), and Laki AI's (a bot's too): laki mcp and ai.ts list them there alone
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay'
@@ -531,6 +531,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: `Only in a bot's chat: your own task list (the user sees it in your Tasks tab): add one, set its text, state or pri (high first), mark it done, give one to another bot (to: its name), list them. Waiting: say on what (waitOn: agent, ci, review, you, time) and a short note (waitNote: which PR, until when). ${BOT_TASKS} at most; done ones drop off after 30 days. Done waits while its workspaces' agents work or ask, their PR is open or a check-in names it; force with why (20+ characters, shown to the user) marks it anyway.`,
     inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'give', 'list'] }, pri: { type: 'string', enum: ['high', 'normal', 'low'] }, to: str('give: the bot'), id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, waitOn: { type: 'string', enum: ['agent', 'ci', 'review', 'you', 'time'], description: 'waiting: on what' }, waitNote: str('waiting: a short note, 80 characters'), ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" }, force: { type: 'boolean', description: 'done while its work is still open' }, why: str('with force: why (20+ characters)') }, ['op']),
     run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, pri: a.pri, to: a.to, waitOn: a.waitOn, waitNote: a.waitNote, ws: a.ws, force: a.force, why: a.why }),
+  },
+  {
+    name: 'laki_bot_suggest',
+    title: 'Suggest a task (a bot)',
+    does: 'write',
+    description: `Only in a bot's chat: propose one concrete task to the user (title, 80 characters; why, 200), a quiet card they Start or Dismiss; never started by you. ${SUGGEST_MAX} open at most; a title they dismissed is refused for ${SUGGEST_DAYS} days.`,
+    inputSchema: obj({ title: str('the task, in a few words'), why: str('why it is worth doing, a sentence'), project: str("one of your projects, if it's about one") }, ['title', 'why']),
+    run: a => rpc('botSuggest', { title: a.title, why: a.why, project: a.project }),
   },
   {
     name: 'laki_bot_workspaces',

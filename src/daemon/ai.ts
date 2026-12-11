@@ -798,7 +798,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
 // Bots' wake-ups (bots.ts botsWire, main.ts: after every module's load): one turn of its chat with Laki's message, on the
 // Mac's rpc (its tools kept to its projects)
 export const aiWake: BotWake = {
-  ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
+  ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender && !o?.you, ...o }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
   busy: chat => busy.has(chat),
   full: () => busy.size >= AI_AT_ONCE,
   say: (chat, text) => say(thread(chat), 'ai', text),
