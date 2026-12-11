@@ -3,7 +3,7 @@
 // (daemon/hookSpool.ts), or took it after all once its loop was free: the turn ends once, either way
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -63,4 +63,31 @@ test("E1: a Stop while the daemon's loop is blocked on a slow Keychain (2 s) is 
   await until(async () => (x => x.status === 'idle' && x.done)(await rig.tab(ws.id)), 'its turn ended', 15000)
   await until(() => !late(rig).length, 'nothing left kept')
   assert.ok((rig.out.match(/hook idle for .* late/g) ?? []).length <= 1, 'once')
+})
+
+// R18: a kept Stop a little before a tool's background hook (PostToolUse, whose time is later) still ends the turn
+test('R18: a kept Stop just before a later background PostToolUse still ends its turn', async t => {
+  const rig = await fresh(t)
+  const { ws, tab } = await working(rig)
+  const at = Date.now()
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'PostToolUse', tool_name: 'Read' }, at: at + 80 })
+  const key = readFileSync(join(rig.data, 'tabkeys', tab.id, 'hook'), 'utf8').trim()
+  mkdirSync(join(rig.data, 'hooks-late'), { recursive: true })
+  writeFileSync(join(rig.data, 'hooks-late', `${tab.id}.jsonl`), `${JSON.stringify({ tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop' }, key, at })}\n`)
+  await until(() => /hook idle for [\w-]+, \d+ s late .*: taken now/.test(rig.out), 'replayed, not dropped')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn ended')
+  assert.deepEqual(late(rig), [], 'its file gone once replayed')
+})
+
+// R18: kept hooks replay as the daemon starts, not at its first sweep (here: none for 10 minutes)
+test('R18: a Stop kept while the daemon was down is replayed as it starts, before any sweep', async t => {
+  const rig = await fresh(t, { env: { LAKI_SWEEP_MS: '600000' } })
+  const { ws, tab } = await working(rig)
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped')
+  assert.equal((await stop(rig, tab.id)).code, 0)
+  assert.deepEqual(late(rig), [`${tab.id}.jsonl`])
+  await rig.start()
+  await until(async () => (x => x.status === 'idle' && x.done)(await rig.tab(ws.id)), 'replayed at its start', 5000)
+  assert.deepEqual(late(rig), [])
 })

@@ -1,9 +1,12 @@
 // R2: a turn's end or an ask (claude's Stop, StopFailure and Notification, codex's notify) the daemon didn't answer
 // (restarting, an update, a stall): laki hook keeps it in <data>/hooks-late/<tab>.jsonl (src/cli/hook.ts), and this
-// replays them, oldest first, as the daemon starts and with each sweep (core's sweepRunning), so its Done check, done
-// notice, workflow step and bots still happen. Each by its key (the tab's live start's, hookOk: a start before's is
-// dropped), within LATE_MAX, and never one the daemon took already (at its last hook's time or before: it answered, the
-// hook just didn't hear). In core's cycle: nothing here reads another module's binding as it loads
+// replays them, oldest first, as the daemon starts (main.ts, right after ptyAdopt: R18) and with each sweep (core's
+// sweepRunning), so its Done check, done notice, workflow step and bots still happen. Each by its key (the tab's live
+// start's, hookOk: a start before's is dropped), within LATE_MAX, and never one the daemon took already (at its last
+// hook's time or before: it answered, the hook just didn't hear), but a turn's end while its turn still runs: a tool's
+// background hook (PostToolUse) a little after it moves that time on, and the end would be lost (R18). A file is deleted
+// once its rows are replayed: a crash midway leaves it for the next start. In core's cycle: nothing here reads another
+// module's binding as it loads
 import { readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { dir } from './dir.ts'
@@ -20,6 +23,7 @@ export function hookSpool() {
     return // none
   }
   const rows: Late[] = []
+  const taken: string[] = []
   for (const n of names) {
     // taken first (a rename), so a laki hook appending meanwhile starts a file of its own; one left by a crash mid-replay too
     const f = join(d, n)
@@ -36,11 +40,13 @@ export function hookSpool() {
           return [] // a torn line
         }
       }))
-      rmSync(take, { force: true })
+      taken.push(take)
     } catch {}
   }
   for (const x of rows.sort((a, b) => a.at - b.at)) {
-    const ok = /^(idle|done|waiting|failed)$/.test(x.state) && state.tabs.some(t => t.id === x.tab) && hookOk(x.tab, x.key) && Date.now() - x.at < LATE_MAX && x.at > (rtOf(x.tab).hookAt ?? 0)
+    const r = rtOf(x.tab)
+    const ended = x.state !== 'waiting' && r.status === 'running' && x.at >= (r.turnFrom ?? 0) // its turn's end, the turn still running
+    const ok = /^(idle|done|waiting|failed)$/.test(x.state) && state.tabs.some(t => t.id === x.tab) && hookOk(x.tab, x.key) && Date.now() - x.at < LATE_MAX && (x.at > (r.hookAt ?? 0) || ended)
     if (!ok) continue
     log(`hook ${x.state} for ${x.tab}, ${Math.round((Date.now() - x.at) / 1000)} s late (kept while the daemon didn't answer): taken now`)
     try {
@@ -49,4 +55,5 @@ export function hookSpool() {
       log(`hook ${x.state} for ${x.tab}: not taken (${(e as Error).message})`) // the rest still go, and the sweep after
     }
   }
+  for (const f of taken) rmSync(f, { force: true })
 }

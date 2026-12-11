@@ -244,7 +244,7 @@ alertsLoad() // the notices kept, and what waited as the last daemon went (alert
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
 ptyEarly(earlyHost)
-await core.ptyAdopt(); turnsAdopt() // R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
+await core.ptyAdopt(); turnsAdopt(); core.hookSpool() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
 core.restoreAll()
