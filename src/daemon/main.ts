@@ -293,8 +293,7 @@ const hostOk = (h: string | undefined) => h === `127.0.0.1:${port}` || h === `lo
 // ---------- the API: same methods over HTTP and WebSocket
 
 type Handler = (p: any, c?: core.Conn) => unknown
-// a handler's params as its function takes them, and what the daemon adds to every call (an agent's from)
-type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters<F>[0]> & { from?: unknown }
+type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters<F>[0]> & { from?: unknown } // a handler's params as its function takes them, and what the daemon adds to every call (an agent's from)
 // T14: satisfies, not a type: each method's own name, params and result stay its own (Api, shared/api.ts)
 const api = {
   ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
@@ -320,14 +319,15 @@ const api = {
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
   botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Never ask, its own chat's; on only from the user's own message
-  // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run;
-  // call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
-  ...botWork.botWorkApi, ...vaultMod.vaultApi, ...fixtureApi, keySweep: () => (left => (core.changed(), { left }))(keySweep()), // fixtureApi: a workflow's fixtures (workflow.ts); keySweep: Settings › Security's Try again
+  // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run; call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
+  ...botWork.botWorkApi, ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
   botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
-  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), botTell: (p: In<typeof botsMod.botTell>) => botsMod.botTell(p), // and its wake-ups: none until your next message
+  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), // and its wake-ups: none until your next message
+  botTell: (p: In<typeof botsMod.botTell>) => botsMod.botTell(p), // laki_tell_bot, laki bot tell: an agent's tab's own
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
   desktopRm: (p: In<typeof desktopsMod.desktopRm>) => desktopsMod.desktopRm({ id: p?.id, ...(p?.to !== undefined && { to: p.to }) }),

@@ -336,7 +336,7 @@ export function BotFresh({ b }: { b: BotView }) {
   const [err, setErr] = useState('')
   const r = b.rotate
   const mode: Fresh = r?.at ? 'at' : r?.turns ? 'turns' : r?.context ? 'context' : ''
-  const put = (m: Fresh, v?: string | number, sum = !!r?.summarize) => set(b, { rotate: m ? { [m]: v ?? FRESH[m][1], summarize: sum } : null }, setErr)
+  const put = (m: Fresh, v?: string | number, sum = !!r?.summarize) => set(b, { rotate: m ? { ...(m === mode && r), [m]: v ?? FRESH[m][1], summarize: sum } : null }, setErr) // its value or summary: the CLI's other conditions kept
   const now = mode && (r?.[mode] ?? FRESH[mode][1])
   return (
     <div className="bot-field">

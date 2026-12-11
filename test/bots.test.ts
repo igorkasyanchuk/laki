@@ -201,7 +201,7 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   await end('before it sent')
   await sleep(400)
   assert.equal(or.hits.length, 0, 'not its workspace yet')
-  await rig.rpc('send', { target: tab.id, text: 'fix the typo', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
+  await rig.rpc('send', { target: tab.id, text: 'mute: fix the typo', mode: 'queue', bot: bot.id, botKey: BOT_KEY }) // mute: no Stop of the fake's own, late under load, to land on the next task (end is its turn's)
   const ws = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === yours.id)
   assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper', tab: tab.id })
   assert.equal((await ws()).fromBot, undefined, 'not Created by it')

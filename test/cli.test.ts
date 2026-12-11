@@ -239,6 +239,8 @@ test('cli: every command, as text', async t => {
   assert.match(r.err, /nope\.txt: not one of the workspace's uncommitted changes/)
   r = await rig.cli('ship', 'one', '--message', 'Ship it')
   assert.match(r.out, /^shipping in tab ship \(\w+\)\n$/)
+  // its commit first: archive refuses a worktree with uncommitted files (new.txt) till the ship's tab has committed it
+  await until(() => !execFileSync('git', ['status', '--porcelain'], { cwd: path, encoding: 'utf8' }).trim(), 'the ship committed')
   assert.equal((await rig.cli('archive', 'one')).out, 'ok\n')
   await until(async () => /^ {2}one {2}laki\/one {2}archived {2}PR #42 OPEN$/m.test((await rig.cli('ls')).out), 'archived, its ports gone')
   assert.equal((await rig.cli('restore', 'one')).out, `one  ${path}\n`)
