@@ -284,8 +284,8 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
       }
     }
     if (c.review) await review(ws, c.review, run)
+    if (tree) proof.facts.weakened = (await weakenedIn(ws, tree, await baseTree(ws)).catch(() => [])).length || undefined // U3: passed on weakened tests: its card says so (before passed: no await between it and its tries reset)
     run.status = 'passed'
-    if (tree) proof.facts.weakened = (await weakenedIn(ws, tree, await baseTree(ws)).catch(() => [])).length || undefined // U3: passed on weakened tests: its card says so
     if (!o.force && run.tries <= CHECK_TRIES) outcomeAdd(ws, tab, { pass: true, retries: run.tries }) // one over already counted
     run.tries = 0
     const notes = run.review?.state === 'note' ? run.review.note!.split('\n').filter(l => l.trim()).length : 0
