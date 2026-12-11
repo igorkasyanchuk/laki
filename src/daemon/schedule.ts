@@ -837,7 +837,7 @@ function awayLoad(now: number) {
 }
 function awayKeep(now: number) {
   const snap = awaySnap()
-  if (snap === kept) return
+  if (snap === kept && !(state.awayState && now - state.awayState.saved > 3600e3)) return // the same, kept within the hour: a long away isn't a day old while it lasts
   kept = snap
   state.awayState = away || back || woke !== undefined ? { ...(away && { away: { since: away.since, reason: away.reason, ran: [...away.ran] } }), ...(back && { back: { since: back.since, reason: back.reason, at: back.at, ran: [...back.ran] } }), ...(woke !== undefined && { woke }), saved: now } : undefined
   save()

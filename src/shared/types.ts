@@ -264,8 +264,9 @@ export function costOf(model: string | undefined, n: Parts): number | undefined 
 const CODEX_GUESS = 'gpt-5.5'
 export function codexCost(n: { model?: string; in: number; out: number; cached?: number }, sent: number, got: number): { cost?: number; est?: true } {
   const m = priceOf(n.model) ? n.model : CODEX_GUESS
-  if (n.in || n.out) return { cost: costOf(m, { in: Math.max(0, n.in - (n.cached ?? 0)), rd: n.cached ?? 0, out: n.out }) } // a turn's requests summed: no long-prompt rates
-  return sent ? { cost: costOf(m, { in: Math.ceil(sent / 4), out: Math.ceil(got / 4) }), est: true } : {}
+  const usd = (x: Parts) => costOf(m, x) ?? ((x.in ?? 0) * 5 + (x.rd ?? 0) * 0.5 + (x.out ?? 0) * 30) / 1e6 // the guess's own row gone from the table: its rates as of 2026-12
+  if (n.in || n.out) return { cost: usd({ in: Math.max(0, n.in - (n.cached ?? 0)), rd: n.cached ?? 0, out: n.out }) } // a turn's requests summed: no long-prompt rates
+  return sent ? { cost: usd({ in: Math.ceil(sent / 4), out: Math.ceil(got / 4) }), est: true } : {}
 }
 
 // Cache went cold (C4): a chat idle past its prompt cache's life with over COLD_MIN tokens in its context, so its next

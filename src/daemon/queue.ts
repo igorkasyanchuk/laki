@@ -27,6 +27,7 @@ const typing = new WeakMap<Session, Promise<void>>()
 // ⌃C or ⌃D would be keys to the agent): only tab and newline stay
 export const noKeys = (t: string) => t.replace(/\x1b(\[[0-?]*[ -/]*[@-~])?/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
 const noPaste = new WeakSet<Session>()
+const CHATS = new Set(['claude', 'codex', 'pi']) // A1: agents whose chat Laki reads (meters.ts tailOf): no turn buffer
 export function typeInto(s: Session, text: string | Promise<string>, enter = true) {
   const next = (typing.get(s) ?? Promise.resolve()).then(async () => {
     const t = noKeys(await text)
@@ -41,7 +42,7 @@ export function typeInto(s: Session, text: string | Promise<string>, enter = tru
       s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))
       if (!enter) return done()
       setTimeout(() => {
-        s.turnMark() // A1: a message sent: its turn's lines from here (reply.ts; agents' only)
+        if (!CHATS.has(state.tabs.find(t => t.id === s.tab)?.preset ?? '')) s.turnMark() // A1: a message sent: its turn's lines from here (reply.ts: agents whose chat Laki doesn't read)
         s.write('\r') // as a separate key, so it isn't part of the paste
         if (!prompted.has(s)) prompted.set(s, Date.now())
         setTimeout(done, 50)

@@ -66,7 +66,7 @@ export function botOwnerKeep(o: { id?: unknown; memory?: unknown }) {
   const m = b.memory?.find(x => x.id === o.memory)
   if (!m) throw new Error('no such line in its memory')
   const was = ownerRead()
-  if (!was.split('\n').some(l => l.replace(/^- /, '') === m.text)) botOwnerSet({ text: [was, `- ${m.text}`].filter(Boolean).join('\n') }) // too long: refused, its memory as it was
+  if (!`\n${was}\n`.includes(`\n- ${m.text}\n`)) botOwnerSet({ text: [was, `- ${m.text}`].filter(Boolean).join('\n') }) // too long: refused, its memory as it was
   b.memory = b.memory!.filter(x => x.id !== m.id)
   if (!b.memory.length) b.memory = undefined
   return done(botOwner())

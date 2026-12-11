@@ -1673,7 +1673,7 @@ async function codex(o: Opts) {
   } finally {
     for (const f of [tokenFile, keyFile, mineFile]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
-    Object.assign(r, codexCost(r, args.join('').length, r.text.length)) // a failed or stopped one's too
+    Object.assign(r, codexCost(r, r.text || r.calls ? args.join('').length : 0, r.text.length)) // a failed or stopped one's too; one that never answered nor called a tool (no codex, signed out): nothing to estimate
   }
   if (failed) throw new Error(failed)
 }

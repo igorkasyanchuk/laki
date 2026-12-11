@@ -4119,6 +4119,7 @@ html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: cal
   .tag { padding-block: calc((1lh - 1cap) / 2); }
   .tag-soft { padding-block: calc(1px + (1lh - 1cap) / 2); }
   :is(.ai-user > .tag, .desk-files .tag) { padding-block: 0; } /* inline-flex there: no trim to give back */
+  .palette-foot kbd { display: inline-block; } /* an inline one: the trim applies to block containers */
   :is(.help, .palette-foot, .tip-keys) kbd { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }
   .ready-start kbd { text-box: trim-both cap alphabetic; padding-block: calc(1px + (1lh - 1cap) / 2); }
 }

@@ -96,7 +96,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const drag = useRef<Drag | null>(null) // V5: the grabber's drag, from its press
   const grabDown = (e: PointerEvent<HTMLDivElement>) => {
     const el = e.currentTarget.closest<HTMLElement>('.modal')
-    if (!el) return
+    if (!el || e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const h0 = el.getBoundingClientRect().height
     const max = Number.parseFloat(getComputedStyle(el).maxHeight) || innerHeight * 0.88
@@ -124,7 +124,8 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
     d.el.style.height = '' // the class's height again: the spring takes it from here
     if (cancel) return
     if (!d.moved) return setDet(det === 'full' ? 'half' : 'full') // a click: Half or Full
-    const first = d.samples[0], last = d.samples.at(-1)!
+    const recent = [...d.samples.filter(s => e.timeStamp - s.t <= 80), { t: e.timeStamp, y: e.clientY }] // held still before letting go: no flick
+    const first = recent[0], last = recent.at(-1)!
     const v = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0
     const to = flickTo(dragHeight(d.h0 - (e.clientY - d.y0), d.heights.peek, d.heights.full), v, d.heights)
     if (to !== det) setDet(to)
