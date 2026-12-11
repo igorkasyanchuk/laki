@@ -264,3 +264,7 @@ task it marked waiting, else its soonest check-in or its routine's next run, whi
 U7: a page with a composer at the window's foot (a bot's chat, Laki AI) sets `--toast-bottom` on the root while it's
 drawn (ui.tsx `useToastLift`: its top's distance from the foot and `--sp-6`, as it grows or the window resizes), so a
 toast never covers Send; gone with the page (the phone bar's offset still wins when it's higher).
+
+U10: BotChat docks its open questions over the composer (`asking`: `askOpen` and `openAsks`, newest first, a pager past
+one): the first line, its options (`pick`, as the card's; a vault ask's none, Open only) and Open, which scrolls to the
+card (Ai.tsx Message's `data-ask`). Hidden while the bot works; gone as each is answered.

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: an open question stays docked above the chat box, answered there, until you reply
 - Bots: a Board view, every bot in Needs you, Working and Waiting, with its question answered right on its card (⌘K Bots: Board)
 - Toasts no longer cover Send in a bot's chat or Laki AI
 - Ship: tick hunks of a file to commit only those (open its diff in the sheet); Review: right-click a line, Edit this line, to fix it in place

@@ -669,7 +669,7 @@ export function Message({ m, link, busy, onPick, stamp }: { m: AiMsg; link: (tex
       </div>
     )
   return (
-    <div className="ai-msg ai-answer">
+    <div className="ai-msg ai-answer" data-ask={m.ask?.id /* U10: the bot chat's docked bar's Open scrolls here */}>
       <span className="ai-mark small">
         <Icon name="ai" size={13} />
       </span>

@@ -104,7 +104,7 @@
 .narrow .bots-cols { grid-template-columns: minmax(0, 1fr); }
 .bot-col { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .bot-col-head { margin: 0; font-size: var(--fs-2); font-weight: 600; }
-.bot-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-m); background: var(--panel); cursor: pointer; min-width: 0; }
+.bot-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); cursor: pointer; min-width: 0; }
 .bot-card:hover { background: var(--hover); }
 .bot-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bot-card.off { opacity: 0.6; }
@@ -114,3 +114,9 @@
 .bot-card-ask { display: flex; flex-direction: column; gap: var(--sp-2); cursor: auto; }
 .bot-card-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .bots-off-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
+/* U10: an open question docked over the composer (BotChat), its answers and Open; a pager past one */
+.bot-dock { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 auto var(--sp-2); width: min(100%, 740px); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--waiting); border-radius: var(--r-m); background: var(--panel); box-shadow: var(--lift-1); }
+.bot-dock-q { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bot-dock-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.bot-dock-pager { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.bot-dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

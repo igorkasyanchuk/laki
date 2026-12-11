@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { askOpen, BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import type { AiMsg, BotAct, BotNext, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
@@ -424,6 +424,12 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
   const link = useMemo(() => linkWorkspaces(view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: wsName(w) }))), [view.workspaces])
   const open = openAsks(d?.chat)
   const groups = d ? turns(d.chat) : []
+  // U10: its open questions docked over the composer, the newest first (a pager past one), so new lines never push them
+  // up out of sight; gone as each is answered (here, on its card, or by a typed reply)
+  const asking = (d?.chat ?? []).filter(m => m.ask && askOpen(m) && open.has(m.ask.id)).reverse()
+  const [page, setPage] = useState(0)
+  const docked = asking[Math.min(page, asking.length - 1)]
+  const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   return (
     <>
       <div className="ai-thread" aria-live="polite">
@@ -463,6 +469,29 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
                 <IconButton icon="x" title="Don't send it" onClick={() => api.call('aiUnqueue', { chat, i, text: q }).catch(fail(setErr))} />
               </div>
             ))}
+          </div>
+        )}
+        {docked?.ask && !d?.busy && (
+          <div className="bot-dock" role="region" aria-label={`${b.name} asks`}>
+            <span className="bot-dock-q">{docked.text.split('\n').find(l => l.trim()) ?? 'A question'}</span>
+            <div className="bot-dock-opts">
+              {docked.ask.act?.kind !== 'vault' &&
+                docked.ask.options.map((o, n) => (
+                  <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => void pick(docked.ask!.id, n)}>
+                    {o}
+                  </button>
+                ))}
+              <button className="link" onClick={() => toAsk(docked.ask!.id)}>
+                Open
+              </button>
+              {asking.length > 1 && (
+                <span className="bot-dock-pager muted small">
+                  <IconButton icon="chevronLeft" title="Newer" disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))} />
+                  {`${Math.min(page, asking.length - 1) + 1} of ${asking.length}`}
+                  <IconButton icon="chevronRight" title="Older" disabled={page >= asking.length - 1} onClick={() => setPage(p => Math.min(asking.length - 1, p + 1))} />
+                </span>
+              )}
+            </div>
           </div>
         )}
         <div ref={lift} className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
