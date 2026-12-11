@@ -1,5 +1,6 @@
 // #8: the agent browser's risky step: a card asks; Deny refuses it (the agent told to ask), Always remembers the site
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { connect, fresh, until } from './helpers.ts'
 
@@ -43,4 +44,26 @@ test('#8 browser gate: a risky click waits for the card; Deny refuses, Always on
   await rig.rpc('settingsSet', { browserGate: 'off', browserAllow: [] })
   await click()
   assert.equal(sent.filter(m => m.ev === 'browse').at(-1).gate, 'off')
+})
+
+// A7: Record in Take over's flow, saved by the window (browserFlowSave): to the workspace's storage, its secrets masked
+// again, the agent told once; an agent can't save one
+test("A7: a recorded flow saved to the workspace's storage folder: steps checked, a secret masked again, its agent told", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => rig.tab(ws.id), 'its agent')
+  const steps = [{ op: 'open', url: '/login' }, { op: 'fill', selector: '#email', text: 'ann@b.co' }, { op: 'fill', selector: '#pw', text: '{{secret:password}}' }, { op: 'fill', selector: '#note', text: 'ghp_fakefakefakefakefakefakefakefakefake1' }, { op: 'click', selector: 'button[type=submit]' }]
+  const r = await rig.rpc('browserFlowSave', { ws: ws.id, steps, name: 'Sign in' })
+  assert.match(r.path, /\/flows\/sign-in\.json$/)
+  assert.deepEqual([r.steps, r.secrets, r.told], [5, 2, true])
+  assert.equal(r.command, `laki browser batch < '${r.path}'`)
+  const saved = JSON.parse(readFileSync(r.path, 'utf8'))
+  assert.equal(saved.laki, 'browser-flow')
+  assert.deepEqual(saved.steps[3], { op: 'fill', selector: '#note', text: '{{secret:secret}}' })
+  assert.ok(!readFileSync(r.path, 'utf8').includes('ghp_fake'))
+  assert.match((await rig.rpc('browserFlowSave', { ws: ws.id, steps, name: 'Sign in' })).path, /sign-in-2\.json$/, 'never over another')
+  await assert.rejects(rig.rpc('browserFlowSave', { ws: ws.id, steps: [{ op: 'upload', selector: 'input' }] }), /upload is no op/)
+  await assert.rejects(rig.rpc('browserFlowSave', { ws: ws.id, steps: [] }), /nothing recorded/)
+  await assert.rejects(rig.rpc('browserFlowSave', { ws: ws.id, steps, from: { tab: tab.id } }), /save a browser flow/)
 })

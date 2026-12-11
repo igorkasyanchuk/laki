@@ -167,7 +167,11 @@ changing it: [AGENTS.md](../AGENTS.md).
   - *Live view*: while an agent drives it, a card in the corner of its workspace's terminals shows the page after each
     step, the step (`click "button[type=submit]"`) and how long ago; password and card fields are blurred in it.
     *Take over* opens the page's window for you, and the agent's steps are turned down (*the user has the page*) until
-    *Give back* or you close that window. 10 s after the last step it folds to a pill (*Agent browser · 9 steps*);
+    *Give back* or you close that window. While it's yours, *Record* keeps what you do there (clicks, what you type, a
+    select, a checkbox, Enter) as a flow; *Stop*, *Give back* or closing the window saves it to the workspace's storage
+    (`flows/<name>.json`, its `laki browser batch < …` command to copy) and tells the agent where it is. Passwords,
+    card numbers and anything that looks like a secret are left out: the flow won't run till you fill them (in the
+    file, or `$LAKI_SECRET_PASSWORD`…). 10 s after the last step it folds to a pill (*Agent browser · 9 steps*);
     ◀ ▶ or ← → go through the steps. Settings › Security › *Agent browser* › *Live view* turns it off.
 - **MCP and links**: `laki mcp` gives any MCP client (Claude Code, Codex…) Laki's tools; `laki://` links open
   a workspace, a tab or a page of the app.

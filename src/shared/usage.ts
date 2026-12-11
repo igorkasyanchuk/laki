@@ -111,7 +111,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>  [--leave]
   laki browser [<ws>] console [--keep] | network [--failed] [--id <n>] [--keep]
                                               the page's console (every level) and requests; --id: one whole
-  laki browser [<ws>] batch < steps           those ops in order, a line each from stdin; the first that fails stops it
+  laki browser [<ws>] batch < steps           those ops in order, a line each from stdin (or a flow's JSON: Record in Take over); the first that fails stops it
                                               a hidden browser on the workspace's localhost (the app must be open);
                                               screenshot prints a PNG's path; in a tab, <ws> is its own;
                                               --expect-url: refused, nothing done, unless it's on that page

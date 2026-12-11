@@ -22,6 +22,7 @@ import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
 import { askAgent, browseSteps, groupDefaults, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
+import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, check, filesFinder, FLOW_ENDED, parse, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
@@ -771,7 +772,9 @@ async function main() {
       if (op === 'batch') {
         // a step a line from stdin, as its op's command after `laki browser` (words in "…" or '…'; # a comment)
         if (process.stdin.isTTY) throw new Error("laki browser batch: its steps on stdin, a line each: laki browser batch <<'EOF' … EOF")
-        const steps = (await stdinText()).split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map((l, i) => {
+        const raw = await stdinText()
+        // A7: a flow file (Record in Take over: JSON, shared/browserRecord.ts), its secrets from $LAKI_SECRET_<KIND>
+        const steps = /^\s*[[{]/.test(raw) ? (flowSteps(raw, ops, k => process.env[`LAKI_SECRET_${k.toUpperCase()}`]) as ReturnType<typeof stepOf>[]) : raw.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map((l, i) => {
           const words = [...l.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)].map(m => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[3])))
           const f: Record<string, unknown> = {}
           const plain: string[] = []

@@ -10,6 +10,7 @@ import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts
 import { FACTS, type GateMode, RISKY, riskOf } from '../shared/browserRisk.ts'
 import { isRef, REF_ATTR, refGone, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
+import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, selCands } from '../shared/browserRecord.ts'
 import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
 import { BrowserWindow, ipcMain } from 'electron'
 import { win } from './index.ts'
@@ -22,7 +23,7 @@ type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
 // size: laki browser viewport's, every tab's (unset: 1280×800)
-type AgentWin = { held?: boolean /* #1: Take over: the window is yours, ops refused */; signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size }
+type AgentWin = { held?: boolean /* #1: Take over: the window is yours, ops refused */; signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size; rec?: Rec /* A7: Record, while held */ }
 const AGENT_TABS = 5 // ponytail: five tabs per workspace; a sixth is refused
 export const agentWins = new Map<string, AgentWin>()
 export const agentEnd = (a: AgentWin) => (clearTimeout(a.idle), a.tabs.forEach(w => !w.isDestroyed() && w.destroy()))
@@ -136,12 +137,64 @@ ipcMain.handle('agent-hold', (e, ws: unknown, on: unknown) => {
   const w = a?.tabs[a.at]
   if (!a || !w || w.isDestroyed()) return false
   a.held = on === true
-  if (!a.held) return w.hide(), true
-  if (!closing.has(w)) closing.add(w), w.on('close', ev => void (a.held && (ev.preventDefault(), w.hide(), (a.held = false), win?.webContents.send('agent-frame', { ws, held: false })))) // closed: given back
+  if (!a.held) return void recStop(a), w.hide(), true // Give back: a recording stops (the renderer took its flow first)
+  if (!closing.has(w)) closing.add(w), w.on('close', ev => void (a.held && (ev.preventDefault(), w.hide(), (a.held = false), void recStop(a).then(flow => win?.webContents.send('agent-frame', { ws, held: false, ...(flow?.length && { flow }) })))))
+  // closed: given back, a recording's flow with it
   w.show()
   w.focus()
   return true
 })
+// A7: Record while you have the page (Take over): REC in it (each new document's too), told through a binding of the
+// DevTools protocol's, what it says kept as you go (REC_MAX) and its count to the card; off (or Give back, or its window
+// closed) takes REC out and answers the flow (shared/browserRecord.ts flowOf), which the renderer saves
+// (browserFlowSave). Never outside Take over. ponytail: the tab on screen as you took it over; another tab's isn't kept
+type Rec = { evs: RecEv[]; wc: Electron.WebContents; script?: string }
+const recSrc = `(${String(REC)})(${JSON.stringify(REC_BIND)}, ${String(selCands)})`
+const heard = new WeakSet<Electron.WebContents>()
+ipcMain.handle('agent-record', async (e, ws: unknown, on: unknown) => {
+  if (e.sender !== win?.webContents || typeof ws !== 'string') return undefined
+  const a = agentWins.get(ws)
+  if (on !== true) return a ? { steps: (await recStop(a)) ?? [] } : undefined
+  const w = a?.tabs[a.at]
+  if (!a?.held || !w || w.isDestroyed()) throw new Error('Record is for Take over: take the page over first')
+  if (a.rec) return { n: flowOf(a.rec.evs).length }
+  const wc = w.webContents
+  const send = await cdp(wc)
+  const rec: Rec = { evs: [], wc }
+  const u = wc.getURL()
+  if (/^https?:/.test(u)) rec.evs.push({ kind: 'open', url: (x => x.pathname + x.search + x.hash)(new URL(u)) })
+  if (!heard.has(wc)) {
+    heard.add(wc)
+    wc.debugger.on('message', (_e, method, p: { name?: string; payload?: string }) => {
+      if (method !== 'Runtime.bindingCalled' || p.name !== REC_BIND) return
+      const x = [...agentWins.entries()].find(([, v]) => v.rec?.wc === wc)
+      if (!x || x[1].rec!.evs.length >= REC_MAX) return
+      try {
+        x[1].rec!.evs.push(JSON.parse(String(p.payload)) as RecEv)
+      } catch {} // not one of REC's
+      win?.webContents.send('agent-frame', { ws: x[0], rec: flowOf(x[1].rec!.evs).length })
+    })
+  }
+  await send('Page.enable')
+  await send('Runtime.enable') // the binding in each new document too (without it, the first page's only)
+  await send('Runtime.addBinding', { name: REC_BIND })
+  rec.script = ((await send('Page.addScriptToEvaluateOnNewDocument', { source: recSrc })) as { identifier: string }).identifier
+  await send('Runtime.evaluate', { expression: recSrc })
+  a.rec = rec
+  return { n: flowOf(rec.evs).length }
+})
+async function recStop(a: AgentWin) {
+  const rec = a.rec
+  if (!rec) return undefined
+  a.rec = undefined
+  if (!rec.wc.isDestroyed()) {
+    const d = rec.wc.debugger
+    await d.sendCommand('Page.removeScriptToEvaluateOnNewDocument', { identifier: rec.script }).catch(() => {})
+    await d.sendCommand('Runtime.removeBinding', { name: REC_BIND }).catch(() => {})
+    await rec.wc.executeJavaScript('window.__lakiRecOff?.()', true).catch(() => {})
+  }
+  return flowOf(rec.evs)
+}
 // trusted input (hover, press, drag): Chromium's own events through the DevTools protocol, the page told it has the
 // focus (a hidden window has none, and keys go to the focused element)
 const focused = new WeakSet<Electron.WebContents>()

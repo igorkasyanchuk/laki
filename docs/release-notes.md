@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- Agent browser: Record while you've taken over the page saves what you do as a flow the agent can run again with laki browser batch (passwords and secrets left out)
 - The Reader shows new lines as the agent writes them, with no polling; laki mcp tells clients at once when extension tools change, and fills in workspace and project ids and prompt arguments as you type
 - Bots: Start from a team (a lead and helpers, made at once), and Move under to make one bot a helper of another: a helper's Done: goes to its lead, not to you
 - A bot's tasks have a priority flag (high first) and Give to…: hand one to another bot, or to your own To-dos

@@ -383,7 +383,7 @@ const api = {
   browserGateLog: () => gateLog(), // #8: Settings › Browsers' recent decisions
   browserImport: ({ from, by: _, ...p }: In<typeof core.browserImport> & { from?: unknown }) => core.browserImport({ ...p, by: (ws => ws && wsShown(core.state.workspaces.find(w => w.id === ws) ?? { id: ws }))(core.agentCaller(from)) }), // #2: laki browser import (the app asks you first; an agent's: its workspace named)
   timer: (p: In<typeof core.timer>) => core.timer(p),
-  browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p),
+  browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p), browserFlowSave: (p: In<typeof core.browserFlowSave>) => core.browserFlowSave(p), // A7: Record in Take over's flow
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
   wsFork: (p: { id: string }) => core.wsFork(p.id),
   tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, ...p }: Parameters<typeof core.addTab>[1] & { ws: string; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's

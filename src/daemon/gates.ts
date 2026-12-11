@@ -150,6 +150,7 @@ export const GATES: Record<string, Gate> = {
   botThread: { who: 'from', agent: { no: "open or change a thread of one of the user's bots" }, remote: 'full' }, // F9
   browse: { who: 'open', agent: 'ok', remote: 'full' },
   browseDone: { who: 'open', agent: 'ok', remote: 'full' },
+  browserFlowSave: { who: 'from', agent: { no: "save a browser flow (the user's Record in Take over)" }, remote: 'full' }, // A7
   browserImport: { who: 'from', agent: 'ok', remote: 'no' }, // #2: the app's window asks you first, naming an agent's workspace
   browserGateLog: { who: 'from', agent: { no: "read the agent browser's decisions (the user's, in Settings)" }, remote: 'no' },
   canvasExport: { who: 'from', agent: 'own', remote: 'full' },

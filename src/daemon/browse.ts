@@ -5,7 +5,13 @@ import { randomUUID } from 'node:crypto'
 import type { GateMode } from '../shared/browserRisk.ts'
 import { isRef } from '../shared/browserSnap.ts'
 import { keyEvent, VIEWPORTS, viewportOf } from '../shared/types.ts'
-import { broadcast, clients, findWs, state } from './core.ts'
+import { broadcast, clients, findWs, q, state } from './core.ts'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { flowSteps, REC_OPS, slotOf, slotsIn } from '../shared/browserRecord.ts'
+import { secretsIn } from '../shared/secrets.ts'
+import { send } from './queue.ts'
+import { storageOf } from './storage.ts'
 import { imageSave } from './pasted.ts'
 import { uploadFiles } from './files.ts'
 
@@ -105,4 +111,25 @@ export async function timer(p: { act: string; minutes?: number; note?: string; w
   })
   if (!r.ok) throw new Error(r.error || 'the timer failed')
   return r.result
+}
+
+// A7: a flow you recorded in Take over (main's agent-record), saved to <storage>/flows/<name>.json, which laki browser
+// batch runs (shared/browserRecord.ts flowSteps); its steps checked again here (recorded ops, known keys) and any text
+// the secret check flags masked; the workspace's agent told once, as it's idle, where it is and how to run it
+export function browserFlowSave(p: { ws: string; steps: unknown; name?: unknown }) {
+  const ws = findWs(p.ws)
+  const steps = flowSteps(JSON.stringify({ steps: Array.isArray(p.steps) ? p.steps : [] }), REC_OPS, k => slotOf(k)).map(s => (typeof s.text === 'string' && secretsIn(s.text).length ? { ...s, text: slotOf('secret') } : s))
+  if (!steps.length) throw new Error('nothing recorded')
+  const dir = storageOf(ws)
+  if (!dir) throw new Error("this workspace has no storage folder (a host's or a cloud one's)")
+  mkdirSync(join(dir, 'flows'), { recursive: true, mode: 0o700 })
+  const base = String(p.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `flow-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`
+  let file = join(dir, 'flows', `${base}.json`)
+  for (let n = 2; existsSync(file); n++) file = join(dir, 'flows', `${base}-${n}.json`)
+  writeFileSync(file, `${JSON.stringify({ laki: 'browser-flow', at: new Date().toISOString(), steps }, null, 2)}\n`, { mode: 0o600 })
+  const command = `laki browser batch < ${q(file)}`
+  const secrets = slotsIn(steps)
+  const tab = state.tabs.findLast(t => t.workspace === ws.id && t.kind === 'agent')
+  if (tab) send({ target: tab.id, text: `[Laki] The user recorded what they did in the agent browser as a flow, ${steps.length} steps${secrets ? ` (${secrets} with a secret left out: they fill it)` : ''}; run it again with: ${command}`, whenIdle: true })
+  return { path: file, command, steps: steps.length, secrets, told: !!tab }
 }

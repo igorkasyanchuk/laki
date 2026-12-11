@@ -111,4 +111,12 @@ URL, and whether it failed. The frame runs in the window's op queue, so the next
 (a page stuck on an alert doesn't hold up the next op). AgentLive.tsx keeps the last 40 per workspace in memory (a run after 10 quiet minutes
 starts afresh) and draws the card in `.term-wrap`'s corner. `agent-hold` (Take over) sets `AgentWin.held`, shows the
 window and refuses ops (*the user has the page*) until Give back, or the window's close, which hides it instead and
-says `held: false`; while held the 10-minute idle never closes the window under you.
+says `held: false`; while held the 10-minute idle never closes the window under you. A7: `agent-record` (Record,
+only while held) puts shared/browserRecord.ts `REC` in the tab (`Runtime.addBinding` `__lakiRec`, `Runtime.enable` so
+it's in each new document, `Page.addScriptToEvaluateOnNewDocument`); each `Runtime.bindingCalled` is a `RecEv`, kept
+(REC_MAX) and counted to the card (`agent-frame` `rec`); off, Give back or the close takes it out and answers
+`flowOf`'s steps (the close's `agent-frame` carries `flow`), which AgentLive.tsx saves through the daemon's
+`browserFlowSave` (browse.ts: `flowSteps` with REC_OPS, `secretsIn` masked again, `<storage>/flows/<name>.json` 0600,
+never over another; the workspace's last agent tab told once, `whenIdle`). A password's, a card's, a one-time code's
+or a token field's value never leaves the page (REC sends its kind). `laki browser batch` takes such a JSON file as well
+as lines: its `{{secret:<kind>}}` slots from `$LAKI_SECRET_<KIND>` or refused, naming the step.

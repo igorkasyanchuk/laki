@@ -215,6 +215,10 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 .agent-live .al-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-live .al-op { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .agent-live .al-op.bad code { color: var(--del); }
+.agent-live .al-rec.on { color: var(--del); border-color: color-mix(in srgb, var(--del) 50%, var(--line)); } /* A7: Record */
+.agent-live .al-saved { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--muted); }
+.agent-live .al-saved.bad { color: var(--del); }
+.agent-live .al-saved .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-live-pill { position: absolute; right: var(--sp-4); bottom: var(--sp-4); z-index: var(--z-sticky); border-radius: var(--r-pill); box-shadow: var(--lift-1); }
 
 /* #9 predicted typing on an SSH tab (termPredict.ts): over the screen, a cell per character, until the echo draws it */
