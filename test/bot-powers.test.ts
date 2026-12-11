@@ -291,6 +291,15 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   // signed out outside the sandbox: what to do, as you would in a terminal
   await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'revoked here' }), /^Error: claude isn't signed in \(it said: Failed to authenticate: OAuth token revoked\..*\)\. In a terminal, run claude and type \/login/)
   assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === b.id).claudeToken, undefined, 'Laki only: no token needed')
+  // a key in its env, refused: check that key, not /login (it outranks /login's)
+  await rig.rpc('settingsSet', { env: { ANTHROPIC_API_KEY: 'fake-secret' } })
+  await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'revoked with a key' }), /claude refused the sign-in its env gives it \(it said: .*\)\. Check the key or token in its profile's env/)
+  await rig.rpc('settingsSet', { env: {} })
+  // made at Ask me in one call (the New bot form); Full refused whole, never half made
+  await assert.rejects(rig.rpc('botAdd', { name: 'Full one', level: 'full' }), /type FULL/)
+  const asker = await rig.rpc('botAdd', { name: 'Asker', level: 'ask' })
+  assert.deepEqual([asker.level, (await rig.rpc('state')).bots.length], ['ask', 2])
+  await rig.rpc('botRm', { id: asker.id })
 
   // Full needs the typed FULL; Ask me: through sandbox-exec, its own tools on, Laki's tools through the socket
   await assert.rejects(rig.rpc('botSet', { id: b.id, level: 'full' }), /type FULL/)
@@ -312,6 +321,7 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   await rig.rpc('botAsk', { id: b.id, text: 'hello again' })
   run = lastClaude()
   assert.equal(run.env.CLAUDE_CODE_OAUTH_TOKEN, token)
+  assert.equal(run.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, '1', "its commands don't get the token")
   assert.ok(!run.args.join(' ').includes(token), 'never on argv')
   // refused by claude: said with what to do
   await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'revoked please' }), /claude refused this bot's token/)
@@ -346,6 +356,7 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   await rig.rpc('botAsk', { id: b.id, text: 'hello at full' })
   run = lastClaude()
   assert.deepEqual(run.args.slice(run.args.indexOf('--permission-mode'), run.args.indexOf('--permission-mode') + 2), ['--permission-mode', 'bypassPermissions'])
+  assert.equal(run.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, undefined, 'Full: the scrub would force its default mode')
 
   // laki_bot_run on OpenRouter: refused at Laki only, asked at Ask me (a chained command each time), run at Full
   await rig.rpc('botSet', { id: b.id, backend: null, level: 'laki' })
@@ -697,6 +708,17 @@ test("bot fallbacks: at its plan's limit a turn goes on the next one that can, s
   await rig.rpc('botSet', { id: b.id, fallbacks: null })
   await assert.rejects(rig.rpc('botAsk', { id: b.id, text: 'limit again' }), /hit your limit/)
   assert.equal((await lakis()).length, 3)
+
+  // a fallback refused since (its key gone): its own again at once, said
+  await rig.rpc('botSet', { id: b.id, fallbacks: [{ backend: 'openrouter' }] })
+  or.answers.push(reply({ content: 'From OpenRouter again.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'limit once more' })
+  assert.equal((await chat()).at(-1).text, 'From OpenRouter again.')
+  await rig.rpc('aiKey', { key: '' })
+  const m = claudes()
+  await rig.rpc('botAsk', { id: b.id, text: 'next one' })
+  assert.equal(claudes(), m + 1, 'its own')
+  assert.equal((await lakis()).at(-1), 'Left OpenRouter: no OpenRouter API key. Back on claude -p.')
 })
 
 // U13: a waiting task says on what (waitOn, waitNote 80 characters): kept, gone as it leaves waiting, a wrong one

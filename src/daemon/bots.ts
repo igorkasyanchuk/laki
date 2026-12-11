@@ -343,10 +343,10 @@ function memoryOf(v: unknown, was: Memory[] = []): Memory[] | undefined {
   return out.length ? out : undefined
 }
 
-export function botAdd(o: { name: string; about?: string; instructions?: string; icon?: string; color?: string; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number }): Bot {
+export function botAdd(o: { name: string; about?: string; instructions?: string; icon?: string; color?: string; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number; level?: string }): Bot {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   const b: Bot = { id: randomUUID().replace(/-/g, '').slice(0, 8), name: '', about: '' }
-  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.instructions !== undefined && { instructions: o.instructions }), ...(o.group !== undefined && { group: o.group }), ...(o.projects !== undefined && { projects: o.projects }), ...(o.backend !== undefined && { backend: o.backend }), ...(o.preset !== undefined && { preset: o.preset }), ...(o.model !== undefined && { model: o.model }), ...(o.wip !== undefined && { wip: o.wip }) })
+  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.instructions !== undefined && { instructions: o.instructions }), ...(o.group !== undefined && { group: o.group }), ...(o.projects !== undefined && { projects: o.projects }), ...(o.backend !== undefined && { backend: o.backend }), ...(o.preset !== undefined && { preset: o.preset }), ...(o.model !== undefined && { model: o.model }), ...(o.wip !== undefined && { wip: o.wip }), ...(o.level !== undefined && { level: o.level }) }) // level: the New bot form's Laki only or Ask me (Full: typed FULL, botSet), checked with the rest
   mkdirSync(botDir(b.id), { recursive: true, mode: 0o700 })
   ;(state.bots ??= []).push(b)
   return done(b)

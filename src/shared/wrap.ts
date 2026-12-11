@@ -134,9 +134,10 @@ export function mcpProfile(o: { home: string; data: string; ptySock?: string }):
 // temp folders, its storage, its own settings: -try, one not there skipped); its .git read-only, what git commit writes
 // writable again; then every secret (SECRET_HOME, LINUX_SECRET_HOME, SECRET_FILES, other agents' settings) hidden, a
 // folder under a tmpfs, a file under /dev/null, only those there (a mount needs its point: there); shared skills and its
-// sockets after; the pty host's socket hidden. net off: no network (--unshare-net). Pure: test/wrap.test.ts.
+// sockets after; the pty host's socket hidden. Pure: test/wrap.test.ts.
 // ponytail: net list isn't enforced on Linux, only its proxy in the environment (a network namespace would cut the
-// daemon and Laki's proxy, both on the host's loopback); no --new-session (a TUI needs its terminal: TIOCSTI is the
+// daemon and Laki's proxy, both on the host's loopback); net off neither, as on a Mac (it's codex's own flag, for its
+// commands: --unshare-net would cut codex itself off its model); no --new-session (a TUI needs its terminal: TIOCSTI is the
 // kernel's to refuse, 6.2's dev.tty.legacy_tiocsti)
 export const LINUX_SECRET_HOME = ['.local/share/keyrings', '.password-store', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/microsoft-edge', '.mozilla']
 export function bwrapArgv(o: WrapIn, there: (path: string) => boolean = () => true): string[] {
@@ -163,7 +164,6 @@ export function bwrapArgv(o: WrapIn, there: (path: string) => boolean = () => tr
     ...skills.flatMap(p => ['--ro-bind-try', p, p]),
     ...(o.sockets ?? []).flatMap(p => ['--bind-try', p, p]),
     ...(pty ? ['--ro-bind', '/dev/null', pty] : []),
-    ...(o.net === 'off' ? ['--unshare-net'] : []),
   ]
 }
 // a refused write in what a wrapped tab printed: the path, when the line says Operation not permitted (macOS's EPERM)

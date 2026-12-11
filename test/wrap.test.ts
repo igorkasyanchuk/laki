@@ -58,7 +58,7 @@ test('S13: bwrapArgv: the system read-only, the data folder emptied, writes boun
   assert.ok(a.join(' ').includes('--ro-bind /dev/null /h/.npmrc') && a.join(' ').includes('--ro-bind /dev/null /tmp/pty.sock'), 'a secret file and the pty host socket under /dev/null')
   const at = (s: string) => a.indexOf(s)
   assert.ok(at('/d') < at('/w') && at('/w') < at('/w/.git') && at('/w/.git') < at('/r/.git/worktrees/w') && at('/r/.git/worktrees/w') < at('/h/.ssh'), 'the order: data, writes, .git, git, secrets')
-  assert.equal(a.at(-1), '--unshare-net', 'net off')
+  assert.ok(!a.includes('--unshare-net'), "net off: codex's own flag, never the whole process's network (codex's model)")
   assert.ok(!bwrapArgv({ agent: 'claude', worktree: '/w', home: '/h', tmp: ['/tmp'], net: 'list' }, () => false).includes('--unshare-net'), "list: its proxy by the environment (Laki's proxy and daemon are on the host's loopback)")
 })
 

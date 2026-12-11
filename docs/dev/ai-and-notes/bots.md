@@ -309,5 +309,8 @@ sandbox would let its shell read every item `security` made (gh's token…), so 
 per claude account as Laki AI's key is (keychain.ts keyWriteSafe), given only in the env as `CLAUDE_CODE_OAUTH_TOKEN` (it outranks /login's;
 never argv, a log or the view). Its env's own way (`CLAUDE_AUTH_ENV`: an API key, a gateway, a cloud) needs none. None:
 `cli` refuses before it starts (`BOX_SIGN_IN`), the view's `claudeToken: 'needed'` shows the card, and `fallbackWhy`
-skips such a claude. `signInHelp` says claude's own sign-in errors with what to do (sandboxed: a new token; else /login).
+skips such a claude. One saved but still wrapped (a Developer ID build, no window yet to unwrap it) counts as set and says
+to open Laki (`BOX_LOCKED`). At Ask me its commands don't get the token (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`); at Full
+they do, as the scrub would force claude's default mode. `signInHelp` says claude's own sign-in errors with what to do
+by how it signed in (`signInWay`: its token, a new one; its env's key, check it; else /login).
 The New bot form picks Runs with (`BackendPick`: ready or why not) and Laki only or Ask me before it's made.

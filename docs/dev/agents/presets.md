@@ -117,8 +117,8 @@ NUL-separated to `bwrap.args` in the tab's keys and starts `bwrap --args 3 /bin/
 `/` read-only, a fresh /dev and /proc (`--unshare-pid`), the data folder a tmpfs with its reads bound back read-only,
 the writes bound (`--bind-try`), `.git` read-only and `gitDirs` writable again, then SECRET_HOME, `LINUX_SECRET_HOME`,
 SECRET_FILES and other agents' folders hidden (a tmpfs, a file under /dev/null; only those there), shared skills after,
-the pty host's socket under /dev/null; `net: 'off'` `--unshare-net`, `list` its proxy's env only (a namespace would cut
-the daemon and the proxy on the host's loopback). Its temp folders: /tmp and `$TMPDIR` (a Mac's: `$TMPDIR`'s parent).
+the pty host's socket under /dev/null; `list` its proxy's env only (a namespace would cut the daemon and the proxy on
+the host's loopback); `off` nothing, as on a Mac (codex's own flag: `--unshare-net` would cut codex off its model). Its temp folders: /tmp and `$TMPDIR` (a Mac's: `$TMPDIR`'s parent).
 Its hook spool file is made before it starts (a bind needs it there). A refused write there says *Read-only file
 system* (`wrapRefused`). A write it refuses
 (`wrapRefused` in the tab's output: *Operation not permitted*, on Linux *Read-only file system*, for a path out of the worktree) is `boxed` with `wrap: true`:

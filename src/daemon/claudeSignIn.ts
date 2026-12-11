@@ -10,25 +10,30 @@ import { join } from 'node:path'
 import { HOME_ACCOUNT } from '../shared/types.ts'
 import { accountIds, accountNamed, accountUsed } from './accounts.ts'
 import { dir } from './dir.ts'
-import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
+import { keyFiles, keyRead, keyUnread, keyWrite, keyWriteSafe } from './keychain.ts'
 
 export const CLAUDE_AUTH_ENV = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']
 export const BOX_SIGN_IN =
   "claude can't sign in from this bot's sandbox: at Ask me and Full, macOS's sandbox hides your Keychain, where claude keeps its sign-in. Give it a token of its own in the bot's Settings › Runs with (claude setup-token), or set its Permissions to Laki only"
+export const BOX_LOCKED = "claude's token for this bot is in your Keychain, wrapped: Laki's window unwraps it, so open Laki and ask again"
 const slot = (account: string): [string, string] => [`claude-token:${account}`, join(dir, `claude-token-${account.replace(/[^\w.-]/g, '_')}`)]
 keyFiles(() => accountIds('claude').map(slot)) // keychain.ts keySweep's
 const tokenOf = (account: string) => keyRead(...slot(account))
 const own = (env: Record<string, string | undefined>) => CLAUDE_AUTH_ENV.some(k => !!env[k])
 
-// what a sandboxed claude's env adds to sign in: {} when it needs nothing (not a Mac, or its env has a way), its token,
-// or undefined: it can't (BOX_SIGN_IN)
-export function boxSignIn(env: Record<string, string | undefined>, account = accountUsed('claude')): Record<string, string> | undefined {
-  if (process.platform !== 'darwin' || own(env)) return {}
+// what a sandboxed claude's env adds to sign in (add: {} when it needs nothing: not a Mac, or its env has a way; else its
+// token), or why it can't (no: none saved, BOX_SIGN_IN; one saved but still wrapped, no window yet, BOX_LOCKED)
+export function boxSignIn(env: Record<string, string | undefined>, account = accountUsed('claude')): { add: Record<string, string> } | { no: string } {
+  if (process.platform !== 'darwin' || own(env)) return { add: {} }
   const t = tokenOf(account)
-  return t ? { CLAUDE_CODE_OAUTH_TOKEN: t } : undefined
+  return t ? { add: { CLAUDE_CODE_OAUTH_TOKEN: t } } : { no: keyUnread(slot(account)[0]) ? BOX_LOCKED : BOX_SIGN_IN }
 }
-// the view's word on it (a bot's claudeToken): needed, set (its token signs it in), none (it needs none)
-export const boxSignInState = (env: Record<string, string | undefined>, account?: string) => (s => (!s ? 'needed' : s.CLAUDE_CODE_OAUTH_TOKEN ? 'set' : undefined))(boxSignIn(env, account))
+// the view's word on it (a bot's claudeToken): needed, set (its token signs it in, or one saved is still wrapped), none
+// (it needs none)
+export const boxSignInState = (env: Record<string, string | undefined>, account?: string) => (s => ('no' in s ? (s.no === BOX_LOCKED ? 'set' : 'needed') : s.add.CLAUDE_CODE_OAUTH_TOKEN ? 'set' : undefined))(boxSignIn(env, account))
+// how a claude signed in, for signInHelp: its token (a bot's sandbox), its env's own way (a key, a gateway), or /login's
+export type SignInWay = 'token' | 'env' | 'login'
+export const signInWay = (env: Record<string, string | undefined>, tokened?: boolean): SignInWay => (tokened ? 'token' : own(env) ? 'env' : 'login')
 
 // Settings › Runs with's token for a claude account ('' or null: removed); the user's alone (gates.ts)
 export async function claudeToken(o: { token?: string | null; account?: string }) {
@@ -43,10 +48,10 @@ export async function claudeToken(o: { token?: string | null; account?: string }
 
 // claude's own words when it couldn't sign in, said with what to do: in the sandbox, its token (or none); else, as you
 const AUTH_FAIL = /OAuth token (has been )?(revoked|expired|has expired)|invalid (api key|bearer token|x-api-key)|please run \/login|not logged in|failed to authenticate|authentication_error/i
-export function signInHelp(e: Error, boxed: boolean, tokened: boolean): Error {
-  if (!AUTH_FAIL.test(e.message) || e.message === BOX_SIGN_IN) return e
+export function signInHelp(e: Error, how: SignInWay): Error {
+  if (!AUTH_FAIL.test(e.message) || e.message === BOX_SIGN_IN || e.message === BOX_LOCKED) return e
   const said = e.message.trim().replace(/\s+/g, ' ').slice(0, 200)
-  if (boxed && tokened) return new Error(`claude refused this bot's token (it said: ${said}). Make a new one: in a terminal, claude setup-token, then paste it in the bot's Settings › Runs with`)
-  if (boxed) return new Error(`claude couldn't sign in from this bot's sandbox (it said: ${said}). Check the key in its profile's env (Settings › Agents)`)
+  if (how === 'token') return new Error(`claude refused this bot's token (it said: ${said}). Make a new one: in a terminal, claude setup-token, then paste it in the bot's Settings › Runs with`)
+  if (how === 'env') return new Error(`claude refused the sign-in its env gives it (it said: ${said}). Check the key or token in its profile's env (Settings › Agents) or Settings › General's`)
   return new Error(`claude isn't signed in (it said: ${said}). In a terminal, run claude and type /login, then ask again`)
 }

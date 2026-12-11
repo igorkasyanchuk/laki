@@ -303,13 +303,13 @@ export const widgetEvents = () => [...sent].reverse()
 // that data and its face kept for that turn of that tab, in memory as Proof cards are, the last TURN_MARKS turns a tab
 // had marks for; the Reader's chip under the turn, Needs you's card; widgetRender's turn draws its full view
 export const TURN_MARKS = 20
-// R20: a mark's data kept whole up to TURN_MARK_MAX (its JSON's characters); past it, a small placeholder (its face, worked
+// R20: a mark's data kept whole up to TURN_MARK_MAX (its JSON's bytes, UTF-8); past it, a small placeholder (its face, worked
 // out from the whole, stays), so TURN_MARKS turns of an extension that fetches megabytes stay small in memory
 export const TURN_MARK_MAX = 64 << 10
 export function markData(data: unknown): unknown {
   let n: number
   try {
-    n = JSON.stringify(data)?.length ?? 0
+    n = Buffer.byteLength(JSON.stringify(data) ?? '')
   } catch {
     n = Infinity // a cycle, a BigInt: not kept
   }

@@ -803,7 +803,7 @@ function BotFallbacks({ b, set }: { b: BotView; set: (o: object) => Promise<unkn
             Add a fallback
           </button>
         )}
-        <span className="muted small">{on ? `On ${BACKENDS[on.backend]} until ${new Date(b.limited!.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: its own is at its limit.` : "When its backend is at its plan's limit, a turn goes on the next one here, then back."}</span>
+        <span className="muted small">{on ? `On ${BACKENDS[on.backend]} until ${new Date(b.limited!.until).toLocaleString([], { ...(b.limited!.until - Date.now() > 20 * 3600e3 && { weekday: 'short' }), hour: 'numeric', minute: '2-digit' })}: its own is at its limit.` : "When its backend is at its plan's limit, a turn goes on the next one here, then back."}</span>
       </div>
     </div>
   )
@@ -823,9 +823,8 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
   const make = () =>
     api
-      .call<BotView>('botAdd', { name, icon, about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }) })
-      .then(b => (level === 'ask' ? api.call('botSet', { id: b.id, level }) : Promise.resolve()).then(() => onMade(b.id)))
-      .catch(fail(setErr))
+      .call<BotView>('botAdd', { name, icon, about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) }) // one call: refused whole, never half made
+      .then(b => onMade(b.id), fail(setErr))
   return (
     <div className="ai-thread">
       <div className="ai-col bot-form">
