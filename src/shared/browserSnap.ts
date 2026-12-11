@@ -24,6 +24,9 @@ export const SNAP = (attr: string, max: number) => {
     const el = n as HTMLElement
     const role = el.getAttribute('role')?.trim().toLowerCase() || undefined
     if (role === 'none' || role === 'presentation' || role === 'generic' || (el instanceof HTMLInputElement && el.type === 'hidden')) continue
+    // a [role] alone: only a control's (a landmark, a list or a heading is no element to act on)
+    const native = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName) || el.isContentEditable || (el.hasAttribute('tabindex') && el.getAttribute('tabindex') !== '-1')
+    if (role && !native && !/^(button|link|checkbox|radio|switch|tab|menuitem|menuitemcheckbox|menuitemradio|option|textbox|searchbox|combobox|listbox|slider|spinbutton|treeitem|gridcell)$/.test(role)) continue
     if (!role && el.getAttribute('tabindex') === '-1' && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName)) continue
     const box = el.getBoundingClientRect()
     if (!box.width || !box.height || (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))) continue

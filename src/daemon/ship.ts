@@ -340,11 +340,11 @@ export async function shipDraft(ref: string) {
 }
 
 // U3: tests the branch weakened (shared/shipTests.ts) from where it left its base (or from, a tree) to tree: one diff of
-// its test files, deletes without their text
+// its test files, deletes without their text, a moved one as moved (-M: never a deleted one)
 const TEST_SPECS = ['**/*.test.*', '**/*.spec.*', '**/*_test.go', '**/test_*.py', '**/*_test.py', '**/__tests__/**', '**/__test__/**', '**/*_spec.rb'].map(g => `:(glob)${g}`)
 export async function weakenedIn(ws: Workspace, tree: string, from?: string) {
   const base = from || (await git(ws, 'merge-base', ws.base, 'HEAD').catch(() => '')).trim() || ws.base
-  return findWeakenedTests(await git(ws, '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '-D', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', base, tree, '--', ...TEST_SPECS))
+  return findWeakenedTests(await git(ws, '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '-D', '-M', '--no-color', '--no-ext-diff', '--no-textconv', base, tree, '--', ...TEST_SPECS))
 }
 
 // S8: the branch's hook files Ship's git would run as you (gitFence.ts hookChanges)

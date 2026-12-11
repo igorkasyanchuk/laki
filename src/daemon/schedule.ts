@@ -776,6 +776,8 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
   const base: ScheduleRun = { id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, now), at: now, ok: true, what: '', event: ev.words }
   const gap = (t.gap ?? EVENT_GAP) * 60e3
   // runs a day, held ones too: outsiders' fork PRs can't fill the log or the notifications without end
+  // W7 (except: @bots): a bot's routine never hears what a bot's own workspace did (its PR, its push): no loop of bots (before the day's count: never one of its dropped)
+  if (s.askBot && ev.branch && state.workspaces.some(w => w.fromBot && w.project === s.project && w.branch === ev.branch)) return void logRun({ ...base, skipped: true, what: `skipped: ${ev.words}, a bot's own workspace (except: @bots)` })
   const day = new Date(now).setHours(0, 0, 0, 0)
   const mine = (state.runs ?? []).filter(r => r.schedule === s.id && r.event && !r.skipped && r.at >= day)
   const most = s.askBot ? Math.min(t.perDay ?? BOT_EVENT_DAY, BOT_EVENT_DAY) : (t.perDay ?? EVENT_DAY)
@@ -784,8 +786,6 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
     if (s.askBot && !said) botHooks.say?.(s.askBot, `My routine “${titleOf(s)}” heard ${mine.length} events today, its most: I skip the rest until tomorrow.`)
     return void logRun({ ...base, skipped: true, what: `${s.askBot ? 'dropped' : 'skipped'}: ${ev.words}, ${mine.length} today already (its most)` })
   }
-  // W7 (except: @bots): a bot's routine never hears what a bot's own workspace did (its PR, its push): no loop of bots
-  if (s.askBot && ev.branch && state.workspaces.some(w => w.fromBot && w.project === s.project && w.branch === ev.branch)) return void logRun({ ...base, skipped: true, what: `skipped: ${ev.words}, a bot's own workspace (except: @bots)` })
   if (ev.fork) {
     // a fork's PR (or a CI run of one): its text and code are a stranger's, so no agent starts on it until you say;
     // told once a gap at most

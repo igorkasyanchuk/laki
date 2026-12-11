@@ -44,10 +44,10 @@ export function hookSpool() {
     } catch {}
   }
   for (const x of rows.sort((a, b) => a.at - b.at)) {
+    if (!/^(idle|done|waiting|failed)$/.test(x.state) || !state.tabs.some(t => t.id === x.tab) || !hookOk(x.tab, x.key) || Date.now() - x.at >= LATE_MAX) continue // a closed tab's: no runtime made for it
     const r = rtOf(x.tab)
-    const ended = x.state !== 'waiting' && r.status === 'running' && x.at >= (r.turnFrom ?? 0) // its turn's end, the turn still running
-    const ok = /^(idle|done|waiting|failed)$/.test(x.state) && state.tabs.some(t => t.id === x.tab) && hookOk(x.tab, x.key) && Date.now() - x.at < LATE_MAX && (x.at > (r.hookAt ?? 0) || ended)
-    if (!ok) continue
+    const ended = x.state !== 'waiting' && r.status === 'running' && x.at >= (r.turnFrom ?? Infinity) // its turn's end, the turn still running (its start unknown: never an earlier turn's)
+    if (x.at <= (r.hookAt ?? 0) && !ended) continue
     log(`hook ${x.state} for ${x.tab}, ${Math.round((Date.now() - x.at) / 1000)} s late (kept while the daemon didn't answer): taken now`)
     try {
       hook({ tab: x.tab, state: x.state, payload: x.payload, at: x.at })

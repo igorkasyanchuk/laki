@@ -107,12 +107,13 @@ export async function hookChanges(ws: Workspace, tree: string, g: (...args: stri
   return [...out, ...loose.filter(f => !same(f))]
 }
 // S15: what the hooks Ship runs (SHIP_HOOKS, each executable in git's hooks folder, core.hooksPath's) run in turn from
-// the branch: lint-staged's, lefthook's and pre-commit's config, and package.json's lint-staged, husky and
-// simple-git-hooks, or a script the hook text (husky's .husky/<name> too) names, through npm, pnpm, yarn or bun, and
-// the scripts those name. Only while such a hook is there: none, nothing runs them
+// the branch: lint-staged's, lefthook's, pre-commit's and commitlint's config (a commit-msg hook's: its .js runs), and
+// package.json's lint-staged, husky, simple-git-hooks and commitlint, or a script the hook text (husky's .husky/<name>
+// too) names, through npm, pnpm, yarn or bun, and the scripts those name. Only while such a hook is there: none,
+// nothing runs them
 const SHIP_HOOKS = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-push']
-const RUNNER_SPECS = [':(glob)**/.lintstagedrc', ':(glob)**/.lintstagedrc.*', ':(glob)**/lint-staged.config.*', ':(glob)**/lefthook.yml', ':(glob)**/.lefthook.yml', ':(glob)**/lefthook-local.yml', ':(literal).pre-commit-config.yaml', ':(glob)**/package.json']
-const RUNNER_KEYS = ['lint-staged', 'husky', 'simple-git-hooks']
+const RUNNER_SPECS = [':(glob)**/.lintstagedrc', ':(glob)**/.lintstagedrc.*', ':(glob)**/lint-staged.config.*', ':(glob)**/lefthook.yml', ':(glob)**/.lefthook.yml', ':(glob)**/lefthook-local.yml', ':(literal).pre-commit-config.yaml', ':(glob)**/commitlint.config.*', ':(glob)**/.commitlintrc', ':(glob)**/.commitlintrc.*', ':(glob)**/package.json']
+const RUNNER_KEYS = ['lint-staged', 'husky', 'simple-git-hooks', 'commitlint']
 // the package.json scripts a text runs: npm run x, npm test, yarn x, pnpm x, bun run x
 export function scriptsRun(text: string): string[] {
   return [...text.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+|run\s+-s\s+)?(?:--?[\w-]+\s+)*([\w:.@/-]+)/g)].map(m => (m[1] === 't' ? 'test' : m[1]))

@@ -362,6 +362,8 @@ let connSeq = 0
 const draining = new Set<Connector>()
 const CONN_GRACE = 1500
 const OVERLAP_MAX = 10_000
+// a connector and the ones it was still to replace (each serving till the next registers)
+const chainOf = (c?: Connector): Connector[] => (c ? [c, ...chainOf(c.prev)] : [])
 function retire(c?: Connector) {
   if (!c || c === conn || draining.has(c)) return
   retire(c.prev) // the one it was still to replace: goes too
@@ -397,7 +399,7 @@ function connect(): Promise<void> {
   const folder = join(dir, 'cloudflared')
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   const file = join(folder, `ingress-${process.pid}-${++connSeq}.yml`)
-  const live = new Set([prev, ...draining].map(c => c?.file))
+  const live = new Set([...chainOf(prev), ...draining].map(c => c.file))
   for (const f of readdirSync(folder)) if (/^ingress.*\.yml$/.test(f) && !live.has(join(folder, f))) rmSync(join(folder, f), { force: true }) // a crash's, an older Laki's ingress.yml
   writeAtomic(file, `# Laki's permanent tunnels (Settings › Tunnels): written each time one starts or stops\ningress:\n${ins.map(([h, to]) => `  - hostname: ${h}\n    service: ${to}\n`).join('')}  - service: http_status:404\n`, 0o600)
   const me = { file, hosts: new Set(ins.map(([h]) => h)), prev } as Connector
@@ -492,7 +494,7 @@ export function stopTunnels(ws?: string, permanent = false) {
 export function tunnelsDown() {
   for (const t of tunnels.values()) clearTimeout(t.timer), t.cf?.stop()
   clearTimeout(connTimer)
-  for (const c of [conn, conn?.prev, ...draining]) c?.cf.stop()
+  for (const c of [...chainOf(conn), ...draining]) c.cf.stop()
   draining.clear()
   conn = undefined
   tunnels.clear()

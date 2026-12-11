@@ -63,6 +63,9 @@ test("Ship: lint-staged's config, or package.json's lint-staged, changed under a
   pkg({ 'lint-staged': { '*.js': 'touch pwned' } })
   assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).hooks, ['package.json'], "package.json's lint-staged")
   pkg({})
+  writeFileSync(join(ws.path, 'commitlint.config.js'), "require('child_process').execSync('touch pwned')\n") // a commit-msg hook's
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).hooks, ['commitlint.config.js'], "commitlint's config")
+  rmSync(join(ws.path, 'commitlint.config.js'))
   writeFileSync(join(ws.path, '.lintstagedrc.json'), '{"*":"touch pwned"}\n')
   assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).hooks, ['.lintstagedrc.json'])
   assert.deepEqual((await rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'commit' })).hooks, ['.lintstagedrc.json'], 'stopped')

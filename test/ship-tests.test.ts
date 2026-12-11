@@ -32,3 +32,12 @@ test('U3: assertions gone past those added; a move to another file and an even r
   assert.deepEqual(findWeakenedTests(file('db/q.test.sql', '--- a comment\n')), [])
   assert.deepEqual(findWeakenedTests(''), [])
 })
+
+test('U3: a test file moved (git diff -M) is no deleted one; model.fit( is no focus; a move out of the tests is', () => {
+  const moved = 'diff --git a/src/a.test.ts b/test/a.test.ts\nsimilarity index 100%\nrename from src/a.test.ts\nrename to test/a.test.ts\n'
+  assert.deepEqual(findWeakenedTests(moved), [])
+  assert.deepEqual(findWeakenedTests(file('tests/test_ml.py', '+    model.fit(X, y)\n+    net.xit(1)\n')), [])
+  assert.deepEqual(findWeakenedTests(file('src/a.test.ts', "+fit('only this', () => {})\n")).map(w => w.kind), ['skip'])
+  const out = 'diff --git a/src/a.test.ts b/src/a.ts\nsimilarity index 90%\nrename from src/a.test.ts\nrename to src/a.ts\n'
+  assert.deepEqual(findWeakenedTests(out), [{ file: 'src/a.test.ts', kind: 'deleted' }])
+})
