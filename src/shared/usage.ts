@@ -105,6 +105,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki logs [-n 100] [-f] [--app] [--grep <word>]   the end of the daemon's log (--app: the app's), redacted; -f follows it (no daemon needed; yours only)
   laki browser [<ws>] open [url|/path] | screenshot | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
+  laki browser [<ws>] snapshot                its interactive elements, a line each: [e13] role "name" state
+  laki browser [<ws>] click --ref e13 | fill --ref e13 <text> | drag --ref e13 e14 …   an element by its snapshot ref
   laki browser [<ws>] upload <css> <file>…    files from the workspace (or its artifacts) on an <input type=file>
   laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>  [--leave]
   laki browser [<ws>] console [--keep] | network [--failed] [--id <n>] [--keep]
@@ -508,7 +510,7 @@ another repo (a PR of the workspace's own branch shows by itself once pushed). R
   laki pr . --ready                       ready for review`,
   browser: `A hidden browser on the workspace's localhost (the app must be open): open loads a path on its $PORT (laki run
 starts the dev server) or a localhost URL; screenshot prints a PNG's path; text prints the page's text. On an element
-by its CSS selector: click; fill types into a field; hover moves the mouse over it (a menu that opens on hover);
+by its CSS selector, or by its ref: click; fill types into a field; hover moves the mouse over it (a menu that opens on hover);
 select picks a <select>'s option by its text; check ticks a checkbox, radio or switch (--off unticks); drag drags it
 onto a second one (a board's card to a column); upload puts files on an <input type=file> as picking them would (a drop
 zone has one inside: select that), up to 20, each in the workspace or its artifacts folder and 25 MB at most (a path:
@@ -521,6 +523,10 @@ desktop (1440×900), laptop (1280×800, as it starts), tablet (768×1024), phone
 breakpoints apply; screenshots after it are that size. console prints the page's console lines, every level;
 network its requests (#n, method, path, status, time; --failed: only 4xx, 5xx and failed loads), and --id <n> one
 request whole: its headers and bodies, cookies, Authorization and a body's passwords, tokens and keys [redacted].
+snapshot lists the page's interactive elements (links, buttons, fields, [role]s; 300 at most), a line each: [e13]
+button "Sign in" disabled, a field's state (filled or empty, checked) but never its value; then --ref e13 (or e13 as
+the selector) on click, fill, hover, select, check, scroll and drag (its target too: drag --ref e13 e14) finds that
+element, no selector to guess. A ref lasts until the page moves on or draws that element again: then snapshot again.
 Both show this page's (--keep: since its tab opened, 500 at most). Each op but screenshot, text, tabs, console and network prints
 what it caused: → <url> when the page moved, blocked: (a popup or a link off localhost), console error: lines, and
 the text lines added (+) and gone (-), or (no changes). In a tab, <ws> is its own. --expect-url <url|/path> on any op
@@ -531,6 +537,8 @@ as you'd write it after laki browser (# a comment), 50 at most: a known flow (a 
 what it caused; the first that fails stops it, saying its step and why (exit 1).
 
   laki browser open /settings
+  laki browser snapshot                    [e1] link "Home" … [e7] button "Save"
+  laki browser click --ref e7
   laki browser fill "#email" "a@b.co" --expect-url /login
   laki browser network --failed            why the form didn't save: its POST's status
   laki browser network --id 14             that request's headers and bodies

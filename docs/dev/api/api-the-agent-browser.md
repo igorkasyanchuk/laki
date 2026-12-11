@@ -1,7 +1,9 @@
 - the agent browser: `browse` (`ws`, `op`: core's `BROWSE_OPS`: open, screenshot, click, fill, text, hover, press,
   scroll, select, check, drag, back, forward, reload, tabs; `url` (a path: the workspace's `$PORT`; localhost only),
   `selector`, `text` (fill's, select's option), `to` (drag's target), `key` (press's: `keyEvent` checks it first),
-  `px`/`edge` (scroll's), `off` (check's), `act`/`n` (tabs': list, new, select, close), `expect`) goes to the newest client whose `view` says `browse` as a `browse`
+  `px`/`edge` (scroll's), `off` (check's), `act`/`n` (tabs': list, new, select, close), `expect`; A6: `snapshot`, and
+  `ref`, a snapshot's e13 instead of `selector` (an e13 given as the selector is one too; `to` may be one), checked
+  here: a ref or a selector, not both, and for the element ops and scroll only) goes to the newest client whose `view` says `browse` as a `browse`
   event (`req`: its id; an `id` would make it a reply), and waits up to 30 s for its `browseDone` (`id`, `ok`, `result` or `error`); a screenshot's PNG is saved
   (`imageSave`) and its path returned. The CLI's `laki browser`, MCP's `laki_browser`. `laki browser batch` (steps from
   stdin, a line each as after `laki browser`) and `laki_browser`'s `op: 'batch'` (`steps`, a list of its own inputs) run

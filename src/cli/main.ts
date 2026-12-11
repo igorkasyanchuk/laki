@@ -85,7 +85,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
-  else if (!textOnly && args[0] === 'browser' && a === '--leave') flags.leave = true // laki browser's: past a page that asks to stay
+  else if (!textOnly && args[0] === 'browser' && (a === '--leave' || a === '--ref')) a === '--ref' ? (flags.ref = argv[++i] ?? '') : (flags.leave = true) // laki browser's: past a page that asks to stay; A6: an element by snapshot's ref
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
   else if (!textOnly && args[0] === 'limits' && a === '--use-reset') flags['use-reset'] = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : true // its account, else the default
@@ -744,22 +744,24 @@ async function main() {
         const r = await rpc('browserImport', { browser: flags.from, profile: typeof flags.profile === 'string' ? flags.profile : undefined, sites: list(flags.sites), to: typeof flags.to === 'string' ? flags.to : undefined }, 310000)
         return out(r, `${r.cookies} cookies from ${r.sites} sites${r.google ? ' · Google sign-ins skipped' : ''}${r.failed ? ` · ${r.failed} failed` : ''}`)
       }
-      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload']
+      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot']
       const [ws, op, ...more] = [...ops, 'batch'].includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
       if (!ws || ![...ops, 'batch'].includes(op)) throw new Error(`usage: laki browser [ws] ${ops.join(' | ')} | batch … [--expect-url <url|/path>] (laki help browser)`)
       // an op's words and flags as browse takes them (a line of batch's has its own)
       const stepOf = (op: string, more: string[], f: Record<string, unknown>) => {
         const by = typeof f.by === 'string' ? Number(f.by) : undefined
         if (by !== undefined && !Number.isFinite(by)) throw new Error('laki browser scroll --by: a number of pixels (negative goes up)')
+        const ref = typeof f.ref === 'string' ? f.ref : undefined // A6: --ref e13, the element instead of its selector
+        const el = ref !== undefined ? { ref } : undefined
         const p =
           op === 'open' ? { url: more[0] }
-          : op === 'click' || op === 'hover' || op === 'check' ? { selector: more.join(' '), ...(op === 'check' && !!f.off && { off: true }) }
-          : op === 'fill' || op === 'select' ? { selector: more[0], text: more.slice(1).join(' ') }
+          : op === 'click' || op === 'hover' || op === 'check' ? { ...(el ?? { selector: more.join(' ') }), ...(op === 'check' && !!f.off && { off: true }) }
+          : op === 'fill' || op === 'select' ? (el ? { ...el, text: more.join(' ') } : { selector: more[0], text: more.slice(1).join(' ') })
           : op === 'press' ? { key: more.join(' ') }
           : op === 'viewport' ? { text: more.join(' ') }
-          : op === 'drag' ? { selector: more[0], to: more[1] }
+          : op === 'drag' ? (el ? { ...el, to: more[0] } : { selector: more[0], to: more[1] })
           : op === 'upload' ? { selector: more[0], files: more.slice(1).map(f => resolve(f)) } // from where you are (the daemon checks they're the workspace's)
-          : op === 'scroll' ? { selector: more.join(' ') || undefined, px: by, edge: typeof f.to === 'string' ? f.to : undefined }
+          : op === 'scroll' ? { ...(el ?? { selector: more.join(' ') || undefined }), px: by, edge: typeof f.to === 'string' ? f.to : undefined }
           : op === 'console' || op === 'network' ? { keep: f.keep === true || undefined, ...(op === 'network' && { failed: f.failed === true || undefined, n: f.id === undefined ? undefined : Number(String(f.id).replace(/^#/, '')) }) }
           : op === 'tabs' ? { act: more[0] ?? 'list', ...(more[0] === 'new' ? { url: more[1] } : more[1] !== undefined && { n: Number(more[1]) }) }
           : {}
@@ -772,7 +774,7 @@ async function main() {
           const words = [...l.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)].map(m => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[3])))
           const f: Record<string, unknown> = {}
           const plain: string[] = []
-          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed|leave)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
+          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed|leave)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id|ref)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
           if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
           return stepOf(plain[0], plain.slice(1), f)
         })
@@ -782,7 +784,7 @@ async function main() {
       }
       const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 110000)
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
-      return out(r, op === 'text' ? r.text : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
+      return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
     }
     case 'canvas': {
       // laki canvas [ws] put <name> [file] | read [name] | rm <name>… | shot <name> | keep <name> | export: a canvas of

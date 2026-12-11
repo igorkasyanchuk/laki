@@ -8,6 +8,7 @@ import { dataDir } from '../shared/conn.ts'
 import { join } from 'node:path'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
 import { FACTS, type GateMode, RISKY, riskOf } from '../shared/browserRisk.ts'
+import { isRef, REF_ATTR, refGone, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
 import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
 import { BrowserWindow, ipcMain } from 'electron'
@@ -16,7 +17,7 @@ import { win } from './index.ts'
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
+type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; ref?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
@@ -115,7 +116,7 @@ ipcMain.handle('browse', async (e, r: Browse) => {
 // numbers blurred first (a style of its own, gone after); nothing kept here. Take over (agent-hold): the window shown
 // for you, ops refused until Give back or you close it
 const MASK = 'input[type=password], input[autocomplete^="cc-"], input[name*="card" i], input[name*="cvc" i], input[name*="cvv" i] { filter: blur(8px) !important; }'
-const opLine = (r: Browse) => [r.op, r.url ?? r.selector, r.op === 'fill' ? '…' : r.key ?? r.text].filter(Boolean).join(' ').slice(0, 120) // a fill's text: not shown
+const opLine = (r: Browse) => [r.op, r.url ?? r.ref ?? r.selector, r.op === 'fill' ? '…' : r.key ?? r.text].filter(Boolean).join(' ').slice(0, 120) // a fill's text: not shown
 async function frame(a: AgentWin, r: Browse, failed = false) {
   const w = a.tabs[a.at]
   if (!w || w.isDestroyed() || !win) return
@@ -226,6 +227,15 @@ async function browseIn(entry: AgentWin, r: Browse) {
     return { url: page.url, png: img.toPNG().toString('base64'), viewport: viewport() }
   }
   if (r.op === 'text') return { ...page, text: await wc.executeJavaScript(`(document.body?.innerText ?? '').slice(0, 20000)`) }
+  // A6: the page's interactive elements, each marked with its ref (shared/browserSnap.ts); a ref then is that mark's
+  // selector, so every op below (the gate's FACTS too) finds it as by a selector; one the page lost: run snapshot again
+  if (r.op === 'snapshot') {
+    const s = (await wc.executeJavaScript(pageJs(String(SNAP), REF_ATTR, SNAP_MAX))) as Snap
+    return { ...page, snapshot: snapText(s), count: s.els.length, ...(s.total > SNAP_MAX && { omitted: s.total - SNAP_MAX }) }
+  }
+  const refs = [r.ref, isRef(r.to) ? r.to : undefined].filter((x): x is string => !!x)
+  for (const ref of refs) if (!(await wc.executeJavaScript(`!!document.querySelector(${JSON.stringify(refSel(ref))})`))) throw new Error(refGone(ref))
+  if (refs.length) r = { ...r, ...(r.ref && { selector: refSel(r.ref) }), ...(isRef(r.to) && { to: refSel(r.to) }) }
   // #8: a step that looks consequential waits for your yes (the daemon asks: browserGate.ts); allow: you said yes
   if (r.gate && r.gate !== 'off' && !r.allow && (r.op === 'click' || r.op === 'check' || r.op === 'select' || (r.op === 'press' && (k => k === 'Enter' || k === ' ')((() => { try { return keyEvent(r.key ?? '').key } catch { return '' } })())))) {
     const risk = riskOf(await wc.executeJavaScript(pageJs(String(FACTS), r.op === 'press' ? '' : (r.selector ?? ''))).catch(() => null), r.gate)

@@ -9,6 +9,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/hold.ts` | Q15's push to talk, pure: `flagsOf` (a flagsChanged mask as 1 Fn, 2 Right Option alone; floater.ts' JXA watch is built from its masks), `holdStep` (arm, open, send, close or nothing), `HOLD_MS` (`test/hold.test.ts`) |
 | `src/shared/vocab.ts` | #V1: speech-to-text's project words: `vocabOf` (the terms, the focused workspace's first, none Recording mode hides), `spokenOf`, `vocabFix` (whole spoken runs into the term, its `swaps`) |
 | `src/shared/elicit.ts` | #1: an MCP server's form or link as a card: `elicitOf` (the hook's payload to fields), `elicitContent` (the values checked and typed), `elicitOut` (claude's JSON) |
+| `src/shared/browserSnap.ts` | A6: `SNAP` (run in the page: the interactive elements, each marked with its ref), `snapText` (a line each: role, name, state, never a value), `refSel`, `isRef`, `refGone` |
 | `src/shared/browserRisk.ts` | #8: `FACTS` (run in the page: the element's words and its form's), `riskOf` (payment, send, delete, account, form) |
 | `src/shared/pageLog.ts` | #4: the agent browser's page log as the agent reads it: `redactHeaders`, `redactBody`, `redactUrl` (main redacts as it records), `netFailed`, `logSays` (`laki browser console`, `network`, `network --id`; batch's too) |
 | `src/shared/update.ts` | updates' pure parts: `newer`, `releaseOf`, `feedOf`, `RELEASES`; Go back's `keepWhy`, `backRefused`, `backOf`, `STATE_V` |

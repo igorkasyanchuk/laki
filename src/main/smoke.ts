@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
 import { PREVIEW } from './guards.ts'
+import { REF_ATTR, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
 
 // R8 --laki-smoke=<dir> (npm run test:ui): the real window walked page by page. Each step opens a page (its laki://
 // link, a click, a key), waits for something only that page draws, and fails on ui.tsx' Boundary (.boom) or an error
@@ -232,6 +233,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.page-ask'), 'the ask again')
       await clickText('.page-ask button', 'Leave')
     }, async () => !(await has('.page-ask')) && (await prev().executeJavaScript('window.__stay').catch(() => 1)) === undefined],
+    // A6: snapshot's SNAP in the Preview's real page: a password field said filled, never its value; a ref finds its element
+    ['browser-snapshot', () => prev().executeJavaScript(`document.body.insertAdjacentHTML('beforeend', '<form><input type=password aria-label=Pass value=hunter2><button type=button>Snap it</button></form>')`, true), async () => {
+      const t = snapText((await prev().executeJavaScript(`(${String(SNAP)})(${JSON.stringify(REF_ATTR)}, ${SNAP_MAX})`, true)) as Snap)
+      const ref = /\[(e\d+)\] button "Snap it"/.exec(t)?.[1]
+      return /textbox "Pass" type=password filled/.test(t) && !t.includes('hunter2') && !!ref && (await prev().executeJavaScript(`document.querySelector(${JSON.stringify(refSel(ref))})?.textContent`, true)) === 'Snap it'
+    }],
     // L5: the side panel moved to its own window (its head's button): this window's panel goes, that one shows the
     // workspace's Changes (the app window's facts over BroadcastChannel); closed, the panel is back here
     ['panel-window', async () => {

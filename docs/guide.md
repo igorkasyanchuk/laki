@@ -145,7 +145,10 @@ changing it: [AGENTS.md](../AGENTS.md).
   menu open, press a key (Enter, Escape, ⌘K as `Meta+K`), scroll a list, pick from a dropdown, tick a box, drag a
   card onto a column, go back, forward or reload, open a second tab (`tabs new /admin`, `tabs select 2`), and put
   files in a file input (`upload "input[type=file]" shot.png`: up to 20, each in its workspace or its artifacts folder,
-  25 MB at most; a drop zone's hidden input too). Hover,
+  25 MB at most; a drop zone's hidden input too). `laki browser snapshot` lists the page's buttons, links and fields
+  a line each with a short ref (`[e7] button "Save"`, a field's state but never its value), and `click --ref e7` (or
+  `fill --ref e3 text`, `drag --ref e4 e5`) uses it, no CSS selector to guess; after the page changes, snapshot
+  again. Hover,
   keys and drags are real input, which the page can't tell from yours. Each op says what it caused: the page it moved
   to, popups and links off localhost it refused, the page's console errors, and the lines of text that came and went
   (or *(no changes)*), so the agent needs fewer screenshots. `--expect-url /login` (MCP's `expect_url`) on any op but

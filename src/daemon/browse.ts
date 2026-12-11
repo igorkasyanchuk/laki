@@ -3,6 +3,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { GateMode } from '../shared/browserRisk.ts'
+import { isRef } from '../shared/browserSnap.ts'
 import { keyEvent, VIEWPORTS, viewportOf } from '../shared/types.ts'
 import { broadcast, clients, findWs, state } from './core.ts'
 import { imageSave } from './pasted.ts'
@@ -10,18 +11,24 @@ import { uploadFiles } from './files.ts'
 
 // the agent browser (laki browser, MCP's laki_browser): a hidden window of the app's per workspace (main's), asked
 // through the newest connected app window; a page on this Mac only (main checks too). screenshot: a PNG in images/
-export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload'] // console, network: #4's page log (main's agentBrowser.ts); upload: files on an <input type=file>
+export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot'] // console, network: #4's page log (main's agentBrowser.ts); upload: files on an <input type=file>; snapshot (A6): the page's interactive elements, each with a ref (e13) the element ops take
 const browsing = new Map<string, { done: (r: { ok: boolean; result?: unknown; error?: string }) => void }>()
 // Laki AI looked at a tab, or used the agent browser (no tab: a window of its own): the app's glow over that tab's pane,
 // else its window, with Settings › General › Experimental › Laki AI's glow on (the renderer's)
 export const peek = (ws: string, tab?: string) => broadcast({ ev: 'peek', ws, tab })
-export type BrowseIn = { gate?: GateMode; allow?: boolean; ws: string; op: string; url?: string; selector?: string; text?: string; expect?: string; by?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean /* a page that asks to stay (beforeunload): left anyway */ }
+export type BrowseIn = { gate?: GateMode; allow?: boolean; ws: string; op: string; url?: string; selector?: string; ref?: string /* A6: snapshot's e13, instead of selector */; text?: string; expect?: string; by?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean /* a page that asks to stay (beforeunload): left anyway */ }
 export async function browse(p: BrowseIn) {
   const ws = findWs(p.ws)
   if (p.by === 'ai') peek(ws.id)
   if (!BROWSE_OPS.includes(p.op)) throw new Error(`browser: ${p.op}? one of ${BROWSE_OPS.join(', ')}`)
-  if (['click', 'fill', 'hover', 'select', 'check', 'drag'].includes(p.op) && !p.selector?.trim()) throw new Error(`browser ${p.op}: which element? a CSS selector`)
-  if (p.op === 'drag' && !p.to?.trim()) throw new Error('browser drag: onto which element? a second CSS selector')
+  // A6: an element by its ref (snapshot's e13: --ref, or as the selector) or by a CSS selector, not both
+  if (p.ref !== undefined && !isRef(p.ref)) throw new Error(`browser --ref: a ref from snapshot (e13), not ${String(p.ref).slice(0, 40)}`)
+  if (p.ref !== undefined && p.selector?.trim()) throw new Error(`browser ${p.op}: a CSS selector or --ref, not both`)
+  const ref = p.ref?.trim() ?? (isRef(p.selector) ? p.selector.trim() : undefined)
+  const selector = ref ? undefined : p.selector
+  if (ref && !['click', 'fill', 'hover', 'select', 'check', 'drag', 'scroll'].includes(p.op)) throw new Error(`browser ${p.op}: --ref is for click, fill, hover, select, check, drag and scroll`)
+  if (['click', 'fill', 'hover', 'select', 'check', 'drag'].includes(p.op) && !ref && !selector?.trim()) throw new Error(`browser ${p.op}: which element? a CSS selector, or --ref e13 from snapshot`)
+  if (p.op === 'drag' && !p.to?.trim()) throw new Error('browser drag: onto which element? a second CSS selector, or a ref (e14)')
   if (p.op === 'press' && !p.key?.trim()) throw new Error('browser press: which key? Enter, Escape, Meta+K…')
   if (p.op === 'press') keyEvent(p.key!) // a key it doesn't know: said here, before the app
   if (p.op === 'select' && !p.text?.trim()) throw new Error('browser select: which option? its text')
@@ -46,7 +53,7 @@ export async function browse(p: BrowseIn) {
   const r = await new Promise<{ ok: boolean; result?: any; error?: string }>(done => {
     const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "the agent browser didn't answer in 30 s" })), 30000)
     browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
-    host.send({ ev: 'browse', req: id, ws: ws.id, home: `http://localhost:${ws.port}/`, op: p.op, url, selector: p.selector, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
+    host.send({ ev: 'browse', req: id, ws: ws.id, home: `http://localhost:${ws.port}/`, op: p.op, url, selector, ref, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
   })
   if (!r.ok) throw new Error(r.error || 'the agent browser failed')
   if (p.op !== 'screenshot') return r.result

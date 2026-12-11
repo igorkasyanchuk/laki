@@ -68,6 +68,13 @@ starts the next); headers, a URL's query and a body (`maxPostDataSize` `BODY_MAX
 fields). The `console` and `network` ops read it (`pageLog`: this page's unless `keep`; `failed`, 4xx, 5xx and failed
 loads; `n`, one request whole, its response body asked for then, `Network.getResponseBody`, binary as its size); the CLI
 and batch print `logSays`;
+A6's `snapshot` runs `SNAP` in the page (shared/browserSnap.ts): up to `SNAP_MAX` (300) visible interactive elements
+(links, buttons, fields, `[role]`, `[tabindex]`, contenteditable), each marked `data-laki-ref="eN"` after the page's
+old marks are taken off, read as its tag, role, words (aria-label or labelledby, its label, text, placeholder, title,
+an image's alt, a submit's value) and state (checked, expanded, disabled, filled: never a field's value), then said a
+line each (`snapText`: `[e13] button "Sign in" disabled`, and how many more). A `ref` is that mark's selector
+(`refSel`), checked first (none: `refGone`, *run snapshot again*: the page moved on or drew it again), so every op
+and the gate's `FACTS` find the element as by a selector. Tested in `test/browse-snapshot.test.ts`.
 click and fill run in the page (`pageJs`: the first match, scrolled into view; fill sets the value through the
 native setter and fires input and change), then wait 300 ms (`settle`: and a load it started, 5 s at most). Open,
 click and fill answer with what they caused (shared/types.ts `BrowseDid`): `nav` (moved), `errors` (`console-message`
