@@ -413,7 +413,8 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   await no()
 
   // a routine: its own shipped at once (no card), the other's a card
-  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'ship them', when: 'every day at 9am', name: 'Shipper' })
+  const far = (new Date().getHours() + 12) % 24 // its time of day: never due at the check-in's tick, 2 h on (a fixed 9am is, from 7 to 9)
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'ship them', when: `every day at ${far % 12 || 12}${far < 12 ? 'am' : 'pm'}`, name: 'Shipper' })
   or.answers.push(call('laki_ship', { ws: mine.id, message: 'Bump' }), call('laki_ship', { ws: other.id, message: 'Docs' }))
   await rig.rpc('scheduleRun', { id: s.id })
   await until(async () => (await open()).length === 1, 'the card')
