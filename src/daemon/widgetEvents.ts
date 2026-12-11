@@ -303,14 +303,24 @@ export const widgetEvents = () => [...sent].reverse()
 // that data and its face kept for that turn of that tab, in memory as Proof cards are, the last TURN_MARKS turns a tab
 // had marks for; the Reader's chip under the turn, Needs you's card; widgetRender's turn draws its full view
 export const TURN_MARKS = 20
-// ponytail: each kept turn holds its data whole (TURN_MARKS of them per tab and extension, in memory): a size cap per
-// mark if a turn extension's data ever runs to megabytes
+// R20: a mark's data kept whole up to TURN_MARK_MAX (its JSON's characters); past it, a small placeholder (its face, worked
+// out from the whole, stays), so TURN_MARKS turns of an extension that fetches megabytes stay small in memory
+export const TURN_MARK_MAX = 64 << 10
+export function markData(data: unknown): unknown {
+  let n: number
+  try {
+    n = JSON.stringify(data)?.length ?? 0
+  } catch {
+    n = Infinity // a cycle, a BigInt: not kept
+  }
+  return n > TURN_MARK_MAX ? { _trimmed: true, bytes: Number.isFinite(n) ? n : undefined } : data
+}
 function turnMark(w: Entry, j: Job) {
   const s = dataOf(w, j.ws)
   if (s.error || s.data === undefined || !s.at || s.at < j.at || !state.tabs.some(t => t.id === j.tab)) return
   const { label, badge, tip, tone, hidden } = faceOf(w, s.data, j.ws)
   const r = rtOf(j.tab!)
-  const list = [...(r.marks ?? []).filter(m => !(m.at === j.at && m.widget === w.id)), ...(hidden ? [] : [{ widget: w.id, at: j.at, data: s.data, label, badge, tip, tone }])].sort((a, b) => a.at - b.at)
+  const list = [...(r.marks ?? []).filter(m => !(m.at === j.at && m.widget === w.id)), ...(hidden ? [] : [{ widget: w.id, at: j.at, data: markData(s.data), label, badge, tip, tone }])].sort((a, b) => a.at - b.at)
   const ats = [...new Set(list.map(m => m.at))].slice(-TURN_MARKS)
   r.marks = list.filter(m => ats.includes(m.at))
   changed()

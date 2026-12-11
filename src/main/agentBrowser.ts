@@ -155,14 +155,16 @@ async function cdp(wc: Electron.WebContents) {
   return (method: string, params?: object) => d.sendCommand(method, params)
 }
 // a page whose beforeunload asks to stay (unsaved changes): leave (--leave) goes anyway; else the op stops there with
-// why, nothing done (Electron keeps the page and its load never ends: it would wait out its time). ponytail: the op
-// raced away stays pending (its loadURL never settles): a closure per refused op, gone with its window
+// why, nothing done: Electron keeps the page and its load would never end, so it's stopped (its loadURL settles), and
+// the op raced away has its late end caught (R20)
 const STAY = 'the page asked to stay (its unsaved changes): nothing done; --leave leaves it anyway'
 function guarded<T>(c: Electron.WebContents, leave: boolean | undefined, run: () => Promise<T>): Promise<T> {
   let f!: (e: Electron.Event) => void
-  const stayed = new Promise<never>((_, no) => (f = e => (leave ? e.preventDefault() : no(new Error(STAY)))))
+  const stayed = new Promise<never>((_, no) => (f = e => (leave ? e.preventDefault() : (c.stop(), no(new Error(STAY))))))
   c.on('will-prevent-unload', f)
-  return Promise.race([run(), stayed]).finally(() => c.off('will-prevent-unload', f))
+  const op = run()
+  op.catch(() => {}) // raced away: its end, a stopped load's rejection, goes nowhere (the race has said STAY)
+  return Promise.race([op, stayed]).finally(() => c.off('will-prevent-unload', f))
 }
 async function browseOp(entry: AgentWin, r: Browse) {
   return guarded(entry.tabs[entry.at].webContents, r.leave, () => browseIn(entry, r))

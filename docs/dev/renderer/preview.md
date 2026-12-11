@@ -54,7 +54,8 @@ in: Chromium's rule) fires main's `will-prevent-unload`; Electron keeps the page
 tried (`pageNav.ts`: `navTry` wraps the toolbars' Back, Forward, Reload and address; `navTried`, the last 3 s). With
 none (a link in the page itself), the ask is answered with nothing and no card shows: the page stays, as before. The
 agent browser's ops run inside `guarded` (agentBrowser.ts): such a page fails the op with why (*the page asked to
-stay…; --leave leaves it anyway*) instead of waiting out its load; `--leave` (the op's `leave`) lets it go. Tested in
+stay…; --leave leaves it anyway*) instead of waiting out its load, and stops that load (R20: `c.stop()`, so its
+loadURL settles; the raced op's late end caught); `--leave` (the op's `leave`) lets it go. Tested in
 ui-smoke (page-leave, page-stay, page-left) and `test/browse-leave.test.ts`.
 
 The agent browser (`browse` above) is main's: hidden `BrowserWindow`s per workspace, its tabs (`AgentWin.tabs`, ops on

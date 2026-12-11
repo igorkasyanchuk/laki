@@ -896,6 +896,7 @@ export function widgetRender(o: { id: string; full?: boolean; vars?: Record<stri
   // P5: a turn's chip: the data its turn.done handler left for that turn, in that tab's workspace
   const mark = o.turn ? rt.get(String(o.turn.tab))?.marks?.find(m => m.widget === w.id && m.at === Number(o.turn!.at)) : undefined
   if (o.turn && !mark) throw new Error(`that turn's data is gone: the last 20 turns are kept, until a restart`)
+  if ((mark?.data as { _trimmed?: true } | undefined)?._trimmed) throw new Error(`that turn's data ran past 64 KB: only its chip was kept (R20, widgetEvents' markData)`)
   if (mark) o = { ...o, sample: undefined, ws: state.tabs.find(t => t.id === o.turn!.tab)?.workspace }
   // sample: widget.json's, or a fixture's by its name (fixtures/<name>.json: busy, empty…)
   let made: unknown = w.m.sample

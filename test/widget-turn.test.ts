@@ -56,3 +56,27 @@ test('the turn starter: per workspace, its turn.done a refresh; widget.json chec
   assert.match(JSON.stringify(manifestCheck({ ...m, scope: undefined })), /needs \\"scope\\": \\"workspace\\"/)
   assert.match(JSON.stringify(manifestCheck({ ...m, on: undefined })), /turn\.done/)
 })
+
+// R20: a turn mark's data kept whole up to 64 KB; past it a placeholder, its chip (worked out from the whole) still there,
+// its full view refused with why
+test("a turn mark's data past 64 KB: its chip kept, its data not; under it: whole", async t => {
+  const rig = await fresh(t)
+  const dir = join(rig.data, 'widgets', 'heavy')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'fetch.sh'), 'n=$(( $(cat n 2>/dev/null || echo 0) + 1 )); echo $n > n; size=$([ $n -gt 1 ] && echo 70000 || echo 60000); printf \'{"n": %s, "blob": "%s"}\' $n "$(head -c $size /dev/zero | tr \'\\0\' x)"\n')
+  writeFileSync(join(dir, 'widget.json'), JSON.stringify({ name: 'Heavy', scope: 'workspace', place: 'turn', every: 1440, on: { 'turn.done': 'refresh' }, fetch: 'sh fetch.sh', label: 'n {{n}}', badge: '{{n}}', ui: { type: 'stat', value: '{{n}}', label: 'turn' } }))
+  await rig.rpc('widgetReload')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', name: 'ag' })
+  const tab: any = await until(() => rig.tab(w.id), 'its agent tab')
+  await rig.rpc('widgetSet', { id: 'heavy', on: true })
+  const marks = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)?.marks ?? []
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { last_assistant_message: 'done' } })
+  const [small] = await until(async () => (m => m.length === 1 && m)(await marks()), 'the first chip')
+  assert.match(await rig.rpc('widgetRender', { id: 'heavy', full: true, turn: { tab: tab.id, at: small.at } }), />1</, 'under 64 KB: whole')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { prompt: 'go' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { last_assistant_message: 'done' } })
+  const big = (await until(async () => (m => m.length === 2 && m)(await marks()), 'the second chip'))[1]
+  assert.deepEqual([big.label, big.badge], ['n 2', '2'], 'its face from the whole')
+  await assert.rejects(rig.rpc('widgetRender', { id: 'heavy', full: true, turn: { tab: tab.id, at: big.at } }), /ran past 64 KB: only its chip was kept/)
+})
