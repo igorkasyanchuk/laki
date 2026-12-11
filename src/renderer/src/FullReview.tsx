@@ -100,8 +100,10 @@ const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous fil
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
-export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts, agents = [], onAnswer }: { phone?: () => void /* Continue on phone */; conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), in the head always, the bar too once all are viewed
-  const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty) // Diff.tsx: Branch, Uncommitted, PR #n
+type Unpushed = { commits: number; dirty: number } // U2: what Ship would push that the PR hasn't
+export function FullReview({ ws, unpushed, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts, agents = [], onAnswer }: { phone?: () => void /* Continue on phone */;
+  conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; unpushed?: Unpushed; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), in the head always, the bar too once all are viewed
+  const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty, !!(unpushed?.commits || unpushed?.dirty)) // Diff.tsx: Branch, Uncommitted, PR #n (U2: Branch while it has work the PR hasn't)
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
   const hs = useHideSpace(project) // Hide whitespace: kept for the project, Changes' too; not the PR's (gh's diff)
@@ -394,7 +396,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
 
   // expand arrows: the unchanged lines around the hunks, from the worktree's file (what the diff's new side is), or for
   // the PR's diff the PR head's (prFile: this worktree needn't be at it); not an image or a file added or taken out
-  const readOf = (p: string) => (all ? api.prFile(p) : api.read(p)) // the diff's new side: the worktree's file, or the PR head's
+  const readOf = (p: string) => (all ? api.prFile(p, d?.head) : api.read(p)) // the diff's new side: the worktree's file, or the PR head's (U2: the one this diff is of)
   const rendered = useRendered() // #3: a Markdown file as it reads (MdDiff.tsx)
   const xp = useExpand(readOf, p => !IMAGE.test(p) && !/^[AD?]/.test(files.find(f => f.path === p)?.status ?? 'A'), p => `${all}#${hashOf(p)}`)
 
@@ -989,6 +991,14 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             onWord={setFindWord}
           />
           {err && <div className="warn small pad">{err}</div>}
+          {all && pr && !!(unpushed?.commits || unpushed?.dirty) && (
+            <div className="warn small pad fr-unpushed">
+              {`Showing PR #${pr.number} on GitHub: ${[unpushed.commits && `${unpushed.commits} local commit${unpushed.commits === 1 ? '' : 's'}`, unpushed.dirty && `${unpushed.dirty} uncommitted file${unpushed.dirty === 1 ? '' : 's'}`].filter(Boolean).join(' and ')} aren't in it. Ship pushes them.`}{' '}
+              <button type="button" className="link" onClick={() => setScope('branch')}>
+                Switch to Branch
+              </button>
+            </div>
+          )}
           {gh.err && <div className="warn small pad">{gh.err}</div>}
           {walkErr && <div className="warn small pad">Walk through: {walkErr}</div>}
           {picked && (

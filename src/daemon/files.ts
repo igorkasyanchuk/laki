@@ -14,7 +14,7 @@ import { type Collision, generatedOf, overlaps, RADAR_SKIP, type Ranges, rangesO
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { FILE_MAX } from '../shared/types.ts'
-import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, q, run, save, shellCwd, state, within, wsLog } from './core.ts'
+import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, prOf, q, run, save, shellCwd, state, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
 import { away, broken, hostUp, live, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
@@ -532,6 +532,13 @@ async function statOf(w: Workspace): Promise<Stat> {
       const m = await mergeCheck(w)
       Object.assign(st, { behind, ahead: ahead || 0, clean: m.clean, ...(m.conflicts?.length && { conflicts: m.conflicts }), ...(m.more && { conflictsMore: m.more }) })
     }
+  }
+  // U2: commits its open PR's head hasn't (Review opens on Branch then: what Ship pushes, not GitHub's diff); a head this
+  // clone hasn't fetched: not known
+  const pr = prOf(w.id)
+  if (pr?.state === 'OPEN' && pr.head && /^[0-9a-f]{7,64}$/.test(pr.head)) {
+    const n = Number((await git(w, '--no-optional-locks', 'rev-list', '--count', `${pr.head}..HEAD`).catch(() => '')).trim())
+    if (n > 0) st.toPr = n
   }
   return st
 }

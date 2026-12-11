@@ -1630,20 +1630,26 @@ export async function prDiff(ref: string) {
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
   githubOnly(pr, 'the PR view')
-  const { stdout } = await exec(ws, 'gh', ['pr', 'diff', '--color=never', '--', pr.url], { timeout: 30000 }).catch(e => {
-    throw new Error(ghSays(e, `PR #${pr.number}`))
-  })
-  return { base: pr.base ?? 'its base', from: `PR #${pr.number}`, files: await genMark(ws, diffFiles(stdout)), diff: stdout.length > 4 << 20 ? stdout.slice(0, 4 << 20) + '\n… (cut)' : stdout }
+  // U2: the head this diff is of, asked beside it (the last scan's may be a push behind): prFile's expand reads that commit
+  const [{ stdout }, head] = await Promise.all([
+    exec(ws, 'gh', ['pr', 'diff', '--color=never', '--', pr.url], { timeout: 30000 }).catch(e => {
+      throw new Error(ghSays(e, `PR #${pr.number}`))
+    }),
+    exec(ws, 'gh', ['pr', 'view', '--json', 'headRefOid', '--', pr.url], { timeout: 30000 }).then(r => String(JSON.parse(r.stdout).headRefOid ?? ''), () => ''),
+  ])
+  return { base: pr.base ?? 'its base', from: `PR #${pr.number}`, ...((h => h && { head: h })(/^[0-9a-f]{7,64}$/.test(head) ? head : pr.head)), files: await genMark(ws, diffFiles(stdout)), diff: stdout.length > 4 << 20 ? stdout.slice(0, 4 << 20) + '\n… (cut)' : stdout }
 }
 
 // prFile: a text file as the PR's head commit has it (the full review's expand arrows on PR #n: this worktree needn't be
 // at that commit). The commit fetched first when this clone hasn't it (origin's pull/<n>/head: a fork's PR too).
-// ponytail: origin only; a PR of another remote (an upstream) says so. The head is the last scan's (a minute at most): a
-// push since gives gh pr diff's new hunks this older file's lines until the next scan
-export async function prFile(ref: string, path: string) {
+// ponytail: origin only; a PR of another remote (an upstream) says so. The head: the PR diff's own (U2: prDiff's head,
+// the renderer sends it), else the last scan's
+export async function prFile(ref: string, path: string, at?: string) {
   const ws = findWs(ref)
-  const pr = prs.get(ws.id)
-  if (!pr?.head) throw new Error(`${ws.id} has no PR`)
+  const pr0 = prs.get(ws.id)
+  if (!pr0?.head) throw new Error(`${ws.id} has no PR`)
+  if (at !== undefined && !/^[0-9a-f]{7,64}$/.test(String(at))) throw new Error('a commit: its hash')
+  const pr = { ...pr0, head: at ?? pr0.head } // U2: the PR diff's own head (prDiff's), else the last scan's
   if (typeof path !== 'string' || !path || path.startsWith('/') || path.startsWith('-') || path.split('/').includes('..')) throw new Error('a path in the repo')
   const has = () => git(ws, 'cat-file', '-e', `${pr.head}^{commit}`).then(() => true, () => false)
   if (!(await has())) {

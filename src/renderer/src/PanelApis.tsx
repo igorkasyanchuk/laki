@@ -60,7 +60,7 @@ export function panelApisOf(r: PanelApisIn) {
     prFiles: () => api.call<PRFiles>('prFiles', { ws: w.id }),
     setViewed: (path, viewed, id) => api.call('prViewed', { ws: w.id, path, viewed, id }),
     read: (path, base, uncommitted) => api.call<FileContent>('fileRead', { ws: w.id, path, base, uncommitted }),
-    prFile: path => api.call<FileContent>('prFile', { ws: w.id, path }),
+    prFile: (path, head) => api.call<FileContent>('prFile', { ws: w.id, path, ...(head && { head }) }),
     // the workspace's live agent tabs, the focused one first: where a comment or the full review's go
     agents: (ts => [...ts.filter(t => t.id === tabByWs[w.id]), ...ts.filter(t => t.id !== tabByWs[w.id])])((view?.tabs ?? []).filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')).map(t => ({ id: t.id, name: t.name })),
     threads: () => api.call<Thread[]>('prThreads', { ws: w.id }),

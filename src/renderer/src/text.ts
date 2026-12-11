@@ -1323,3 +1323,8 @@ export function paletteKey(key: string, shift: boolean, o: { step: boolean; more
   if (key === 'ArrowRight' && o.pane && !o.step && o.atEnd) return 'pane'
   if (key === 'Escape' && o.step) return 'back'
 }
+
+// U2: whether a diff opens on the PR's (Diff.tsx useScope), till you pick (whole: yours, PR or not): for a workspace that
+// only links its PR or changed nothing of its own (shown), unless it has work the PR hasn't (local: uncommitted files or
+// commits past the PR's head), as Ship would push it: then its Branch
+export const prFirst = (pr: boolean, whole: boolean | null, shown: boolean, local = false) => pr && (whole ?? (shown && !local))

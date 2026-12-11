@@ -438,7 +438,7 @@ export function PanelWindow() {
     prFiles: () => api.call<PRFiles>('prFiles', { ws }),
     setViewed: (path, viewed, id) => api.call('prViewed', { ws, path, viewed, id }),
     read: (path, base, uncommitted) => api.call<FileContent>('fileRead', { ws, path, base, uncommitted }),
-    prFile: path => api.call<FileContent>('prFile', { ws, path }),
+    prFile: (path, head) => api.call<FileContent>('prFile', { ws, path, ...(head && { head }) }),
     agents: agentTabs.map(t => ({ id: t.id, name: t.name })),
     threads: () => api.call<Thread[]>('prThreads', { ws }),
     threadReply: (thread, body) => api.call('prThreadReply', { ws, thread, body }),

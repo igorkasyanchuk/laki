@@ -1749,7 +1749,7 @@ export type Conflict = { path: string; places: number; kind: 'content' | 'delete
 // a paused rebase, merge, cherry-pick or revert in its folder (pr.ts gitOps): the branch a rebase is on, the files still
 // conflicted (50 at most)
 export type GitOp = { kind: 'rebase' | 'merge' | 'cherry-pick' | 'revert'; branch?: string; conflicts: string[] }
-export type Stat = { conflicts?: Conflict[]; conflictsMore?: number; add: number; del: number; files: number; dirty: number; made?: number; gone?: number; behind?: number; ahead?: number; clean?: boolean; fp?: string /* A4: a mark of the diff's content (files.ts statOf): moves with an edit that keeps every number */ } // F8: commits its base has that it hasn't (behind) and the other way (ahead), as this clone has the base (no fetch); clean: merging the base in would have no conflicts (behind only)
+export type Stat = { conflicts?: Conflict[]; conflictsMore?: number; add: number; del: number; files: number; dirty: number; made?: number; gone?: number; behind?: number; ahead?: number; toPr?: number /* U2: commits its open PR's head hasn't */; clean?: boolean; fp?: string /* A4: a mark of the diff's content (files.ts statOf): moves with an edit that keeps every number */ } // F8: commits its base has that it hasn't (behind) and the other way (ahead), as this clone has the base (no fetch); clean: merging the base in would have no conflicts (behind only)
 // procs: what listens on each of its ports (the status bar's ✕ stops it); portNames: .laki.json's ports; artifacts:
 // the files in its storage folder ($LAKI_STORAGE_FOLDER), the status bar's count
 // a workspace's linked ticket (daemon/tickets.ts: its project's Ticket script)

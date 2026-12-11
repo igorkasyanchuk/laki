@@ -1,7 +1,7 @@
 // A diff's pieces that the side panel's Changes and Review and the full review (FullReview.tsx) share: the diff read
 // into each file's lines, a file's lines drawn in one column or two, a line's comment box, an image's before and
 // after, Revert's picked lines, GitHub's Viewed boxes, and review threads with their suggestions.
-import { seedOf } from './text'
+import { prFirst, seedOf } from './text'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
@@ -45,13 +45,13 @@ export function useLoad<T>(load: () => Promise<T>, key: string, every: number) {
 // the PR first showed, so a file saved meanwhile doesn't flip it, nor does its own PR, opened after its commits). Branch or Uncommitted is kept per view (store), the PR's for this look only
 export type Scope = 'branch' | 'uncommitted' | 'pr' | 'turn' | 'since' // turn: an agent's last turn's changes (turns.ts turnDiff); since: from your last review (R11, reviewDiff)
 export const turnNext: { on: boolean; n?: number } = { on: false } // the Reader's card's Review: Changes opens on This turn; n: a kept turn's (F1: the strip's Show its changes)
-export function useScope(store: string, pr: boolean, linked: boolean, worktree: boolean, turn = false, empty?: boolean) {
+export function useScope(store: string, pr: boolean, linked: boolean, worktree: boolean, turn = false, empty?: boolean, local = false) {
   const was = useRef<boolean | undefined>(undefined)
   if (was.current === undefined && pr && empty !== undefined) was.current = empty // its stat and its PR may come after the view opens
   const [whole, setWhole] = useState<boolean | null>(null) // null: as linked says (its PR may come after the view opens)
   const [head, setHead] = useState(() => localStore(store) === 'uncommitted')
   const [inTurn, setInTurn] = useState<'' | 'turn' | 'since'>(() => (turn && ((t => ((turnNext.on = false), t))(turnNext.on)) ? 'turn' : '')) // never kept: the Reader's card's Review picks it (turnNext as it opens, else the laki-scope event); since: Since I reviewed, picked here
-  const scope: Scope = turn && inTurn === 'turn' ? 'turn' : inTurn === 'since' ? 'since' : pr && (whole ?? (linked || !!was.current)) ? 'pr' : worktree && head ? 'uncommitted' : 'branch'
+  const scope: Scope = turn && inTurn === 'turn' ? 'turn' : inTurn === 'since' ? 'since' : prFirst(pr, whole, linked || !!was.current, local) ? 'pr' : worktree && head ? 'uncommitted' : 'branch'
   const set = (s: Scope) => (setInTurn(s === 'turn' || s === 'since' ? s : ''), s !== 'turn' && s !== 'since' && (setWhole(s === 'pr'), s !== 'pr' && (setHead(s === 'uncommitted'), localStore(store, s))))
   return [scope, set] as const
 }

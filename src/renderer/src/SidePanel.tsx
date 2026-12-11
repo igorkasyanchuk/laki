@@ -28,7 +28,7 @@ const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTa
 export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
 export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'issue' | 'canvas' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
 export type FileList = { files: string[]; changed: Record<string, string>; cut?: boolean; ignored?: string[] } // changed: M, A, D, R; ignored: what git ignores, asked for (a folder: one entry ending in /)
-export type Changes = { base: string; from?: string; files: { path: string; status: string; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
+export type Changes = { base: string; from?: string; files: { path: string; status: string; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */; head?: string /* U2: a PR diff's head commit */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
 export type Commit = { sha: string; short: string; author: string; at: number; subject: string; pushed: boolean }
 export type Commits = { base?: string; commits: Commit[]; more?: boolean } // base: a worktree's (none: a folder's own, what no remote has); more: past 200
 // at: an older daemon gives none; startLine: a range's first; side: its lines' (LEFT: the old file's); hunk: the diff the review saw
@@ -62,7 +62,7 @@ export type PanelApi = {
   prFiles: () => Promise<PRFiles> // its files' Viewed boxes, as you ticked them on GitHub
   setViewed: (path: string, viewed: boolean, id: string) => Promise<unknown>
   read: (path: string, base?: boolean, uncommitted?: boolean) => Promise<FileContent> // base: as it was where the changes start (an image; uncommitted: HEAD's)
-  prFile: (path: string) => Promise<FileContent> // as the PR's head commit has it (the PR's diff's expand arrows)
+  prFile: (path: string, head?: string) => Promise<FileContent> // as the PR's head commit has it (the PR's diff's expand arrows; head: that diff's own, U2)
   agents: { id: string; name: string }[] // the workspace's live agent tabs, the one to send to first
   threads: () => Promise<Thread[]>
   canvas?: CanvasApi // #8: its canvas's frames (the daemon's canvas.ts), while it has some
@@ -401,7 +401,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const annotsAll = useAnnots(wsApi)
   const annots = scope === 'pr' || inTurn ? NO_ANNOTS : annotsAll // P6: on the worktree's lines: not a PR's diff or a turn's
   const rendered = useRendered() // #3: a Markdown file as it reads (MdDiff.tsx)
-  const xp = useExpand(p => (all ? api.prFile(p) : api.read(p)), p => !inTurn && !IMAGE.test(p) && !/^[AD?]/.test(files.find(f => f.path === p)?.status ?? 'A'), p => keys.get(p) ?? '') // a turn's: its files as it left them aren't read
+  const xp = useExpand(p => (all ? api.prFile(p, d?.head) : api.read(p)), p => !inTurn && !IMAGE.test(p) && !/^[AD?]/.test(files.find(f => f.path === p)?.status ?? 'A'), p => keys.get(p) ?? '') // a turn's: its files as it left them aren't read
   // Viewed, as on GitHub's Files changed: a box for each file in the PR (in both views); ticked, it folds and dims
   const vw = useGhViewed(api, ws, pr?.number)
   const viewedOf = vw.viewedOf
