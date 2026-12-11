@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- Review's file list head wraps in a narrow column: Mark all viewed is never cut short
 - A bot's Runs with takes up to three fallbacks: when its backend hits its plan's limit, the turn goes on the next one, and back once it resets
 - A bot's task left waiting 3 days with no check-in and no workspace to follow wakes the bot once to set one, reopen it or close it
 - A bot's "Done:" that says too little ("Done: task complete") gets one question from Laki, what changed and where, before you're told

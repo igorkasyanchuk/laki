@@ -960,6 +960,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const pct = t && inner > 0 ? Math.round((t.getBoundingClientRect().width / inner) * 100) : 100
       if (pct < 80) layout.push("the Reader box's field: " + pct + '% of its width (80% at least)')
     }
+    // U8: Review's file list head (.fr-viewed) wraps: nothing in it, nor it, wider than its box (Mark all viewed cut to Mar)
+    for (const v of document.querySelectorAll('.fr-viewed')) for (const e of [v, ...v.children]) if (!e.classList.contains('grow') && e.scrollWidth > e.clientWidth + 1) layout.push("Review's file list head: " + name(e) + ' ' + (e.scrollWidth - e.clientWidth) + 'px past its width')
     return { clipped: [...new Set(clipped)].slice(0, 20), over: [...new Set(over)].slice(0, 20), layout }
   })()`)
   const out: { name: string; ok: boolean; ms: number; why?: string; facts?: { clipped: string[]; over: string[]; layout: string[] } }[] = []
