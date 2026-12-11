@@ -24,7 +24,7 @@ const SCROLLBACK = 5000
 const TURN_MAX = 512 << 10 // A1: a full-screen agent's turn, the rows it scrolled off: the newest kept
 // a size given before its program's first output is applied at that output (begin): a shell still starting reads the
 // size and writes it back as its line editor sets up (bash's readline: get, then set, before its first prompt), and a
-// size set in between was lost (1 run in 200 of api.test's resize under load). One that prints nothing gets it this long after it starts
+// size set in between was lost (1 run in 200 of api.test's resize under load); what's typed meanwhile is held too (E6). One that prints nothing gets it this long after it starts
 const START_WAIT = 1000
 const PROGRAM_SETTLE = 2000 // a report has stood this long before it's compared: a hook and a report of one change never come at once
 
@@ -89,6 +89,11 @@ export class Session {
   exited = false
   private started = false // its program printed (begin): a resize goes to the pty at once; before, it's held
   private held?: [number, number]
+  // E6: what was typed before its program first printed, held too (sent after the size): the terminal's own echo of it
+  // is output, and taken for the program's start it let a size land midway through bash's readline setup, then lost
+  private typed?: string[]
+  private printed = false // its first output came (begin's out)
+  private early = false // begun by START_WAIT before it printed: its size sent once more at its first output
   private startT?: ReturnType<typeof setTimeout>
   exitCode = 0
   note = '' // what end() said: printed instead of the exit line
@@ -155,7 +160,7 @@ export class Session {
       if (!this.responder && !this.exited && !this.muted) this.pty.write(d)
     })
     this.pty = opts.pty ? opts.pty({ file, args, cwd: opts.cwd, env: opts.env, cols, rows }) : pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: opts.cwd, env: opts.env })
-    this.pty.onData(d => (this.started || this.begin(), this.output(d)))
+    this.pty.onData(d => (this.printed || ((this.printed = true), this.begin(true)), this.output(d)))
     this.startT = setTimeout(() => this.begin(), START_WAIT)
     this.pty.onExit(({ exitCode: code, signal }) => {
       const exitCode = signal ? 128 + signal : code // killed: not a clean exit
@@ -256,7 +261,9 @@ export class Session {
   }
 
   write(data: string) {
-    if (!this.exited) this.pty.write(data)
+    if (this.exited) return
+    if (!this.started) return void (this.typed ??= []).push(data)
+    this.pty.write(data)
   }
 
   // one PTY, clients of different sizes (a phone, a Mac): it takes the size of the one that typed or resized last
@@ -279,12 +286,18 @@ export class Session {
     if (this.started) this.pty.resize(cols, rows)
     else this.held = [cols, rows] // the last one, as it starts
   }
-  private begin() {
-    if (this.started) return
+  private begin(out = false) {
+    if (this.started) {
+      if (out && this.early && !this.exited) (this.early = false), this.pty.resize(this.term.cols, this.term.rows) // the same size again: no SIGWINCH
+      return
+    }
     this.started = true
+    this.early = !out
     clearTimeout(this.startT)
     if (this.held && !this.exited) this.pty.resize(...this.held)
     this.held = undefined
+    for (const d of this.typed?.splice(0) ?? []) this.exited || this.pty.write(d)
+    this.typed = undefined
   }
 
   // snapshot is the serialize addon's output plus the state it leaves out: cursor visibility and style,

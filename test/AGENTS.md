@@ -36,7 +36,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   - A file's tests run one after another, the files 4 at a time, the longest first (scripts/test-order.ts): keep a
     file under a minute of a full run (test:report's medians; `ai`, `pr`, `restart` and `worktrees` about one), else
     split it by topic as `daemon` was (`agents`, `presets`, `restart`, `worktrees`), `api` (`api-remote`,
-    `api-workspaces`), `cli` (`cli-tools`), `agents` (`agents-agy`) and `workflow-runs` (`workflow-where`), or it's
+    `api-workspaces`), `cli` (`cli-tools`), `agents` (`agents-agy`, `agents-more`) and `workflow-runs` (`workflow-where`), or it's
     the run's tail.
 - **Trying the UI in a browser**:
   1. `npm run demo -- /tmp/laki-x` builds a temp world (a repo, 3 workspaces, fake agents; `LAKI_DEMO_MANY=30`: 30) and a daemon

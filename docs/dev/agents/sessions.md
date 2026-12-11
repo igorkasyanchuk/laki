@@ -21,8 +21,11 @@
 - **A size before the first output** (`begin`): the mirror takes it at once, the PTY as its program first prints (or
   `START_WAIT`, 1 s, for one that prints nothing). A shell still starting reads the size and writes it back as its line
   editor sets up (bash's readline: a get, then a set, before its first prompt), so a size set in between was lost: plain
-  node-pty, bash resized 5 to 13 ms after its start, lost 5 of 3,000 under load (none at 0 ms). `test/shells.test.ts`
-  resizes 50 new shells at once.
+  node-pty, bash resized 5 to 13 ms after its start, lost 5 of 3,000 under load (none at 0 ms). E6: what's typed before
+  the first output is held too and sent after the size (`typed`): the terminal's own echo of it is output, and taken for
+  the program's start it let a size land in that gap (1 run of 8 of the 50-shell test under load; none of 16 since); one
+  begun by `START_WAIT` gets its size once more at its first output (`early`). `test/shells.test.ts` resizes 50 new
+  shells at once.
 - **Exit**: a signal reports code 128+signal. A shell's exit, or a command's with code 0, closes its tab (`core.ts`
   `onExit`); an AI agent's (`tracked`), any code, leaves it with its screen and *press Enter to start it again* (a
   resume; the tab bar dims it, ✓), unless the daemon ended it: closing, archiving and shutdown drop the session from `sessions`

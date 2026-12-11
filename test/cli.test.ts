@@ -73,15 +73,16 @@ test('cli: laki progress, an agent\'s estimate on its tab until its turn ends; L
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow work' })
   const tab = await until(async () => (await rig.rpc('state')).tabs.find((t: any) => t.workspace === ws.id && t.status === 'running'), 'claude at work')
-  const started = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find((l: any) => l.bin === 'claude'), 'claude started')
+  // its tab's own claude (LAKI_TAB): the fakes log every run as their bin, a usage or model probe's too (E6)
+  const started = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find((l: any) => l.bin === 'claude' && l.tab === tab.id), 'claude started')
   assert.equal(started.env.LAKI_PROGRESS, '1')
   // told at start (the skill loads only for Laki's tasks), and allowed to report without asking
   const note = started.args[started.args.indexOf('--append-system-prompt') + 1]
   assert.match(note, /' progress <0-100>/)
   const allow = JSON.parse(readFileSync(started.args[started.args.indexOf('--settings') + 1], 'utf8')).permissions.allow[0]
   assert.ok(note.includes(allow.slice(5, -3)), allow)
-  await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
-  const codex = await until(() => rig.fakeLog().find((l: any) => l.bin === 'codex'), 'codex started')
+  const cx = await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
+  const codex = await until(() => rig.fakeLog().find((l: any) => l.bin === 'codex' && l.tab === cx.id), 'codex started')
   assert.ok(codex.args.includes(`developer_instructions=${JSON.stringify(note)}`), 'codex is told the same')
   let r = await rig.cli('progress', '40', 'reading', 'the', 'code', '--tab', tab.id)
   assert.equal(r.out, '40%\n', r.err)
@@ -307,8 +308,8 @@ test('cli: schedule add, ls, run, log, off, rm; the defaults a new one takes', a
   assert.match(r.out, new RegExp(`^${s.id} {2}on {3}Weekdays at 09:00, next .+ {2}${proj.id} · claude · new {2}check the build$`, 'm'))
   r = await rig.cli('schedule', 'run', s.id)
   assert.match(r.out, /^✓ started in a new workspace, /)
-  r = await rig.cli('schedule', 'log')
-  assert.match(r.out, /[◐✓] {2}check the build {2}started in a new workspace/) // T1: ◐ while its agent works, ✓ once done
+  // T1: ◐ while its agent works, ✓ once done (E6: waited for, not read once: its run's state comes as its agent starts)
+  await until(async () => /[◐✓] {2}check the build {2}started in a new workspace/.test((await rig.cli('schedule', 'log')).out), 'its run in the log')
   assert.equal((await rig.cli('schedule', 'off', s.id)).out.trim(), `${s.id} off`)
   assert.equal(JSON.parse((await rig.cli('schedule', '--json')).out).find((x: any) => x.id === s.id).on, false)
   assert.equal((await rig.cli('schedule', 'rm', s.id)).out.trim(), `removed ${s.id}`)
