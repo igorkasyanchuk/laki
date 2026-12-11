@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- macOS 26: Glass is Apple's own Liquid Glass under the window (Clear, Regular, Tinted as Glass › Strength), with its true corner radius
 - Bots: While you were away, back after 4 hours the Bots page says what each bot did and spent, read from their Activity (no AI); ⌘K What did my bots do
 - Bots: an open question stays docked above the chat box, answered there, until you reply
 - Bots: a Board view, every bot in Needs you, Working and Waiting, with its question answered right on its card (⌘K Bots: Board)

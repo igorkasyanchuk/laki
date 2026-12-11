@@ -47,6 +47,8 @@ export const dblClickAction = (pref: unknown): 'minimize' | 'none' | 'zoom' => (
 // that has it (api) and Reduce transparency off; anything else keeps the vibrancy and the looks' own alpha (Glass ›
 // Strength's Clear, Regular, Tinted). The page then marks html.mac26-glass (themes.ts) so Frosted adds no blur of its own
 export const nativeGlass = (o: { platform: string; release: string; reduced: boolean; api: boolean }) => o.platform === 'darwin' && (Number.parseInt(o.release, 10) || 0) >= 25 && !o.reduced && o.api
+// V1: Laki Glass's style for Glass › Strength (themes.ts glassLevelOf's words; anything else: Regular)
+export const glassStyle = (level: unknown): 'clear' | 'regular' | 'tinted' => (level === 'clear' || level === 'tinted' ? level : 'regular')
 // a haptic IPC's word for laki-haptic (main's haptic): a known one, on a Mac whose build has the helper; else nothing
 // (Linux, a dev run, a build without swiftc), quietly
 export const HAPTICS = ['alignment', 'levelChange', 'generic'] as const

@@ -332,3 +332,23 @@ test("haptics: main's hapticOf plays a known word on a Mac with the helper, noth
     g.laki = was
   }
 })
+
+// V1: Laki Glass (native/laki-glass.mm): Strength's words as its styles; the addon asks for NSGlassEffectView by name
+// behind macOS 26's check and Reduce transparency, so an older SDK builds it and an older macOS says no; after-pack
+// builds it only with a macOS 26 SDK; main loads it only packaged on Darwin 25+, the vibrancy otherwise
+test('Laki Glass: Strength as its style; the addon guarded by name and macOS 26; built and loaded only where it can be', async () => {
+  const { glassStyle, nativeGlass } = await import('../src/main/guards.ts')
+  assert.deepEqual(['clear', 'regular', 'tinted', undefined, 'loud'].map(glassStyle), ['clear', 'regular', 'tinted', 'regular', 'regular'])
+  assert.equal(nativeGlass({ platform: 'darwin', release: '25.1.0', reduced: false, api: false }), false, 'no addon: the vibrancy')
+  const mm = readFileSync(new URL('../native/laki-glass.mm', import.meta.url), 'utf8')
+  assert.match(mm, /NSClassFromString\(@"NSGlassEffectView"\)/)
+  assert.match(mm, /@available\(macOS 26, \*\)/)
+  assert.match(mm, /accessibilityDisplayShouldReduceTransparency/)
+  assert.match(mm, /napi_register_module_v1/)
+  assert.doesNotMatch(mm, /#include <node_api\.h>|#include "node_api\.h"/, 'no Node headers needed')
+  const pack = readFileSync(new URL('../scripts/after-pack.cjs', import.meta.url), 'utf8')
+  assert.match(pack, /show-sdk-version[^]*< 26\) return console\.log\(`  • Laki Glass skipped/)
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+  assert.match(main, /if \(!mac \|\| !app\.isPackaged \|\| \(Number\.parseInt\(release\(\), 10\) \|\| 0\) < 25\) return undefined/)
+  assert.match(main, /setVibrancy\(on && !g\?\.ok \?/, 'the vibrancy when the glass is not on')
+})

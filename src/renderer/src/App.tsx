@@ -44,7 +44,7 @@ import { parseLink } from './links'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
 import { clock, hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, said, pendingWords, prNo, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
-import { applyTheme, blurred, glassWin, paintTheme, css, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
+import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, css, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { type ShownPop, type ShownWin, useNotices } from './Shown'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
@@ -805,7 +805,7 @@ export function App() {
     const blur = blurred(paint), light = paint.themeAuto ? undefined : !!THEMES.find(t => t.id === paint.theme)?.light // B3: following the system, the blur does too
     const float = paint.design === 'frosted' // the traffic lights inside the floating sidebar
     const side = blur && (!paint.glass || (float && glassWin(paint) === 0)) // V5: macOS's sidebar material, not glass's whole-window one (Frosted's glass too while its main card is opaque)
-    if (glassed.current !== `${blur} ${light} ${float} ${side}`) (glassed.current = `${blur} ${light} ${float} ${side}`), bridge?.glass?.(blur, light, float, side)
+    if (glassed.current !== `${blur} ${light} ${float} ${side} ${paint.glassLevel}`) (glassed.current = `${blur} ${light} ${float} ${side} ${paint.glassLevel}`), bridge?.glass?.(blur, light, float, side, glassLevelOf(paint.glassLevel)) // V1: Strength, Liquid Glass's style
     painted.current = theme
     paintTheme(paint) // a real change (Settings', the system's) cross-fades: a call while one waits joins it
     localStorage.setItem('laki.theme', JSON.stringify(paint))

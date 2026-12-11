@@ -31,7 +31,15 @@
   toasts and the Reader's box, kept in glass-full over a 78–84% fill, so they read as glass, not a 90% sheet). Reduce
   transparency and Increase contrast: solid, no blur. `html.mac26-glass` (themes.ts `mac26Glass`, the preload's
   `nativeGlass` from main's `--laki-native-glass`: guards.ts `nativeGlass`, Darwin 25+, Reduce transparency off and an
-  Electron with a Liquid Glass material, GLASS_API: none yet, Electron 45 included) takes `--panel-blur` away too.
+  Liquid Glass material: GLASS_API, V1's Laki Glass) takes `--panel-blur` away too. Laki Glass
+  (native/laki-glass.mm, a Node-API addon with no Node headers: its napi_* calls declared, `-undefined dynamic_lookup`,
+  `napi_register_module_v1`): after-pack.cjs builds it with Xcode's clang++ into Contents/Resources/native/laki-glass.node
+  when the SDK is macOS 26's or newer (else skipped, said in one line); main loads it in the packaged app on Darwin 25+
+  only (`available()`: NSGlassEffectView by name, `@available(macOS 26, *)`). The `glass` IPC (now with Glass ›
+  Strength, guards.ts `glassStyle`) `attach`es an NSGlassEffectView under the window's content view (clear, regular, or
+  regular tinted with the accent; Reduce transparency: no) in place of the vibrancy, and sends its corner radius
+  (`glass-r`, the preload's `onGlassR`: themes.ts sets `--f-win-r`); off, the sidebar material, or a failed attach:
+  `detach` and the vibrancy as before. The floating panels (floater.ts) keep their vibrancy.
 - **Concentric capsules** (Frosted, the tab bar): `--cap-h` 32px, `--cap-pad` 3px, `--cap-item-h` (the one less twice
   the other), `--cap-lift`: the tabs, the button groups, and the Terminal / Reader switch one height on one
   centerline, each item a pill inside a pill.

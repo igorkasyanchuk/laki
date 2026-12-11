@@ -89,12 +89,33 @@ function swiftHelper(ctx, app, name, title, without) {
     console.log(`  • ${title} skipped: no swiftc here (${String(e.stderr || e.message).trim().split('\n')[0].slice(0, 120)}); ${without}`)
   }
 }
+// Laki Glass (V1, native/laki-glass.mm): macOS 26's Liquid Glass under the window, a Node-API addon main loads on Darwin
+// 25+, built with Xcode's clang++ for this build's arch into Contents/Resources/native/laki-glass.node, signed with the
+// rest. Only with a macOS 26 SDK or newer (an older one has no NSGlassEffectView to try); none: the vibrancy, said in one line
+function glassAddon(ctx, app) {
+  const arch = ctx.arch === 1 ? 'x86_64' : 'arm64'
+  let sdk = ''
+  try {
+    sdk = execFileSync('xcrun', ['--sdk', 'macosx', '--show-sdk-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {}
+  if ((Number.parseInt(sdk, 10) || 0) < 26) return console.log(`  • Laki Glass skipped: no macOS 26 SDK here (${sdk || 'no Xcode'}), the vibrancy alone`)
+  const out = join(app, 'Contents/Resources/native')
+  mkdirSync(out, { recursive: true })
+  try {
+    execFileSync('xcrun', ['clang++', '-std=c++17', '-ObjC++', '-fobjc-arc', '-O2', '-bundle', '-undefined', 'dynamic_lookup', '-target', `${arch}-apple-macos13.0`, '-framework', 'AppKit', '-o', join(out, 'laki-glass.node'), join(ctx.packager.projectDir, 'native/laki-glass.mm')], { stdio: ['ignore', 'ignore', 'pipe'] })
+    console.log(`  • Laki Glass: Contents/Resources/native/laki-glass.node (${arch}, SDK ${sdk})`)
+  } catch (e) {
+    rmSync(out, { recursive: true, force: true })
+    console.log(`  • Laki Glass skipped: clang++ failed (${String(e.stderr || e.message).trim().split('\n')[0].slice(0, 120)}), the vibrancy alone`)
+  }
+}
 exports.default = async function afterPack(ctx) {
   if (ctx.electronPlatformName === 'linux') return nodeHelperLinux(ctx)
   if (ctx.electronPlatformName !== 'darwin') return
   await nodeHelper(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`))
   swiftHelper(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`), 'laki-speech', 'Laki Speech', 'the talk key has Cloud only')
   swiftHelper(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`), 'laki-haptic', 'Laki Haptic', 'no trackpad taps')
+  glassAddon(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`))
   let v = ''
   try {
     v = execFileSync('xcrun', ['actool', '--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })

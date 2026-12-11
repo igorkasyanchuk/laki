@@ -8,6 +8,7 @@ import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_proces
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { homedir, release, userInfo } from 'node:os'
+import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
@@ -17,7 +18,7 @@ import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassStyle, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
@@ -913,10 +914,21 @@ ipcMain.on('full-screen', (e, on: boolean) => {
   win.setFullScreen(on || !!focusFull)
   if (!on) focusFull = null
 })
-// macOS 26's Liquid Glass (guards.ts nativeGlass): GLASS_API says this Electron has the material.
-// ponytail: false, Electron 45 has none (no NSGlassEffectView in its framework, no vibrancy type for it): the vibrancy
-// below stays; an Electron that adds it: its check here, the 'glass' IPC's setVibrancy and floater.ts popGlass its call
-const GLASS_API = false
+// macOS 26's Liquid Glass (guards.ts nativeGlass): GLASS_API says the material is there. Electron 45 has none of its own
+// (no vibrancy type for it), so V1's addon (native/laki-glass.mm, built by after-pack.cjs into Resources/native) puts an
+// NSGlassEffectView under the window: loaded only in the packaged app on Darwin 25+; none (a dev run, a build without a
+// macOS 26 SDK, macOS 15 and older, Linux): GLASS_API false, the vibrancy below as before.
+// ponytail: the main window and New Windows; floater.ts' panels keep their vibrancy (popGlass)
+type GlassAddon = { available: () => boolean; attach: (handle: Buffer, style: string) => { ok: boolean; cornerRadius?: number }; detach: (handle: Buffer) => boolean }
+const glassAddon = ((): GlassAddon | undefined => {
+  if (!mac || !app.isPackaged || (Number.parseInt(release(), 10) || 0) < 25) return undefined
+  try {
+    return createRequire(import.meta.url)(join(process.resourcesPath, 'native/laki-glass.node')) as GlassAddon
+  } catch (e) {
+    return void appLog(`Laki Glass not loaded: ${(e as Error).message}`)
+  }
+})()
+const GLASS_API = !!glassAddon?.available()
 const glassNative = () => nativeGlass({ platform: process.platform, release: release(), reduced: nativeTheme.prefersReducedTransparency, api: GLASS_API })
 // Glass (Settings › Appearance): macOS's blur behind the page, whose backgrounds go see-through; the translucent
 // sidebar's (side): the sidebar material under the sidebar and the rail, the main area a card over it
@@ -945,7 +957,7 @@ ipcMain.on('system-bar', (e, on: unknown) => {
     else rmSync(sysBarFile(), { force: true })
   } catch {}
 })
-ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, side?: boolean) => {
+ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, side?: boolean, level?: unknown) => {
   if (!from(e)) return
   const w = BrowserWindow.fromWebContents(e.sender) // the app window, or a New Window's: its own blur
   float = !!frosted
@@ -954,7 +966,12 @@ ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, 
   // the blur takes the window's appearance: a light theme's over a dark Mac's blur is grey under its dark text and icons.
   // ponytail: app-wide, so pages that follow prefers-color-scheme (an artifact, an extension's) follow the theme meanwhile
   nativeTheme.themeSource = on && light != null ? (light ? 'light' : 'dark') : 'system' // B3: no light given: a theme that follows the system, and so does the blur
-  w?.setVibrancy(on ? (side === true ? 'sidebar' : 'under-window') : null) // V5's translucent sidebar: the sidebar material
+  // V1: Glass on (not the sidebar material alone) and Liquid Glass here: the addon's glass in Strength's style instead of
+  // the vibrancy, its corner radius to the page (--f-win-r); else, or if it can't, the vibrancy
+  const g = w && glassAddon && on && side !== true && glassNative() ? glassAddon.attach(w.getNativeWindowHandle(), glassStyle(level)) : undefined
+  if (w && glassAddon && !g?.ok) glassAddon.detach(w.getNativeWindowHandle())
+  if (g?.ok) e.sender.send('glass-r', g.cornerRadius)
+  w?.setVibrancy(on && !g?.ok ? (side === true ? 'sidebar' : 'under-window') : null) // V5's translucent sidebar: the sidebar material
   w?.setBackgroundColor(on ? '#00000000' : winBg())
 })
 // V9: macOS's accent color (System Settings › Appearance) for Settings › Appearance › Accent color: System; none off a
