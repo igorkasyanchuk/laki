@@ -1328,3 +1328,8 @@ export function paletteKey(key: string, shift: boolean, o: { step: boolean; more
 // only links its PR or changed nothing of its own (shown), unless it has work the PR hasn't (local: uncommitted files or
 // commits past the PR's head), as Ship would push it: then its Branch
 export const prFirst = (pr: boolean, whole: boolean | null, shown: boolean, local = false) => pr && (whole ?? (shown && !local))
+
+// U9: a bot's column on the Bots Board: Needs you (it asks, its last turn failed, past its spend a day), Working,
+// Waiting (the rest of the on ones); off ones apart
+export type BoardColumn = 'needs' | 'working' | 'waiting' | 'off'
+export const boardColumn = (b: { state: string; failed?: true; over?: true; off?: true }): BoardColumn => (b.off ? 'off' : b.state === 'asks' || b.failed || b.over ? 'needs' : b.state === 'working' ? 'working' : 'waiting')

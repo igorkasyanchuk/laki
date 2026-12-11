@@ -1749,6 +1749,29 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 }
 if (typeof document !== 'undefined') document.documentElement?.addEventListener?.('pointerleave', () => (lit?.removeAttribute('data-lit'), (lit = null), (litRect = null))) // out of the window: none lit
 
+// U7: toasts lifted over a page's bottom composer (Bots' chat, Laki AI) while it's drawn: a ref for it, which sets
+// --toast-bottom on the root (its top's distance from the window's foot, and a gap) as it grows or the window resizes;
+// gone with it
+export function useToastLift() {
+  const [lift] = useState(() => {
+    let off: (() => void) | undefined
+    const ref = (el: HTMLElement | null) => {
+      off?.()
+      off = undefined
+      if (!el) return
+      const css = document.documentElement.style
+      const set = () => css.setProperty('--toast-bottom', `calc(${Math.max(0, Math.round(innerHeight - el.getBoundingClientRect().top))}px + var(--sp-6))`)
+      const o = new ResizeObserver(set)
+      o.observe(el)
+      addEventListener('resize', set)
+      set()
+      off = () => (o.disconnect(), removeEventListener('resize', set), css.removeProperty('--toast-bottom'))
+    }
+    return ref // one for the page's life: React calls it with the composer and with null as it goes
+  })
+  return lift
+}
+
 // in-window toasts (App's toast): a column at the bottom right, the front first (text.ts stackOrder: errors, then an
 // Undo's, then the newest). More than two: stacked as macOS stacks notifications, the front whole, the next two
 // behind it (smaller, lower, fainter), the rest kept but hidden and out of the keyboard's reach; the mouse on it or

@@ -624,3 +624,31 @@ test('bots: Pause all holds its wake-ups and skips its scheduled asks; your mess
   assert.doesNotMatch(laki, /First try/)
   assert.equal((await view()).held, undefined)
 })
+
+// U9: the Board's cards from the view: a bot's open question (answered as its chat's card is, aiAnswer), what a waiting
+// bot waits on (its soonest check-in), today's spend
+test("bots board: the view's open question, answered from the card; what a waiting bot waits on; today's spend", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Asker' })
+  const view = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id)
+  assert.equal((await view()).next, undefined, 'idle, nothing ahead')
+  await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, in: '2h', note: 'look at the checks' })
+  const nx = (await view()).next
+  assert.equal(nx.kind, 'checkin')
+  assert.match(nx.text, /look at the checks/)
+  assert.ok(nx.at > Date.now())
+  or.answers.push(call('laki_ask', { question: 'Ship it?', options: ['Yes', 'No'] }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'ship?' })
+  const v = await until(async () => (x => x?.ask && x)(await view()), 'its question in the view')
+  assert.equal(v.state, 'asks')
+  assert.match(v.ask.text, /Ship it\?/)
+  assert.deepEqual(v.ask.options.slice(0, 2), ['Yes', 'No'])
+  assert.ok(v.spend > 0, 'its spend today')
+  or.answers.push(reply({ content: 'Shipping.' }))
+  await rig.rpc('aiAnswer', { id: v.ask.id, n: 0, chat: `bot:${bot.id}` })
+  await until(async () => (x => !x.ask && x.state !== 'working')(await view()), 'answered: no question left')
+  assert.ok((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((m: any) => m.ask?.picked === 'Yes'))
+})

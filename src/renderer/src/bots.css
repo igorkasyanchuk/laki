@@ -97,3 +97,20 @@
 .bot-prev { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-2); }
 .bot-prev-chat { max-height: 320px; overflow: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-m); background: var(--well, var(--hover)); }
 .bot-prev-chat > p { margin: 0 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* U9: List | Board, and the Board: three columns of cards (stacked in a narrow window or on a phone), off ones folded */
+.bots-view { margin-left: var(--sp-3); }
+.bots-board { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); }
+.bots-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); align-items: start; }
+.narrow .bots-cols { grid-template-columns: minmax(0, 1fr); }
+.bot-col { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.bot-col-head { margin: 0; font-size: var(--fs-2); font-weight: 600; }
+.bot-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-m); background: var(--panel); cursor: pointer; min-width: 0; }
+.bot-card:hover { background: var(--hover); }
+.bot-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bot-card.off { opacity: 0.6; }
+.bot-col-needs .bot-card { border-color: var(--waiting); }
+.bot-card-head, .bot-card-foot { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.bot-card-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-card-ask { display: flex; flex-direction: column; gap: var(--sp-2); cursor: auto; }
+.bot-card-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.bots-off-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }

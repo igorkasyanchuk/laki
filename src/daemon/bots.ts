@@ -18,7 +18,7 @@ import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotView, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { trashRoot } from './archive.ts'
 import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, rtOf, save, sessions, state, turnEnds, turnWaits } from './core.ts'
@@ -473,8 +473,20 @@ export function botsView(): BotView[] | undefined {
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const asks = asksYou(b.id)
-    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)) }
+    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: line(m.text, 200), options: m.ask!.options.slice(0, 4) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
+}
+// U9: the open question the Board's card shows (asksYou's: after your last message), the newest
+const openAsk = (msgs: AiMsg[]) => msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen)
+// U9: what a waiting bot waits on: a task it marked waiting, its soonest check-in or its routine's next run, whichever
+// first (a task: now)
+function nextOf(b: Bot): BotNext | undefined {
+  const t = b.tasks?.find(x => x.state === 'waiting')
+  if (t) return { kind: 'task', text: line(t.text, 80) }
+  const w = (b.wakes ?? []).reduce<BotWakeAt | undefined>((m, x) => (!m || x.at < m.at ? x : m), undefined)
+  const r = (state.schedules ?? []).filter(s => s.askBot === b.id && s.on && s.next).reduce<Schedule | undefined>((m, s) => (!m || s.next! < m.next! ? s : m), undefined)
+  if (w && (!r || w.at <= r.next!)) return { kind: 'checkin', at: w.at, text: line(w.note, 80) }
+  if (r) return { kind: 'routine', at: r.next, text: r.name || line(r.prompt ?? '', 80) || 'a routine' }
 }
 
 // ---------- following the work: what happens in a workspace it started wakes it (turn end, an ask, a Done check's end,

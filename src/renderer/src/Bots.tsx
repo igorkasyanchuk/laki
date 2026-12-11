@@ -4,9 +4,9 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
-import type { AiMsg, BotAct, BotView, View } from '../../shared/types'
+import type { AiMsg, BotAct, BotNext, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -18,9 +18,10 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { clock, dayClock, prPill } from './text'
+import { boardColumn, clock, dayClock, prPill } from './text'
+import { ago } from '../../shared/widget'
 import { PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, snapped, snapStart, Switch, useMenu } from './ui'
+import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
@@ -57,6 +58,14 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const [tab, setTab] = useState<Tab>('chat')
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
+  // U9: List or Board, kept; ⌘K's Bots: Board opens it (laki-bots-board)
+  const [board, setBoard] = useState(() => kept('laki.botsBoard', false))
+  const boardTo = (on: boolean) => (setBoard(on), keep('laki.botsBoard', on))
+  useEffect(() => {
+    const on = () => setBoard(true)
+    addEventListener('laki-bots-board', on)
+    return () => removeEventListener('laki-bots-board', on)
+  }, [])
   const work = b ? followed(view, b.id).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
@@ -99,7 +108,10 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   )
   const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
   return (
-    <Page title="Bots" head={<><b>Bots</b><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
+    <Page title="Bots" head={<><b>Bots</b><div className="seg bots-view" role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
+      {board ? (
+        <BotsBoard bots={bots} onOpen={id => (boardTo(false), setTab('chat'), onPick(id))} />
+      ) : (
       <div className="ai-page ai-split bots-page">
         <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>
           {paused && (
@@ -191,8 +203,83 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
           {err && <div className="ai-err">{err}</div>}
         </div>
       </div>
+      )}
       {menu}
     </Page>
+  )
+}
+
+// U9: the Board: every bot at a glance in three columns (text.ts boardColumn), off ones folded at the foot. A card: its
+// icon, name, last line, age, today's spend; one that asks shows its question with its options, answered as its chat's
+// card is (aiAnswer). A click or Enter opens its chat; the arrows move between cards (←→ across the columns)
+const COLUMNS = [['needs', 'Needs you'], ['working', 'Working'], ['waiting', 'Waiting']] as const
+const nextText = (n: BotNext) => (n.kind === 'task' ? `waits: ${n.text}` : `${n.kind === 'checkin' ? 'check-in' : n.text} ${n.at ? dayClock(n.at) : ''}${n.kind === 'checkin' ? `: ${n.text}` : ''}`)
+function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => void }) {
+  const [err, setErr] = useState('')
+  const [showOff, setShowOff] = useState(false)
+  const off = bots.filter(b => boardColumn(b) === 'off')
+  const answer = (b: BotView, n: number) => (setErr(''), api.call('aiAnswer', { id: b.ask!.id, n, chat: `bot:${b.id}` }).catch(fail(setErr)))
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = (e.target as HTMLElement).closest<HTMLElement>('.bot-card')
+    if (!at || !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return
+    const cols = [...e.currentTarget.querySelectorAll('.bot-col')].map(c => [...c.querySelectorAll<HTMLElement>('.bot-card')]).filter(c => c.length)
+    const c = cols.findIndex(x => x.includes(at))
+    const i = cols[c].indexOf(at)
+    const to = e.key === 'ArrowUp' ? cols[c][i - 1] : e.key === 'ArrowDown' ? cols[c][i + 1] : (x => x?.[Math.min(i, x.length - 1)])(cols[c + (e.key === 'ArrowLeft' ? -1 : 1)])
+    if (to) e.preventDefault(), to.focus()
+  }
+  const card = (b: BotView) => (
+    <div key={b.id} className={`bot-card${b.off ? ' off' : ''}`} role="button" tabIndex={0} onClick={() => onOpen(b.id)} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), onOpen(b.id))}>
+      <div className="bot-card-head">
+        <BotIcon b={b} size={12} />
+        <b>{b.name}</b>
+        <span className="grow" />
+        {b.at && <span className="muted small">{ago(b.at)}</span>}
+      </div>
+      <div className="muted small bot-card-last">{b.over ? 'over its spend a day' : b.failed ? `failed: ${b.last ?? ''}` : (b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
+      {b.ask && (
+        <div className="bot-card-ask" onClick={e => e.stopPropagation()}>
+          <span>{b.ask.text}</span>
+          <div className="bot-card-opts">
+            {b.ask.options.map((o, n) => (
+              <button key={o} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
+                {o}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="bot-card-foot muted small">
+        {b.next && <span>{nextText(b.next)}</span>}
+        <span className="grow" />
+        {(b.spend !== undefined || b.capAt !== undefined) && <span>{`$${(b.spend ?? 0).toFixed(2)}${b.capAt !== undefined ? ` of $${b.capAt}` : ''} today`}</span>}
+      </div>
+    </div>
+  )
+  return (
+    <div className="bots-board" onKeyDown={keys}>
+      <div className="bots-cols">
+        {COLUMNS.map(([k, label]) => (
+          (list => (
+            <section key={k} className={`bot-col bot-col-${k}`} aria-label={label}>
+              <h3 className="bot-col-head">
+                {label} <span className="muted">{list.length}</span>
+              </h3>
+              {list.length ? list.map(card) : <p className="muted small">None</p>}
+            </section>
+          ))(bots.filter(b => boardColumn(b) === k))
+        ))}
+      </div>
+      {off.length > 0 && (
+        <div className="bots-off">
+          <button className="link" aria-expanded={showOff} onClick={() => setShowOff(!showOff)}>
+            {showOff ? 'Hide off' : `Show off (${off.length})`}
+          </button>
+          {showOff && <div className="bots-off-list">{off.map(card)}</div>}
+        </div>
+      )}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
   )
 }
 
@@ -301,6 +388,7 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
 const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |\d+ messages wait already)|( is off: turn it on| a day: more tomorrow)/
 function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value: string) => void }) {
   const chat = `bot:${b.id}`
+  const lift = useToastLift()
   const [d, setD] = useState<ChatData>()
   const [err, setErr] = useState('')
   const [text, setText, images, setImages] = useDraft(chat)
@@ -377,7 +465,7 @@ function BotChat({ b, view, onVault }: { b: BotView; view: View; onVault: (value
             ))}
           </div>
         )}
-        <div className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
+        <div ref={lift} className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
           <PromptInput
             value={text}
             onChange={setText}

@@ -253,3 +253,14 @@ asks), `botsView`'s `held` counts them (the banner); `botHooks.may` (main.ts) sk
 paused", `botMessage` refuses another bot's, Telegram's `aiNo` says so; `botsTick` weighs no Fresh chat. Your own
 messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale), `botsCatchUp` queues
 where each followed workspace stands, then `botsWake` sends each bot one message with the rest (check-ins, reports).
+
+U9: the Board (Bots.tsx `BotsBoard`, `laki.botsBoard` kept; ⌘K's Bots: Board sends `laki-bots-board`): text.ts
+`boardColumn` sorts the view's bots (asks, failed or over: Needs you; working; the rest Waiting; off folded). `botsView`
+gives each card what it needs, so the renderer works out no schedules: `ask` (the newest open question since your last
+message: `openAsk`, its id, text and first four options; a click is `aiAnswer` as the chat's card), `next` (`nextOf`: a
+task it marked waiting, else its soonest check-in or its routine's next run, whichever first), `spend` and `capAt`
+(cap.ts `botSpent`, `botCapToday`).
+
+U7: a page with a composer at the window's foot (a bot's chat, Laki AI) sets `--toast-bottom` on the root while it's
+drawn (ui.tsx `useToastLift`: its top's distance from the foot and `--sp-6`, as it grows or the window resizes), so a
+toast never covers Send; gone with the page (the phone bar's offset still wins when it's higher).

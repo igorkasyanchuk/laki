@@ -2855,6 +2855,12 @@ agents at work go on. Resume: each bot hears where its workspaces stand now, onc
 *Workspaces at once* (a bot's Settings › Limits, 3 unless you change it): a bot starts no more workspaces while that
 many of its own have an agent at work or asking. Its Work tab says how many.
 
+**Board** (the Bots page's head: List or Board, kept; ⌘K Bots: Board): every bot as a card in three columns, Needs you
+(it asks, its last turn failed, or it's over its spend a day), Working and Waiting; off ones under Show off. A card
+has its last line, how long ago, what it waits on (a task, its next check-in or routine) and today's spend; one that
+asks shows the question with its answers, a click answers it as its chat would. Click a card, or Enter, to open its
+chat; the arrow keys move between cards.
+
 ### Notes
 
 The rail's Notes (⌘K too; Settings › General › *Pages* turns it off) opens your notes: one list for every

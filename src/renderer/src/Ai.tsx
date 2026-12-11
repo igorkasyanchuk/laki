@@ -12,7 +12,7 @@ import { linkWorkspaces, wsLink } from './links'
 import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import { type Complete, type Inserts, PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, Page, usePageSide } from './ui'
+import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, Page, usePageSide, useToastLift } from './ui'
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
@@ -85,6 +85,7 @@ export function AiPage({
   inserts?: Inserts // the box's Insert menu: extensions' actions, for the workspace selected
   complete?: Complete // # and / for the project in the context (no files)
 }) {
+  const lift = useToastLift()
   const [d, setD] = useState<AiData>()
   const [partial, setPartial] = useState('') // A7: the answer as it streams, until its message comes
   const [tab, setTab] = useState<'chat' | 'calls' | 'info'>('chat')
@@ -267,7 +268,7 @@ export function AiPage({
                   ))}
                 </div>
               )}
-              <div className={`nw-card nw-composer ai-composer ${ready ? '' : 'off'}`}>
+              <div ref={lift} className={`nw-card nw-composer ai-composer ${ready ? '' : 'off'}`}>
                 <PromptInput
                   value={text}
                   onChange={setText}

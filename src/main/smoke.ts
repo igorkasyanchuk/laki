@@ -176,6 +176,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       writeFileSync(join(dataDir(), 'bots', helper.bot, 'acts.jsonl'), `${JSON.stringify({ at: Date.now(), kind: 'archive', ws: helper.ws, project: helper.project, label: 'bot-work', origin: 'routine: Tidy' })}\n`)
       await clickText('.bots-page .seg button', 'Activity')
     }, async () => (await hasText('.bot-acts .bot-work-row', 'Archived bot-work')) && (await hasText('.bot-acts .bot-work-row', 'routine: Tidy'))],
+    // U7: a toast over its chat stays clear of Send (ui.tsx useToastLift: --toast-bottom over the composer): a toast's
+    // box, as the window's CSS places one, never meets the Send button's
+    ['bots-toast', async () => {
+      await clickText('.bots-page .seg button', 'Chat')
+      await waitFor(() => has('.ai-composer .ai-send'), 'its Send')
+    }, () => js<boolean>("(() => { const t = document.createElement('div'); t.className = 'toasts'; t.innerHTML = '<div class=\"toast\">A toast over the chat, long enough to reach across</div>'; document.body.append(t); const a = t.firstElementChild.getBoundingClientRect(), b = document.querySelector('.ai-composer .ai-send').getBoundingClientRect(); t.remove(); return a.height > 0 && b.height > 0 && (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) })()")],
+    // U9: the Board: its three columns, the bot a card in Waiting; List again after
+    ['bots-board', () => clickText('.bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
+    ['bots-list', () => clickText('.bots-view button', 'List'), '.bots-list'],
     ['workflows', async () => {
       const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
       for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })
