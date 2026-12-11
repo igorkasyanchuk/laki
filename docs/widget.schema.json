@@ -326,6 +326,10 @@
                 },
                 "description": "Steps it can hold: before Laki ships, merges or archives a workspace it runs, the step’s facts as JSON on stdin; { \"ok\": false, \"why\", \"fix\" } holds it (the user may do it anyway). tool: each tool call Claude makes ({ gate, ws, tab, tool, input }): { \"ok\": false, \"why\" } refuses it, { \"input\": {…} } changes it (Claude asks the user); 3 s for all. Command actions only"
               },
+              "failClosed": {
+                "type": "boolean",
+                "description": "A tool gate that must hold: its error, no time left, or Laki not answering (restarting) denies the call (Claude may try again) instead of letting it go"
+              },
               "tool": {
                 "type": "object",
                 "additionalProperties": false,
