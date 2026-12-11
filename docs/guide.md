@@ -874,7 +874,9 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   `TOKEN=` value) in the lines it adds, lockfiles, binary files and files over 1 MB aside: each found shows its file,
   line and itself masked, and stops the ship; *Untick* leaves the file out, *Not a secret* ships it and remembers that
   one for that file in the workspace (`laki ship` exits 1 unless `--allow-secrets`; an agent can't pass it). A branch that added or
-  changed a git hook Ship would run as you (`.husky`, a `core.hooksPath` in the worktree) stops it the same way, each
+  changed a git hook Ship would run as you (`.husky`, a `core.hooksPath` in the worktree), or, while a hook is there,
+  what it runs (lint-staged's, lefthook's or pre-commit's config; `package.json`'s `lint-staged`, `husky`,
+  `simple-git-hooks` or a script the hook runs) stops it the same way, each
   file named with *View diff*: *Run them* or *Skip all hooks this time* (`--allow-hooks`, `--no-hooks`; never an
   agent's, nor over remote access). When the PR Ship opened
   has grown by a third since (files or lines), a line on top says so, with *Update description*: a new draft, made as

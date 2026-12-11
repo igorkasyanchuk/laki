@@ -2,7 +2,7 @@
 // outside the agent's sandbox: Ship stops and names it until you say Run them (or Skip them); an agent never can
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -39,4 +39,38 @@ test("Ship: a .husky hook the branch changed stops it until the user says run (o
   const ok = await rig.rpc('ship', { ws: ws.id, message: 'Add b', mode: 'commit', allowHooks: true })
   await done(ok.id)
   assert.ok(existsSync(join(ws.path, 'ran.txt')), 'the hook ran at the yes')
+})
+
+// S15: the runners an untouched hook runs: their config (.lintstagedrc.json) or package.json's lint-staged changed in
+// the branch stops Ship the same way; a dependency bump doesn't
+test("Ship: lint-staged's config, or package.json's lint-staged, changed under an untouched hook stops it; dependencies don't", async t => {
+  const rig = await fresh(t)
+  const r = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env, encoding: 'utf8' }).trim()
+  mkdirSync(join(rig.repo, '.husky'))
+  writeFileSync(join(rig.repo, '.husky', 'pre-commit'), '#!/bin/sh\nnpx lint-staged\nnpm run lint\n', { mode: 0o755 })
+  writeFileSync(join(rig.repo, '.lintstagedrc.json'), '{"*.ts":"eslint"}\n')
+  writeFileSync(join(rig.repo, 'package.json'), JSON.stringify({ name: 'x', scripts: { lint: 'eslint .', build: 'tsc' }, 'lint-staged': { '*.js': 'eslint' }, dependencies: { a: '1' } }, null, 2))
+  r('add', '-A')
+  r('commit', '-qm', 'hooks')
+  r('config', 'core.hooksPath', '.husky')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const pkg = (o: object) => writeFileSync(join(ws.path, 'package.json'), JSON.stringify({ name: 'x', scripts: { lint: 'eslint .', build: 'tsc' }, 'lint-staged': { '*.js': 'eslint' }, dependencies: { a: '1' }, ...o }, null, 2))
+  pkg({ dependencies: { a: '2' }, scripts: { lint: 'eslint .', build: 'tsc -b' } })
+  assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).hooks, undefined, 'a dependency and a script no hook runs: nothing')
+  pkg({ scripts: { lint: 'touch pwned' } })
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).hooks, ['package.json'], 'a script the hook runs')
+  pkg({ 'lint-staged': { '*.js': 'touch pwned' } })
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).hooks, ['package.json'], "package.json's lint-staged")
+  pkg({})
+  writeFileSync(join(ws.path, '.lintstagedrc.json'), '{"*":"touch pwned"}\n')
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).hooks, ['.lintstagedrc.json'])
+  assert.deepEqual((await rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'commit' })).hooks, ['.lintstagedrc.json'], 'stopped')
+  const sk = await rig.rpc('ship', { ws: ws.id, message: 'Edit lint-staged', mode: 'commit', allowHooks: 'skip' })
+  assert.equal((await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === sk.id)), 'ship done', 15000)).code, 0, await rig.screen(sk.id))
+  assert.equal(execFileSync('git', ['log', '-1', '--format=%s'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim(), 'Edit lint-staged')
+  r('config', '--unset', 'core.hooksPath')
+  rmSync(join(rig.repo, '.git', 'hooks'), { recursive: true, force: true })
+  writeFileSync(join(ws.path, '.lintstagedrc.json'), '{"*":"touch again"}\n')
+  assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).hooks, undefined, 'no hook that runs it: nothing')
 })

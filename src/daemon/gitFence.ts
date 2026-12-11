@@ -83,8 +83,9 @@ export function gitTampered(path: string): string | undefined {
 // own files: core.hooksPath when it's inside the worktree, and .husky. Each such path the candidate tree (treeOf's)
 // changes against where the branch left its base, and each file on disk there git doesn't track (husky's ignored .husky/_)
 // that isn't the same as in the project's own checkout: an agent's edit there would run outside its sandbox at the next
-// Ship. g: core's git in the worktree (out of core's cycle); checkout: the project's folder. ponytail: a hook's script
-// may run more of the branch's files (package.json's scripts, lint-staged's config): those aren't checked
+// Ship. g: core's git in the worktree (out of core's cycle); checkout: the project's folder. S15: while a hook Ship runs
+// is there, the hook runners' config too (runnerChanges). ponytail: a hook's script may run more of the branch's files
+// (a script file a package.json script names): those aren't checked
 export async function hookChanges(ws: Workspace, tree: string, g: (...args: string[]) => Promise<string>, checkout?: string): Promise<string[]> {
   const dirs = new Set(['.husky'])
   const hp = (await g('config', '--get', 'core.hooksPath').catch(() => '')).trim()
@@ -93,6 +94,7 @@ export async function hookChanges(ws: Workspace, tree: string, g: (...args: stri
   const from = (await g('merge-base', ws.base, 'HEAD').catch(() => '')).trim() || ws.base
   const specs = [...dirs].map(d => `:(literal)${d}`) // a hooksPath's own :(exclude) or * is a name, never pathspec magic
   const out = (await g('diff-tree', '-r', '-z', '--name-only', '--no-renames', from, tree, '--', ...specs)).split('\0').filter(Boolean)
+  if (!ws.host) out.push(...(await runnerChanges(ws.path, from, tree, g).catch(() => [])))
   if (ws.host || !checkout) return out
   const loose = (await g('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...specs).catch(() => '')).split('\0').filter(Boolean)
   const same = (f: string) => {
@@ -103,6 +105,65 @@ export async function hookChanges(ws: Workspace, tree: string, g: (...args: stri
     }
   }
   return [...out, ...loose.filter(f => !same(f))]
+}
+// S15: what the hooks Ship runs (SHIP_HOOKS, each executable in git's hooks folder, core.hooksPath's) run in turn from
+// the branch: lint-staged's, lefthook's and pre-commit's config, and package.json's lint-staged, husky and
+// simple-git-hooks, or a script the hook text (husky's .husky/<name> too) names, through npm, pnpm, yarn or bun, and
+// the scripts those name. Only while such a hook is there: none, nothing runs them
+const SHIP_HOOKS = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-push']
+const RUNNER_SPECS = [':(glob)**/.lintstagedrc', ':(glob)**/.lintstagedrc.*', ':(glob)**/lint-staged.config.*', ':(glob)**/lefthook.yml', ':(glob)**/.lefthook.yml', ':(glob)**/lefthook-local.yml', ':(literal).pre-commit-config.yaml', ':(glob)**/package.json']
+const RUNNER_KEYS = ['lint-staged', 'husky', 'simple-git-hooks']
+// the package.json scripts a text runs: npm run x, npm test, yarn x, pnpm x, bun run x
+export function scriptsRun(text: string): string[] {
+  return [...text.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+|run\s+-s\s+)?(?:--?[\w-]+\s+)*([\w:.@/-]+)/g)].map(m => (m[1] === 't' ? 'test' : m[1]))
+}
+// what of package.json's two sides the hooks would run differently: its runner keys, the scripts the hooks name (and
+// those name, their pre- and post-). Unparseable: changed
+export function packageRunsChanged(was: string, now: string, hookText: string): boolean {
+  let a: Record<string, unknown>, b: Record<string, unknown>
+  try {
+    a = was ? JSON.parse(was) : {}
+    b = JSON.parse(now)
+  } catch {
+    return true
+  }
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y)
+  if (RUNNER_KEYS.some(k => !same(a[k], b[k]))) return true
+  const sa = (a.scripts ?? {}) as Record<string, unknown>
+  const sb = (b.scripts ?? {}) as Record<string, unknown>
+  const seen = new Set<string>()
+  const todo = scriptsRun(hookText)
+  while (todo.length) {
+    const s = todo.pop()!
+    if (seen.has(s)) continue
+    seen.add(s)
+    for (const x of [s, `pre${s}`, `post${s}`]) {
+      if (!same(sa[x], sb[x])) return true
+      if (typeof sb[x] === 'string') todo.push(...scriptsRun(sb[x] as string))
+    }
+  }
+  return false
+}
+async function runnerChanges(path: string, from: string, tree: string, g: (...args: string[]) => Promise<string>): Promise<string[]> {
+  const dir = resolve(path, (await g('rev-parse', '--git-path', 'hooks')).trim())
+  const read = (f: string) => {
+    try {
+      const st = statSync(f)
+      return st.isFile() ? readFileSync(f, 'utf8') : undefined
+    } catch {
+      return undefined
+    }
+  }
+  const live = SHIP_HOOKS.filter(h => (statSync(join(dir, h), { throwIfNoEntry: false })?.mode ?? 0) & 0o111)
+  if (!live.length) return []
+  const text = live.flatMap(h => [read(join(dir, h)), read(join(path, '.husky', h))]).filter(Boolean).join('\n')
+  const changed = (await g('diff-tree', '-r', '-z', '--name-only', '--no-renames', from, tree, '--', ...RUNNER_SPECS)).split('\0').filter(Boolean)
+  const out: string[] = []
+  for (const f of changed) {
+    if (!f.endsWith('package.json')) out.push(f)
+    else if (packageRunsChanged(await g('show', `${from}:${f}`).catch(() => ''), await g('show', `${tree}:${f}`).catch(() => '{}'), text)) out.push(f)
+  }
+  return out
 }
 // a worktree's git worktree lock: its reason ('' when none given), undefined when it isn't locked (or isn't a worktree)
 export function worktreeLock(path: string): string | undefined {
