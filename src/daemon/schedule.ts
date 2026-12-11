@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { aiOn, flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
+import { aiOn, type AwayKept, flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
@@ -808,7 +808,8 @@ const HOOK_BODY = 8000 // a webhook's body in the prompt, at most
 // a key (after a wake, input since it: a wake nobody touched isn't back). An away task runs once an away, once it has
 // lasted its minutes (trigger.away, 10 unset); a back task as you're back from at least that long away, its wait (0 to
 // 5 min) later, unless you're away again first. Each one's gap and runs a day, like every event's (onEvent).
-// ponytail: in memory: a daemon restart forgets an away under way
+// W1: kept in the state as it changes (state.awayState: an away, a back, the last wake, each task already run), so a
+// restart (an update, a crash) neither forgets an away under way nor runs its tasks again; one kept over a day ago goes
 type Away = { since: number; reason: 'lock' | 'idle' | 'sleep'; ran: Set<string> }
 const AWAY_IDLE = 60 // seconds with no input that start an away (a task's own minutes say when it runs)
 const AWAY_MIN = 10
@@ -816,7 +817,33 @@ const REASON = { lock: 'locked', idle: 'idle', sleep: 'asleep' }
 let away: Away | undefined
 let back: (Away & { at: number }) | undefined
 let woke: number | undefined // the last wake: back needs input after it
+let kept: string | undefined // what state.awayState says (undefined: not read yet)
+const AWAY_KEEP = 24 * 3600e3
+const awaySnap = () => JSON.stringify([away && { since: away.since, reason: away.reason, ran: [...away.ran] }, back && { since: back.since, reason: back.reason, at: back.at, ran: [...back.ran] }, woke])
+function awayLoad(now: number) {
+  const s = state.awayState
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  const of = (x: unknown): Away | undefined => {
+    const a = x as Partial<AwayKept> | undefined
+    return a && num(a.since) && (a.reason === 'lock' || a.reason === 'idle' || a.reason === 'sleep') ? { since: a.since, reason: a.reason, ran: new Set(Array.isArray(a.ran) ? a.ran.filter(r => typeof r === 'string') : []) } : undefined
+  }
+  if (s && num(s.saved) && now - s.saved < AWAY_KEEP && s.saved <= now) {
+    away = of(s.away)
+    const b = of(s.back)
+    back = b && num(s.back?.at) ? { ...b, at: s.back.at } : undefined
+    woke = num(s.woke) ? s.woke : undefined
+  } else if (s) (state.awayState = undefined), save() // a day old, or not one
+  kept = awaySnap()
+}
+function awayKeep(now: number) {
+  const snap = awaySnap()
+  if (snap === kept) return
+  kept = snap
+  state.awayState = away || back || woke !== undefined ? { ...(away && { away: { since: away.since, reason: away.reason, ran: [...away.ran] } }), ...(back && { back: { since: back.since, reason: back.reason, at: back.at, ran: [...back.ran] } }), ...(woke !== undefined && { woke }), saved: now } : undefined
+  save()
+}
 export function awayCheck(p: { idle?: unknown; locked?: unknown; slept?: unknown }, now = clock()) {
+  if (kept === undefined) awayLoad(now)
   const idle = Math.max(0, Number(p.idle) || 0)
   const locked = p.locked === true
   const slept = typeof p.slept === 'number' && Number.isFinite(p.slept) && p.slept < now ? p.slept : undefined
@@ -831,7 +858,7 @@ export function awayCheck(p: { idle?: unknown; locked?: unknown; slept?: unknown
   else if (away && touched) (back = { ...away, at: now, ran: new Set() }), (away = undefined), (woke = undefined)
   else if (away) away.since = Math.min(away.since, now - idle * 1000) // its last input, as the idle time says
   if (back && now - back.at > 6 * 60e3) back = undefined // waits are 5 minutes at most
-  if (safeOn()) return
+  if (safeOn()) return awayKeep(now)
   for (const s of state.schedules ?? []) {
     const t = s.trigger
     if ((t?.event !== 'away' && t?.event !== 'back') || !s.on || s.archived || projectArchived(s.project)) continue
@@ -846,6 +873,7 @@ export function awayCheck(p: { idle?: unknown; locked?: unknown; slept?: unknown
     const ev: TaskEventIn = { id: `${t.event}:${a.since}`, kind: t.event, words, away: { minutes, since: a.since, reason: a.reason } }
     void onEvent(s, ev, now).catch(e => log(`scheduled task ${s.id}: ${(e as Error).message}`))
   }
+  awayKeep(now)
 }
 // gh's args for a repo named (an SSH host's project: its folder isn't on this Mac): an API path's {owner}/{repo} filled,
 // else -R

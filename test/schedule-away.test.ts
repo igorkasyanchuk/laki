@@ -2,6 +2,8 @@
 // away that has lasted its minutes; a back task as you're back from at least that long away; a wake nobody touched
 // isn't back; {{away.*}} in the prompt; its fields checked
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
 import { fillAway, fillEvent } from '../src/shared/fence.ts'
@@ -49,4 +51,43 @@ test('{{away.*}} in the prompt: minutes, since (HH:MM), reason; none (Run now): 
   assert.equal(fillEvent('Away {{away.minutes}} min from {{away.since}} ({{away.reason}}): catch me up', ev), 'Away 42 min from 14:05 (lock): catch me up')
   assert.equal(fillEvent('Catch me up', ev), "Catch me up\n\nWhat started it: you're back after 42 min away (locked).")
   assert.equal(fillAway('Away {{away.minutes}} min'), 'Away  min')
+})
+
+// W1: away and back kept across a restart (state.awayState, as they change): an away task already run isn't run again,
+// a longer one still runs at its minutes (the away's start kept), back after it; one kept over a day ago is dropped
+test('away and back survive a daemon restart: a task run is not run again, a longer one runs at its minutes', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const task = (event: string, o: object, prompt: string) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt, trigger: { event, ...o } })
+  const short = await task('away', { away: 10, gap: 0 }, 'A short away')
+  const long = await task('away', { away: 20, gap: 0 }, 'A long away')
+  const back = await task('back', { away: 10, gap: 0 }, 'Back')
+  const runs = async (id: string) => ((await rig.rpc('state')).runs ?? []).filter((r: { schedule: string }) => r.schedule === id)
+  const presence = (o: object) => rig.rpc('presence', o)
+  const file = join(rig.data, 'state.json')
+  const kept = () => JSON.parse(readFileSync(file, 'utf8')).awayState
+
+  await presence({ idle: 5, locked: false })
+  await presence({ idle: 12 * 60, locked: true }) // 12 min: the short one runs
+  await until(async () => (await runs(short.id)).length === 1, 'the short away task ran')
+  await until(() => kept()?.away?.ran?.includes(short.id), 'kept, its run too')
+  await rig.stop()
+  await rig.start()
+  await presence({ idle: 14 * 60, locked: true }) // the same away after the restart
+  await new Promise(r => setTimeout(r, 500))
+  assert.equal((await runs(short.id)).length, 1, 'not run again')
+  assert.equal((await runs(long.id)).length, 0)
+  await presence({ idle: 21 * 60, locked: true })
+  await until(async () => (await runs(long.id)).length === 1, 'the long one at its minutes')
+  assert.match((await runs(long.id))[0].event, /you stepped away \(locked\) 21 min ago/)
+  await presence({ idle: 0, locked: false })
+  await until(async () => (await runs(back.id)).length === 1, 'back')
+  assert.match((await runs(back.id))[0].event, /you're back after 21 min away \(locked\)/)
+
+  // a day old: dropped, a new away runs the short one again
+  await rig.stop()
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), awayState: { away: { since: Date.now() - 30 * 60e3, reason: 'lock', ran: [short.id] }, saved: Date.now() - 25 * 3600e3 } }))
+  await rig.start()
+  await presence({ idle: 11 * 60, locked: true })
+  await until(async () => (await runs(short.id)).length === 2, 'a day-old away forgotten')
 })

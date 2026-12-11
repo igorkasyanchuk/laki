@@ -139,8 +139,10 @@ sleep, or `idle` past `AWAY_IDLE` (60 s), from its last input (now − idle, the
 in that minute, and after a wake input since it (`woke`), else a wake nobody touched would count. An away task runs once
 an away (`ran`) when it has lasted its minutes; a back task when the away it ended was that long, `wait` minutes after
 (the 15 s ticks; an away again first: none). The event goes through `onEvent` (its gap and runs a day); `TaskEventIn.away`
-fills `{{away.minutes}}`, `.since` (HH:MM), `.reason` (fence.ts `fillAway`; Run now: empty). ponytail: in memory, a
-daemon restart forgets an away under way. Tested in `test/schedule-away.test.ts`.
+fills `{{away.minutes}}`, `.since` (HH:MM), `.reason` (fence.ts `fillAway`; Run now: empty). W1: the away, the back,
+the last wake and each task's run are kept in `state.awayState` as they change (`awayKeep`; read back at the first
+presence after a start, `awayLoad`, dropped when kept over a day ago), so a restart neither forgets an away under way
+nor runs its tasks again. Tested in `test/schedule-away.test.ts`.
 
 A run's workspaces (T5, `ws: new` only): after a run starts, `keepTidy` archives the task's run workspaces past `keep`
 (unset 5, 0 all), oldest first, only when nothing is lost: wsArchive's `ifClean` (R1), no open PR, not pinned, no

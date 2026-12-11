@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Away and back tasks keep their place across a restart or an update: none runs twice, none is missed
 - Bots › ⋯ › About you: what every bot knows of you, in each one's prompt; a memory line's Keep it for every bot moves it there
 - A bot on Codex or claude -p counts its asks toward its *Spend a day* at their API price, so a runaway stops there too
 - `laki screen --reply` gives Grok's, Antigravity's and OpenCode's whole last answer, not the end of their screen
