@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const calls = (...xs: [string, object][]) => reply({ content: '', tool_calls: xs.map(([name, args]) => ({ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) })
@@ -589,4 +589,40 @@ test('bot routines on an event: woken from an event, its body fenced; its projec
   assert.ok(rs.filter((r: any) => r.skipped).every((r: any) => /^dropped: webhook gh/.test(r.what)))
   const chat = (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
   assert.equal(chat.filter((m: any) => /heard 20 events today, its most/.test(m.text ?? '')).length, 1, 'said once')
+})
+
+// R12: a task waiting 3 days with nothing to bring it back (no check-in that names it, no workspace of its it follows):
+// one check-back, never again; one with a check-in or a followed workspace left alone
+test('bot tasks: one waiting 3 days with nothing to bring it back wakes its bot once; a check-in or a followed workspace: none', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: a.id, botKey: BOT_KEY })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${a.id}` })).chat
+  const stuck = (await A('botTasks', { op: 'add', text: 'Wait for the vendor reply', state: 'waiting' })).task
+  const named = (await A('botTasks', { op: 'add', text: 'Wait for the design review', state: 'waiting' })).task
+  await A('botWake', { in: '10d', note: 'look at Wait for the design review' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one', bot: a.id, botKey: BOT_KEY })
+  await A('botTasks', { op: 'add', text: 'Wait for its PR', state: 'waiting', ws: ws.id })
+  const t0 = Date.now()
+  await rig.rpc('scheduleTick', { now: t0 + 2 * 86400e3 })
+  await sleep(300)
+  assert.equal(or.hits.length, 0, 'two days: not yet')
+  or.answers.push(reply({ content: 'Set a check-in.' }))
+  await rig.rpc('scheduleTick', { now: t0 + 3 * 86400e3 + 60e3 })
+  await until(() => or.hits.length === 1, 'its check-back')
+  const lines = (await chat()).filter((m: any) => m.laki && /has waited 3 days with nothing to bring it back/.test(m.text))
+  assert.equal(lines.length, 1)
+  assert.match(lines[0].text, new RegExp(`Wait for the vendor reply.*\\(${stuck.id}\\)`))
+  assert.ok(!/design review|its PR/.test(lines[0].text), 'a check-in names it; a workspace it follows')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${a.id}` })).busy, 'answered')
+  await rig.rpc('scheduleTick', { now: t0 + 5 * 86400e3 })
+  await sleep(300)
+  assert.equal(or.hits.length, 1, 'once')
+  assert.ok((await A('botTasks', {})).tasks.find((x: any) => x.id === stuck.id).checkedAt)
+  await A('botTasks', { op: 'set', id: named.id, state: 'open' })
+  assert.equal((await A('botTasks', {})).tasks.find((x: any) => x.id === named.id).waitAt, undefined, 'out of waiting: its wait gone')
 })

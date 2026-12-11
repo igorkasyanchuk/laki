@@ -73,7 +73,9 @@ export function botWake(o: { bot?: string; in?: string; at?: string; note?: stri
   b.wakes = [...(b.wakes ?? []), { id: randomUUID().slice(0, 8), at, note }].sort((x, y) => x.at - y.at)
   return done({ wake: b.wakes.find(w => w.note === note && w.at === at), at: new Date(at).toISOString() })
 }
-// schedule.ts' tick (botHooks.tick): each check-in due goes to its chat; done tasks past 30 days drop off
+// schedule.ts' tick (botHooks.tick): each check-in due goes to its chat; done tasks past 30 days drop off; a task waiting
+// 3 days with nothing to bring it back: one check-back (R12)
+const WAIT_CHECK = 3 * 86400e3
 export function botsTick(t = now()) {
   let moved = false
   for (const b of state.bots ?? []) {
@@ -82,6 +84,13 @@ export function botsTick(t = now()) {
       b.wakes = b.wakes!.filter(w => w.at > t)
       if (!b.wakes.length) delete b.wakes
       for (const w of due) botReport(b.id, `Your check-in: ${w.note}`)
+      moved = true
+    }
+    // R12: a task waiting WAIT_CHECK with nothing to bring it back (no check-in about it, no workspace of its it follows):
+    // asked once (checkedAt) to set a check-in, open it again or close it; a bot off, paused or past its spend skipped
+    const stuck = b.tasks?.filter(x => x.state === 'waiting' && !x.checkedAt && t - (x.waitAt ?? x.at) >= WAIT_CHECK && !checkIn(b, x) && !(x.ws ?? []).some(id => (w => !!w && !w.archived && w.fromBot?.id === b.id && !w.fromBot.stopped && !w.fromBot.unfollowed)(state.workspaces.find(y => y.id === id)))) ?? []
+    if (stuck.length && !botsPaused() && (() => { try { return botMay(b), true } catch { return false } })()) {
+      for (const x of stuck) (x.checkedAt = t), botReport(b.id, `Your task “${x.text}” (${x.id}) has waited ${Math.floor((t - (x.waitAt ?? x.at)) / 86400e3)} days with nothing to bring it back: set a check-in for it (laki_bot_wake), open it again, or mark it done (laki_bot_tasks)`)
       moved = true
     }
     const old = b.tasks?.filter(x => x.state === 'done' && (x.doneAt ?? x.at) < t - 30 * 86400e3) ?? []
@@ -165,6 +174,9 @@ export function botChatRm(o: { id: string; name: string }) {
 // R13: a bot's own done (op done, or state done) waits while its work isn't over: an agent of the task's workspaces at
 // work or asking, its PR still open (the daemon's last read: no GitHub call), a check-in that names it. force with a why
 // (20 characters at least) marks it anyway, the why in its Activity. The user's tick (botSet tasks) is never held
+// a check-in of its that names the task (its id, or its text when that's 8 characters or more: a short one, PR or fix,
+// names every other one)
+const checkIn = (b: Bot, x: BotTask) => (text => b.wakes?.find(w => w.note.includes(x.id) || (text.length >= 8 && w.note.toLowerCase().includes(text))))(x.text.toLowerCase())
 function notDone(b: Bot, x: BotTask) {
   for (const id of x.ws ?? []) {
     const w = state.workspaces.find(y => y.id === id)
@@ -174,8 +186,7 @@ function notDone(b: Bot, x: BotTask) {
     const pr = prOf(id)
     if (pr?.state === 'OPEN') return `${wsShown(w)}'s PR #${pr.number} is still open`
   }
-  const text = x.text.toLowerCase()
-  const w = b.wakes?.find(w => w.note.includes(x.id) || (text.length >= 8 && w.note.toLowerCase().includes(text))) // a short text (PR, fix) names every other one
+  const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
 export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string }) {
@@ -190,7 +201,7 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
     const text = line(o.text, 300)
     if (!text) throw new Error('the task (text)')
     if (list.length >= BOT_TASKS) throw new Error(`${BOT_TASKS} tasks at most: mark some done`)
-    const x: BotTask = { id: randomUUID().slice(0, 8), text, state: st ?? 'open', at: now(), ...(ws?.length && { ws }) }
+    const x: BotTask = { id: randomUUID().slice(0, 8), text, state: st ?? 'open', at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now() }) }
     list.push(x)
     return done({ task: x })
   }
@@ -203,9 +214,10 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
     if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
     botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(botChat(b.id)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
   }
-  if (op === 'done') Object.assign(x, { state: 'done', doneAt: now() })
+  if (op === 'done') Object.assign(x, { state: 'done', doneAt: now(), waitAt: undefined, checkedAt: undefined })
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text
+    if (st && st !== x.state) Object.assign(x, { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }) // R12: its wait starts over
     if (st) Object.assign(x, { state: st, doneAt: st === 'done' ? now() : undefined })
     if (ws) x.ws = ws.length ? ws : undefined
   } else throw new Error('op: add, set, done or list')

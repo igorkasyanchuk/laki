@@ -1404,7 +1404,7 @@ export const BOT_WIP = 3
 // summarize: its chat summed up into one learned memory line first
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
 export type BotWakeAt = { id: string; at: number; note: string }
-export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number }
+export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */ }
 export type BotFolder = { path: string; write?: true }
 export const BOT_LEVELS = ['laki', 'ask', 'full'] as const
 export type BotLevel = (typeof BOT_LEVELS)[number]

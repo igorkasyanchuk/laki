@@ -141,7 +141,10 @@ name (`shared/icons.ts`).
 "only in a bot's chat"; GATES keeps agents out). **Check-ins** (`laki_bot_wake { in | at, note, cancel }`, `Bot.wakes`,
 `BOT_WAKES`): `schedule.ts` `scheduleTick` calls `botHooks.tick` (`botsTick`), which puts each due one in its chat as
 Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. **Tasks** (`laki_bot_tasks`,
-`Bot.tasks`, `BOT_TASKS`; botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). **Its workspaces**
+`Bot.tasks`, `BOT_TASKS`; botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). R12: a task's `waitAt`
+(as it starts waiting, gone as it leaves); `botsTick` wakes the bot once (`checkedAt`) for one waiting `WAIT_CHECK` (3
+days) with no check-in that names it (`checkIn`) and no workspace of its it follows, a bot off, paused or past its spend
+skipped: set a check-in, open it again or mark it done. **Its workspaces**
 (`laki_bot_workspaces`: the ones it started, each one's agents, PR, checks, Done check and last line). **Another bot**
 (`laki_bot_message { to, text, wait, files }`): `botRun` with `sender` and `origin` "<name> (another bot)", never the
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day

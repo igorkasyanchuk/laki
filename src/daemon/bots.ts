@@ -297,7 +297,7 @@ export function tasksOf(v: unknown, was: BotTask[] = []): BotTask[] | undefined 
     const old = was.find(t => t.id === (x as BotTask)?.id)
     if (!old) return []
     const st = (['open', 'waiting', 'done'] as const).find(s => s === (x as BotTask).state) ?? old.state
-    return [{ ...old, text: line((x as BotTask).text, 300) || old.text, state: st, ...(st === 'done' ? { doneAt: old.doneAt ?? now() } : { doneAt: undefined }) }]
+    return [{ ...old, text: line((x as BotTask).text, 300) || old.text, state: st, ...(st === 'done' ? { doneAt: old.doneAt ?? now() } : { doneAt: undefined }), ...(st !== old.state && { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }) }] // R12: its wait starts over
   })
   return out.length ? out : undefined
 }
