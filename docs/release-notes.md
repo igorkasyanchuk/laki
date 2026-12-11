@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.91.0 · Dec 11, 2026
 
 - Away and back tasks keep their place across a restart or an update: none runs twice, none is missed
 - Bots › ⋯ › About you: what every bot knows of you, in each one's prompt; a memory line's Keep it for every bot moves it there
