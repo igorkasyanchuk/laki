@@ -942,7 +942,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   }
   // the sheet's layout facts, a report: text cut short where it doesn't fit (text-overflow: clip, its own words wider
   // than its box; a scroller's not), and what reaches past the window's sides unclipped; 20 of each at most
-  const facts = () => js<{ clipped: string[]; over: string[] }>(`(() => {
+  // M4: and a page's own layout rules broken (layout): a phone's Reader box whose field is under 80% of its width
+  const facts = () => js<{ clipped: string[]; over: string[]; layout: string[] }>(`(() => {
     const name = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')
     const clipped = [], over = []
     const shut = e => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false } // clipped on the way: not seen past the side
@@ -953,9 +954,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (words && cs.textOverflow === 'clip' && !/auto|scroll/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 1) clipped.push(name(e))
       if (r.width && (r.right > innerWidth + 1 || r.left < -1) && !shut(e)) over.push(name(e))
     }
-    return { clipped: [...new Set(clipped)].slice(0, 20), over: [...new Set(over)].slice(0, 20) }
+    const layout = []
+    for (const b of document.querySelectorAll('.narrow .rd-box')) {
+      const t = b.querySelector(':scope > textarea'), cs = getComputedStyle(b), inner = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      const pct = t && inner > 0 ? Math.round((t.getBoundingClientRect().width / inner) * 100) : 100
+      if (pct < 80) layout.push("the Reader box's field: " + pct + '% of its width (80% at least)')
+    }
+    return { clipped: [...new Set(clipped)].slice(0, 20), over: [...new Set(over)].slice(0, 20), layout }
   })()`)
-  const out: { name: string; ok: boolean; ms: number; why?: string; facts?: { clipped: string[]; over: string[] } }[] = []
+  const out: { name: string; ok: boolean; ms: number; why?: string; facts?: { clipped: string[]; over: string[]; layout: string[] } }[] = []
   // E8: the page's start to its first sidebar row painted (main.tsx' mark): what a lazy page saves shows here
   const first = await js<number>("performance.getEntriesByName('laki-sidebar')[0]?.startTime ?? -1").catch(() => -1)
   if (!process.env.LAKI_SMOKE_FIRST) out.push({ name: 'first-row', ok: first >= 0, ms: Math.round(first), ...(first < 0 && { why: 'no laki-sidebar mark' }) }) // Welcome has no row

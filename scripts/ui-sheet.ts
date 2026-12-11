@@ -41,7 +41,7 @@ try {
 const prev = join(dir, 'prev')
 if (before.length && existsSync(dir)) base ? cpSync(base, prev, { recursive: true, filter: f => f === base || f.endsWith('.png') }) : renameSync(aside, prev)
 if (!existsSync(join(dir, 'result.json'))) throw new Error('no dist/ui-sheet/result.json: the window never finished') // a baseline's too: no sheet ran
-type Step = { name: string; ok: boolean; why?: string; facts?: { clipped: string[]; over: string[] }; diff?: number; new?: true }
+type Step = { name: string; ok: boolean; why?: string; facts?: { clipped: string[]; over: string[]; layout?: string[] }; diff?: number; new?: true } // layout (M4): a page's own rules broken
 const steps = new Map((JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')) as Step[]).map(s => [s.name, s]))
 for (const s of steps.values()) if (existsSync(join(dir, `${s.name}.png`))) Object.assign(s, fileDiff(join(dir, `${s.name}.png`), join(prev, `${s.name}.png`)))
 // a step's name is <look>-<theme>-<page>: the page is what's left after the look and the theme
@@ -55,7 +55,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 const cols = looks.flatMap(l => themes.map(t => `${l}-${t}`))
 const factsOf = (s: Step) => {
   const f = s.facts
-  return [!s.ok && `<b>failed</b>: ${esc(s.why ?? '')}`, f?.clipped.length && `<span title="${esc(f.clipped.join('\n'))}">${f.clipped.length} clipped</span>`, f?.over.length && `<span title="${esc(f.over.join('\n'))}">${f.over.length} past the edge</span>`].filter(Boolean)
+  return [!s.ok && `<b>failed</b>: ${esc(s.why ?? '')}`, f?.clipped.length && `<span title="${esc(f.clipped.join('\n'))}">${f.clipped.length} clipped</span>`, f?.over.length && `<span title="${esc(f.over.join('\n'))}">${f.over.length} past the edge</span>`, f?.layout?.length && `<b>layout</b>: ${esc(f.layout.join('; '))}`].filter(Boolean)
 }
 const cell = (c: string, p: string) => {
   const s = steps.get(`${c}-${p}`)
@@ -133,4 +133,5 @@ if (changed.length > 20) console.log(`  … and ${changed.length - 20} more: ${j
 // a page that didn't show what it must (or showed what it mustn't: sheetPages.ts) fails the run, named; against a
 // baseline it's a report (release.sh asks you to look)
 for (const s of failed) console.error(`✖ ${s.name}: ${s.why ?? 'failed'}`)
+for (const s of steps.values()) if (s.facts?.layout?.length) console.log(`layout: ${s.name}: ${s.facts.layout.join('; ')}`) // M4: a report, as the other facts
 if (failed.length && !base) process.exitCode = 1

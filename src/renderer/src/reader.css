@@ -68,6 +68,14 @@
 .rd-box textarea { flex: 1; resize: none; padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--fg); font: inherit; }
 .rd-box textarea:focus { outline: none; border-color: var(--accent); }
 .rd-box textarea:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+/* M4: a phone's box (.narrow): the field across the top row, the mode chip, the buttons and Send (at the right) on a
+   row under it, each 44px to touch (ui-sheet's layout fact: the field 80% of the box at least) */
+.narrow .rd-box { flex-wrap: wrap; align-items: center; row-gap: var(--sp-3); }
+.narrow .rd-box.capsule { border-radius: var(--r-xl); }
+.narrow .rd-box textarea { order: -1; flex: 1 0 100%; min-width: 0; }
+.narrow .rd-box > button { min-height: 44px; }
+.narrow .rd-box > .ib { min-width: 44px; }
+.narrow .rd-box > button[type='submit'] { margin-left: auto; }
 .reader-switch { flex: none; display: inline-flex; align-items: stretch; margin: 0 6px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); overflow: hidden; } /* U2: in the tab bar or a split pane's header, never over the terminal */
 .pane-head .reader-switch { margin: 0 2px; }
 .pane-head .reader-switch button { padding: 0 var(--sp-3); font-size: var(--fs-1); }

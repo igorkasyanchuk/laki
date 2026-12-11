@@ -72,7 +72,9 @@
 - **A phone's Reader**: quick replies over the empty box (≤640px; shared/nextStep.ts `quickReplies`: by how the turn
   ended, Laki AI's guess first, none while it works or asks, never a `!` command), and the remote page's outbox inline at
   the end of the chat, *Sending…* or *Queued offline* with Cancel (outbox.ts `sending`); the strip (OutboxStrip.tsx)
-  leaves those out while that Reader shows.
+  leaves those out while that Reader shows. M4: its box (reader.css `.narrow .rd-box`) wraps: the field the whole top
+  row (`order: -1`), the mode chip, the buttons and Send (`margin-left: auto`) under it, 44px each; ui-smoke's sheet
+  `facts` say `layout` when a phone's field is under 80% of the box (ui-sheet.ts prints it).
 - **Haptics** (haptic.ts, Settings › Layout › Haptics, on unless off; macOS's app only): a swipe's action arming
   (swipe.ts: levelChange, once per crossing), a split or a panel onto a snap point (ui.tsx `snapped`: alignment), an
   ask's Allow or Yes (App's and the tab bar's answer, Needs you's Allow all: generic). Main plays them through
