@@ -110,8 +110,18 @@ a kept terminal's URL (the pty host's) goes on; `proxyDrop` as a tab closes. `MO
 codex's sign-in hosts for a wrapped one (OpenCode's provider: its card). `test/net-proxy.test.ts` (the proxy alone),
 `test/presets.test.ts` (a wrapped agy's). `LAKI_DAEMON_PORT` in its env: its laki calls go with its
 tab's token, daemon.json unread (conn.ts `daemonInfo`). No sandbox-exec (`sandboxBin` on PATH; a test's
-`LAKI_TEST_NO_SANDBOX_EXEC`): the tab doesn't start, a notice and the workspace's log say why. A write it refuses
-(`wrapRefused` in the tab's output: *Operation not permitted* for a path out of the worktree) is `boxed` with `wrap: true`:
+`LAKI_TEST_NO_SANDBOX_EXEC`): the tab doesn't start, a notice and the workspace's log say why. S13, Linux: the same
+`wrap` runs it under bubblewrap (`wrapBin`: `bwrap` on PATH or in /usr/bin, found once; missing: `WRAP_MISSING` with
+the distributions' install lines): `wrapCmd` writes `bwrapArgv`'s arguments (shared/wrap.ts, pure: `test/wrap.test.ts`)
+NUL-separated to `bwrap.args` in the tab's keys and starts `bwrap --args 3 /bin/sh -c "$LAKI_SB_CMD" 3<"$LAKI_SB_FILE"`:
+`/` read-only, a fresh /dev and /proc (`--unshare-pid`), the data folder a tmpfs with its reads bound back read-only,
+the writes bound (`--bind-try`), `.git` read-only and `gitDirs` writable again, then SECRET_HOME, `LINUX_SECRET_HOME`,
+SECRET_FILES and other agents' folders hidden (a tmpfs, a file under /dev/null; only those there), shared skills after,
+the pty host's socket under /dev/null; `net: 'off'` `--unshare-net`, `list` its proxy's env only (a namespace would cut
+the daemon and the proxy on the host's loopback). Its temp folders: /tmp and `$TMPDIR` (a Mac's: `$TMPDIR`'s parent).
+Its hook spool file is made before it starts (a bind needs it there). A refused write there says *Read-only file
+system* (`wrapRefused`). A write it refuses
+(`wrapRefused` in the tab's output: *Operation not permitted*, on Linux *Read-only file system*, for a path out of the worktree) is `boxed` with `wrap: true`:
 the card's *Restart without the wrapper* (`tabUnbox`: the tab's `wrap: false`). An agent's `presetSave` can't touch `wrap`
 (main.ts' `agentNo`); `presetSave` refuses it with the agent's own sandbox on (`test/presets.test.ts`, `test/units-more.test.ts`).
 The daemon's own environment is its starter's (conn.ts `ensureDaemon` spawns it with `process.env`), less

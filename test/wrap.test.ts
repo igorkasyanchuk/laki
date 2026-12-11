@@ -42,3 +42,28 @@ test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wr
   await rig.rpc('tabClose', { id: tab })
   await until(() => !existsSync(keys), 'its keys gone with it')
 })
+
+// S13: the Linux wrapper's bubblewrap arguments (shared/wrap.ts bwrapArgv): the order its mounts go in (a later one
+// on top), the secrets there hidden (a folder under a tmpfs, a file under /dev/null), none that isn't
+test('S13: bwrapArgv: the system read-only, the data folder emptied, writes bound back, .git read-only, secrets hidden last', async () => {
+  const { bwrapArgv } = await import('../src/shared/wrap.ts')
+  const there = new Set(['/d', '/w/.git', '/h/.ssh', '/h/.npmrc', '/h/.codex', '/h/.mozilla', '/tmp/pty.sock'])
+  const a = bwrapArgv({ agent: 'claude', worktree: '/w/', home: '/h', tmp: ['/tmp'], gitDirs: ['/r/.git/worktrees/w'], write: ['/d/hooks-late/t1.jsonl'], data: '/d', allowRead: ['/d/hooks', '/elsewhere'], skills: ['/h/.codex/skills/x', '/h/.ssh/k'], net: 'off', ptySock: '/tmp/pty.sock' }, p => there.has(p))
+  const pairs = (flag: string) => a.flatMap((x, i) => (x === flag ? [a[i + 1]] : []))
+  assert.deepEqual(a.slice(0, 10), ['--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs'])
+  assert.deepEqual(pairs('--ro-bind-try'), ['/d/hooks', '/h/.codex/skills/x'], "the data folder's reads back, a shared skill of another agent's after its folder's hidden; never a secret's")
+  assert.deepEqual(pairs('--bind-try'), ['/w', '/tmp', '/d/hooks-late/t1.jsonl', '/h/.claude', '/h/.claude.json', '/r/.git/worktrees/w'])
+  assert.deepEqual(pairs('--tmpfs'), ['/d', '/h/.ssh', '/h/.mozilla', '/h/.codex'], "only those there; its own ~/.claude isn't one")
+  assert.ok(a.join(' ').includes('--ro-bind /w/.git /w/.git'), 'its .git read-only')
+  assert.ok(a.join(' ').includes('--ro-bind /dev/null /h/.npmrc') && a.join(' ').includes('--ro-bind /dev/null /tmp/pty.sock'), 'a secret file and the pty host socket under /dev/null')
+  const at = (s: string) => a.indexOf(s)
+  assert.ok(at('/d') < at('/w') && at('/w') < at('/w/.git') && at('/w/.git') < at('/r/.git/worktrees/w') && at('/r/.git/worktrees/w') < at('/h/.ssh'), 'the order: data, writes, .git, git, secrets')
+  assert.equal(a.at(-1), '--unshare-net', 'net off')
+  assert.ok(!bwrapArgv({ agent: 'claude', worktree: '/w', home: '/h', tmp: ['/tmp'], net: 'list' }, () => false).includes('--unshare-net'), "list: its proxy by the environment (Laki's proxy and daemon are on the host's loopback)")
+})
+
+test("S13: a refused write on Linux (Read-only file system) is said like a Mac's", async () => {
+  const { wrapRefused } = await import('../src/shared/wrap.ts')
+  assert.equal(wrapRefused('/etc/x: Read-only file system'), '/etc/x')
+  assert.equal(wrapRefused("EROFS: read-only file system, open '/usr/lib/y'"), '/usr/lib/y')
+})

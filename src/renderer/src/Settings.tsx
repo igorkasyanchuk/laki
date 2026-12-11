@@ -2971,10 +2971,10 @@ export function SettingsPage(p: {
                             </Switch>
                           ))(sandboxOff(pr.agent, pr.perm, pr.args))
                         )}
-                        {pr.agent !== 'command' && /Mac/.test(navigator.userAgent) && !(SANDBOX[pr.agent as Agent] && pr.sandbox) && (
-                          // the macOS wrapper sandbox (shared/wrap.ts): only where its own sandbox is off or none
+                        {pr.agent !== 'command' && /Mac|Linux/.test(navigator.userAgent) && !(SANDBOX[pr.agent as Agent] && pr.sandbox) && (
+                          // the wrapper sandbox (shared/wrap.ts; S13: bubblewrap on Linux): only where its own sandbox is off or none
                           <Switch className="switch-row" on={pr.wrap === 'macos'} onChange={on => setPreset(i, { wrap: on ? 'macos' : undefined })}>
-                            <Says title="Wrapper sandbox (macOS)" hint="Runs it under sandbox-exec: it writes only in its worktree, git's folder, temp folders and its own settings, and can't read ~/.ssh, ~/.aws, your keychains, other agents' settings or Laki's own data. Apple marks sandbox-exec deprecated" />
+                            <Says title={/Linux/.test(navigator.userAgent) ? 'Wrapper sandbox (bubblewrap)' : 'Wrapper sandbox (macOS)'} hint={/Linux/.test(navigator.userAgent) ? "Runs it under bubblewrap (bwrap: sudo apt install bubblewrap, or your distribution's): it writes only in its worktree, git's folder, temp folders and its own settings, and can't read ~/.ssh, ~/.aws, your keyrings, other agents' settings or Laki's own data. Without bwrap the agent doesn't start" : "Runs it under sandbox-exec: it writes only in its worktree, git's folder, temp folders and its own settings, and can't read ~/.ssh, ~/.aws, your keychains, other agents' settings or Laki's own data. Apple marks sandbox-exec deprecated"} />
                           </Switch>
                         )}
                         {pr.wrap === 'macos' && !(SANDBOX[pr.agent as Agent] && pr.sandbox) && (

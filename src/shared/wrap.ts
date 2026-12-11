@@ -1,5 +1,6 @@
-// The macOS wrapper sandbox (a profile's wrap: 'macos'): an agent whose own sandbox is off or that has none runs under
-// /usr/bin/sandbox-exec with a profile made here. Each agent's own sandbox, as its documentation says (Nov 2026):
+// The macOS wrapper sandbox (a profile's wrap: 'macos'; S13: on Linux, bubblewrap's bwrap: bwrapArgv): an agent whose
+// own sandbox is off or that has none runs under /usr/bin/sandbox-exec with a profile made here. Each agent's own
+// sandbox, as its documentation says (Nov 2026):
 // - Claude Code: its own (settings' sandbox: Seatbelt on macOS, for its Bash commands); Laki's profile Sandbox switch.
 // - Codex: its own (-s workspace-write: Seatbelt on macOS); Laki's profile Sandbox switch.
 // - Antigravity CLI (agy, the gemini agent): its own, off by default (--sandbox: terminal restrictions); Laki doesn't
@@ -127,9 +128,48 @@ export function mcpProfile(o: { home: string; data: string; ptySock?: string }):
   const text = ['(version 1)', '(allow default)', `(deny file-read-data ${data})`, `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`, `(deny network-outbound (remote unix-socket ${data}))`, ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []), ''].join('\n')
   return { text, params }
 }
+// S13: the Linux wrapper (a profile's wrap there): bubblewrap's arguments for the same rules, its mounts in order (a
+// later one on top): the system read-only, a fresh /dev and /proc (its own processes only: --unshare-pid); Laki's data
+// folder emptied (a tmpfs), then what it reads of it bound back read-only; what it writes bound writable (the worktree,
+// temp folders, its storage, its own settings: -try, one not there skipped); its .git read-only, what git commit writes
+// writable again; then every secret (SECRET_HOME, LINUX_SECRET_HOME, SECRET_FILES, other agents' settings) hidden, a
+// folder under a tmpfs, a file under /dev/null, only those there (a mount needs its point: there); shared skills and its
+// sockets after; the pty host's socket hidden. net off: no network (--unshare-net). Pure: test/wrap.test.ts.
+// ponytail: net list isn't enforced on Linux, only its proxy in the environment (a network namespace would cut the
+// daemon and Laki's proxy, both on the host's loopback); no --new-session (a TUI needs its terminal: TIOCSTI is the
+// kernel's to refuse, 6.2's dev.tty.legacy_tiocsti)
+export const LINUX_SECRET_HOME = ['.local/share/keyrings', '.password-store', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/microsoft-edge', '.mozilla']
+export function bwrapArgv(o: WrapIn, there: (path: string) => boolean = () => true): string[] {
+  const trim = (p: string) => p.replace(/\/+$/, '') || '/'
+  const h = (rel: string) => `${trim(o.home)}/${rel}`
+  const within = (p: string, d: string) => p === d || p.startsWith(`${d}/`)
+  const data = o.data ? trim(o.data) : undefined
+  const mine = AGENT_WRITES[o.agent]
+  const others = (Object.keys(AGENT_WRITES) as Agent[]).filter(a => a !== o.agent).flatMap(a => AGENT_WRITES[a]).filter(rel => !mine.includes(rel))
+  const secrets = [...SECRET_HOME, ...LINUX_SECRET_HOME, ...SECRET_FILES]
+  const shut = [...secrets.map(h), ...(data ? [data] : [])]
+  const deny = [...shut, ...others.map(h)]
+  const skills = [...new Set((o.skills ?? []).map(trim))].filter(p => p.startsWith('/') && !p.includes('\0') && !shut.some(d => within(p, d)) && !deny.some(d => within(d, p)))
+  const git = `${trim(o.worktree)}/.git`
+  const pty = o.ptySock && there(o.ptySock) && !(data && within(o.ptySock, data)) ? o.ptySock : undefined
+  return [
+    ...['--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'],
+    ...(data && there(data) ? ['--tmpfs', data] : []),
+    ...(data ? (o.allowRead ?? []).map(trim).filter(p => within(p, data)) : []).flatMap(p => ['--ro-bind-try', p, p]),
+    ...[o.worktree, ...o.tmp, ...(o.write ?? []), ...mine.map(h)].map(trim).flatMap(p => ['--bind-try', p, p]),
+    ...(there(git) ? ['--ro-bind', git, git] : []),
+    ...(o.gitDirs ?? []).map(trim).flatMap(p => ['--bind-try', p, p]),
+    ...[...secrets, ...others].filter(rel => there(h(rel))).flatMap(rel => (kindOf(rel) === 'literal' ? ['--ro-bind', '/dev/null', h(rel)] : ['--tmpfs', h(rel)])),
+    ...skills.flatMap(p => ['--ro-bind-try', p, p]),
+    ...(o.sockets ?? []).flatMap(p => ['--bind-try', p, p]),
+    ...(pty ? ['--ro-bind', '/dev/null', pty] : []),
+    ...(o.net === 'off' ? ['--unshare-net'] : []),
+  ]
+}
 // a refused write in what a wrapped tab printed: the path, when the line says Operation not permitted (macOS's EPERM)
+// or Read-only file system (Linux's: bubblewrap's read-only mounts, EROFS)
 export function wrapRefused(out: string): string | undefined {
   const t = out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
-  const m = /(\/[^\s'":]+)['"]?:?\s*Operation not permitted/i.exec(t) ?? /operation not permitted,? \w+ ['"](\/[^'"]+)['"]/i.exec(t)
+  const m = /(\/[^\s'":]+)['"]?:?\s*(?:Operation not permitted|Read-only file system)/i.exec(t) ?? /(?:operation not permitted|read-only file system),? \w+ ['"](\/[^'"]+)['"]/i.exec(t)
   return m?.[1]
 }

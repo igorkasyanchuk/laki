@@ -97,7 +97,7 @@ import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
 import { ASKS, BUSY, CHAT_GONE, escEnded } from '../shared/screens.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
-import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapped, wrapSeen } from './wrapBox.ts'
+import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
 import { diskFullNow, lastSaved, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
 import { agentCmd, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
@@ -2049,7 +2049,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (tab.shell !== (file === shell ? undefined : file)) (tab.shell = file === shell ? undefined : file), save() // what varsIn quotes for, an adopted tab's too
   }
   else {
-    if (tab.kind === 'agent' && o.cmd === undefined && wrapped(tab) && !sandboxBin()) {
+    if (tab.kind === 'agent' && o.cmd === undefined && wrapped(tab) && !wrapBin()) { // S13: bwrap on Linux
       // its wrapper sandbox can't start: neither does it (never without the sandbox it was set up with)
       wsLog(ws, `${tab.name}: not started: ${WRAP_MISSING}`)
       try {

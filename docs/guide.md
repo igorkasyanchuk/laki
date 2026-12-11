@@ -3330,7 +3330,11 @@ title large at the top and small in the glass head once you scroll.
   host off it gets the card's *Allow this domain in this project*, which works at once. A tool that ignores `HTTPS_PROXY`
   reaches nothing. A new Antigravity, Grok, OpenCode or Pi profile has it on; a write it refuses shows on the tab's card
   in Needs you with *Restart without the wrapper* (the profile keeps it). `laki preset set <name> --wrap` (`--no-wrap`)
-  does the same. Apple marks `sandbox-exec` deprecated. *Sandbox* starts the agent in its own sandbox: its commands
+  does the same. Apple marks `sandbox-exec` deprecated. On Linux the same switch is *Wrapper sandbox (bubblewrap)*:
+  the agent runs under `bwrap` (`sudo apt install bubblewrap`, `dnf install bubblewrap` or `pacman -S bubblewrap`;
+  without it the agent doesn't start and a notice says how to get it), the system read-only but what it works in,
+  your secrets' folders (`~/.ssh`, `~/.aws`, keyrings, browsers' profiles) and Laki's data hidden; *Listed hosts* there
+  only sets its proxy (nothing stops a tool that ignores it). *Sandbox* starts the agent in its own sandbox: its commands
   can write only in the worktree and what `git commit` writes in the repo's git folder (not its hooks or config, nor
   the files that say where git finds them), not elsewhere on the Mac; in a workspace on the repo itself (not a
   worktree), `git commit` runs outside it. In a Codex tab, so do a rebase, `git stash` and a commit of some files only
