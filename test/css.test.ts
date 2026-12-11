@@ -229,3 +229,14 @@ test("frosted: the traffic lights' .side-head, .sidebar and .rail room leaves ou
   for (const r of rules) assert.match(r, /\.side-right/, r)
 })
 
+
+// V4: the screen's cards and the Inbox (ask.html, standalone): the theme's colors for a diff's lines, a well token for
+// boxes and buttons (no black mixed in: muddy in a light theme), a neutral light-mode drop
+test('ask.html: diff colors and wells from the theme, no hardcoded ones past its defaults', () => {
+  const f = readFileSync(new URL('../src/renderer/ask.html', import.meta.url), 'utf8')
+  const rules = f.split('\n').filter(l => !/^\s*:root \{ --bg:/.test(l)).join('\n')
+  assert.doesNotMatch(rules, /#9ece6a|#f7768e|#000 22%|rgb\(20 20 40/)
+  assert.match(f, /\.diff \.a \{ color: var\(--done\)/)
+  assert.match(f, /:root\[data-light\] \{ --well:/)
+  assert.match(f, /:is\(button\.opt, [^)]*\.inbox-filter[^)]*\) \{ corner-shape: squircle/)
+})

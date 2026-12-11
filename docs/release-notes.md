@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The cards on screen and the menu bar's Inbox take the theme's own colors for a diff, crisp buttons and fields in a light theme, and a lit glass rim
 - Frosted: the Bots page in glass, its cards, starters and open questions lit where the pointer is, a glass edge where a list scrolls
 - Frosted: with the sidebar on the right, its head and the rail sit flush at the top, no room left for the window's buttons
 - macOS 26: Glass is Apple's own Liquid Glass under the window (Clear, Regular, Tinted as Glass › Strength), with its true corner radius
