@@ -723,3 +723,42 @@ test("bots: About you in every bot's prompt; Keep it for every bot moves a memor
   await rig.rpc('botOwnerSet', { text: '' })
   assert.equal(existsSync(file), false, 'emptied: gone')
 })
+
+// R17: a turn of yours while the summary is asked keeps the chat as it is (no memory line, nothing rotated); its % is
+// of its model's window (a 32k one's); Previous chats keeps the newest 30
+test("bots: a turn mid-summary holds the fresh chat; a 32k model's % is of 32k; the newest 30 chats kept", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const chats = async () => (await rig.rpc('botChats', { id: bot.id })).chats
+  await rig.rpc('botSet', { id: bot.id, rotate: { turns: 1, summarize: true } })
+  or.answers.push(reply({ content: 'One.' }), { delay: 1500, ...reply({ content: 'A summary.' }) }, reply({ content: 'Two.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'first' })
+  await until(async () => or.hits.length === 2, 'the summary asked')
+  await rig.rpc('botAsk', { id: bot.id, text: 'second' })
+  await sleep(1800)
+  assert.deepEqual(await chats(), [], 'not rotated: the chat moved')
+  assert.deepEqual((await chat()).chat.map((m: any) => m.text), ['first', 'One.', 'second', 'Two.'], 'your turn kept')
+  assert.equal((await rig.rpc('state')).bots[0].memory, undefined, 'no summary line')
+
+  // its % of a 32k model's window: 20k in is 62% (of 200k, 10%)
+  const b2 = await rig.rpc('botAdd', { name: 'Small', model: 'local/qwen-32k' })
+  await rig.rpc('botSet', { id: b2.id, rotate: { context: 50 } })
+  or.answers.push(reply({ content: 'Big.' }, { prompt_tokens: 20000, completion_tokens: 5, cost: 0.01 }))
+  await rig.rpc('botAsk', { id: b2.id, text: 'big' })
+  await until(async () => (await rig.rpc('botChats', { id: b2.id })).chats.length === 1, 'rotated at 62% of 32k')
+  assert.match((await rig.rpc('aiState', { chat: `bot:${b2.id}` })).chat[0].text, /at 6\d% of its context/)
+
+  // the newest 30 kept
+  const d = join(rig.data, 'bots', b2.id, 'chats')
+  for (let i = 0; i < 32; i++) writeFileSync(join(d, `2020-01-${String(i + 1).padStart(2, '0')}T00-00-00-000Z.json`), '{"chat":[{"role":"user","text":"x"}]}')
+  await rig.rpc('botSet', { id: b2.id, rotate: { turns: 1 } })
+  or.answers.push(reply({ content: 'Again.' }))
+  await rig.rpc('botAsk', { id: b2.id, text: 'again' })
+  await until(async () => readdirSync(d).length === 30 && !readdirSync(d).includes('2020-01-03T00-00-00-000Z.json'), 'the oldest gone')
+  assert.ok(readdirSync(d).some(f => f.startsWith('2026') || !f.startsWith('2020')), 'the new one kept')
+  assert.equal((await rig.rpc('botChats', { id: b2.id })).chats.length, 30)
+})

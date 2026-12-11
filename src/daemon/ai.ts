@@ -460,18 +460,20 @@ const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], la
 const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
 
 // R11: a bot's chat as botRotate weighs it; aiRotate: the chat it ends kept in <bot>/chats/<when>.json (Previous chats),
-// then a fresh one that starts with seed (its own line: Laki's words of what's left)
+// then a fresh one that starts with seed (its own line: Laki's words of what's left); the newest 30 kept
 export function aiChatNow(chat: string) {
   const t = thread(chat)
   const c = t.chat
-  return { busy: busy.has(t.id), queued: !!t.queue?.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
+  return { busy: busy.has(t.id), queued: !!t.queue?.length, msgs: c.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
 }
+const CHATS_KEEP = 30
 export function aiRotate(chat: string, seed: string) {
   const t = thread(chat)
   if (busy.has(t.id) || t.queue?.length || !t.chat.length) return false
   const d = join(dirname(t.file), 'chats')
   mkdirSync(d, { recursive: true, mode: 0o700 })
   writeAtomic(join(d, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`), JSON.stringify({ chat: t.chat, at: t.at }), 0o600)
+  for (const f of readdirSync(d).filter(f => /^[\dTZ-]{10,40}\.json$/.test(f)).sort().slice(0, -CHATS_KEEP)) rmSync(join(d, f), { force: true }) // R17: the newest 30
   fresh(t)
   t.lastIn = undefined
   say(t, 'ai', seed)

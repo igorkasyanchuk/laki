@@ -458,6 +458,7 @@ export async function openrouter(t: { after: (f: () => void) => void }, answers:
     hits.push({ auth: q.headers.authorization, title: q.headers['x-title'] as string | undefined, url: q.url, body: JSON.parse(body) })
     const a = (answer ? answer(hits.at(-1)!.body) : answers[hits.length - 1]) ?? { error: { message: 'no more answers' } }
     if ('slow' in a) return // never answers: a stop ends it
+    if ('delay' in a) await new Promise(ok => setTimeout(ok, Number(a.delay))) // answers that much later
     if ('sse' in a) {
       // A7: a streamed answer, a chunk at a time (gap ms apart), after a keep-alive comment
       r.writeHead(200, { 'content-type': 'text/event-stream' }).write(': OPENROUTER PROCESSING\n\n')

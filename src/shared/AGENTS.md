@@ -46,6 +46,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/settingsMap.ts` | Settings' sections and each setting's title and words (`FIND`): the page's *Find a setting* and Laki AI's `laki_settings_find` (`skillTools`: where it is, a `laki://settings/<section>?spot=` link, matching plain values, never `SAID_NOT`'s) |
 | `src/shared/promptBlame.ts` | Prompt blame's input (the user's messages and a hunk, capped and fenced as data) and its answer checked (a quote word for word in a message): ai.ts `promptBlame` |
 | `src/shared/codeowners.ts` | CODEOWNERS (GitHub's patterns, the last match winning) to the owners of a list of paths: ship.ts' reviewers to suggest |
+| `src/shared/ctxWindow.ts` | R17: a model's context window by its name (`ctxWindow`: [1m], a size its name says, gpt-5's 400k, gemini's 1M, else 200k): a bot's Fresh chat at its % (botWork.ts botRotate) |
 | `src/shared/confirm.ts` | Touch ID's actions (`CONFIRM`, each with its prompt's words) and `confirmOf`: which one a call is; main prompts and mints a ticket (`ticketMint`), the daemon's `ticketNo` holds the call without one |
 | `src/shared/keys.ts` | Settings › Keys: `KEYS` (the rebindable actions, their defaults), `keyLabel`, `keyMap`, `keyFor`, `keyClash` (another action, `others`, `FIXED`, ⌃ alone), `keyShow`; App's, main's menu's, Help's |
 | `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words; `stamp` (dates in names, prompts, templates, actions) and `wsTitle` (a run's dated names) |
