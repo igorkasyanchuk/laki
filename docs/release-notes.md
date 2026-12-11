@@ -3,6 +3,14 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too
+- Ship's hook check covers what an untouched hook runs: lint-staged, lefthook and pre-commit configs, and package.json's scripts it names
+- A repo whose git says core.bare=true gets a card with *Repair*; `laki doctor --fix` sets it back too
+- Adding or removing a permanent tunnel no longer drops the others or remote access for a second or two
+- Move onto holds the push while the branch has a secret or changed a git hook: Ship it to look first
+
 ## 0.91.0 · Dec 11, 2026
 
 - Away and back tasks keep their place across a restart or an update: none runs twice, none is missed

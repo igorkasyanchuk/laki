@@ -38,6 +38,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/osc52.ts` | OSC 52, a program's copy: `osc52` parses `<targets>;<base64>` into the text for the clipboard, or none (a read, too big, bad base64) |
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |
 | `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow` |
+| `src/shared/shipTests.ts` | U3: tests a branch weakened, from a -U0 diff (`findWeakenedTests`: a deleted test file, a skip or only added, assertions gone not moved): Ship's sheet warns, the Proof card counts them |
 | `src/shared/split.ts` | X9: a plan to split one diff into a stack (`laki split --dry`, the daemon's `splitPlan`): `splitKind`, `importsIn`, `importPath`, `splitPlan` (layers by imports, docs and config first, tests last, `SPLIT_MAX`, `SPLIT_MIN`), `splitText`; pure |
 | `src/shared/overlap.ts` | Collision radar: a -U0 diff's base lines per file, where two diffs meet |
 | `src/shared/mdDiff.ts` | #3: a Markdown diff as it reads, pure: `oldOf` (the file before: the new one with the diff undone), `mdBlocks`, `mdDiff` (blocks matched, changed ones paired), `wordOps` |

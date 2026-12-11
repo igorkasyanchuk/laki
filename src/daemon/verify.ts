@@ -22,6 +22,7 @@ import { hostScript, hostUp, slot, sshOpts } from './hosts.ts'
 import { redact } from './share.ts'
 import { dir } from './dir.ts'
 import { diff, treeOf } from './files.ts'
+import { weakenedIn } from './ship.ts'
 import { killGroup } from './resources.ts'
 import { phone } from './phone.ts'
 import { goalOf, meterView, outcomeAdd } from './meters.ts'
@@ -45,7 +46,7 @@ const DIFF_MAX = 60000 // what the reviewer reads of the diff
 const PROOF_LINES = 200 // a script's output kept in its proof file
 const PROOF_KEEP = 20 // turns' proof folders kept per workspace (storageTidy ages them out too)
 // the facts: which kinds of path a turn touched (git's names, from the repo's top), one pattern each
-export const PROOF_FACTS: Record<Exclude<keyof ProofFacts, 'files'>, RegExp> = {
+export const PROOF_FACTS: Record<Exclude<keyof ProofFacts, 'files' | 'weakened'>, RegExp> = {
   tests: /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)s?\.[a-z0-9]+$/i,
   ci: /^(\.github\/workflows\/|\.gitlab-ci\.ya?ml$|\.circleci\/|\.buildkite\/|Jenkinsfile$|azure-pipelines\.ya?ml$|\.travis\.ya?ml$)/,
   migrations: /(^|\/)(migrations?|migrate)\//i,
@@ -284,6 +285,7 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
     }
     if (c.review) await review(ws, c.review, run)
     run.status = 'passed'
+    if (tree) proof.facts.weakened = (await weakenedIn(ws, tree, await baseTree(ws)).catch(() => [])).length || undefined // U3: passed on weakened tests: its card says so
     if (!o.force && run.tries <= CHECK_TRIES) outcomeAdd(ws, tab, { pass: true, retries: run.tries }) // one over already counted
     run.tries = 0
     const notes = run.review?.state === 'note' ? run.review.note!.split('\n').filter(l => l.trim()).length : 0

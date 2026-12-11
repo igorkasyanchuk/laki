@@ -2,6 +2,7 @@
 // goes back to the agent, a pass with a second agent's notes; nothing changed: no check; off: none. The Proof card: what
 // Laki saw of a checked turn (each script's end and output in the storage folder's proof/, git's facts), Laki's alone.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -176,4 +177,20 @@ test('Second opinion kept: read back after a restart, stale once the diff change
   await rig.rpc('wsRm', { id: ws.id })
   await assert.rejects(rig.rpc('opinionLast', { ws: ws.id }), /no workspace/)
   await until(() => !existsSync(join(storage, '.laki-opinion.json')), 'gone with its storage folder') // rmStorage's rm is async (slower on Linux)
+})
+
+// U3: a Done check that passes on a branch whose tests were weakened says so on its Proof card; Ship's sheet names them
+test('the Proof card and the Ship sheet: a skip added to a test passes the check, said on both', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '300' } })
+  const g = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env, encoding: 'utf8' })
+  writeFileSync(join(rig.repo, 'a.test.ts'), "it('works', () => {})\n")
+  g('add', '-A')
+  g('commit', '-qm', 'a test')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { lint: 'true', check: { steps: ['lint'] } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: "run echo \"it.skip('later', () => {})\" >> a.test.ts" })
+  const storage = await until(async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)?.storage, 'its storage folder')
+  const proof = await until(() => proofsIn(storage).find(x => x.checks.length === 1), 'the proof')
+  assert.deepEqual(proof.facts, { files: 1, tests: true, weakened: 1 })
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).weakened, [{ file: 'a.test.ts', kind: 'skip', line: 2, text: "it.skip('later', () => {})" }])
 })

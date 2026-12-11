@@ -12,6 +12,7 @@ import { tabAgent } from '../shared/install.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
 import { AGENT_NAMES, fillTemplate, type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
 import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
+import { findWeakenedTests, type Weakened } from '../shared/shipTests.ts'
 import { reviewSteps } from './ai.ts'
 import * as cs from './codespace.ts'
 import { hookChanges } from './gitFence.ts'
@@ -334,7 +335,16 @@ export async function shipDraft(ref: string) {
   const closes = await closesOf(ws).catch(() => undefined) // the sheet's Close #n when merged, on
   const trailers = trailersOf(ws) // the sheet's + line under the message: what ship adds to it
   const hooks = await hooksOf(ws, tree).catch(() => [] as string[]) // S8: the sheet's warning, and its Run them
-  return { ...(hooks.length && { hooks }), title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(failed && { secretsFailed: true }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
+  const weakened = await weakenedIn(ws, tree).catch(() => [] as Weakened[]) // U3: the sheet's warning, never a stop
+  return { ...(hooks.length && { hooks }), ...(weakened.length && { weakened }), title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(failed && { secretsFailed: true }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
+}
+
+// U3: tests the branch weakened (shared/shipTests.ts) from where it left its base (or from, a tree) to tree: one diff of
+// its test files, deletes without their text
+const TEST_SPECS = ['**/*.test.*', '**/*.spec.*', '**/*_test.go', '**/test_*.py', '**/*_test.py', '**/__tests__/**', '**/__test__/**', '**/*_spec.rb'].map(g => `:(glob)${g}`)
+export async function weakenedIn(ws: Workspace, tree: string, from?: string) {
+  const base = from || (await git(ws, 'merge-base', ws.base, 'HEAD').catch(() => '')).trim() || ws.base
+  return findWeakenedTests(await git(ws, '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '-D', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', base, tree, '--', ...TEST_SPECS))
 }
 
 // S8: the branch's hook files Ship's git would run as you (gitFence.ts hookChanges)

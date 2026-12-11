@@ -878,7 +878,9 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   what it runs (lint-staged's, lefthook's or pre-commit's config; `package.json`'s `lint-staged`, `husky`,
   `simple-git-hooks` or a script the hook runs) stops it the same way, each
   file named with *View diff*: *Run them* or *Skip all hooks this time* (`--allow-hooks`, `--no-hooks`; never an
-  agent's, nor over remote access). When the PR Ship opened
+  agent's, nor over remote access). Tests the branch weakened (a test file deleted, a skip or only added, assertions
+  taken out, not moved) get a warning line with *Send to agent*, never a stop; a Done check that passed on them says
+  so on its Proof card. When the PR Ship opened
   has grown by a third since (files or lines), a line on top says so, with *Update description*: a new draft, made as
   the first, against the PR's own, put there on your yes. One someone edited since stays unless you pick the new one,
   both shown (`laki ship <ws> --update-body`, `--replace` for that pick; an agent can't);

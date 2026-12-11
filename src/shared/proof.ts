@@ -21,5 +21,6 @@ export function proofMd(p: Proof | undefined, o: { stale?: boolean; mask?: (s: s
   const f = p.facts
   const touched = [f.tests && 'tests', f.ci && 'CI', f.migrations && 'migrations', f.lockfiles && 'lockfiles'].filter(Boolean)
   if (touched.length) lines.push(`- touches: ${touched.join(', ')}`)
+  if (f.weakened) lines.push(`- ⚠️ passed with ${f.weakened} weakened test${f.weakened === 1 ? '' : 's'} (a skip, a deleted test file or fewer assertions)`)
   return `${PROOF_HEAD}\n\n${lines.map(m).join('\n')}`
 }

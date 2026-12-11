@@ -316,7 +316,7 @@ export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 
 // the Proof card (verify.ts): what Laki saw of a checked turn itself, never the agent's words: each script's end (its
 // output in the storage folder's file: proof/<turn>/<name>.md), the Preview's pictures, git's facts on what changed
 export type ProofCheck = { name: string; ok: boolean; code: number; ms: number; summary: string; file?: string }
-export type ProofFacts = { files: number; tests?: true; ci?: true; migrations?: true; lockfiles?: true }
+export type ProofFacts = { files: number; tests?: true; ci?: true; migrations?: true; lockfiles?: true; weakened?: number /* U3: tests the branch weakened (shared/shipTests.ts), as it passed */ }
 export type Proof = { turn: number; tab: string; checks: ProofCheck[]; shots: { before?: string; after?: string; diff?: number /* the share of pixels that changed between them, a percent (verify.ts: pixelDiff) */ }; facts: ProofFacts; tree?: string } // tree: the worktree's tree it checked (Ship's proofMd: stale when another ships)
 // the prompt box's ＋ › Artifacts…' list (artifacts.ts artifactPick): a file's absolute path, its name in its folder, the workspace it's from
 export type ArtPick = { path: string; name: string; size: number; at: number; from: string; where: 'here' | 'other' | 'deleted' }

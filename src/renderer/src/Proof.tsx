@@ -53,6 +53,12 @@ export function ProofList({ p, open, spend, image }: { p: Proof; open: (path: st
         <Icon name="file" size={12} />
         {p.facts.files} file{p.facts.files === 1 ? '' : 's'} changed{touched.length ? `, with ${touched.join(', ')}` : ''}
       </div>
+      {!!p.facts.weakened && (
+        <div className="proof-line warn" data-tip="A test skipped, a test file deleted or assertions taken out on this branch: Ship's sheet names them">
+          <Icon name="alertCircle" size={12} />
+          Passed with {p.facts.weakened} weakened test{p.facts.weakened === 1 ? '' : 's'}
+        </div>
+      )}
       {spend && <SpendSection load={spend} title="Where its tokens went" />}
     </div>
   )

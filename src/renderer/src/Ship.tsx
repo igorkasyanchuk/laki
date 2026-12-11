@@ -8,6 +8,7 @@ import type { SplitLayer } from '../../shared/split'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
 import { risksOf } from '../../shared/walk'
 import { lineDiff } from '../../shared/ask'
+import { type Weakened, weakenedLine } from '../../shared/shipTests'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
 import { dragHeight, flickTo, nearestOf, shipPrimary } from './text'
@@ -16,7 +17,7 @@ import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 import { haptic } from './haptic'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[] }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[]; weakened?: Weakened[] }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -362,6 +363,21 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
               <label>
                 <input type="radio" name="ship-hooks" checked={hookPick === 'skip'} onChange={() => setHookPick('skip')} /> Skip all hooks this time
               </label>
+            </div>
+          </div>
+        )}
+        {!!d?.weakened?.length && (
+          <div className="ship-secrets" role="status">
+            <div className="warn small">Tests on this branch look weakened: a skip, a deleted test file or fewer assertions. Shipping still works; look first.</div>
+            {d.weakened.map(w => (
+              <div key={weakenedLine(w)} className="ship-secret small">
+                <span className="ship-name mono" title={weakenedLine(w)}>{weakenedLine(w)}</span>
+              </div>
+            ))}
+            <div className="row small">
+              <button type="button" className="ghost" onClick={() => void call('send', { target: ws.id, whenIdle: true, text: `Laki's Ship check found tests on this branch that look weakened:\n${d.weakened!.map(w => `- ${weakenedLine(w)}`).join('\n')}\nIf a test was skipped, deleted or lost assertions only to pass, put it back and fix the code instead; if the change is right, say why.` }).then(() => setErr(''), (e: Error) => setErr(e.message))}>
+                Send to agent
+              </button>
             </div>
           </div>
         )}
