@@ -112,7 +112,7 @@ export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.
 export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
 import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
-import { gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv, worktreeLock } from './gitFence.ts'
+import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv, worktreeLock } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
 import { peek } from './browse.ts'
@@ -1029,7 +1029,7 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(!p.host && p.git !== false && existsSync(join(p.path, '.gitmodules')) && { hasSubmodules: true }),
     ...((b => b && { branchPrefix: b })(ownPrefix(p))),
     ...(c.prompts?.length && { repoTemplates: c.prompts }),
-    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !existsSync(p.path) && { gone: true }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
+    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !existsSync(p.path) && { gone: true }), ...(!p.host && !p.kind && bareSet(p.path) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
     ...(inRepo(p) && { memory: memoryOf(p), notes: notesOf(p) }),
   }
 }
@@ -1288,7 +1288,7 @@ export function resolveTarget(ref: string): Tab {
 export type At = { path: string; host?: string } // a folder on this Mac, or on an SSH host
 
 export async function git(at: At, ...args: string[]): Promise<string> {
-  const { stdout } = await exec(at, 'git', args)
+  const { stdout } = await exec(at, 'git', args).catch(e => Promise.reject(bareWhy(at, e))) // R5: core.bare=true said as such
   return stdout.trim()
 }
 export const hasRef = (at: At, ref: string) => git(at, 'rev-parse', '--verify', '--quiet', ref).then(Boolean, () => false)
@@ -4453,7 +4453,8 @@ export async function doctor(): Promise<Doctor> {
     }),
   )
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)
-  return { ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
+  const bare = state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path)).map(p => p.name) // R5
+  return { ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
 }
 // R6: what a bug report needs, as text (laki doctor --bundle, Copy diagnostics): versions, the doctor, each agent's
 // version, counts, the Labs on, the logs' last lines; redacted (diagRedact)

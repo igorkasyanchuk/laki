@@ -165,6 +165,23 @@ async function runnerChanges(path: string, from: string, tree: string, g: (...ar
   }
   return out
 }
+// R5: a checkout's own repo (its .git a folder, not a bare repo's) whose config says core.bare=true: git then refuses
+// every worktree ("must be run in a work tree"), each of Laki's too. Read from the file, no git run; true or yes, on, 1
+export function bareSet(path: string): boolean {
+  try {
+    if (!statSync(join(path, '.git')).isDirectory()) return false
+    const core = /^\s*\[core\]([^[]*)/im.exec(readFileSync(join(path, '.git', 'config'), 'utf8'))?.[1] ?? ''
+    return /^\s*bare\s*=\s*(true|yes|on|1)\s*$/im.test(core)
+  } catch {
+    return false
+  }
+}
+const BARE_SAYS = "its git says core.bare=true, so git there says it isn't a work tree: laki doctor --fix (or Repair on its project's card) sets it back to false"
+// a git that failed for it in a checkout on this Mac: that said instead of git's "must be run in a work tree"
+export function bareWhy(at: { path: string; host?: string }, e: { stderr?: string; message?: string }) {
+  if (at.host || !/must be run in a work tree/.test(String(e.stderr ?? e.message)) || !bareSet(at.path)) return e
+  return Object.assign(e, { stderr: `${at.path}: ${BARE_SAYS}`, message: `${at.path}: ${BARE_SAYS}` })
+}
 // a worktree's git worktree lock: its reason ('' when none given), undefined when it isn't locked (or isn't a worktree)
 export function worktreeLock(path: string): string | undefined {
   try {

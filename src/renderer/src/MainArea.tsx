@@ -16,7 +16,7 @@ import { bodyOf } from './Body'
 import { hasCap } from '../../shared/caps'
 import { ruleFrom } from '../../shared/ask'
 import { xterms } from './Term'
-import { FolderGone } from './FolderGone'
+import { BareRepo, FolderGone } from './FolderGone'
 
 export function mainOf(app: AppCtx) {
   const { alwaysAllow, call, connected, fail, full, glow, hung, inReader, keyOffer, kt, listOff, locked, narrow, news, newsSeen, oldSkills, panelOpen, previewed, restartDaemon, reviewOn, setDialog, setGlow, setHung, setKeyOffer, setLink, setOldSkills, settings, setTroubleSeen, sideOpen, skillsLater, tab, tabsAt, toast, toggleFull, touch, troubleSeen, updateSkills, video, view, ws } = app
@@ -65,7 +65,7 @@ export function mainOf(app: AppCtx) {
             )}
           </div>
         )}
-        {connected && (p => p?.gone && <FolderGone p={p} toast={toast} fail={fail} />)(view.projects.find(p => p.id === ws?.project))}
+        {connected && (p => (p?.gone ? <FolderGone p={p} toast={toast} fail={fail} /> : p?.bare && <BareRepo p={p} toast={toast} fail={fail} />))(view.projects.find(p => p.id === ws?.project))}
         {connected && ws?.broken && !view.projects.find(p => p.id === ws.project)?.gone && ( // T13: its worktree broke: what Laki found, and the repairs for that kind
           <div className="stale-bar" role="alert">
             <Icon name="alertCircle" size={16} />

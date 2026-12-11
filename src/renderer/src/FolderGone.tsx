@@ -4,6 +4,19 @@ import type { Project } from '../../shared/types'
 import { api, bridge } from './api'
 import { ask, Icon } from './ui'
 
+// R5: a project whose repo's config says core.bare=true (the view's bare): every worktree breaks; Repair sets it back
+export function BareRepo({ p, toast, fail }: { p: Pick<Project, 'id' | 'name'>; toast: (t: string) => void; fail: (e: unknown) => void }) {
+  return (
+    <div className="stale-bar" role="alert">
+      <Icon name="alertCircle" size={16} />
+      <span>
+        <b>{p.name}'s git says core.bare=true.</b> That breaks every worktree of it (git: "must be run in a work tree"). Repair sets it back to false.
+      </span>
+      <button onClick={() => void api.call('folderMove', { project: p.id, fixBare: true }).then(() => toast(`${p.name}: core.bare set back to false`), fail)}>Repair</button>
+    </div>
+  )
+}
+
 // toast and fail: the window's (Settings has none: the card goes as it's fixed, a failure in a dialog)
 export function FolderGone({ p, toast = () => {}, fail = e => void ask("That didn't work", { text: (e as Error).message, ok: 'OK' }) }: { p: Pick<Project, 'id' | 'name' | 'path'>; toast?: (t: string) => void; fail?: (e: unknown) => void }) {
   const change = async () => {

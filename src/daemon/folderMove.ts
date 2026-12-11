@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { Project, Workspace } from '../shared/types.ts'
 import { changed, findProject, findWs, git, log, save, state, worktreeDo, wsLog } from './core.ts'
 import { brokenOf } from './files.ts'
-import { SAFE_GIT } from './gitFence.ts'
+import { bareSet, SAFE_GIT } from './gitFence.ts'
 import { broken } from './hosts.ts'
 
 const realOr = (p: string) => {
@@ -47,6 +47,19 @@ export async function repairWorktrees() {
   return did
 }
 
+// R5, laki doctor --fix and the card's Repair: a project's repo whose config says core.bare=true (a checkout, its .git a
+// folder) set back to false, a line each
+export async function repairBare(only?: Project) {
+  const did: string[] = []
+  for (const p of only ? [only] : state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path))) {
+    await git(p, ...SAFE_GIT, 'config', '--file', join(p.path, '.git', 'config'), 'core.bare', 'false')
+    log(`project ${p.name}: core.bare was true, set to false`)
+    did.push(`${p.name}: set core.bare back to false (it broke every worktree)`)
+  }
+  if (did.length) changed()
+  return did
+}
+
 // each local git project's first commit, recorded once (brokenScan's: a minute apart), for Change folder's same-repo check
 const rooting = new Set<string>()
 export async function projectRoots() {
@@ -79,10 +92,11 @@ async function notSame(p: Project, at: string) {
   return wts.some(w => named.has(realOr(join(w.path, '.git')))) ? '' : `${at} names none of ${p.name}'s worktrees: another repo?`
 }
 
-export async function folderMove(o: { project?: unknown; ws?: unknown; path?: unknown }) {
+export async function folderMove(o: { project?: unknown; ws?: unknown; path?: unknown; fixBare?: unknown }) {
   if (typeof o.ws === 'string') return wsMove(findWs(o.ws), o.path)
   const p = findProject(String(o.project ?? ''))
   if (p.host || p.kind) throw new Error(`${p.name}'s folder isn't one on this Mac`)
+  if (o.fixBare === true) return bareSet(p.path) ? (await repairBare(p), { gone: false }) : { gone: folderGone(p) } // R5: the card's Repair
   if (o.path === undefined) return changed(), { gone: folderGone(p) } // Check again: the view as it is now
   const to = folderOk(o.path)
   if (!folderGone(p)) throw new Error(`${p.name}'s folder is still at ${p.path}`)

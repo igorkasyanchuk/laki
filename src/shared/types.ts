@@ -375,6 +375,7 @@ export type Project = { unanswered?: number /* Needs you › Unanswered: its age
   issueMark?: { id: number; etag?: string } // issue.labeled's (inbound.ts): the newest issue event read, its ETag
   prHeads?: { shas: Record<string, string>; etag?: string } // #3 pr.new_commits' (inbound.ts): each open PR's head as last read
   root?: string // its repo's first commit, recorded once (folderMove.ts projectRoots): Change folder takes only the same repo
+  bare?: true // R5, the view's: its repo's config says core.bare=true (every worktree breaks): the card's Repair (folderMove fixBare)
   gone?: boolean // the view's: its folder isn't there (moved or renamed): the card's Change folder, Check again, Remove project
   github?: boolean // the view's: its origin is on GitHub (core.ts onGitHub): the new-workspace page offers In a codespace
   ghRepo?: string // the view's: that origin's owner/name (#10: an answer's #812 links to it)
@@ -1798,7 +1799,7 @@ export const skillNotes = (all: AgentSkill[]) => {
   const agents = new Set(all.map(s => s.agent))
   return (s: AgentSkill) => [s.bytes > SKILL_BIG && 'large', agents.size > 1 && all.every(x => x.name !== s.name || x.agent === s.agent) && `only ${AGENT_NAMES[s.agent as Agent] ?? s.agent}`].filter((x): x is string => !!x)
 }
-export type Doctor = { keysLeft?: KeyLeft[] /* keychain.ts keySweep's */; path?: { from: 'shell' | 'kept' | 'bare' | 'start'; ms?: number; why?: string } /* where the daemon's PATH came from (core.ts adoptLoginPath) */; git: boolean; gh: 'missing' | 'out' | 'in'; ghCodespace?: boolean; cloudflared?: boolean; idb?: boolean; agents: { id: Agent; found: boolean; signedIn?: boolean; version?: string; untested?: string /* the version Laki was checked with, older than version (agentTested.ts) */ }[]; hooks?: { ok: boolean; why?: string }; hookFiles?: { ok: boolean; why?: string }; secrets?: { on: boolean; held: number }; backup?: { tm: boolean; spotlight: boolean; skipped?: string[] }; loose?: { project: string; loose: number }[]; starterEnv?: string[] } // starterEnv: the names this daemon's start left out of its environment (daemon/starterEnv.ts); loose (B8): projects whose git has over 20,000 loose objects; backup: worktrees out of Time Machine and Spotlight (backup.ts), skipped: why a folder wasn't marked; idb: laki screen's simulator hands; hooks: Laki's hook command runs (hook ping); hookFiles: the files that point agents at it are there and read
+export type Doctor = { bare?: string[] /* R5: projects whose repo says core.bare=true (gitFence.ts bareSet) */; keysLeft?: KeyLeft[] /* keychain.ts keySweep's */; path?: { from: 'shell' | 'kept' | 'bare' | 'start'; ms?: number; why?: string } /* where the daemon's PATH came from (core.ts adoptLoginPath) */; git: boolean; gh: 'missing' | 'out' | 'in'; ghCodespace?: boolean; cloudflared?: boolean; idb?: boolean; agents: { id: Agent; found: boolean; signedIn?: boolean; version?: string; untested?: string /* the version Laki was checked with, older than version (agentTested.ts) */ }[]; hooks?: { ok: boolean; why?: string }; hookFiles?: { ok: boolean; why?: string }; secrets?: { on: boolean; held: number }; backup?: { tm: boolean; spotlight: boolean; skipped?: string[] }; loose?: { project: string; loose: number }[]; starterEnv?: string[] } // starterEnv: the names this daemon's start left out of its environment (daemon/starterEnv.ts); loose (B8): projects whose git has over 20,000 loose objects; backup: worktrees out of Time Machine and Spotlight (backup.ts), skipped: why a folder wasn't marked; idb: laki screen's simulator hands; hooks: Laki's hook command runs (hook ping); hookFiles: the files that point agents at it are there and read
 // A9: the doctor as lines (laki doctor's, the diagnostics' too): ✓ fine, ● optional or worth a look, ✗ broken, a fix for each not fine
 export function doctorRows(d: Doctor, mac = typeof process !== 'undefined' && process.platform === 'darwin'): [string, string, string?][] {
   const slow = "make your login shell's startup quicker (it has 5 s), then restart Laki's daemon from the app's status bar"
@@ -1816,6 +1817,7 @@ export function doctorRows(d: Doctor, mac = typeof process !== 'undefined' && pr
     ...(d.secrets?.held ? [d.secrets.on ? (['✓', `${d.secrets.held} secret-looking variable${d.secrets.held === 1 ? '' : 's'} kept from agents`] as [string, string]) : (['●', `${d.secrets.held} secret-looking variable${d.secrets.held === 1 ? '' : 's'} reach agents`, 'Settings › Agents & profiles: Hide secret-looking variables from agents'] as [string, string, string])] : []),
     ...(mac && d.backup ? [d.backup.tm ? (['✓', `worktrees kept out of Time Machine${d.backup.spotlight ? ' and Spotlight' : ''}`] as [string, string]) : (['●', 'worktrees are in Time Machine backups', 'Settings › General: Keep worktrees out of Time Machine'] as [string, string, string])] : []),
     ...(d.starterEnv?.length ? [['✓', `left out of Laki's environment, from where it started: ${d.starterEnv.join(', ')}`] as [string, string]] : []),
+    ...(d.bare ?? []).map(n => ['✗', `${n}: its git says core.bare=true, which breaks every worktree`, 'laki doctor --fix (git config core.bare false)'] as [string, string, string]),
     ...(d.loose ?? []).map(l => ['●', `${l.project}: ${l.loose.toLocaleString('en-US')} loose git objects`, 'Settings › Resources › Disk: Tidy now'] as [string, string, string]),
     ...(mac && d.backup?.skipped?.length ? d.backup.skipped.map(why => ['●', `Spotlight: ${why}`, "set a worktrees folder of Laki's own (Settings › General › Worktrees)"] as [string, string, string]) : []),
     ...(d.keysLeft?.length ? [['●', `${d.keysLeft.length === 1 ? 'a key' : `${d.keysLeft.length} keys`} in plain text, not in the Keychain: ${d.keysLeft.map(k => `${k.file} (${k.why})`).join(', ')}`, 'Settings › Security: Try again'] as [string, string, string]] : []),
@@ -2047,7 +2049,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 323
+export const API = 324
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

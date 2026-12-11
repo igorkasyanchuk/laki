@@ -24,7 +24,7 @@ import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { type Sent, viewDiff } from '../shared/viewPatch.ts'
 import * as core from './core.ts'
-import { folderMove, repairWorktrees } from './folderMove.ts'
+import { folderMove, repairBare, repairWorktrees } from './folderMove.ts'
 import { outFetch, outProxyOk } from './outProxy.ts'
 import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
@@ -419,7 +419,7 @@ const api = {
   cliInstall: () => core.cliInstall(),
   // laki doctor --fix: the safe repairs, a line each (none: nothing needed one): Laki's skills and its laki command
   // written again where outdated (ours only, as at a start), stale worktree links relinked. Never an agent's settings
-  doctorFix: async () => [...refreshSkills(), ...(core.cliRefresh() ? ["wrote the laki command again: an update had moved the app's paths"] : []), ...(await repairWorktrees())],
+  doctorFix: async () => [...refreshSkills(), ...(core.cliRefresh() ? ["wrote the laki command again: an update had moved the app's paths"] : []), ...(await repairBare()), ...(await repairWorktrees())],
   cliRemove: () => core.cliRemove(),
   reminderAdd: (p: In<typeof scheduleMod.reminderAdd>) => scheduleMod.reminderAdd(p),
   reminderSet: (p: In<typeof scheduleMod.reminderSet>) => scheduleMod.reminderSet(p),

@@ -330,3 +330,4 @@ needs no bump: `settingsSet` keeps any field.
 321: `BotView.ask`, `next`, `spend` and `capAt` (U9: the Bots Board's cards: an open question answered on the card with `aiAnswer`, what a waiting bot waits on, today's spend)
 322: `botsDigest` (U12: While you were away, what every bot did since a time, from its Activity, chat and the call log; no model)
 323: `botOwner`, `botOwnerSet`, `botOwnerKeep` (A11: About you, `<data>/bots/owner.md`, in every bot's prompt; Keep it for every bot)
+324: `Project.bare` (the view's) and `folderMove`'s `fixBare` (R5: a repo whose config says core.bare=true, its card's Repair; `Doctor.bare`, laki doctor --fix)
