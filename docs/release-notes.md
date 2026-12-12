@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.94.0 · Dec 13, 2026
 
 - Laki AI and bots use Laki itself: spend by day, project, agent and model; Laki's health, processes and disk; a workspace's commits, turns and their diffs; issues; a PR's threads, labels and a re-run of its checks; search across everything; your Notes and To-dos. What reaches GitHub or stops something asks you first.
 - A bar chart in a chat can give each bar its own color (`colors`, or a `tone` map over its names); tables there size each column to its words and scroll sideways when wide.
