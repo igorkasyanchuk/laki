@@ -4,7 +4,7 @@
 // agent's own sign-in is HOME_ACCOUNT: no env at all (CLAUDE_CONFIG_DIR set to ~/.claude would read another Keychain
 // item).
 import { execFile } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { modelLines, piModels } from '../shared/modelParse.ts'
@@ -228,6 +228,8 @@ export function loginCmd(id: string, agent: AccountAgent) {
 const MODELS_KEPT = 24 * 3600_000
 const MODELS_RETRY = Number(process.env.LAKI_MODELS_RETRY_MS) || 5 * 60_000 // the env: tests'
 const MODEL_PAGES = 5
+// a profile's env in a cache key (models-cache.json is on disk): its hash, never its values (an API key)
+const envKey = (env?: Record<string, string>) => createHash('sha256').update(JSON.stringify(env ?? {})).digest('hex').slice(0, 16)
 type Seen = { at: number; list: Promise<AgentModel[]>; short?: boolean; good?: AgentModel[] }
 const modelsSeen = new Map<string, Seen>()
 const cacheFile = join(dir, 'models-cache.json')
@@ -305,7 +307,7 @@ function codexPages() {
 // offers (acp.ts acpModels), kept as claude's and codex's are. ponytail: the session it opens stays in the agent's history
 function acpAsk(pre?: Preset, refresh?: boolean): Promise<AgentModel[]> {
   if (!pre?.acp || !pre.cmd) return Promise.resolve([])
-  return kept(`acp:${pre.cmd}:${JSON.stringify(pre.env ?? {})}`, 'acp', refresh, () => acpRaw(process.env.SHELL || '/bin/sh', ['-lc', pre.cmd!], pre.env))
+  return kept(`acp:${pre.cmd}:${envKey(pre.env)}`, 'acp', refresh, () => acpRaw(process.env.SHELL || '/bin/sh', ['-lc', pre.cmd!], pre.env))
 }
 // A16: agy, grok, opencode and pi: their own CLI's list, else (agy, grok, opencode) the ACP one Laki AI speaks (aiAcp.ts
 // ACP_CMD). ponytail: agy's ACP session/new is a conversation in its history; only an agy without `agy models` gets one
@@ -330,7 +332,7 @@ function builtIn(agent: AcpBackend | 'pi', pre: Preset | undefined, refresh?: bo
     if (!(await helpSays(n.cmd, n.help, env))) return []
     return new Promise((ok, no) => execFile(n.cmd, [...n.args], { env, cwd: homedir(), timeout: 20_000, maxBuffer: 4 << 20 }, (e, so) => (e ? no(new Error(`${n.cmd} ${n.args.join(' ')}: ${e.message.split('\n')[0]}`)) : ok(n.parse(so)))))
   }
-  return kept(`models:${agent}:${JSON.stringify(pre?.env ?? {})}`, agent, refresh, () =>
+  return kept(`models:${agent}:${envKey(pre?.env)}`, agent, refresh, () =>
     own().then(
       l => (l.length || agent === 'pi' ? l : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),
       e => (agent === 'pi' ? Promise.reject(e) : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),

@@ -835,11 +835,12 @@ export function SettingsPage(p: {
   }
   const freeProfile = (base: string) => (presets.some(x => x.name === base) ? `${base}-${[...Array(99).keys()].find(n => n > 1 && !presets.some(x => x.name === `${base}-${n}`))}` : base)
   const emptyProfile = (agent: Preset['agent']) => setPresets([...presets, { name: freeProfile(agent === 'command' ? 'command' : agent), agent, ...wrapNew(agent) }])
-  // U28: Quick add's (QuickAdd.tsx) after their agent's profiles; Undo: the list as it was (saved at once, the page closed)
+  // U28: Quick add's (QuickAdd.tsx) after their agent's profiles; Undo takes out only those (an edit since stays; saved at once, the page closed)
   const [quick, setQuick] = useState<string | null>(null)
-  const alive = useRef(true)
-  useEffect(() => () => void (alive.current = false), [])
-  const quickAdd = (made: Preset[]) => (was => (setPresets(placed(was, made)), p.done?.(`Added ${made.length === 1 ? made[0].name : `${made.length} profiles`}`, () => (alive.current ? setPresets(was) : save.current({ presets: was } as AppSettings)))))(presets)
+  const now = useRef({ on: true, presets })
+  now.current.presets = presets
+  useEffect(() => () => void (now.current.on = false), [])
+  const quickAdd = (made: Preset[]) => (setPresets(placed(presets, made)), p.done?.(`Added ${made.length === 1 ? made[0].name : `${made.length} profiles`}`, () => (l => (now.current.on ? setPresets(l) : save.current({ presets: l } as AppSettings)))(now.current.presets.filter(x => !made.includes(x)))))
   // the accounts and their limits while Agents & profiles is open (a sign-in in its terminal shows up)
   const [accts, setAccts] = useState<AccountView[]>([])
   const [usage, setUsage] = useState<AgentUsage[]>([])

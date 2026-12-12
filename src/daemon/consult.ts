@@ -4,13 +4,15 @@
 // process group gone as it answers, fails or is stopped (the caller gone: main.ts' gone). Each one kept in
 // <data>/consults/<ws>.json (0600, the newest CONSULTS) for Info's Consultations, a consult event to the windows.
 // main.ts asks the user first for another workspace's (crossAsk), as a send
+// ponytail: agy (gemini) runs its own shell and file tools as its settings allow (aiAcp.ts): read only there only when
+// its settings ask (then refused); Laki can't turn them off over ACP
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import type { ConsultRecord, Preset } from '../shared/types.ts'
 import { aiOnce } from './ai.ts'
-import { broadcast, findWs, log, presetNamed, presets } from './core.ts'
+import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
 import { dir } from './dir.ts'
 
 const CONSULTS = 50
@@ -33,6 +35,7 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
   const model = str(p.model, 100) ?? pre?.model?.trim() ?? undefined
   const effort = str(p.effort, 20) ?? pre?.effort
+  modelCheck(agent, model) // a name, never a flag (as a tab's)
   const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
   try {
     rec.answer = (

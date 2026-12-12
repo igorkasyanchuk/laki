@@ -303,7 +303,7 @@ export const HELPERS = 3
 export const helpersOf = (parent: string) => state.tabs.filter(t => t.parentTab === parent)
 export function helperFit(ws: string, o: { preset: string; name?: string; model?: string; parent?: string }) {
   const name = o.name?.trim().toLowerCase()
-  return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && tabStatus(t.id) === 'idle' && !t.queue?.length && !rt.get(t.id)?.limit)
+  return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && isLive(t) && tabStatus(t.id) === 'idle' && !t.queue?.length && !rt.get(t.id)?.limit)
 }
 export function helperTidy(parent: string, now = Date.now()) {
   const idle = helpersOf(parent).filter(t => !t.userTouched && !asleep.has(t.id) && tabStatus(t.id) === 'idle' && !t.queue?.length && !cantSleep(t))

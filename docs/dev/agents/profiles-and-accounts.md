@@ -42,7 +42,7 @@ agent-refused, not remote). Tested in `test/fallback.test.ts`.
 models`: core's `opencodeModels`, modelKnown's too, `pi --list-models`; shared/modelParse.ts reads each), run only once
 its `--help` names it (an older CLI could take the word for a prompt and start a turn); none: agy's, grok's and
 opencode's ACP `session/new` (`acpRaw`; an error its initialize says fails at once). `kept`: by account or profile env, a
-day (none or a failure: `MODELS_RETRY`), each last good list in `<data>/models-cache.json` (0600, writeAtomic): a cold
+day (none or a failure: `MODELS_RETRY`), each last good list in `<data>/models-cache.json` (0600, writeAtomic; a profile's env keyed by its hash, never its values): a cold
 start's menu answers from it, one older than a day answers at once and is asked again behind it; none read and none
 kept: `usedModels` (its profiles', Laki AI's, its chats' in the usage ledger: meters.ts `modelsUsed`, `sub: recently
 used`). `refresh: true` asks now. Tested in `test/presets.test.ts` and `test/model-parse.test.ts`.

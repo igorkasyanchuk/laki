@@ -83,8 +83,8 @@
   opened that you never touched (rpcGates). Info's *Agents & helpers*: each agent with its helpers, Sleep idle helpers,
   Close finished helpers.
 - A17, laki consult: `tabConsult` (`laki consult`, laki_consult; consult.ts) runs aiOnce on that agent's profile (claude,
-  codex, grok, agy, opencode; its model and effort when given) with `cwd` the workspace's folder and `read` (claude's
-  `--tools Read,Grep,Glob`; codex's read-only sandbox with its shell; an ACP agent with no MCP server), one prompt, one
+  codex, grok, agy, opencode; its model and effort when given, the model through core's `modelCheck`) with `cwd` the workspace's folder and `read` (claude's
+  `--tools Read,Grep,Glob`; codex's read-only sandbox with its shell; an ACP agent with no MCP server and its asks refused; agy's own tools run as its settings allow, ponytail), one prompt, one
   answer, its process group gone as it ends or as its caller goes (`gone`). Another workspace's: `crossAsk` first; an
   archived or SSH one refused. Each kept (`ConsultRecord`: who asked, agent, model, prompt, answer, ms, cost, ok or why) in
   `<data>/consults/<ws>.json` (0600, the newest 50), a `consult` event; `consultList` reads them, newest first (Info's
