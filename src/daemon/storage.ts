@@ -3,6 +3,7 @@
 // keptChat, chatFile, keptOnly), and kept or gone as it's deleted (storageFull, keptRoot, rmStorage): moved out of
 // core.ts as they were (test/docs.test.ts CORE_MAX); core re-exports them for the modules that import them from there.
 // In core's cycle: nothing here reads another module's binding as it loads (test/load-order.test.ts).
+import { counted, LAKI_FILES, LAKI_OWN, SCRATCH, SCRATCH_DAYS } from '../shared/storage.ts'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -32,13 +33,14 @@ export async function storageInfo() {
 }
 // files in workspaces' storage folders not changed for settings.storageDays (unset: STORAGE_DAYS; 0: never) go, then the
 // folders left empty under them: hourly (main.ts). Only the folders Laki made (each workspace's own, live or
-// archived), never anything else in storageDir; a link is removed, not followed. ponytail: a sync walk, hourly; async if folders get huge
+// archived), never anything else in storageDir; a link is removed, not followed. F14 (shared/storage.ts): never Laki's
+// own (proof/: verify.ts keeps PROOF_KEEP turns itself; a brief, a recorded flow, the kept chats), .canvas/ or the links;
+// scratch/ always after SCRATCH_DAYS, whatever storageDays (0 too). ponytail: a sync walk, hourly; async if folders get huge
 export function storageTidy(now = Date.now()) {
   const days = Number(state.settings?.storageDays ?? STORAGE_DAYS)
-  if (!(days > 0)) return 0
-  const before = now - days * 86400e3
+  const aged = days > 0 ? now - days * 86400e3 : -Infinity
   let n = 0
-  const walk = (d: string, top: boolean) => {
+  const walk = (d: string, top: boolean, before = aged) => {
     const had = n
     const old = (statSafe(d)?.mtimeMs ?? now) < before // as it was before this walk changed it
     let names: string[] = []
@@ -48,18 +50,18 @@ export function storageTidy(now = Date.now()) {
       return
     }
     for (const f of names) {
-      if (top && f === LINKS) continue // its kept links: a list, not a file of yours to age out
-      if (top && f === 'chats') continue // its agents' chats Laki kept (keepChats): they go with the archive
+      if (top && (f === LINKS || f === '.canvas' || LAKI_OWN.includes(f) || LAKI_FILES.includes(f))) continue // its kept links, its canvas, Laki's own (the chats go with the archive)
       const p = join(d, f)
       const st = statSafe(p)
       if (!st) continue
-      if (st.isDirectory()) walk(p, false)
+      if (top && f === SCRATCH) walk(p, false, Math.max(before, now - SCRATCH_DAYS * 86400e3))
+      else if (st.isDirectory()) walk(p, false, before)
       else if (st.mtimeMs < before) rmSync(p, { force: true }), n++
     }
     if (!top && (old || n > had) && !readdirSafe(d).length) rmSync(d, { recursive: true, force: true }) // emptied now, or long empty: an empty one just made stays
   }
   for (const ws of state.workspaces) if (ws.storage && basename(ws.storage).includes(ws.id)) walk(ws.storage, true)
-  if (n) log(`storage: ${n} file${n === 1 ? '' : 's'} older than ${days} days deleted`)
+  if (n) log(`storage: ${n} old file${n === 1 ? '' : 's'} deleted (${days > 0 ? `${days} days` : 'scratch only'})`)
   return n
 }
 const statSafe = (d: string) => {
@@ -161,7 +163,7 @@ export function storageOf(ws: Workspace) {
 }
 
 // a storage folder with files of its own (archive.ts' hasSaved, rmStorage's kept)
-export const storageFull = (ws: Workspace) => !!ws.storage && basename(ws.storage).includes(ws.id) && (() => { try { return readdirSync(ws.storage!).some(f => f !== 'proof' && f !== 'chats' && !f.startsWith('.laki-')) } catch { return false } })() // the Proof card's folder, the chats kept (keepChats) and the last Second opinion (verify.ts): Laki's own record, not yours; they go with the rest
+export const storageFull = (ws: Workspace) => !!ws.storage && basename(ws.storage).includes(ws.id) && (() => { try { return readdirSync(ws.storage!, { withFileTypes: true }).some(e => !e.name.startsWith('.laki-') && counted(e.isDirectory() ? `${e.name}/-` : e.name)) } catch { return false } })() // the Proof card's folder, the chats kept (keepChats) and the last Second opinion (verify.ts): Laki's own record, not yours; they go with the rest
 // C5: a deleted workspace's storage folder, only one Laki named (<…>-<id>): kept, unless drop (the delete's Also delete
 // its artifacts) or settings.keepStorage false, in <storage>/.kept/<its folder> with who it was (KEPT_META): Artifacts
 // of deleted workspaces (artifacts.ts keptList); its kept chats go (Laki's copy of the agent's), its proof stays. One
@@ -179,6 +181,7 @@ export function rmStorage(ws: Workspace, drop = false) {
       moveFile(ws.storage, to)
       moved = to
       rmSync(join(to, 'chats'), { recursive: true, force: true })
+      rmSync(join(to, SCRATCH), { recursive: true, force: true }) // F14: in-between files, never kept
       rmSync(join(to, SECRETS_DIR), { recursive: true, force: true }) // laki secret's tokens: never kept (secretsTidy doesn't look in .kept)
       writeFileSync(join(to, KEPT_META), JSON.stringify({ id: ws.id, name: ws.name ?? ws.id, project: ws.project, ...(ws.branch && { branch: ws.branch }), deleted: Date.now() }), { mode: 0o600 })
       return log(`${ws.id}: its artifacts kept in ${to}`)

@@ -1,6 +1,7 @@
 // a workspace's storage folder: its artifacts, and the links agents publish, kept there in one hidden file, LINKS
 // (.url files an agent or an older Laki left are moved into it). core.ts imports it, and its users import it directly.
 
+import { counted, kindOf } from '../shared/storage.ts'
 import { closeSync, existsSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
@@ -56,7 +57,7 @@ async function scanOnce() {
       // a .url file (an agent saved one, or an older Laki did): its link moved into LINKS, the file gone
       if (all.some(f => /\.url$/i.test(f)) && (await serial(() => fileUrls(w.storage!, all)))) all = await walkFiles(w.storage!)
       const ls = w.storage && !w.archived ? viewOf(await readLinks(w.storage)) : []
-      const n = all.filter(f => !f.startsWith('proof/')).length + ls.length // the status bar's count: a link is one too; the Proof card's files (verify.ts) aren't the agent's
+      const n = all.filter(counted).length + ls.length // the status bar's count: a link is one too; Laki's own (the Proof card's…) and scratch/ aren't (F14: shared/storage.ts)
       if ((artifacts.get(w.id) ?? 0) !== n) (moved = true), n ? artifacts.set(w.id, n) : artifacts.delete(w.id)
       if (JSON.stringify(ls) !== JSON.stringify(links.get(w.id) ?? [])) (moved = true), ls.length ? links.set(w.id, ls) : links.delete(w.id)
       const fr = w.storage && !w.archived ? (await readdir(join(w.storage, '.canvas')).catch(() => [] as string[])).filter(f => f.endsWith('.html')).length : 0
@@ -182,20 +183,20 @@ async function keepLinks(tab: Tab, found: Published[]) {
 export async function artifactList(ref: string, agent = false) {
   const ws = findWs(ref)
   if (!ws.storage) return []
-  const list = await Promise.all((await walkFiles(ws.storage)).filter(path => !agent || !artNo(path)).map(path => stat(join(ws.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
-  return list.filter(x => !!x).sort((a, b) => b.at - a.at).slice(0, 500) // the links: the view's (links), not files
+  const list = await Promise.all((await walkFiles(ws.storage)).filter(path => !agent || !artNo(path)).map(path => stat(join(ws.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs, kind: kindOf(path) }), () => null)))
+  return list.filter(x => !!x).sort((a, b) => b.at - a.at).slice(0, 500) // the links: the view's (links), not files; F14: each with its kind
 }
 // A24: what an agent or a bot never sees of a storage folder: a hidden one (.laki-secrets, the links' file), its kept
 // chats/ and scratch/
 export const artNo = (rel: string) => rel.split(/[\\/]+/).filter(x => x && x !== '.').some((s, i) => s.startsWith('.') || (i === 0 && /^(chats|scratch)$/i.test(s)))
-// laki_artifacts' list: its files (newest first, ART_LIST at most; kind: an extension, md or .png) and its links.
-// ponytail: kind is the extension until a kinds table exists (a picture, a document…)
+// laki_artifacts' list: its files (newest first, ART_LIST at most; kind: one of shared/storage.ts' (screenshots,
+// reports…: F14) or an extension, md or .png) and its links
 const ART_LIST = 200
 export async function artifactsFor(p: { ws: string; kind?: unknown }) {
   const ws = findWs(p.ws)
-  const ext = typeof p.kind === 'string' && p.kind.trim() ? p.kind.trim().replace(/^\./, '').toLowerCase() : ''
-  const files = (await artifactList(ws.id, true)).filter(f => !ext || extname(f.path).slice(1).toLowerCase() === ext)
-  return { files: files.slice(0, ART_LIST).map(f => ({ path: f.path, size: f.size, at: f.at })), ...(files.length > ART_LIST && { more: files.length - ART_LIST }), links: (links.get(ws.id) ?? []).map(l => ({ title: l.title, url: l.url })) }
+  const want = typeof p.kind === 'string' && p.kind.trim() ? p.kind.trim().replace(/^\./, '').toLowerCase() : ''
+  const files = (await artifactList(ws.id, true)).filter(f => !want || f.kind === want || extname(f.path).slice(1).toLowerCase() === want)
+  return { files: files.slice(0, ART_LIST).map(f => ({ path: f.path, kind: f.kind, size: f.size, at: f.at })), ...(files.length > ART_LIST && { more: files.length - ART_LIST }), links: (links.get(ws.id) ?? []).map(l => ({ title: l.title, url: l.url })) }
 }
 // laki_artifacts read: one text file's text (ART_READ at most); a picture or another binary: its size only
 export const ART_READ = 256 << 10
@@ -239,7 +240,7 @@ export async function artifactPick(p: { ws?: unknown }): Promise<ArtPick[]> {
   const out: ArtPick[] = []
   for (const w of live) {
     const files = await Promise.all((await walkFiles(w.storage!)).map(path => stat(join(w.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
-    out.push(...files.filter(x => !!x).filter(x => !x.path.startsWith('proof/')).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'] })))
+    out.push(...files.filter(x => !!x).filter(x => counted(x.path)).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'] })))
   }
   for (const k of await keptList()) out.push(...k.files.map(f => ({ path: join(k.path, f.path), name: f.path, size: f.size, at: k.deleted, from: k.name, where: 'deleted' as const })))
   const rank = { here: 0, other: 1, deleted: 2 }

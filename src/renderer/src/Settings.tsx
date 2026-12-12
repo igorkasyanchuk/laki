@@ -1347,7 +1347,7 @@ export function SettingsPage(p: {
                         </option>
                       ))}
                     </select>
-                    <Says title="Delete files after" hint="A file in a workspace's storage folder that hasn't changed for this long goes, checked hourly (only the folders Laki made, never others in the folder above)" />
+                    <Says title="Delete files after" hint="A file in a workspace's storage folder that hasn't changed for this long goes, checked hourly (only the folders Laki made, never others in the folder above). scratch/ is cleared after 7 days; Laki's own folders (proof, briefs, flows) are not aged" />
                   </label>
                   <label className="switch-row">
                     <select value={s.wsTrashDays ?? WS_TRASH_DAYS} onChange={e => set({ wsTrashDays: Number(e.target.value) })}>

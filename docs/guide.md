@@ -3565,7 +3565,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   An artifact you have open (an HTML page, Markdown, a picture) updates by itself when its file is written again.
   Settings › General › Storage shows how much the folder holds (*Show in Finder*) and *Delete files after*: a file
   that hasn't changed for 7, 30, 60, 90 or 180 days or a year goes, checked hourly, or never (the default); only the
-  workspaces' own folders, never anything else in the storage folder. Archiving keeps it. Deleting the workspace (or removing its
+  workspaces' own folders, never anything else in the storage folder. Agents keep it one way (their start note says
+  how): `screenshots/`, `recordings/`, `reports/`, `data/` or a task's own folder; `scratch/` for in-between files,
+  never shown and cleared after 7 days whatever *Delete files after* says; Laki's own `proof/`, `briefs/`, `flows/` and
+  `chats/` are never aged, and not counted in *Artifacts: n*. Archiving keeps it. Deleting the workspace (or removing its
   project, or an archive deleted by its age) keeps it too: the folder moves under *Artifacts of deleted workspaces* (Settings ›
   Resources, by the workspace's name, project, branch and when it went; open a file, *Show in Finder*, *Start a workspace
   with this* gives a new one the file's path, *Delete*, *Delete all*). The Delete dialog's *Also delete its N artifacts*

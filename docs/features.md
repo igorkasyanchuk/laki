@@ -170,6 +170,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Improve my prompt**: ✨ in a prompt box has Laki AI rewrite your draft with what the chat knows; it stays in the box
   for you to read, and Restore or ⌘Z brings yours back.
 - **Prompt history**: ↑ in an empty prompt box (or ⌥↑) searches every prompt you've sent; a pick fills the box.
+- **One storage convention**: agents keep files in the storage folder the same way (`screenshots/`, `recordings/`,
+  `reports/`, `data/`, a task's folder; `scratch/` for in-between files, cleared after 7 days); Laki's own folders are never
+  aged or counted.
 - **Artifacts in a prompt**: ＋ › *Artifacts…* in a prompt box (New workspace, the quick window, the Reader) lists this
   workspace's artifacts, then other workspaces' and deleted ones', searchable; the ticked ones go by their paths. An
   artifact's right click: *Add to prompt*. A file too big to attach (over 25 MB) goes as its path when the agent is on this Mac.

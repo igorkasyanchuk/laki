@@ -3,6 +3,7 @@
 // modules that import it and that it imports: hosts, pr, files, remote, resources, artifacts, meters, phone,
 // schedule (main.ts and the others import each directly, not through core.ts). None of the modules in this cycle
 // reads another's const or let as it loads (test/load-order.test.ts); the data folder is dir.ts', out of it.
+import { storageNote } from '../shared/storage.ts'
 import { type Sent, sentEqual, viewSnap } from '../shared/viewPatch.ts'
 import { artHostOk } from '../shared/artHosts.ts'
 import { trailersOk } from '../shared/prTemplate.ts'
@@ -611,10 +612,7 @@ another session in it) with an agent started on the task. This session goes on a
 })
 
 // the storage folder, for the start note and the laki skill (skill.ts): files, and links to what an agent publishes
-export const STORAGE_NOTE = `$LAKI_STORAGE_FOLDER (when set): this workspace's own folder, outside the repo, for what you make for the user to keep (screenshots, reports, exports, notes); every tab of the workspace shares it, and Laki shows it as the workspace's Artifacts. Group related files in a subfolder (\`screenshots/\`, \`review-1234/\`): Laki shows each folder, and the user opens it. Save \
-there when the user asks for such files or mentions the storage folder. Whatever you publish for the user (a Claude artifact, a deployed site, a gist, a hosted page or file) gets a link there, without being asked: give its link in your last answer, as \`[a few words](link)\`, and Laki keeps Claude artifacts and sites on the usual hosts (vercel.app, netlify.app, pages.dev, github.io, gists…) on its \
-own; anything else, save yourself as \`<a few words>.url\` holding \`[InternetShortcut]\` and, on the next line, \`URL=<the link>\` (\`printf '[InternetShortcut]\\nURL=%s\\n' "<link>" > "$LAKI_STORAGE_FOLDER/<a few words>.url"\`): https, or \`file:///<path>\` for a page you made on this Mac outside the folder. Laki files it with the workspace's links (the file goes; its name is the link's title), \
-lists links first and opens them in the browser.`
+export const STORAGE_NOTE = storageNote() // F14: shared/storage.ts, from its table of kinds
 
 // What Laki is and what its CLI does for an agent (a preset's laki, unset: on): told to claude and codex at every start
 export const LAKI_NOTE = () =>

@@ -19,7 +19,10 @@
   (`agentRuns`: `ps -o args=`, claude or `node …/codex`) is `shellAgents`: its status off its screen (`askOf`: waiting;
   `BUSY`: running; else idle, `done` if no one looked), the view's `runs` (it spins its whole turn); no notifications.
 - Artifacts (`scanArtifacts`, with the port scan): the files in each live workspace's storage folder, hidden files and folders not
-  counted, one scan at a time, as `WorkspaceView.artifacts`: the status bar's *Artifacts: n* (a menu: Finder, or *Show here*: panels.tsx
+  counted, nor Laki's own or `scratch/` (F14: shared/storage.ts `counted`, from `kindOf`: `KINDS` by folder, else extension;
+  `artifactList` gives each file's kind, laki_artifacts filters by it; `artifactPick` and storage.ts `storageFull` count the
+  same; `storageTidy` never ages `LAKI_OWN`, `.canvas/` or the links, and clears `scratch/` after `SCRATCH_DAYS` whatever
+  `storageDays`; `rmStorage` drops `scratch/` as it drops `chats/`; `storageNote` is STORAGE_NOTE), one scan at a time, as `WorkspaceView.artifacts`: the status bar's *Artifacts: n* (a menu: Finder, or *Show here*: panels.tsx
   `ArtifactsBar`, a strip of previews over the status bar from `artifactList` (newest first, 500 at most) and `fileRead`
   `storage` (the folder as the root, `inside`'s checks), a click shows one big, ← → the others; the folder's folders first,
   a click goes in (`dir`), the head's path or ← back out), none at 0. Its links (`LINKS`: http(s), or `file:///`) are `WorkspaceView.links` (newest first): Info's *links* rows, and first in the gallery,
