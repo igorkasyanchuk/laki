@@ -358,6 +358,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.bot-pages-open .plan-title'), 'the editor')
     }, async () => (await js<boolean>("document.querySelector('.bot-pages-open .plan-title')?.value === 'Map page'")) && (await has('.bot-pages-open .react-flow__node')) && (await has('.bot-pages-open .sd-state')) && (await has('.bot-pages-open .out-file .mermaid'))],
     ['bots-pages-back', async () => (await clickText('.bot-pages-open .link', '← Pages'), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-pages-open'))],
+    // its chat opened again: at its very end, its bottom padding too (no last few px to scroll)
+    ['bots-chat-end', () => nap(300), () => js<boolean>("(el => !!el && el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 2)(document.querySelector('.bots-page .ai-thread'))")],
     // U9: the Board: its three columns, the bot a card in Waiting; List again after
     // List | Board, the counts and Pause all: in the status bar, not the list's foot (usePageSlot)
     ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await hasText('.status .sb-page .sb-bots-stats', 'today')) && !(await has('.bots-foot'))],

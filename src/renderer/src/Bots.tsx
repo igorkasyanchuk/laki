@@ -742,7 +742,28 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
       if (m.ev === 'ai' && m.of === chat && m.chat) setD({ chat: m.chat, busy: m.busy, queue: m.queue })
     })
   }, [chat])
-  useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [d?.chat.length, d?.busy]) // void: Chromium's scroll methods return a promise now
+  // the thread to its very end (scrollIntoView stopped short of its bottom padding), and kept there while what's drawn
+  // late grows it (a page's card, a picture, a long answer's markdown), unless you've scrolled up
+  const stuck = useRef(true)
+  const down = () => void (el => el && (el.scrollTop = el.scrollHeight))(end.current?.closest<HTMLElement>('.ai-thread'))
+  useEffect(() => ((stuck.current = true), down()), [d?.chat.length, d?.busy, chat])
+  useEffect(() => {
+    const el = end.current?.closest<HTMLElement>('.ai-thread')
+    const col = end.current?.parentElement
+    if (!el || !col) return
+    // only a scroll up lets go (a late picture grows it under a scroll of ours: not you leaving the end); at the end again: held
+    let top = el.scrollTop
+    const onScroll = () => {
+      if (el.scrollTop < top - 1) stuck.current = false
+      else if (el.scrollHeight - el.scrollTop - el.clientHeight < 32) stuck.current = true
+      top = el.scrollTop
+    }
+    const ro = new ResizeObserver(() => void (stuck.current && down()))
+    el.addEventListener('scroll', onScroll, { passive: true })
+    ro.observe(col)
+    ro.observe(el)
+    return () => (el.removeEventListener('scroll', onScroll), ro.disconnect())
+  }, [chat])
   // read here: its unread dot goes
   useEffect(() => void (!thread && b.unread && api.call('botSet', { id: b.id, seen: Date.now() }).catch(fail(setErr))), [b.unread, b.id])
   const can = !b.off && !saving && (!!text.trim() || !!images.length)
