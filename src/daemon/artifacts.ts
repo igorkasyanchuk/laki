@@ -1,9 +1,9 @@
 // a workspace's storage folder: its artifacts, and the links agents publish, kept there in one hidden file, LINKS
 // (.url files an agent or an older Laki left are moved into it). core.ts imports it, and its users import it directly.
 
-import { existsSync, realpathSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, extname, join, relative, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
 import type { ArtPick, KeptArts, Link, Tab } from '../shared/types.ts'
 import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, wsLog } from './core.ts'
@@ -179,11 +179,53 @@ async function keepLinks(tab: Tab, found: Published[]) {
 }
 
 // artifactList: the storage folder's files for the status bar's gallery, newest first (500 at most)
-export async function artifactList(ref: string) {
+export async function artifactList(ref: string, agent = false) {
   const ws = findWs(ref)
   if (!ws.storage) return []
-  const list = await Promise.all((await walkFiles(ws.storage)).map(path => stat(join(ws.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
+  const list = await Promise.all((await walkFiles(ws.storage)).filter(path => !agent || !artNo(path)).map(path => stat(join(ws.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
   return list.filter(x => !!x).sort((a, b) => b.at - a.at).slice(0, 500) // the links: the view's (links), not files
+}
+// A24: what an agent or a bot never sees of a storage folder: a hidden one (.laki-secrets, the links' file), its kept
+// chats/ and scratch/
+export const artNo = (rel: string) => rel.split(/[\\/]+/).filter(x => x && x !== '.').some((s, i) => s.startsWith('.') || (i === 0 && /^(chats|scratch)$/i.test(s)))
+// laki_artifacts' list: its files (newest first, ART_LIST at most; kind: an extension, md or .png) and its links.
+// ponytail: kind is the extension until a kinds table exists (a picture, a document…)
+const ART_LIST = 200
+export async function artifactsFor(p: { ws: string; kind?: unknown }) {
+  const ws = findWs(p.ws)
+  const ext = typeof p.kind === 'string' && p.kind.trim() ? p.kind.trim().replace(/^\./, '').toLowerCase() : ''
+  const files = (await artifactList(ws.id, true)).filter(f => !ext || extname(f.path).slice(1).toLowerCase() === ext)
+  return { files: files.slice(0, ART_LIST).map(f => ({ path: f.path, size: f.size, at: f.at })), ...(files.length > ART_LIST && { more: files.length - ART_LIST }), links: (links.get(ws.id) ?? []).map(l => ({ title: l.title, url: l.url })) }
+}
+// laki_artifacts read: one text file's text (ART_READ at most); a picture or another binary: its size only
+export const ART_READ = 256 << 10
+export function artFile(storage: string | undefined, rel: unknown) {
+  const raw = String(rel ?? '').trim()
+  if (!storage || !existsSync(storage)) throw new Error('no storage folder')
+  if (!raw || artNo(raw)) throw new Error(`${raw || 'a path'}: not one of its artifacts (.laki-secrets, chats and scratch stay its own)`)
+  const root = realpathSync(storage)
+  const abs = join(root, raw)
+  if (lstatSync(abs, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${raw}: a link`)
+  const real = existsSync(abs) ? realpathSync(abs) : ''
+  if (!real || real === root || !(real + sep).startsWith(root + sep) || artNo(relative(root, real))) throw new Error(`${raw}: not one of its artifacts`)
+  if (!lstatSync(real).isFile()) throw new Error(`${raw}: not a file`)
+  return real
+}
+export function artifactRead(p: { ws: string; path: string }) {
+  const ws = findWs(p.ws)
+  if (ws.host) throw new Error('no storage folder on an SSH host')
+  const abs = artFile(ws.storage, p.path)
+  const size = lstatSync(abs).size
+  const buf = Buffer.alloc(Math.min(size, ART_READ))
+  const fd = openSync(abs, 'r')
+  try {
+    readSync(fd, buf, 0, buf.length, 0)
+  } finally {
+    closeSync(fd)
+  }
+  const kind = extname(abs).slice(1).toLowerCase() || 'file'
+  if (buf.subarray(0, 8192).includes(0) || /^(png|jpe?g|gif|webp|pdf|zip|mp4|mov|mp3|wav|heic)$/.test(kind)) return { path: p.path, kind, size, binary: true, note: 'not text: a bot keeps it (laki_artifacts keep) to attach it to a message' }
+  return { path: p.path, kind, size, text: buf.toString('utf8'), ...(size > ART_READ && { cut: `the first ${ART_READ >> 10} KB of ${size >> 10} KB` }) }
 }
 
 // Add an artifact to a prompt (the prompt box's ＋ › Artifacts…): every artifact on this Mac, as a path an agent reads,

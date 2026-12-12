@@ -19,7 +19,7 @@ import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRo
 import { execGroup } from './resources.ts'
 import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
-import { artifactList } from './artifacts.ts'
+import { artFile, artifactList, artifacts, links } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { botBox, botChat, botNow, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
@@ -305,7 +305,7 @@ export function botWorkspaces(o: { bot?: string }) {
       const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
       const pr = prOf(w.id)
       const last = tabs.map(t => rtOf(t.id).last).findLast(Boolean)
-      return { id: w.id, name: wsShown(w), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none' } }), ...(checks.get(w.id) && { check: checks.get(w.id)!.status }), ...(last && { last: line(last, 300) }), following: !w.fromBot!.stopped && !w.fromBot!.unfollowed }
+      return { id: w.id, name: wsShown(w), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none' } }), ...(checks.get(w.id) && { check: checks.get(w.id)!.status }), ...(last && { last: line(last, 300) }), following: !w.fromBot!.stopped && !w.fromBot!.unfollowed, artifacts: artifacts.get(w.id) ?? 0, ...(links.get(w.id)?.length && { links: links.get(w.id)!.slice(0, 5).map(l => ({ title: l.title, url: l.url })) }) } // A24: laki_artifacts reads them
     })
 }
 
@@ -553,6 +553,21 @@ export function botInboxKeep(o: { id?: string; path?: string }) {
   for (let i = 2; existsSync(to); i++) to = join(artDir(b.id), basename(p).replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
   renameSync(p, to)
   return done({ kept: to })
+}
+// A24: laki_artifacts keep: a copy of a workspace's artifact in its own, from/<workspace>/<day>/<name> (botSendFiles'
+// layout for another bot's); a file, never a link, FILE_MAX at most; its saved path is what laki_send's files take
+export function botKeep(o: { bot?: string; ws?: string; path?: string }) {
+  const b = mine(o.bot)
+  const ws = findWs(String(o.ws ?? ''))
+  const from = artFile(ws.storage, o.path)
+  if (statSync(from).size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
+  const day = join(artDir(b.id), 'from', safeName(wsShown(ws)) || ws.id, new Date(now()).toISOString().slice(0, 10))
+  mkdirSync(day, { recursive: true, mode: 0o700 })
+  const name = safeName(basename(from)) || 'file'
+  let to = join(day, name)
+  for (let i = 2; existsSync(to); i++) to = join(day, name.replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
+  copyFileSync(from, to)
+  return done({ saved: to })
 }
 // the Artifacts tab's read in place: a text file of its own or of a workspace it started, READ_MAX at most
 export function botArtifactRead(o: { id?: string; path?: string }) {

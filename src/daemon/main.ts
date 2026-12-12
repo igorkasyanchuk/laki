@@ -78,7 +78,7 @@ import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
 import * as vaultMod from './botVault.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
-const BOT_OWN = new Set(['botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
+const BOT_OWN = new Set(['botKeep', 'botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -598,6 +598,9 @@ const api = {
   tabPath: (p: { tab: string; path: string }) => filesMod.tabPath(String(p.tab ?? ''), String(p.path ?? '')).then(path => ({ path })), // a terminal's relative path ⌘-clicked: where it is (the shell's folder now, up)
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: (p: { ws: string }) => artifactsMod.artifactList(p.ws),
+  artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
+  artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
+  botKeep: (p: In<typeof botWork.botKeep>) => botWork.botKeep(p), // A24: a bot's copy of a workspace's artifact
   linkRm: (p: { ws: string; url?: string; from?: unknown }) => (notAgent(p, "take a kept link off (the user's, in the gallery)"), artifactsMod.linkRm(p.ws, String(p.url ?? ''))), // a kept link taken off (the gallery's right click)
   fileWrite: (p: In<typeof filesMod.fileWrite>) => filesMod.fileWrite(p),
   hunkUndo: async (p: In<typeof filesMod.hunkUndo>) => (r => (core.streakReset(p?.ws, 'a revert'), r))(await filesMod.hunkUndo(p)), // Changes' Revert: a hunk or lines of it, a whole file; hunkRedo is its Undo

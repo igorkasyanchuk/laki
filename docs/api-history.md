@@ -350,3 +350,4 @@ needs no bump: `settingsSet` keeps any field.
 341: events base.failed, base.fixed (W2)
 342: botRouteMove; Bot.router, Bot.routes; AiMsg.route; botAsk target; act kind route (A26)
 343: botInboxKeep; Bot.inbox; botTell files; botArtifacts' inbox (A25)
+344: artifactsFor, artifactRead, botKeep; botWorkspaces' artifacts and links (A24)

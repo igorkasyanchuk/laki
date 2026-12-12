@@ -97,6 +97,9 @@ export const GATES: Record<string, Gate> = {
   artifactAllow: { who: 'from', agent: { no: "let a report's page load from another host (the user does, in the viewer)" }, remote: 'answer' }, // S18, answer: Allow for this report, from the phone's viewer (Always is settingsSet's, gated as it is)
   artifactHosts: { who: 'from', agent: { no: "read what a report's page loads (the user's viewer asks)" }, remote: 'answer' }, // S18, answer: the viewer's bar on the phone too
   artifactList: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  artifactsFor: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
+  artifactRead: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
+  botKeep: { who: 'from', agent: { no: "keep a copy among a bot's artifacts (a bot's own)" }, remote: 'no' }, // A24
   askExplain: { who: 'from', agent: { no: "explain the user's ask (an agent spends no Laki AI on its own asks)" }, remote: 'answer' }, // answer: the ? on an ask's card, it reads, it answers nothing
   baseBranches: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   baseSync: { who: 'from', agent: { no: "move the user's base branch (the user does: New workspace's Sync)" }, remote: 'full' },

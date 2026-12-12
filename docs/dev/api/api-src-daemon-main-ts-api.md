@@ -83,3 +83,11 @@ agents call* (SettingsAgents.tsx `AgentCalls`). Tested in `test/tool-days.test.t
   link out, `.html` only, 2 MB), the key is that bot's alone (`urlKey('bot-page:<id>')`: an HMAC of the daemon's secret,
   never derivable from the URL of another), only `botPage` gives it (the window's: no agent, client or phone), and what
   it serves can reach nothing (the CSP `sandbox allow-scripts; default-src 'none'`, no connect-src). Bots off: 404.
+
+A24: `artifactsFor({ ws, kind? })` (laki_artifacts' list: files newest first, 200 at most, `kind` an extension; links)
+and `artifactRead({ ws, path })` (one's text, `ART_READ`; a binary: its kind and size) in artifacts.ts, both in
+rpcGates' OWN_READS (an agent: its own workspace's or a worker's) and checked by botScope for a bot (its Projects).
+`artNo` keeps hidden ones (`.laki-secrets`, the links' file), `chats/` and `scratch/` out of both and of
+`artifactList(ws, agent)`; `artFile` resolves a path realpath'd inside the storage folder, never a link. `botKeep({ ws,
+path })` (botWork.ts, BOT_OWN, BOT_WHERE by its ws): a copy to `artifacts/from/<ws>/<day>/`. CLI `laki artifacts`.
+

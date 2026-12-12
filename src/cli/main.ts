@@ -110,6 +110,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'path' && a === '--storage') flags.storage = true // laki path's only
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && args[1] === 'check' && a === '--fixtures') flags.fixtures = true // W4: laki flow check's
   else if (!textOnly && args[0] === 'search' && a === '--in') flags.in = argv[++i] ?? '' // laki search's kinds
+  else if (!textOnly && args[0] === 'artifacts' && a === '--kind') flags.kind = argv[++i] ?? '' // A24: laki artifacts'
   else if (!textOnly && args[0] !== 'hook' && a.startsWith('-') && (VALUED.has(k) || BOOL.has(k))) flags[k] = VALUED.has(k) ? (argv[++i] ?? '') : true
   else args.push(!args.length && (a === 'ext' || a === 'exts') ? 'widget' : a) // U9: laki ext is laki widget
 }
@@ -1268,6 +1269,20 @@ async function main() {
     case 'diff': {
       const d = await rpc('diff', { ws: rest[0], uncommitted: !!flags.uncommitted }) // --uncommitted: against HEAD
       return out(d, d.diff)
+    }
+    case 'artifacts': {
+      // A24: a workspace's artifacts (. the tab's own): its files and links, or one's text (laki_artifacts' rules)
+      const reading = rest[0] === 'read'
+      const at = reading ? rest[1] : rest[0]
+      const ws = !at || at === '.' ? process.env.LAKI_WORKSPACE : at
+      if (!ws) throw new Error('usage: laki artifacts [<ws>|.] [--kind <ext>] | laki artifacts read <ws>|. <path> (. only in a Laki tab)')
+      if (reading) {
+        if (!rest[2]) throw new Error('laki artifacts read <ws>|. <path>')
+        const r = await rpc<{ text?: string; kind: string; size: number; cut?: string }>('artifactRead', { ws, path: rest[2], from: caller() })
+        return out(r, r.text ?? `${rest[2]}: ${r.kind}, ${r.size} bytes (not text)`)
+      }
+      const r = await rpc<{ files: { path: string; size: number; at: number }[]; links: { title: string; url: string }[]; more?: number }>('artifactsFor', { ws, ...(typeof flags.kind === 'string' && flags.kind && { kind: flags.kind }), from: caller() })
+      return out(r, [...r.files.map(f => `${f.path}  ${f.size < 1024 ? `${f.size} B` : `${Math.ceil(f.size / 1024)} KB`}`), ...r.links.map(l => `${l.title}  ${l.url}`), ...(r.more ? [`…and ${r.more} more`] : [])].join('\n') || 'no artifacts')
     }
     case 'path': {
       // a workspace's folder (--storage: its storage folder), a line and nothing else, for cd "$(laki path fix-login)";

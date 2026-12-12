@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Agents and bots read a workspace's artifacts with laki_artifacts (laki artifacts); a bot keeps a copy to send on.
 - Bots: Inbox: the agents of its workspaces can send it files (laki bot tell --file), when you turn it on.
 - Bots: Entry point sends your message to the task it belongs to (an open thread, a new one, or here), with a chip to move it.
 - Phone: the status bar shows the branch, the PR and its checks, with the rest under ⋯, instead of cutting icons in half.

@@ -2941,6 +2941,11 @@ chat; the arrow keys move between cards.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
+**Its workspaces' artifacts** (`laki_artifacts`): a bot lists what the workspaces of its projects saved (their files
+and links), reads a text one, and keeps a copy among its own artifacts (`from/<workspace>/<day>/`) to send on; an
+agent, its own workspace's and its workers'. Never `.laki-secrets`, `chats/` or `scratch/`. `laki_bot_workspaces`
+counts each one's artifacts and lists its links; a turn end's line says *· 3 artifacts* when there are more.
+
 **Inbox** (a bot's Settings, off by default, only from Laki's window): *Accept files from its workspaces* lets the
 agents of the workspaces it works with send files with what they tell it (`laki_tell_bot` files, `laki bot tell
 "<text>" --file <path>`): up to 5 a time from their storage folder (no links, folders, `.laki-secrets`, `chats/` or
@@ -4089,6 +4094,7 @@ laki screen fix-the-login --reply                       # its agent's whole last
 laki split [fix-the-login] --dry   # (in a Laki tab: its own workspace) a plan to split its diff into a stack of small ones: up to 5 layers by imports (each builds on the ones before), docs and config first, tests last, none under 40 changed lines; nothing is changed
 laki split [fix-the-login] --apply # makes it: a stacked workspace per layer (no agent, setup skipped), each branch one commit on the one below, the last one the same as its HEAD (checked first); it must be committed; asks unless --yes; Ship opens each one's PR on the one below
 laki diff fix-the-login [--uncommitted] | run fix-the-login | ship fix-the-login -m "Fix redirect"
+laki artifacts . --kind md                              # a workspace's artifacts and links (. a Laki tab's own; read <ws> <path>: one's text)
 cd "$(laki path fix-the-login)"                         # its folder, one line (--storage: its storage folder; . a Laki tab's own)
 laki search rounding error --in chats,diffs             # Search everywhere: a line a hit and its laki:// link (yours: not from an agent's tab)
 laki logs -n 50 -f --grep webhook                       # the daemon's log (--app: the app's), redacted; no daemon needed
