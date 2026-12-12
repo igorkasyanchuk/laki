@@ -2416,6 +2416,7 @@ test("prompt history (U18): the same words once, the newest text and where; acks
   assert.equal(typedOf('ask @shop\n\nMentioned:\n- bot "Shop" (id b1)'), 'ask @shop')
   assert.equal(typedOf('see @w1 and @p1\n\n[Laki workspace @w1: project P, folder /x. Context only]\n[Laki project @p1: P, folder /x. Context only]'), 'see @w1 and @p1')
   assert.equal(typedOf('a [Laki workspace @w1] in the middle\nstays'), 'a [Laki workspace @w1] in the middle\nstays')
+  assert.deepEqual(withRecent([{ text: 'ask @shop', at: 2 }], [{ text: 'ask @shop\n\nMentioned:\n- bot "Shop" (id b1)', at: 2 }]).map(x => x.text), ['ask @shop'], 'a chat\'s own message as the file keeps it: once')
   assert.deepEqual(old.map(x => x.text), ['fix the cart', 'add a test'], 'the list it was given untouched')
   for (const x of ['ok', 'OK!', 'yes.', 'y', 'так', 'Добре!', 'ні', 'да', 'go', '12', ' k ']) assert.equal(promptNoise(x), true, x)
   for (const x of ['fix it', 'okay then do it', 'continue with the tests', 'yes please add docs', 'так, додай тести']) assert.equal(promptNoise(x), false, x)

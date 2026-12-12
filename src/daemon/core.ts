@@ -4189,7 +4189,7 @@ export const agentCaller = (from?: unknown) => agentTab(from)?.workspace
 export function touched(ref: unknown, from?: unknown) {
   if (agentCaller(from) || typeof ref !== 'string') return
   const t = state.tabs.find(x => x.id === ref) ?? (() => { try { return resolveTarget(ref) } catch { return undefined } })()
-  if ((t?.schedule || t?.parentTab) && !t.userTouched) (t.userTouched = true), save() // A18: a helper you touched: never reaped
+  if ((t?.schedule || t?.parentTab || t?.helper) && !t.userTouched) (t.userTouched = true), save() // A18: a helper you touched (a bot's too, U20): never reaped
 }
 // a tab's agent in its sandbox (agentCmd's): the tab's switch, else its profile's; none with bypass permissions (its
 // mode or its profile's flags)
