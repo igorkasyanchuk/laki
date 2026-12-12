@@ -128,4 +128,6 @@ test('chart: one series\' bars one color; colors (2 or more) give each bar the n
   assert.equal(new Set(three).size, 3)
   assert.equal(three[2], '#d73a4a')
   assert.match(fills({ colors: ['blue', 'orange'], tone: { d0: 'bad' } })[0], /--error/)
+  const legend = uiHtml({ type: 'chart', kind: 'bars', each: 'd', x: '{{day}}', y: '{{v}}', colors: ['blue', 'orange', '#d73a4a'], legend: true }, ctx({ d }), { full: true })
+  assert.deepEqual([...legend.matchAll(/<span><i style="background:[^"]+"><\/i>([^<]+)<\/span>/g)].map(m => m[1]), ['d0', 'd1', 'd2'], 'a legend names each bar in its color')
 })

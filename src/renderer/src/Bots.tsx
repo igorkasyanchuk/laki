@@ -470,7 +470,7 @@ function BotProcs({ b }: { b: BotView }) {
       <h4 className="muted small">Commands</h4>
       {list.map(p => (
         <div key={p.pid} className="bot-work-row">
-          <span className="muted small">{clock(p.at)}</span>
+          <span className="muted small">{short(p.at)}</span>
           <code className="bot-proc-cmd" data-tip={p.cmd}>{p.cmd}</code>
           <span className="muted small">pid {p.pid}</span>
           {p.exit === undefined ? (
@@ -493,7 +493,7 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
   const load = (before?: number) =>
     api.call<{ acts: BotAct[]; more: boolean }>('botActs', { id: b.id, ...(before && { before }) }).then(r => (setActs(a => (before ? [...(a ?? []), ...r.acts] : r.acts)), setMore(r.more)), fail(setErr))
   useEffect(() => void load(), [b.id, b.actsToday])
-  if (!acts) return err ? <div className="ai-err">{err}</div> : <BotProcs b={b} />
+  if (!acts) return err ? <div className="ai-err">{err}</div> : <div className="bot-work bot-acts"><BotProcs b={b} /></div>
   if (!acts.length)
     return (
       <div className="bot-work bot-acts">

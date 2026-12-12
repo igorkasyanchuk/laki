@@ -33,7 +33,7 @@ import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
 import { GATES } from './gates.ts'
 import { actsToday } from './botActs.ts'
-import { inboxTake, procsView } from './botWork.ts'
+import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
 import { effortsSaid } from './accounts.ts'
@@ -504,6 +504,7 @@ export function botRm(o: { id: string }) {
   // its scheduled tasks: off, saying why, never deleted (a report to it comes to you: reportRun)
   for (const s of state.schedules ?? []) if (s.askBot === b.id) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
   vaultDrop(b) // its secrets gone, never to the Trash
+  procsDrop(b.id) // its background commands stopped: nothing could stop them after
   if (existsSync(botDir(b.id))) {
     const to = join(trashRoot(), `bot-${b.name.replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(0, 40) || b.id}-${Date.now()}`)
     mkdirSync(to, { recursive: true, mode: 0o700 })
@@ -557,7 +558,7 @@ export const BOT_WHERE: Record<string, Where> = {
 // botTell: an agent's tab's own (agentTab), never a bot's chat: refused there by itself
 export const BOT_ANY = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botMessage', 'botRoutine', 'botFiles', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'alertShow', 'noticeShow', 'popupShow', 'aiPermission', 'aiShot', 'aiHelp', 'widgetCheck', 'botTell'])
 const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
-  BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
+  BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || (method === 'botPlan' && typeof p.cancel === 'string') /* its own batch: by its bot */ || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
   if (method === 'botOwnerSet' || method === 'botOwnerKeep') throw new Error("About you is the user's to write (Bots › About you): tell them the line, they keep it for every bot") // A11: never a bot's, kept to its projects or not

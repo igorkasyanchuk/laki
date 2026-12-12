@@ -406,6 +406,13 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   await rig.rpc('botProcStop', { id: b.id, pid: three[2].pid })
   await until(async () => (await procs()).every((x: any) => x.exit === 'stopped' && x.end), 'all three stopped')
   await assert.rejects(rig.rpc('botProcStop', { id: b.id, pid: 1 }), /no command of its with pid 1/)
+  // a model that fills every field (stop: null, ps: false): its command starts; the bot deleted: its commands stop
+  or.answers.push(call('laki_bot_run', { cmd: 'sleep 30', background: true, ps: false, stop: null }), reply({ content: 'Started.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'one more' })
+  const { pid } = JSON.parse(lastMsg(or.hits.at(-1)))
+  assert.ok(pid > 0)
+  await rig.rpc('botRm', { id: b.id })
+  await until(() => { try { return process.kill(pid, 0), false } catch { return true } }, 'its command stopped with it')
 })
 
 // 3.2: a bot's own pages (plans.ts' bot:<id>): with the Specs page off, from its own chat (no project: its own); in its

@@ -721,7 +721,8 @@ function chart(e: El, s: S) {
   if (kind !== 'scatter') plot += rs.map((_, i) => (([x, w]) => `<rect class="k-ch-slot" x="${f1(x)}" y="0" width="${f1(w)}" height="${H}" fill="transparent"${tipOf(tip(i))}${line && Number.isFinite(ys[0][i]) ? ` data-px="${f1(xAt(i))}" data-py="${f1((yOf(ys[0][i]) / H) * 100)}"` : ''}${runOf(i)}/>`)(span(i))).join('')
   const lastI = order.findLast(i => Number.isFinite(stacked ? sums[i] : ys[0][i]))
   const lastV = lastI === undefined ? undefined : stacked ? sums[lastI] : ys[0][lastI]
-  const legend = (e.legend ?? series.length > 1) === true ? legendOf(series.map((se, k) => [txt(se.label, s) || txt(e.y, s), colorOfSe(se, k)])) : ''
+  const barCols = kind === 'bars' && series.length === 1 ? rs.map((_, i) => rowColorOr(i, colorOfSe(series[0], 0))) : [] // a color each: the legend names each bar
+  const legend = (e.legend ?? series.length > 1) === true ? legendOf(new Set(barCols).size > 1 ? rs.map((_, i) => [xs[i], barCols[i]]) : series.map((se, k) => [txt(se.label, s) || txt(e.y, s), colorOfSe(se, k)])) : ''
   // K6: x ticks: about xticks labels (evenly in time over time), in the plot's width; else the first and last in the full view
   const named = xs.some(Boolean) || byTime
   const cat = s.full && !s.line && (kind === 'bars' || stacked) && e.xticks === undefined && xs.some(Boolean) // bars: each its own label, under it

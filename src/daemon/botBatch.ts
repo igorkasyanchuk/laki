@@ -70,9 +70,10 @@ const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
 // cancel: one of its own stopped (an id or a title; the newest of that title), as the card's Cancel does
 export async function botPlan(p: { bot?: string; botChat?: string; project?: unknown; title?: unknown; steps?: StepIn[]; cancel?: unknown }) {
   const bot = findBot(p.bot)
-  if (typeof p.cancel === 'string' && p.cancel.trim()) {
-    const b = (all.get(bot.id) ?? []).findLast(x => x.id === p.cancel || x.title === p.cancel)
-    if (!b) throw new Error(`no batch ${p.cancel}: yours are ${(all.get(bot.id) ?? []).map(x => `${x.title} (${x.id}, ${x.status})`).join(', ') || 'none'}`)
+  const cancel = typeof p.cancel === 'string' ? p.cancel.trim() : ''
+  if (cancel) {
+    const b = (all.get(bot.id) ?? []).findLast(x => x.id === cancel || x.title === cancel)
+    if (!b) throw new Error(`no batch ${cancel}: yours are ${(all.get(bot.id) ?? []).map(x => `${x.title} (${x.id}, ${x.status})`).join(', ') || 'none'}`)
     return botBatchCancel({ id: bot.id, batch: b.id })
   }
   const project = findProject(String(p.project ?? '')).id
@@ -312,7 +313,9 @@ export function batchesWire() {
     const list = readJson<BotBatch[]>(fileOf(id))
     if (!Array.isArray(list) || !list.length) continue
     all.set(id, [...list.filter(ended).slice(-KEPT), ...list.filter(b => !ended(b))])
-    for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && !x.tabId) ended1(b, x, false, 'its worker was gone after a restart') // cut as it started
+    // cut as it started, or its workspace never saved (a crash): failed, held for Retry; one you deleted (state.wsGone) the sweep leaves out
+    const lost = (x: BotPlanStep) => !x.tabId || (!!x.workspaceId && !state.workspaces.some(w => w.id === x.workspaceId) && !state.wsGone?.some(g => g.id === x.workspaceId) && !state.wsTrash?.some(g => g.id === x.workspaceId))
+    for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && lost(x)) ended1(b, x, false, 'its worker was gone after a restart')
     log(`bot ${id}: ${all.get(id)!.filter(b => !ended(b)).length} batch(es) back`)
   }
   sweep() // the workers taken away while it was down

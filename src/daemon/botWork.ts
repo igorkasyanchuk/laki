@@ -3,7 +3,8 @@
 // it may read or write (laki_bot_files, laki_bot_read, laki_bot_write) and the files it keeps (laki_bot_artifact; the
 // Artifacts tab's botArtifacts). Each tool is its own chat's: call() gives its bot (main.ts), GATES keeps agents out.
 // Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
-import { type ChildProcess, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -12,7 +13,8 @@ import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { plainLine } from '../shared/island.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, type BotProc, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import type { BotProc } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
@@ -758,7 +760,7 @@ const ENV_KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 
 // background: started and back at once with its pid (a few at once: each its own call), its output's last RUN_OUT kept;
 // ps: its commands, each one's pid, state and output's end; stop: one by its pid (its group), the user's Stop in its
 // Activity too (botProcStop). PROCS_AT at work a bot at most, the last PROCS_KEPT ended kept to read.
-// ponytail: in memory: the daemon's exit ends them (exitAll), a restart forgets them
+// ponytail: in memory: the daemon's exit ends them (its process 'exit' handler, SIGTERM only), a restart forgets them
 const PROCS_AT = 8
 const PROCS_KEPT = 10
 type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c: ChildProcess }
@@ -774,10 +776,12 @@ function procStop(bot: string, pid: unknown) {
 // its Activity's Stop (the user's)
 export const botProcStop = (o: { id?: string; pid?: unknown }) => (procStop(findBot(o.id).id, o.pid), changed(), { ok: true })
 process.once('exit', () => procs.forEach(l => l.forEach(x => x.exit === undefined && killGroup(x.c))))
+// a bot deleted (bots.ts botRm): its commands stopped, forgotten
+export const procsDrop = (bot: string) => void (procs.get(bot)?.forEach(x => x.exit === undefined && ((x.exit = 'stopped'), killGroup(x.c))), procs.delete(bot))
 export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string; background?: unknown; ps?: unknown; stop?: unknown }) {
   const b = mine(o.bot)
   if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: procOut(x) })) }
-  if (o.stop !== undefined) return (r => (changed(), r))(procStop(b.id, o.stop))
+  if (o.stop != null && o.stop !== false && o.stop !== 0 && o.stop !== '') return (r => (changed(), r))(procStop(b.id, o.stop)) // a model's every field filled (stop: null, 0): none
   if (!b.level) throw new Error("it's set to Laki only: the user can let it run commands in its Settings › Permissions (Ask me or Full)")
   const cmd = String(o.cmd ?? '').trim()
   if (!cmd) throw new Error('a command (cmd)')
@@ -785,20 +789,20 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const cwd = realOf(o.cwd ? String(o.cwd) : box.work)
   if (!existsSync(cwd) || ![box.work, ...box.writes, ...box.reads].some(d => within(realOf(d), cwd))) throw new Error(`${o.cwd}: its work folder, one of its folders or a project's`)
   const turn = aiTurn(turnChat(b.id, o.botChat))
+  const mineNow = procs.get(b.id) ?? []
+  if (o.background && mineNow.filter(x => x.exit === undefined).length >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`) // before Ask me's card
   if (b.level === 'ask') {
     const r = await aiPermission({ tool: 'Bash', input: { command: cmd }, chat: turnChat(b.id, o.botChat) })
     if (!r.allow) throw new Error(r.message ?? 'The user said no.')
   }
-  const mineNow = procs.get(b.id) ?? []
-  if (o.background && mineNow.filter(x => x.exit === undefined).length >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`)
   const run = box.wrap('/bin/sh', ['-c', cmd])
   const env = { ...Object.fromEntries(ENV_KEEP.filter(k => process.env[k]).map(k => [k, process.env[k]!])), ...box.env }
   if (o.background) {
     const c = spawn(run.cmd, run.args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
     const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c }
-    const take = (d: Buffer) => void (x.out = (x.out + d.toString()).slice(-RUN_OUT))
-    c.stdout!.on('data', take), c.stderr!.on('data', take)
+    const take = (d: string) => void (x.out = (x.out + d).slice(-RUN_OUT))
+    for (const r of [c.stdout!, c.stderr!]) r.setEncoding('utf8'), r.on('data', take) // a character split across chunks kept whole
     c.once('close', code => ((x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), changed()))
     own(c, `${b.name}: ${cmd.slice(0, 60)}`)
     procs.set(b.id, [...mineNow.filter(p => p.exit === undefined), ...mineNow.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])

@@ -158,13 +158,14 @@ test('W8: a worker you take away (its workspace deleted or archived, its tab clo
   await until(async () => (await chat()).some((m: any) => m.laki && /^One ended: no map step is left with a result \(hush: only: its workspace was deleted\)/.test(m.text)), 'said in its chat')
   assert.equal((await rig.rpc('state')).bots[0].batches, undefined, 'a cancelled one goes from its strip at once')
 
-  // the bot stops one of its own (laki_bot_plan cancel: its title or id)
+  // the bot stops one of its own (laki_bot_plan cancel: its title or id), kept to its projects too
+  await rig.rpc('botSet', { id: bot.id, projects: [p.id] })
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its wake-ups ended')
   queue.length = 0
   queue.push(call('laki_bot_plan', { project: p.id, title: 'Later', steps: [{ prompt: 'hush: x' }] })) // its card ends the turn
   await rig.rpc('botAsk', { id: bot.id, text: 'plan one' })
   await until(async () => saved().title === 'Later' && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'planned')
-  queue.push(call('laki_bot_plan', { cancel: 'Later' }), reply({ content: 'Stopped.' }))
+  queue.push(call('laki_bot_plan', { cancel: ' Later ' }), reply({ content: 'Stopped.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'stop it' })
   await until(() => saved().status === 'cancelled', 'cancelled by the bot')
 })
