@@ -402,7 +402,9 @@ if [ $UPLOAD = 1 ]; then
   [ "$s" = none ] || die "$REPO has a v$V already ($s)"
 fi
 OUT=dist/release/$V
-rm -rf "$OUT" && mkdir -p "$OUT"
+# --from=smoke or upload: the builds a run before left here are what those stages take, so kept
+! at sign || rm -rf "$OUT"
+mkdir -p "$OUT"
 
 MAC=()
 want mac-arm64 && MAC+=(--arm64)
