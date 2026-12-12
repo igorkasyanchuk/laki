@@ -74,6 +74,14 @@
   `doctorFix` (`laki doctor --fix`, the user's only: `refreshSkills` and `cliRefresh` as at a start, each saying what it
   wrote, then folderMove's `repairWorktrees`: `git worktree repair` for a worktree there that `brokenOf` calls moved or
   unlinked, a line each);
+- A18, reuse or reap: an agent tab an agent opens in its own workspace is its helper (`parentTab`, addTab). `tabNew`'s
+  `reuse` (`laki tab --reuse`, laki_new_tab's): resources.ts `helperFit` (an idle or asleep agent tab of that preset, its
+  name or one starting with it, its model when given; an agent's: one of its own helpers you never touched) gets the
+  prompt (`send`, which wakes it), `{ ...tab, reused: true }`; none: a new tab. After a new helper, `helperTidy`: past
+  `HELPERS` (3) idle ones of that parent, the oldest unused sleeps (none `userTouched`: core's `touched` marks a helper
+  you typed in, messaged or answered; none that can't resume). `tabSleep` (`laki sleep`) from an agent: only a helper it
+  opened that you never touched (rpcGates). Info's *Agents & helpers*: each agent with its helpers, Sleep idle helpers,
+  Close finished helpers.
 - tabs and agents: `tabNew`/`tabClose` (a terminal's workspace, `term` or a Terminals one, goes with its last tab, closed or exited: core.ts `termGone`; a tab's name: `addTab`, `freeName` numbers it; an agent tab after the
   workspace's first, with a prompt, is `<agent>: <taskTitle(prompt)>` (`shared/types.ts`: its first words, no URLs, paths,
   flags or please), `titled`; one without takes its first prompt's words, `titleFrom`: claude's UserPromptSubmit `prompt`,

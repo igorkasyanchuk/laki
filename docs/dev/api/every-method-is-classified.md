@@ -22,7 +22,7 @@ out would pass as you); when a `READS` one isn't `ANSWER`'s, or an `ANSWER_SAYS`
 default. `test/gates-snapshot.test.ts` holds every set, sorted, to `test/fixtures/gates-snapshot.json` (`UPDATE_SNAPSHOT=1`
 writes it again on purpose); `test/agent-gates.test.ts`, `test/api-remote.test.ts` and `test/client-gates.test.ts` read
 them against `api`'s names. `READ_METHODS` (what an MCP tool marked read may call) stays a list of its own. Placed
-when the agent gate came: the ticks and tidies, `accountAdd`, `accountSet`, `accountLogin`, `skillSet`, `tabSleep`,
+when the agent gate came: the ticks and tidies, `accountAdd`, `accountSet`, `accountLogin`, `skillSet`, `tabSleep` (A18: `AGENT_OWN` now, rpcGates' own check: an agent its own helpers only),
 `prViewed`, `sideState`, `studioChats`, `aiImage` and the passkey calls are `AGENT_NO` (moved from `OPEN` to `FROM`). `pushSub` (M4) too, and only from a paired device's own unlocked socket. `wsRestore` moved too (FROM, AGENT_OWN): a sandboxed agent's refused (boxNo), another's asked as a removal is (`restoreAsk`: its tabs start again, terminals too) unless it's a worker it started, Recording mode's hidden one none.
 
 S16: what an agent reads of a workspace through the daemon is its own, or a worker's it started (`ws.from`: crossAsk's

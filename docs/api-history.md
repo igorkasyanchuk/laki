@@ -355,3 +355,4 @@ needs no bump: `settingsSet` keeps any field.
 346: planPage takes a bot's ref (bot%3A<id>); the Pages tab relies on planList/planGet of bot:<id> from the window (A22)
 347: A20: popupShow and popupAnswer (laki_popup: the popup event, a modal or a popover, choices), a bot's alerts (off, notice, all) and its hourly cap
 348: A19: modelStats (laki_model_stats), botBatchStep (a proposed batch's step: profile, model, effort), a proposed batch's steps in the view with Laki's pick and its reason
+349: A18: tabNew reuse (an idle or asleep agent tab that fits gets the prompt: reused), a tab's parentTab (its helper), tabSleep from an agent for its own helpers, helperTidy past 3 idle

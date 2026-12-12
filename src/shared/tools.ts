@@ -421,9 +421,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_new_tab',
     title: 'New agent tab',
     does: 'write', world: true,
-    description: 'A new agent session (a tab) in a workspace that exists, in its folder, with a prompt: e.g. a codex review of what claude did there.',
-    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi or a preset of theirs (default: the user's default agent)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), name: str("the tab's name, 2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), ...PLACE }, ['ws', 'prompt']),
-    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, model: a.model, name: a.name || undefined, beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
+    description: 'A new agent session (a tab) in a workspace that exists, in its folder, with a prompt: e.g. a codex review of what claude did there. A quick question: laki_ask_agent; more for a helper you opened: reuse.',
+    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi or a preset of theirs (default: the user's default agent)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), name: str("the tab's name, 2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, ...PLACE }, ['ws', 'prompt']),
+    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, model: a.model, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
   },
   {
     name: 'laki_attach_pr',
@@ -461,7 +461,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_limits',
     title: 'Plan limits',
     does: 'read',
-    description: "How much of each agent's plan is used and when each limit resets: Claude's and Codex's per signed-in account, Grok's and Antigravity's (gemini). Read only, from what Laki keeps (no extra requests). An agent whose numbers can't be read has its own error; the others still come back. Before long work: pick the agent with room left, or wait for a reset.",
+    description: "How much of each agent's plan is used and when each limit resets: Claude's and Codex's per signed-in account, Grok's and Antigravity's (gemini). Read only, from what Laki keeps (no extra requests); one that can't be read says why. Before long work: pick the agent with room left, or wait for a reset.",
     inputSchema: obj({ agent: { type: 'string', enum: ['claude', 'codex', 'grok', 'gemini'], description: 'only this agent' } }),
     run: a => rpc('limits', { agent: a.agent, from: { ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }),
   },

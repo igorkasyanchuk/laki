@@ -63,7 +63,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki alert <text> [--title t] [--choice A]…  an important card on the user's screen (over every app, until closed); with choices it waits and prints the pick
   laki notice <text> [--title t] [--choice A]… [--to <ws>[/<tab>]|@name]   a card in Laki's window (any page, until closed); Open goes to --to; choices as alert
   laki reminders [rm|done <id>]              the calendar's reminders
-  laki tab <ws> [--preset p] [--cmd c] [--prompt text] [--name n] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox]
+  laki tab <ws> [--preset p] [--cmd c] [--prompt text] [--name n] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--reuse]
                                               a new tab; with a prompt, its agent starts on it; an agent's --cmd: asked in the app first
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
                                               type text into an agent: after its turn (--queue, --when-idle), into it, or stopping it; -: stdin's
@@ -73,6 +73,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               a task you noticed outside yours: a card the user starts, edits or dismisses
   laki name <name>                            in an agent's tab: its @name, for other agents' send and ask
   laki bell <ws|tab> [--off]                  told once when it next finishes, asks, fails or hits a limit
+  laki sleep <tab>                            its agent stops, its chat kept; a message wakes it (an agent: its own helpers)
   laki quiet [30m|1h|on|off]                  no notifications, sounds, cards or pushes for a while; on: until off; off: a summary
   laki agents [--json]                        the named agents, wherever they run
   laki ask <@name|ws[/tab]> <question> [--wait min]   ask another agent; prints its reply (15 minutes at most)
@@ -424,6 +425,7 @@ or the words after <ws>) its agent starts on it, as a new workspace's does; --na
   laki tab a1b2 --preset codex
   laki tab a1b2 --cmd "npm run storybook"
   laki tab a1b2 --preset codex --name "codex review" --prompt "Review what claude changed here"
+  laki tab . --reuse --preset codex --name "codex review" --prompt "Look again"   # the idle codex review gets it; none: a new tab
   for w in a1b2 c3d4; do laki tab "$w" --preset claude --prompt "$(cat "$w.md")"; done   a brief each, one call`,
   progress: `In an agent's tab: how far along the whole task is (0-100) and what you're on, shown on the tab until the turn
 ends. Every 20-30 seconds of work when $LAKI_PROGRESS is 1; never go back down; 100 when it's done.

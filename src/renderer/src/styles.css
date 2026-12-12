@@ -3933,6 +3933,12 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .reader-earlier:hover { color: var(--fg); background: var(--hover); }
 .reader-kept { align-self: center; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--line); } /* the Reader's chat read from Laki's copy */
 .info-agentlog { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-5); } /* the Info tab's What its agents did */
+.info-helpers { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-5); } /* A18: Agents & helpers */
+.info-helper { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: none; border-radius: var(--r-s); background: none; color: inherit; text-align: left; cursor: pointer; }
+.info-helper:hover { background: var(--hover); }
+.info-helper.sub { padding-left: var(--sp-5); }
+.info-helper-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info-helpers-acts { display: flex; gap: var(--sp-2); margin-top: var(--sp-1); }
 .agentlog-row { display: flex; gap: var(--sp-3); align-items: baseline; min-width: 0; }
 .agentlog-row > :first-child { flex: none; width: 4.5em; }
 .agentlog-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

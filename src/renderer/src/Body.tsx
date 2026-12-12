@@ -377,6 +377,7 @@ export function bodyOf(app: AppCtx) {
                 spend={hasCap(view, 'ws.spend') && !ws.host ? () => call<SpendView>('wsSpend', { ws: ws.id }) : undefined}
                 trim={hasCap(view, 'context.excise') && !ws.host ? { tabs: view.tabs.filter(t => t.workspace === ws.id && t.preset === 'claude' && t.resumeId), list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => selectTab({ id: r.tab, workspace: ws.id })) } : undefined}
                 tabName={id => view.tabs.find(t => t.id === id)?.name ?? id}
+                helpers={{ tabs: view.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent'), open: id => selectTab({ id, workspace: ws.id }), sleep: ids => void Promise.all(ids.map(tab => call('tabSleep', { tab }))).catch(fail), close: ids => void Promise.all(ids.map(id => call('tabClose', { id }))).catch(fail) }}
                 copied={hasCap(view, 'copied') ? { update: files => call('copiedUpdate', { ws: ws.id, ...(files && { files }) }), keys: file => call<KeyDiff>('copiedKeys', { ws: ws.id, file }) } : undefined}
                 onStorage={bridge?.openPath && ws.storage ? () => void bridge!.openPath!(ws.storage!).then(r => r === 'missing' && toast('Nothing kept yet: its folder is made with its first tab')) : undefined}
                 />

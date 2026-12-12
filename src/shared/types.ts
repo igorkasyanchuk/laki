@@ -812,7 +812,8 @@ export type Tab = {
   script?: RunScript // a script tab's (kind script): which RUN_SCRIPTS one, whatever it's named
   alias?: string // its @name (laki name, ALIAS): other agents send and ask to @name, wherever it runs; one live tab each
   schedule?: string // the scheduled task whose Start fresh run opened it (schedule.ts freshTidy: its old ones closed)
-  userTouched?: boolean // you typed in it, messaged or answered it (core's touched): a schedule's tidy never closes it
+  userTouched?: boolean // you typed in it, messaged or answered it (core's touched): a schedule's tidy never closes it, nor a helper's (resources.ts helperTidy)
+  parentTab?: string // A18: the agent tab that opened it (laki tab, laki_new_tab): its helper, which that agent may put to sleep
 }
 
 export const ALIAS = /^[a-z][a-z0-9-]{0,23}$/ // an agent's @name: a word, lowercase, dashes
@@ -2120,7 +2121,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 348
+export const API = 349
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

@@ -620,6 +620,7 @@ export function InfoTab(p: {
   trim?: TrimApi // its Claude tabs' heavy tool outputs, cut from a fork (contextExcise)
   tabName?: (id: string) => string
   copied?: CopiedApi // copied files the checkout changed: Update, an .env's keys (none: an older daemon)
+  helpers?: HelpersApi // A18: its agents and the helper tabs each opened
 }) {
   const { w } = p
   return (
@@ -737,7 +738,36 @@ export function InfoTab(p: {
         <PRSection w={w} onOpen={p.onOpen} onToggle={p.onToggle} onFix={p.onFix} onLog={p.onLog} onAct={p.onAct} onAttach={p.onAttach} onDetach={p.onDetach} onLabel={p.onLabel} />
         {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} trim={p.trim} />}
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
+        {p.helpers && <Helpers h={p.helpers} />}
       </div>
+  )
+}
+
+// A18: Agents & helpers: each agent tab and the helpers it opened (parentTab) under it, asleep or what it's doing; Sleep
+// idle helpers (none you typed in: they're yours) and Close finished ones (exited)
+export type HelperRow = { id: string; name: string; parentTab?: string; status: string; asleep?: boolean; userTouched?: boolean }
+export type HelpersApi = { tabs: HelperRow[]; open: (id: string) => void; sleep: (ids: string[]) => void; close: (ids: string[]) => void }
+function Helpers({ h }: { h: HelpersApi }) {
+  const kids = h.tabs.filter(t => t.parentTab && h.tabs.some(x => x.id === t.parentTab))
+  if (!kids.length) return null
+  const leads = h.tabs.filter(t => !kids.includes(t) && kids.some(k => k.parentTab === t.id))
+  const idle = kids.filter(t => t.status === 'idle' && !t.asleep && !t.userTouched).map(t => t.id)
+  const ended = kids.filter(t => t.status === 'exited' && !t.userTouched).map(t => t.id)
+  const row = (t: HelperRow, sub?: boolean) => (
+    <button key={t.id} type="button" className={`info-helper${sub ? ' sub' : ''}`} onClick={() => h.open(t.id)}>
+      <span className="info-helper-name">{t.name}</span>
+      <span className="muted small">{t.asleep ? 'asleep' : t.status}</span>
+    </button>
+  )
+  return (
+    <section className="info-helpers" aria-label="Agents and helpers">
+      <h3>Agents &amp; helpers</h3>
+      {leads.map(l => [row(l), ...kids.filter(k => k.parentTab === l.id).map(k => row(k, true))])}
+      <div className="info-helpers-acts">
+        <button className="btn" disabled={!idle.length} onClick={() => h.sleep(idle)}>Sleep idle helpers{idle.length ? ` (${idle.length})` : ''}</button>
+        <button className="btn ghost" disabled={!ended.length} onClick={() => h.close(ended)}>Close finished helpers{ended.length ? ` (${ended.length})` : ''}</button>
+      </div>
+    </section>
   )
 }
 

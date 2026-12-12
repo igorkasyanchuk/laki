@@ -45,7 +45,7 @@ const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again):
 const wsRefs: string[] = [] // laki events' --ws, again and again
 const VALUED = new Set(['about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -1085,8 +1085,8 @@ async function main() {
       const prompt = (flags.prompt as string | undefined) || rest.slice(1).join(' ') || undefined
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined) // a valued flag's
       const preset = str('preset') || (prompt && !flags.cmd ? ((await rpc('state')) as View).settings?.agent || 'claude' : undefined)
-      const t = await rpc('tabNew', { ws: rest[0], preset, cmd: str('cmd'), prompt, name: str('name'), model: str('model'), effort: str('effort'), perm: str('perm'), fast: flags.fast ? true : undefined, sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined, caller: caller() }, 150000) // an agent's --cmd, or a prompt into another workspace: the user is asked first
-      return out(t, `${t.name} (${t.id})`)
+      const t = await rpc('tabNew', { ws: rest[0], preset, cmd: str('cmd'), prompt, ...(flags.reuse && { reuse: true }), name: str('name'), model: str('model'), effort: str('effort'), perm: str('perm'), fast: flags.fast ? true : undefined, sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined, caller: caller() }, 150000) // an agent's --cmd, or a prompt into another workspace: the user is asked first
+      return out(t, `${t.name} (${t.id})${(t as { reused?: boolean }).reused ? ': reused, the prompt sent to it' : ''}`)
     }
     case 'send': {
       // --to ws1,ws2: the same text to each workspace's agent, one after another; each one's line, and an exit of 1 if any failed
@@ -1106,6 +1106,12 @@ async function main() {
       }
       const r = await sendTo(target) // another workspace's from an agent: the user is asked first; --queue said: a terminal refuses it (no turns)
       return out(r, sentLine(r))
+    }
+    case 'sleep': {
+      // A18: laki sleep <tab>: its agent stops, its chat kept, woken by a message (an agent: the helper tabs it opened only)
+      if (!rest[0]) throw new Error('usage: laki sleep <tab>')
+      const slept = await rpc('tabSleep', { tab: rest[0] })
+      return out({ tab: rest[0], slept }, slept ? 'asleep: a message wakes it' : 'not running: nothing to put to sleep')
     }
     case 'bell': {
       // T16: laki bell <ws|tab> [--off]: told once when it next finishes or asks (a workspace: its running agents)

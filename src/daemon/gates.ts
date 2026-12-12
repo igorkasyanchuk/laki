@@ -483,7 +483,7 @@ export const GATES: Record<string, Gate> = {
   tabPath: { who: 'from', agent: { no: "find a file by a terminal's folder (the user's ⌘-click)" }, remote: 'no' },
   tabReopen: { who: 'from', agent: 'own', remote: 'full' },
   tabSet: { who: 'from', agent: 'own', remote: 'full' },
-  tabSleep: { who: 'from', agent: { no: 'put a tab to sleep (the user does, from the tab)' }, remote: 'full' },
+  tabSleep: { who: 'from', agent: 'own', remote: 'full' }, // A18: an agent its own helpers (parentTab), none you touched
   tabSnooze: { who: 'from', agent: { no: "snooze or dismiss what's in the user's Needs you" }, remote: 'answer' },
   tabUnbox: { who: 'from', agent: { no: 'restart a tab outside its sandbox (the user does, from its card)' }, remote: 'no' },
   tabWake: { who: 'open', agent: 'ok', remote: 'full' },

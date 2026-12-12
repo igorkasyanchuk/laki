@@ -623,6 +623,7 @@ export const LAKI_NOTE = () =>
 - \`laki new . --prompt '<task>'\`: hand a separate task to another agent, in a new workspace (PRs the prompt names are only its related links; \`--link <url>\`: the PR it's about, as for a review).
 - \`laki browser open /path\`, \`laki browser screenshot\`: look at the app the workspace serves on $PORT.
 - \`laki guide workflow|diagram|brainstorm|browser\` (MCP: laki_guide): the format, before you write a workflow, a diagram or a brainstorm's files, or drive the browser.
+- Helpers: a quick review or idea, \`laki ask @<name>\` (one answer); going on with a helper you opened, \`laki tab . --reuse --preset <p> --name <n> --prompt …\` (an idle or asleep one gets it); a new tab only for parallel work. \`laki sleep <tab>\` puts a helper you opened to sleep once it's done.
 - \`laki name <name>\`, \`laki agents\`, \`laki ask @<name> "<question>"\` (prints its reply), \`laki send @<name> "<text>"\`: talk to other agents in Laki by name, when the user asks you to work with them.
 - When you name a file in an answer (a screenshot, an image, code), write its path relative to the workspace's root (\`site/og.png\`, not \`og.png\`) or in full: Laki previews pictures and opens files from the paths in your answers.
 - \`laki show "<what to look at>" --open <folder|file|url>\`: a card under your tab in Laki with a button that opens it (a folder in Finder, a file in its app, a page in the browser), instead of asking the user to run \`open …\`; \`--open\` again for more (4 at most).
@@ -2153,7 +2154,7 @@ export function tabSpec(ws: Workspace, o: { kind?: Tab['kind']; preset?: string;
 
 // agent: an agent opened it (tabNew from its tab, a workspace or a run it made), whose: its tab.new is that agent's
 // cwd: a new shell's folder (shellCwd's: where a shell tab of the workspace is now, as a terminal's new tab)
-export function addTab(wsRef: string, o: { kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
+export function addTab(wsRef: string, o: { parentTab?: string; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
   const ws = findWs(wsRef)
   const { pr, cmd, preset, kind, model, effort, perm, fast, sandbox } = tabSpec(ws, o)
   if (cmd !== o.cmd) o = { ...o, cmd }
@@ -2169,6 +2170,7 @@ export function addTab(wsRef: string, o: { kind?: Tab['kind']; preset?: string; 
   const tab: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name, kind, ...(titled && { titled }), ...(kind === 'agent' ? { preset } : {}), ...(pr ? { profile: pr.name } : {}), ...(o.cmd ? { cmd: o.cmd } : {}), ...(o.forkOf ? { forkOf: o.forkOf } : {}), ...(model && { model }), ...(effort && { effort }), ...(perm !== undefined && { perm }), ...(fast !== undefined && { fast }), ...(sandbox !== undefined && { sandbox }), ...(kind === 'agent' && { usedAt: Date.now() }) }
   const cwd = kind === 'shell' && !o.cmd ? o.cwd : undefined
   if (o.resume && kind === 'agent') tab.resumeId = o.resume // a chat of its agent's (Import chats): resumed, not a new one
+  if (o.parentTab && kind === 'agent') tab.parentTab = o.parentTab // A18: an agent's helper (main.ts tabNew)
   if (o.account && kind === 'agent' && isAccountAgent(preset) && accountIds(preset).includes(o.account)) tab.account = o.account // a reopened tab's (spawnTab's accountFor keeps it)
   state.tabs.push(tab)
   save()
@@ -4166,12 +4168,12 @@ export function promptList() {
   return [...prompts].reverse()
 }
 export const agentCaller = (from?: unknown) => agentTab(from)?.workspace
-// a scheduled task's Start fresh tab you typed in, messaged or answered (main.ts' input, send, answer): yours now, so
-// its tidy never closes it (schedule.ts freshTidy). An agent's message doesn't count
+// a scheduled task's Start fresh tab or an agent's helper you typed in, messaged or answered (main.ts' input, send,
+// answer): yours now, so no tidy closes or sleeps it (schedule.ts freshTidy, resources.ts helperTidy). An agent's message doesn't count
 export function touched(ref: unknown, from?: unknown) {
   if (agentCaller(from) || typeof ref !== 'string') return
   const t = state.tabs.find(x => x.id === ref) ?? (() => { try { return resolveTarget(ref) } catch { return undefined } })()
-  if (t?.schedule && !t.userTouched) (t.userTouched = true), save()
+  if ((t?.schedule || t?.parentTab) && !t.userTouched) (t.userTouched = true), save() // A18: a helper you touched: never reaped
 }
 // a tab's agent in its sandbox (agentCmd's): the tab's switch, else its profile's; none with bypass permissions (its
 // mode or its profile's flags)

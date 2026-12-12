@@ -603,3 +603,65 @@ test('A5: the Reader is told as a chat it read grows (the chat event), not by as
   const now = await rig.rpc('chatRead', { tab: tab.id, v: read.v })
   assert.equal(now.said.at(-1).text, 'Hi.')
 })
+
+test("A18: reuse or reap: --reuse hands a new task to an idle or asleep helper; an agent sleeps only its own helpers, none you touched; past 3 idle ones the oldest sleeps", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lead' })
+  const lead = (await until(() => rig.tab(ws.id))).id
+  const from = { ws: ws.id, tab: lead }
+  const tabs = async () => (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id)
+  const tab = async (id: string) => (await tabs()).find((x: any) => x.id === id)
+  const idleNow = async (id: string) => {
+    await rig.rpc('hook', { tab: id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: id, state: 'done', payload: { last_assistant_message: 'done' } })
+    await until(async () => (await tab(id))?.status === 'idle' && (await tab(id))?.resumeId, `${id} idle with a chat`)
+  }
+  // a helper: its parent is the agent that opened it
+  const h1 = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'review', prompt: 'hush: look', from })
+  assert.equal(h1.parentTab, lead)
+  await idleNow(h1.id)
+  // --reuse: the idle one gets it, no new tab
+  const n = (await tabs()).length
+  const again = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'review', prompt: 'hush: look again', reuse: true, from })
+  assert.deepEqual([again.id, again.reused, (await tabs()).length], [h1.id, true, n])
+  // busy: a new one
+  await rig.rpc('hook', { tab: h1.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  const h2 = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'review', prompt: 'hush: and more', reuse: true, from })
+  assert.notEqual(h2.id, h1.id)
+  assert.equal(h2.reused, undefined)
+  await idleNow(h1.id)
+  await idleNow(h2.id)
+
+  // sleep: its own helper yes; the lead's own tab, or one the user touched, no
+  assert.equal(await rig.rpc('tabSleep', { tab: h1.id, from }), true)
+  assert.equal((await tab(h1.id)).asleep, true)
+  await assert.rejects(rig.rpc('tabSleep', { tab: lead, from: { ws: ws.id, tab: h2.id } }), /only the helper tabs it opened/)
+  await rig.rpc('send', { target: h2.id, text: 'hush: from you' }) // the user's message: theirs now
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === h2.id).userTouched, true)
+  await idleNow(h2.id)
+  await assert.rejects(rig.rpc('tabSleep', { tab: h2.id, from }), /none the user typed in/)
+  // --reuse wakes an asleep one
+  const woke = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'review', prompt: 'hush: wake up', reuse: true, from })
+  assert.deepEqual([woke.id, woke.reused], [h1.id, true], 'its own, asleep: woken; never the one you touched')
+  await idleNow(woke.id)
+
+  // past 3 idle untouched helpers: the oldest sleeps; the touched one never
+  const more = []
+  for (const x of ['a', 'b', 'c']) {
+    const h = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: `helper ${x}`, prompt: `hush: ${x}`, from })
+    await idleNow(h.id)
+    more.push(h.id)
+  }
+  const last = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'helper d', prompt: 'hush: d', from })
+  await idleNow(last.id)
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'helper e', prompt: 'hush: e', from }) // opened: the tidy runs
+  const st = await tabs()
+  const awake = st.filter((x: any) => x.parentTab === lead && !x.userTouched && x.status === 'idle' && !x.asleep)
+  assert.ok(awake.length <= 3, `${awake.length} idle helpers awake`)
+  assert.equal(st.find((x: any) => x.id === h2.id).asleep, undefined, 'the one you touched stays')
+  // the CLI's (yours): any idle agent tab that fits
+  const r = await rig.cli('tab', ws.id, '--reuse', '--preset', 'claude', '--name', 'helper a', '--prompt', 'hush: yours')
+  assert.equal(r.code, 0, r.err)
+  assert.match(r.out, /\(\w+\): reused, the prompt sent to it/)
+})

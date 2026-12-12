@@ -295,6 +295,23 @@ export const isLive = (t: Tab) => asleep.has(t.id) || !!(sessions.get(t.id) && !
 const resumable = (t: Tab) =>
   t.preset === 'gemini' ? !!t.resumeId || !state.tabs.some(x => x.id !== t.id && x.workspace === t.workspace && x.preset === 'gemini') : ['claude', 'codex', 'acp', 'grok', 'opencode', 'pi'].includes(t.preset ?? '') && !!t.resumeId
 // why a tab can't sleep even when asked: a chat it can resume, here, idle with nothing waiting for it
+// A18: reuse or reap. An agent's helpers (tabs it opened in its workspace: parentTab): --reuse sends a new task to one
+// that fits (an agent's: one of its own helpers you never touched; yours: an agent tab there) (its profile; its name, or one starting with it, when given; its model, when given) and is idle or asleep,
+// woken, instead of a new tab; past HELPERS idle ones of a parent, the oldest unused that you never touched sleeps
+// (one that can't resume is left be). Only the user's tabs are never theirs: userTouched (core's touched)
+export const HELPERS = 3
+export const helpersOf = (parent: string) => state.tabs.filter(t => t.parentTab === parent)
+export function helperFit(ws: string, o: { preset: string; name?: string; model?: string; parent?: string }) {
+  const name = o.name?.trim().toLowerCase()
+  return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && tabStatus(t.id) === 'idle' && !t.queue?.length && !rt.get(t.id)?.limit)
+}
+export function helperTidy(parent: string, now = Date.now()) {
+  const idle = helpersOf(parent).filter(t => !t.userTouched && !asleep.has(t.id) && tabStatus(t.id) === 'idle' && !t.queue?.length && !cantSleep(t))
+  for (const t of idle.sort((a, b) => (a.usedAt ?? 0) - (b.usedAt ?? 0)).slice(0, Math.max(0, idle.length - HELPERS))) {
+    const s = sessions.get(t.id)
+    if (s && !s.exited) toSleep(t, s), log(`helper ${t.id} of ${parent} asleep: more than ${HELPERS} idle (${Math.round((now - (t.usedAt ?? now)) / 60000)} min unused)`)
+  }
+}
 function cantSleep(t: Tab) {
   const r = rt.get(t.id)
   if (!resumable(t)) return `${t.name} can't resume a chat: Claude Code, Codex, Grok, OpenCode, Pi, Antigravity and an ACP agent that loads its chats (Cursor) can, once they have one` // acp: resumeId only when it loads (acp.ts)

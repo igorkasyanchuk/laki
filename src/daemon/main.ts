@@ -400,7 +400,7 @@ const api = {
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p), browserFlowSave: (p: In<typeof core.browserFlowSave>) => core.browserFlowSave(p), // A7: Record in Take over's flow
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
   wsFork: (p: { id: string }) => core.wsFork(p.id),
-  tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, ...p }: Parameters<typeof core.addTab>[1] & { ws: string; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
+  tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, ...p }: Parameters<typeof core.addTab>[1] & { ws: string; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)
     // an agent's: no command of its own, but a plain one (an orchestrator's dev server, laki new --tab) once you allow it
     // what addTab would refuse (no such workspace, a preset, a model…): before any question
@@ -414,9 +414,18 @@ const api = {
     if (p.prompt) await crossAsk({ ws: p.ws, from: caller }, 'send', null, p.prompt) // a prompt into another workspace: asked, as a send is
     // #7: an agent in a suspended workspace: its Resume first (Docker, Postgres up), as a woken one's; a failed one, said
     if (spec.kind === 'agent') await resourcesMod.resumeFirst(at).then(fail => fail && core.wsLog(at, `its Resume script failed (${fail}): the new agent starts anyway`))
+    // A18: --reuse: an idle or asleep agent tab that fits, sent the prompt (woken) instead of a new one
+    const parent = core.agentTab(caller) ?? core.agentTab(from)
+    const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, parent: parent?.id }) : undefined
+    if (fit) {
+      if (p.prompt) core.send({ target: fit.id, text: p.prompt })
+      else resourcesMod.wake(fit.id)
+      return { ...fit, reused: true }
+    }
     // its tab.new: the agent's (MCP's from alone: its preset unknown; MCP outside Laki and Laki AI say so themselves)
-    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)) })
+    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }) })
     core.layoutPlace(t, p.beside, p.edge) // beside a pane, or the one you're on (settings.splitNew)
+    if (t.parentTab) resourcesMod.helperTidy(t.parentTab)
     return t
   },
   layoutSet: (p: In<typeof core.layoutSet>) => core.layoutSet(p),
@@ -710,7 +719,7 @@ const api = {
   archiveIdleTick: (p: { now?: number }) => prMod.archiveIdleTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // tests move the clock; nobody else: a far-off now would archive every clean worktree
   longTurnTick: (p: { now?: number }) => longTurnTick(p?.now), // tests move the clock
   longStop: (p: In<typeof longStop>) => longStop(p), // { tab }: a long turn's notification's Stop
-  tabSleep: (p: { tab: string }) => resourcesMod.sleepNow(p.tab),
+  tabSleep: (p: { tab: string; from?: unknown }) => resourcesMod.sleepNow(p.tab), // A18: an agent's own helpers only (rpcGates agentNo)
   load: () => resourcesMod.loadNow(), // #1: laki load: the Mac's memory pressure and load now, a level while either is up
   tabWake: (p: { tab: string }) => resourcesMod.wake(p.tab), // a pane already on it: a look doesn't attach again
   tunnelStart: async (p: In<typeof remoteMod.tunnelStart>) => (await exposeAsk(p), remoteMod.tunnelStart(p)), // S7: an agent's asks you, unless the project says who

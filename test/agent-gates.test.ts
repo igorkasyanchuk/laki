@@ -447,7 +447,6 @@ test("S5: what was never classified: Laki AI's key, the CLI, remote access, a te
     ['accountAdd', { agent: 'claude', name: 'x' }],
     ['accountSet', { id: 'x', name: 'y' }],
     ['skillSet', { agent: 'claude', on: false }],
-    ['tabSleep', { tab }],
     ['prViewed', { ws: one.id, path: 'a', viewed: true }],
     ['sideState', { tab }],
     ['studioChats', {}],
@@ -455,6 +454,7 @@ test("S5: what was never classified: Laki AI's key, the CLI, remote access, a te
     ['passkeyPin', { pin: '0000' }],
   ]
   for (const [m, x] of no) await assert.rejects(rig.rpc(m, { ...x, from }), /an agent can't .*: it's the user's \(ask them\)/, m)
+  await assert.rejects(rig.rpc('tabSleep', { tab, from }), /only the helper tabs it opened/) // A18: its own helpers only
   for (const m of ['prAttach', 'prDetach', 'prLabel']) await assert.rejects(rig.rpc(m, { ws: two.id, pr: '1', label: 'x', on: true, from }), /its own workspace's PR only/, m)
   await assert.rejects(rig.rpc('portKill', { ws: two.id, port: 1, from }), /its own workspace only/)
   await assert.rejects(rig.rpc('shipBody', { ws: two.id, from }), /its own workspace's PR description only/)
