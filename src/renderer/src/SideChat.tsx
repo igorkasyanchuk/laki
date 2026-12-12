@@ -8,6 +8,7 @@ import { Markdown } from './MarkdownView'
 import type { Complete } from './PromptInput'
 import { Composer, PromptInput, useDraft, withImages } from './PromptInput'
 import { Icon, IconButton } from './ui'
+import { UserMsgActions } from './UserMsg'
 
 type Said = { who: 'you' | 'agent'; text: string; at: number }
 // V20: its box the compact composer: pictures and files pasted or dropped, the mic, @ files, ↑ your prompts, a draft
@@ -36,6 +37,10 @@ export function SideChat({ tab, onSent, complete }: { tab: TabView; onSent: (tex
     setS(x => x && { ...x, busy: true, said: [...x.said, { who: 'you', text: q, at: Date.now() }] })
     api.call('sideAsk', { tab: tab.id, text: q }).then(load, (e: Error) => (setErr(e.message), setText(t), setImages(imgs), load()))
   }
+  const resend = (q: string) => {
+    setS(x => x && { ...x, busy: true, said: [...x.said, { who: 'you', text: q, at: Date.now() }] })
+    return api.call('sideAsk', { tab: tab.id, text: q }).then(load, (e: Error) => (setErr(e.message), load()))
+  }
   const toMain = (i: number) => {
     const a = s!.said[i]
     const q = s!.said[i - 1]?.who === 'you' ? s!.said[i - 1].text : ''
@@ -57,6 +62,7 @@ export function SideChat({ tab, onSent, complete }: { tab: TabView; onSent: (tex
         {s?.said.map((m, i) =>
           m.who === 'you' ? (
             <div key={i} className="sc-you">
+              <UserMsgActions text={m.text} onEdit={() => setText(m.text)} onResend={s?.busy ? undefined : () => resend(m.text)} />
               {m.text}
             </div>
           ) : (

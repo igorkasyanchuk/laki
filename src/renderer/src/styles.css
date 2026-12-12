@@ -3919,6 +3919,14 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .sc-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4); border-bottom: 1px solid var(--line); }
 .sc-thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5) var(--sp-4); }
 .sc-empty { padding: var(--sp-4) var(--sp-1); }
+/* U19: your message's bar (UserMsg.tsx): a pill on its bottom edge, at the right (its time is above), shown on hover,
+   keyboard focus or a touch screen; a bot's Start a thread in it */
+.msg-acts { position: absolute; right: var(--sp-4); bottom: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg); box-shadow: var(--lift-1); font-size: var(--fs-1); line-height: 1; white-space: nowrap; transform: translateY(50%); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+:is(.ai-user, .rd-you, .sc-you):is(:hover, :focus-within) > .msg-acts { opacity: 1; pointer-events: auto; }
+@media (pointer: coarse) { .msg-acts { opacity: 1; pointer-events: auto; } }
+.msg-acts .ib { width: var(--h-s); height: var(--h-s); }
+.msg-acts > .bot-thread-act { position: static; padding: 0 var(--sp-2); opacity: 1; }
+.rd-you, .sc-you { position: relative; }
 .sc-you { align-self: flex-end; max-width: 88%; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-l); background: var(--hover); white-space: pre-wrap; }
 .sc-agent { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 .sc-dock { flex: none; padding: var(--sp-3) var(--sp-4) var(--sp-4); }

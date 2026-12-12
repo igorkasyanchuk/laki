@@ -86,6 +86,7 @@ export const GATES: Record<string, Gate> = {
   aiState: { who: 'from', agent: 'ok', remote: 'answer', read: true },
   aiStop: { who: 'from', agent: 'ok', remote: 'answer' },
   aiUnqueue: { who: 'from', agent: { no: "open, delete or change the user's Laki AI chats" }, remote: 'answer' },
+  aiRewind: { who: 'from', agent: { no: "open, delete or change the user's Laki AI chats" }, remote: 'full' }, // U19: a phone at answer only can't cut a chat
   alertAnswer: { who: 'from', agent: { no: "answer the user's alert (they pick on its card)" }, remote: 'answer' },
   alertShow: { who: 'from', agent: 'ok', remote: 'full' },
   popupShow: { who: 'from', agent: 'ok', remote: 'full' }, // A20: laki_popup (alerts.ts' rates, a bot's Alerts & popups)

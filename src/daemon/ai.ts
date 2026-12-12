@@ -879,6 +879,22 @@ export function aiUnqueue(p: { chat?: string; i: number; text?: string }) {
   changed(t)
 }
 
+// U19: Edit from here and Delete: the chat cut from one of your messages on (it and all after it), never while its ask is
+// at work; its backends' sessions (resume) and a summary that covered what went are dropped, so a resumed CLI never
+// holds what's gone. at and text: the message you saw (a stale click finds none and cuts nothing)
+export function aiRewind(p: { chat?: string; at: number; text?: string }) {
+  const t = thread(p.chat)
+  if (busy.has(t.id)) throw new Error('the AI is still on the last ask: stop it first')
+  const i = t.chat.findIndex(m => m.role === 'user' && m.at === p.at && (p.text === undefined || m.text === p.text))
+  if (i < 0) throw new Error('that message is gone, or the chat changed: look again')
+  const dropped = t.chat.length - i
+  t.chat = t.chat.slice(0, i)
+  t.resume = {}
+  if (t.sum && t.sum.upTo >= p.at) t.sum = undefined
+  changed(t)
+  return { dropped }
+}
+
 // a pasted image is the daemon's own (imageSave: <data>/images): nothing else of the Mac goes to a model
 function imageOk(path: unknown) {
   if (typeof path !== 'string') return false

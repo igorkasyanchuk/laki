@@ -537,6 +537,39 @@ test('ai: what you send while it answers waits (queue), and goes as one ask when
   assert.equal(or.hits.length, 2)
 })
 
+test("U19: aiRewind cuts the chat from one of your messages on (Edit from here, Delete): its CLI session dropped; never while it answers, a stale click's or an agent's", async t => {
+  const or = await openrouter(t, [{ slow: true }])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { ai: { on: true, backend: 'claude', models: { claude: 'haiku' } } })
+  await rig.rpc('aiAsk', { text: 'how many?' })
+  await rig.rpc('aiAsk', { text: 'again' })
+  const chat = (await rig.rpc('aiState')).chat
+  const i = chat.findIndex((m: any) => m.role === 'user' && m.text === 'again')
+  const again = chat[i]
+  await assert.rejects(rig.rpc('aiRewind', { at: again.at, text: 'not what you saw' }), /gone, or the chat changed/)
+  const answer = chat.find((m: any) => m.role === 'ai')
+  await assert.rejects(rig.rpc('aiRewind', { at: answer.at, text: answer.text }), /gone, or the chat changed/) // an answer: not yours to cut from
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
+  const tab = (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id
+  await assert.rejects(rig.rpc('aiRewind', { at: again.at, from: { ws: ws.id, tab } }), /Laki AI chats/)
+  assert.deepEqual(await rig.rpc('aiRewind', { at: again.at, text: 'again' }), { dropped: chat.length - i })
+  assert.deepEqual((await rig.rpc('aiState')).chat.map((m: any) => m.text), chat.slice(0, i).map((m: any) => m.text))
+  await rig.rpc('aiAsk', { text: 'said anew' })
+  const runs = rig.fakeLog().filter(l => l.bin === 'claude' && l.args[0] === '-p')
+  assert.equal(runs.length, 3)
+  assert.ok(runs[1].args.includes('--resume') && !runs[2].args.includes('--resume'), 'its session dropped: the CLI starts from the chat as it is now')
+  // at work: never
+  await rig.rpc('settingsSet', { ai: { on: true, backend: 'openrouter' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
+  const asked = rig.rpc('aiAsk', { text: 'hang' }).catch(e => e)
+  await until(() => or.hits.length === 1, 'the ask at work')
+  const mine = (await rig.rpc('aiState')).chat.findLast((m: any) => m.role === 'user')
+  await assert.rejects(rig.rpc('aiRewind', { at: mine.at }), /still on the last ask/)
+  await rig.rpc('aiStop')
+  await asked
+})
+
 test("ai: a message queued behind another's ask runs with its own sender's gates: a phone's behind yours does only what remote access may", async t => {
   const schedule = (project: string) => reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_schedule_add', arguments: JSON.stringify({ project, when: 'every day at 9am', prompt: 'check the build' }) } }] })
   const or = await openrouter(t, [{ slow: true }])

@@ -11,7 +11,7 @@ import type { Socket } from 'node:net'
 import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
-import { aiAllow, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
+import { aiAllow, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
 import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
@@ -553,6 +553,7 @@ const api = {
   artifactAllow: (p: In<typeof artifactAllow>) => artifactAllow(p), // S18: Allow for this report
   aiAsk: ({ from, laki: _, origin: _o, sender: _s, ...p }: In<typeof aiAsk> & { from?: Who }, c) => (core.agentCaller(from) ? aiAsk(byAgent(from!, p), asAgent(from!)) : (core.promptKeep(p.text), aiAsk(p, aiRpcOf(c)))), // a remote ask's tools: the phone's gates (REMOTE_NO, D7's level), a queued one's too (its own rpc) // Laki's own AI (yours: its text in your prompts' history): its tools call this API here; from: whoCalls'
   aiUnqueue: (p: In<typeof aiUnqueue>) => aiUnqueue(p), // a message sent while it answered, taken back before it goes
+  aiRewind: (p: In<typeof aiRewind>) => aiRewind(p), // U19: Edit from here, Delete: the chat cut from one of your messages
   aiState: ({ from, ...p }: In<typeof aiState> & { from?: Who }) => (core.agentCaller(from) ? { ...aiState({ chat: agentChat(String(from?.tab)) }), calls: [], totals: aiTotals([]) } : aiState(p)), // an agent's: its own chat (S2), not yours, your calls or what they cost; chat: a spec's or brainstorm's (planChat), else the AI page's
   aiShot: ({ from, ...p }: In<typeof aiShot> & { from?: Who }) => aiShot(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // the skill's laki_screenshot: the screen, an app's window or the simulator, only while Laki AI works; an agent's call: its own chat's, never yours
   aiOpenApp: ({ from, ...p }: In<typeof aiOpenApp> & { from?: Who }) => aiOpenApp(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // laki_open_app: an app on the Mac, a web address

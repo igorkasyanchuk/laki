@@ -12,6 +12,7 @@ import { BRAINSTORM_OUTPUT, brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TE
 import { type AiMsg, PLAN_KINDS, type Plan, type PlanFile, type PlanKind, type PlanTemplate, type Project } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { Message, openAsks, Tools, turns } from './Ai'
+import { chatActs } from './UserMsg'
 import { api as daemon, bridge, daemonBase } from './api'
 import { DiagramEditor, DiagramLinksCtx, DiagramView } from './diagram'
 import { type DiagramLinks, type Step, stepsOf } from './nodeState'
@@ -590,11 +591,12 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
     void ask(sent.text, sent.images.map(i => i.path)).then(ok => ok || (setText(sent.text), setImages(sent.images)))
   }
   const pick = (id: string, n: number, only?: string[]) => api.call('aiAnswer', { id, n, chat, only }).catch(e => setOops(e.message))
+  const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
   const open = openAsks(d?.chat)
   const say = err || oops
   // the thread drawn again only as it changes, not at each key typed in the box (every message's Markdown parsed)
   const shown = useMemo(
-    () => (d?.chat.length ? turns(d.chat).map((g, i, all) => (Array.isArray(g) ? <Tools key={i} list={g} live={d.busy && i === all.length - 1} /> : <Message key={i} m={g} link={same} busy={d.busy || !api.aiOn || !!d.ended || (!!g.ask && !open.has(g.ask.id))} onPick={pick} />)) : null),
+    () => (d?.chat.length ? turns(d.chat).map((g, i, all) => (Array.isArray(g) ? <Tools key={i} list={g} live={d.busy && i === all.length - 1} /> : <Message key={i} m={g} link={same} busy={d.busy || !api.aiOn || !!d.ended || (!!g.ask && !open.has(g.ask.id))} onPick={pick} act={!d.ended && chatActs({ m: g, chat, all: d.chat, busy: d.busy, edit, send: (t, imgs) => ask(t, imgs ?? []), fail: e => setOops(e.message) })} />)) : null),
     [d, api.aiOn],
   )
   return (

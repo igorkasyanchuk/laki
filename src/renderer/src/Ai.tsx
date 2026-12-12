@@ -20,6 +20,7 @@ import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
 import { clock, dayClock, withBotMentions } from './text'
+import { chatActs } from './UserMsg'
 
 type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
@@ -160,6 +161,7 @@ export function AiPage({
         setImages(sent.images)
       })
   }
+  const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
   const model = backend === 'endpoint' ? "your endpoint's model" : settings.models?.[backend] || (backend === 'openrouter' ? AI_MODEL : 'its default model')
   const runs = `${BACKENDS[backend]}${backend !== 'openrouter' && settings.preset ? ` (${settings.preset})` : ''}`
   const cost = !settings.hideCost // Settings › AI's Show costs
@@ -243,7 +245,7 @@ export function AiPage({
                             )}
                           </div>
                         )}
-                        <Message m={g} link={link} busy={!!d?.busy || !ready || (!!g.ask && !open.has(g.ask.id))} onPick={pick} />
+                        <Message m={g} link={link} busy={!!d?.busy || !ready || (!!g.ask && !open.has(g.ask.id))} onPick={pick} act={chatActs({ m: g, chat: '', all: d!.chat, busy: !!d?.busy, edit, send: (t, imgs) => api.call('aiAsk', { text: t, images: imgs, queue: true }), fail: e => setErr(e.message) })} />
                       </Fragment>
                     ),
                   )

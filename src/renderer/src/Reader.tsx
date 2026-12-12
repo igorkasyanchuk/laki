@@ -5,12 +5,13 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AskCmd, AskDiff, AskSteps, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu } from './ui'
+import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
 import { Modal } from './panels'
 import { FileRefs, GhRepo, linkify, Markdown, RunCode, UiBlocks } from './MarkdownView'
@@ -397,7 +398,10 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   }, [known, tab.id])
   const line = (x: Said, i: number) => [
     x.who === 'you' ? (
-      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && i === said!.length - 1 ? () => (setText(x.text), box.current?.focus()) : undefined} />
+      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && i === said!.length - 1 ? () => (setText(x.text), box.current?.focus()) : undefined}>
+        {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
+        <UserMsgActions text={x.text} onEdit={() => setText(x.text)} onResend={() => api.send(tab.id, x.text)} busy={running} />
+      </You>
     ) : x.who === 'new' ? (
       <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">
         New session
@@ -804,7 +808,7 @@ export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => v
 // once per message and width (width: the Reader's own, 0 while a hidden tab's: its ResizeObserver's); under 200 characters and 10 lines never measured
 const mayFold = (s: string) => s.length >= 200 || s.split('\n').length > 10
 // stopped: you stopped its turn there; onEdit: it never answered it, so Edit and resend puts it back in the box
-function You({ i, text, stopped, onEdit, width }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; width: number }) {
+function You({ i, text, stopped, onEdit, width, children }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; width: number; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
   const el = useRef<HTMLDivElement>(null)
@@ -816,6 +820,7 @@ function You({ i, text, stopped, onEdit, width }: { i: number; text: string; sto
   }, [text, width, open])
   return (
     <div className="rd-you" data-i={i}>
+      {children}
       <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}>{linkify(text)}</div>
       {long && (
         <button type="button" className="link rd-more" onClick={() => setOpen(o => !o)}>

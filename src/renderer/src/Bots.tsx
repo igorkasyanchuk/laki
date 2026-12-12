@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { plainLine } from '../../shared/island'
-import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
 import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP, EFFORTS, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
@@ -28,6 +28,7 @@ import { Composer, PromptInput, useDraft } from './PromptInput'
 import { LoneRefs } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
+import { chatActs } from './UserMsg'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
@@ -767,7 +768,10 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
   const docked = asking[Math.min(page, asking.length - 1)]
   const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   // F9: the main chat's: a message's Start a thread (over it on hover) and its threads' chips (under it)
-  const threadsOf = (m: AiMsg) => {
+  // U19: your message's bar (Copy, Edit, Edit from here, Send again, Delete), Start a thread in it
+  const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
+  const mine = (m: AiMsg) => (x => ({ ...x, act: chatActs({ m, chat, all: d?.chat ?? [], busy: !!d?.busy, edit, send: (t, imgs) => api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: t, images: imgs, queue: true }), fail: fail(setErr), extra: x.act }) }))(threadsOf(m))
+  const threadsOf = (m: AiMsg): { act?: ReactNode; foot?: ReactNode } => {
     const lane = m.laki && m.lane ? b.threads?.find(t => t.id === m.lane) : undefined // F16: a lane's line: its thread a click away
     if (lane && onThread)
       return {
@@ -819,7 +823,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
               <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            groups.map((g, i) => (Array.isArray(g) ? <Fragment key={i}><Tools list={g} live={!!d?.busy && i === groups.length - 1} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...threadsOf(g)} />))
+            groups.map((g, i) => (Array.isArray(g) ? <Fragment key={i}><Tools list={g} live={!!d?.busy && i === groups.length - 1} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />))
           )}
           {d?.busy && (
             <div className="ai-working">

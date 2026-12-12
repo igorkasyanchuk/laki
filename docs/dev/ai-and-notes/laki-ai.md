@@ -229,3 +229,11 @@ hidden one in Recording mode none), realpath'd, `artNo`, the extension the same 
 (ui.tsx `copyImage`), Show in Finder (bridge.reveal). A GIF under reduced motion: its first frame on a canvas, Play.
 uiBlock.ts `uiWords`: a picture line is its words on Telegram, a push, the Bots list. `UI_LINES` says how to show one.
 main's smoke step `bots-media`. `test/chat-media.test.ts`.
+- U19, your message's bar (`src/renderer/src/UserMsg.tsx`: `UserMsgActions`, `chatActs`): Copy, Edit (its words and
+  pictures into the box, the caret at its end), Edit from here and Delete (`aiRewind { chat, at, text }`: the chat cut
+  from that message of yours on; `at` and `text` are the message you saw, so a stale click cuts nothing; refused while
+  its ask works; `resume` emptied, so a claude or codex session never holds what's gone, and a summary past it
+  dropped; agents never, a phone only with full remote access, rpcGates), Send again (`aiAsk` queued, a bot's
+  `botAsk`). Asked first only when answers follow it. Laki AI, a bot's chat and its threads (Start a thread in the
+  same bar), a spec's and the studio's chats (not once ended); the Reader's and Side chat's: Copy, Edit, Send again
+  (`send`, `sideAsk`). `test/ai.test.ts` (U19).
