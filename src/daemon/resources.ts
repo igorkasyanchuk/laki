@@ -5,7 +5,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, statfsSync } from 'node:fs'
 import { stat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { cpus, loadavg } from 'node:os'
+import { cpus, freemem, loadavg, totalmem } from 'node:os'
 import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, HELPER_SLEEP_AFTER, SLEEP_AFTER, type Tab, type Workspace } from '../shared/types.ts'
 import { dir, inRig } from './dir.ts'
 import { alertShow } from './alerts.ts'
@@ -656,6 +656,22 @@ export async function loadTick(now = Date.now()) {
   changed()
 }
 export const memLevel = () => sample.mem // #6: 0 normal, 1 warn, 2 critical (device.ts' sleep sooner)
+// the status bar's free memory and disk (a Terminals workspace's): memory as macOS counts it free (sysctl
+// kern.memorystatus_level, a percent of RAM: memory_pressure's "free percentage"), else node's freemem; the disk of
+// the data folder's volume. Nothing about any tab or file
+export async function machineFree() {
+  const memTotal = totalmem()
+  const pct = process.platform === 'darwin' ? Number((await run('sysctl', ['-n', 'kern.memorystatus_level']).catch(() => ({ stdout: '' }))).stdout.trim()) : NaN
+  const mem = pct > 0 && pct <= 100 ? Math.round((memTotal * pct) / 100) : freemem()
+  const s = (() => {
+    try {
+      return statfsSync(dir)
+    } catch {
+      return undefined // no answer: no disk shown
+    }
+  })()
+  return { mem, memTotal, ...(s && { disk: s.bavail * s.bsize, diskTotal: s.blocks * s.bsize }) }
+}
 export async function loadNow() {
   await loadTick()
   return { level: machine.load?.level ?? 0, ...sample, ...(machine.load && { why: machine.load.why, since: machine.load.since, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) }) } // Recording mode: a private one's name not said, as view()'s

@@ -295,6 +295,7 @@ export const GATES: Record<string, Gate> = {
   modelStats: { who: 'open', agent: 'ok', remote: 'answer', read: true }, // A19: laki_model_stats
   linkRm: { who: 'from', agent: { no: "take a kept link off (the user's, in the gallery)" }, remote: 'full' },
   load: { who: 'open', agent: 'ok', remote: 'no' },
+  machineFree: { who: 'open', agent: 'ok', remote: 'no' }, // free memory and disk: numbers only
   logs: { who: 'from', agent: 'own', remote: 'answer', read: true },
   longStop: { who: 'from', agent: { no: "stop a turn from the user's notification" }, remote: 'full' },
   mcpAppCall: { who: 'from', agent: { no: "run an MCP App's tool (the user allows each, in the Reader)" }, remote: 'full' },

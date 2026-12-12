@@ -42,6 +42,9 @@ test('load: memory pressure and load per core, a level with a lower mark to leav
   const rig = await fresh(t, { env: { LAKI_LOAD_MS: '600000' } }) // its tick: laki load's own look moves it
   const at = join(rig.data, 'test-load')
   const set = (mem: number, perCore: number) => writeFileSync(at, JSON.stringify({ mem, perCore }))
+  // the status bar's free memory and disk (a Terminals workspace's): numbers, each under its total
+  const f = await rig.rpc('machineFree')
+  assert.ok(f.mem > 0 && f.mem <= f.memTotal && f.disk > 0 && f.disk <= f.diskTotal, JSON.stringify(f))
   set(1, 0.4)
   let r = await rig.rpc('load')
   assert.deepEqual([r.level, r.mem, r.perCore, r.why], [0, 0, 0.4, undefined])

@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - New workspace and groups list Antigravity's, Grok's, OpenCode's and Pi's models too, say when none came back, and ask again after a failure.
 - ↑ prompt history opens on this chat's, bot's or workspace's prompts (Project and All a click away), keeps each prompt once, skips bare acks, and sits short over the box.
 - The Bots page's counts, today's spend, List | Board and Pause all sit in the status bar now, not under the list.
+- A terminal's status bar shows the Mac's free memory and disk.
 - Your messages in Laki AI, bots, specs, the Reader and Side chat have a bar on hover: Copy, Edit, Edit from here, Send again and Delete.
 - An agent's helper tabs fold behind a +N chip beside its tab once they're done, and sleep after 5 minutes to free memory (Settings › Resources); open, promote or close them from the chip.
 - @ in a bot's chat and in Laki AI puts in readable handles (@dashcraft-maintainer, Cyrillic too), stays open across a space in a two-word name and groups bots, projects and workspaces.

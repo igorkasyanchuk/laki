@@ -734,6 +734,7 @@ const api = {
   longStop: (p: In<typeof longStop>) => longStop(p), // { tab }: a long turn's notification's Stop
   tabSleep: (p: { tab: string; from?: unknown }) => resourcesMod.sleepNow(p.tab), // A18: an agent's own helpers only (rpcGates agentNo)
   load: () => resourcesMod.loadNow(), // #1: laki load: the Mac's memory pressure and load now, a level while either is up
+  machineFree: () => resourcesMod.machineFree(), // the status bar's free memory and disk (a Terminals workspace's)
   tabWake: (p: { tab: string }) => resourcesMod.wake(p.tab), // a pane already on it: a look doesn't attach again
   tunnelStart: async (p: In<typeof remoteMod.tunnelStart>) => (await exposeAsk(p), remoteMod.tunnelStart(p)), // S7: an agent's asks you, unless the project says who
   tunnelStop: (p: In<typeof remoteMod.tunnelStop>) => remoteMod.tunnelStop(p),

@@ -712,6 +712,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U24: +N ▾ lists every tab, the hidden ones first, each with its state and an × to close it
     ['tab-overflow-menu', () => click('.tab-list > .tab-more')(), async () => (await hasText('.menu', 'Hidden (')) && (await hasText('.menu', 'Shown')) && (await js<boolean>("document.querySelectorAll('.menu .menu-x').length > 2"))],
     ['tab-overflow-off', async () => (await key('Escape')(), await size(1440, 900)), '.tab-list'],
+    // a Terminals workspace: the Mac's free memory and disk in the status bar (FreeNow)
+    ['terminal-free', async () => {
+      const t = await rpc<{ id: string }>('quickNew', { kind: 'shells' })
+      await waitFor(async () => (await link(`laki://ws/${t.id}`)(), await nap(300), has('.status .sb-free')), 'the terminal shown') // once the view has it
+    }, async () => (await js<number>("[...document.querySelectorAll('.status .sb-free')].filter(e => / GB$/.test(e.textContent)).length")) === 2],
     // OSC 52: a shell's copy (printf's, as vim's or tmux's would send it) asks once, then reaches the Mac's clipboard and
     // the status bar says so; the clipboard as it was is put back
     ['osc52', async () => {

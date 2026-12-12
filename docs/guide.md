@@ -582,7 +582,8 @@ selected workspace's PR is in the status bar.
   - Terminals and Browsers are projects like the others: drag them, fold them, remove them (your home folder stays),
     though the new-workspace page leaves them out and Files lists nothing for them (your home folder). ⌘K has *New
     terminal* and *New browser*. (A *Shells* project from before is renamed *Terminals*.) Their status bar: a terminal's
-    shows only the ports something in it listens on (no `$PORT`, no folder); a browser has none. Their top bar has only
+    shows the Mac's free memory and disk (amber under a tenth of the memory, or under Settings › Resources' disk-low
+    mark), then the ports something in it listens on (no `$PORT`, no folder); a browser has none. Their top bar has only
     ⋯ (no Open in, info, preview, side panel or Run), and Settings and the Board leave them out.
 - A shell tab (or the Run tab) running a command (a `git push`, `npm install`, a dev server) has the spinner, on its tab
   and its row, until its prompt is back or for 5 seconds at most: a server, vim or a REPL runs on, and shows idle after. An

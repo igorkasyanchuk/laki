@@ -1,7 +1,7 @@
 // the status bar (settings.statusBar, on unless false): under the terminals, or the wide one under everything (wideBar); App's, read from AppCtx
 import type { AppCtx } from './appCtx'
 import { type AgentUsage, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
-import { type AiCredits, aiOn, costWords, type MachineLoad, type WorkspaceView } from '../../shared/types'
+import { type AiCredits, aiOn, costWords, DISK_LOW, type MachineLoad, type WorkspaceView } from '../../shared/types'
 import { BgButton } from './BgTasks'
 import { FLOW_ENDED } from '../../shared/workflow'
 import { Icon, IconButton, type MenuItem, MidText, Num } from './ui'
@@ -25,6 +25,35 @@ let slotEl: HTMLElement | null = null
 const slotSubs = new Set<() => void>()
 const slotRef = (el: HTMLElement | null) => void (slotEl !== el && ((slotEl = el), slotSubs.forEach(f => f())))
 export const usePageSlot = () => useSyncExternalStore(f => (slotSubs.add(f), () => void slotSubs.delete(f)), () => slotEl)
+
+// a Terminals workspace's: the Mac's free memory and disk (the daemon's machineFree), every 30 s while shown; amber
+// under 10% of RAM or the disk-low mark (settings.diskLow, GB); an older daemon's refusal: nothing
+type Free = { mem: number; memTotal: number; disk?: number; diskTotal?: number }
+const gb = (b: number) => `${(b / 1e9).toFixed(b < 10e9 ? 1 : 0)} GB`
+function FreeNow({ low }: { low: number }) {
+  const [f, setF] = useState<Free>()
+  useEffect(() => {
+    const look = () => void api.call<Free>('machineFree').then(setF, () => setF(undefined))
+    look()
+    const t = setInterval(look, 30_000)
+    return () => clearInterval(t)
+  }, [])
+  if (!f) return null
+  return (
+    <>
+      <span className={`sb-free ${f.mem < f.memTotal / 10 ? 'warn' : ''}`} data-tip={`Memory: ${gb(f.mem)} free of ${gb(f.memTotal)}`}>
+        <Icon name="memory" size={11} />
+        {gb(f.mem)}
+      </span>
+      {f.disk !== undefined && (
+        <span className={`sb-free ${low > 0 && f.disk < low * 1e9 ? 'warn' : ''}`} data-tip={`Disk: ${gb(f.disk)} free${f.diskTotal ? ` of ${gb(f.diskTotal)}` : ''}`}>
+          <Icon name="hardDrive" size={11} />
+          {gb(f.disk)}
+        </span>
+      )}
+    </>
+  )
+}
 
 // a word for two seconds in the status bar (Body's clipCopy: Copied N lines), from anywhere in the window
 export const sbSay = (text: string) => window.dispatchEvent(new CustomEvent('laki-sb-say', { detail: text }))
@@ -126,6 +155,7 @@ export function statusBarOf(app: AppCtx) {
           <span className="sb-group capsule sb-page" ref={slotRef}></span>
           {/* V11: two groups, each a capsule over the bar (empty: none drawn) */}
           <span className="sb-group capsule">
+          {ws && project?.kind === 'shells' && !pageBar && <FreeNow low={settings.diskLow ?? DISK_LOW} />}
           {ws && ws.browser === undefined && !pageBar && ( // a Browsers page: no port, branch or folder of its own
             <>
               {ctxOn && tab?.context && (
