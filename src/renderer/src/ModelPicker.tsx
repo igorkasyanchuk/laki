@@ -24,7 +24,7 @@ export const MODEL_SAYS: Record<string, [string, string, 'good' | 'warn' | undef
 export type Models = { status: 'idle' | 'loading' | 'ok' | 'err'; items: AgentModel[]; error?: string }
 const kept = new Map<string, Models>() // by agent:profile
 const told = new Set<() => void>()
-const NO_LIST = new Set(['', 'openrouter', 'endpoint', 'shell', 'custom', 'none'])
+const NO_LIST = new Set(['', 'openrouter', 'endpoint', 'shell', 'custom', 'none', 'command']) // a command profile: none (an ACP one asks as 'acp')
 export const hasList = (agent?: string) => !!agent && !NO_LIST.has(agent)
 const keyOf = (agent: string, preset?: string) => `${agent}:${preset ?? ''}`
 const IDLE: Models = { status: 'idle', items: [] }

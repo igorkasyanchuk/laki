@@ -8,6 +8,9 @@ export type PromptScope = { chat?: string; bot?: string; ws?: string; project?: 
 export type PromptMode = 'here' | 'project' | 'all'
 
 export const promptNorm = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
+// what you typed of a message as sent: without the context Laki put after it (a bot's chat's and Laki AI's Mentioned:
+// block, the Reader's [Laki workspace @id: …] lines), which a send adds again (an Edit's, a history pick's)
+export const typedOf = (text: string) => text.replace(/\n\nMentioned:\n[\s\S]*$/, '').replace(/(\n\n\[Laki (?:workspace|project) @[^\n]*\])(\n\[Laki (?:workspace|project) @[^\n]*\])*$/, '')
 // one word that only says go on (English, Ukrainian, Russian), its trailing marks aside
 const ACKS = new Set('ok okay k kk yes yep yeah yup no nope y n done go thanks thx ty sure так ні ок окей добре гаразд дякую далі да нет ладно хорошо спасибо дальше давай угу ага'.split(' '))
 export const promptNoise = (text: string) => (w => w.length <= 2 || ACKS.has(w))(promptNorm(text).normalize('NFKC').replace(/[\s.!?,;:…)]+$/u, ''))
@@ -16,10 +19,10 @@ export const promptNoise = (text: string) => (w => w.length <= 2 || ACKS.has(w))
 export const chatCtx = (chat = ''): PromptCtx =>
   !chat ? { chat: 'ai', label: 'Laki AI' } : chat.startsWith('widget:') ? { chat, label: 'Extension studio' } : (m => (m ? { chat, project: m[1], label: m[2] === 'spec' ? 'Spec' : 'Brainstorm' } : { chat }))(/^plan:([\w.-]+)\/(spec|brainstorm)\//.exec(chat))
 
-// it at the end (newest last), an older copy of it gone, at most max
+// it at the end (newest last), an older copy of it gone (its metadata merged, its label not), at most max
 export function promptAdd(list: PromptRec[], rec: PromptRec, max: number): PromptRec[] {
   const k = promptNorm(rec.text)
-  const old = list.find(x => promptNorm(x.text) === k)
+  const { label: _, ...old } = list.find(x => promptNorm(x.text) === k) ?? {} // where it went now: an old label never names it
   return [...list.filter(x => promptNorm(x.text) !== k), { ...old, ...rec }].slice(-max)
 }
 

@@ -838,8 +838,10 @@ export function botMentionsOf(v: Pick<View, 'workspaces' | 'projects' | 'bots'> 
 }
 // the @handles a text names (any script), lowercase, a trailing . or - (a sentence's) off
 const handlesIn = (text: string) => new Set([...text.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map(m => m[1].replace(/[.-]+$/, '').toLowerCase()))
-// U21: the ones a text names, once each: by handle, by exact id or by its name typed as one (@Dashcraft-Maintainer)
-export const mentionsIn = (text: string, ms: Mention[]) => (named => ms.filter((m, i) => (named.has(m.token.toLowerCase()) || (!!m.id && named.has(m.id.toLowerCase())) || named.has(slugOf(m.label))) && ms.findIndex(x => x.token === m.token) === i))(handlesIn(text))
+// U21: the ones a text names, once each: by handle, by exact id or by its name typed as one (@Dashcraft-Maintainer), a
+// name never standing for another's handle
+export const mentionsIn = (text: string, ms: Mention[]) =>
+  (named => (tokens => ms.filter((m, i) => (named.has(m.token.toLowerCase()) || (!!m.id && named.has(m.id.toLowerCase())) || (named.has(slugOf(m.label)) && !tokens.has(slugOf(m.label)))) && ms.findIndex(x => x.token === m.token) === i))(new Set(ms.map(m => m.token.toLowerCase()))))(handlesIn(text)) // a name's slug only when no handle is it (that one's)
 export function withBotMentions(text: string, ms: Mention[]) {
   const named = mentionsIn(text, ms)
   return named.length ? `${text}\n\nMentioned:\n${named.map(m => m.line).join('\n')}` : text

@@ -5,6 +5,7 @@
 // again only: an agent's turn is never undone
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import type { AiMsg } from '../../shared/types'
+import { typedOf } from '../../shared/promptHistory'
 import { api } from './api'
 import { said } from './text'
 import { ask, IconButton } from './ui'
@@ -57,8 +58,8 @@ export function chatActs(o: { m: AiMsg; chat: string; all: AiMsg[]; busy: boolea
       busy={o.busy}
       extra={o.extra}
       fail={o.fail}
-      onEdit={() => o.edit(m.text, m.images)}
-      onRewind={() => cut('Edit from here').then(r => (r === false ? r : o.edit(m.text, m.images)))}
+      onEdit={() => o.edit(typedOf(m.text), m.images)}
+      onRewind={() => cut('Edit from here').then(r => (r === false ? r : o.edit(typedOf(m.text), m.images)))}
       onResend={() => o.send(m.text, m.images)}
       onDelete={() => cut('Delete')}
     />

@@ -61,7 +61,7 @@ function WaitFor({ b, set, field, api }: { b: Block; set: (f: (x: Block) => void
 }
 
 // U17: an agent block's model (its agent's list: ModelPicker) and effort (the model's own, else its agent's)
-function ModelEffort({ ag, preset, model, effort, field, onModel, onEffort }: { ag: Agent; preset?: string; model?: string; effort?: string; field: (label: string, el: React.ReactNode) => React.ReactNode; onModel: (m?: string) => void; onEffort: (e?: string) => void }) {
+function ModelEffort({ ag, preset, model, effort, field, onModel, onEffort }: { ag: string; preset?: string; model?: string; effort?: string; field: (label: string, el: React.ReactNode) => React.ReactNode; onModel: (m?: string) => void; onEffort: (e?: string) => void }) {
   const got = useAgentModels(ag, preset)
   const efforts = effortsFor(got.items, ag, model)
   return (
@@ -256,7 +256,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
             )}
           </div>
           <div className="wf-row2">
-            <ModelEffort ag={ag} preset={prof?.name} model={b.model} effort={b.effort} field={field} onModel={m => set(x => void (x.model = m))} onEffort={e => set(x => void (x.effort = e))} />
+            <ModelEffort ag={prof?.agent === 'command' ? (prof.acp ? 'acp' : 'command') : ag} preset={prof?.name} model={b.model} effort={b.effort} field={field} onModel={m => set(x => void (x.model = m))} onEffort={e => set(x => void (x.effort = e))} />
           </div>
           {(perms.length > 0 || b.perm) &&
             field(

@@ -245,7 +245,7 @@ export function AiPage({
                             )}
                           </div>
                         )}
-                        <Message m={g} link={link} busy={!!d?.busy || !ready || (!!g.ask && !open.has(g.ask.id))} onPick={pick} act={chatActs({ m: g, chat: '', all: d!.chat, busy: !!d?.busy, edit, send: (t, imgs) => api.call('aiAsk', { text: t, images: imgs, queue: true }), fail: e => setErr(e.message) })} />
+                        <Message m={g} link={link} busy={!!d?.busy || !ready || (!!g.ask && !open.has(g.ask.id))} onPick={pick} act={chatActs({ m: g, chat: '', all: d!.chat, busy: !!d?.busy, edit, send: (t, imgs) => (context ? context().catch(() => '') : Promise.resolve('')).then(where => api.call('aiAsk', { text: t, images: imgs, ...(where && { context: where }), queue: true })), fail: e => setErr(e.message) })} />
                       </Fragment>
                     ),
                   )

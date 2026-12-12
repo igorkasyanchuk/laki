@@ -11,6 +11,7 @@ import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu } from './ui'
+import { typedOf } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
 import { Modal } from './panels'
@@ -400,7 +401,7 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
     x.who === 'you' ? (
       <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && i === said!.length - 1 ? () => (setText(x.text), box.current?.focus()) : undefined}>
         {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
-        <UserMsgActions text={x.text} onEdit={() => setText(x.text)} onResend={() => api.send(tab.id, x.text)} busy={running} />
+        <UserMsgActions text={x.text} onEdit={() => setText(typedOf(x.text))} onResend={() => api.send(tab.id, x.text)} busy={running} />
       </You>
     ) : x.who === 'new' ? (
       <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">

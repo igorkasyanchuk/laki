@@ -33,7 +33,7 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
-import { promptAdd, promptNoise } from '../shared/promptHistory.ts'
+import { promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
 import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
@@ -4163,7 +4163,7 @@ export const PROMPTS_MAX = 500
 let prompts: PromptRec[] | undefined
 const promptsFile = () => join(dir, 'prompts.json')
 export function promptKeep(text: unknown, at?: string | PromptCtx) {
-  const t = typeof text === 'string' ? text.trim().slice(0, 4000) : ''
+  const t = typeof text === 'string' ? typedOf(text).trim().slice(0, 4000) : '' // what you typed, not the context Laki put after it
   if (!t || t.startsWith('/') || promptNoise(t)) return // a /command isn't a prompt to send again
   const o: PromptCtx = typeof at === 'string' ? { ws: at } : (at ?? {})
   const project = o.project ?? state.workspaces.find(w => w.id === o.ws)?.project

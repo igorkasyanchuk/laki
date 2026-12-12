@@ -848,6 +848,7 @@ test('U21: @ handles: readable, Cyrillic, collision-safe; the exact id in Mentio
   assert.deepEqual(mentionsIn('@Dashcraft-Maintainer and @a3f91b20', ms).map(m => m.id), ['a3f91b20'])
   assert.deepEqual(mentionsIn('спитай @шеф-кухні, @twin-e5f6 і @блог', ms).map(m => m.id), ['c41d22e0', 'e5f6a7b8', 'p7'])
   assert.match(withBotMentions('@Шеф-Кухні', ms), /- bot "Шеф кухні" \(id c41d22e0\)/)
+  assert.deepEqual(mentionsIn('@twin', ms).map(m => m.id), ['d1e2f3a4'], 'a handle is its own: the other Twin not by its name')
   // a space while its words still match a name keeps @ open; past the name, closed; no mentions (files): closed at once
   assert.deepEqual(triggerAt('hi @Dashcraft M', 15, ms), { ch: '@', q: 'Dashcraft M', from: 3 })
   assert.equal(triggerAt('hi @Dashcraft Maintainer x', 26, ms), null)

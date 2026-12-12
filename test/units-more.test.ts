@@ -38,7 +38,7 @@ import { OUT_DESK, OUT_MAX, type OutItem, outAdd, outbox, outCall, outDesk, outD
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
-import { chatCtx, type PromptRec, promptAdd, promptModes, promptNoise, promptsIn, withRecent } from '../src/shared/promptHistory.ts'
+import { chatCtx, type PromptRec, promptAdd, promptModes, promptNoise, promptsIn, typedOf, withRecent } from '../src/shared/promptHistory.ts'
 
 test('newReview: a new thread or a higher count is new; the same or a lower count (a comment hidden) is not', () => {
   assert.equal(newReview('t1:1'), true, 'nothing sent yet')
@@ -2412,6 +2412,10 @@ test("prompt history (U18): the same words once, the newest text and where; acks
   const a = promptAdd(old, { text: '  Fix  the CART ', at: 3, chat: 'bot:b1', bot: 'b1' }, 500)
   assert.deepEqual(a, [{ text: 'add a test', at: 2 }, { text: '  Fix  the CART ', at: 3, ws: 'w1', chat: 'bot:b1', bot: 'b1' }])
   assert.equal(promptAdd(a, { text: 'third', at: 4 }, 2).length, 2)
+  assert.equal(promptAdd([{ text: 'go on', at: 1, bot: 'b1', label: 'Helper' }], { text: 'go on', at: 2, ws: 'w1' }, 9)[0].label, undefined, 'where it went now: never the old label')
+  assert.equal(typedOf('ask @shop\n\nMentioned:\n- bot "Shop" (id b1)'), 'ask @shop')
+  assert.equal(typedOf('see @w1 and @p1\n\n[Laki workspace @w1: project P, folder /x. Context only]\n[Laki project @p1: P, folder /x. Context only]'), 'see @w1 and @p1')
+  assert.equal(typedOf('a [Laki workspace @w1] in the middle\nstays'), 'a [Laki workspace @w1] in the middle\nstays')
   assert.deepEqual(old.map(x => x.text), ['fix the cart', 'add a test'], 'the list it was given untouched')
   for (const x of ['ok', 'OK!', 'yes.', 'y', 'так', 'Добре!', 'ні', 'да', 'go', '12', ' k ']) assert.equal(promptNoise(x), true, x)
   for (const x of ['fix it', 'okay then do it', 'continue with the tests', 'yes please add docs', 'так, додай тести']) assert.equal(promptNoise(x), false, x)
