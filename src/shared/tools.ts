@@ -679,8 +679,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_run',
     title: 'Run a command (a bot)',
     does: 'write',
-    description: "Only in a bot's chat, at Ask me or Full (its Settings › Permissions): a shell command in Laki's sandbox, in your work folder (default), one of your folders or a project's folder (cwd). It writes only your work folder and Read & write folders; a project's is read only: to change one, start a workspace. Ask me asks the user first. 5 minutes at most; its exit code and output back. background: back at once with its pid, no time limit (a server, a long job; several at once: a call each, in one message); ps: yours, each one's pid, state and output's end; stop: one by its pid. The user sees them in your Activity, with Stop.",
-    inputSchema: obj({ cmd: str('the command (sh -c)'), cwd: str('where: a folder of yours or a project path'), background: { type: 'boolean', description: 'start it and get its pid back at once' }, ps: { type: 'boolean', description: 'list yours' }, stop: { type: 'number', description: 'stop one: its pid' } }),
+    description: "Only in a bot's chat, at Ask me or Full: a shell command in Laki's sandbox, in your work folder (default), your folders or a project's (cwd; read only: to change it, a workspace). Ask me asks first. 5 minutes at most: exit and output back. background: its pid at once, no limit (a server; several: a call each); ps: yours; stop: a pid.",
+    inputSchema: obj({ cmd: str('the command (sh -c)'), cwd: str('yours or a project path'), background: { type: 'boolean' }, ps: { type: 'boolean' }, stop: { type: 'number' } }),
     run: a => rpc('botShell', { cmd: a.cmd, cwd: a.cwd, background: a.background, ps: a.ps, stop: a.stop }, 6 * 60e3),
   },
   {
