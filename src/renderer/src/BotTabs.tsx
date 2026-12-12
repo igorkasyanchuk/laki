@@ -5,8 +5,8 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BOT_FOLDERS, blockersOf, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
-import type { AiMsg, Plan } from '../../shared/types'
+import { type Agent, BOT_FOLDERS, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import type { AiMsg, Plan, Preset } from '../../shared/types'
 import { api, bridge, daemonBase } from './api'
 import { recentGroups } from './fold'
 import { BotPageModal, type PageInfo } from './BotPage'
@@ -540,14 +540,41 @@ function BotPrevious({ b }: { b: BotView }) {
 
 // W8: its Map-Reduce batches (botBatch.ts) over its chat: each one's map steps done of all (a pill each), the write
 // scopes it keeps to one at a time (a lock each), its reduce; a held one's Retry failed, Reduce with the rest, Cancel
-export function BotBatches({ b }: { b: BotView }) {
+export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[] }) {
   const [err, setErr] = useState('')
   const live = (b.batches ?? []).filter(x => x.status !== 'proposed')
-  if (!live.length) return null
+  const planned = (b.batches ?? []).filter(x => x.status === 'proposed' && x.steps?.length)
+  if (!live.length && !planned.length) return null
+  // A19: a proposed batch's steps: Laki's pick of profile, model and effort (its reason under), each yours to change
+  // before Run plan (botBatchStep)
+  const step = (batch: string, id: string, o: object) => (setErr(''), api.call('botBatchStep', { id: b.id, batch, step: id, ...o }).catch((e: Error) => setErr(e.message)))
+  const agentOf = (name?: string) => presets.find(p => p.name === (name ?? 'claude'))?.agent as Agent | undefined
   const act = (method: 'botBatchRetry' | 'botBatchCancel', batch: string, o: object = {}) => (setErr(''), api.call(method, { id: b.id, batch, ...o }).catch((e: Error) => setErr(e.message)))
   const said: Record<string, string> = { running: 'Map running', held: 'A map step failed', reducing: 'Reducing', done: 'Done', failed: 'Its reduce failed', cancelled: 'Cancelled' }
   return (
     <div className="bot-batches" aria-label="Batches">
+      {planned.map(x => (
+        <div key={x.id} className="bot-batch bot-plan" data-status="proposed" aria-label={`${x.title}: its steps`}>
+          <b>{x.title}</b>
+          <span className="muted small">Proposed: change a step, then Run plan on its card.</span>
+          {x.steps!.map(st => (
+            <div key={st.id} className="bot-plan-step">
+              <span className="bot-plan-title">{st.phase === 'reduce' ? 'Reduce: ' : ''}{st.title}</span>
+              <select aria-label={`${st.title}: profile`} value={st.preset ?? 'claude'} onChange={e => step(x.id, st.id, { preset: e.target.value })}>
+                {presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+              </select>
+              <input key={`${st.preset}:${st.model}`} aria-label={`${st.title}: model`} className="bot-plan-model" defaultValue={st.model ?? ''} placeholder="default" onBlur={e => e.target.value.trim() !== (st.model ?? '') && step(x.id, st.id, { model: e.target.value.trim() })} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />
+              {(EFFORTS[agentOf(st.preset)!] ?? []).length > 0 && (
+                <select aria-label={`${st.title}: effort`} value={st.effort ?? ''} onChange={e => step(x.id, st.id, { effort: e.target.value })}>
+                  <option value="">default</option>
+                  {EFFORTS[agentOf(st.preset)!]!.map(e => <option key={e} value={e}>{e}</option>)}
+                </select>
+              )}
+              {st.rec && <span className="muted small bot-plan-why">{st.rec}</span>}
+            </div>
+          ))}
+        </div>
+      ))}
       {live.map(x => (
         <div key={x.id} className="bot-batch" data-status={x.status}>
           <b>{x.title}</b>

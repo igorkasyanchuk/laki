@@ -45,7 +45,19 @@ test('W8: a batch: Run plan from its card, wip at once, a file each, the reduce 
   assert.deepEqual(card.ask.options, ['Run plan', 'Run sequentially', 'Cancel'])
   assert.match(card.text, /Phase 1, map: 4 steps, 2 at once[\s\S]*Phase 2, reduce: Sum up/)
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  // A19: each step Laki's pick (no profile, model or effort given), said on the card and in its Batches row; the
+  // user's to change before it runs (a profile, an effort its agent takes), its reason gone then
+  const plan = (await rig.rpc('state')).bots[0].batches[0]
+  assert.equal(plan.status, 'proposed')
+  assert.deepEqual(plan.steps.map((x: any) => [x.id, x.preset, x.effort]), [['m1', 'claude', 'medium'], ['m2', 'claude', 'medium'], ['m3', 'claude', 'medium'], ['m4', 'claude', 'medium'], ['r', 'claude', 'low']])
+  assert.match(plan.steps[0].rec, /^S-sized code → claude: default\/medium$/)
+  assert.match(card.text, /- Read a: read only · S-sized code → claude: default\/medium/)
+  await assert.rejects(rig.rpc('botBatchStep', { id: bot.id, batch: plan.id, step: 'm1', effort: 'turbo' }), /effort: low, medium, high/)
+  await assert.rejects(rig.rpc('botBatchStep', { id: bot.id, batch: plan.id, step: 'm1', preset: 'nope' }), /no profile nope/)
+  const changed = await rig.rpc('botBatchStep', { id: bot.id, batch: plan.id, step: 'm1', effort: 'high' })
+  assert.deepEqual([changed.steps[0].effort, changed.steps[0].rec], ['high', undefined])
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await assert.rejects(rig.rpc('botBatchStep', { id: bot.id, batch: plan.id, step: 'm2', effort: 'high' }), /Survey is running: its steps are set/)
 
   // wip 2: two at work, then the next as one ends
   const at = (st: string) => saved().steps.filter((x: any) => x.phase === 'map' && x.status === st)

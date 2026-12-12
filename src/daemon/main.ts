@@ -326,6 +326,7 @@ const api = {
   botPlan: (p: Parameters<typeof botBatch.botPlan>[0]) => botBatch.botPlan(p), // W8: laki_bot_plan: a Map-Reduce batch, its card to run it
   botBatchStart: (p: Parameters<typeof botBatch.botBatchStart>[0]) => botBatch.botBatchStart(p), // the card's Run plan (the window's too)
   botBatchCancel: (p: Parameters<typeof botBatch.botBatchCancel>[0]) => botBatch.botBatchCancel(p),
+  botBatchStep: (p: Parameters<typeof botBatch.botBatchStep>[0]) => botBatch.botBatchStep(p), // A19: its Batches row's profile, model, effort
   botBatchRetry: (p: Parameters<typeof botBatch.botBatchRetry>[0]) => botBatch.botBatchRetry(p), // held: its failed steps again, or reduce: on with the rest
   botAnswer: (p: { id?: string; ask?: string; n?: number; thread?: string; byClient?: string }, c) => (b => aiAnswer({ id: String(p?.ask ?? ''), n: Number(p?.n), chat: botsMod.botAskChat(b, p?.thread).chat, ...(p?.byClient && (clientBots.clientAsked(p.byClient, b.id), { origin: `${clientsMod.clientName(p.byClient)}'s answer`, client: p.byClient })) }, aiRpcOf(c)))(botsMod.findBot(p?.id)), // X12: a client's answer to a bot's plain question (never a card); yours: aiAnswer's
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
@@ -653,6 +654,7 @@ const api = {
   device: async (p: In<typeof device>) => device({ ...p, win: await windowAsk(p), ws: core.agentCaller((p as Params).from) }), // win: the window asked about, set here only; ws: an agent's picture in its own workspace's images/ (wrapBox.ts) // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
   sim: (p: In<typeof sim>) => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
   cloudflared: (p: { ws?: string }) => remoteMod.cloudflared(p),
+  modelStats: (p: In<typeof metersMod.modelStats>) => metersMod.modelStats(p), // A19: laki_model_stats (Usage › Models' numbers)
   aiCredits: () => aiCredits(), // Usage's OpenRouter part: credits left, the key's spend
   usage: (p: { now?: number } = {}) => Promise.all([usage(core.state.settings?.usage, usageWho(), p?.now, metersMod.statusLimits), quotaUsage(core.state.settings?.quotaSources, quotaToken, p?.now)]).then(([a, b]) => withForecast([...a, ...b], p?.now)), // claude's status line's, while fresh; a quota source's accounts after; left: each window's minutes to 100% (forecast.ts)
   quotaSourceSet: (p: In<typeof quotaSourceSet>) => quotaSourceSet(p), // Settings › Usage › Add a quota source: its token to the Keychain

@@ -255,7 +255,7 @@ const turn = text => {
     if (text.startsWith('osc ')) process.stdout.write(text.slice(4).replaceAll('\\e', '\x1b').replaceAll('\\a', '\x07'))
   }, ms)
 }
-const positional = args.filter((a, i) => !a.startsWith('--') && !['--settings', '--resume', '--model', '--plugin-dir', '--append-system-prompt', '--append-system-prompt-file', ...(script ? ['--add-dir'] : [])].includes(args[i - 1])) // scripted: --add-dir's folder no prompt (as ever otherwise: tests lean on that turn)
+const positional = args.filter((a, i) => !a.startsWith('--') && !['--settings', '--resume', '--model', '--effort', '--plugin-dir', '--append-system-prompt', '--append-system-prompt-file', ...(script ? ['--add-dir'] : [])].includes(args[i - 1])) // scripted: --add-dir's folder no prompt (as ever otherwise: tests lean on that turn)
 if (positional.length) script && process.stdout.write(`> ${positional.at(-1)}\r\n\r\n`), turn(positional.at(-1))
 else process.stdout.write('> ')
 let line = ''

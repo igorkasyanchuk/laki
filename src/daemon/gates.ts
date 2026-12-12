@@ -150,6 +150,7 @@ export const GATES: Record<string, Gate> = {
   botPlan: { who: 'from', agent: { no: "plan a bot's batch (a bot's own)" }, remote: 'no' },
   botBatchStart: { who: 'from', agent: { no: "run a bot's batch" }, remote: 'no' },
   botBatchCancel: { who: 'from', agent: { no: "cancel a bot's batch" }, remote: 'no' },
+  botBatchStep: { who: 'from', agent: { no: "change a bot's batch" }, remote: 'no' }, // A19: a step's profile, model and effort, the user's
   botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'no' },
   botAnswer: { who: 'from', agent: 'own', remote: 'no', client: { scope: 'botAnswer', ws: null } }, // X12: a trusted client's answer to a bot's plain question (the user's are aiAnswer); never an agent's (agentNo)
   botAsk: { who: 'from', agent: 'ok', remote: 'answer', client: { scope: 'bot', ws: null } }, // an agent's: its workspace's request, never the user's word (main.ts)
@@ -289,6 +290,7 @@ export const GATES: Record<string, Gate> = {
   layoutMove: { who: 'open', agent: 'ok', remote: 'full' },
   layoutSet: { who: 'open', agent: 'ok', remote: 'full' },
   limits: { who: 'from', agent: 'ok', remote: 'answer', read: true },
+  modelStats: { who: 'open', agent: 'ok', remote: 'answer', read: true }, // A19: laki_model_stats
   linkRm: { who: 'from', agent: { no: "take a kept link off (the user's, in the gallery)" }, remote: 'full' },
   load: { who: 'open', agent: 'ok', remote: 'no' },
   logs: { who: 'from', agent: 'own', remote: 'answer', read: true },
@@ -613,7 +615,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead'.split(' '))
+export const READ_METHODS = new Set('state botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats'.split(' '))
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method

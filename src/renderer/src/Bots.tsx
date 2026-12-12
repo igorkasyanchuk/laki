@@ -802,7 +802,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
         </PageRuns>
       </div>
       <div className="ai-dock">
-        {!thread && <BotBatches b={b} />}
+        {!thread && <BotBatches b={b} presets={view.presets} />}
         {!!d?.queue?.length && (
           <div className="ai-queue" aria-label="Waiting to be sent">
             <span className="muted small">{d.busy ? 'Sent together when this answer ends:' : 'Sending…'}</span>

@@ -47,6 +47,11 @@ test('a turn that changed files is checked: a failing test goes back to the agen
   // the Usage page's Models: the turn's check passed on its second try; Check again's is yours, not counted
   const m: { project: string; agent: string; runs: number; first: number; retries: number }[] = (await rig.rpc('usageDays')).models
   assert.deepEqual(m.map(r => [r.project, r.agent, r.runs, r.first, r.retries]), [[proj.name, 'claude', 1, 0, 1]])
+  // A19: laki_model_stats: the same, as a share and an average, a project's or all; another project's: none
+  const st = await rig.rpc('modelStats', { project: proj.name })
+  assert.deepEqual([st.days, st.project, st.models.map((r: any) => [r.agent, r.runs, r.firstTryPct, r.avgRetries, r.merged])], [30, proj.name, [['claude', 1, 0, 1, 0]]])
+  assert.equal((await rig.rpc('modelStats', { days: 500 })).days, 90)
+  await assert.rejects(rig.rpc('modelStats', { project: 'nope' }), /no project nope/)
 })
 
 test('no check: none ticked, the setting off, or a script missing', async t => {

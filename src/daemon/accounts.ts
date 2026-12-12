@@ -221,6 +221,9 @@ export function loginCmd(id: string, agent: AccountAgent) {
 const MODELS_KEPT = 24 * 3600_000
 const MODELS_RETRY = Number(process.env.LAKI_MODELS_RETRY_MS) || 5 * 60_000 // the env: tests'
 const modelsSeen = new Map<string, { at: number; list: Promise<AgentModel[]>; short?: boolean }>()
+// A19: what agentModels last heard, by agent and account, without asking (botBatch.ts' recommendations): none yet, []
+const known = new Map<string, AgentModel[]>()
+export const modelsKnown = (agent: string, preset?: string) => (isAccountAgent(agent) ? known.get(`${agent}:${presetNamed(preset)?.account ?? accountUsed(agent)}`) : undefined) ?? []
 export const effortsSaid = new Map<string, Set<string>>() // by agent: every effort its models named (core's modelCheck takes them too: codex's max, ultra)
 export function agentModels(o: { agent?: string; preset?: string }): Promise<AgentModel[]> {
   const agent = o.agent
@@ -247,7 +250,7 @@ export function agentModels(o: { agent?: string; preset?: string }): Promise<Age
             : undefined,
         )
   )
-    .then(l => ((seen.short = !l.length) && (seen.at = Date.now()), l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(agent) ?? effortsSaid.set(agent, new Set()).get(agent)!).add(e))), l))
+    .then(l => ((seen.short = !l.length) && (seen.at = Date.now()), known.set(key, l), l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(agent) ?? effortsSaid.set(agent, new Set()).get(agent)!).add(e))), l))
     .catch(e => ((seen.short = true), (seen.at = Date.now()), Promise.reject(e))) // its retry from the answer (an ask takes up to 20 s)
   modelsSeen.set(key, seen)
   return agent === 'claude' ? seen.list.then(l => claudeHas().then(() => l.filter(m => !needsNewer(m.id)))) : seen.list // one the installed claude is too old for: out (modelNeeds)

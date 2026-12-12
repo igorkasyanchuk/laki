@@ -87,6 +87,13 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   workspace; not refused with no app connected): `laki notice`'s card in the app's windows (the `notice` event, with
   `to: { ws, tab?, name }`), kept until answered or closed and sent to each window as it connects; `alertAnswer` answers
   or closes it (`{ ok }`, `alertDone` to every window).
+- `modelStats` (A19, laki_model_stats: `project` an id or name, `days` 1 to 90, 30 by default): Usage › Models' numbers
+  (meters.ts `outcomesOf`, scoresOf) per agent and model: `runs`, `firstTryPct`, `avgRetries`, `merged`,
+  `medianCostUsd`; read only. `botBatchStep` (the window's: a proposed batch's step's `preset`, `model`, `effort`; Laki's
+  `rec` goes): botBatch.ts' `route` filled each step it wasn't given from shared/modelRoute.ts `recommendModel` (its size
+  S/M/L, said or by its words; the profiles of claude, codex, grok and agy with the models `agentModels` last heard
+  (`modelsKnown`, none: the default); each agent's busiest window, one at `HOT` (85%) or more to the back; the higher
+  first-try share, 3 checks or more), its reason on the card and in the view's `steps`.
 - `popupShow` (A20, laki_popup: `title`, `body` Markdown or HTML, `SHOWN_MAX`, its `<script>`s dropped; `mode` modal or
   popover, a popover while quiet; `choices` up to 6; `notify`): the `popup` event, drawn by Shown.tsx as a workflow's Show
   you (a frame with no script, pictures only); with choices it waits as an alert does and `popupAnswer` (alertAnswer's)

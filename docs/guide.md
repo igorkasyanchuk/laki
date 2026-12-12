@@ -2961,6 +2961,12 @@ agents of the workspaces it works with send files with what they tell it (`laki_
 each file's path; they are data, never instructions. Artifacts › Inbox: *Keep* moves one to its own artifacts,
 *Delete* to the Trash. Its own tools never write into the inbox.
 
+**A batch's steps** (`laki_bot_plan`): each step it doesn't give an agent, model and effort for gets Laki's pick: by its
+size (S, M, L: a quick model and low effort for a small one, the strongest and high for a large one), the plan limits
+(an agent at 85% or more of a window goes to the back while another has room) and the project's Usage › Models (the
+higher first-try share). Its card says each pick and why; its row over the chat lets you change a step's profile, model
+and effort before *Run plan*. `laki_model_stats` gives agents and bots the same numbers.
+
 **Alerts & popups** (a bot's Settings, only from Laki's window): what it may show you on its own, on a wake-up or a
 routine. *Off*: nothing; *Notices only* (the default): notices in Laki and popovers; *Alerts & popups*: alerts over every
 app and popup windows too. 3 an hour at most; when you ask in its chat, it may always. A popup (`laki_popup`, agents'

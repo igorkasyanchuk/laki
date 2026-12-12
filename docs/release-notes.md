@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: a batch's steps get an agent, model and effort picked by size, plan limits and past results, each changeable before Run plan; laki_model_stats and laki_limits cover Grok and Antigravity.
 - Bots: Alerts & popups in a bot's Settings (Off, Notices only, Alerts & popups); laki_popup shows a rich report or a choice in Laki.
 - Agents: laki_guide (and laki guide <topic>) has the workflow, diagram, brainstorm and browser formats; every tool's description is short now.
 - Bots: a Pages tab opens the pages a bot writes in the real editor, drawings and prototypes too.

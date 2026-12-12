@@ -12,7 +12,7 @@ import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, t
 import { accountNamed, homeDir } from './accounts.ts'
 import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
-import { type Outcome, scoreDays } from '../shared/scores.ts'
+import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
 import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
@@ -702,6 +702,17 @@ export function botToday(id: string) {
   return Math.round(usd * 100) / 100
 }
 export const botDays = (id: string, since: string) => rowsOf(c => c.bot === id).filter(r => r.day >= since)
+// A19: a project's outcomes (none named: all) of the last days
+export const outcomesOf = (project: string | undefined, days: number) => (from => (keptNow().outcomes ?? []).filter(o => o.at >= from && (!project || o.project === project)))(Date.now() - days * 864e5)
+// A19: laki_model_stats: each agent and model's checks and merges over the last days (Usage › Models' numbers), a
+// project's (its id or name) or all; read only, no prompt or path in it
+export function modelStats(p: { project?: unknown; days?: unknown } = {}) {
+  const days = Math.min(Math.max(Math.round(Number(p.days) || 30), 1), USAGE_KEEP)
+  const proj = typeof p.project === 'string' && p.project ? state.projects.find(x => x.id === p.project || x.name === p.project) : undefined
+  if (p.project && !proj) throw new Error(`no project ${String(p.project)}`)
+  const rows = scoresOf(scoreDays(outcomesOf(proj?.id, days)))
+  return { days, ...(proj && { project: proj.name ?? proj.id }), models: rows.map(r => ({ agent: r.agent, model: r.model, runs: r.runs, ...(r.first !== undefined && { firstTryPct: Math.round(r.first * 100) }), ...(r.retries !== undefined && { avgRetries: Math.round(r.retries * 10) / 10 }), merged: r.merged, ...(r.cost !== undefined && { medianCostUsd: Math.round(r.cost * 100) / 100 }) })).sort((a, b) => b.runs + b.merged - (a.runs + a.merged)) }
+}
 export const usageDays = () => ({ keep: USAGE_KEEP, rows: rowsOf(), models: scoreDays((keptNow().outcomes ?? []).map(o => ({ ...o, project: projName(o.project) }))) })
 const projName = (id: string) => (p => (!p ? 'A deleted project' : state.settings?.recording && p.private ? 'A private project' : p.name))(state.projects.find(x => x.id === id))
 // ---------- outcomes (shared/scores.ts): a Done check's end (verify.ts: passed, the failures before it; or over) and a

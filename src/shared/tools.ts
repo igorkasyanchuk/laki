@@ -25,7 +25,7 @@ export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title:
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, notices, popups', tools: ['laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_popup', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, model stats, notices, popups', tools: ['laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_popup', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -461,9 +461,17 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_limits',
     title: 'Plan limits',
     does: 'read',
-    description: "How much of each agent's plan is used and when each limit resets: Claude's and Codex's, per signed-in account. Read only, from what Laki keeps (no extra requests). An agent whose numbers can't be read has its own error; the others still come back. Before long work: pick the account or agent with room left, or wait for a reset.",
-    inputSchema: obj({ agent: str('only this agent: claude or codex') }),
+    description: "How much of each agent's plan is used and when each limit resets: Claude's and Codex's per signed-in account, Grok's and Antigravity's (gemini). Read only, from what Laki keeps (no extra requests). An agent whose numbers can't be read has its own error; the others still come back. Before long work: pick the agent with room left, or wait for a reset.",
+    inputSchema: obj({ agent: { type: 'string', enum: ['claude', 'codex', 'grok', 'gemini'], description: 'only this agent' } }),
     run: a => rpc('limits', { agent: a.agent, from: { ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }),
+  },
+  {
+    name: 'laki_model_stats',
+    title: 'Model stats',
+    does: 'read',
+    description: "How each agent and model did lately (Usage › Models): Done checks (runs, firstTryPct, avgRetries), merged PRs and their median cost. Before picking a model for a task.",
+    inputSchema: obj({ project: str('a project id or name (default: all)'), days: { type: 'number', description: '1 to 90 (default 30)' } }),
+    run: a => rpc('modelStats', { project: a.project, days: a.days }),
   },
   {
     name: 'laki_update_when_idle',
@@ -580,7 +588,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'write',
     world: true,
     description: "Only in a bot's chat: a batch of 3 or more tasks, or tasks on one file or target. Its map steps run at once, each in a worktree of its own and writing its result to a file of its own (read only unless it names writeScope: the path or branch it changes; two with one writeScope go one after the other); then its one reduce step gets every result and writes the one answer. The user runs it from a card (Run plan, Run sequentially, Cancel): end your turn then. You're told when it's done or a step fails.",
-    inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (one, last), writeScope?, preset?, model?, effort? } each' } }, ['project', 'title', 'steps']),
+    inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (one, last), writeScope?, size?: S|M|L, preset?, model?, effort? } each; none given: Laki picks by size, limits and stats' } }, ['project', 'title', 'steps']),
     run: a => rpc('botPlan', { project: a.project, title: a.title, steps: a.steps }),
   },
   {

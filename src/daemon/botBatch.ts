@@ -11,10 +11,15 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, type Tab } from '../shared/types.ts'
+import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, type Tab } from '../shared/types.ts'
+import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
+import { scoreDays, scoresOf } from '../shared/scores.ts'
+import { modelsKnown, usageWho } from './accounts.ts'
+import { outcomesOf, statusLimits } from './meters.ts'
+import { usage } from './usage.ts'
 import { aiCard, aiCardNow } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf } from './bots.ts'
-import { changed, findProject, log, state, turnEnds, wsNew } from './core.ts'
+import { changed, findProject, log, presets, state, turnEnds, wsNew } from './core.ts'
 import { dir } from './dir.ts'
 
 const PROMPT_MAX = 4000
@@ -27,7 +32,7 @@ const ended = (b: BotBatch) => ['done', 'failed', 'cancelled'].includes(b.status
 // two writeScopes that would race: the same, or one inside the other (src/ and src/a.ts)
 const norm = (s: string) => s.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 export const overlaps = (a: string, b: string) => (x => (y => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`))(norm(b)))(norm(a))
-type StepIn = { title?: unknown; prompt?: unknown; phase?: unknown; writeScope?: unknown; readOnly?: unknown; preset?: unknown; model?: unknown; effort?: unknown }
+type StepIn = { title?: unknown; prompt?: unknown; phase?: unknown; writeScope?: unknown; readOnly?: unknown; preset?: unknown; model?: unknown; effort?: unknown; size?: unknown }
 const s = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 // a plan as the bot gave it, checked: its map steps (m1…), its one reduce step (r; none given: one that brings them
 // together), each map step after the earlier ones its writeScope overlaps (serialized: which and why)
@@ -43,7 +48,7 @@ export function validateBatch(steps: StepIn[]): { steps: Omit<BotPlanStep, 'outp
     const prompt = s(x?.prompt, PROMPT_MAX)
     if (!prompt) problems.push(`${id}: its prompt`)
     const scope = s(x?.writeScope, 200)
-    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope ? { writeScope: scope } : { readOnly: true }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }) }
+    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope ? { writeScope: scope } : { readOnly: true }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(['S', 'M', 'L'].includes(x?.size as string) && { size: x.size as 'S' | 'M' | 'L' }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }) }
   }
   const out = maps.slice(0, BATCH_STEPS).map((x, i) => one(x, `m${i + 1}`, 'map'))
   const serialized: string[] = []
@@ -59,11 +64,13 @@ const stepOf = (b: BotBatch, id: string) => b.steps.find(x => x.id === id)
 const mapsOf = (b: BotBatch) => b.steps.filter(x => x.phase === 'map')
 const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
 // laki_bot_plan (its own: BOT_OWN): the plan kept as proposed, a card in its chat to run it
-export function botPlan(p: { bot?: string; project?: unknown; title?: unknown; steps?: StepIn[] }) {
+export async function botPlan(p: { bot?: string; project?: unknown; title?: unknown; steps?: StepIn[] }) {
   const bot = findBot(p.bot)
   const project = findProject(String(p.project ?? '')).id
   const v = validateBatch(p.steps as StepIn[])
   if (v.problems.length) throw new Error(v.problems.join('; '))
+  const ctx = await routeCtx(findProject(String(p.project ?? '')).id)
+  for (const x of v.steps) route(x, ctx)
   const id = randomUUID().slice(0, 8)
   const b: BotBatch = { id, bot: bot.id, project, title: s(p.title, 80) ?? 'A batch', status: 'proposed', at: Date.now(), steps: v.steps.map(x => ({ ...x, status: 'waiting' as const, outputPath: join(botDir(bot.id), 'batches', id, x.phase === 'map' ? `map-${x.id.slice(1)}.md` : 'reduce.md') })) }
   const was = all.get(bot.id) ?? []
@@ -75,10 +82,11 @@ export function botPlan(p: { bot?: string; project?: unknown; title?: unknown; s
   const text = [
     `**${b.title}** in ${findProject(project).name}`,
     `Phase 1, map: ${maps.length} step${maps.length === 1 ? '' : 's'}, ${at} at once, each in a worktree of its own and into a file of its own:`,
-    ...maps.map(x => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}`),
+    ...maps.map(x => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}${x.rec ? ` · ${x.rec}` : ''}`),
+    maps.some(x => x.rec) ? 'Each step\'s agent, model and effort: Laki\'s pick, yours to change in its Batches before it runs.' : '',
     `Phase 2, reduce: ${reduceOf(b).title}, with every map result.`,
     v.serialized.length ? `Write scopes: ${v.serialized.length} step${v.serialized.length === 1 ? '' : 's'} wait${v.serialized.length === 1 ? 's' : ''} for another that writes the same.` : 'Write scopes: no two at once on one.',
-  ].join('\n')
+  ].filter(Boolean).join('\n')
   return { batch: id, ...aiCard(botNow(bot.id), text, ['Run plan', 'Run sequentially', 'Cancel'], { kind: 'batch', id: bot.id, label: b.title, text: id }) }
 }
 function batchOf(bot: unknown, id: unknown) {
@@ -105,6 +113,50 @@ export function botBatchStart(p: { id?: string; batch?: string; sequential?: boo
   pump(b)
   return view(b)
 }
+// A19: a proposed batch's step, as the user changes it (its Batches row): its profile, model (none: its default) and
+// effort (none: its default); Laki's reason goes, the pick is theirs now
+export function botBatchStep(p: { id?: string; batch?: string; step?: string; preset?: unknown; model?: unknown; effort?: unknown }) {
+  const b = batchOf(p.id, p.batch)
+  if (b.status !== 'proposed') throw new Error(`${b.title} is ${b.status}: its steps are set`)
+  const x = stepOf(b, String(p.step ?? ''))
+  if (!x) throw new Error(`no step ${String(p.step)}`)
+  if (p.preset !== undefined) {
+    const pre = presets().find(q => q.name === p.preset)
+    if (!pre) throw new Error(`no profile ${String(p.preset)}`)
+    if (pre.name !== x.preset) Object.assign(x, { preset: pre.name, model: undefined, effort: undefined })
+  }
+  if (p.model !== undefined) x.model = s(p.model, 100)
+  if (p.effort !== undefined) {
+    const agent = presets().find(q => q.name === (x.preset ?? 'claude'))?.agent
+    const e = s(p.effort, 20)
+    if (e && !(EFFORTS[agent as Agent] ?? []).includes(e)) throw new Error(`effort: ${(EFFORTS[agent as Agent] ?? []).join(', ') || 'none for this agent'}`)
+    x.effort = e
+  }
+  delete x.rec
+  save(b.bot)
+  return view(b)
+}
+
+// A19: what modelRoute weighs: the profiles of agents it knows (the order Settings has them), what each said it runs,
+// each agent's busiest plan window (laki_limits' numbers: no request the status bar's wouldn't make), the project's
+// last 30 days of checks and merges
+async function routeCtx(project: string): Promise<RouteCtx> {
+  const agents = presets().filter(q => ROUTED.includes(q.agent)).map(q => ({ preset: q.name, agent: q.agent, models: modelsKnown(q.agent, q.name).map(m => m.id), efforts: EFFORTS[q.agent as Agent] }))
+  const used: Record<string, number> = {}
+  const rows = await usage(state.settings?.usage, usageWho().filter(w => w.default), undefined, statusLimits).catch(() => [])
+  for (const r of rows) used[r.agent] = Math.max(used[r.agent] ?? 0, ...r.windows.map(w => w.used))
+  return { agents, used, scores: scoresOf(scoreDays(outcomesOf(project, 30))) }
+}
+const ROUTED = ['claude', 'codex', 'grok', 'gemini']
+// a step with no profile, model or effort of its own: Laki's pick for it (a profile named: the model and effort within it)
+function route(x: Omit<BotPlanStep, 'outputPath' | 'status'>, ctx: RouteCtx) {
+  if (x.model && x.effort) return
+  const agents = x.preset ? ctx.agents.filter(a => a.preset === x.preset) : ctx.agents
+  const r = recommendModel(taskOf(x.prompt, { ...(x.size && { size: x.size }), ...(x.phase === 'reduce' && { kind: 'research' as const }) }), { ...ctx, agents })
+  if (!r) return
+  Object.assign(x, { preset: x.preset ?? r.preset, model: x.model ?? r.model, effort: x.effort ?? r.effort, rec: r.reason })
+}
+
 export function botBatchCancel(p: { id?: string; batch?: string }) {
   const b = batchOf(p.id, p.batch)
   if (ended(b)) return view(b)
@@ -207,7 +259,7 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
-  return { id: b.id, title: b.title, status: b.status, map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed') }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
+  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'proposed' && { steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, preset: x.preset, model: x.model, effort: x.effort, rec: x.rec })) }), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed') }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || b === l.findLast(ended)))
 

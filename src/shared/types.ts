@@ -1446,9 +1446,9 @@ export const BOT_WIP = 3
 // W8: a bot's Map-Reduce batch (daemon/botBatch.ts, laki_bot_plan): its map steps at once (Bot.wip at most), each in a
 // worktree of its own and into a file of its own; then its one reduce step with every result. after: the steps it waits
 // on (an earlier one with an overlapping writeScope); at, end: when it started and ended
-export type BotPlanStep = { id: string; phase: 'map' | 'reduce'; title: string; prompt: string; writeScope?: string; readOnly?: boolean; preset?: string; model?: string; effort?: string; outputPath: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'; workspaceId?: string; tabId?: string; after?: string[]; at?: number; end?: number; why?: string }
+export type BotPlanStep = { id: string; phase: 'map' | 'reduce'; title: string; prompt: string; writeScope?: string; readOnly?: boolean; preset?: string; model?: string; effort?: string; rec?: string /* A19: why Laki picked its preset, model and effort (modelRoute.ts); the user's change: none */; size?: 'S' | 'M' | 'L'; outputPath: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'; workspaceId?: string; tabId?: string; after?: string[]; at?: number; end?: number; why?: string }
 export type BotBatch = { id: string; bot: string; project: string; title: string; status: 'proposed' | 'running' | 'held' | 'reducing' | 'done' | 'failed' | 'cancelled'; sequential?: true; steps: BotPlanStep[]; at: number; end?: number }
-export type BotBatchView = { id: string; title: string; status: BotBatch['status']; map: { n: number; done: number; running: number; failed: number }; reduce: BotPlanStep['status']; scopes: string[]; result?: string }
+export type BotBatchView = { id: string; title: string; status: BotBatch['status']; steps?: Pick<BotPlanStep, 'id' | 'phase' | 'title' | 'preset' | 'model' | 'effort' | 'rec'>[] /* A19: a proposed one's, to change before it runs */; map: { n: number; done: number; running: number; failed: number }; reduce: BotPlanStep['status']; scopes: string[]; result?: string }
 export const BATCH_STEPS = 10 // map steps a batch at most
 export type BotFallback = { backend: AiBackend; preset?: string; model?: string; effort?: string }
 export const BOT_FALLBACKS = 3
@@ -2120,7 +2120,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 347
+export const API = 348
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined
