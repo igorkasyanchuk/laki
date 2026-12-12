@@ -499,3 +499,36 @@ function BotPrevious({ b }: { b: BotView }) {
     </div>
   )
 }
+
+// W8: its Map-Reduce batches (botBatch.ts) over its chat: each one's map steps done of all (a pill each), the write
+// scopes it keeps to one at a time (a lock each), its reduce; a held one's Retry failed, Reduce with the rest, Cancel
+export function BotBatches({ b }: { b: BotView }) {
+  const [err, setErr] = useState('')
+  const live = (b.batches ?? []).filter(x => x.status !== 'proposed')
+  if (!live.length) return null
+  const act = (method: 'botBatchRetry' | 'botBatchCancel', batch: string, o: object = {}) => (setErr(''), api.call(method, { id: b.id, batch, ...o }).catch((e: Error) => setErr(e.message)))
+  const said: Record<string, string> = { running: 'Map running', held: 'A map step failed', reducing: 'Reducing', done: 'Done', failed: 'Its reduce failed', cancelled: 'Cancelled' }
+  return (
+    <div className="bot-batches" aria-label="Batches">
+      {live.map(x => (
+        <div key={x.id} className="bot-batch" data-status={x.status}>
+          <b>{x.title}</b>
+          <span className="bot-batch-pills" aria-label={`Map ${x.map.done} of ${x.map.n} done`}>
+            {Array.from({ length: x.map.n }, (_, i) => <i key={i} className={i < x.map.done ? 'done' : i < x.map.done + x.map.running ? 'run' : i < x.map.done + x.map.running + x.map.failed ? 'fail' : ''} />)}
+          </span>
+          <span className="muted small">{said[x.status] ?? x.status} · map {x.map.done}/{x.map.n} · reduce {x.reduce}</span>
+          {x.scopes.map(s => <span key={s} className="bot-batch-lock small" data-tip="Steps that write here go one at a time"><Icon name="lock" size={10} /> {s}</span>)}
+          {x.status === 'held' && (
+            <>
+              <button className="btn" onClick={() => act('botBatchRetry', x.id)}>Retry failed</button>
+              {x.map.done > 0 && <button className="btn" onClick={() => act('botBatchRetry', x.id, { reduce: true })}>Reduce with {x.map.done}</button>}
+            </>
+          )}
+          {(x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}
+          {x.result && <button className="btn ghost" onClick={() => void bridge?.openFile?.(x.result!, x.result!.replace(/\/[^/]*$/, ""))}>Open its result</button>}
+        </div>
+      ))}
+      {err && <p className="error small">{err}</p>}
+    </div>
+  )
+}

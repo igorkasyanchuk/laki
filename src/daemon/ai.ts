@@ -51,6 +51,7 @@ import { explainWhat } from '../shared/ask.ts'
 import { type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
+import { batchPick } from './botBatch.ts'
 import { botAct } from './botActs.ts'
 import { botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -2091,6 +2092,7 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
   if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
   m.ask.picked = pick
   if (!p.auto) say(t, 'user', pick)
+  if (act.kind === 'batch') return { said: (say(t, 'ai', batchPick(act.id, act.text ?? '', Number(p.n))), true) } // W8: its three picks
   const on = act.kind === 'widget'
   const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }
@@ -2336,6 +2338,12 @@ const refuseMine = (what: string, not: string) => `${what} is not my workspace's
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
 export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
 export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
+// W8: a card of Laki's own, no turn at work (a batch held by a failed step): its buttons wait for the user
+export function aiCardNow(chat: string, text: string, options: string[], act: AiAct) {
+  const t = thread(chat)
+  t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options, act } })
+  changed(t)
+}
 const turnRpc = (t: Thread) => t.rpc ?? aiHooks.local!
 export async function aiMerge(p: { ws?: string; method?: string; chat?: string }) {
   const t = asking(p.chat)

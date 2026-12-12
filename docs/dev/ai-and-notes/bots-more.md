@@ -121,3 +121,19 @@ refused; `dismiss`; `undo`). botsTick drops dismissals past 30 days. Nothing not
 W9: a bot's workflow runs (`run.fromBot`) wake it at a question and at the end through `botReport`; `laki_workflow_runs`
 reads and controls a run (BOT_WHERE: `flowStop`, `flowHold` by the run's project); a workflow's Bot block asks a bot through
 `botRun` as `the workflow "<name>"'s request`. Details: [workflows (2 of 2)](../workflows/workflows-broadcast-flow.md).
+
+W8: batches (`daemon/botBatch.ts`, `laki_bot_plan`, its own: BOT_OWN, BOT_WHERE by its project). `validateBatch` (pure):
+its map steps `m1…` (read only unless `writeScope`; one whose scope `overlaps` an earlier one's gets that one in `after`),
+one reduce `r` (a default one when none). `botPlan` keeps it as `proposed` in `<botDir>/batches.json` (0600; a newer
+plan cancels an older proposed one) and puts a card (act `batch`, text its id) in the bot's chat: *Run plan*,
+*Run sequentially*, *Cancel* (ai.ts `aiAnswer` hands the pick to `batchPick`). `pump`: map steps while it has room
+(`Bot.wip`, 1 when sequential; `after` done), each a workspace of the bot's (`wsNew`, `botMade` then `unfollowed`: the
+batch tells it once) with its prompt and where its result goes (`<botDir>/batches/<id>/map-<n>.md`, the folder 0700);
+`turnEnds` ends a step by its tab (its last answer into its file when it wrote none; a failed turn fails it). None left:
+a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce with n*, *Cancel*: `<id>:held`), else
+`reducing` is saved, then its reduce starts with a manifest of the done steps' files. Its end: `done` (or `failed`) and
+`botReport`. `batchesWire` (main.ts) loads every bot's on start: a running step whose tab is gone fails, then `pump`; a
+`reducing` one waits for its tab. The view: `BotView.batches` (`setBatchesOf`), drawn by BotTabs.tsx `BotBatches` over
+the chat's box. RPCs: `botPlan`, `botBatchStart`, `botBatchCancel`, `botBatchRetry` (agents no, remote no).
+`test/bot-batch.test.ts`.
+

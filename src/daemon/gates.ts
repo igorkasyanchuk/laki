@@ -141,6 +141,10 @@ export const GATES: Record<string, Gate> = {
   botWake: { who: 'from', agent: { no: "a bot's check-ins (its own tool)" }, remote: 'answer' },
   botWorkspaces: { who: 'from', agent: { no: "a bot's workspaces (its own tool)" }, remote: 'answer', read: true },
   botWrite: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },
+  botPlan: { who: 'from', agent: { no: "plan a bot's batch (a bot's own)" }, remote: 'no' },
+  botBatchStart: { who: 'from', agent: { no: "run a bot's batch" }, remote: 'no' },
+  botBatchCancel: { who: 'from', agent: { no: "cancel a bot's batch" }, remote: 'no' },
+  botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'no' },
   botAnswer: { who: 'from', agent: 'own', remote: 'no', client: { scope: 'botAnswer', ws: null } }, // X12: a trusted client's answer to a bot's plain question (the user's are aiAnswer); never an agent's (agentNo)
   botAsk: { who: 'from', agent: 'ok', remote: 'answer', client: { scope: 'bot', ws: null } }, // an agent's: its workspace's request, never the user's word (main.ts)
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },

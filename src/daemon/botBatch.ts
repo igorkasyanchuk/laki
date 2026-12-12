@@ -1,0 +1,232 @@
+// W8: a bot's Map-Reduce batch (laki_bot_plan). The bot plans it, the user runs it from a card (Run plan, Run
+// sequentially, Cancel). Its map steps run at once, Bot.wip at most (one at a time when sequential), each in a worktree
+// of its own, read only unless it names a writeScope, and writes its result to a file of its own
+// (<botDir>/batches/<id>/map-<n>.md, 0600 in a 0700 folder; its last answer when it wrote none). Two map steps whose
+// writeScopes overlap never run together: the later waits for the earlier (validateBatch). Once every map step is done,
+// its one reduce step gets them all (a manifest of their files) and writes the one result; the bot is told (botReport).
+// A map step that fails holds the batch before its reduce: a card offers Retry failed, Reduce with the rest, or Cancel.
+// Kept in <botDir>/batches.json (0600), the reduce marked before it starts: a restart neither loses a worker nor runs
+// the reduce twice. ponytail: a worker's turn cut by a restart isn't typed again (its tab, back, ends it or you do)
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { readJson, writeAtomic } from '../shared/conn.ts'
+import { BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, type Tab } from '../shared/types.ts'
+import { aiCard, aiCardNow } from './ai.ts'
+import { botDir, botMade, botNow, botReport, findBot, setBatchesOf } from './bots.ts'
+import { changed, findProject, log, state, turnEnds, wsNew } from './core.ts'
+import { dir } from './dir.ts'
+
+const PROMPT_MAX = 4000
+const KEPT = 10 // ended batches kept a bot
+const all = new Map<string, BotBatch[]>() // bot id → its batches, oldest first
+const fileOf = (bot: string) => join(botDir(bot), 'batches.json')
+const save = (bot: string) => (mkdirSync(botDir(bot), { recursive: true, mode: 0o700 }), writeAtomic(fileOf(bot), JSON.stringify(all.get(bot) ?? []), 0o600), changed())
+const ended = (b: BotBatch) => ['done', 'failed', 'cancelled'].includes(b.status)
+
+// two writeScopes that would race: the same, or one inside the other (src/ and src/a.ts)
+const norm = (s: string) => s.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+export const overlaps = (a: string, b: string) => (x => (y => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`))(norm(b)))(norm(a))
+type StepIn = { title?: unknown; prompt?: unknown; phase?: unknown; writeScope?: unknown; readOnly?: unknown; preset?: unknown; model?: unknown; effort?: unknown }
+const s = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
+// a plan as the bot gave it, checked: its map steps (m1…), its one reduce step (r; none given: one that brings them
+// together), each map step after the earlier ones its writeScope overlaps (serialized: which and why)
+export function validateBatch(steps: StepIn[]): { steps: Omit<BotPlanStep, 'outputPath' | 'status'>[]; problems: string[]; serialized: string[] } {
+  const problems: string[] = []
+  if (!Array.isArray(steps) || !steps.length) return { steps: [], problems: ['steps: a map step or more, then a reduce step'], serialized: [] }
+  const maps = steps.filter(x => x?.phase !== 'reduce')
+  const reduces = steps.filter(x => x?.phase === 'reduce')
+  if (!maps.length) problems.push('no map step: a batch runs map steps, then its reduce')
+  if (maps.length > BATCH_STEPS) problems.push(`${maps.length} map steps: ${BATCH_STEPS} at most`)
+  if (reduces.length > 1) problems.push(`${reduces.length} reduce steps: one, which gets every map step's result`)
+  const one = (x: StepIn, id: string, phase: 'map' | 'reduce'): Omit<BotPlanStep, 'outputPath' | 'status'> => {
+    const prompt = s(x?.prompt, PROMPT_MAX)
+    if (!prompt) problems.push(`${id}: its prompt`)
+    const scope = s(x?.writeScope, 200)
+    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope ? { writeScope: scope } : { readOnly: true }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }) }
+  }
+  const out = maps.slice(0, BATCH_STEPS).map((x, i) => one(x, `m${i + 1}`, 'map'))
+  const serialized: string[] = []
+  for (const [i, a] of out.entries())
+    for (const b of out.slice(0, i))
+      if (a.writeScope && b.writeScope && overlaps(a.writeScope, b.writeScope)) (a.after ??= []).push(b.id), serialized.push(`${a.id} after ${b.id}: both write ${b.writeScope === a.writeScope ? a.writeScope : `${b.writeScope} and ${a.writeScope}`}`)
+  out.push(reduces[0] ? one(reduces[0], 'r', 'reduce') : { id: 'r', phase: 'reduce', title: 'Bring them together', prompt: 'Bring these results together into one answer: what each found, where they agree and where they differ.' })
+  return { steps: out, problems, serialized }
+}
+
+const where = (b: BotBatch) => join(botDir(b.bot), 'batches', b.id)
+const stepOf = (b: BotBatch, id: string) => b.steps.find(x => x.id === id)
+const mapsOf = (b: BotBatch) => b.steps.filter(x => x.phase === 'map')
+const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
+// laki_bot_plan (its own: BOT_OWN): the plan kept as proposed, a card in its chat to run it
+export function botPlan(p: { bot?: string; project?: unknown; title?: unknown; steps?: StepIn[] }) {
+  const bot = findBot(p.bot)
+  const project = findProject(String(p.project ?? '')).id
+  const v = validateBatch(p.steps as StepIn[])
+  if (v.problems.length) throw new Error(v.problems.join('; '))
+  const id = randomUUID().slice(0, 8)
+  const b: BotBatch = { id, bot: bot.id, project, title: s(p.title, 80) ?? 'A batch', status: 'proposed', at: Date.now(), steps: v.steps.map(x => ({ ...x, status: 'waiting' as const, outputPath: join(botDir(bot.id), 'batches', id, x.phase === 'map' ? `map-${x.id.slice(1)}.md` : 'reduce.md') })) }
+  const was = all.get(bot.id) ?? []
+  for (const x of was) if (x.status === 'proposed') Object.assign(x, { status: 'cancelled', end: Date.now() }) // a newer plan: the one it wasn't run stands no more
+  all.set(bot.id, [...was.filter(ended).slice(-KEPT), ...was.filter(x => !ended(x)), b])
+  save(bot.id)
+  const maps = mapsOf(b)
+  const at = Math.min(maps.length, bot.wip ?? BOT_WIP)
+  const text = [
+    `**${b.title}** in ${findProject(project).name}`,
+    `Phase 1, map: ${maps.length} step${maps.length === 1 ? '' : 's'}, ${at} at once, each in a worktree of its own and into a file of its own:`,
+    ...maps.map(x => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}`),
+    `Phase 2, reduce: ${reduceOf(b).title}, with every map result.`,
+    v.serialized.length ? `Write scopes: ${v.serialized.length} step${v.serialized.length === 1 ? '' : 's'} wait${v.serialized.length === 1 ? 's' : ''} for another that writes the same.` : 'Write scopes: no two at once on one.',
+  ].join('\n')
+  return { batch: id, ...aiCard(botNow(bot.id), text, ['Run plan', 'Run sequentially', 'Cancel'], { kind: 'batch', id: bot.id, label: b.title, text: id }) }
+}
+function batchOf(bot: unknown, id: unknown) {
+  const b = (all.get(String(bot)) ?? []).find(x => x.id === id)
+  if (!b) throw new Error(`no batch ${String(id)}`)
+  return b
+}
+// its card's pick (ai.ts aiAnswer: the user's, or never ask's Yes): the plan's Run plan, Run sequentially, Cancel; a held
+// one's (text <id>:held) Retry failed, Reduce with the rest, Cancel. What it says in the chat
+export function batchPick(bot: string, text: string, n: number) {
+  const [id, held] = text.split(':')
+  const b = batchOf(bot, id)
+  if (n === 2) return (botBatchCancel({ id: bot, batch: id }), `Cancelled the batch ${b.title}.`)
+  if (held) return (botBatchRetry({ id: bot, batch: id, reduce: n === 1 }), n === 1 ? `Reducing ${b.title} with the results it has.` : `Trying the failed steps of ${b.title} again.`)
+  botBatchStart({ id: bot, batch: id, sequential: n === 1 })
+  return `Running ${b.title}${n === 1 ? ', one step at a time' : ''}.`
+}
+export function botBatchStart(p: { id?: string; batch?: string; sequential?: boolean }) {
+  const b = batchOf(p.id, p.batch)
+  if (b.status !== 'proposed') throw new Error(`${b.title} is ${b.status}`)
+  mkdirSync(where(b), { recursive: true, mode: 0o700 })
+  Object.assign(b, { status: 'running', ...(p.sequential && { sequential: true }) })
+  save(b.bot)
+  pump(b)
+  return view(b)
+}
+export function botBatchCancel(p: { id?: string; batch?: string }) {
+  const b = batchOf(p.id, p.batch)
+  if (ended(b)) return view(b)
+  Object.assign(b, { status: 'cancelled', end: Date.now() })
+  for (const x of b.steps) if (x.status === 'waiting') x.status = 'skipped'
+  save(b.bot) // its workers' workspaces stay, as a stopped run's agents do
+  return view(b)
+}
+// held (a map step failed): its failed steps again, or (reduce) on to its reduce with the rest
+export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean }) {
+  const b = batchOf(p.id, p.batch)
+  if (b.status !== 'held') throw new Error(`${b.title} isn't held: it's ${b.status}`)
+  const failed = mapsOf(b).filter(x => x.status === 'failed')
+  if (p.reduce && failed.length === mapsOf(b).length) throw new Error('no map step is done: nothing to reduce')
+  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { status: 'waiting', why: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined })
+  b.status = 'running'
+  save(b.bot)
+  pump(b)
+  return view(b)
+}
+
+// the next map steps while it has room (its after done), then its reduce once none is left: once (reducing is saved
+// before it starts)
+function pump(b: BotBatch) {
+  if (b.status !== 'running') return
+  const bot = state.bots?.find(x => x.id === b.bot)
+  if (!bot) return void Object.assign(b, { status: 'cancelled', end: Date.now() })
+  const maps = mapsOf(b)
+  const room = b.sequential ? 1 : Math.max(1, bot.wip ?? BOT_WIP)
+  let busy = maps.filter(x => x.status === 'running').length
+  for (const x of maps) {
+    if (busy >= room) break
+    if (x.status !== 'waiting' || x.after?.some(a => ['waiting', 'running'].includes(stepOf(b, a)!.status))) continue
+    Object.assign(x, { status: 'running', at: Date.now() })
+    busy++
+    void start(b, x)
+  }
+  if (maps.some(x => x.status === 'waiting' || x.status === 'running')) return save(b.bot)
+  const failed = maps.filter(x => x.status === 'failed')
+  if (failed.length) {
+    b.status = 'held'
+    save(b.bot)
+    const ok = maps.filter(x => x.status === 'done').length
+    aiCardNow(botNow(b.bot), `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch'], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:held` })
+    return
+  }
+  const r = reduceOf(b)
+  Object.assign(b, { status: 'reducing' })
+  Object.assign(r, { status: 'running', at: Date.now() })
+  save(b.bot) // before it starts: a restart never starts it again
+  void start(b, r)
+}
+// a step's worker: a workspace of the bot's (Created by it, not followed: the batch tells it), its prompt with where its
+// result goes; its agent tab is the one its turn end is heard on
+async function start(b: BotBatch, x: BotPlanStep) {
+  const bot = findBot(b.bot)
+  const done = mapsOf(b).filter(m => m.status === 'done')
+  const prompt =
+    x.phase === 'map'
+      ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${x.writeScope ? `Change only ${x.writeScope}.` : 'Read only: change no file of the repo or anything shared.'} Write your result as Markdown to ${x.outputPath}, then end your turn with a short summary.]`
+      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: ${m.outputPath}`).join('\n')}\nWrite the one result to ${x.outputPath}, then end your turn with it.]`
+  try {
+    const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }) })
+    botMade(ws, bot.id)
+    if (ws.fromBot) ws.fromBot.unfollowed = true // the batch tells the bot, once: not each turn end
+    const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
+    Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
+    if (!tab) throw new Error('its agent tab never started')
+    save(b.bot)
+  } catch (e) {
+    ended1(b, x, false, `not started: ${(e as Error).message}`)
+  }
+}
+// a step's end: its file (its last answer when it wrote none), then the batch goes on
+function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string) {
+  if (x.status !== 'running') return
+  if (ok)
+    try {
+      if (!existsSync(x.outputPath) || !statSync(x.outputPath).size) writeFileSync(x.outputPath, `${(last ?? '').trim()}\n`, { mode: 0o600 })
+    } catch (e) {
+      ;(ok = false), (why = `its result: ${(e as Error).message}`)
+    }
+  Object.assign(x, { status: ok ? 'done' : 'failed', end: Date.now(), ...(why && { why: why.slice(0, 300) }) })
+  if (x.phase === 'map') return pump(b)
+  Object.assign(b, { status: ok ? 'done' : 'failed', end: Date.now() })
+  save(b.bot)
+  const left = mapsOf(b).filter(m => m.status !== 'done').length
+  botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? (last ?? '').slice(0, 400) : undefined)
+}
+function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean }) {
+  if (o.limit) return // at its usage limit: it goes on once that resets
+  for (const list of all.values())
+    for (const b of list) {
+      if (b.status !== 'running' && b.status !== 'reducing') continue
+      const x = b.steps.find(y => y.tabId === tab.id && y.status === 'running')
+      if (x) return ended1(b, x, !o.failed, o.failed ? `its agent stopped on an error${o.last ? `: ${o.last}` : ''}` : undefined, o.last)
+    }
+}
+// the view's: its batches going, and the last one that ended
+function view(b: BotBatch): BotBatchView {
+  const maps = mapsOf(b)
+  const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
+  return { id: b.id, title: b.title, status: b.status, map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed') }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
+}
+const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || b === l.findLast(ended)))
+
+// main.ts, once every module is loaded: each bot's batches back (the running ones go on), its turn ends heard
+export function batchesWire() {
+  turnEnds.add(onTurnEnd)
+  setBatchesOf(viewOf)
+  let ids: string[] = []
+  try {
+    ids = readdirSync(join(dir, 'bots'))
+  } catch {}
+  for (const id of ids) {
+    const list = readJson<BotBatch[]>(fileOf(id))
+    if (!Array.isArray(list) || !list.length) continue
+    all.set(id, [...list.filter(ended).slice(-KEPT), ...list.filter(b => !ended(b))])
+    for (const b of all.get(id)!) {
+      for (const x of b.steps) if (x.status === 'running' && (!x.tabId || !state.tabs.some(t => t.id === x.tabId))) ended1(b, x, false, 'its worker was gone after a restart')
+      pump(b)
+    }
+    log(`bot ${id}: ${all.get(id)!.filter(b => !ended(b)).length} batch(es) back`)
+  }
+}

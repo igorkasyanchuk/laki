@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: a batch of 3 or more tasks runs as one plan: its steps at once, each into a file of its own, then one step that brings them together. *Run plan* on its card.
 - Workflows: a *Bot* block asks one of your bots and uses its answer; a run a bot starts tells it when it asks you or ends, and the bot can stop, pause or resume it.
 - Trusted clients: `--scopes bot,botAnswer` lets an app ask a bot and answer its plain questions; `--webhook https://…` sends the bot's answers, questions and Done: there, signed.
 - Bots: an HTML page a bot saves shows in its chat as a card you Run in place or Open big, in a sandboxed frame with no network (never a file in the browser)

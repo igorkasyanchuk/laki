@@ -2932,6 +2932,14 @@ chat; the arrow keys move between cards.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
+**Batches** (`laki_bot_plan`): given 3 or more tasks, or tasks on one file or target, a bot plans a batch: its map
+steps run at once (its Workspaces at once, one at a time with *Run sequentially*), each in a worktree of its own and
+writing its result to a file of its own; a step is read only unless it names what it writes, and two that write one
+thing go one after the other. Then one reduce step gets every result and writes the one answer, and the bot is told.
+Its card in the chat shows both phases and the write scopes; *Run plan*, *Run sequentially* or *Cancel*. Over the chat's
+box each batch shows its map steps (a dot each), its write scopes (a lock each) and its reduce; a failed map step holds
+it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. A restart keeps it where it was.
+
 **While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
 (merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the
 failed one and Dismiss. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my

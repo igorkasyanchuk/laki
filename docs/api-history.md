@@ -345,3 +345,4 @@ needs no bump: `settingsSet` keeps any field.
 336: `botPage` and `GET /bot-page/<key>/<bot>/<path>` (X18: a bot's HTML page in a sandboxed frame, its card in the chat)
 337: trusted clients' bot and botAnswer scopes (botAsk, botAnswer by a client), clientAdd/clientRotate's webhook (X12)
 338: flowStart by a bot keeps run.fromBot and wakes it at its questions and end; laki_workflow_runs; the Bot block (kind bot) (W9)
+339: botPlan, botBatchStart, botBatchCancel, botBatchRetry; BotView.batches; act kind batch (W8)

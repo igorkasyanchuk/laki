@@ -78,7 +78,7 @@ import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
 import * as vaultMod from './botVault.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
-const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
+const BOT_OWN = new Set(['botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -120,6 +120,7 @@ import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
+import * as botBatch from './botBatch.ts'
 import { agentNo, agentSend, ANSWER_SAYS, bangNo, BOUND_PICKS, hiddenNo, notAgent, ownWs, remoteNo, stringOnly, takesFrom, turnsSeen, typed, wsRef, yours } from './rpcGates.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
 // settingsSet and projectSet in the order they came: one waiting on its secrets' wrap (envPreWrap, the app's window: 3 s
@@ -320,6 +321,10 @@ const api = {
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
   botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string; byClient?: string }, c) =>
     (b => (ws => (ws || p?.byClient || botsMod.botHeard(b.id), p?.byClient && clientBots.clientAsked(p.byClient, b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue && !p?.byClient, ...(ws ? { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` } : p?.byClient && { origin: `${clientsMod.clientName(p.byClient)}'s request`, client: p.byClient }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope); X12: a trusted client's, never your word, its answer to its webhook
+  botPlan: (p: Parameters<typeof botBatch.botPlan>[0]) => botBatch.botPlan(p), // W8: laki_bot_plan: a Map-Reduce batch, its card to run it
+  botBatchStart: (p: Parameters<typeof botBatch.botBatchStart>[0]) => botBatch.botBatchStart(p), // the card's Run plan (the window's too)
+  botBatchCancel: (p: Parameters<typeof botBatch.botBatchCancel>[0]) => botBatch.botBatchCancel(p),
+  botBatchRetry: (p: Parameters<typeof botBatch.botBatchRetry>[0]) => botBatch.botBatchRetry(p), // held: its failed steps again, or reduce: on with the rest
   botAnswer: (p: { id?: string; ask?: string; n?: number; thread?: string; byClient?: string }, c) => (b => aiAnswer({ id: String(p?.ask ?? ''), n: Number(p?.n), chat: botsMod.botAskChat(b, p?.thread).chat, ...(p?.byClient && (clientBots.clientAsked(p.byClient, b.id), { origin: `${clientsMod.clientName(p.byClient)}'s answer`, client: p.byClient })) }, aiRpcOf(c)))(botsMod.findBot(p?.id)), // X12: a client's answer to a bot's plain question (never a card); yours: aiAnswer's
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_remember: a bot's chat's only (call() gives its bot); laki_bot_allow: Never ask, its own chat's, on only from the user's own message
@@ -1375,6 +1380,7 @@ const localAi = (method: string, params: unknown) => call(method, botWork.aiMade
 aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with it
 aiHooks.tgControl = () => tgMod.levelAtLeast('control') // a message from Telegram at Control is the user's own word
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
+botBatch.batchesWire() // W8: its batches back, their workers' turn ends heard
 core.envHooks.back = mcpShareEnvAgain // the Keychain gave a secret now: shared MCP servers started without it, again
 aiResume() // what you'd sent to the AI page's chat before a restart goes now
 setImmediate(() => botsMod.botsCatchUp()) // Bots: where their workspaces stand, what the restart dropped (a tick after the tabs' restore)

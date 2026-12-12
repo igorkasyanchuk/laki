@@ -14,7 +14,7 @@ import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotCost, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotBatches, BotCost, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -795,6 +795,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; 
         </PageRuns>
       </div>
       <div className="ai-dock">
+        {!thread && <BotBatches b={b} />}
         {!!d?.queue?.length && (
           <div className="ai-queue" aria-label="Waiting to be sent">
             <span className="muted small">{d.busy ? 'Sent together when this answer ends:' : 'Sending…'}</span>

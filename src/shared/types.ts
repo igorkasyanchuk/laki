@@ -1433,6 +1433,13 @@ export type Bot = { id: string; name: string; goal?: string /* A10: the user's s
   limited?: { backend: AiBackend; until: number; on: number } // R16: its backend at its limit until then; on: the fallback it runs on meanwhile
 }
 export const BOT_WIP = 3
+// W8: a bot's Map-Reduce batch (daemon/botBatch.ts, laki_bot_plan): its map steps at once (Bot.wip at most), each in a
+// worktree of its own and into a file of its own; then its one reduce step with every result. after: the steps it waits
+// on (an earlier one with an overlapping writeScope); at, end: when it started and ended
+export type BotPlanStep = { id: string; phase: 'map' | 'reduce'; title: string; prompt: string; writeScope?: string; readOnly?: boolean; preset?: string; model?: string; effort?: string; outputPath: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'; workspaceId?: string; tabId?: string; after?: string[]; at?: number; end?: number; why?: string }
+export type BotBatch = { id: string; bot: string; project: string; title: string; status: 'proposed' | 'running' | 'held' | 'reducing' | 'done' | 'failed' | 'cancelled'; sequential?: true; steps: BotPlanStep[]; at: number; end?: number }
+export type BotBatchView = { id: string; title: string; status: BotBatch['status']; map: { n: number; done: number; running: number; failed: number }; reduce: BotPlanStep['status']; scopes: string[]; result?: string }
+export const BATCH_STEPS = 10 // map steps a batch at most
 export type BotFallback = { backend: AiBackend; preset?: string; model?: string; effort?: string }
 export const BOT_FALLBACKS = 3
 // R11: a bot's fresh chat: daily at a local HH:MM, after its chat's turns, at a % of its context (a 200k window);
@@ -1457,7 +1464,7 @@ export const BOT_SENDS = 50 // a day, to other bots
 export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
 export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
-export type BotView = Bot & { claudeToken?: 'needed' | 'set' /* its sandboxed claude's sign-in (claudeSignIn.ts): none yet, or its token; none needed: unset */; state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
+export type BotView = Bot & { batches?: BotBatchView[] /* W8: its batches going, and the last one ended */; claudeToken?: 'needed' | 'set' /* its sandboxed claude's sign-in (claudeSignIn.ts): none yet, or its token; none needed: unset */; state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
 export type BotAskCard = { id: string; text: string; options: string[]; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
 export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: string[]; failed: number; spend: number }
@@ -1519,7 +1526,7 @@ export const AI_ITEMS = 50
 // the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
 // message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a
 // bot's routine (text: the schedule as JSON), a file deleted or moved in a bot's folder (text: JSON { op, to })
-export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file', 'vault'] as const
+export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file', 'vault', 'batch'] as const
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
@@ -2101,7 +2108,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 338
+export const API = 339
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined
