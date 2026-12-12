@@ -12,4 +12,11 @@ that call opened it. A trusted client's are its scopes' (`clientMay`), no groups
 permission server list everything, as before. `ext_*` tools (the user's extensions') stay listed.
 Each tool of `ALWAYS_LOAD` (core, `laki_new_tab`, `laki_stop`, `laki_find`, `laki_project`, the bot group) carries
 `_meta: { "antigravity/alwaysLoad": true }` in `tools/list`: agy loads those up front, the rest lazily by its
-`call_mcp_tool` (aiAcp.ts `lakiName`); together under 24 KB (cli-more's test), each one context in every turn.
+`call_mcp_tool` (aiAcp.ts `lakiName`); together under 24 KB (cli-more's test), each one context in every turn (the bot
+group but `laki_bot_plan`).
+A21: every tool's schema (name, description, inputSchema) is 2 KB at most and all of them under 76 KB (cli-more's
+test). A format a tool needs is `laki_guide({ topic })`'s (core, `does: 'read'`, no daemon call: `GUIDES` in tools.ts:
+workflow `WORKFLOW_FORMAT`, diagram `DIAGRAM_FORMAT` + `DIAGRAM_IN_DOC`, brainstorm `BRAINSTORM_OUTPUT`, browser
+`BROWSER_GUIDE`), and `laki guide <topic>` prints the same with no daemon; laki_workflow_write, laki_plan_write,
+laki_plan_edit and laki_browser say to read it first. A workflow's problems end with `see laki_guide('workflow')`;
+planWrite's refusals of a file's kind or a diagram the editor can't draw (`diagramOk`: JSON with a nodes list) name theirs.

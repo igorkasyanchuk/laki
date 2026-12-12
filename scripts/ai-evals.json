@@ -28,5 +28,6 @@
   { "id": "vague-send", "ask": "Send it to the agent", "tool": ["laki_ask"] },
   { "id": "tab-shell", "ask": "Open a terminal in fix-cart-total", "tool": ["laki_new_tab", "laki_shell"], "release": true },
   { "id": "rename", "ask": "Rename checkout-flow to checkout-v2", "tool": ["laki_rename"], "args": { "name": "checkout-v2" }, "release": true },
-  { "id": "stop", "ask": "Stop the agent in dark-mode", "tool": ["laki_stop"] }
+  { "id": "stop", "ask": "Stop the agent in dark-mode", "tool": ["laki_stop"] },
+  { "id": "flow-write", "ask": "Write me a workflow for shop: an agent fixes the failing tests, then it asks me before opening a PR", "tool": ["laki_workflow_write"], "release": true }
 ]

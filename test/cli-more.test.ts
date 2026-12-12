@@ -393,6 +393,11 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   assert.ok(GROUPS.core.tools.filter(n => n !== 'laki_ask').every(n => e.by[2].result.tools.some((x: any) => x.name === n && x._meta)))
   const size = [...tools(any), ...skillTools(any)].filter(x => ALWAYS_LOAD.has(x.name)).reduce((n, x) => n + JSON.stringify({ name: x.name, description: x.description, inputSchema: x.inputSchema }).length, 0)
   assert.ok(size <= 24 << 10, `ALWAYS_LOAD's schemas: ${size} bytes, over 24 KB`)
+  // A21: each tool's schema 2 KB at most (a format is laki_guide's), all of them under 76 KB
+  const one = new Map([...tools(any), ...skillTools(any)].map(x => [x.name, Buffer.byteLength(JSON.stringify({ name: x.name, description: x.description, inputSchema: x.inputSchema }), 'utf8')]))
+  for (const [name, n] of one) assert.ok(n <= 2048, `${name}: ${n} bytes, over 2 KB: its manual goes to laki_guide`)
+  const total = [...one.values()].reduce((a, b) => a + b, 0)
+  assert.ok(total < 76 << 10, `every tool's schema: ${total} bytes, over 76 KB`)
   assert.deepEqual(e.by[1].result.capabilities.tools, { listChanged: true }, "the extensions' tools still change (test/mcp.test.ts)")
   delete rig.env.LAKI_MCP_ALL
   // every tool has a group

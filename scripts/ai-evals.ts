@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 export type Expect = { id: string; ask: string; tool: string[]; args?: Record<string, unknown>; asks?: boolean; release?: boolean }
 export type Call = { name: string; args: Record<string, unknown> }
 // lookups a model may make first (ids it needs): the call compared is the first after them, unless the ask expects one
-export const LOOKUPS = new Set(['laki_state', 'laki_find', 'laki_profiles', 'laki_project', 'laki_help'])
+export const LOOKUPS = new Set(['laki_state', 'laki_find', 'laki_profiles', 'laki_project', 'laki_help', 'laki_guide'])
 // an expected argument: words found in it (any case), every item of a list in it, an object's keys each so; else equal
 const fits = (want: unknown, got: unknown): boolean =>
   typeof want === 'string'

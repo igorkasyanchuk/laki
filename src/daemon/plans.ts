@@ -336,15 +336,24 @@ export function uploadIn(folder: string, name0: unknown, data: unknown) {
 
 // an agent's or Laki AI's output (a brainstorm's ideas, a prototype, a diagram): a text file of WRITABLE's kinds, never
 // the editor's own (spec.json, README.md: the brief is the user's)
+const diagramOk = (text: string) => {
+  try {
+    const d = JSON.parse(text)
+    return !!d && typeof d === 'object' && Array.isArray(d.nodes) && (d.edges === undefined || Array.isArray(d.edges))
+  } catch {
+    return false
+  }
+}
 export function planWrite(o: Ref & { path: string; text: string }) {
   on(o.project)
   const folder = folderOf(o)
   const abs = inside(folder, String(o.path ?? '').trim())
   const rel = relative(folder, abs) // ./README.md and x/../spec.json are the editor's too
   if (OWN.includes(rel)) throw new Error(`${rel} is the user's (the editor's); write another file beside it`)
-  if (!WRITABLE.includes(extname(rel).toLowerCase())) throw new Error(`${rel}: only ${WRITABLE.join(' ')} files`)
+  if (!WRITABLE.includes(extname(rel).toLowerCase())) throw new Error(`${rel}: only ${WRITABLE.join(' ')} files; see laki_guide('brainstorm')`)
   const text = String(o.text ?? '')
   if (Buffer.byteLength(text) > MAX_WRITE) throw new Error('over 2 MB')
+  if (/\.diagram\.json$/i.test(rel) && !diagramOk(text)) throw new Error(`${rel}: not a diagram ({"kind", "nodes": [...], "edges": [...]}); see laki_guide('diagram')`) // A21: one the editor can't draw
   writeAtomic(abs, text, SHARED)
   return { path: rel, folder }
 }

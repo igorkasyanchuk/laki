@@ -8,6 +8,7 @@ import { skillTools, tools } from '../src/shared/tools.ts'
 
 const HELPED: Record<string, string[]> = {
   laki_state: ['state'], // state()
+  laki_guide: [], // A21: its text, no daemon
   laki_wait: ['state'], // waitTabs()
   laki_workflows: ['state'], // kit()
   laki_find: ['state'], // state()

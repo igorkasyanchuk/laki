@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Agents: laki_guide (and laki guide <topic>) has the workflow, diagram, brainstorm and browser formats; every tool's description is short now.
 - Bots: a Pages tab opens the pages a bot writes in the real editor, drawings and prototypes too.
 - Bots: Move to project… makes a bot's page a project's spec; its task shows how far along it is.
 - Agents and bots read a workspace's artifacts with laki_artifacts (laki artifacts); a bot keeps a copy to send on.

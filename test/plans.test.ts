@@ -56,6 +56,9 @@ test('specs and brainstorms: on unless turned off, folders outside the repo, the
   await rig.rpc('planWrite', { ...w, path: 'prototype-cards.html', text: '<!doctype html><script>document.title="x"</script><p>cards</p>' })
   await assert.rejects(rig.rpc('planWrite', { ...w, path: 'README.md', text: 'x' }), /the user's/)
   await assert.rejects(rig.rpc('planWrite', { ...w, path: 'spec.json', text: '{}' }), /the user's/)
+  // A21: a diagram the editor can't draw, or a file of another kind: refused, the guide named
+  await assert.rejects(rig.rpc('planWrite', { ...w, path: 'flow.diagram.json', text: '{"nodes": "a"}' }), /not a diagram .*laki_guide\('diagram'\)/)
+  await assert.rejects(rig.rpc('planWrite', { ...w, path: 'a.exe', text: 'x' }), /laki_guide\('brainstorm'\)/)
   await assert.rejects(rig.rpc('planWrite', { ...w, path: './README.md', text: 'x' }), /the user's/)
   await assert.rejects(rig.rpc('planWrite', { ...w, path: 'files/../spec.json', text: '{}' }), /the user's/)
   await assert.rejects(rig.rpc('planWrite', { ...w, path: '.chat.json', text: '{}' }), /the user's/, 'nor its chat')

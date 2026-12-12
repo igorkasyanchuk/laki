@@ -5,7 +5,7 @@ import { rpcAny as conn } from './conn.ts' // T14: a tool's names are its own to
 import { oldName } from './caps.ts'
 import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
-import { BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from './plans.ts'
+import { BRAINSTORM_OUTPUT, DIAGRAM_FORMAT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
@@ -24,7 +24,7 @@ export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title:
 // a laki_more({ group }) away (mcp.ts); a tool runs only once its group is open, as it's listed. --all, LAKI_MCP_ALL=1 and Laki AI's
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
-  core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot', tools: ['laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
+  core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
   sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, notices', tools: ['laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
@@ -39,7 +39,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
 // the tools an agent that loads MCP tools lazily (agy) gets up front: tools/list's _meta "antigravity/alwaysLoad" (laki
 // mcp); the rest it finds and calls by agy's call_mcp_tool (daemon/aiAcp.ts). Their schemas stay under 24 KB together
 // (test/cli-more.test.ts): each one here is context in every turn
-export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_stop', 'laki_find', 'laki_project', ...GROUPS.bot.tools.filter(n => n !== 'laki_bot_suggest' && n !== 'laki_bot_plan')]) // A9's, W8's: its schema past 24 KB
+export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_stop', 'laki_find', 'laki_project', ...GROUPS.bot.tools.filter(n => n !== 'laki_bot_plan')]) // W8's: past 24 KB (A21's diet took laki_bot_suggest back in)
 // a bot's chat's only (its group), and Laki AI's (a bot's too): laki mcp and ai.ts list them there alone
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay'
@@ -223,7 +223,41 @@ export function groupDefaults<T extends { preset?: string; local?: boolean; noSe
 const PLACE = { beside: str("a tab id: the new one opens beside it, in its tab (a split; default: a tab of its own, or beside the user's pane when their setting says so)"), edge: { type: 'string', enum: ['right', 'left', 'bottom', 'top'], description: 'which side of it (default right)' } }
 
 // from: the workspace whose agent runs this laki mcp ($LAKI_WORKSPACE): what it starts came from there
+// A21: the manuals a tool's description used to carry, read when they're needed (laki_guide, laki guide <topic>): every
+// schema stays under 2 KB (test/cli-more.test.ts)
+const BROWSER_GUIDE = `laki_browser drives a browser on the workspace's dev server: this Mac's localhost only, the Laki app open.
+- open (url: a localhost URL or a path like /login; default http://localhost:$PORT/), back, forward, reload: its history.
+- screenshot: a PNG's path, to read; it says its viewport. text: the page's text.
+- snapshot: its interactive elements, a line each: [e13] role "name" and its state, 300 at most; never a field's value. Run it again after the page changes.
+- On an element, by CSS selector or by ref (a snapshot's e13: ref, or as the selector): click, fill (text: what to type), hover (real mouse: a menu that opens on hover), select (a <select>'s option by its text), check (a checkbox, radio or switch; off: unticks), drag (onto to: a selector or a ref), upload (files: up to 20 workspace or artifacts files, relative to the workspace, 25 MB each, put on an <input type=file> as a pick: input and change fire; its answer's uploaded names what the input holds; a drop zone has one inside), scroll (it, or the page without a selector: px, negative goes up, or edge: top or bottom).
+- press: a key in the focused element (Enter, Escape, Tab, ArrowDown, a letter, F5; Meta+K, Control+, Alt+, Shift+Tab), real input.
+- tabs: act list (default), new (url), select or close (n: 1 is the first); 5 tabs at most.
+- viewport (text): desktop 1440x900, laptop 1280x800 (as it starts), tablet 768x1024, phone 390x844 or WxH: a page at a phone's width.
+- console: the page's console lines, every level. network: its requests (method, URL, status, time); failed: only 4xx, 5xx and failed loads; n: one request's headers and bodies, secrets redacted. keep: since the tab opened (500 at most), not only this page's: why a form's POST failed.
+- batch (steps): up to ${STEPS_MAX} ops in this one call, each { op, and its fields: url, selector, text, …, expect_url }; the first that fails stops them, saying which (a known flow: a login, a form).
+- expect_url, on every op but open: the page (a localhost URL or a path) it is meant for; refused, nothing done, when the browser is on another.
+Every op but screenshot, text and tabs answers with what it caused: nav (the page it moved to), errors (the page's console errors), blocked (popups and links off localhost refused) and changed (the page's text lines added + and gone -; [] is no change): read it before taking a screenshot.`
+export const GUIDES: Record<string, () => string> = {
+  workflow: () => WORKFLOW_FORMAT,
+  diagram: () => `${DIAGRAM_FORMAT}\n\n${DIAGRAM_IN_DOC}`,
+  brainstorm: () => BRAINSTORM_OUTPUT,
+  browser: () => BROWSER_GUIDE,
+}
+export const guideOf = (topic: unknown) => {
+  const g = GUIDES[String(topic ?? '').trim().toLowerCase()]
+  if (!g) throw new Error(`topic: ${Object.keys(GUIDES).join(', ')}`)
+  return g()
+}
 export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who: the caller, as a reminder's by
+  {
+    name: 'laki_guide',
+    title: 'A guide',
+    does: 'read',
+    description: "Laki's manual for one thing, before you write or drive it: workflow (a workflow's file, every block), diagram (a diagram's JSON, in a file or a spec), brainstorm (what a brainstorm leaves in its folder), browser (laki_browser's ops and fields).",
+    inputSchema: obj({ topic: { type: 'string', enum: ['workflow', 'diagram', 'brainstorm', 'browser'] } }, ['topic']),
+    max: 60000, // the workflow format is ~17 KB
+    run: async a => guideOf(a.topic),
+  },
   {
     name: 'laki_state',
     title: 'Laki state',
@@ -236,26 +270,26 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_new_workspace',
     title: 'New workspace',
     does: 'write', world: true,
-    description: "Start a task: a new workspace in a project (a git worktree on a new branch, set up by the project's setup script, or the folder itself with local) with an agent working on the prompt.",
+    description: "Start a task: a new workspace (a git worktree on a new branch, set up by the project's setup script, or its folder with local) with an agent on the prompt.",
     inputSchema: obj(
       {
-        project: str('a project id, from laki_state'),
-        prompt: str('what the agent should do, as for a new colleague: the goal, where to look, how to tell it is done'),
-        preset: str("claude (the default; a group's own agent when it has one), codex, gemini, grok, opencode, pi, a preset of theirs, shell or none"),
-        name: str('a short name for the workspace and its branch'),
-        base: str('the branch to start from (default: the repo’s current one)'),
-        local: { type: 'boolean', description: 'work in the project’s own folder instead of a new worktree' },
-        model: str("the agent's model (opus, sonnet, a full name; provider/model for opencode); default: the agent's own"),
-        effort: str('how hard it thinks: claude low…max, codex minimal…xhigh; default: the agent’s own'),
-        issue: str('a GitHub issue (its URL or number) to work on: its title and text become the prompt, with the prompt above after them'),
-        pr: str("a GitHub PR (its URL or number) to work on: the workspace is a worktree on its branch (forks too), named after it"),
-        link: str("a GitHub PR (its URL or number) the workspace is about without checking it out (a review): its primary PR, whose status Laki shows. From an agent's tab (this server under $LAKI_WORKSPACE), PRs the prompt only names are related, not its PR; the workspace's own PR, once it opens one, is"),
-        presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2–6 presets (claude, codex…) that each get a worktree on the same prompt, for the user to compare and keep one' },
-        template: str("a prompt template's name (laki_templates): the prompt goes into it. Left out with a group that has one (laki_state's groupTemplates): the group's"),
-        action: str("an agent action's name (Run ▾'s, laki_actions): its prompt is what the agent does, the prompt above added after it"),
-        group: str("one of the project's groups (laki_state's groups), the sidebar's heading it goes under: the one whose name means the kind of task this is (a PR review in On review or Reviews, a spike in POC; a general one like Work only when no other fits); leave it out when none plainly fits"),
-        no_setup: { type: 'boolean', description: "skip the project's setup script (a worktree only; files .worktreeinclude names are still copied): when the user asks for it" },
-        start_at: str('start its agent later, the workspace now: a time (tomorrow at 9am, in 2h, 2026-10-20 14:30, or ms) or "limit" (claude and codex: once the plan limit resets); only when the user asks for a later start'),
+        project: str('a project id (laki_state)'),
+        prompt: str('what the agent does, as for a new colleague: the goal, where to look, how to tell it is done'),
+        preset: str("claude (default), codex, gemini, grok, opencode, pi, a preset of theirs, shell or none"),
+        name: str('a short name (its branch too)'),
+        base: str("the branch to start from (default: the repo's current one)"),
+        local: { type: 'boolean', description: "in the project's own folder, no worktree" },
+        model: str("its model (opus, sonnet, a full name)"),
+        effort: str('claude low…max, codex minimal…xhigh'),
+        issue: str('a GitHub issue (URL or number): its text, then the prompt'),
+        pr: str('a GitHub PR (URL or number) to work on: a worktree on its branch'),
+        link: str("a PR (URL or number) it's about without checking it out (a review)"),
+        presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2-6 presets, a worktree each; the user keeps one' },
+        template: str('a prompt template (laki_templates)'),
+        action: str("an agent action (laki_actions): its prompt first, yours after"),
+        group: str("a group of the project's (laki_state) whose name fits the task; none when none plainly fits"),
+        no_setup: { type: 'boolean', description: "without the project's setup script: only when the user asks" },
+        start_at: str('only when asked: start its agent later (tomorrow at 9am, in 2h), or "limit": once the plan limit resets'),
       },
       ['project'],
     ),
@@ -271,27 +305,27 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Agent browser',
     does: 'write', world: true,
     description:
-      "Drive a browser on the workspace's dev server (this Mac's localhost only; needs the Laki app open): open a URL or path (default: http://localhost:$PORT/), screenshot (a PNG's path, to read), read the page's text, snapshot (A6: its interactive elements, a line each: [e13] role \"name\" and its state, 300 at most; never a field's value), and on an element by CSS selector, or by ref (a snapshot's e13: ref, or as the selector; run snapshot again after the page changes): click, fill, hover (real mouse: a menu that opens on hover), select (a <select>'s option by its text), check (a checkbox, radio or switch; off unticks), drag (onto a second selector, to), upload (files: workspace files onto an <input type=file>, as a pick; its answer's uploaded names what the input holds), scroll (it, or the page without a selector: px, negative goes up, or edge top/bottom). press: a key in the focused element (Enter, Escape, Tab, ArrowDown, a letter; Meta+K, Shift+Tab), real input. back, forward, reload: its history. tabs: act list, new (url), select or close (n, 1 is the first; 5 tabs at most). viewport (text): lay its tabs out at desktop 1440×900, laptop 1280×800 (as it starts), tablet 768×1024, phone 390×844 or WxH, to check a page at a phone's width; a screenshot says its viewport. console: the page's console lines, every level; network: its requests (method, URL, status, time; failed: only 4xx, 5xx and failed loads; n: one request's headers and bodies, secrets redacted), this page's (keep: since the tab opened, 500 at most): why a form's POST failed. Every op but screenshot, text and tabs answers with what it caused: nav (the page it moved to), errors (the page's console errors), blocked (popups and links off localhost refused) and changed (the page's text lines added + and gone -; [] is no change): read it before taking a screenshot.",
+      "Drive a browser on the workspace's dev server (this Mac's localhost only; the Laki app open); snapshot lists its elements as refs (e13). Every op but screenshot, text and tabs answers with what it caused (nav, errors, blocked, changed): read it before a screenshot. Read laki_guide('browser') first: each op and field.",
     inputSchema: obj(
       {
         ws: str('a workspace id'),
         op: { type: 'string', enum: ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'batch'] },
-        steps: { type: 'array', items: { type: 'object' }, description: `for batch: up to ${STEPS_MAX} ops run in order in this one call, each { op, and its fields as above: url, selector, text, …, expect_url }; the first that fails stops them, saying which (a known flow: a login, a form)` },
-        url: str('for open and tabs new: a URL on localhost, or a path like /login'),
-        selector: str('for click, fill, hover, select, check, drag (the one dragged), upload (an <input type=file>; a drop zone has one inside) and scroll (optional): a CSS selector'),
-        files: { type: 'array', items: { type: 'string' }, description: 'for upload: up to 20 files in the workspace or its artifacts folder (relative: to the workspace), 25 MB each at most, put on the input as picking them would (input and change fire)' },
-        text: str('for fill: what to type; for select: the option’s text; for viewport: desktop, laptop, tablet, phone or WxH (390x844)'),
-        ref: str('for click, fill, hover, select, check, drag, scroll: an element by its ref from snapshot (e13), instead of selector'),
-        to: str('for drag: the CSS selector of the element to drop it on, or its ref (e14)'),
-        key: str('for press: Enter, Escape, Tab, ArrowDown, a letter, F5; with Meta+, Control+, Alt+, Shift+ (Meta+K)'),
-        px: { type: 'number', description: 'for scroll: how far down, in pixels (negative goes up); none: a screen' },
-        edge: { type: 'string', enum: ['top', 'bottom'], description: 'for scroll: to the top or the bottom instead' },
-        off: { type: 'boolean', description: 'for check: untick it' },
-        act: { type: 'string', enum: ['list', 'new', 'select', 'close'], description: 'for tabs (default list)' },
-        n: { type: 'number', description: 'for tabs select and close: the tab’s number (1 is the first); for network: one request’s number (#14), with its headers and bodies' },
-        failed: { type: 'boolean', description: 'for network: only 4xx, 5xx and failed loads' },
-        keep: { type: 'boolean', description: 'for console and network: since the tab opened, not only this page’s' },
-        expect_url: str('for every op but open: the page (a localhost URL or a path) it is meant for; refused, nothing done, when the browser is on another'),
+        steps: { type: 'array', items: { type: 'object' }, description: `batch: up to ${STEPS_MAX} ops in order, each { op, its fields }` },
+        url: str('open, tabs new: a localhost URL or a path'),
+        selector: str('a CSS selector'),
+        files: { type: 'array', items: { type: 'string' }, description: 'upload: workspace files' },
+        text: str('fill: what to type; select: the option; viewport: phone, tablet, laptop, desktop or WxH'),
+        ref: str("a snapshot's ref (e13), instead of selector"),
+        to: str('drag: where to drop it (selector or ref)'),
+        key: str('press: Enter, Escape, Meta+K…'),
+        px: { type: 'number', description: 'scroll: pixels down (negative: up)' },
+        edge: { type: 'string', enum: ['top', 'bottom'] },
+        off: { type: 'boolean', description: 'check: untick' },
+        act: { type: 'string', enum: ['list', 'new', 'select', 'close'], description: 'tabs' },
+        n: { type: 'number', description: "tabs: a tab's number; network: a request's" },
+        failed: { type: 'boolean', description: 'network: failures only' },
+        keep: { type: 'boolean', description: 'console, network: since the tab opened' },
+        expect_url: str('the page it is meant for: refused on another'),
       },
       ['ws', 'op'],
     ),
@@ -875,7 +909,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_plan_write',
     title: "Write a spec's file",
     does: 'delete',
-    description: `Write a file into a spec's or brainstorm's folder: a brainstorm's output (ideas.md, prototype-<option>.html, <name>.diagram.json) or notes beside a spec. Text files only (.md .html .txt .json .csv .svg), never README.md or spec.json (the user's: laki_plan_edit changes the spec itself). ${BRAINSTORM_OUTPUT}`,
+    description: `Write a file into a spec's or brainstorm's folder: a brainstorm's output (ideas.md, prototype-<option>.html, <name>.diagram.json) or notes beside a spec. Text files only (.md .html .txt .json .csv .svg), never README.md or spec.json (the user's: laki_plan_edit changes the spec itself). Read laki_guide('brainstorm') first: what a brainstorm leaves, the diagram format.`,
     inputSchema: obj({ project: str('its project id'), kind: { type: 'string', enum: ['spec', 'brainstorm'] }, slug: str('its slug'), path: str('the file, relative to its folder: ideas.md, prototype-cards.html…'), text: str('the whole file') }, ['project', 'kind', 'slug', 'path', 'text']),
     run: a => rpc('planWrite', { project: a.project, kind: a.kind, slug: a.slug, path: a.path, text: a.text }),
   },
@@ -883,7 +917,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_plan_edit',
     title: 'Change a spec',
     does: 'write',
-    description: `Change a spec or a brainstorm's brief itself (its README.md, the user's own text): when the user asks for it, or to tick a step you finished (- [ ] to - [x]). edits: each find is text that is in it exactly once (copy it from laki_plan_read, with enough around it), replaced by replace; or text: its whole new body, Markdown, without the # title line; title: a new title. Its headings start at ##. The user sees it change in the editor and can undo it. ${DIAGRAM_IN_DOC}`,
+    description: `Change a spec or a brainstorm's brief itself (its README.md, the user's own text): when the user asks for it, or to tick a step you finished (- [ ] to - [x]). edits: each find is text that is in it exactly once (copy it from laki_plan_read, with enough around it), replaced by replace; or text: its whole new body, Markdown, without the # title line; title: a new title. Its headings start at ##. The user sees it change in the editor and can undo it. A drawing in it: a \`\`\`diagram block, laki_guide('diagram').`,
     inputSchema: obj(
       {
         project: str('its project id'), kind: { type: 'string', enum: ['spec', 'brainstorm'] }, slug: str('its slug'),
@@ -927,11 +961,11 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_workflow_write',
     title: 'Write a workflow',
     does: 'delete',
-    description: `Write a workflow for the user (yours: in Laki for any project; or a project's: in its repo's .laki/workflows). The whole file. To change one: its whole file from laki_workflows with its id, edited, written back with the same id (and project, for a project's). The user reads it in Laki and runs it first: one you wrote, laki_workflow_run refuses until they save it there.\n${WORKFLOW_FORMAT}`,
+    description: `Write a workflow for the user (yours: in Laki for any project; or a project's: in its repo's .laki/workflows). The whole file. To change one: its whole file from laki_workflows with its id, edited, written back with the same id (and project, for a project's). The user reads it in Laki and runs it first: one you wrote, laki_workflow_run refuses until they save it there. Read laki_guide('workflow') first: the format and every block.`,
     inputSchema: obj({ id: str('its file name: letters, digits, - _'), text: str('the whole Markdown file'), project: str('a project id: saved in that repo; default: yours') }, ['id', 'text']),
     run: async a => {
       const w = await rpc('flowSave', { id: a.id, text: a.text, source: a.project ? 'project' : 'yours', project: a.project || undefined, by: 'agent' })
-      return { id: w.id, source: w.source, name: w.name, problems: w.problems }
+      return { id: w.id, source: w.source, name: w.name, problems: w.problems?.length ? [...w.problems, "see laki_guide('workflow')"] : w.problems }
     },
   },
   {
@@ -1453,7 +1487,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_schedule_set',
     title: 'Change a scheduled task',
     does: 'write', world: true,
-    description: "Change a scheduled task by its id (laki_schedules), only what's given: on or off, its times in English, prompt (a workflow's: its task), name, agent, where it runs, base branch, setup script, the workflow it runs, when it tells the user, a missed run, its time limit, the workspaces and tabs it keeps, its group.",
+    description: "Change a scheduled task by its id (laki_schedules): only what's given changes.",
     inputSchema: obj(
       {
         id: str("the task's id"),

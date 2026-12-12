@@ -307,7 +307,7 @@ popup (a window over Laki with HTML or Markdown: a result to read) and end (\`no
 \`json: yes\` is JSON mode (an agent's too: its answer the JSON it ends with); case branches can test numbers (\`>= 0.8\`) or JS; \`out: a, b\` on an agent, llm, run or webhook block names outputs the next blocks use as
 {{steps.<block>.a}}. Each is one Markdown file: yours in Laki, or a project's in \`.laki/workflows/<id>.md\`.
 Over MCP: \`laki_workflows\` lists them and their runs (with an id: that one's whole file); \`laki_workflow_write\`
-writes one, the whole file (its description has the format and every block); to change one, take its file from
+writes one, the whole file (\`laki_guide\` workflow, or \`laki guide workflow\`, has the format and every block); to change one, take its file from
 \`laki_workflows\` with its id, edit it and write it back with the same id and project; \`laki_workflow_run\` starts a run, \`laki_workflow_runs\` reads one and stops, pauses or resumes it. One you wrote runs only after the
 user reads and saves it in Laki; a project's that came with the repo (or changed since) starts for you only once the user
 allows it there. A run block's \`{{…}}\` go in as environment variables: write them bare or in double quotes, never in

@@ -21,7 +21,7 @@ import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
-import { askAgent, browseSteps, groupDefaults, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
+import { askAgent, browseSteps, groupDefaults, guideOf, GUIDES, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -1269,6 +1269,12 @@ async function main() {
     case 'diff': {
       const d = await rpc('diff', { ws: rest[0], uncommitted: !!flags.uncommitted }) // --uncommitted: against HEAD
       return out(d, d.diff)
+    }
+    case 'guide': {
+      // A21: a format an agent reads before writing one (laki_guide's): no daemon
+      if (!rest[0]) throw new Error(`usage: laki guide <${Object.keys(GUIDES).join('|')}>`)
+      const text = guideOf(rest[0])
+      return out({ topic: rest[0], text }, text)
     }
     case 'artifacts': {
       // A24: a workspace's artifacts (. the tab's own): its files and links, or one's text (laki_artifacts' rules)
