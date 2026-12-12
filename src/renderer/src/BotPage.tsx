@@ -35,9 +35,7 @@ export function BotPageModal({ info, onClose }: { info: PageInfo; onClose: () =>
         <span className="eyebrow">{info.name}</span>
         <span className="hint">no requests out · Esc closes</span>
         <span className="grow" />
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
+        <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
       </div>
       <iframe className="bot-page-frame big" title={info.name} src={info.src} sandbox="allow-scripts" referrerPolicy="no-referrer" />
     </div>

@@ -498,7 +498,8 @@ paints it (and the theme's variables a JS page can use), *Typography* every text
 **Charts.** `kind`: `line` (the default), `area`, `bars`, `stacked` (series on each other), `hbars` (a bar per row,
 its label beside it), `pie`, `donut` (its total in the middle) and `scatter` (`x` and `y` numbers). One number per row
 (`y`) or `series: [{ "label", "y", "color" }]`; `colors: ["blue", "orange", "#d73a4a"]` in order (default: the
-palette); a row's own `color` template, or a `tone` map over its `x`, colors a slice or a bar; `legend` (on with
+palette; two or more on one series' bars: a bar each, in turn); a row's own `color` template, or a `tone` map over its
+`x`, colors a slice or a bar; `legend` (on with
 several series, a pie and a donut), `unit`, `min`, `max`, `height`, `label`. Hovering a point, a bar or a slice shows
 its label and exact number. `ticks: 4` draws about that many lines across at round steps, their numbers beside them
 (the full view's default; `ticks: 0`: the top and bottom only); `xticks: 5` that many labels along the bottom (the full

@@ -161,7 +161,7 @@ export const UI = {
       y: p('text', 'A row’s number'),
       series: p('items', 'Several numbers per row: [{ "label", "y", "color" }] (line, area, bars, stacked, scatter)'),
       color: p('text', 'A row’s color, a template (pie, donut, hbars, bars of one series): {{color}}'),
-      colors: p('items', 'The colors in order: a series’, or a slice’s: ["blue", "orange", "#d73a4a"] (default: Laki’s palette)'),
+      colors: p('items', 'The colors in order: a series’, a slice’s, or (2 or more) one series’ bars’: ["blue", "orange", "#d73a4a"] (default: Laki’s palette)'),
       height: p('number', 'Its height in px'),
       min: p('number', 'The bottom of the scale'),
       max: p('number', 'The top of the scale'),
@@ -751,9 +751,10 @@ function chart(e: El, s: S) {
     legend,
   )
 
-  // one series' bars: each its own color only when the chart says how (a color template or a tone map)
+  // one series' bars: each its own color only when the chart says how (a color template, a tone map, or colors: 2 or
+  // more, each bar the next)
   function rowColorOr(i: number, c: string) {
-    return hue(e.color, rs[i]) || (w => (w ? colorCss(w) : ''))(toneWord(e, String(ys[0][i]), rs[i])) || c
+    return hue(e.color, rs[i]) || (w => (w ? colorCss(w) : ''))(toneWord(e, xs[i], rs[i]) || toneWord(e, String(ys[0][i]), rs[i])) || (given.length > 1 ? pal(i) : c) // a tone map over its x, as a slice's (its number: as it was)
   }
 }
 

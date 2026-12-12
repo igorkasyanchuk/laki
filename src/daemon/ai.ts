@@ -71,7 +71,7 @@ const PAST_ID = /^\d+-[0-9a-f]{6}$/
 const callsPath = join(dir, 'ai-calls.jsonl')
 const logCall = (call: AiCall) => (rotateLog(callsPath), appendFileSync(callsPath, JSON.stringify({ ...call, from: aiFromOf(call) }) + '\n', { mode: 0o600 })) // R7: past 10 MB, the older ones in .1
 const home = join(dir, 'ai') // the CLI agents' folder: no repo, no project's CLAUDE.md or AGENTS.md
-const KEEP = 200 // the conversation's messages kept
+const KEEP = 600 // the conversation's messages kept, its tool lines too (the model's history is HISTORY_CHARS' own). ponytail: each change sends the whole chat to the windows; deltas if 600 grows
 const TOOL_TEXT = 4000 // what a tool's result may give the model; the page shows less
 const MAX_IMAGE = 8 << 20
 

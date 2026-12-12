@@ -5205,7 +5205,7 @@
         },
         "colors": {
           "type": "array",
-          "description": "The colors in order: a series’, or a slice’s: [\"blue\", \"orange\", \"#d73a4a\"] (default: Laki’s palette)"
+          "description": "The colors in order: a series’, a slice’s, or (2 or more) one series’ bars’: [\"blue\", \"orange\", \"#d73a4a\"] (default: Laki’s palette)"
         },
         "height": {
           "type": [

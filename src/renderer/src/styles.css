@@ -2179,7 +2179,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 @media (hover: none) { .md-table-copy { opacity: 1; } }
 .md-table-copy:hover { color: var(--fg); }
 .md table { border-collapse: collapse; font-size: 0.94em; }
-.md :is(th, td) { border: 1px solid var(--line); padding: var(--sp-2) var(--sp-4); }
+.md :is(th, td) { border: 1px solid var(--line); padding: var(--sp-2) var(--sp-4); overflow-wrap: break-word; } /* a chat's anywhere would squeeze a column to a letter a line: a word stays whole, the table scrolls */
 .md th { background: var(--panel); font-weight: 600; }
 .pv-line { white-space: pre; min-width: max-content; padding-right: var(--sp-5); }
 /* the preview's edit: the lines' font and spacing, so its scroll matches theirs */

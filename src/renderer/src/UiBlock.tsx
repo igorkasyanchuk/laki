@@ -14,6 +14,10 @@ import { uiHtml } from '../../shared/widgetUi'
 import { sendOrFill, specOf } from '../../shared/uiBlock'
 import { HIDDEN } from '../../shared/types'
 
+// in an answer, a table's columns as wide as their words (the kit's first one takes the rest: a sidebar's name), a long
+// cell wrapped at its spaces, nothing cut; wider than the chat, it scrolls sideways (.k-table's overflow)
+const ANSWER_CSS = `.k-table table { width: auto; min-width: 0; }
+.k-table :is(th, td), .k:not([data-line]) .k-table :is(th, td):first-child:not(.wrap) { width: auto; max-width: 480px; white-space: normal; overflow-wrap: break-word; }`
 export type ChatUi = { send: (text: string) => void; fill: (text: string) => void; chat?: string /* V22: whose media it may show (aiMedia) */ }
 
 export function UiBlock({ json, onSend, chat, inert }: { json: string; onSend?: (text: string) => void; chat?: ChatUi; inert?: boolean }) {
@@ -24,7 +28,7 @@ export function UiBlock({ json, onSend, chat, inert }: { json: string; onSend?: 
   useEffect(() => {
     if (!spec || !host.current) return
     const root = host.current.shadowRoot ?? host.current.attachShadow({ mode: 'open' })
-    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS }), clean(uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } })))
+    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS + ANSWER_CSS }), clean(uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } })))
     if (inert) {
       const no = (e: Event) => e.preventDefault()
       root.addEventListener('click', no, true)

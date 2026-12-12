@@ -119,3 +119,13 @@ test('chart: uiBehave shows a point’s tooltip by it, a line’s dot at it, gon
   on.mouseout({ type: 'mouseout', target: slot, relatedTarget: null })
   assert.ok(tip.removed && dot.removed)
 })
+
+test('chart: one series\' bars one color; colors (2 or more) give each bar the next, a tone map wins', () => {
+  const fills = (o: object) => [...uiHtml({ type: 'chart', kind: 'bars', each: 'd', x: '{{day}}', y: '{{v}}', ...o }, ctx({ d }), { full: true }).matchAll(/<rect [^>]*style="color:([^"]+)"/g)].map(m => m[1])
+  assert.equal(new Set(fills({})).size, 1)
+  assert.equal(new Set(fills({ colors: ['blue'] })).size, 1, 'one color: all of them')
+  const three = fills({ colors: ['blue', 'orange', '#d73a4a'] })
+  assert.equal(new Set(three).size, 3)
+  assert.equal(three[2], '#d73a4a')
+  assert.match(fills({ colors: ['blue', 'orange'], tone: { d0: 'bad' } })[0], /--error/)
+})

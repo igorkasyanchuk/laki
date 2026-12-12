@@ -133,7 +133,8 @@ hasn't, or one over 16 KB shows as code: build it from an example below.
 - In the chat each bar shows its name under it and its number over it, and the scale marks round steps: give every row
   its \`x\`. Past 24 bars there are no numbers: show the top 10 and say how many more in words.
 - Color carries meaning only through \`tone\` (good, warn, bad), never alone: the tag or the label says it too. One series
-  is one color; a legend only for 2 or more series.
+  is one color; bars that are different kinds of thing (verdicts, states) each take one: a \`tone\` map over their \`x\`
+  when they mean good or bad, else \`colors\` (one per bar, in order). A legend only for 2 or more series.
 - Labels short (20 characters or so); more in a \`subtitle\`, a \`tip\` or your words. A table's column \`title\` says what
   it holds, numbers \`"align": "right"\`, a state as a \`tag\` with a \`tone\` map.
 

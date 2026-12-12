@@ -129,6 +129,15 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
   return (
     <div className="bot-tab bot-arts">
       <ScrollEdge glass />
+      {open && ( // first: in sight, the list under it
+        <div className="bot-art-view">
+          <div className="bot-art-head">
+            <b className="grow">{open.path.split('/').pop()}</b>
+            <IconButton icon="x" title="Close" onClick={() => setOpen(undefined)} />
+          </div>
+          <pre>{open.text}</pre>
+        </div>
+      )}
       {inboxes.length > 0 && (
         <section aria-label="Inbox" className="bot-inbox">
           <h4 className="muted small">Inbox: files its workspaces sent</h4>
@@ -142,6 +151,7 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
                   <button type="button" className="bot-art-open" onClick={() => (TEXT.test(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
                     <Icon name="file" size={13} />
                     <b>{a.name.split('/').pop()}</b>
+                    <span className="muted small" data-tip="Added">{dayClock(a.at)}</span>
                   </button>
                   <button type="button" className="link" onClick={() => void api.call('botInboxKeep', { id: b.id, path: a.path }).then(load, fail(setErr))}>
                     Keep
@@ -166,7 +176,7 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
               <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : TEXT.test(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
                 <Icon name={/\.html?$/i.test(a.name) ? 'globe' : 'file'} size={13} />
                 <b>{a.name}</b>
-                <span className="muted small">{a.from}</span>
+                <span className="muted small" data-tip="Added">{a.from} · {dayClock(a.at)}</span>
               </button>
               {bridge?.openPath && <IconButton icon="folder" title="Show in Finder" onClick={() => bridge!.openPath!(a.path.replace(/\/[^/]*$/, ''))} />}
               {!a.ws && <IconButton icon="trash" title="Delete" onClick={() => void api.call('botArtifactRm', { id: b.id, path: a.path }).then(load, fail(setErr))} />}
@@ -174,15 +184,6 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
           ))}
         </section>
       ))}
-      {open && (
-        <div className="bot-art-view">
-          <div className="bot-art-head">
-            <b className="grow">{open.path.split('/').pop()}</b>
-            <IconButton icon="x" title="Close" onClick={() => setOpen(undefined)} />
-          </div>
-          <pre>{open.text}</pre>
-        </div>
-      )}
       {big && <BotPageModal info={big} onClose={() => setBig(undefined)} />}
       {err && <div className="ai-err">{err}</div>}
     </div>

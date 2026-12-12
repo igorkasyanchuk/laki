@@ -1,7 +1,7 @@
 // The file preview's Markdown (src/renderer/src/markdown.ts): blocks and inline marks as a tree
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ghRefs, inline, lineBreaks, markdown, markdownHtml } from '../src/shared/markdown.ts'
+import { ghRefs, inline, lineBreaks, loneRef, markdown, markdownHtml } from '../src/shared/markdown.ts'
 
 test('markdown blocks', () => {
   const md = markdown(
@@ -171,4 +171,13 @@ test("math: Pandoc's dollar rules ($5 and $10 stay text), $$ on its own lines a 
   assert.deepEqual(markdown('$$a$$ then text'), [{ t: 'p', inl: [m('a', true), ' then text'] }])
   assert.deepEqual(markdown('$$ unclosed\n\nnext'), [{ t: 'p', inl: ['$$ unclosed'] }, { t: 'p', inl: ['next'] }], 'a blank line ends it')
   assert.equal(markdownHtml('Area $\\pi r^2$\n\n$$\nx<y\n$$'), '<p>Area $\\pi r^2$</p><p>$$x&#60;y$$</p>')
+})
+
+test("loneRef: a line that is only a link, a picture, a backticked path or a bare absolute one (a bot's page: its card)", () => {
+  const one = (s: string) => (b => (b.t === 'p' ? loneRef(b.inl) : undefined))(markdown(s)[0])
+  assert.deepEqual(one('/Users/x/.laki/bots/a1/artifacts/audit.html'), { ref: '/Users/x/.laki/bots/a1/artifacts/audit.html', as: 'code' })
+  assert.deepEqual(one('`/tmp/a.html`'), { ref: '/tmp/a.html', as: 'code' })
+  assert.deepEqual(one('[page](/tmp/a.html)'), { ref: '/tmp/a.html', as: 'a' })
+  assert.equal(one('see /tmp/a.html'), undefined)
+  assert.equal(one('a/b.html'), undefined)
 })

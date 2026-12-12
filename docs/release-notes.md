@@ -5,6 +5,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bar chart in a chat can give each bar its own color (`colors`, or a `tone` map over its names); tables there size each column to its words and scroll sideways when wide.
+- A bot's page or report on a line of its own opens as a card even without backticks; Artifacts show when each was added, and an open one closes with ×.
+- A bot's chat keeps 600 messages, three times as many as before.
 - A bot runs commands in the background (several at once), gets each one's pid back, and lists or stops them; its Activity shows them under Commands, with Stop.
 - A bot's batch no longer hangs when you delete its workers' workspaces: those steps are left out and the rest go on, or it ends itself; Cancel clears its strip at once, and the bot can cancel it when asked.
 - Charts in a chat, the Reader and an extension's full view name every bar under it, show its number over it, and mark the scale at round steps.
