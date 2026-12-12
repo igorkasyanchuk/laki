@@ -2,7 +2,7 @@
 // at once (Bot.wip at most), each into its own file; the reduce once, with every map file; a failed step holds it; a
 // restart keeps it, its reduce not started twice
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { overlaps, validateBatch } from '../src/daemon/botBatch.ts'
@@ -99,6 +99,19 @@ test('W8: a batch: Run plan from its card, wip at once, a file each, the reduce 
   assert.equal(readFileSync(saved().steps.at(-1).outputPath, 'utf8').trim(), 'All four read.')
   await until(async () => (await chat()).some((m: any) => m.laki && /Your batch "Survey" is done/.test(m.text)), 'the bot told')
 
+  // a worker lost to a crash (its workspace never saved, never deleted): failed, held for Retry, not left out
+  await rig.stop()
+  const file = join(rig.data, 'bots', bot.id, 'batches.json')
+  const kept = JSON.parse(readFileSync(file, 'utf8'))
+  const step = (id: string, phase: string, status: string, more = {}) => ({ id, phase, title: id, prompt: 'hush: x', outputPath: maps[0].outputPath, status, ...more })
+  kept.push({ id: 'crash1', bot: bot.id, project: p.id, title: 'Crash', status: 'running', at: Date.now(), steps: [step('m1', 'map', 'running', { tabId: 'tab-gone', workspaceId: 'ws-gone' }), step('m2', 'map', 'done'), step('r', 'reduce', 'waiting')] })
+  writeFileSync(file, JSON.stringify(kept), { mode: 0o600 })
+  await rig.start()
+  const crashed = () => JSON.parse(readFileSync(file, 'utf8')).find((x: any) => x.id === 'crash1')
+  await until(() => crashed().status === 'held', 'held')
+  assert.deepEqual([crashed().steps[0].status, crashed().steps[0].why], ['failed', 'its worker was gone after a restart'])
+  await rig.rpc('botBatchCancel', { id: bot.id, batch: 'crash1' })
+
   // a failed map step holds it: Reduce with the rest
   queue.push(call('laki_bot_plan', { project: p.id, title: 'Two', steps: [{ prompt: 'apierror please' }, { prompt: 'hush: fine' }, { phase: 'reduce', prompt: 'hush: join' }] }), reply({ content: 'Card.' }))
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its wake-up ended')
@@ -129,9 +142,11 @@ test('W8: a worker you take away (its workspace deleted or archived, its tab clo
   await rig.rpc('botSet', { id: bot.id, wip: 3 })
   const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
   const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  // a wake-up (a batch's end) may start between the idle check and the ask: ask again once it's done
+  const ask = (text: string) => until(() => rig.rpc('botAsk', { id: bot.id, text }).then(() => true, e => (/still on the last ask/.test(e.message) ? false : Promise.reject(e))), `asked ${text}`)
   const plan = async (title: string, steps: object[]) => {
     queue.push(call('laki_bot_plan', { project: p.id, title, steps }), reply({ content: 'Card.' }))
-    await rig.rpc('botAsk', { id: bot.id, text: title })
+    await ask(title)
     const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch' && m.ask.act.label === title), 'its card')
     await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
     await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
@@ -163,9 +178,9 @@ test('W8: a worker you take away (its workspace deleted or archived, its tab clo
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its wake-ups ended')
   queue.length = 0
   queue.push(call('laki_bot_plan', { project: p.id, title: 'Later', steps: [{ prompt: 'hush: x' }] })) // its card ends the turn
-  await rig.rpc('botAsk', { id: bot.id, text: 'plan one' })
+  await ask('plan one')
   await until(async () => saved().title === 'Later' && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'planned')
   queue.push(call('laki_bot_plan', { cancel: ' Later ' }), reply({ content: 'Stopped.' }))
-  await rig.rpc('botAsk', { id: bot.id, text: 'stop it' })
+  await ask('stop it')
   await until(() => saved().status === 'cancelled', 'cancelled by the bot')
 })

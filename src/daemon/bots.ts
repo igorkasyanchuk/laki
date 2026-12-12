@@ -558,7 +558,7 @@ export const BOT_WHERE: Record<string, Where> = {
 // botTell: an agent's tab's own (agentTab), never a bot's chat: refused there by itself
 export const BOT_ANY = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botMessage', 'botRoutine', 'botFiles', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'alertShow', 'noticeShow', 'popupShow', 'aiPermission', 'aiShot', 'aiHelp', 'widgetCheck', 'botTell'])
 const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
-  BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || (method === 'botPlan' && typeof p.cancel === 'string') /* its own batch: by its bot */ || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
+  BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || (method === 'botPlan' && typeof p.cancel === 'string' && !!p.cancel.trim()) /* its own batch: by its bot; an empty one plans, kept to its projects */ || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
   if (method === 'botOwnerSet' || method === 'botOwnerKeep') throw new Error("About you is the user's to write (Bots › About you): tell them the line, they keep it for every bot") // A11: never a bot's, kept to its projects or not
