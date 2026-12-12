@@ -860,8 +860,8 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 /* the tabs over the terminals (TabList): the room they have, as many as fit at --tab-min, the rest behind +n */
 .tab-list { display: flex; align-items: inherit; gap: 1px; flex: 1 1 0; min-width: 0; align-self: stretch; overflow: clip; } /* the bar's: its bottom line (flex-end), or the middle where a design or look centers its tabs */
 .tab-list:empty { visibility: hidden; } /* no workspace: no pill with nothing in it (its room kept) */
-:is(.tabbar, .tabstrip.bottom) .tab-list > .tab { flex: 0 1 auto; min-width: min(var(--tab-min), 100%); } /* U24: never thinner than --tab-min (fitTabs puts the rest behind +N); a short name keeps its own width */
-.tab-list > .tab.review-tab { flex: none; min-width: 0; }
+:is(.tabbar, .tabstrip.bottom) .tab-list > .tab:not(.review-tab) { flex: 1 1 0; min-width: min(var(--tab-min), 100%); } /* U24: they share the bar's room, each between --tab-min and .tab's max-width (240px); fitTabs puts the rest behind +N */
+.tab-list > .tab.review-tab { flex: none; } /* its icon's width (a design's own) */
 .tabstrip.bottom > .tab-list { align-self: stretch; }
 .tab-more { align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-s); padding: 0 var(--sp-3); margin-left: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .tab-more:hover { color: var(--fg); background: var(--hover); }

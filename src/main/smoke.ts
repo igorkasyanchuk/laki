@@ -706,7 +706,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (let i = 0; i < 8; i++) await rpc('tabNew', { ws: w.id, preset: 'shell' })
       await link(`laki://ws/${w.id}`)()
       await size(1000, 800)
-    }, async () => (await has('.tab-list > .tab-more')) && (await has('.tab-list > .tab.sel')) && (await js<boolean>("[...document.querySelectorAll('.tab-list > .tab:not(.review-tab)')].every(t => t.offsetWidth >= 140)"))],
+    }, async () => (await has('.tab-list > .tab-more')) && (await has('.tab-list > .tab.sel')) && (await js<boolean>("[...document.querySelectorAll('.tab-list > .tab:not(.review-tab)')].every(t => t.offsetWidth >= 140 && t.offsetWidth <= 240) && document.querySelector('.tab-list > .review-tab').offsetWidth < 80"))], // the Review tab: its icon's width
     // U24: +N ▾ lists every tab, the hidden ones first, each with its state and an × to close it
     ['tab-overflow-menu', () => click('.tab-list > .tab-more')(), async () => (await hasText('.menu', 'Hidden (')) && (await hasText('.menu', 'Shown')) && (await js<boolean>("document.querySelectorAll('.menu .menu-x').length > 2"))],
     ['tab-overflow-off', async () => (await key('Escape')(), await size(1440, 900)), '.tab-list'],
