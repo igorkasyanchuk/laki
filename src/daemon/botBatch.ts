@@ -18,7 +18,7 @@ import { modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardNow } from './ai.ts'
-import { botDir, botMade, botNow, botReport, findBot, setBatchesOf } from './bots.ts'
+import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
 import { changed, findProject, log, presets, state, turnEnds, wsNew } from './core.ts'
 import { dir } from './dir.ts'
 
@@ -64,7 +64,7 @@ const stepOf = (b: BotBatch, id: string) => b.steps.find(x => x.id === id)
 const mapsOf = (b: BotBatch) => b.steps.filter(x => x.phase === 'map')
 const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
 // laki_bot_plan (its own: BOT_OWN): the plan kept as proposed, a card in its chat to run it
-export async function botPlan(p: { bot?: string; project?: unknown; title?: unknown; steps?: StepIn[] }) {
+export async function botPlan(p: { bot?: string; botChat?: string; project?: unknown; title?: unknown; steps?: StepIn[] }) {
   const bot = findBot(p.bot)
   const project = findProject(String(p.project ?? '')).id
   const v = validateBatch(p.steps as StepIn[])
@@ -87,7 +87,7 @@ export async function botPlan(p: { bot?: string; project?: unknown; title?: unkn
     `Phase 2, reduce: ${reduceOf(b).title}, with every map result.`,
     v.serialized.length ? `Write scopes: ${v.serialized.length} step${v.serialized.length === 1 ? '' : 's'} wait${v.serialized.length === 1 ? 's' : ''} for another that writes the same.` : 'Write scopes: no two at once on one.',
   ].filter(Boolean).join('\n')
-  return { batch: id, ...aiCard(botNow(bot.id), text, ['Run plan', 'Run sequentially', 'Cancel'], { kind: 'batch', id: bot.id, label: b.title, text: id }) }
+  return { batch: id, ...aiCard(turnChat(bot.id, p.botChat), text, ['Run plan', 'Run sequentially', 'Cancel'], { kind: 'batch', id: bot.id, label: b.title, text: id }) }
 }
 function batchOf(bot: unknown, id: unknown) {
   const b = (all.get(String(bot)) ?? []).find(x => x.id === id)

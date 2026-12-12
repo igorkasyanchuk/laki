@@ -12,7 +12,7 @@ import { now } from '../shared/clock.ts'
 import type { Bot } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
 import { botAct, vaultLast } from './botActs.ts'
-import { botChat, botDir, botNow, findBot } from './bots.ts'
+import { botChat, botDir, findBot, turnChat } from './bots.ts'
 import { changed, save, state } from './core.ts'
 import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
@@ -90,14 +90,14 @@ export function botVault(o: { id?: string; bot?: string }) {
 
 // laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's, with
 // May go in the body as the user ticks it there: never the bot's word); the bot hears only Saved or Not saved
-export function botVaultAsk(o: { bot?: string; name?: string; note?: string; sites?: unknown }) {
+export function botVaultAsk(o: { bot?: string; botChat?: string; name?: string; note?: string; sites?: unknown }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
   const name = String(o.name ?? '').trim()
   if (!NAME.test(name)) throw new Error('a name like GITHUB_TOKEN: capitals, digits and _')
   const sites = sitesOf(o.sites)
   const note = String(o.note ?? '').trim().slice(0, 200)
-  return aiCard(botNow(b.id), `${b.name} asks for a secret, ${name}${note ? ` (${note})` : ''}, for ${sites.join(', ')}. Type it here: it goes to its vault, never to the AI.`, ['Save', "Don't save"], { kind: 'vault', id: b.id, label: name, text: JSON.stringify({ name, ...(note && { note }), sites }) })
+  return aiCard(turnChat(b.id, o.botChat), `${b.name} asks for a secret, ${name}${note ? ` (${note})` : ''}, for ${sites.join(', ')}. Type it here: it goes to its vault, never to the AI.`, ['Save', "Don't save"], { kind: 'vault', id: b.id, label: name, text: JSON.stringify({ name, ...(note && { note }), sites }) })
 }
 // its Save (aiAnswer): the window saved it since the card came
 export const vaultSaved = (id: string, name: string, since: number) => !!state.bots?.find(b => b.id === id)?.vault?.some(v => v.name === name && v.at >= since)
@@ -108,10 +108,10 @@ export const vaultSaved = (id: string, name: string, since: number) => !!state.b
 // secret's sites hold the host, in the body only for one the user let go there (body: a site that echoes what it's sent,
 // a gist or an issue, would publish it); https (http for this Mac); a redirect only to where the same holds; the
 // answer capped and each of its values swapped for [vault:NAME]
-export async function botHttp(o: { bot?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
+export async function botHttp(o: { bot?: string; botChat?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
-  const signal = aiTurn(botNow(b.id)).signal // Stop ends it
+  const signal = aiTurn(turnChat(b.id, o.botChat)).signal // Stop ends it
   const method = String(o.method ?? 'GET').toUpperCase()
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) throw new Error('method: GET, POST, PUT, PATCH, DELETE or HEAD')
   const headers = Object.fromEntries(Object.entries(o.headers && typeof o.headers === 'object' ? o.headers : {}).map(([k, v]) => [String(k), String(v)]))

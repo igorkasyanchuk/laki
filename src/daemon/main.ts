@@ -340,7 +340,7 @@ const api = {
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
-  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botNow(b.id) })))(botsMod.findBot(p?.id)), // the chat of its at work (F9: a thread's too), and its wake-ups: none until your next message
+  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), // F16: its main chat's: every turn of its // the chat of its at work (F9: a thread's too), and its wake-ups: none until your next message
   botTell: (p: In<typeof botsMod.botTell>) => botsMod.botTell(p), // laki_tell_bot, laki bot tell: an agent's tab's own
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
@@ -1765,15 +1765,16 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (sock) agentNo(method, params ?? {})
     // a bot's tool call (tools.ts aiRpc's bot): kept to its projects, what it starts marked its own (bots.ts); an agent's
     // or a client's bot is dropped (none of theirs to claim)
-    const bot = params && typeof params === 'object' && !client && !core.agentCaller(params.from) ? botWork.botOfCall(params, ai, !remote && !!sock) : undefined
-    if (params && typeof params === 'object' && ('bot' in params || 'botKey' in params)) params = (({ bot: _, botKey: _k, ...rest }) => rest)(params)
+    const who = params && typeof params === 'object' && !client && !core.agentCaller(params.from) ? botWork.botOfCall(params, ai, !remote && !!sock) : undefined
+    const bot = who?.id
+    if (params && typeof params === 'object' && ('bot' in params || 'botKey' in params || 'botChat' in params)) params = (({ bot: _, botKey: _k, botChat: _c, ...rest }) => rest)(params)
     // 3.2: a bot's own pages (plans.ts' `bot:<id>`): its own chat's (no project: its own), or the window's; nobody else's
     if (bot && /^plan/.test(method) && method !== 'planCopy' && params && typeof params === 'object' && !params.project) params = { ...params, project: `bot:${bot}` }
     if (bot && method === 'planCopy' && params && typeof params === 'object') params = { ...params, page: { ...(params.page && typeof params.page === 'object' ? params.page : {}), project: `bot:${bot}` } } // A23: a bot copies a page of its own only
     if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app && (remote || !!client || !!core.agentCaller(params.from)))) throw new Error("a bot's own pages: only its own chat, or yours (Laki's window, your terminal)")
     if (bot) botsMod.botScope(method, { ...params, bot })
     if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2
-    if (BOT_OWN.has(method)) params = { ...params, bot } // its own: the bot whose chat calls (none: refused)
+    if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
@@ -1791,7 +1792,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
-      if (bot) botWork.botCalled(bot, method, params, r) // what it started is its own; a send goes in its Activity
+      if (bot) botWork.botCalled(bot, method, params, r, who?.chat) // what it started is its own; a send goes in its Activity
     } finally {
       running.splice(running.lastIndexOf(method), 1)
       left?.()

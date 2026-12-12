@@ -357,3 +357,4 @@ needs no bump: `settingsSet` keeps any field.
 348: A19: modelStats (laki_model_stats), botBatchStep (a proposed batch's step: profile, model, effort), a proposed batch's steps in the view with Laki's pick and its reason
 349: A18: tabNew reuse (an idle or asleep agent tab that fits gets the prompt: reused), a tab's parentTab (its helper), tabSleep from an agent for its own helpers, helperTidy past 3 idle
 350: A17: tabConsult and consultList: laki consult, one question to another agent in a workspace folder, read only, no tab; its answers kept for Info's Consultations (the consults cap), a consult event
+351: F16: an Entry point bot gets a lane (BotThread.lane) a task, its events go there, the main chat a Laki line (AiMsg.lane); a bot's laki mcp key is its chat's, a router's chats take turns at once, Stop in its main chat stops them all

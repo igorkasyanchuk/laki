@@ -22,7 +22,7 @@ import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, links } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { botBox, botChat, botNow, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -38,14 +38,18 @@ export const isAiMade = (p: unknown) => !!p && typeof p === 'object' && made.has
 // whose bot a call is (main.ts call()): params.bot only from its own chat's turn, as Laki AI's tools in this process
 // (ai) or its laki mcp's with its key (local: never remote access's), and only while that turn works. The rig's tests
 // may call as its tool with LAKI_TEST_BOT_KEY (dir.ts inRig: never the app's daemon)
-export function botOfCall(p: { bot?: unknown; botKey?: unknown }, ai: boolean, local: boolean) {
+// F16: and its chat (botChat, of that bot): a laki mcp's key is its chat's (bots.ts botKey), so one chat's key never
+// passes for another's call, nor another bot's; Laki AI's in-process call names it (tools.ts aiRpc)
+export function botOfCall(p: { bot?: unknown; botKey?: unknown; botChat?: unknown }, ai: boolean, local: boolean): { id: string; chat: string } | undefined {
   const id = p.bot
   if (typeof id !== 'string' || !id) return undefined
-  if (local && inRig() && !!process.env.LAKI_TEST_BOT_KEY && p.botKey === process.env.LAKI_TEST_BOT_KEY) return id
-  if (!ai && !(local && botKeyOk(id, p.botKey))) return undefined
+  const said = typeof p.botChat === 'string' && botIdOf(p.botChat) === id ? p.botChat : undefined
+  if (local && inRig() && !!process.env.LAKI_TEST_BOT_KEY && p.botKey === process.env.LAKI_TEST_BOT_KEY) return { id, chat: said ?? botNow(id) }
+  if (!ai && !(local && said && botKeyOk(said, p.botKey))) return undefined
+  const chat = said ?? botNow(id)
   try {
-    aiTurn(botNow(id))
-    return id
+    aiTurn(chat)
+    return { id, chat }
   } catch {
     return undefined // its chat idle (or no such bot): nobody's turn to act in
   }
@@ -198,7 +202,7 @@ function notDone(b: Bot, x: BotTask) {
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
-export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown }) {
+export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const was = list.map(t => ({ ...t })) // W6: what this unblocks
@@ -227,14 +231,14 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
   }
   const x = list.find(x => x.id === o.id)
   if (!x) throw new Error(`no task ${String(o.id)}: laki_bot_tasks list`)
-  if (op === 'give') return taskGive(b, x, o.to, true)
+  if (op === 'give') return taskGive(b, x, o.to, true, o.botChat)
   const after = o.after === undefined ? undefined : afterOf(list, x, o.after) // W6: checked before anything changes
   const held = x.state !== 'done' && (op === 'done' || (op === 'set' && st === 'done')) && notDone(b, x)
   if (held) {
     const why = line(o.why, 300)
     if (o.force !== true) throw new Error(`not done yet: ${held}. Wait for it (a check-in), or mark it done anyway with force and why (20 characters at least: the user reads it in your Activity)`)
     if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
-    botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(botNow(b.id)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
+    botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(turnChat(b.id, o.botChat)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
   }
   if (op === 'done') Object.assign(x, { state: 'done', doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
   else if (op === 'set') {
@@ -258,7 +262,7 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
 // F11: Give to…: a task of a bot's to another bot (its text, priority and workspaces, from: its name; one Laki line
 // tells it) or to the user's To-dos ('me': a line there with a link back to the bot); gone from its list. Another bot:
 // its talk settings either way; a bot's own give (laki_bot_tasks give) counts as a message (BOT_SENDS, BOT_HOPS)
-function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean) {
+function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string) {
   if (x.state === 'done') throw new Error('a done task stays: give an open one')
   let name = 'your To-dos'
   if (to === 'me') {
@@ -273,7 +277,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean) {
     if ((them.tasks?.length ?? 0) >= BOT_TASKS) throw new Error(`${them.name} has ${BOT_TASKS} tasks already`)
     if (byBot) {
       if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)')
-      if (aiTurn(botNow(b.id)).hops >= BOT_HOPS) throw new Error('too many hand-offs: ask the user')
+      if (aiTurn(turnChat(b.id, chat)).hops >= BOT_HOPS) throw new Error('too many hand-offs: ask the user')
       const day = dayOf(now())
       const n = b.sent?.day === day ? b.sent.n : 0
       if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
@@ -316,10 +320,10 @@ export function botWorkspaces(o: { bot?: string }) {
 // ---------- messages to another bot: into its chat as from this one (queued behind its work), never the user's word; its
 // answer back as Laki's line, or (wait) as the tool's result. BOT_HOPS hand-offs, BOT_SENDS a day, its talk settings
 const WAIT_MS = 10 * 60e3
-export async function botMessage(o: { bot?: string; to?: string; text?: string; wait?: boolean; files?: unknown }) {
+export async function botMessage(o: { bot?: string; botChat?: string; to?: string; text?: string; wait?: boolean; files?: unknown }) {
   const from = mine(o.bot)
   if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)') // R15
-  const turn = aiTurn(botNow(from.id))
+  const turn = aiTurn(turnChat(from.id, o.botChat))
   const k = String(o.to ?? '').trim().toLowerCase()
   const to = state.bots?.find(b => b.id === o.to) ?? state.bots?.find(b => b.name.toLowerCase() === k)
   if (!to) throw new Error(`no bot ${String(o.to)}: a bot's name (${(state.bots ?? []).filter(b => b !== from).map(b => b.name).join(', ') || 'none other'})`)
@@ -338,7 +342,7 @@ export async function botMessage(o: { bot?: string; to?: string; text?: string; 
   save()
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: turn.hops + 1, files })
-  aiBotDid(botNow(from.id), { kind: 'message', label: to.name })
+  aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
   const later = () =>
     p.then(
       r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)'),
@@ -383,7 +387,7 @@ function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean } = {}) 
 }
 const SKIP = new Set(['node_modules', '.git', '.vault', 'dist', 'out', '.next', 'target'])
 const READ_MAX = 256 << 10
-export function botFiles(o: { bot?: string; folder?: string; path?: string; pattern?: string; op?: string; to?: string }) {
+export function botFiles(o: { bot?: string; botChat?: string; folder?: string; path?: string; pattern?: string; op?: string; to?: string }) {
   const b = mine(o.bot)
   if (!b.folders?.length) throw new Error(`${b.name} has no folders: its Settings › Folders`)
   const op = o.op ?? (o.pattern ? 'search' : 'list')
@@ -391,7 +395,7 @@ export function botFiles(o: { bot?: string; folder?: string; path?: string; patt
     const from = pathIn(b, o.path, { write: true })
     const to = op === 'move' ? pathIn(b, o.to, { write: true }) : undefined
     if (!existsSync(from)) throw new Error(`no ${o.path}`)
-    return aiCard(botNow(b.id), op === 'delete' ? `Delete ${from}? It goes to the Trash.` : `Move ${from} to ${to}?`, [op === 'delete' ? 'Yes, delete it' : 'Yes, move it', "No, don't"], { kind: 'file', id: b.id, label: `${op === 'delete' ? 'deleted' : 'moved'} ${basename(from)}`, text: JSON.stringify({ op, path: from, to }) })
+    return aiCard(turnChat(b.id, o.botChat), op === 'delete' ? `Delete ${from}? It goes to the Trash.` : `Move ${from} to ${to}?`, [op === 'delete' ? 'Yes, delete it' : 'Yes, move it', "No, don't"], { kind: 'file', id: b.id, label: `${op === 'delete' ? 'deleted' : 'moved'} ${basename(from)}`, text: JSON.stringify({ op, path: from, to }) })
   }
   const root = o.folder ? pathIn(b, o.folder) : o.path ? pathIn(b, o.path) : b.folders[0].path
   if (op === 'list') {
@@ -682,14 +686,14 @@ export function botSendFiles(bot: string, target: unknown, files: unknown) {
 // (the routine act, ai.ts aiAnswer: scheduleSet as the user)
 // W7: on (an event of Laki's scheduled tasks': pr.opened, a webhook…, TaskTrigger's fields) instead of when: in a project
 // of its own Projects only (scheduleSet says the rest as the user's Yes saves it)
-export function botRoutine(o: { bot?: string; op?: string; id?: string; name?: string; prompt?: string; when?: string; on?: unknown; project?: string }) {
+export function botRoutine(o: { bot?: string; botChat?: string; op?: string; id?: string; name?: string; prompt?: string; when?: string; on?: unknown; project?: string }) {
   const b = mine(o.bot)
   const mineOf = () => (state.schedules ?? []).filter(s => s.askBot === b.id)
   const op = o.op ?? 'list'
   if (op === 'list') return mineOf().map(s => ({ id: s.id, name: s.name, prompt: s.prompt, when: s.when, ...(s.trigger && { event: s.trigger, project: s.project }), on: s.on, ...(s.next && { next: new Date(s.next).toISOString() }) }))
   const old = o.id ? mineOf().find(s => s.id === o.id) : undefined
   if ((op === 'set' || op === 'rm') && !old) throw new Error(`no routine ${String(o.id)} of ${b.name}'s: laki_bot_routine list`)
-  if (op === 'rm') return aiCard(botNow(b.id), `Remove ${b.name}'s routine “${old!.name || old!.prompt}”?`, ['Yes, remove it', 'No, keep it'], { kind: 'routine', id: b.id, label: `“${old!.name || old!.prompt}”`, text: JSON.stringify({ rm: old!.id }) })
+  if (op === 'rm') return aiCard(turnChat(b.id, o.botChat), `Remove ${b.name}'s routine “${old!.name || old!.prompt}”?`, ['Yes, remove it', 'No, keep it'], { kind: 'routine', id: b.id, label: `“${old!.name || old!.prompt}”`, text: JSON.stringify({ rm: old!.id }) })
   if (op !== 'add' && op !== 'set') throw new Error('op: add, set, rm or list')
   const on = o.on !== undefined && o.on !== null && o.on !== '' ? (typeof o.on === 'string' ? { event: o.on } : (o.on as Record<string, unknown>)) : o.when === undefined ? old?.trigger : undefined
   if (on && (typeof on !== 'object' || typeof on.event !== 'string')) throw new Error('on which event? { event: pr.opened, label… }')
@@ -704,7 +708,7 @@ export function botRoutine(o: { bot?: string; op?: string; id?: string; name?: s
   if (on && project && b.projects?.length && !b.projects.includes(project)) throw new Error(`a routine on an event is in one of your projects only: ${b.projects.join(', ')}`)
   const r = { ...(old && { id: old.id }), name, prompt, when, ...(on ? { trigger: on } : old?.trigger && { trigger: null }), ...(project && { project }) }
   const at = on ? `on ${String(on.event)}${on.label ? ` (labeled ${line(on.label, 40)})` : ''}${on.hook ? ` (webhook ${line(on.hook, 40)})` : ''}${project ? ` in ${state.projects.find(p => p.id === project)?.name ?? project}` : ''}` : when
-  return aiCard(botNow(b.id), `${old ? 'Change' : 'Add'} ${b.name}'s routine “${name}”: ${at}, “${line(prompt, 200)}”?`, [old ? 'Yes, change it' : 'Yes, add it', "No, don't"], { kind: 'routine', id: b.id, label: `“${name}”`, text: JSON.stringify(r) })
+  return aiCard(turnChat(b.id, o.botChat), `${old ? 'Change' : 'Add'} ${b.name}'s routine “${name}”: ${at}, “${line(prompt, 200)}”?`, [old ? 'Yes, change it' : 'Yes, add it', "No, don't"], { kind: 'routine', id: b.id, label: `“${name}”`, text: JSON.stringify(r) })
 }
 
 // ---------- 3.9 laki_bot_run: a shell command of a bot at Ask me or Full (OpenRouter's and Your endpoint's only shell),
@@ -713,7 +717,7 @@ export function botRoutine(o: { bot?: string; op?: string; id?: string; name?: s
 // group), its output's last RUN_OUT back. Never the daemon's env: a plain one, its proxy's when its sites are a list
 const RUN_OUT = 64 << 10
 const ENV_KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM']
-export async function botShell(o: { bot?: string; cmd?: string; cwd?: string }) {
+export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string }) {
   const b = mine(o.bot)
   if (!b.level) throw new Error("it's set to Laki only: the user can let it run commands in its Settings › Permissions (Ask me or Full)")
   const cmd = String(o.cmd ?? '').trim()
@@ -721,9 +725,9 @@ export async function botShell(o: { bot?: string; cmd?: string; cwd?: string }) 
   const box = botBox(b, b.backend ?? state.settings?.ai?.backend ?? 'openrouter')
   const cwd = realOf(o.cwd ? String(o.cwd) : box.work)
   if (!existsSync(cwd) || ![box.work, ...box.writes, ...box.reads].some(d => within(realOf(d), cwd))) throw new Error(`${o.cwd}: its work folder, one of its folders or a project's`)
-  const turn = aiTurn(botNow(b.id))
+  const turn = aiTurn(turnChat(b.id, o.botChat))
   if (b.level === 'ask') {
-    const r = await aiPermission({ tool: 'Bash', input: { command: cmd }, chat: botNow(b.id) })
+    const r = await aiPermission({ tool: 'Bash', input: { command: cmd }, chat: turnChat(b.id, o.botChat) })
     if (!r.allow) throw new Error(r.message ?? 'The user said no.')
   }
   const run = box.wrap('/bin/sh', ['-c', cmd])
@@ -739,13 +743,13 @@ export async function botShell(o: { bot?: string; cmd?: string; cwd?: string }) 
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
 // laki_send's (a mode) sets who's told of its end; laki_ask_agent's (none) has its answer as the tool's result already
-export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown) {
-  if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot)
+export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string) {
+  if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat)
   if (method !== 'send') return
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
   if (params?.mode) botSent(w, bot, tab, r as { queued?: unknown; steered?: unknown }) // that tab's next turn end wakes it (bots.ts)
-  aiBotDid(botNow(bot), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
+  aiBotDid(turnChat(bot, chat), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
 }
 // R15: Pause all and Resume (the Bots page, ⌘K, laki bot pause|resume): settings.botsPaused (bots.ts botsPaused)
 export function botsPause(o: { on?: boolean }) {

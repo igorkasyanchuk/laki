@@ -2116,8 +2116,8 @@ test("laki_schedule_set: only what's given, by scheduleSet's names; Laki AI's wo
   assert.equal(sent[1][1].by, 'ai')
   // a bot's chat names its bot over the input's; any other chat's names none (a tool's input passed whole: laki_ui)
   await aiRpc(rpc, 'bot:b1')('uiDo', { bot: 'b2', op: 'x' })
-  assert.deepEqual(sent[2][1], { bot: 'b1', op: 'x' })
-  await aiRpc(rpc, 'ai:c1')('uiDo', { bot: 'b2', botKey: 'k', op: 'x' })
+  assert.deepEqual(sent[2][1], { bot: 'b1', botChat: 'bot:b1', op: 'x' })
+  await aiRpc(rpc, 'ai:c1')('uiDo', { bot: 'b2', botKey: 'k', botChat: 'bot:b2', op: 'x' })
   assert.deepEqual(sent[3][1], { op: 'x' })
 })
 

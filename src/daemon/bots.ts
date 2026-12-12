@@ -80,11 +80,13 @@ export function botOwnerKeep(o: { id?: unknown; memory?: unknown }) {
   return done(botOwner())
 }
 export const botOf = (chat?: string) => (b => (b && (!botThreadOf(chat) || b.threads?.some(t => t.id === botThreadOf(chat))) ? b : undefined))(state.bots?.find(x => x.id === botIdOf(chat))) // a thread: one of its
-// its laki mcp's key (ai.ts mcpServer's LAKI_AI_KEY): a call over /rpc that names the bot shows it (botWork.ts botOfCall);
-// minted once a run, never on disk, never in the view
+// its laki mcp's key (ai.ts mcpServer's LAKI_AI_KEY): a call over /rpc that names the bot shows it (botWork.ts botOfCall).
+// F16: one a chat (its main one, each thread), minted for its turn and gone as it ends (ai.ts aiAsk: botKeyDrop): one
+// chat's key never passes for another chat's call, nor another bot's. Never on disk, never in the view
 const keys = new Map<string, string>()
-export const botKey = (id: string) => keys.get(id) ?? (k => (keys.set(id, k), k))(randomBytes(24).toString('hex'))
-export const botKeyOk = (id: string, key: unknown) => keys.has(id) && typeof key === 'string' && key.length === keys.get(id)!.length && timingSafeEqual(Buffer.from(key), Buffer.from(keys.get(id)!))
+export const botKey = (chat: string) => keys.get(chat) ?? (k => (keys.set(chat, k), k))(randomBytes(24).toString('hex'))
+export const botKeyOk = (chat: string, key: unknown) => keys.has(chat) && typeof key === 'string' && key.length === keys.get(chat)!.length && timingSafeEqual(Buffer.from(key), Buffer.from(keys.get(chat)!))
+export const botKeyDrop = (chat: string) => void keys.delete(chat)
 export function findBot(id: unknown) {
   const b = state.bots?.find(b => b.id === id)
   if (!b) throw new Error(`no bot ${String(id)}`)
@@ -604,7 +606,7 @@ export function botScope(method: string, p: Record<string, unknown>) {
 // laki_bot_remember (its chat's tool, call() gives the bot): a line of its own memory, auto (the user's are the Settings
 // tab's); MEMORY_MAX of them, the oldest auto one goes. ponytail: no compaction (memory.ts' is a project's: its repo's
 // file, its log, its run); the oldest going is the bound
-export function botRemember(o: { text?: string; bot?: string }, len = MEMORY_AUTO_LEN) { // len: R11's summary's (botRotate)
+export function botRemember(o: { text?: string; bot?: string; botChat?: string }, len = MEMORY_AUTO_LEN) { // len: R11's summary's (botRotate)
   if (!o.bot) throw new Error("only in a bot's chat: a project's memory is laki_memory_write")
   const b = findBot(o.bot)
   const text = String(o.text ?? '').trim().slice(0, len)
@@ -612,7 +614,7 @@ export function botRemember(o: { text?: string; bot?: string }, len = MEMORY_AUT
   const list = b.memory ?? []
   const autos = list.filter(m => m.auto)
   const drop = autos.length >= MEMORY_MAX ? autos[0].id : undefined
-  const from = botMemo(b.id) // F10: where it learned it: the turn's (its chat, a workspace's wake-up, a routine)
+  const from = botMemo(b.id, o.botChat) // F10: where it learned it: the turn's (its chat, a workspace's wake-up, a routine)
   b.memory = [...list.filter(m => m.id !== drop), { id: randomUUID().slice(0, 8), text, at: now(), auto: true, by: b.name, ...(from && { from }) }]
   return done({ remembered: text, ...(drop && { dropped: list.find(m => m.id === drop)!.text }) })
 }
@@ -645,11 +647,11 @@ export function botLaneEnd(chat: string, text: string, asked: boolean) {
   if (d) wake.note(botChat(b.id), `[Laki] ${t.title}: Done: ${line(d[1], 160)}`, t.id)
 }
 // a workspace its wsNew made: Created by, by the bot's name now
-export function botMade(w: { id?: string } | undefined, bot: unknown) {
+export function botMade(w: { id?: string } | undefined, bot: unknown, chat?: string) {
   const b = state.bots?.find(x => x.id === bot)
   const ws = b && state.workspaces.find(x => x.id === w?.id)
   if (!ws) return
-  const at = botNow(b.id)
+  const at = turnChat(b.id, chat)
   const thread = botThreadOf(at) ?? (b.router && at === botChat(b.id) ? laneFor(b, ws) : undefined) // F9: started from a thread: its events wake that one; F16: a router's main chat: its task's lane
   ws.fromBot = { id: b.id, name: b.name, ...(thread && { thread }) }
   delete ws.botWith
@@ -771,14 +773,22 @@ function nextOf(b: Bot): BotNext | undefined {
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */ }
-export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
 export const botNow = (id: string) => wake?.active(id) ?? botChat(id)
+// F16: the chat a bot's call is from (main.ts gives its own calls botChat, botOfCall's: checked); none given (a test's
+// call, an older laki mcp's), the one at work (botNow). Its cards, asks, Activity, memory and workspaces go there
+export const turnChat = (id: string, chat?: unknown) => (typeof chat === 'string' && botIdOf(chat) === id && wake?.busy(chat) ? chat : botNow(id))
 // S21: where its turn running now came from (botRemember's F10 source; a suggestion's too)
-export const botMemo = (id: string) => wake?.memo(botNow(id))
+export const botMemo = (id: string, chat?: unknown) => wake?.memo(turnChat(id, chat))
 const botBusy = (id: string) => !!wake?.active(id)
+// F16: a turn may start in this chat now: it's free and Laki AI has room; a bot at work elsewhere waits, but a router's
+// chats (its main one, its lanes) each take one, BOT_TURNS at most, never the last free one of AI_AT_ONCE (your own
+// message elsewhere always has one). ponytail: a count, not a budget by cost
+export const BOT_TURNS = 3
+export const turnMay = (b: Bot, chat: string) => !!wake && !wake.busy(chat) && !wake.full() && (!botBusy(b.id) || (!!b.router && wake.turns(b.id) < BOT_TURNS && wake.room() > 1))
 const pending = new Map<string, { ws: string; text: string; stand?: true; with?: true }[]>() // bot id → its events, oldest first (stand: a catch-up's; with: a workspace it messaged, botSent)
 const lasts = new Map<string, string | undefined>() // a tab's last answer, held while its Done check runs
 // scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
@@ -1014,7 +1024,8 @@ export function botsWake() {
       for (const a of list) a.no(new Error('its bot is gone'))
       continue
     }
-    if (botBusy(id) || wake.full() || asksYou(id)) continue // one turn a bot at once (F9: its threads')
+    const rb = state.bots.find(x => x.id === id)!
+    if (!turnMay(rb, chat) || asksYou(id)) continue // one turn a bot at once (F9: its threads'), a router's a chat each (F16)
     const a = list.shift()!
     if (!list.length) asks.delete(id)
     botHeard(id) // as your message: it follows its workspaces again
@@ -1027,9 +1038,11 @@ export function botsWake() {
       pending.delete(id)
       continue
     }
-    const chat = wokenChat(b, all[0]) // F16: the oldest event's chat now, with the others of that chat; the rest after it
+    // F16: the chat of its oldest event that may take a turn now, with that chat's others; the rest after it
+    const chat = [...new Set(all.map(e => wokenChat(b, e)))].find(c => turnMay(b, c))
+    if (!chat) continue // its own end, or another chat's (your answer's too), calls this again
     const evs = all.filter(e => wokenChat(b, e) === chat)
-    if (botBusy(id) || wake.full() || asksYou(id)) continue // its own end, or another chat's (your answer's too), calls this again
+    if (asksYou(id)) continue
     try {
       botMay(b)
     } catch (e) {

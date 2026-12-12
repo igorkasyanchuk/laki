@@ -162,6 +162,15 @@ hears a lane only as Laki's lines (`AiMsg.lane`, the chip under it opens the lan
 (`botLaneEnd`, from ai.ts `aiAsk`) and Laki stopping following one of its workspaces (`WAKE_MAX`). `threadsTidy`
 closes a lane quiet for `LANE_QUIET` (a day) whose workspaces are archived or gone, or their PRs merged or closed. A
 helper under a lead takes no Entry point (botSet, both ways). botSystem's two lines for a router. `test/bot-lanes.test.ts`.
+At once: a turn's tool calls carry their chat (tools.ts aiRpc's `botChat`); its laki mcp's key is that chat's
+(`botKey(chat)`, gone as its turn ends: `botKeyDrop`), so `botOfCall` gives `{ id, chat }` and refuses a key shown for
+another chat or bot. main.ts hands BOT_OWN methods `botChat`; each `botNow(id)` that meant "the chat this call is from"
+is `turnChat(id, botChat)` now (botVaultAsk, botHttp, botPlan's card, botTasks' origin and give, botMessage, botFiles'
+and botRoutine's cards, botShell, botCalled, botRemember's memo, botMade); `botNow` stays for "a chat at work" (a
+batch's failure card, a call that names none). `turnMay`: a router's chats each take a turn (`BOT_TURNS` 3 at most, never
+the last free one of `AI_AT_ONCE`; ponytail: a count, not a budget); any other bot, one at once as before. Stop in the
+main chat (`aiStop`, `botStop`) stops all its turns; a lane's, that lane's. No lock between lanes (ponytail: two lanes
+may touch one file; their workspaces are their own).
 
 A25: Inbox. `Bot.inbox` (the window's alone: main.ts' botSet check with level, folders…). bots.ts `botTell` takes
 `files`: botWork.ts `inboxTake` checks every one before a copy (inside the workspace's storage folder, realpath'd, not a

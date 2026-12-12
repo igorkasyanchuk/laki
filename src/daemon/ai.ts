@@ -48,7 +48,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botLaneEnd, botChat, findBot, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
+import { botKeyDrop, botLaneEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
@@ -606,7 +606,8 @@ export function aiImage(p: { path: string }) {
 let quitting = false
 export function aiStop(p: { chat?: string; quit?: boolean } = {}) {
   if (p.quit) quitting = true
-  const on = [...busy].filter(([id]) => p.chat === undefined || id === p.chat)
+  const all = p.chat && !botThreadOf(p.chat) ? botIdOf(p.chat) : undefined // F16: a bot's main chat's Stop: every turn of its (its lanes')
+  const on = [...busy].filter(([id]) => p.chat === undefined || id === p.chat || (!!all && botIdOf(id) === all))
   for (const [, kill] of on) kill()
   return { stopped: on.length > 0 }
 }
@@ -720,7 +721,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // that chat's queue (the box's), sent as this turn ends (aiAsk's finally: the oldest of its chats' next); one not
   // queueable (a bot's ask of it, laki bot ask) is refused; a wake-up waits (botsWake)
   const at = bot && aiWake.active(bot.id)
-  const elsewhere = !!at && at !== t.id
+  const elsewhere = !!at && at !== t.id && !turnMay(bot, t.id) // F16: a router's chats each a turn at once (bots.ts turnMay)
   if (elsewhere && !p.queue) throw new Error(`${bot.name} is at work in ${botThreadOf(at) ? `its thread “${bot.threads?.find(x => x.id === botThreadOf(at))?.title ?? botThreadOf(at)}”` : 'its main chat'}: send it once that's done, or Stop it there`)
   // 4.2: a secret never goes to a bot's model: its vault takes it (the box's Save to vault…, its Settings › Vault)
   if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
@@ -802,6 +803,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
     if (r.in) t.lastIn = r.last ?? r.in // its context now: the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id)
+    if (bot) botKeyDrop(t.id) // F16: its key goes with its turn
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
     t.autoYes = undefined
     // never ask: its cards' Yes, now its turn is over (not after a Stop), each past its checks before drain starts another
@@ -841,6 +843,8 @@ export const aiWake: BotWake = {
   say: (chat, text) => say(thread(chat), 'ai', text),
   note: (chat, text, lane) => (t => (say(t, 'ai', text, undefined, true), lane && (t.chat.at(-1)!.lane = lane), changed(t)))(thread(chat)), // F16: Laki's line (m.laki), no turn
   msgs: chat => thread(chat).chat,
+  turns: id => [...busy.keys()].filter(k => botIdOf(k) === id).length,
+  room: () => AI_AT_ONCE - busy.size,
   memo: chat => (busy.has(chat) ? thread(chat).memo : undefined), // F10: where its turn's ask came from
   active: id => [...busy.keys()].find(k => botIdOf(k) === id), // F9: its chat at work (one at a time)
 }
@@ -1607,7 +1611,7 @@ const asTab = (chat: string): Record<string, string> => {
   if (!token) throw new Error("the agent's tab is gone")
   return { LAKI_TAB_TOKEN: token }
 }
-const mcpServer = (chat: string, perm = false) => mcpWith({ ...asTab(chat), LAKI_AI: '1', LAKI_AI_CHAT: chat, ...(botIdOf(chat) && { LAKI_AI_KEY: botKey(botIdOf(chat)!) }), ...(skilled() && { LAKI_AI_SKILL: '1' }), ...(perm && { LAKI_AI_PERM: '1' }) }) // a bot's: its key (bots.ts botKey), its tool calls its own
+const mcpServer = (chat: string, perm = false) => mcpWith({ ...asTab(chat), LAKI_AI: '1', LAKI_AI_CHAT: chat, ...(botIdOf(chat) && { LAKI_AI_KEY: botKey(chat) }), ...(skilled() && { LAKI_AI_SKILL: '1' }), ...(perm && { LAKI_AI_PERM: '1' }) }) // a bot's: its key (bots.ts botKey), its tool calls its own
 // S13: what holds a tab's token (claude's --mcp-config, codex's token) goes in a 0600 file, its path in argv: any process
 // of yours reads argv with ps. Out of `home` (claude's cwd: its Read takes that unasked); gone as the child ends, and a
 // crash's left over goes at this daemon's first

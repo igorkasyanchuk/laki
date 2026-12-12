@@ -79,3 +79,48 @@ test('F16: a helper under a lead takes no Entry point; open lanes held to Worksp
   const ls = (await rig.rpc('state')).bots.find((b: any) => b.id === lead.id).threads
   assert.equal(ls.filter((x: any) => x.lane && !x.archived).length, 2)
 })
+
+test("F16: a router's two lanes take a turn at once; lane A's key with lane B's chat is refused; Stop in the main chat stops both", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk' })
+  await rig.rpc('botSet', { id: bot.id, router: true })
+  for (const name of ['a', 'b']) {
+    or.answers.push(call('laki_new_workspace', { project: p.id, prompt: name, preset: 'shell', name }), reply({ content: `Started ${name}.` }))
+    await rig.rpc('botAsk', { id: bot.id, text: `task ${name}`, target: 'here' })
+  }
+  const [la, lb] = (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).threads.map((x: any) => x.id)
+  const chatA = `bot:${bot.id}:${la}`, chatB = `bot:${bot.id}:${lb}`
+  const busy = async (chat: string) => (await rig.rpc('aiState', { chat })).busy
+
+  // on its claude: each lane's turn its own laki mcp, its own key
+  await rig.rpc('botSet', { id: bot.id, backend: 'claude' })
+  const ta = rig.rpc('botAsk', { id: bot.id, thread: la, text: 'slow a' }).catch((e: Error) => e.message)
+  const tb = rig.rpc('botAsk', { id: bot.id, thread: lb, text: 'slow b' }).catch((e: Error) => e.message)
+  await until(async () => (await busy(chatA)) && (await busy(chatB)), 'both lanes at work at once')
+  const keyOf = (chat: string) => rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.mcp?.cfg).map((l: any) => Object.values(l.mcp.cfg.mcpServers).map((s: any) => s.env ?? {}).find((e: any) => e.LAKI_AI_CHAT === chat)).find(Boolean)?.LAKI_AI_KEY
+  const keyA = await until(() => keyOf(chatA), "lane A's key")
+  assert.ok(keyA && keyA !== keyOf(chatB))
+  await assert.rejects(rig.rpc('botRemember', { bot: bot.id, botChat: chatB, botKey: keyA, text: 'not mine' }), /only in a bot's chat/)
+  await assert.rejects(rig.rpc('botRemember', { bot: bot.id, botKey: keyA, text: 'no chat' }), /only in a bot's chat/)
+  assert.deepEqual(await rig.rpc('botRemember', { bot: bot.id, botChat: chatA, botKey: keyA, text: 'small PRs' }), { remembered: 'small PRs' })
+
+  // Stop in the main chat: both
+  assert.deepEqual(await rig.rpc('aiStop', { chat: `bot:${bot.id}` }), { stopped: true })
+  assert.match(String(await ta), /stopped/)
+  assert.match(String(await tb), /stopped/)
+  assert.equal((await busy(chatA)) || (await busy(chatB)), false)
+  // its key gone with its turn
+  await assert.rejects(rig.rpc('botRemember', { bot: bot.id, botChat: chatA, botKey: keyA, text: 'late' }), /only in a bot's chat/)
+
+  // not an Entry point: one turn at once, as before
+  await rig.rpc('botSet', { id: bot.id, router: false })
+  const tc = rig.rpc('botAsk', { id: bot.id, thread: la, text: 'slow c' }).catch((e: Error) => e.message)
+  await until(() => busy(chatA), 'lane A at work')
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, thread: lb, text: 'b' }), /is at work in its thread/)
+  await rig.rpc('aiStop', { chat: chatA })
+  await tc
+})
