@@ -19,7 +19,7 @@ import { Markdown } from './MarkdownView'
 import './plans.css'
 import './pagetitle.css'
 import { ReadDiagram, SpecEditor, useEscape } from './SpecEditor'
-import { PromptInput, useDraft } from './PromptInput'
+import { Composer, PromptInput, useDraft } from './PromptInput'
 import { normalizeDiagram } from './specmd'
 import { shortPath } from './text'
 import { Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, useMenu } from './ui'
@@ -660,13 +660,14 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
             ))}
           </div>
         )}
-        <div className={`nw-card nw-composer ai-composer ${api.aiOn ? '' : 'off'}`}>
+        <Composer size="compact" running={!!d?.busy} className={`ai-composer ${api.aiOn ? '' : 'off'}`}>
           <PromptInput
             value={text}
             onChange={setText}
             images={images}
             onImages={setImages}
             save={(data, ext) => api.call<string>('imageSave', { data, ext })}
+            saveFile={(data, name) => api.call<string>('fileSave', { data, name })}
             dictate={bridge?.dictate}
             dictationSettings={bridge?.dictationSettings}
             onSubmit={send}
@@ -680,7 +681,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
               </button>
             }
           />
-        </div>
+        </Composer>
         {say && <div className="ai-err">{say}</div>}
       </div>
     </aside>

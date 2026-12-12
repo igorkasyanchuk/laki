@@ -3,7 +3,7 @@
 // a folder dropped in is its path, typed in), and voice: macOS dictation, or Settings › Voice's cloud (voice.ts). Its
 // toolbar, as Claude's: + (images), the mic and its ⌄ (start, the microphone and language, or Voice's settings), then
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
 import { type ActionFile, type ArtPick, FILE_MAX, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
@@ -53,6 +53,38 @@ export function useDraft(key: string) {
   const setText = (text: string) => setH(x => ({ ...mine(x), text }))
   const setImages = (f: Img[] | ((imgs: Img[]) => Img[])) => setH(x => (y => ({ ...y, images: typeof f === 'function' ? f(y.images) : f, ready: true }))(mine(x)))
   return [cur.text, setText, cur.images, setImages] as const
+}
+
+// V20: every prompt box's shell, one glass capsule (styles.css .composer.capsule, looks/frosted.css): compact (Side
+// chat's, a spec's and the studio's chat, the quick window's), the default (Laki AI's, a bot's) or hero (New workspace's);
+// running: its breath while a turn works. Reader's form is one too (its own row: the mode chip, a ghost prompt, Queue)
+export function Composer({ size, running, className, ref, children }: { size?: 'compact' | 'hero'; running?: boolean; className?: string; ref?: ReactRef<HTMLDivElement>; children: ReactNode }) {
+  return (
+    <div ref={ref} className={['nw-card nw-composer composer capsule', size, className].filter(Boolean).join(' ')} data-run={running ? '' : undefined}>
+      {children}
+    </div>
+  )
+}
+// a pasted or dropped picture's thumbnail: × takes it off, the pencil draws on it (the app's screenshot editor)
+export const Thumb = ({ i, onRemove, onDraw }: { i: Img; onRemove: () => void; onDraw: () => void }) => (
+  <div className="prompt-image" data-tip={i.path}>
+    <img src={i.url} alt="" />
+    <button type="button" aria-label="Remove" onClick={onRemove}>
+      ×
+    </button>
+    {bridge?.drawOn && (
+      <button type="button" className="prompt-draw" aria-label="Draw on it" data-tip="Draw on it: crop, arrows, text, boxes" onClick={onDraw}>
+        <Icon name="pencil" size={11} />
+      </button>
+    )}
+  </div>
+)
+// Done in the screenshot editor: the drawn PNG kept (null: closed without it)
+export async function redrawn(i: Img, save: (base64: string, ext: string) => Promise<string>): Promise<Img | null> {
+  const png = i.url && (await bridge?.drawOn?.(i.url.slice(i.url.indexOf(',') + 1)).catch(() => null))
+  if (!png) return null
+  const k = await keepFile(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'drawn.png', { type: 'image/png' }), save)
+  return { path: k.path, url: k.url }
 }
 
 // the prompt the agent gets
@@ -337,11 +369,9 @@ export function PromptInput(p: {
   }, [p.shot?.n])
   // a picture drawn on in the screenshot editor (the app's): Done keeps the drawn PNG in its place, as if pasted there
   const drawOn = async (i: Img) => {
-    const png = i.url && (await bridge?.drawOn?.(i.url.slice(i.url.indexOf(',') + 1)).catch(() => null))
-    if (!png) return
     try {
-      const k = await keepFile(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'drawn.png', { type: 'image/png' }), p.save)
-      p.onImages(x => x.map(y => (y === i ? { path: k.path, url: k.url } : y)))
+      const k = await redrawn(i, p.save)
+      if (k) p.onImages(x => x.map(y => (y === i ? k : y)))
     } catch (e) {
       setErr(`drawn picture: ${(e as Error).message}`)
     }
@@ -489,17 +519,7 @@ export function PromptInput(p: {
         <div className="prompt-images">
           {p.images.map(i =>
             i.url ? (
-              <div key={i.path} className="prompt-image" data-tip={i.path}>
-                <img src={i.url} alt="" />
-                <button type="button" aria-label="Remove" onClick={() => unchip(i)}>
-                  ×
-                </button>
-                {bridge?.drawOn && (
-                  <button type="button" className="prompt-draw" aria-label="Draw on it" data-tip="Draw on it: crop, arrows, text, boxes" onClick={() => drawOn(i)}>
-                    <Icon name="pencil" size={11} />
-                  </button>
-                )}
-              </div>
+              <Thumb key={i.path} i={i} onRemove={() => unchip(i)} onDraw={() => void drawOn(i)} />
             ) : (
               <FileChip key={i.path} path={i.path} size={i.size} far={i.far} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => unchip(i)} />
             ),

@@ -161,7 +161,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   *Continue in Codex* (or Claude Code) hands the chat and its changes to the other agent; *Compacting…* shows while
   Claude Code compacts. An agent asks for a token with `laki secret` (a whole sign-in, email and password, on one card with `--field`): you type it on a masked card (kept for the project or all projects if you
   like, one click next time), it gets a file's path; a token or key you paste into a prompt box is flagged, masked, and *Pass as a secret* puts it in such a file instead. Asked to, it puts an important question on your screen with `laki alert … --choice …`: a card over every app, your pick goes back to it. `laki notice … --to <session>` is the same card inside Laki's window, on any page, its *Open* going to that session.
-  *Side chat*: a quick question about what it's doing, answered beside it (a copy of its chat) while it works.
+  *Side chat*: a quick question about what it's doing, answered beside it (a copy of its chat) while it works; its box
+  takes pictures, files, the mic and @ files as every prompt box does (one glass capsule everywhere).
   *Subagents · n* and *Background · n* over its box list what a Claude Code chat still runs (*Show output*, *Stop*), and a Codex chat's subagents (each a row titled by its task, its steps and report folded under it, *Failed* or *Stopped* when it didn't finish),
   and the status bar's *n running* lists the workspace's, finished ones too;
   an MCP tool's app (MCP Apps) shows under its call, and a `laki-ui` block in an answer is drawn with Laki's own

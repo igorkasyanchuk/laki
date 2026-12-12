@@ -2557,7 +2557,10 @@ edit; nothing is sent until you send it.
 the agent is doing ("why a new hook?") answered beside it while it keeps working; its own chat stays as it is. Claude
 Code's is answered by a copy of its chat (forked, reading files but changing nothing), Codex's by Laki AI's model from
 its chat so far. *Send to main chat* under an answer gives it to the agent when its turn ends; + starts the side chat
-over.
+over. Its box is the same as Laki AI's: paste or drop pictures and files, the mic, @ a file, ↑ for your last prompts,
+and what you typed stays until you send it. Every prompt box (the Reader's, Laki AI's, a bot's, a spec's, the
+extension studio's, New workspace) is one glass capsule, ringed while its answer runs; the Reader's takes pasted or
+dropped pictures too (a thumbnail over it, the pencil draws on one).
 
 **Continue in Codex** (or *Claude Code*): a Claude Code or Codex tab's right click starts the other agent in a tab beside
 it, in the same worktree, told to read a handover first: a file in the workspace's storage folder with the chat so far

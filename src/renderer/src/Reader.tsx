@@ -19,7 +19,8 @@ import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { UiBlock } from './UiBlock'
 import { drafts, draftsDue, keepDraft } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
-import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, useComplete, useHiddenPaste, usePromptHistory } from './PromptInput'
+import type { Img } from './PromptInput'
+import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, redrawn, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
@@ -251,12 +252,26 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   const outs = useSyncExternalStore(outbox.on, outbox.get)
   const phone = useSyncExternalStore(onPhone, isPhone) // quick replies over the box: a phone's (≤640px)
   const [arts, setArts] = useState(false) // Artifacts…' picker open
+  // V20: pictures pasted or dropped in (imageSave, to its workspace's storage), thumbnails over the box, their paths
+  // after the words as a prompt box's
+  const [imgs, setImgs] = useState<Img[]>([])
+  const [imgErr, setImgErr] = useState('')
+  const saveImg = (data: string, ext: string) => daemon.call<string>('imageSave', { data, ext, ws: tab.workspace })
+  const takeImgs = (fs: File[]) => {
+    const pics = fs.filter(f => f.type.startsWith('image/'))
+    setImgErr('')
+    for (const f of pics) void keepFile(f, saveImg).then(k => setImgs(x => [...x, { path: k.path, url: k.url }]), (e: Error) => setImgErr(`${f.name || 'image'}: ${e.message}`))
+    return pics.length > 0
+  }
+  const filesIn = (l: DataTransferItemList) => Array.from(l).flatMap(i => (f => (f ? [f] : []))(i.kind === 'file' ? i.getAsFile() : null))
   const send = () => {
     const t = text.trim()
-    if (!t) return
+    if (!t && !imgs.length) return
+    const was = imgs
     setText('')
+    setImgs([])
     if (look.scroll !== false) pinned.current = true // off: you stay where you were reading
-    void api.send(tab.id, withMentions(t, api.mentions?.(tab) ?? [])).catch(() => setText(t)) // a line for each @ it names
+    void api.send(tab.id, withImages(withMentions(t, api.mentions?.(tab) ?? []), was)).catch(() => (setText(t), setImgs(was))) // a line for each @ it names
   }
   // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
   // laki-send-next on the box (canceled: stay), the Send menu by api.next
@@ -570,7 +585,14 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           </div>
         )}
         {hidden.line}
-        <form className="rd-box capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}>
+        {imgErr && <p className="warn small rd-img-err">{imgErr}</p>}
+        {imgs.length > 0 && (
+          <div className="prompt-images rd-images">
+            {imgs.map(i => <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
+          </div>
+        )}
+        <form className="rd-box composer capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
+          onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={e => takeImgs(filesIn(e.dataTransfer.items)) && e.preventDefault()}>
           {tab.mode && (
             <button type="button" className={`rd-chip rd-mode${tab.mode === 'bypassPermissions' ? ' danger' : ''}`} data-tip={tab.modeUnknown ? `Claude's footer isn't on screen (a menu, a transcript view or a narrow pane hides it). Last seen: ${modeLabel(tab.mode)}` : 'Its permission mode: change it without restarting'} onClick={e => openMenu(e, modeItems(tab, m => api.setMode(tab.id, m).catch(() => {})))}>
               {tab.modeUnknown ? 'Mode unknown' : modeLabel(tab.mode)} ▾
@@ -594,6 +616,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
             onSelect={at.look}
             onBlur={at.blur} {...at.aria}
             onPaste={e => {
+              if (takeImgs(filesIn(e.clipboardData.items))) return void e.preventDefault() // V20: a picture: a thumbnail over the box
               // #10: a long paste kept as a file (as a prompt box's chip), its path in at the caret; ⇧⌘V: as text
               const { text: t, removed } = hidden.clean(e.clipboardData.getData('text/plain'))
               if (!longPaste(t)) return void (removed && (e.preventDefault(), document.execCommand('insertText', false, t))) // as typed: its undo has it
@@ -625,7 +648,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           {imp.button}
           {mic}
           {(q => (
-            <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={!text.trim()} data-tip={q ? 'Goes after this turn' : tab.status === 'running' && tab.steers ? 'Goes into this turn: it reads it as it works' : undefined}>
+            <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={!text.trim() && !imgs.length} data-tip={q ? 'Goes after this turn' : tab.status === 'running' && tab.steers ? 'Goes into this turn: it reads it as it works' : undefined}>
               {q && <Icon name="clock" size={13} />}
               {q ? 'Queue' : 'Send'}
             </button>

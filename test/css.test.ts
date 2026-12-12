@@ -270,7 +270,7 @@ test('frosted away: the bleed list and the Reader capsule settle, their geometry
   const css = readFileSync(new URL('../src/renderer/src/looks/frosted.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const block = /@media \(prefers-reduced-transparency: no-preference\) and \(prefers-contrast: no-preference\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
   const side = /html\.away\[data-look='frosted'\] \.app\[data-dz\]\[data-bleed\] \.sidebar \{([^}]*)\}/.exec(block)?.[1] ?? ''
-  const cap = /html\.away:not\(\.opaque, \.glass-full\)\[data-look='frosted'\] \.rd-box\.capsule \{([^}]*)\}/.exec(block)?.[1] ?? ''
+  const cap = /html\.away:not\(\.opaque, \.glass-full\)\[data-look='frosted'\] \.composer\.capsule \{([^}]*)\}/.exec(block)?.[1] ?? ''
   assert.match(side, /background: color-mix\(in oklch, var\(--side\) 84%, transparent\)/)
   assert.match(side, /box-shadow: [^;]*var\(--lift-1\)/)
   assert.match(cap, /box-shadow: [^;]*var\(--lift-1\)/)

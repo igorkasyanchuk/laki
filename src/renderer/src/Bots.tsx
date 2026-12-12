@@ -10,7 +10,7 @@ import { Modal } from './panels'
 import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP, EFFORTS, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
-import { api, openExternal } from './api'
+import { api, bridge, openExternal } from './api'
 import { BACKENDS, ChatAct, Message, openAsks, Tools, turns } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
@@ -23,7 +23,7 @@ import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
 import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, prPill, withBotMentions } from './text'
 import { ago } from '../../shared/widget'
-import { PromptInput, useDraft } from './PromptInput'
+import { Composer, PromptInput, useDraft } from './PromptInput'
 import { LoneRefs } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
@@ -862,7 +862,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
         {!thread && <BotTidy b={b} />}
         {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
         {b.goal && <BotGoal b={b} onErr={setErr} />}
-        <div ref={lift} className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
+        <Composer ref={lift} running={!!d?.busy} className={`ai-composer ${b.off ? 'off' : ''}`}>
           {!!named.length && (
             <div className="bot-mentions">
               {named.map(m => (
@@ -879,6 +879,9 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
             images={images}
             onImages={setImages}
             save={(data, ext) => api.call<string>('imageSave', { data, ext })}
+            saveFile={(data, name) => api.call<string>('fileSave', { data, name })}
+            dictate={bridge?.dictate}
+            dictationSettings={bridge?.dictationSettings}
             onSubmit={send}
             vault={onVault}
             focus
@@ -892,7 +895,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
               </button>
             }
           />
-        </div>
+        </Composer>
         {err && <div className="ai-err">{err}</div>}
       </div>
     </>

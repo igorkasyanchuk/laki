@@ -3,6 +3,7 @@
 // in Finder, Delete its own), Routines (its scheduled tasks: On, Run now, Skip next, New routine with starters); and two
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
+import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { type Agent, BOT_FOLDERS, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
@@ -661,7 +662,7 @@ export function BotPages({ b, view, at, setAt, onSpec }: { b: BotView; view: Vie
             botName={b.name}
             onGone={() => setAt(undefined)}
             api={{
-              call: api.call,
+              call: api.call.bind(api) as Call,
               aiOn: false,
               start: () => {},
               aiSettings: () => {},

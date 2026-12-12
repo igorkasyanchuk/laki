@@ -3,15 +3,19 @@
 // Send to main chat is a send that waits for its turn's end (by: side, so not one of your prompts).
 import { useEffect, useRef, useState } from 'react'
 import type { TabView } from '../../shared/types'
-import { sendIs } from '../../shared/keys'
-import { api } from './api'
+import { api, bridge } from './api'
 import { Markdown } from './MarkdownView'
-import { IconButton } from './ui'
+import type { Complete } from './PromptInput'
+import { Composer, PromptInput, useDraft, withImages } from './PromptInput'
+import { Icon, IconButton } from './ui'
 
 type Said = { who: 'you' | 'agent'; text: string; at: number }
-export function SideChat({ tab, onSent }: { tab: TabView; onSent: (text: string) => void }) {
+// V20: its box the compact composer: pictures and files pasted or dropped, the mic, @ files, ↑ your prompts, a draft
+// per tab (kept as Laki AI's are)
+export function SideChat({ tab, onSent, complete }: { tab: TabView; onSent: (text: string) => void; complete?: Complete }) {
   const [s, setS] = useState<{ said: Said[]; busy: boolean; forks: boolean } | null>(null)
-  const [text, setText] = useState('')
+  const [text, setText, images, setImages] = useDraft(`side:${tab.id}`)
+  const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const load = () => api.call<{ said: Said[]; busy: boolean; forks: boolean }>('sideState', { tab: tab.id }).then(setS, () => {})
@@ -23,12 +27,14 @@ export function SideChat({ tab, onSent }: { tab: TabView; onSent: (text: string)
   }, [s?.busy])
   useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [s?.said.length, s?.busy]) // void: scrollIntoView answers with a promise now
   const ask = () => {
-    const q = text.trim()
-    if (!q || s?.busy) return
+    const [t, imgs] = [text, images]
+    const q = withImages(t.trim(), imgs)
+    if (!q || s?.busy || saving) return
     setErr('')
     setText('')
+    setImages([])
     setS(x => x && { ...x, busy: true, said: [...x.said, { who: 'you', text: q, at: Date.now() }] })
-    api.call('sideAsk', { tab: tab.id, text: q }).then(load, (e: Error) => (setErr(e.message), setText(q), load()))
+    api.call('sideAsk', { tab: tab.id, text: q }).then(load, (e: Error) => (setErr(e.message), setText(t), setImages(imgs), load()))
   }
   const toMain = (i: number) => {
     const a = s!.said[i]
@@ -66,12 +72,33 @@ export function SideChat({ tab, onSent }: { tab: TabView; onSent: (text: string)
         <div ref={end} />
       </div>
       {err && <p className="field-err">{err}</p>}
-      <form className="sc-box" onSubmit={e => (e.preventDefault(), ask())}>
-        <textarea value={text} rows={2} placeholder={`Ask about ${tab.name}…`} onChange={e => setText(e.target.value)} onKeyDown={e => sendIs(e) && !e.nativeEvent.isComposing && (e.preventDefault(), ask())} />
-        <button type="submit" className="primary" disabled={!text.trim() || !!s?.busy}>
-          Ask
-        </button>
-      </form>
+      <div className="sc-dock">
+        <Composer size="compact" running={!!s?.busy}>
+          <PromptInput
+            value={text}
+            onChange={setText}
+            images={images}
+            onImages={setImages}
+            save={(data, ext) => api.call<string>('imageSave', { data, ext, ws: tab.workspace })}
+            saveFile={(data, name) => api.call<string>('fileSave', { data, name, ws: tab.workspace })}
+            dictate={bridge?.dictate}
+            dictationSettings={bridge?.dictationSettings}
+            onSubmit={ask}
+            enter
+            onBusy={setSaving}
+            focus={false}
+            rows={2}
+            ws={tab.workspace}
+            complete={complete}
+            placeholder={`Ask about ${tab.name}…`}
+            send={
+              <button type="button" className="primary ai-send" aria-label="Ask" disabled={(!text.trim() && !images.length) || !!s?.busy || saving} onClick={ask}>
+                <Icon name="arrowRight" size={14} />
+              </button>
+            }
+          />
+        </Composer>
+      </div>
     </div>
   )
 }

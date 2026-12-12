@@ -13,7 +13,8 @@ import { ChatMedia, Markdown, UiBlocks } from './MarkdownView'
 import { MediaBig, MediaRow } from './ChatMedia'
 import { type ChatUi, UiBlock } from './UiBlock'
 import { uiCap } from '../../shared/uiBlock'
-import { type Complete, type Inserts, PromptInput, useDraft } from './PromptInput'
+import type { Complete, Inserts } from './PromptInput'
+import { Composer, PromptInput, useDraft } from './PromptInput'
 import { ask as confirm, closeTo, escapes, Icon, IconButton, openFrom, Page, ScrollEdge, usePageSide, useToastLift } from './ui'
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
@@ -277,13 +278,14 @@ export function AiPage({
                   ))}
                 </div>
               )}
-              <div ref={lift} className={`nw-card nw-composer ai-composer ${ready ? '' : 'off'}`}>
+              <Composer ref={lift} running={!!d?.busy} className={`ai-composer ${ready ? '' : 'off'}`}>
                 <PromptInput
                   value={text}
                   onChange={setText}
                   images={images}
                   onImages={setImages}
                   save={(data, ext) => api.call<string>('imageSave', { data, ext })}
+                  saveFile={(data, name) => api.call<string>('fileSave', { data, name })}
                   dictate={bridge?.dictate}
                   dictationSettings={bridge?.dictationSettings}
                   onSubmit={ask}
@@ -308,7 +310,7 @@ export function AiPage({
                     </button>
                   }
                 />
-              </div>
+              </Composer>
               {err ? (
                 <div className="ai-err">{err}</div>
               ) : (

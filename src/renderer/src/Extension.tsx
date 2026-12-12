@@ -20,7 +20,7 @@ import type { DeskAsk } from './Desk'
 import { highlight } from './highlight'
 import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
-import { PromptInput, useDraft } from './PromptInput'
+import { Composer, PromptInput, useDraft } from './PromptInput'
 import { extAgent, KitHero, SourceField, StudioSessions, WidgetCard, type WidgetsApi } from './Settings'
 import { Ghosts, ask, askText, escapes, Icon, IconButton, ON, Page, Switch, useMenu } from './ui'
 import { extMenuItems } from './extMenu'
@@ -391,13 +391,14 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
         {d?.ended && <p className="muted small">This chat ended after hours unused: what you type starts a new one.</p>}
       </div>
       <div className="ext-ai-dock">
-        <div className="nw-card nw-composer ai-composer">
+        <Composer size="compact" running={busy} className="ai-composer">
           <PromptInput
             value={text}
             onChange={setText}
             images={images}
             onImages={setImages}
             save={(data, ext) => daemon.call<string>('imageSave', { data, ext })}
+            saveFile={(data, name) => daemon.call<string>('fileSave', { data, name })}
             dictate={bridge?.dictate}
             dictationSettings={bridge?.dictationSettings}
             onSubmit={send}
@@ -411,7 +412,7 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
               </button>
             }
           />
-        </div>
+        </Composer>
         {err && <div className="ai-err">{err}</div>}
       </div>
     </div>

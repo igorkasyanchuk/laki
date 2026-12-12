@@ -6,3 +6,11 @@ styles.css `.capsule` (the class is `capsule`, not `glass`: `html.glass` is the 
 the pointer and moves its light once a frame; leaving the window unlights it. All four tokens go transparent in
 `html.opaque` (flat looks), `html.away` (the window behind another app) and Reduce transparency; the light also with
 Motion: None.
+
+**V20, one composer**: `PromptInput.tsx` `Composer` is every prompt box's shell (`nw-card nw-composer composer
+capsule`, `compact` or `hero`, `data-run` while a turn works): Laki AI's, a bot's, Side chat's, a spec's, the studio's,
+the quick window's and New workspace's; the Reader's form carries `composer capsule` itself. styles.css' `.composer.capsule`
+(the capsule's glass, a specular edge, a 2px ring in `--cap-ring`, `--cap-lift`; `.new-ws` sets both to its tint) and
+looks/frosted.css (blur, the lens but on hero, the breath on `[data-run]`). `Thumb` and `redrawn` are a pasted
+picture's thumbnail and its pencil, the Reader's too (its pictures: `imageSave` to its workspace, paths after the words).
+Side chat's box: `useDraft('side:<tab>')`, `completeOf` from Body.

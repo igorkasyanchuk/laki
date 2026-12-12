@@ -22,7 +22,7 @@ import { Markdown, outlineItems } from './MarkdownView'
 import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
-import { type Complete, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
+import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
 import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
 import { AcctBadge, AGENT_COLORS, ask, BigPic, closeTo, colorVar, copyImage, escapes, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
@@ -1334,7 +1334,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             </button>
           )}
         </div>
-        <div className="nw-card nw-composer">
+        <Composer size="hero">
           {prompting ? (
             <PromptInput
               value={p.prompt ?? ''}
@@ -1390,7 +1390,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               {filled || ' '}
             </div>
           )}
-        </div>
+        </Composer>
         {strayLine}
         {ag === 'claude' &&
           (m =>

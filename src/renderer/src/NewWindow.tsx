@@ -9,7 +9,7 @@ import { api, bridge, daemonBase, openExternal, reportView } from './api'
 import { setSecretHint } from './secretHint'
 import { AiPage } from './Ai'
 import { Glyph } from './Glyph'
-import { type Img, type Inserts, PromptInput, VoiceBar, withImages } from './PromptInput'
+import { Composer, type Img, type Inserts, PromptInput, VoiceBar, withImages } from './PromptInput'
 import { LAST_NEW, type LastNew, NewWorkspace } from './panels'
 import { DeviceTab, FilePreview, ghIssueOf, SidePanel } from './SidePanel'
 import type { Changes, Commits, DbRows, Edit, FileContent, FileList, FilesRoot, IssueView, PanelApi, PanelTab, PRFiles, Thread } from './SidePanel'
@@ -326,33 +326,35 @@ export function QuickWindow() {
           </button>
         )}
       </div>
-      <PromptInput
-        value={text}
-        onChange={change}
-        images={images}
-        onImages={setImages}
-        save={(data, ext) => api.call<string>('imageSave', { data, ext, ws: keepWs })}
-        saveFile={(data, name) => api.call<string>('fileSave', { data, name, ws: keepWs })}
-        artifacts={hasCap(view, 'artifact.pick') ? () => api.call<ArtPick[]>('artifactPick', { ws: keepWs }) : undefined}
-        local={!view?.workspaces.find(w => w.id === keepWs)?.host}
-        onBusy={setSaving}
-        onSubmit={send}
-        enter
-        rows={1}
-        shot={shot}
-        placeholder={tell ? (cloudVoice() || tell.dictation ? 'Say what to do with it… (or type)' : 'Type what to do with it…') : t?.kind === 'send' ? 'Tell the agent…' : t?.kind === 'ai' ? 'Ask Laki AI…' : 'What should the agent do?'}
-        tools={
-          <>
-            <IconButton icon="mic" title="Speak (⌘⇧M)" onClick={mic} />
-            {bridge?.quickShot && <IconButton icon="camera" title="A screenshot of a part of the screen (⌘⇧S)" onClick={snap} />}
-          </>
-        }
-        send={
-          <button type="button" className="primary" disabled={!t || busy || saving || !(text.trim() || images.length)} onClick={() => void send()}>
-            {busy ? 'Sending…' : 'Send ⏎'}
-          </button>
-        }
-      />
+      <Composer size="compact">
+        <PromptInput
+          value={text}
+          onChange={change}
+          images={images}
+          onImages={setImages}
+          save={(data, ext) => api.call<string>('imageSave', { data, ext, ws: keepWs })}
+          saveFile={(data, name) => api.call<string>('fileSave', { data, name, ws: keepWs })}
+          artifacts={hasCap(view, 'artifact.pick') ? () => api.call<ArtPick[]>('artifactPick', { ws: keepWs }) : undefined}
+          local={!view?.workspaces.find(w => w.id === keepWs)?.host}
+          onBusy={setSaving}
+          onSubmit={send}
+          enter
+          rows={1}
+          shot={shot}
+          placeholder={tell ? (cloudVoice() || tell.dictation ? 'Say what to do with it… (or type)' : 'Type what to do with it…') : t?.kind === 'send' ? 'Tell the agent…' : t?.kind === 'ai' ? 'Ask Laki AI…' : 'What should the agent do?'}
+          tools={
+            <>
+              <IconButton icon="mic" title="Speak (⌘⇧M)" onClick={mic} />
+              {bridge?.quickShot && <IconButton icon="camera" title="A screenshot of a part of the screen (⌘⇧S)" onClick={snap} />}
+            </>
+          }
+          send={
+            <button type="button" className="primary" disabled={!t || busy || saving || !(text.trim() || images.length)} onClick={() => void send()}>
+              {busy ? 'Sending…' : 'Send ⏎'}
+            </button>
+          }
+        />
+      </Composer>
       {tell && !err && <p className="muted small quick-tell">⏎ sends the picture and the words · E draws on it first · Esc drops both</p>}
       {err === 'mic' ? (
         <p className="field-err" role="alert">

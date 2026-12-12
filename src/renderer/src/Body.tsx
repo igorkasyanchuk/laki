@@ -31,7 +31,7 @@ import { allowTap, api, bridge, openExternal, openKeptLink } from './api'
 import { colorOf, wsName } from './appCtx'
 import { hasCap } from '../../shared/caps'
 import { isCopilot, isCursor, notInstalled, tabAgent } from '../../shared/install'
-import { keepFile } from './PromptInput'
+import { completeOf, keepFile } from './PromptInput'
 import { devServers, pendingWords, prNo, shipPrimary } from './text'
 import { resize, tabsOf } from '../../shared/layout'
 import { reviewQueue } from '../../shared/nextStep'
@@ -354,7 +354,7 @@ export function bodyOf(app: AppCtx) {
               root={artsIn === ws.id ? 'artifacts' : 'ws'}
               onRoot={(r: FilesRoot) => setArtsIn(r === 'artifacts' ? ws.id : null)}
               ext={ownWidgets.filter(w => w.on && placesOf(w).includes('panel')).map(w => ({ id: `ext:${w.id}` as const, label: w.name, icon: <ExtGlyph w={w} size={14} />, body: <WidgetPanel w={w} api={widgetApi} /> }))}
-              side={(t => t && <SideChat key={t.id} tab={t} onSent={done} />)(tab?.kind === 'agent' && tab.workspace === ws.id ? tab : view.tabs.find(t => t.workspace === ws.id && t.kind === 'agent'))}
+              side={(t => t && <SideChat key={t.id} tab={t} onSent={done} complete={completeOf(view, { ws: t.workspace, files: true })} />)(tab?.kind === 'agent' && tab.workspace === ws.id ? tab : view.tabs.find(t => t.workspace === ws.id && t.kind === 'agent'))}
               info={
                 <InfoTab
                 w={infoOf(ws)}
