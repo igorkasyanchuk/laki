@@ -216,6 +216,18 @@ command is asked each time), Deny; an Edit or Write outside its writable folders
 Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
 or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it).
 
+**Laki's own tools** (L1, `shared/tools.ts` `LAKI_TOOLS`, `aiOnly`: Laki AI's and bots', never an agent's laki mcp; their
+group `laki`): `laki_usage` (`usageDays` summed by `spendOf`, `prCosts`, `wsSpend`), `laki_health` (`doctor`,
+`resources`, `diskUsage`, `resourceStop`, `portKill`), `laki_git` (`commits`, `commitDiff`, `turnList`, `turnDiff`,
+`overlapCheck`), `laki_issues` (`issueList`, `issueView`, `issueComment`), `laki_pr` (`prThreads`, `prRerun`, `prSay`,
+`prLabel`, `prLabels`), `laki_search` (`omniSearch`, `fileSearchAll`) and `laki_notes` (`noteList`/`Get`/`New`/`Save`,
+`todoListGet`/`Save`; Markdown made blocks by `markdown.ts` `noteBlocks`, an item ticked by `todoTick`). No method of
+their own: each is the daemon's API. What reaches GitHub, stops a process, frees a port or writes over a note asks first
+in the tool (`aiPermission`, its tool named with its op: *laki_pr comment*, so Always for this bot is that op's alone).
+Outsiders' text (an issue, a thread, a hit, a diff) comes back fenced as untrusted data. A bot kept to its projects
+can't call `BOT_WIDE`'s (bots.ts `botScope`): the user's notes and To-dos, spend, search, this Mac's processes and disk.
+The read ones' methods are in `READ_METHODS`; their schemas count toward A21's 76 KB (`test/cli-more.test.ts`).
+
 **From Telegram** (`telegram.ts` `botNamed`): "Name: task" or "@Name task" goes to that bot (`tgHooks.ai` with `bot`),
 its answer back with its name, its question's buttons answered in its chat (`lastBot`); `/bots` (with Bots on) lists
 them. A bot keeps its own backend there; a CLI's only with From Telegram's full access (`aiAsk` says so). `ponytail:` its

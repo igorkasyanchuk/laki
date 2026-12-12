@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki AI and bots use Laki itself: spend by day, project, agent and model; Laki's health, processes and disk; a workspace's commits, turns and their diffs; issues; a PR's threads, labels and a re-run of its checks; search across everything; your Notes and To-dos. What reaches GitHub or stops something asks you first.
 - A bar chart in a chat can give each bar its own color (`colors`, or a `tone` map over its names); tables there size each column to its words and scroll sideways when wide.
 - A bot's page or report on a line of its own opens as a card even without backticks; Artifacts show when each was added, and an open one closes with ×.
 - A bot's chat keeps 600 messages, three times as many as before.

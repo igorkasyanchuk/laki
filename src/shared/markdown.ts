@@ -407,3 +407,23 @@ export function loneRef(inl: Inline[]): { ref: string; as: 'a' | 'img' | 'code' 
   if (x.t === 'code') return { ref: x.text.trim(), as: 'code' }
   return undefined
 }
+
+// L1: Markdown as BlockNote's blocks, for a note or a To-dos line written by Laki AI or a bot (laki_notes: Notes.tsx
+// and TodoList.tsx draw blocks): a line each, a heading (#–###), a checklist, bullet or numbered item, else a paragraph.
+// ponytail: plain text in each (bold, links and code inline stay as typed; nesting flat); BlockNote's own parser is the
+// renderer's, so a richer note is one the user writes there
+export function noteBlocks(md: string) {
+  const props = { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' }
+  const block = (type: string, text: string, more: object = {}) => ({ id: crypto.randomUUID(), type, props: { ...props, ...more }, content: text ? [{ type: 'text', text, styles: {} }] : [], children: [] })
+  return md
+    .split('\n')
+    .filter(l => l.trim())
+    .map(l => {
+      let m: RegExpExecArray | null
+      if ((m = /^(#{1,3})\s+(.*)$/.exec(l))) return block('heading', m[2].trim(), { level: m[1].length })
+      if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l))) return block('checkListItem', m[2].trim(), { checked: m[1] !== ' ' })
+      if ((m = /^\s*[-*+]\s+(.*)$/.exec(l))) return block('bulletListItem', m[1].trim())
+      if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) return block('numberedListItem', m[1].trim())
+      return block('paragraph', l.trim())
+    })
+}

@@ -2939,6 +2939,16 @@ bot on claude at Ask me or Full signs in with a token of its own: run `claude se
 your plan) and paste what it prints where its chat, Runs with or Permissions asks for it (kept as Laki AI's key is; a
 key in its profile's env works too). Without one it says so and doesn't start, rather than fail to sign in.
 
+**Laki's own tools.** Laki AI and every bot also reach Laki itself: what agents cost (by day, project, agent, model,
+the costliest workspaces, Laki AI and each bot, per merged PR, where one workspace's tokens went; `laki_usage`), how
+Laki is on this Mac (its checks, the heaviest tabs, disk by project; `laki_health`), a workspace's commits, each
+commit's and each turn's diff and the other workspaces changing the same files (`laki_git`), a project's issues and the
+thread of the one a workspace came from (`laki_issues`), a PR's review threads and labels (`laki_pr`), everything Laki
+keeps or a project's code (`laki_search`), and your Notes and To-dos (`laki_notes`: a new note, a line added, an item
+ticked). What reaches GitHub (a comment on a PR or issue, a label, checks run again), stops a process or frees a port,
+or writes over a note asks you first: *Allow once*, *Always for this bot*, *Deny*. A bot kept to some projects reads
+none of every project's at once (your notes and To-dos, spend, search, this Mac's processes and disk).
+
 **From Telegram.** *Name: task* or *@Name task* goes to that bot, its answer back with its name, its questions as
 buttons; `/bots` lists them. A bot on a CLI backend answers there only with Settings › AI › From Telegram's full access.
 
