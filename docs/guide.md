@@ -3481,7 +3481,11 @@ title large at the top and small in the glass head once you scroll.
   workspace-write` with its network on (laki, npm, git push). It can't go with *Bypass permissions* (that turns the
   sandbox off): Settings and the new-workspace page refuse the pair and say why. `laki preset set <name> --sandbox`.
   The defaults are the agents on your PATH (*Reset to the
-  agents installed* goes back to them; *Add a profile for…* adds another agent's). Edit `claude` or `codex` to change how every new one starts; a tab started from a profile uses its current settings when it restarts or resumes.
+  agents installed* goes back to them). *Quick add* (beside the title, and in each agent's group) adds ready-made
+  profiles: a tab per agent and Cursor and Copilot, its chips (Opus · high, Sonnet · medium · auto, Plan only, YOLO…) and
+  some from the agent's own model list; click the ones you want, pick a permission mode or an account for all of them if
+  you like, and *Add 3 profiles*; the toast's Undo takes them back. YOLO (bypass permissions) is red and says what it means
+  before it's added; *Empty profile* and *A command* add a blank one. Edit `claude` or `codex` to change how every new one starts; a tab started from a profile uses its current settings when it restarts or resumes.
 - *What it sees* (Claude Code and Codex, in their group in *Agents & profiles*; a workspace's Info has *What claude
   sees* too): the rule files the agent loads in that project, in order and with their sizes (CLAUDE.md files and what
   they import, AGENTS.md files), how much of Laki's memory it gets, and the MCP servers its own config gives it (env
@@ -3532,7 +3536,7 @@ title large at the top and small in the glass head once you scroll.
   without its tools. *Sign in* runs Codex's own `codex mcp login planetscale` for that tab's account in a terminal tab,
   and once it's in, the tab restarts with its chat to reconnect it; on Claude Code it types `/mcp` at its prompt, where
   you pick the server and sign in. × hides it until the agent starts again. *What it sees* marks such a server too.
-- **Cursor**: *Add a profile for…* › *Cursor* (there already when `cursor-agent` is installed) adds Cursor's agent CLI,
+- **Cursor**: *Quick add* › *Cursor* (there already when `cursor-agent` is installed) adds Cursor's agent CLI,
   `cursor-agent acp`, spoken to over the Agent Client Protocol: its tabs open in the Reader. The new-workspace page's
   model and effort menus list the models Cursor offers; its chats come back after a restart or sleep; signed out, its
   tab shows the same band, whose *Sign in* runs `cursor-agent login`. Not installed: *Install in a terminal*.

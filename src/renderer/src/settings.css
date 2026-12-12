@@ -321,3 +321,22 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .dz[data-dz~='frosted'] .dz-rail { border-radius: var(--dr) 0 0 var(--dr); }
 .dz[data-dz~='frosted'] .dz-side { border-radius: 0 var(--dr) var(--dr) 0; }
 .dz[data-dz~='frosted'] .dz-main { margin-left: var(--g); border-radius: var(--dr); overflow: hidden; }
+/* U28: Quick add (QuickAdd.tsx): an agent's tabs, its ready-made profiles as chips (pressed: picked; bad: bypass), a
+   mode and an account for all, the names, the warning */
+.qa-head { display: flex; align-items: center; gap: var(--sp-4); }
+.qa-head button { font-size: var(--fs-2); font-weight: 400; }
+.quick-add { width: 560px; gap: var(--sp-4); overflow-y: auto; }
+.quick-add h3 { margin: 0; }
+.qa-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.qa-tabs button { padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); }
+.qa-tabs button[aria-selected='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.qa-chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.qa-chip { display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-pill); }
+.qa-chip[aria-pressed='true'] { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.qa-chip.bad { color: var(--error); border-color: color-mix(in srgb, var(--error) 50%, var(--line)); }
+.qa-chip.bad[aria-pressed='true'] { border-color: var(--error); background: var(--error); color: var(--on-error); }
+.qa-for-all { display: flex; flex-wrap: wrap; gap: var(--sp-5); }
+.qa-for-all label { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-2); }
+.qa-warn { display: flex; gap: var(--sp-3); align-items: flex-start; margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--error) 50%, var(--line)); border-radius: var(--r-m); color: var(--error); }
+.qa-warn .icon-svg { flex: none; margin-top: var(--sp-1); }
+.qa-foot { gap: var(--sp-3); align-items: center; }

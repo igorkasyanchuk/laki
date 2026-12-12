@@ -71,3 +71,13 @@ signed in when `usage.ts` `claudeCred(dir)` finds a token: the Keychain item `Cl
 the popup each (Usage.tsx `mostRoom`: 20 points ahead). `accountRm` (refused while a live tab is on it) removes the folder (one under `<data>/accounts`; the
 links, not their targets) and claude's Keychain item. Laki AI's claude/codex backends take the preset's account, else
 the default. Tested in `test/accounts.test.ts` (the fake `security` keeps an account's item in `$HOME/keychain-<name>`).
+
+U28, Quick add: renderer/QuickAdd.tsx over shared/starters.ts. `STARTERS` per agent (test/starters.test.ts holds each
+to MODELS, EFFORTS, PERMS and FAST: one they don't allow fails), `fromModels` (4 chips at most from `agentModels`, the
+palette's one call: the default model first, its top and a middle effort; a model modelCheck's pattern refuses gets
+none), `starterPreset` (a free name, the mode and account picked for all where the agent has them, a new install's
+sandbox, wrapNew's wrapper; bypass: never the agent's own sandbox, the wrapper on a Mac, none on Linux, the warning
+says so). A starter never sets args, env, cmd (but Cursor's and Copilot's own), envAllow or net. Saved as any
+Settings edit (settingsSet, the window's only), each after its agent's last profile (`placed`); App's toast's Undo
+puts the list back (through onSave once the page is closed). Not installed: only known while the daemon's own list is in
+use (no saved profiles). The old *Add a profile for…* select went: every agent it offered is a tab.

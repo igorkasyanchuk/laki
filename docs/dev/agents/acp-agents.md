@@ -32,7 +32,7 @@ the Session an `AcpPty` for a pty, so the rest of Laki goes as for any agent:
 tried with the fakes in `test/fakes/acp-agent`, `test/fakes/cursor-agent` and Gemini CLI 0.4.1's `--experimental-acp` handshake.
 
 **Cursor** (C6, `shared/install.ts` `CURSOR`, `isCursor`): a ready-made profile, `cursor-agent acp` with `acp: true`, in
-a fresh install's list when `cursor-agent` is on PATH (core's `presets`) and in Settings' *Add a profile for…*. Its
+a fresh install's list when `cursor-agent` is on PATH (core's `presets`) and in Settings' *Quick add*. Its
 models (`accounts.ts` `agentModels` with `agent: 'acp'`: `acpAsk` runs its command, `initialize` and a `session/new` in
 the home folder, `acp.ts` `acpModels` reads the model select and `thought_level`'s efforts, kept a day, 5 minutes after
 none) fill the new-workspace page's model and effort menus (panels.tsx `acpPro`). Laki AI's own ACP backends are asked
@@ -44,7 +44,7 @@ MCP server: `~/.cursor/mcp.json`'s `mcpServers`, shown to paste). Not installed:
 (`CURSOR_INSTALL`).
 
 **GitHub Copilot** (`shared/install.ts` `COPILOT`, `isCopilot`): a ready-made profile as Cursor's, `copilot --acp`
-with `acp: true`, in a fresh install's list when `copilot` is on PATH and in Settings' *Add a profile for…*. From its
+with `acp: true`, in a fresh install's list when `copilot` is on PATH and in Settings' *Quick add*. From its
 docs (Nov 2026): Copilot CLI's ACP server is `copilot --acp` (stdio by default; public preview,
 https://docs.github.com/en/copilot/reference/acp-server); one-shot runs are `-p`, a session resumes with `--resume` /
 `--continue`, `--model`, permission flags (`--allow-tool`, `--allow-all-tools`…), hooks only from its own files

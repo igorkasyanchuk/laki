@@ -1,6 +1,7 @@
 // Settings › General's system parts: the storage folder's use, Updates (and Go back), the laki command, Uninstall
 // and Backup, out of Settings.tsx (test/docs.test.ts SETTINGS_MAX)
 import { docUrl } from '../../shared/types'
+import { WRAPPED } from '../../shared/starters'
 import type { UninstallRow } from '../../shared/types'
 import { RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, outLine } from '../../shared/update'
 import type { UpdateState } from '../../shared/update'
@@ -33,7 +34,7 @@ export function StorageUse({ api, dir }: { api: () => Promise<{ dir: string; byt
 }
 // a new profile of an agent Laki turns no sandbox on for (gemini: agy, grok, opencode, pi), on a Mac: the wrapper sandbox
 // suggested on (shared/wrap.ts); off for every profile you had
-export const wrapNew = (agent: string) => (/Mac/.test(navigator.userAgent) && ['gemini', 'grok', 'opencode', 'pi'].includes(agent) ? { wrap: 'macos' as const } : {})
+export const wrapNew = (agent: string) => (/Mac/.test(navigator.userAgent) && WRAPPED.includes(agent) ? { wrap: 'macos' as const } : {})
 // #G1: Go back to the version before the last update (main's back.ts kept it and checked it): asked first, with what
 // its older data format means; the app relaunches as it, and the daemon's bar then offers to restart that too
 function GoBack({ back, now }: { back: NonNullable<UpdateState['back']>; now: string }) {

@@ -134,6 +134,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Settings › Security: What's open drawn first, a profile that never asks in it (yolo, made for the shot, gone at
     // the next step) with its Change it
     ['settings-security', async () => (await rpc('presetSave', { name: 'yolo', add: true, set: { agent: 'claude', args: '--dangerously-skip-permissions' } }), await link('laki://settings/security')()), async () => (await hasText('.settings-nav > button.on', 'Security')) && (await hasText('.settings-main .open-row', 'Profile yolo'))],
+    // U28: Quick add: three of Claude Code's ready-made profiles picked and added, then Undo; YOLO picked: its warning
+    // (left unadded: board's link closes the page)
+    ['quick-add', async () => {
+      await link('laki://settings/presets')()
+      await waitFor(() => has('.qa-head button'), 'Quick add')
+      await click('.qa-head button')()
+      await waitFor(() => has('.quick-add .qa-chip'), 'its chips')
+      for (const c of ['Sonnet · medium · auto', 'Opus · high', 'Fable · medium']) await clickText('.quick-add .qa-chip', c)
+    }, () => hasText('.quick-add .qa-foot .primary', 'Add 3 profiles')],
+    ['quick-add-added', async () => {
+      await click('.quick-add .qa-foot .primary')()
+      const want = [{ name: 'sonnet-medium-auto', model: 'sonnet', effort: 'medium', perm: 'auto' }, { name: 'opus-high', model: 'opus', effort: 'high' }, { name: 'fable-medium', model: 'fable', effort: 'medium' }]
+      await waitFor(async () => (v => want.every(w => v.presets.some(p => p.name === w.name && p.agent === 'claude' && p.model === w.model && p.effort === w.effort && p.perm === w.perm)))(await rpc<View>('state')), 'the three saved', 5000)
+    }, '.toast-undo'],
+    ['quick-add-undo', async () => {
+      await click('.toast-undo')()
+      await waitFor(async () => !(await rpc<View>('state')).presets.some(p => ['sonnet-medium-auto', 'opus-high', 'fable-medium'].includes(p.name)), 'the three gone', 5000)
+    }, async () => !(await has('.quick-add'))],
+    ['quick-add-yolo', async () => (await click('.qa-head button')(), await waitFor(() => has('.quick-add .qa-chip'), 'its chips'), await clickText('.quick-add .qa-chip', 'YOLO')), '.quick-add .qa-warn'],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)

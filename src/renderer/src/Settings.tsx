@@ -12,7 +12,7 @@ import { Terminal } from '@xterm/xterm'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
 import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
-import { COPILOT, CURSOR, isCopilot, isCursor } from '../../shared/install'
+import { isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
 import { api, bridge, openExternal } from './api'
@@ -45,6 +45,8 @@ import { OutLoud, TalkOptions } from './SettingsTalk'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
 import { BackupField, CliField, StorageUse, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
+import { QuickAdd } from './QuickAdd'
+import { placed } from '../../shared/starters'
 import type { BackupApi, CliApi, UninstallApi } from './SettingsSystem'
 import { HotkeyField, KeyField, KeysSection } from './SettingsKeys'
 export * from './settingsBase'
@@ -220,6 +222,7 @@ export type AppSettings = Paint & {
   usageNote?: boolean // R4: Resources' one-time note
   presets?: Preset[] | null // null: the daemon's defaults (every agent installed)
   hideSecrets?: boolean // shared/types.ts Settings': secret-looking variables kept from agents
+  sandboxNew?: boolean // a new install's: claude and codex start in their sandbox (Quick add's profiles too)
   updateDot?: boolean // A9: a dot on the rail's Settings while a newer agent CLI is out (unset: off; its tooltip says so either way)
   hideSecretsAsked?: boolean
   promptTyped?: boolean // shared/types.ts Settings'
@@ -665,6 +668,7 @@ export function SettingsPage(p: {
   typeIn?: (cmd: string, project?: string) => void // F6's What it sees: the agent's CLI command typed in a terminal (App's termType)
   openTab?: (tab: string) => void // a tab Settings made (an agent CLI's update): shown, Settings closed
   versions?: boolean // A9: the daemon lists the agents' CLIs (agent.versions)
+  done?: (text: string, undo?: () => void) => void // App's toast with a check (Quick add's Undo)
   onSection?: (id: string) => void // each section it shows (Get started's steps)
   onMemory?: (project: string) => void // a project's Memory row: its page's Memory tab
   achievements?: AchievementsApi // App's: the count, on or off, the page
@@ -830,6 +834,12 @@ export function SettingsPage(p: {
     location.reload()
   }
   const freeProfile = (base: string) => (presets.some(x => x.name === base) ? `${base}-${[...Array(99).keys()].find(n => n > 1 && !presets.some(x => x.name === `${base}-${n}`))}` : base)
+  const emptyProfile = (agent: Preset['agent']) => setPresets([...presets, { name: freeProfile(agent === 'command' ? 'command' : agent), agent, ...wrapNew(agent) }])
+  // U28: Quick add's (QuickAdd.tsx) after their agent's profiles; Undo: the list as it was (saved at once, the page closed)
+  const [quick, setQuick] = useState<string | null>(null)
+  const alive = useRef(true)
+  useEffect(() => () => void (alive.current = false), [])
+  const quickAdd = (made: Preset[]) => (was => (setPresets(placed(was, made)), p.done?.(`Added ${made.length === 1 ? made[0].name : `${made.length} profiles`}`, () => (alive.current ? setPresets(was) : save.current({ presets: was } as AppSettings)))))(presets)
   // the accounts and their limits while Agents & profiles is open (a sign-in in its terminal shows up)
   const [accts, setAccts] = useState<AccountView[]>([])
   const [usage, setUsage] = useState<AgentUsage[]>([])
@@ -2837,7 +2847,7 @@ export function SettingsPage(p: {
           )}
           {on('presets') && (
             <>
-              <h2>Agents & profiles</h2>
+              <h2 className="qa-head">Agents & profiles <button className="small" onClick={() => setQuick('')}><Icon name="plus" /> Quick add</button></h2>
               <p className="muted small">
                 An agent is a CLI Laki starts (Claude Code, Codex…); a profile is how it starts: its model, effort, permission and fast mode, account, flags and env. Each profile
                 that's on is in the new-tab menu, the new-workspace page and scheduled tasks; switch off the ones you don't use (their tabs still start). Flags go
@@ -3023,31 +3033,20 @@ export function SettingsPage(p: {
                     ),
                   )}
                   <div className="row">
-                    <button onClick={() => setPresets([...presets, { name: freeProfile(agent === 'command' ? 'command' : agent), agent, ...wrapNew(agent) }])}>
-                      <Icon name="plus" /> Add {agent === 'command' ? 'command' : `${AGENT_NAMES[agent]} profile`}
+                    <button onClick={() => (agent === 'command' ? emptyProfile(agent) : setQuick(agent))}>
+                      <Icon name="plus" /> {agent === 'command' ? 'Add command' : 'Quick add'}
                     </button>
                   </div>
                 </Group>
               ))}
               <div className="row">
-                <select value="" aria-label="Add a profile for another agent" onChange={e => e.target.value && setPresets([...presets, e.target.value === 'cursor' ? { ...CURSOR, name: freeProfile('cursor') } : e.target.value === 'copilot' ? { ...COPILOT, name: freeProfile('copilot') } : { name: freeProfile(e.target.value), agent: e.target.value as Preset['agent'], ...wrapNew(e.target.value) }])}>
-                  <option value="">Add a profile for…</option>
-                  {!presets.some(x => isCursor(x)) && <option value="cursor">Cursor (its agent CLI, cursor-agent)</option>}
-                  {!presets.some(x => isCopilot(x)) && <option value="copilot">GitHub Copilot (its CLI, copilot)</option>}
-                  {[...AGENTS, 'command' as const]
-                    .filter(a => !presets.some(x => x.agent === a) && !isAccountAgent(a))
-                    .map(a => (
-                      <option key={a} value={a}>
-                        {a === 'command' ? 'A command' : AGENT_NAMES[a]}
-                      </option>
-                    ))}
-                </select>
                 {s.presets && (
                   <button className="link" onClick={() => setPresets(null)}>
                     Reset to the agents installed
                   </button>
                 )}
               </div>
+              {quick !== null && <QuickAdd start={quick} presets={presets} accounts={accts} missing={s.presets ? undefined : [...AGENTS, 'cursor', 'copilot'].filter(a => !p.presets.some(x => x.agent === a || (a === 'cursor' && isCursor(x)) || (a === 'copilot' && isCopilot(x))))} sandboxNew={s.sandboxNew} onAdd={quickAdd} onEmpty={emptyProfile} onClose={() => setQuick(null)} />}
               <McpServers
                 title="MCP servers"
                 hint="For every project's agents, given as they start (a project's own add to these; the same name: the project's); never written into the agents' own config"
