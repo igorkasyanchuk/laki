@@ -69,25 +69,41 @@ export function tookText(ms?: number) {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }
-// an answer's first lines as plain text: Markdown's marks out (headings, emphasis, code fences and ticks, links as
-// their words, list bullets, quotes), blank lines skipped, each line cut
-export function plainLines(md: string | undefined, n = 3, max = 160) {
-  return (md ?? '')
-    .replace(/```[^\n]*\n?/g, '')
-    .split('\n')
-    .map(l =>
-      l
-        .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/(\*\*|\*|~~|`)(?=\S)([^\n]*?\S)\1/g, '$2')
-        .replace(/(?<!\w)(__|_)(?=\S)([^\n]*?\S)\1(?!\w)/g, '$2') // _emphasis_, never parse_line_end
-        .replace(/`/g, '')
-        .trim(),
-    )
-    .filter(Boolean)
-    .slice(0, n)
-    .map(l => (l.length > max ? `${l.slice(0, max - 1)}…` : l))
+// an answer's first lines as plain text: Markdown's marks out (headings, quotes, list bullets and task boxes, emphasis,
+// code ticks, a table's pipes, links and images as their words: an empty one as its host and path, a bare laki:// link
+// gone), blank lines skipped, each line cut with …. A fenced block's lines are left out when there is prose around it;
+// an answer that is only code: its first line (U22)
+const FENCE = /^\s{0,3}(```|~~~)/
+const LINK = /!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)/g // a URL's one level of (…): Foo_(bar)
+const RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$|^\s*([-*_])(\s*\3){2,}\s*$/ // a table's |---|:-:| or a --- line
+const cut = (l: string, max: number) => (l.length > max ? `${l.slice(0, max - 1).trimEnd()}…` : l)
+const plainOf = (line: string) => {
+  if (RULE.test(line)) return ''
+  let l = line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^\s*(>\s?)+/, '').replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '')
+  if (/^\s*\|.*\|\s*$/.test(l)) l = l.trim().slice(1, -1).split('|').map(c => c.trim()).filter(Boolean).join(' · ') // a table's row
+  return l
+    .replace(LINK, (_, words: string, url: string) => words.trim() || url.replace(/^[a-z][\w+.-]*:\/\//i, '').replace(/[?#].*$/, '').replace(/\/$/, ''))
+    .replace(/<?\blaki:\/\/[^\s>)]*>?/g, '')
+    .replace(/(\*\*|\*|~~|`)(?=\S)([^\n]*?\S)\1/g, '$2')
+    .replace(/(?<!\w)(__|_)(?=\S)([^\n]*?\S)\1(?!\w)/g, '$2') // _emphasis_, never parse_line_end
+    .replace(/`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
+export function plainLines(md: string | undefined, n = 3, max = 160) {
+  const prose: string[] = []
+  let code = ''
+  let fenced = false
+  for (const l of (md ?? '').split('\n')) {
+    if (prose.length >= n) break
+    if (FENCE.test(l)) fenced = !fenced
+    else if (fenced) code ||= l.trim()
+    else (p => p && prose.push(p))(plainOf(l))
+  }
+  return (prose.length ? prose : code ? [code] : []).map(l => cut(l, max))
+}
+// U22: an answer as one line of plain text (a bot's last word, a card's, a notification's), its first lines joined
+export const plainLine = (md: string | undefined, max = 160) => cut(plainLines(md, 8, Infinity).join(' '), max)
 // a reply from the bubbles: to an agent that asks with a menu, only its options (typed keys would pick one); else text,
 // queued while it works
 export const replyOf = (f: { status: string; ask?: { options: unknown[] } }) => (f.status === 'waiting' && f.ask?.options.length ? 'options' : 'text')

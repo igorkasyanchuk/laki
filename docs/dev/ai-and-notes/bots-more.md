@@ -202,3 +202,15 @@ scrolls (its `ScrollEdge`) over a pinned foot in the sidebar's look: at work / o
 asks), today's spend (`BotView.spend` summed; a click: laki://usage), then List | Board and Pause all (its held count a
 badge). The head keeps only Bots and ⋯, but shows the same controls on Board (no list) and, through `.bots-head-ctl`,
 in a narrow window (`.narrow .ai-chats` hides the list).
+
+## Previews in plain words (U22)
+
+`shared/island.ts` `plainLine(md, max = 160)` (on `plainLines`) is every one-line preview of an answer: a bot's `last`,
+its `ask.text` and `next.text` (bots.ts `botsView`, `nextOf`), botWork.ts' workspace `last`, the sidebar's Cards line
+and hover peek, the Bots list's and Board's line, a done turn's Mac notification (useDaemon.ts) and its phone push
+(phone.ts: its lines through `plainLines`, the last one and the last that asks). Headings, quotes, list bullets and task
+boxes, emphasis (never a snake_case word's `_`), code ticks, a table's pipes and its `|---|` row go; a link or an image
+is its words (an empty one its host and path), a bare `laki://` link goes; a fenced block's lines go when there is prose
+around it (only code: its first line); whitespace collapses and the line is cut with `…`. What's stored is never
+touched: chat.json, the Reader and the chats keep the Markdown. Tested in `test/island.test.ts` (U22) and
+`test/bots.test.ts`.

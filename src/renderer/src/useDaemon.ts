@@ -2,6 +2,7 @@
 // bridge's (a notification's tab, laki:// links, the menu bar's screenshot); connected once, with the first render's
 // handlers (a: App's setters, refs and the handlers it reads, as before this moved out of App)
 // the events that notify or toast about a workspace: none for one Recording mode hides
+import { plainLine } from '../../shared/island'
 import type { AppInfo } from './Settings'
 import type { Call } from '../../shared/api'
 import { type Dialog, wsName } from './appCtx'
@@ -126,7 +127,7 @@ export function useDaemon(a: DaemonCtx) {
           const row = m.kind === 'waiting' && t ? s?.waitRows?.[waitKind(t, m.text)] : undefined
           if (!t || shown || (!m.bell && (s?.notify === false || (row?.mac ?? s?.notifyOn?.[m.kind as NotifyKind]) === false || t.muted || w?.muted)) || (m.kind === 'waiting' && t.status !== 'waiting')) return
           const perm = m.kind === 'waiting' && t.ask?.tool ? t.ask : undefined // claude's permission ask: what it wants to do
-          const body = perm?.args ? argsBody(perm) : perm ? `${perm.what ?? ''}${perm.diff ? (c => ` (+${c.add} −${c.del})`)(diffCounts(perm.diff)) : ''}` : m.kind === 'waiting' ? `needs you${m.text ? `: ${m.text}` : ''}` : m.kind === 'limit' ? 'hit a usage limit' : m.text || 'finished'
+          const body = perm?.args ? argsBody(perm) : perm ? `${perm.what ?? ''}${perm.diff ? (c => ` (+${c.add} −${c.del})`)(diffCounts(perm.diff)) : ''}` : m.kind === 'waiting' ? `needs you${m.text ? `: ${m.text}` : ''}` : m.kind === 'limit' ? 'hit a usage limit' : plainLine(m.text, 500) || 'finished'
           // a button per choice of its menu (its "don't ask again" one as Always: <rule>); a permission prompt whose menu
           // wasn't read: Allow and Deny, its first and last
           // one that doesn't fit is cut with … and gets none, as one with a bidi or invisible character (noteWhole), or a

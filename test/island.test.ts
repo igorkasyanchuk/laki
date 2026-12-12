@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLine, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -88,6 +88,33 @@ test("a reply's words: the answer's first lines as plain text, how long the turn
   assert.equal(replyOf({ status: 'waiting', ask: { options: [{}, {}] } }), 'options') // typed keys would pick one
   assert.equal(replyOf({ status: 'waiting' }), 'text')
   assert.equal(replyOf({ status: 'done' }), 'text')
+})
+
+test('U22: plainLine: Markdown and laki:// links out of a one-line preview, the words kept', () => {
+  const md = [
+    '### Готово / Done',
+    '',
+    'Зробив **виправлення** у [Neon](laki://ws/ws-n31z?tab=2b891aae), see `inline_code` and parse_line_end.',
+    '- [x] tests pass',
+    '> ~~old~~ new',
+    '```ts',
+    'const secret = 1',
+    '```',
+    '| file | +/- |',
+    '|---|:-:|',
+    '| a.ts | 2 |',
+    'See [wiki](https://en.wikipedia.org/wiki/Foo_(bar)), [](https://example.com/a/b?q=1) and laki://ws/x',
+  ].join('\n')
+  assert.deepEqual(plainLines(md, 9), ['Готово / Done', 'Зробив виправлення у Neon, see inline_code and parse_line_end.', 'tests pass', 'old new', 'file · +/-', 'a.ts · 2', 'See wiki, example.com/a/b and'])
+  const one = plainLine(md)
+  assert.ok(!/[*`#[\]|]|laki:\/\/|const secret/.test(one), one) // no marks, no link, no code body (prose around it)
+  assert.ok(one.startsWith('Готово / Done Зробив виправлення у Neon'))
+  assert.equal(plainLine('```js\n\nconst x = 1\nmore\n```'), 'const x = 1') // only code: its first line
+  assert.equal(plainLine('Fixed parse_line_end and snake_case_x in _really_ **now**'), 'Fixed parse_line_end and snake_case_x in really now')
+  assert.equal(plainLine('Привіт '.repeat(40), 30), `${'Привіт '.repeat(5).slice(0, 29).trimEnd()}…`) // cut at max with …
+  assert.equal(plainLine('word '.repeat(10), 30).length <= 30, true)
+  assert.equal(plainLine(undefined), '')
+  assert.equal(plainLine('***\n---'), '') // rules only
 })
 
 // Q4: an edge bubble's card pinned to answer from

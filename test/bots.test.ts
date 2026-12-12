@@ -91,6 +91,13 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
   assert.equal(or.hits.length, 4, 'nothing went')
   await rig.rpc('settingsSet', { bots: true })
 
+  // U22: its last word in the list in plain words, the link as its name; its chat keeps the Markdown
+  const md = '### Готово\n\n**Fixed** `parse_line_end` in [Neon](laki://ws/typo?tab=x).\n\n```ts\nconst a = 1\n```'
+  or.answers.push(reply({ content: md }, { prompt_tokens: 1, completion_tokens: 1, cost: 0 }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'status?' })
+  assert.equal((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).last, 'Готово Fixed parse_line_end in Neon.')
+  assert.equal((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.findLast((m: any) => m.role === 'ai').text, md)
+
   // deleted: its folder to the Trash, its chat gone with it, the workspace it started still says so
   await rig.rpc('botRm', { id: bot.id })
   assert.ok(!existsSync(join(rig.data, 'bots', bot.id)))

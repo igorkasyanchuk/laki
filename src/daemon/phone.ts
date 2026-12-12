@@ -8,6 +8,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { type WaitKind, waitKind } from '../shared/ask.ts'
 import { badgeOf } from '../shared/nextStep.ts'
+import { plainLines } from '../shared/island.ts'
 import { answerOk, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
 import { answered } from './askStreak.ts'
 import { answer, changed, log, rtOf, save, sessions, state, touched, view } from './core.ts'
@@ -95,8 +96,10 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
   const wait = kind === 'waiting' ? ++waitN : 0
   if (wait) waits.set(tab.id, wait)
   if (hold && kind === 'done') return void log(`push held: ${tab.name} is done, you're at the Mac`)
-  // a wait's message; a done turn's last line that asks something
-  const question = (kind === 'waiting' ? text : text.split('\n').reverse().find(l => l.trim().endsWith('?')) ?? '').trim().slice(0, 500)
+  // a wait's message; a done turn's last line that asks something; a done one's lines as plain words (U22: no **, no
+  // [words](laki://…) on the phone)
+  const said = kind === 'done' ? plainLines(text, Infinity, 500) : []
+  const question = (kind === 'waiting' ? text : (said.findLast(l => l.endsWith('?')) ?? '')).trim().slice(0, 500)
   // a wait goes a moment later, with its menu (drawn after the hook, often), unless it's over by then
   const go = () => {
     const s = sessions.get(tab.id)
@@ -112,14 +115,14 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     const wk = kind === 'waiting' ? waitKind({ ask: perm ? { options: ask?.options ?? [], tool: perm.tool } : ask, planAsk: rtOf(tab.id).planAsk, secret: rtOf(tab.id).secret, elicit: rtOf(tab.id).elicit }, text) : undefined
     const to = wk && !bell ? rowOf(t, wk) : t
     if (!to.hook && !to.tg && !to.sl) return void log(`push not sent: ${tab.name}'s ${wk === 'perm' ? 'permission ask' : wk === 'ask' ? 'question' : 'wait'} is off for the phone`)
-    const said = perm ? `${perm.tool}: ${redact(perm.what)}` : question
+    const says = perm ? `${perm.tool}: ${redact(perm.what)}` : question
     // Telegram's done one: the agent's last line and the workspace's diff (+add −del · files), a reply to it goes back
     const st = kind === 'done' ? stats.get(tab.workspace) : undefined
-    const last = kind === 'done' ? (text.split('\n').map(l => l.trim()).filter(Boolean).at(-1) ?? '').slice(0, 500) : ''
+    const last = said.at(-1) ?? ''
     // Telegram's ask: an Edit's change too (tgDiff; titles only and none drop it, plainPush), its file to number it by
     const file = perm?.diff && ws && !ws.host ? (perm.what.startsWith('~/') ? join(homedir(), perm.what.slice(2)) : isAbsolute(perm.what) ? perm.what : join(ws.path, perm.what)) : undefined
     const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : ''].filter(Boolean).join('\n') || undefined } : perm?.diff ? { diff: { text: perm.diff, file } } : undefined
-    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: said || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg, slTaps: !(perm?.tool === 'Bash' && risky(perm.what)) })
+    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: says || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg, slTaps: !(perm?.tool === 'Bash' && risky(perm.what)) })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
   if (kind === 'waiting') setTimeout(go, hold ? Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000 : Number(process.env.LAKI_PUSH_WAIT_MS) || 800) // tests' shorter

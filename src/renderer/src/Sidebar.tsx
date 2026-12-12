@@ -1,6 +1,7 @@
 // The sidebar: its head, the picked rows' bar, Needs you, Pinned, each project's workspaces (its groups, the ones being
 // made), the timers and the foot (Sidebar), and what its rows are made of (sideOf: a workspace's row, a group's head,
 // the peek card App shows over everything). App renders them with what appCtx.ts says they read.
+import { plainLine } from '../../shared/island'
 import { ServersSide } from './RemoteServers'
 import { ToolGroup } from './TabBar'
 import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
@@ -278,7 +279,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const yes = words ? null : prMarks(w.pr)
     const fact = words ? rowFact(w, wt) : undefined
     const pill = words && w.pr && settings.prIcon !== false ? prPill(w.pr) : undefined
-    const last = sideStyle === 'cards' ? wt.find(t => t.kind === 'agent' && t.last)?.last?.trim().replace(/\s+/g, ' ').slice(0, 300) : undefined // a card's: the agent's last answer
+    const last = sideStyle === 'cards' ? plainLine(wt.find(t => t.kind === 'agent' && t.last)?.last, 300) || undefined : undefined // a card's: the agent's last answer, in plain words (U22)
     const simple = settings.simpleRow === true // B4: a name and one next-step chip (or the turn's time); the other marks on hover and in the peek card
     const st = (simple || (stepsOn && mark('step'))) && !proj?.kind && !w.term ? stepOf(w) : undefined
     const isNew = fresh(w.id)
@@ -547,7 +548,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const wt = view.tabs.filter(t => t.workspace === w.id)
     const agents = wt.filter(t => t.kind === 'agent')
     const st = w.setup || going[w.id] ? 'running' : rollup(wt)
-    const last = agents.find(t => t.status === 'waiting' && t.ask)?.ask?.options.map(o => o.label).join(' / ') || agents.find(t => t.last)?.last?.trim().replace(/\s+/g, ' ').slice(0, 400)
+    const last = agents.find(t => t.status === 'waiting' && t.ask)?.ask?.options.map(o => o.label).join(' / ') || plainLine(agents.find(t => t.last)?.last, 400)
     const pr = w.pr
     const marks = [
       w.schedule && `from the scheduled task ${view.schedules?.find(s => s.id === w.schedule)?.name ?? ''}`.trimEnd(),

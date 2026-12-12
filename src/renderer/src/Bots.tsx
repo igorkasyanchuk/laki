@@ -4,6 +4,7 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
+import { plainLine } from '../../shared/island'
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
@@ -134,7 +135,7 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
       <BotIcon b={x} size={12} />
       <span className="bot-text">
         <b>{x.name}</b>
-        <span className="muted small">{x.off ? 'off' : x.over ? 'over its spend a day' : (x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
+        <span className="muted small">{x.off ? 'off' : x.over ? 'over its spend a day' : plainLine(x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
       </span>
       <span className="bot-end">
         {x.at && <span className="muted small">{short(x.at)}</span>}
@@ -347,7 +348,7 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
         <span className="grow" />
         {b.at && <span className="muted small">{ago(b.at)}</span>}
       </div>
-      <div className="muted small bot-card-last">{b.over ? 'over its spend a day' : b.failed ? `failed: ${b.last ?? ''}` : (b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
+      <div className="muted small bot-card-last">{b.over ? 'over its spend a day' : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (
         <div className="bot-card-ask" onClick={e => e.stopPropagation()}>
           <span>{b.ask.text}</span>
