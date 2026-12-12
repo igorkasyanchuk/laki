@@ -52,7 +52,7 @@ export type At = { kind: 'index' } | { kind: 'wf'; sel: Sel } | { kind: 'run'; i
 export const W = 180
 const H = 58
 const RUNS_SHOWN = 12
-export const KIND_COLOR: Record<BlockKind, string> = { start: 'teal', agent: 'purple', llm: 'red', decide: 'yellow', popup: 'teal', webhook: 'brown', run: 'blue', choice: 'yellow', case: 'yellow', ask: 'orange', action: 'green', wait: 'pink', save: 'lime', extension: 'teal', parallel: 'blue', each: 'blue', call: 'teal', end: 'gray' }
+export const KIND_COLOR: Record<BlockKind, string> = { start: 'teal', agent: 'purple', llm: 'red', bot: 'pink', decide: 'yellow', popup: 'teal', webhook: 'brown', run: 'blue', choice: 'yellow', case: 'yellow', ask: 'orange', action: 'green', wait: 'pink', save: 'lime', extension: 'teal', parallel: 'blue', each: 'blue', call: 'teal', end: 'gray' }
 const STATUS_WORDS: Record<string, string> = { queued: 'queued', running: 'running', waiting: 'asks you', paused: 'paused', done: 'done', stopped: 'stopped', failed: 'failed' }
 const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until)}` : r.wait?.kind === 'slot' ? 'waiting for a slot' : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
 // W9: a wait block's end, short: Thu 18:00 (today's: 18:00)
@@ -78,7 +78,7 @@ function agentActions(global: RunAction[] | undefined, projects: Project[], item
 export const ref = (a: RunAction) => a.slug ?? a.name // what use: names (an older daemon's actions have no slug)
 
 // nav, onNav: where it is (the index, a workflow, a run) as App's dialog has it, so Back and Forward go through them
-export function WorkflowsPage({ view, projects, presets, actions, at: first, nav, onNav, api, onClose }: { view: { flows?: FlowView[]; flowFiles?: number; flowHeard?: number; workspaces: WorkspaceView[]; tabs: RunTab[]; widgets?: Ext[] }; projects: Project[]; presets: Preset[]; actions?: RunAction[]; at?: { run?: string; start?: FlowStartAt; wf?: Sel; draft?: { id: string; text: string } }; nav?: string; onNav?: (nav: string | undefined) => void; api: WorkflowsApi; onClose: () => void }) {
+export function WorkflowsPage({ view, projects, presets, actions, at: first, nav, onNav, api, onClose }: { view: { bots?: { name: string }[]; flows?: FlowView[]; flowFiles?: number; flowHeard?: number; workspaces: WorkspaceView[]; tabs: RunTab[]; widgets?: Ext[] }; projects: Project[]; presets: Preset[]; actions?: RunAction[]; at?: { run?: string; start?: FlowStartAt; wf?: Sel; draft?: { id: string; text: string } }; nav?: string; onNav?: (nav: string | undefined) => void; api: WorkflowsApi; onClose: () => void }) {
   const [list, setList] = useState<WorkflowItem[] | null>(null)
   // Back and Forward: each move here is a place of App's (onNav; the one it opened at is no nav), and a place travelled
   // to (nav) is shown again, also as it mounts there; drafts stay in `drafts`, so nothing typed is lost on the way
@@ -431,7 +431,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
                     <span className="wf-status-dot" />
                     <b>{r.task || r.name}</b>
                     <span className="muted">
-                      {r.name}{r.sim ? ' (simulated)' : ''} · {r.status === 'waiting' && r.wait?.kind === 'ask' && r.wait.until ? `waits for you · ${leftWords(r.wait.until - Date.now())} left` : statusWords(r)}
+                      {r.name}{r.sim ? ' (simulated)' : ''}{r.fromBot ? ` · by ${r.fromBot.name}` : ''} · {r.status === 'waiting' && r.wait?.kind === 'ask' && r.wait.until ? `waits for you · ${leftWords(r.wait.until - Date.now())} left` : statusWords(r)}
                       {!ended(r) && r.block ? ` · ${atEnd(r) ? 'the end' : r.block}` : ''}
                     </span>
                     <span className="sched-run-at">{ago(r.ended ?? r.started)}</span>
@@ -473,6 +473,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
               presets={presets}
               actions={agentActions(actions, projects, cur)}
               exts={view.widgets ?? []}
+              bots={view.bots?.map(b => b.name)}
               api={api}
               runs={going.filter(r => runOf(r, cur))}
               onSaved={w => (refresh(), setAt({ kind: 'wf', sel: w }))}
@@ -651,7 +652,7 @@ function geo(a: [number, number], b: [number, number], i: number, k: number) {
 
 // what a block's prompt or body can use: the run's own, and what each other block gives
 export function varsHint(wf: Workflow, b: Block) {
-  const gives = wf.blocks.filter(x => x.id !== b.id).flatMap(x => [...(x.kind === 'agent' || x.kind === 'llm' ? [`steps.${x.id}.answer`] : x.kind === 'run' || x.kind === 'webhook' ? [`steps.${x.id}.output`] : []), ...(x.out ?? []).map(n => `steps.${x.id}.${n}`), ...(x.qs ?? []).map(q => `steps.${x.id}.${q.name}`)])
+  const gives = wf.blocks.filter(x => x.id !== b.id).flatMap(x => [...(x.kind === 'agent' || x.kind === 'llm' || x.kind === 'bot' ? [`steps.${x.id}.answer`] : x.kind === 'run' || x.kind === 'webhook' ? [`steps.${x.id}.output`] : []), ...(x.out ?? []).map(n => `steps.${x.id}.${n}`), ...(x.qs ?? []).map(q => `steps.${x.id}.${q.name}`)])
   return ['task', 'answer', ...gives.slice(0, 12)].map(v => `{{${v}}}`).join(', ')
 }
 // an outputs field's words: what the block does to give them, and a bad name
@@ -668,6 +669,7 @@ function subOf(b: Block, wf: Workflow) {
     case 'agent': return [b.agent || 'claude', b.use, b.model, b.effort, permWords(permOf(wf, b), b.fast, b.agent || 'claude')].filter(Boolean).join(' · ')
     case 'run': return b.cmd ?? ''
     case 'llm': return [b.model || 'Settings › AI’s model', b.out?.length && `→ ${b.out.join(', ')}`].filter(Boolean).join(' · ')
+    case 'bot': return [b.bot || 'which bot?', b.out?.length && `→ ${b.out.join(', ')}`].filter(Boolean).join(' · ')
     case 'webhook': return `${b.method ?? 'POST'} ${(b.url ?? '').replace(/^https?:\/\//, '')}`
     case 'decide': return [DECIDE_MODELS.find(m => m.id === (b.model || DECIDE_MODELS[0].id))?.name.replace(/ \(.*\)$/, '') ?? b.model, (b.qs ?? []).map(q => `${q.name}?`).join(' '), b.route && `routes on ${b.route}`].filter(Boolean).join(' · ')
     case 'popup': return `${b.title || 'a window'}${shows(b, b.modal !== false)}`
@@ -1024,7 +1026,7 @@ function ImportSheet({ api, projects, presets, onClose, onDone }: { api: Workflo
   )
 }
 
-function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, api, runs, onSaved, onRemove, onRun, onSim, onOpenRun, onCopy, onTurnOn, onUse }: { all?: WorkflowItem[]; onOpenFlow?: (w: WorkflowItem) => void; item: WorkflowItem; projects: Project[]; presets: Preset[]; actions: RunAction[]; exts: Ext[]; api: WorkflowsApi; runs: FlowView[]; onSaved: (w: WorkflowItem) => void; onRemove: () => void; onRun: () => void; onSim: () => void; onOpenRun: (id: string) => void; onCopy: () => void; onTurnOn: () => void; onUse: () => void }) {
+function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, bots, api, runs, onSaved, onRemove, onRun, onSim, onOpenRun, onCopy, onTurnOn, onUse }: { all?: WorkflowItem[]; onOpenFlow?: (w: WorkflowItem) => void; item: WorkflowItem; projects: Project[]; presets: Preset[]; actions: RunAction[]; exts: Ext[]; bots?: string[]; api: WorkflowsApi; runs: FlowView[]; onSaved: (w: WorkflowItem) => void; onRemove: () => void; onRun: () => void; onSim: () => void; onOpenRun: (id: string) => void; onCopy: () => void; onTurnOn: () => void; onUse: () => void }) {
   const ro = item.source === 'builtin' // a template: looked at here, changed in a copy (Use this…)
   const [text, setText] = useState(drafts.get(keyOf(item)) ?? item.text)
   const [mode, setMode] = useState<'canvas' | 'file'>('canvas')
@@ -1148,7 +1150,7 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
       const b: Block = { id, kind, ...JSON.parse(JSON.stringify(NEW_BLOCK[kind])), ...more, at: at ?? [fx, fy + 90] }
       ;(b.children ?? []).forEach((c, i, kids) => (c.id = freeId({ ...w, blocks: [...w.blocks, { ...b, children: kids.slice(0, i) }] }, c.id))) // a second Checks: lint2, test2 (the first: lint, test)
       // {{prev}} in its defaults: what the block before gives (an agent's or AI call's answer, a command's output), else the task
-      const give = from?.kind === 'agent' || from?.kind === 'llm' ? 'answer' : from?.kind === 'run' || from?.kind === 'webhook' || from?.kind === 'wait' ? 'output' : ''
+      const give = from?.kind === 'agent' || from?.kind === 'llm' || from?.kind === 'bot' ? 'answer' : from?.kind === 'run' || from?.kind === 'webhook' || from?.kind === 'wait' ? 'output' : ''
       const prev = give ? `{{steps.${from!.id}.${give}}}` : '{{task}}'
       for (const k of ['text', 'title', 'items'] as const) if (b[k]) b[k] = b[k]!.split('{{prev}}').join(prev)
       // between the picked block and where its first good exit went (one with options or routes: you link it)
@@ -1169,7 +1171,7 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
     const full = wf.blocks.length >= MAX_BLOCKS
     return [
       { head: blockName(b) },
-      b.kind !== 'end' && !full ? { label: 'Add a block after it', icon: 'plus', items: blockMenu(`After ${blockName(b)}`, actions, presets, (k, more) => addBlock(k, more, id)) } : null,
+      b.kind !== 'end' && !full ? { label: 'Add a block after it', icon: 'plus', items: blockMenu(`After ${blockName(b)}`, actions, presets, (k, more) => addBlock(k, more, id), bots) } : null,
       b.kind !== 'start' && !full
         ? {
             label: 'Duplicate',
@@ -1279,7 +1281,7 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
       </div>
       {mode === 'canvas' ? (
         <div className="wf-split">
-          {!ro && <Palette wf={wf} actions={actions} presets={presets} full={wf.blocks.length >= MAX_BLOCKS} pick={pick} onAdd={(k, more) => addBlock(k, more)} toast={api.toast} edit={edit} api={api} />}
+          {!ro && <Palette wf={wf} actions={actions} presets={presets} bots={bots} full={wf.blocks.length >= MAX_BLOCKS} pick={pick} onAdd={(k, more) => addBlock(k, more)} toast={api.toast} edit={edit} api={api} />}
           <Canvas wf={wf} brk={ro ? undefined : brk} onCall={callLink} sel={pick} many={many} onPick={setPick} onMany={setMany} onKey={onKey} onMove={moves => edit(w => moves.forEach(([id, at]) => (b => b && (b.at = at))(w.blocks.find(b => b.id === id))))} onMenu={(e, id) => openMenu(e, blockActions(id))} onDrop={(k, more, at) => addBlock(k, more, pick, at)} doomed={doomed} />
           {many.length > 1 ? (
             <div className="wf-insp">
@@ -1321,6 +1323,7 @@ const KIND_SAYS: Record<BlockKind, string> = {
   agent: 'A prompt to an agent; waits for its turn to end',
   run: 'A shell command: ok or fail by its exit code',
   llm: 'One call to a model on OpenRouter: a prompt in, an answer out',
+  bot: 'A question to one of your bots: its answer back',
   webhook: 'An HTTP request to another system: its response back',
   decide: 'Typed questions to a decision model: probabilities, not text',
   popup: 'A window in Laki with a result: HTML or Markdown',
@@ -1357,6 +1360,7 @@ export const NEW_BLOCK: Record<BlockKind, Partial<Block>> = {
   start: { input: 'task' },
   agent: { name: 'Agent', agent: 'claude', text: '{{task}}' },
   run: { name: 'Tests', cmd: 'npm test' },
+  bot: { name: 'Ask a bot', bot: '', text: 'Look at this:\n\n{{prev}}' },
   llm: { name: 'Sum it up', text: 'Sum up this work in three lines, and give it a title:\n\n{{prev}}', out: ['title', 'summary'] },
   decide: {
     name: 'Triage',
@@ -1381,11 +1385,11 @@ export const NEW_BLOCK: Record<BlockKind, Partial<Block>> = {
 // what a workflow can add, in groups: each kind, an agent action (Run ▾'s) as an agent block, and the three ways to keep
 // something (the sidebar's tiles and a block's Add a block after it)
 export type Pick = { label: string; sub?: string; pill?: string; kind: BlockKind; more?: Partial<Block> }
-export function picks(actions: RunAction[], presets: Preset[]): { head: string; items: Pick[] }[] {
+export function picks(actions: RunAction[], presets: Preset[], bots?: string[]): { head: string; items: Pick[] }[] {
   const one = (k: BlockKind): Pick => ({ label: BLOCK_NAMES[k], sub: KIND_SAYS[k], kind: k })
   const presetOf = (a: RunAction) => (a.target !== 'any' && presets.some(p => p.name === a.target) ? a.target : undefined)
   return [
-    { head: 'Blocks', items: [one('agent'), ...(['run', 'parallel', 'each', 'call', 'choice', 'case', 'ask', 'popup', 'action', 'wait'] as const).map(one)] },
+    { head: 'Blocks', items: [one('agent'), ...(['run', 'parallel', 'each', 'call', 'choice', 'case', 'ask', 'popup', 'action', 'wait'] as const).map(one), ...(bots ? [{ ...one('bot'), ...(bots[0] && { more: { bot: bots[0] } }) }] : [])] }, // W9: a Bot block with Bots on
     { head: 'Agent actions', items: actions.map(a => ({ label: a.name, sub: a.slug, pill: a.target === 'any' ? undefined : a.target, kind: 'agent', more: { name: a.name, use: ref(a), text: undefined, ...(presetOf(a) && { agent: presetOf(a) }) } })) },
     { head: 'Outside Laki', items: [one('llm'), one('decide'), one('webhook'), one('extension')] },
     {
@@ -1400,8 +1404,8 @@ export function picks(actions: RunAction[], presets: Preset[]): { head: string; 
   ]
 }
 // a block's Add a block after it: picks as a menu, the agent actions in a submenu
-function blockMenu(head: string, actions: RunAction[], presets: Preset[], add: (k: BlockKind, more?: Partial<Block>) => void): MenuItem[] {
-  const [main, acts, ...rest] = picks(actions, presets)
+function blockMenu(head: string, actions: RunAction[], presets: Preset[], add: (k: BlockKind, more?: Partial<Block>) => void, bots?: string[]): MenuItem[] {
+  const [main, acts, ...rest] = picks(actions, presets, bots)
   const item = (p: Pick): MenuItem => ({ label: p.label, sub: p.sub, pill: p.pill, run: () => add(p.kind, p.more) })
   return [
     { head },
@@ -1415,7 +1419,7 @@ function blockMenu(head: string, actions: RunAction[], presets: Preset[], add: (
 // the editor's left sidebar: Blocks (a click adds one after the picked block, a drag drops it where you let go) and
 // Variables (a click copies one, a drag drops it into a field)
 const DRAG = 'application/x-laki-block'
-function Palette({ wf, actions, presets, full, pick, onAdd, toast, edit, api }: { wf: Workflow; actions: RunAction[]; presets: Preset[]; full: boolean; pick: string | null; onAdd: (k: BlockKind, more?: Partial<Block>) => void; toast: (t: string) => void; edit: (f: (w: Workflow) => void) => void; api: WorkflowsApi }) {
+function Palette({ wf, actions, presets, bots, full, pick, onAdd, toast, edit, api }: { wf: Workflow; actions: RunAction[]; presets: Preset[]; bots?: string[]; full: boolean; pick: string | null; onAdd: (k: BlockKind, more?: Partial<Block>) => void; toast: (t: string) => void; edit: (f: (w: Workflow) => void) => void; api: WorkflowsApi }) {
   const [tab, setTab] = useState<'blocks' | 'vars'>('blocks')
   const after = wf.blocks.find(b => b.id === pick)
   return (
@@ -1427,7 +1431,7 @@ function Palette({ wf, actions, presets, full, pick, onAdd, toast, edit, api }: 
       {tab === 'blocks' ? (
         <>
           <p className="wf-hint">{full ? `${MAX_BLOCKS} blocks at most` : `A click adds it ${after ? `after ${blockName(after)}` : 'at the end'}; or drag it onto the canvas`}</p>
-          {picks(actions, presets).map(g => (
+          {picks(actions, presets, bots).map(g => (
             <section key={g.head}>
               <h4>{g.head}</h4>
               {!g.items.length && <p className="wf-hint">None yet: Settings › Actions</p>}

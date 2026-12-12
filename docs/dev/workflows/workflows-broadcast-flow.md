@@ -130,3 +130,17 @@ the last); `runs in: worktree`, `when done: archive` once it shipped, else keep;
 never saved: Workflows.tsx opens it as the `draft` place, an editor whose item has no text yet and whose draft is the
 text (so Save is on), under an id of yours not taken; Save writes it through `flowSave`, Delete drops the draft. An
 agent's: its own workspace's only (main.ts' `OWN_READS`). Tested in test/flow-draft.test.ts, `laki flow check` too.
+
+W9: workflows and bots. **A bot's run**: main.ts' `call` sets `flowStart`'s `fromBot` to the calling bot (none for anyone
+else, whatever the params said); `flowStart` keeps `run.fromBot` (`{ id, name, wakes }`), `begin` marks the workspace it
+makes with `botMade`, and `toBot` sends its end (`finish`) and each question (`ask`, a decision it isn't sure of, its
+agent's own ask) to the bot through `bots.ts` `botReport` (a line from Laki, the question fenced; Bots off, the bot off,
+Pause all and its spend a day hold it), `WAKE_MAX` a run. The run row says *by <bot>*. **laki_workflow_runs**
+(`shared/tools.ts`, group flows): `flowGet`'s status, block, question and `steps.*` (400 characters each), `act` stop
+(`flowStop`), pause and resume (`flowHold`); `BOT_WHERE` keeps `flowStop` and `flowHold` to a run of the bot's projects;
+`flowAnswer` stays the user's. **The Bot block** (`kind: 'bot'`, `bot:` a name or id, its text the ask, `out:` as an
+agent's, `timeout:`; no `retry:`; `PAR_NO` and `EACH_KINDS` keep it out of parallel and each): `botSend` fills its text
+with `dataFill` (the run's values fenced as data), checks `botMay` and `botsPaused`, then `bots.ts` `botRun` with the
+origin `the workflow "<name>"'s request`; `aiAsk` now returns its turn's `cost`, the run's too. An event an agent sent
+never starts one (`flowEvent`'s refusal names a bot). The palette shows it with Bots on (`view.bots`).
+`test/workflow-bots.test.ts`.

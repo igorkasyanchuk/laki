@@ -53,7 +53,7 @@ test('workflows on an event: on: custom.x starts a run in the event’s project 
   const ag = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
   r = await rig.rpc('widgetEmit', { name: 'deploy', ws: ws.id, from: { tab: ag.id } })
   assert.deepEqual(r.flows, [])
-  assert.ok((await rig.rpc('widgetEvents'))[0].refused.includes('deploy: an agent sent the event, and it runs commands, a webhook, outward actions or an agent that never asks'))
+  assert.ok((await rig.rpc('widgetEvents'))[0].refused.includes('deploy: an agent sent the event, and it runs commands, a webhook, a bot, outward actions or an agent that never asks'))
 })
 
 // #3: an agent's event never starts an agent that never asks by its flags either (codex's approvals off, not only
@@ -73,7 +73,7 @@ test("#3: an agent's event starts no agent that never asks, by its mode or its f
   const ag = await rig.rpc('tabNew', { ws: a.id, preset: 'claude' })
   const r = await rig.rpc('widgetEmit', { name: 'go', data: { msg: 'from A' }, ws: a.id, from: { ws: a.id, tab: ag.id } })
   assert.deepEqual(r.flows, [])
-  assert.deepEqual((await rig.rpc('widgetEvents'))[0].refused.sort(), ['cx', 'cx2', 'cx3'].map(x => `${x}: an agent sent the event, and it runs commands, a webhook, outward actions or an agent that never asks`).sort())
+  assert.deepEqual((await rig.rpc('widgetEvents'))[0].refused.sort(), ['cx', 'cx2', 'cx3'].map(x => `${x}: an agent sent the event, and it runs commands, a webhook, a bot, outward actions or an agent that never asks`).sort())
   assert.equal((await rig.rpc('state')).flows?.length ?? 0, 0)
   // for B: no window, refused; with one, you're asked (a no is a refusal, Allow once sends it)
   const toB = () => rig.rpc('widgetEmit', { name: 'hello', data: { msg: 'from A' }, ws: b.id, from: { ws: a.id, tab: ag.id } })

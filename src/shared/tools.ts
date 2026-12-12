@@ -30,7 +30,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
-  flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
+  flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run', 'laki_workflow_runs'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
   bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots, its vault", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_suggest', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run', 'laki_bot_vault', 'laki_bot_vault_ask', 'laki_bot_http'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
@@ -926,6 +926,21 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     run: async a => {
       const r = await rpc('flowStart', { workflow: a.workflow, project: a.project || undefined, ws: a.ws || undefined, task: a.task, dry: !!a.dry, inputs: a.inputs, ...(typeof a.budget === 'string' && { budget: a.budget }), by: 'agent', trigger: 'an agent' }, 180000)
       return { id: r.id, status: r.status, workspace: r.ws }
+    },
+  },
+  {
+    // W9: a run's state and its control (the CLI's laki flow show, stop, pause, resume); its question stays the user's
+    name: 'laki_workflow_runs',
+    title: 'A workflow run',
+    does: 'write',
+    description: "A workflow run by its id: status, block, its question for the user, each block's outputs. act: stop it, pause it after its block, resume it. Its questions are the user's to answer.",
+    inputSchema: obj({ id: str('its run id'), act: { type: 'string', enum: ['stop', 'pause', 'resume'] } }, ['id']),
+    run: async a => {
+      if (a.act === 'stop') await rpc('flowStop', { id: a.id })
+      else if (a.act === 'pause' || a.act === 'resume') await rpc('flowHold', { id: a.id, on: a.act === 'pause' })
+      const r = await rpc('flowGet', { id: a.id })
+      const outputs = Object.fromEntries(Object.entries(r.vars as Record<string, string>).filter(([k]) => k.startsWith('steps.')).map(([k, v]) => [k, v.length > 400 ? `${v.slice(0, 400)}…` : v]))
+      return { id: r.id, workflow: r.flow.name, task: r.task, status: r.hold ? 'pausing after its block' : r.status, block: r.cur, workspace: r.ws, ...(r.wait && 'question' in r.wait && { asks: r.wait.question }), outputs }
     },
   },
   {

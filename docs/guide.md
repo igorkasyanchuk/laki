@@ -2231,7 +2231,10 @@ answered: tell it to answer `only_specs` or `code`), *Ask you* (a question with 
 merge, the dev server, archive), *Wait* (for a time: *For* a length (`wait: for 2h`, 30 days at most), *Until* a time (`wait: until 18:00`: the next 18:00; `tomorrow 9am`, `2026-11-20 14:30`), or *Hours* (`wait: hours work`: until your working hours start, at once inside them; `hours off`: until they end; your days and hours are in the block's form, weekdays 09:00–18:00 unless set); meanwhile the run holds no agent, tab, slot or budget, its timeline shows the wait hatched with its end, its row says *waiting until …* with *Continue now* and *Cancel*, a wait of more than a day is in the Schedule's calendar, a restart or a sleep past its time goes on at once, and a simulation skips it. Or until its PR's checks pass or fail; on a fail, `{{steps.<id>.log}}` is the end of up to three failed GitHub Actions logs, fenced and marked as the PR's own output, for the agent after it), *Save* (into the workspace's storage
 folder, its Artifacts: text such as an agent's answer, a file or folder of the workspace, or a link such as its PR),
 *AI call* (one prompt to a model on OpenRouter with Laki AI's key, no tools: a summary, a title, a pick; 5 minutes
-at most; its cost among Laki AI's calls), *Webhook* (a request to another system: POST unless changed, headers such as
+at most; its cost among Laki AI's calls), *Bot* (with Bots on: `bot: Reviewer` asks that bot in its chat, as the
+workflow's request, never your word, the run's values given to it as data; its answer is `{{steps.<id>.answer}}`, its
+Outputs as an agent's; it counts in the bot's spend a day and the run's budget; a bot that is off, paused, gone or past
+its spend a day fails it with why; not inside *Parallel* or *For each*, and no *Tries again*), *Webhook* (a request to another system: POST unless changed, headers such as
 `Authorization: Bearer {{env.MY_TOKEN}}` from Settings' or the project's env, never logged; the body is your text, a
 workspace file, or else the run's variables as JSON; ok on 2xx, else error; 429 and 5xx are tried twice more, after
 the server's Retry-After), *AI decision* (a decision model on OpenRouter: Jev, GPT-6 Luna Decisions,
@@ -4147,7 +4150,7 @@ to tools it won't use (an agent calls `laki_more` first for a tool it doesn't ha
 as Laki AI's own backends do. Its tools: `laki_state`
 (projects, workspaces, tabs and their status), `laki_new_workspace` (also from an issue or a PR, or a race with
 `presets`), `laki_new_tab` (another agent in a workspace; `beside` a tab: a split in its tab), `laki_send`, `laki_attach_pr`, `laki_progress` (how far along the calling agent is, on its tab), `laki_screen`, `laki_diff`, `laki_browser` (the agent browser), `laki_schedules` and
-`laki_schedule_add`, with Specs & Brainstorms on `laki_plans`, `laki_plan_read`, `laki_plan_new` and `laki_plan_write`, and with Workflows on `laki_workflows`, `laki_workflow_write` (saved for you to read: until you save it in the app, only *Start* in its editor runs one an agent wrote; not a schedule, an event, Run again, the CLI or an agent) and `laki_workflow_run`. None deletes, archives or ships; `laki_send` reaches agents only, never a shell or a question an
+`laki_schedule_add`, with Specs & Brainstorms on `laki_plans`, `laki_plan_read`, `laki_plan_new` and `laki_plan_write`, and with Workflows on `laki_workflows`, `laki_workflow_write` (saved for you to read: until you save it in the app, only *Start* in its editor runs one an agent wrote; not a schedule, an event, Run again, the CLI or an agent), `laki_workflow_run` and `laki_workflow_runs` (a run's state and outputs; stop, pause or resume it; its questions stay yours). A run a bot starts says *by <bot>* on the Workflows page and tells the bot, a line from Laki each, when it asks you something and when it ends (Bots off, the bot off, Pause all and its spend a day hold these, 20 a run at most). None deletes, archives or ships; `laki_send` reaches agents only, never a shell or a question an
 agent asks you.
 
 Besides its tools it serves resources: a workspace's diff (`laki://ws/<id>/diff`, cut at 200 KB), its agents' plan,

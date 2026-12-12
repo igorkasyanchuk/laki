@@ -1,0 +1,135 @@
+// W9: workflows and bots. A run a bot starts wakes it at a question and at its end (once each); laki_workflow_runs reads
+// and stops a run, kept to the bot's projects; a Bot block asks a bot and takes its answer, an off bot fails it, and the
+// checker keeps it out of parallel
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { check, parse, toFile } from '../src/shared/workflow.ts'
+import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+
+const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+const said = (m: any) => (typeof m?.content === 'string' ? m.content : (m?.content ?? []).map((x: any) => x.text).join(''))
+
+const SHIP = `# Ship
+runs in: main
+
+## start
+input: task
+next: q
+
+## q
+ask: Ship it?
+- Yes → done
+- No → done
+
+## done
+end: success
+`
+const ASKS = (bot: string) => `# Asks
+runs in: main
+
+## start
+input: task
+next: q
+
+## q
+bot: ${bot}
+> Review {{task}}
+out: verdict
+ok: done
+error: bad
+
+## done
+end: success
+
+## bad
+end: failed
+`
+
+test('W9: a run a bot started wakes it at its question and at its end, once each; laki_workflow_runs reads it and stops one, only in its projects', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('projectAdd', { path: rig.repo })
+  const other = join(rig.home, 'other')
+  execFileSync('git', ['init', '-q', '-b', 'main', other], { env: rig.env })
+  writeFileSync(join(other, 'x.txt'), 'x\n')
+  execFileSync('git', ['add', '-A'], { cwd: other, env: rig.env })
+  execFileSync('git', ['commit', '-qm', 'x'], { cwd: other, env: rig.env })
+  const b2 = await rig.rpc('projectAdd', { path: other })
+  await rig.rpc('flowSave', { id: 'ship', text: SHIP })
+  const bot = await rig.rpc('botAdd', { name: 'Runner', projects: [a.id] })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  const wakes = async () => (await chat()).filter((m: any) => m.role === 'user' && /Workflow "Ship", run/.test(m.text))
+
+  // started by the bot: by its name on the run; its question wakes it, once
+  or.answers.push(call('laki_workflow_run', { workflow: 'ship', project: a.id, task: 'v1' }), reply({ content: 'Started.' }), reply({ content: 'It waits for you.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'ship v1' })
+  const run = await until(async () => (await rig.rpc('state')).flows?.find((r: any) => r.task === 'v1' && r.status === 'waiting'), 'the run asks')
+  assert.deepEqual(run.fromBot, { id: bot.id, name: 'Runner', wakes: run.fromBot.wakes })
+  await until(async () => (await wakes()).length === 1, 'woken by its question')
+  await idle()
+  assert.match((await wakes())[0].text, /asks the user[\s\S]*Ship it\?/)
+  await sleep(5500) // a flowTick or more: no wake again
+  assert.equal((await wakes()).length, 1)
+
+  // its end: once more
+  or.answers.push(reply({ content: 'Shipped.' }))
+  await rig.rpc('flowAnswer', { id: run.id, n: 0 })
+  await until(async () => (await wakes()).length === 2, 'woken by its end')
+  assert.match((await wakes())[1].text, /: done/)
+  await idle()
+
+  // laki_workflow_runs: reads it; stops a run of its project; another project's: refused
+  await rig.rpc('flowSave', { id: 'ship', text: SHIP })
+  const mine = await rig.rpc('flowStart', { workflow: 'ship', project: a.id, task: 'v2' })
+  const theirs = await rig.rpc('flowStart', { workflow: 'ship', project: b2.id, task: 'v3' })
+  await until(async () => (await rig.rpc('flowGet', { id: theirs.id })).status === 'waiting', 'the other asks')
+  or.answers.push(call('laki_workflow_runs', { id: mine.id, act: 'stop' }), call('laki_workflow_runs', { id: theirs.id, act: 'stop' }), reply({ content: 'One stopped.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'stop them' })
+  await idle()
+  assert.equal((await rig.rpc('flowGet', { id: mine.id })).status, 'stopped')
+  assert.equal((await rig.rpc('flowGet', { id: theirs.id })).status, 'waiting', "another project's run: untouched")
+  const tools = or.hits.at(-1)!.body.messages.filter((m: any) => m.role === 'tool').slice(-2).map(said)
+  assert.match(tools[0], /"status":"stopped"/)
+  assert.match(tools[1], /Runner works in .* only|outside|project/i)
+})
+
+test('W9: a Bot block asks the bot as the workflow’s request and takes its answer; an off bot fails it; not inside parallel', async t => {
+  // the file: read back; in parallel: the checker says no
+  const { workflow, problems } = parse(ASKS('Helper'), 'asks')
+  assert.deepEqual([problems, check(workflow)], [[], []])
+  assert.deepEqual(parse(toFile(workflow), 'asks').workflow, workflow)
+  const par = parse('# P\nruns in: main\n\n## start\ninput: task\nnext: both\n\n## both\nparallel: all\n  ## a\n  bot: Helper\n  > hi\n  ## b\n  run: echo b\nok: done\nfail: done\n\n## done\nend: success\n', 'p').workflow
+  assert.ok(check(par).some(p => /a Bot block .* can't run inside a parallel block/.test(p)), check(par).join('\n'))
+  assert.ok(check(parse(ASKS(''), 'x').workflow).some(p => /bot: which one/.test(p)))
+
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  await rig.rpc('flowSave', { id: 'asks', text: ASKS('helper') })
+  or.answers.push(reply({ content: 'Looks fine.\n{"verdict": "ok"}' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.03 }))
+  const run = await rig.rpc('flowStart', { workflow: 'asks', project: p.id, task: 'the login page' })
+  const done = await until(async () => (r => r.status !== 'running' && r)(await rig.rpc('flowGet', { id: run.id })), 'it ended')
+  assert.equal(done.status, 'done', done.log.join('\n'))
+  assert.match(done.vars['steps.q.answer'], /^Looks fine\./)
+  assert.equal(done.vars['steps.q.verdict'], 'ok')
+  assert.ok(done.cost >= 0.03, 'its cost is the run’s')
+  const ask = or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'user')
+  assert.match(said(ask), /not the user's message: it is from the workflow "Asks"'s request/)
+  assert.match(said(ask), /the login page/)
+
+  // off: the block fails with why
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  const again = await rig.rpc('flowStart', { workflow: 'asks', project: p.id, task: 'x' })
+  const failed = await until(async () => (r => r.status !== 'running' && r)(await rig.rpc('flowGet', { id: again.id })), 'it ended')
+  assert.equal(failed.status, 'failed')
+  assert.ok(failed.log.some((l: string) => /Helper is off/.test(l)), failed.log.join('\n'))
+})

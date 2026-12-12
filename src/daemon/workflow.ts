@@ -14,7 +14,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { VERSION } from '../shared/version.ts'
 import { fileURLToPath } from 'node:url'
 import { tabAgent } from '../shared/install.ts'
-import { agentVars, eventOk, findAction, flowsOn, isAgent, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
+import { agentVars, eventOk, findAction, flowsOn, isAgent, WAKE_MAX, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact } from './share.ts'
@@ -30,6 +30,7 @@ import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone } from './phone.ts'
 import { aiComplete, aiDecide } from './ai.ts'
+import { botMade, botMay, botReport, botRun, botsPaused } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readCapped, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { chatCost, chatCostBefore } from './meters.ts'
@@ -522,7 +523,7 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   return ws
 }
 
-type Start = { workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]> }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
+type Start = { fromBot?: string /* W9: main.ts' call sets it, a bot's only */; workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]> }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
 
 // the tab you picked in Run: an agent tab of the run's workspace, alive (picked() refuses a workspace a live run has);
 // its agent's blocks that run in the run's session (session: run) go to it, as `run:<preset>` keys. Never an agent's
@@ -619,6 +620,7 @@ export async function flowStart(o: Start) {
   const { source, project, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, ...flow } = wf
   const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, ...(pick && { pick: pick.id }), where: wf.where, session: wf.session, ...(o.dry && { dry: true }), task, trigger: o.trigger || 'you', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), ...(o.evWs && { evWs: o.evWs }), ...(o.hops && { hops: o.hops }), status: queue ? 'queued' : 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (old) r.of = old.id
+  if (o.fromBot) (b => b && (r.fromBot = { id: b.id, name: b.name }))(state.bots?.find(x => x.id === o.fromBot))
   if (o.by !== 'agent') Object.assign(r, breaksOf(o))
   if (lined.inner.length) Object.assign(r, { inner: lined.inner, calls: lined.calls })
   for (const k of yours) r.tabs[k] = mine!.id
@@ -790,6 +792,7 @@ async function begin(r: FlowRun) {
   }
   r.ws = ws.id
   if (r.where === 'worktree' && !r.pick) ws.flow = r.id // its row's mark: made by this run (wsNew set it already, before its events)
+  if (r.fromBot && !r.pick) botMade(ws, r.fromBot.id) // W9: a bot's run's own workspace is the bot's: its turns wake it too
   if (r.first && r.of && ws.flow === r.of) ws.flow = r.id // Run from here in the worktree its run made: this one's now
   say(r, `in ${ws.name ?? ws.id} (${ws.kind === 'worktree' ? `worktree, branch ${ws.branch}` : 'the project folder'}${r.first ? ', its run’s' : r.pick ? ', the one you picked' : ''})`)
   enter(r, (r.first && blockOf(r, r.first)) || r.flow.blocks.find(b => b.kind === 'start')!)
@@ -964,6 +967,8 @@ async function work(r: FlowRun, b: Block) {
       return agent(r, b)
     case 'run':
       return command(r, b)
+    case 'bot':
+      return sent(r, b, botSend(r, b, vars))
     case 'llm':
       return sent(r, b, llmSend(b, outVars(r, vars), `${r.flow.name} · ${blockName(b)}`, (t, v) => dataFill(r, t, v)))
     case 'decide':
@@ -1396,6 +1401,7 @@ turnWaits.add((tab: Tab, o: { question: string; options: { n: number; label: str
     Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind: 'agent-ask', tab: tab.id, question, options: [...o.options.map(x => x.label), 'Stop the run'], ns: o.options.map(x => x.n), used: w.kind === 'agent' ? (w.used ?? 0) + Date.now() - (w.since ?? Date.now()) : (w.used ?? 0) } })
     say(r, `${blockName(b)}: ${tab.name} asks: ${clip(question, 120)}`, o.options.map(x => `${x.n}. ${x.label}`).join('\n'))
     touch()
+    toBot(r, 'its agent asks the user', question)
   }
 })
 
@@ -1845,6 +1851,27 @@ function llmSend(b: Block, vars: Record<string, string>, ask: string, f: (text: 
   }
 }
 
+// W9: a Bot block: its ask (the run's values in it fenced as data: dataFill) to the bot in its chat as the workflow's
+// request (never the user's word), after its other turns (bots.ts botRun); its turn's answer is the block's, its cost the
+// run's too. Off, paused, gone, past its spend a day: the block's error. ponytail: a timeout or a stop leaves its turn
+// going in its chat (its answer then goes nowhere)
+function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
+  const text = [dataFill(r, b.text ?? '', vars), b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
+  return async (signal, say) => {
+    const ref = (b.bot ?? '').trim().toLowerCase()
+    const bot = state.bots?.find(x => x.id === ref || x.name.toLowerCase() === ref)
+    if (!bot) throw new Error(`no bot ${b.bot ?? ''}: it was deleted or renamed`)
+    botMay(bot)
+    if (botsPaused()) throw new Error('bots are paused: Resume on the Bots page')
+    say(`${blockName(b)}: asks ${bot.name}`, text)
+    const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request` })
+    signal.throwIfAborted()
+    const answer = (a.text ?? '').trim()
+    say(`${bot.name} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, answer)
+    return { exit: 'ok', why: `${bot.name}: “${clip(answer, 80)}”`, vars: { [`steps.${b.id}.answer`]: answer.slice(-ANSWER_MAX) }, text: answer, cost: a.cost }
+  }
+}
+
 // an AI decision: the state (its template filled, JSON's values escaped; else what the block before gave) and the
 // questions to the Decisions API. Each answer is steps.<id>.<name> (yes/no, the option, the level's number) with .p,
 // .confidence and .score; one under sure is left to you (unsure)
@@ -1913,6 +1940,7 @@ function unsure(r: FlowRun, b: Block, names: string[]) {
   freed()
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: q.ask })
   flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, `${blockName(b)}: ${q.ask}`, options, r.wait && 'show' in r.wait ? r.wait.show : undefined)
+  toBot(r, 'asks the user', q.ask)
 }
 
 // a webhook: its URL, headers and body filled ({{env.NAME}} too: Settings' and the project's env, never kept in the
@@ -2120,6 +2148,15 @@ function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: st
   freed()
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question })
   flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, options, show)
+  toBot(r, 'asks the user', question)
+}
+// W9: a bot's own run (fromBot) tells it, a line from Laki each, its end and each question for the user (bots.ts
+// botReport: Bots off, the bot off, the pause and its spend a day hold it), WAKE_MAX a run at most
+function toBot(r: FlowRun, what: string, quoted?: string) {
+  const fb = r.fromBot
+  if (!fb || r.sim || (fb.wakes ?? 0) >= WAKE_MAX) return
+  const ws = wsOf(r)
+  if (botReport(fb.id, `Workflow ${JSON.stringify(r.flow.name)}, run ${r.id}${ws ? `, in ${JSON.stringify(ws.name ?? ws.id)}` : ''}: ${what}`, quoted)) fb.wakes = (fb.wakes ?? 0) + 1, save()
 }
 // W8: an ask with a deadline, at each tick: its reminder once (a notification, a push with its choices when it says
 // phone: yes), then past it its else, decided as no one's (you: false)
@@ -2274,6 +2311,7 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   touch()
   if (shows?.modal) r.shown = [...(r.shown ?? []), { at: Date.now(), block: shows.id, title: `${r.flow.name}: ${status}`, body: why }].slice(-20)
   if (r.sim) return void next() // W7: no event, notification, push, schedule or archive
+  toBot(r, status, why)
   widgetEvent('flow.ended', { run: r.id, workflow: { id: r.workflow, name: r.flow.name }, status, why }, r.ws, undefined, { ...(r.by && { from: { agent: r.by } }), hops: (r.hops ?? 0) + 1 }) // an agent's run: its end is the agent's event; one hop more than the event that started it
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'end', status, name: r.flow.name, text: why, notify: !!notify || status === 'failed', popover: !!shows?.popover, modal: !!shows?.modal })
   if (phone) flowPhone(r.flow.name, wsOf(r)?.name, status === 'done' ? 'is done' : status, why)
@@ -2651,7 +2689,7 @@ function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unkno
   if (!o.tried && wf.stats?.paused) return no(`paused: ${wf.stats.paused.why}; turn it on again in Workflows`) // a try is yours: Run starts a paused one too
   // ponytail: no switch to let agents' events run commands; add one to the workflow's head if it's wanted
   const all = o.agent ? everyBlock(wf) : [] // its calls' files read once
-  if (o.agent && (bypass({ ...wf, blocks: all }).length || all.some(b => b.kind === 'run' || b.kind === 'webhook' || b.kind === 'extension' || (b.kind === 'action' && OUTWARD.includes(b.action ?? ''))))) return no('an agent sent the event, and it runs commands, a webhook, outward actions or an agent that never asks')
+  if (o.agent && (bypass({ ...wf, blocks: all }).length || all.some(b => b.kind === 'run' || b.kind === 'webhook' || b.kind === 'extension' || b.kind === 'bot' || (b.kind === 'action' && OUTWARD.includes(b.action ?? ''))))) return no('an agent sent the event, and it runs commands, a webhook, a bot, outward actions or an agent that never asks')
   const mine = runs().filter(r => runOf(r, wf))
   if (mine.some(r => r.id === payload.run || (!!ws && live(r) && (r.ws === ws.id || ws.flow === r.id || (!r.ws && !r.pick && r.where !== 'worktree' && r.status === 'running' && ws.kind === 'local' && ws.project === r.project))))) return no('its own run sent it')
   const rest = (fails: Fails): Heard => {

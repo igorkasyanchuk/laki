@@ -736,7 +736,8 @@ have (--ws; . is this tab's, the project then its). --dry says what a PR, approv
 --set gives one of its Start's inputs (inputs: in the file), again for each; the ones without a default are needed.
 check reads workflow files as Laki would and names each problem (a repo's hook or CI: it needs no daemon). One an agent
 wrote runs only from its editor in Laki until the user saves it there; a repo's (.laki/workflows) starts for an agent, an
-event or a schedule only once the user allows it as it is. answer is the user's (refused in an agent's tab).
+event or a schedule only once the user allows it as it is. answer is the user's (refused in an agent's tab). With Bots on, a
+bot: block asks one of your bots (its answer is {{steps.<id>.answer}}); a run a bot starts tells it at its end and questions.
 
   laki flow ls
   laki flow run review-pr shop "Review PR #118" --dry

@@ -700,7 +700,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */ }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */ }, rpc: Rpc): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -777,7 +777,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     if (!t.asked && !(from && /^\s*nothing new\b/i.test(r.text))) say(t, 'ai', r.text || '(no answer)')
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
-    return { text: r.text }
+    return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }) } // W9: the daemon's own ask (botRun: a Bot block's run counts it)
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message
     call.error = msg

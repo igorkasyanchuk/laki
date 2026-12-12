@@ -344,3 +344,4 @@ needs no bump: `settingsSet` keeps any field.
 335: `ship`'s `hunks` by fingerprint (U15), `botSet`'s and `Bot.goal` (A10), `mcpShareStats`' `inFlight` and `toolsChangedAt` and its GET stream (A14), a bot's message queued while it works in another of its chats (A15), `scheduleTestOnlyIf` (W3), `botTidyAnswer`, `Bot.tidy` and a bot routine's `action: 'tidy-memory'` (W5), `BotTask.after` (W6), `slackSet`, `slackPair` and the view's `slack` (X9), `serverAdd`, `serverRm` and the view's `servers` (X10), `botRoomSet`, `botRoomSay` and the view's `botRooms` (X11)
 336: `botPage` and `GET /bot-page/<key>/<bot>/<path>` (X18: a bot's HTML page in a sandboxed frame, its card in the chat)
 337: trusted clients' bot and botAnswer scopes (botAsk, botAnswer by a client), clientAdd/clientRotate's webhook (X12)
+338: flowStart by a bot keeps run.fromBot and wakes it at its questions and end; laki_workflow_runs; the Bot block (kind bot) (W9)

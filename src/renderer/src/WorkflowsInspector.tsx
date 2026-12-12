@@ -409,6 +409,13 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
           )}
         </>
       )}
+      {b.kind === 'bot' && (
+        <>
+          {field('Bot', text(b.bot, (x, v) => (x.bot = v.trim() || undefined), false, 'its name'), 'One of your bots: the run asks it in its chat as this workflow’s request (never your word); it counts in its spend a day and the run’s budget')}
+          {field('Ask', text(b.text, (x, v) => (x.text = v || undefined), true), `Values go to it as data. Its answer: {{steps.${b.id}.answer}}. ${varsHint(wf, b)}`)}
+          {field('Timeout (minutes)', <Typed type="number" min={1} value={b.timeout ?? ''} placeholder="none" onText={v => set(x => void (x.timeout = Number(v) || undefined))} />)}
+        </>
+      )}
       {b.kind === 'llm' && (
         <>
           {field('Model', text(b.model, (x, v) => (x.model = v.trim() || undefined), false, 'Settings › AI’s'), 'An OpenRouter model, e.g. anthropic/claude-sonnet-4.5. Its key: Settings › AI')}

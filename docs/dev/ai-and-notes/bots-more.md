@@ -117,3 +117,7 @@ SUGGEST_MAX open, the same title (`sugKey`: case and marks aside) once, one dism
 refused; `dismiss`; `undo`). botsTick drops dismissals past 30 days. Nothing notifies: botAsks.ts reads only
 `last` and `state`. Bots.tsx `BotSuggestions` over the main chat's composer (none in a thread), Dismiss's Undo inline.
 `laki_bot_suggest` is left out of ALWAYS_LOAD (its schema past 24 KB).
+
+W9: a bot's workflow runs (`run.fromBot`) wake it at a question and at the end through `botReport`; `laki_workflow_runs`
+reads and controls a run (BOT_WHERE: `flowStop`, `flowHold` by the run's project); a workflow's Bot block asks a bot through
+`botRun` as `the workflow "<name>"'s request`. Details: [workflows (2 of 2)](../workflows/workflows-broadcast-flow.md).

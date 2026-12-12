@@ -515,6 +515,7 @@ export const BOT_WHERE: Record<string, Where> = {
   reminderRm: (p, at) => each(p.id, at.reminder),
   aiQuestion: (p, at) => actOf(p.act, at),
   flowSave: (p, at) => at.project(p.project), // its id is the workflow's (yours: no project, refused)
+  ...Object.fromEntries(['flowStop', 'flowHold'].map(m => [m, (p: Record<string, unknown>, at: At) => at.project(state.flows?.find(r => r.id === p.id)?.project)] as const)), // W9: a run's, by its project
   botSuggest: (p, at) => at.project(p.project), // A9: one of its own, or none
   ...Object.fromEntries(
     ['aiMerge', 'aiShip', 'aiRelay', 'wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit'].map(m => [m, 'keys'] as const),
@@ -708,7 +709,7 @@ function nextOf(b: Bot): BotNext | undefined {
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */ }
-export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
@@ -720,11 +721,11 @@ const pending = new Map<string, { ws: string; text: string; stand?: true; with?:
 const lasts = new Map<string, string | undefined>() // a tab's last answer, held while its Done check runs
 // scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
 // AI_AT_ONCE, no question of its open), before its events
-const asks = new Map<string, { text: string; began: () => void; ok: (r: { text?: string }) => void; no: (e: Error) => void; o: BotFrom }[]>()
+const asks = new Map<string, { text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }[]>()
 // o: another bot's message (botWork.ts botMessage: its sender, the hand-offs), else a routine's
 export function botRun(id: string, text: string, began: () => void, o: BotFrom = { origin: 'a routine' }) {
   findBot(id)
-  return new Promise<{ text?: string }>((ok, no) => {
+  return new Promise<{ text?: string; cost?: number }>((ok, no) => {
     asks.set(id, [...(asks.get(id) ?? []), { text, began, ok, no, o }])
     setImmediate(botsWake)
   })

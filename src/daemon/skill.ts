@@ -308,7 +308,7 @@ popup (a window over Laki with HTML or Markdown: a result to read) and end (\`no
 {{steps.<block>.a}}. Each is one Markdown file: yours in Laki, or a project's in \`.laki/workflows/<id>.md\`.
 Over MCP: \`laki_workflows\` lists them and their runs (with an id: that one's whole file); \`laki_workflow_write\`
 writes one, the whole file (its description has the format and every block); to change one, take its file from
-\`laki_workflows\` with its id, edit it and write it back with the same id and project; \`laki_workflow_run\` starts a run. One you wrote runs only after the
+\`laki_workflows\` with its id, edit it and write it back with the same id and project; \`laki_workflow_run\` starts a run, \`laki_workflow_runs\` reads one and stops, pauses or resumes it. One you wrote runs only after the
 user reads and saves it in Laki; a project's that came with the repo (or changed since) starts for you only once the user
 allows it there. A run block's \`{{…}}\` go in as environment variables: write them bare or in double quotes, never in
 single quotes. An agent block's \`perm:\` and \`fast: yes\` (else the head's \`perm:\`, then its profile's) set how freely it acts;

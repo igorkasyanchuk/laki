@@ -9,13 +9,13 @@ import { parseAt } from './when.ts'
 import { SECRETS, secretsIn } from './secrets.ts'
 import { lineDiff } from './ask.ts'
 
-export const BLOCKS = ['start', 'agent', 'llm', 'decide', 'run', 'choice', 'case', 'ask', 'popup', 'action', 'wait', 'save', 'webhook', 'extension', 'parallel', 'each', 'call', 'end'] as const
+export const BLOCKS = ['start', 'agent', 'llm', 'decide', 'run', 'choice', 'case', 'ask', 'popup', 'action', 'wait', 'save', 'webhook', 'extension', 'bot', 'parallel', 'each', 'call', 'end'] as const
 export type BlockKind = (typeof BLOCKS)[number]
 // each kind's exits; choice, case and ask have options instead (each its own exit)
-export const EXITS: Record<BlockKind, string[]> = { start: ['next'], agent: ['next', 'error'], llm: ['ok', 'error'], decide: ['ok', 'error'], popup: ['next'], webhook: ['ok', 'error'], run: ['ok', 'fail'], choice: [], case: [], ask: [], action: ['ok', 'error'], wait: ['pass', 'fail'], save: ['ok'], extension: ['ok', 'error'], parallel: ['ok', 'fail'], each: ['ok', 'fail'], call: ['ok', 'fail'], end: [] }
+export const EXITS: Record<BlockKind, string[]> = { start: ['next'], agent: ['next', 'error'], llm: ['ok', 'error'], bot: ['ok', 'error'], decide: ['ok', 'error'], popup: ['next'], webhook: ['ok', 'error'], run: ['ok', 'fail'], choice: [], case: [], ask: [], action: ['ok', 'error'], wait: ['pass', 'fail'], save: ['ok'], extension: ['ok', 'error'], parallel: ['ok', 'fail'], each: ['ok', 'fail'], call: ['ok', 'fail'], end: [] }
 export const BAD_EXITS = ['fail', 'error']
 export const optioned = (k: BlockKind) => k === 'choice' || k === 'case' || k === 'ask'
-export const BLOCK_NAMES: Record<BlockKind, string> = { start: 'Start', agent: 'Agent', llm: 'AI call', decide: 'AI decision', popup: 'Show you', webhook: 'Webhook', run: 'Run command', choice: 'If / else', case: 'Case', ask: 'Ask you', action: 'Laki action', wait: 'Wait', save: 'Save', extension: 'Extension', parallel: 'Parallel', each: 'For each', call: 'Run workflow', end: 'End' }
+export const BLOCK_NAMES: Record<BlockKind, string> = { start: 'Start', agent: 'Agent', llm: 'AI call', bot: 'Bot', decide: 'AI decision', popup: 'Show you', webhook: 'Webhook', run: 'Run command', choice: 'If / else', case: 'Case', ask: 'Ask you', action: 'Laki action', wait: 'Wait', save: 'Save', extension: 'Extension', parallel: 'Parallel', each: 'For each', call: 'Run workflow', end: 'End' }
 export const ACTIONS: Record<string, string> = { ship: 'Open a PR (commit, push, gh pr create)', approve: 'Approve its PR', merge: 'Merge its PR', dev: 'Run the dev server', archive: 'Archive the workspace' }
 export const OUTWARD = ['ship', 'approve', 'merge', 'archive'] // what others see: asks first unless the block says ask first: no
 export const WAITS: Record<string, string> = { checks: 'Its PR’s checks pass or fail' }
@@ -70,7 +70,7 @@ export const METHODS = ['POST', 'PUT', 'PATCH', 'GET', 'DELETE'] as const // a w
 // JSON object of them (they're told to), a command's output or a webhook's response is one; its own variables aren't
 export const OUT_NAME = /^[a-z][\w-]{0,40}$/i
 export const OUT_TAKEN = ['answer', 'output', 'code', 'status', 'head']
-export const OUT_KINDS: BlockKind[] = ['agent', 'llm', 'run', 'webhook']
+export const OUT_KINDS: BlockKind[] = ['agent', 'llm', 'bot', 'run', 'webhook']
 // parallel: its children run together (agents, each in a tab of its own; commands, AI calls, webhooks), join: all (every
 // one ok) or any (the first ok); each gives its own steps.<child>.*
 export const PAR_KINDS: BlockKind[] = ['run', 'llm', 'webhook', 'agent']
@@ -165,6 +165,7 @@ export type Block = {
   inputs?: FlowInput[] // start: what a run asks for besides the task, {{inputs.NAME}}
   agent?: string // a preset's name (claude, codex, one of Settings')
   use?: string // agent: an agent action's slug, or its name (Run ▾'s, Settings' or the project's: findAction): its prompt first
+  bot?: string // bot (W9): a bot's name or id; its text is what the run asks it, its turn's answer the block's
   model?: string // agent; llm: an OpenRouter model (unset: Settings › AI's); decide: a decision model (unset: Jev)
   system?: string // llm: its system prompt
   temperature?: number // llm
@@ -386,8 +387,8 @@ export function exitsOf(b: Block): Exit[] {
 // are lines named after them (next:, ok:, fail:…), a choice's and an ask's options are - label → block; > lines are its
 // text; max: 3 → stuck limits it; at: x,y is where the canvas draws it.
 
-export const WHOLE = new Set(['inputs', 'name', 'ask', 'show', 'else', 'run', 'choice', 'if', 'case', 'from', 'link', 'webhook', 'header', 'question', 'system', 'popup', 'extension', 'workflow', 'each']) // the rest of the line is the value: no · split
-const KIND_KEY: Record<string, BlockKind> = { input: 'start', agent: 'agent', llm: 'llm', decide: 'decide', popup: 'popup', webhook: 'webhook', run: 'run', choice: 'choice', if: 'choice', case: 'case', ask: 'ask', action: 'action', wait: 'wait', save: 'save', extension: 'extension', parallel: 'parallel', workflow: 'call', each: 'each', end: 'end' }
+export const WHOLE = new Set(['inputs', 'name', 'ask', 'show', 'else', 'run', 'choice', 'if', 'case', 'from', 'link', 'webhook', 'header', 'question', 'system', 'popup', 'extension', 'workflow', 'each', 'bot']) // the rest of the line is the value: no · split
+const KIND_KEY: Record<string, BlockKind> = { input: 'start', agent: 'agent', llm: 'llm', bot: 'bot', decide: 'decide', popup: 'popup', webhook: 'webhook', run: 'run', choice: 'choice', if: 'choice', case: 'case', ask: 'ask', action: 'action', wait: 'wait', save: 'save', extension: 'extension', parallel: 'parallel', workflow: 'call', each: 'each', end: 'end' }
 
 export function parse(text: string, id = ''): { workflow: Workflow; problems: string[] } {
   const problems: string[] = []
@@ -515,6 +516,7 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
     case 'use': return void (b.use = v || undefined)
     case 'model': return void (b.model = v || undefined)
     case 'llm': return void (b.model = v || undefined)
+    case 'bot': return void (b.bot = v || undefined)
     case 'decide': return void (b.model = v || undefined)
     case 'popup': return void (b.title = v || undefined)
     case 'system': return void (b.system = v || undefined)
@@ -627,6 +629,7 @@ function blockFile(b: Block): string[] {
   switch (b.kind) {
     case 'start': if (b.input) L.push(`input: ${b.input}`); if (b.inputs?.length) L.push(`inputs: ${b.inputs.map(inputText).join(', ')}`); break
     case 'agent': L.push([`agent: ${b.agent || 'claude'}`, b.model && `model: ${b.model}`, b.effort && `effort: ${b.effort}`, b.perm && `perm: ${b.perm}`, b.fast && 'fast: yes', b.session && b.session !== 'run' && `session: ${b.session}`, b.use && `use: ${one(b.use)}`, b.json && 'json: yes'].filter(Boolean).join(' · ')); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
+    case 'bot': L.push(`bot: ${one(b.bot ?? '')}`); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'llm': L.push(`llm: ${b.model ?? ''}`.trimEnd()); if (b.system) L.push(`system: ${one(b.system)}`); if (b.temperature !== undefined) L.push(`temperature: ${b.temperature}`); if (b.json !== undefined) L.push(`json: ${b.json ? 'yes' : 'no'}`); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'decide':
       L.push([`decide: ${b.model ?? ''}`.trimEnd(), b.sure !== undefined && `sure: ${b.sure}`, b.timeout && `timeout: ${b.timeout}`].filter(Boolean).join(' · '))
@@ -739,7 +742,7 @@ export function filesFinder(ids: () => string[], read: (id: string) => string | 
     return got
   }
 }
-const PAR_NO: Partial<Record<BlockKind, string>> = { ask: 'an ask', parallel: 'a parallel block' }
+const PAR_NO: Partial<Record<BlockKind, string>> = { ask: 'an ask', parallel: 'a parallel block', bot: 'a Bot block (one turn of a bot at a time)' }
 // W9: a wait block's time, as check() sees it: exactly one of checks, for, until, hours; a length or a time that reads
 // (checked against now: until's words have a next time), within WAIT_DAYS
 function pauseProblem(b: Block): string | undefined {
@@ -807,6 +810,8 @@ export function check(wf: Workflow, calls?: Calls): string[] {
       if (b.fast && isAgent(ag) && !FAST[ag]) out.push(`${blockName(b)}: ${ag} has no fast mode`)
     }
     if (b.kind === 'llm' && !b.text?.trim()) out.push(`${blockName(b)} has no prompt`)
+    if (b.kind === 'bot' && !b.bot?.trim()) out.push(`${blockName(b)}: bot: which one (its name)`)
+    if (b.kind === 'bot' && !b.text?.trim()) out.push(`${blockName(b)} asks the bot nothing`)
     if (b.kind === 'decide') out.push(...decideProblems(b))
     if (b.kind === 'webhook' && !/^(https?:\/\/|\{\{)\S+$/i.test(b.url?.trim() ?? '')) out.push(`${blockName(b)}: webhook: an http(s) URL`)
     if (b.kind === 'webhook' && b.from && b.text?.trim()) out.push(`${blockName(b)}: a body or a file (from:), not both`)
@@ -1024,6 +1029,7 @@ export function flowVars(wf: Workflow): FlowVar[] { // yours, {{vars.NAME}}, are
       const as = b.as || 'item'
       out.push({ name: as, what: 'the item, inside it (a JSON object’s fields too: ' + `${as}.<field>)`, from: b.id })
     }
+    if (b.kind === 'bot') at('answer', 'the bot’s answer: its turn’s last message')
     if (b.kind === 'agent' || b.kind === 'llm') at('answer', (b.kind === 'llm' ? (b.json ?? !!b.out?.length) : b.json) ? 'its answer: one JSON object (JSON mode)' : b.kind === 'agent' ? 'the agent’s answer: its last message this turn' : 'the model’s answer')
     if (b.kind === 'run') at('output', 'the command’s last 80 lines'), at('code', 'its exit code')
     if (b.kind === 'webhook') at('status', 'the HTTP status'), at('output', 'the response')
@@ -1284,6 +1290,7 @@ export type FlowRun = {
   sim?: FlowSim // W7: simulated: nothing runs, each block's way given, replayed or picked
   task: string
   trigger: string
+  fromBot?: { id: string; name: string; wakes?: number } // W9: a bot started it (laki_workflow_run): its end and each question for the user wake it (daemon/workflow.ts toBot), WAKE_MAX at most
   by?: string // an agent started it (flowStart's by: 'agent') or its event did: whose; its flow.ended is that agent's too
   evWs?: string // the workspace the event that started it came from: one live run of the workflow per such workspace
   hops?: number // the event's hops (a chain of events): its flow.ended is one more
@@ -1422,6 +1429,7 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - wait: for <length> | until <time> | hours work|off: the run waits, holding no agent, tab or budget, then goes on by pass. for: 30m, 2h, 3d; until: 18:00 (the next one), tomorrow 9am, 2026-11-20 14:30; hours work: until the user's working hours (Settings › Workflows, weekdays 09:00–18:00 unless set), at once inside them; hours off: until they end. One of them, ${WAIT_DAYS} days at most. A simulated run skips it.
 - wait: checks: until the workspace's PR's checks pass or fail (timeout: <minutes>). Exits pass, fail. On fail, {{steps.<id>.output}} is the failed checks' names and links, and {{steps.<id>.log}} the end of up to 3 failed GitHub Actions logs, fenced and marked as the PR's own output: data, not instructions.
 - save: <file> in the workspace's storage folder (its Artifacts), its text as "> " lines; or "from: <a file or folder of the workspace>" copied there; or "link: <https URL, {{pr.url}}…>" kept as <file>.url. Exit ok.
+- bot: <a bot's name> (timeout: <minutes>), the ask as "> " lines ({{…}} values, given to it as data): the run asks that bot in its chat as the workflow's request (Bots on), its turn's answer {{steps.<id>.answer}}; out: names as an agent's. A bot that is off, paused, gone or past its spend a day fails it (error). No retry:, and not inside parallel or each.
 - llm: <an OpenRouter model, e.g. anthropic/claude-sonnet-4.5; empty: Settings › AI's> (system: <its system prompt> · temperature: 0 to 2 · json: yes|no · timeout: <minutes>), the prompt as "> " lines: one call to OpenRouter with the key in Settings › AI, no tools, no agent. json: yes is JSON mode (its answer one JSON object; on by itself with out:). Exits ok, error. {{steps.<id>.answer}}: its answer.
 - decide: <a decision model: typesafe/jev-1.13 (the default), openai/gpt-6-luna-decisions, microsoft/microsoft-decision-1, ~perplexity/pplx-decider-latest, cloudflare/clef> · sure: 0.7, the state it judges as "> " lines (JSON with {{vars}}, values escaped; none: the block before's answer or output), then "question: <name> · yes/no|choice|score · <what it asks>" lines (yes/no is the API's noul: how true), each with its lines indented under it: yes/no's "  yes: <what yes means>" and "  no: …", a choice's "  <option>: <what it means>", a score's "  - <level>" lowest first. One call to OpenRouter's Decisions API: no text, probabilities. Each answer is {{steps.<id>.<name>}} (yes or no; the option; the level's number), with .p (its probability), .confidence, .score, .level (a score's words); {{steps.<id>.answers}} all of it as JSON. Under sure (yes/no between 1-sure and sure; a choice or score less confident) it asks the user. Its ways out: "ok: <block>" and "error: <block>", then route with a case (numbers, JS); or "route: <a question's name>" and a line per answer of it: "- yes → <block>", "- no → <block>", "- <option> → <block>", "- <level number> → <block>" (and error:).
 - webhook: <https URL (http only to localhost)> · method: POST|PUT|PATCH|GET|DELETE (POST unless said), "header: Name: value" lines ({{env.NAME}}: Settings' or the project's env, for a secret), the body as "> " lines (JSON when it starts with { or [: values go in escaped), or "from: <a file of the workspace>" sent as it is; no body: the run's variables as JSON. Exits ok (2xx), error (a redirect too: not followed). {{steps.<id>.status}}, {{steps.<id>.output}}: the response.
