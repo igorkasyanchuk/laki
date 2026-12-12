@@ -81,6 +81,14 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .sd-node.accent { --sd-node-fill: var(--sd-accent-fill); --sd-node-stroke: var(--accent); }
 .sd-label { font: 500 12px/1.3 var(--mono); letter-spacing: -0.01em; }
 .sd-sub { font: 10px/1.4 var(--mono); color: var(--sd-soft); white-space: pre-line; }
+/* V21: what a node points at, its state now (nodeState.ts): a dot in its color and a few words under the label */
+.sd-state { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font: 10px/1.3 var(--mono); color: var(--sd-soft); }
+.sd-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.sd-state.working i { background: var(--running); }
+.sd-state.asks i { background: var(--waiting); }
+.sd-state.done i, .sd-state.merged i { background: var(--done); }
+.sd-state.failed i { background: var(--error); }
+.sd-state.open i { background: var(--accent); }
 .sd-tag {
   position: absolute; top: 5px; left: 6px; font: 500 8px var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--sd-soft); background: var(--sd-paper); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--r-s); padding: 0 4px;

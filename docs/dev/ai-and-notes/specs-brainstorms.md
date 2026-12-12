@@ -41,7 +41,8 @@ either kind, empty or from a template; *Edit templates…*, the Templates crumb)
 the open one alone, 1100px at most: its title (the last crumb, `onTitle`), the editor (saved 600 ms after a
 change and as it closes; a title change saves what the editor holds, `onReady`), its files (`OutFile`: `.md` through
 `Markdown` (mermaid too), `.html` in an iframe `sandbox="allow-scripts"` from `GET /plan/`, `.diagram.json`
-(`normalizeDiagram`) through `DiagramView`, images, text), *Start* (a spec: App's new-workspace page, `specPrompt`) or
+(`normalizeDiagram`) through `DiagramView`, `.mmd` through `Markdown` as a ```` ```mermaid ```` block (its text and
+why when Mermaid can't draw it), images, text), *Start* (a spec: App's new-workspace page, `specPrompt`) or
 *Brainstorm with Laki AI* (`aiAsk` with `brainstormPrompt` in its own chat, `shared/plans.ts`; the files every 2 s
 meanwhile; Laki AI off: Settings › AI). A `.diagram.json` file has *Edit* (`EditDiagram`: the diagram editor, saved
 through `planWrite`) and each file a trash (`planFileRm`). Either kind's chat is `PlanChat`, a panel on its right (`.plan.with-chat`, its
@@ -68,3 +69,13 @@ page. A spec's *Copy for a prompt* (`shared/plans.ts` `planRef`) copies `Spec: <
 MCP's `laki_plans`, `laki_plan_read` (with `file`: one of its files' text, `planFile`), `laki_plan_new`, `laki_plan_write`
 (`BRAINSTORM_OUTPUT`: what to write), `laki_plan_edit` (the text itself: `planEdit`). A plan's chat (`ai.ts` `aboutPlan`) puts its title, README.md (12k characters, read
 at each ask) and its files' names into the instructions. Tested in `test/plans.test.ts`.
+
+V21, a node's ref: `DiagramNode.ref` (`specmd.ts` `refOk`: a `laki://` link, a PR's https URL or `step: <text>`, 500
+characters at most; anything else is dropped by `normalizeDiagram`, and `diagramToText` says *links to …*). The editor's
+node form has a Link field (a `<datalist>` of the page's picks: live workspaces, their PRs, the spec's checklist lines,
+`nodeState.ts` `linkOptions`). Nothing is stored about the state: `nodeState(ref, view, steps)` (pure) reads it from the
+window's view each draw (a workspace's agents: asks you, working, failed, idle; archived: done; a PR: merged, closed,
+checks failed, open; a step: ticked or not; what's gone: none). Dialogs hands `SpecsApi.links(steps)`; `Specs.tsx` puts it
+in `DiagramLinksCtx` around the editor (the README's `- [ ]` lines as steps, `stepsOf`) and the files' diagrams; a node
+with a ref draws `.sd-state` (plans.css) in read mode, a click opens it through `openExternal` (laki:// in the app), and
+a spec's diagram block's head shows `doneOf` (*2 of 6 done*, merged counting as done).

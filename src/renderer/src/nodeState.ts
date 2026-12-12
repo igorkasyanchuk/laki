@@ -1,0 +1,52 @@
+// V21: what a diagram node's ref (specmd.ts DiagramNode.ref: a laki://ws/<id> link, a PR's https URL, or "step: <a line
+// of the spec's checklist>") points at, and its state now, from the window's view: nothing stored. Pure (test/units:
+// nodeState); diagram.tsx draws the mark and its words under a node, the page hands it DiagramLinks
+export type NodeMark = 'working' | 'asks' | 'idle' | 'merged' | 'open' | 'failed' | 'done'
+export type NodeState = { mark: NodeMark; words: string }
+export type Step = { text: string; done: boolean }
+type ViewLike = {
+  workspaces: { id: string; name?: string; archived?: boolean; pr?: { number: number; url: string; state: string; checks: string } }[]
+  tabs: { workspace: string; kind: string; status?: string; failed?: unknown }[]
+}
+// what a diagram's page gives its nodes: their state, a click's open, the Link field's picks
+export type DiagramLinks = { stateOf: (ref: string) => NodeState | undefined; open: (ref: string) => void; options: { value: string; label: string }[] }
+
+const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase()
+const prState = (pr: { number: number; state: string; checks: string }): NodeState =>
+  pr.state === 'MERGED' ? { mark: 'merged', words: `#${pr.number} merged` } : pr.state === 'CLOSED' ? { mark: 'failed', words: `#${pr.number} closed` } : pr.checks === 'fail' ? { mark: 'failed', words: `#${pr.number} checks failed` } : { mark: 'open', words: `#${pr.number} open${pr.checks === 'pass' ? ' · checks pass' : ''}` }
+
+// undefined: no ref, or what it points at is gone
+export function nodeState(ref: string | undefined, view: ViewLike | undefined, steps: Step[] = []): NodeState | undefined {
+  if (!ref || !view) return undefined
+  const step = /^step:\s*(.+)$/is.exec(ref)
+  if (step) return (s => (s ? (s.done ? { mark: 'done', words: 'done' } : { mark: 'open', words: 'to do' }) : undefined))(steps.find(s => same(s.text, step[1])))
+  const ws = /^laki:\/\/ws\/([^/?#]+)/i.exec(ref)
+  if (ws) {
+    const id = (() => { try { return decodeURIComponent(ws[1]) } catch { return ws[1] } })()
+    const w = view.workspaces.find(x => x.id === id)
+    if (!w) return undefined
+    if (w.pr?.state === 'MERGED') return prState(w.pr)
+    if (w.archived) return { mark: 'done', words: 'archived' }
+    const agents = view.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
+    if (agents.some(t => t.status === 'waiting')) return { mark: 'asks', words: 'asks you' }
+    if (agents.some(t => t.status === 'running')) return { mark: 'working', words: 'working' }
+    if (agents.some(t => t.failed)) return { mark: 'failed', words: 'failed' }
+    return { mark: 'idle', words: 'idle' }
+  }
+  const pr = /^https:\/\//i.test(ref) ? view.workspaces.find(x => x.pr?.url === ref)?.pr : undefined
+  return pr ? prState(pr) : undefined
+}
+// a spec's checklist (its Markdown's "- [ ]" and "- [x]" lines)
+export const stepsOf = (md: string | undefined): Step[] => [...(md ?? '').matchAll(/^\s*[-*+]\s+\[([ xX])\]\s+(.+)$/gm)].map(m => ({ text: m[2].trim(), done: m[1] !== ' ' }))
+// the block's head: "2 of 6 done" (of the nodes with a ref; merged counts as done), when any has one
+export function doneOf(nodes: { ref?: string }[], stateOf?: (ref: string) => NodeState | undefined) {
+  const linked = nodes.filter(n => n.ref)
+  if (!linked.length || !stateOf) return undefined
+  return `${linked.filter(n => (m => m === 'done' || m === 'merged')(stateOf(n.ref!)?.mark)).length} of ${linked.length} done`
+}
+// the Link field's picks: the live workspaces, their PRs, the spec's steps
+export const linkOptions = (view: ViewLike, steps: Step[] = []) => [
+  ...view.workspaces.filter(w => !w.archived).map(w => ({ value: `laki://ws/${encodeURIComponent(w.id)}`, label: `Workspace: ${w.name || w.id}` })),
+  ...view.workspaces.flatMap(w => (w.pr ? [{ value: w.pr.url, label: `PR #${w.pr.number}: ${w.name || w.id}` }] : [])),
+  ...steps.map(s => ({ value: `step: ${s.text}`, label: `Step: ${s.text}` })),
+]

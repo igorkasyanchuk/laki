@@ -13,7 +13,8 @@ import { type AiMsg, PLAN_KINDS, type Plan, type PlanFile, type PlanKind, type P
 import { ago } from '../../shared/widget'
 import { Message, openAsks, Tools, turns } from './Ai'
 import { api as daemon, bridge, daemonBase } from './api'
-import { DiagramEditor, DiagramView } from './diagram'
+import { DiagramEditor, DiagramLinksCtx, DiagramView } from './diagram'
+import { type DiagramLinks, type Step, stepsOf } from './nodeState'
 import { Markdown } from './MarkdownView'
 import './plans.css'
 import './pagetitle.css'
@@ -34,6 +35,7 @@ export type SpecsApi = {
   reveal: (path: string) => void
   full: boolean // the app's full screen (⌘⇧⏎): only the page, no sidebar or rail
   toggleFull: () => void
+  links?: (steps: Step[]) => DiagramLinks // V21: a diagram node's state and its open, from the view (Dialogs)
   pinned?: (r: Ref) => boolean // on the rail (the rail on: App passes these)
   pin?: (r: Ref & { title: string }, on: boolean) => void
   toProject?: (p: Plan, e: MouseEvent) => void // A23: a bot's page's Move to project… (a copy into a project's specs)
@@ -295,6 +297,8 @@ const StillEditor = memo(SpecEditor, () => true)
 
 function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { at: Ref; width: PlanWidth; api: SpecsApi; projectName: string; onTitle: (t: string) => void; onSaved: () => void; onGone: () => void }) {
   const [got, setGot] = useState<Got | null>(null)
+  // V21: its diagrams' links: their state from the view, the spec's own checklist as steps
+  const links = useMemo(() => api.links?.(stepsOf(got?.markdown)), [api.links, got?.markdown])
   const [err, setErr] = useState('')
   const [title, setTitle] = useState('')
   const [load, setLoad] = useState<'doc' | 'readme' | null>(null) // a README.md newer than the doc: which the editor shows
@@ -513,6 +517,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
           <span className="muted small">Loading it keeps every drawing and attachment whose text is still there.</span>
         </div>
       ) : (
+        <DiagramLinksCtx.Provider value={links}>
         <StillEditor
           key={`${load}${rev}`}
           initial={load === 'doc' && got.doc ? { blocks: got.doc.blocks } : { markdown: got.markdown, keep: latest.current?.blocks ?? got.doc?.blocks }}
@@ -527,6 +532,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
           }}
           onChange={(blocks, markdown) => later({ blocks, markdown })}
         />
+        </DiagramLinksCtx.Provider>
       )}
       {(output.length > 0 || p.kind === 'brainstorm') && (
         <div className="plan-out">
@@ -694,6 +700,7 @@ const fileData = (f: File) =>
 // drawn, an image; anything else by name
 const OutFile = memo(OutFileNow, (a, b) => a.f.path === b.f.path && a.f.at === b.f.at && a.dir === b.dir && a.pageKey === b.pageKey) // the files' poll: only a changed one again
 function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: string; f: PlanFile; api: SpecsApi; pageKey?: string; onChange: () => void }) {
+  const links = useMemo(() => api.links?.([]), [api.links])
   const ext = f.path.toLowerCase().match(/\.diagram\.json$|\.[^.]+$/)?.[0] ?? ''
   const [body, setBody] = useState<{ text?: string; image?: string } | null>(null)
   const [big, setBig] = useState(false)
@@ -734,9 +741,10 @@ function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: stri
           <Markdown src={body.text} html />
         </div>
       )}
-      {(ext === '.txt' || ext === '.mmd') && body?.text !== undefined && <pre className="out-text">{body.text}</pre>}
+      {ext === '.txt' && body?.text !== undefined && <pre className="out-text">{body.text}</pre>}
+      {ext === '.mmd' && body?.text !== undefined && <Markdown src={`\`\`\`\`mermaid\n${body.text}\n\`\`\`\``} /> /* V21: drawn (Mermaid: its text and why, when it can't) */}
       {body?.image && <img className="out-img" src={body.image} alt={f.path} />}
-      {diagram && <DiagramView value={diagram} />}
+      {diagram && <DiagramLinksCtx.Provider value={links}><DiagramView value={diagram} /></DiagramLinksCtx.Provider>}
       {diagram && big && <ReadDiagram value={diagram} title={f.path} onClose={() => setBig(false)} />}
       {diagram && editing && <EditDiagram value={diagram} onClose={() => setEditing(false)} onSave={d => api.call('planWrite', { ...at, path: f.path, text: JSON.stringify(d, null, 1) }).then(() => (setEditing(false), onChange()))} />}
       {ext === '.diagram.json' && body && !diagram && <p className="warn small">Not a diagram Laki can draw.</p>}

@@ -7,7 +7,8 @@ import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { type Agent, BOT_FOLDERS, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, Plan, Preset } from '../../shared/types'
-import { api, bridge, daemonBase } from './api'
+import { api, bridge, daemonBase, openExternal } from './api'
+import { linkOptions, nodeState } from './nodeState'
 import { recentGroups } from './fold'
 import { BotPageModal, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
@@ -670,6 +671,7 @@ export function BotPages({ b, view, at, setAt, onSpec }: { b: BotView; view: Vie
               reveal: path => void bridge?.openPath?.(path),
               full: false,
               toggleFull: () => {},
+              links: steps => ({ stateOf: ref => nodeState(ref, view, steps), open: openExternal, options: linkOptions(view, steps) }),
               toProject: (p, e) =>
                 openMenu(e, [
                   { head: 'Move to project…' },

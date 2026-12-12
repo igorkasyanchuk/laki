@@ -1,6 +1,7 @@
 // Diagram blocks for specs, ported from specdrop's web/diagram.tsx as it is: the editor (React Flow),
 // the inline view, read mode, wireframes' catalog, PNG export. Its styles are plans.css (specdrop's tokens as --sd-*).
 
+import type { DiagramLinks } from './nodeState'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow, ReactFlowProvider, Background, BackgroundVariant, Controls, Handle, Position, NodeResizer, BaseEdge,
@@ -11,7 +12,7 @@ import type { Node, Edge, NodeProps, EdgeProps, Connection, XYPosition, OnNodesC
 import '@xyflow/react/dist/style.css'
 import { toBlob } from 'html-to-image'
 import type { Diagram, DiagramEdge, DiagramNode } from './specmd'
-import { CONTAINERS, ENDS, LINES as LINE_KINDS, SEQ, layoutDiagram } from './specmd'
+import { CONTAINERS, ENDS, LINES as LINE_KINDS, SEQ, layoutDiagram, refOk } from './specmd'
 import { ask, useNear } from './ui'
 
 export type { Diagram }
@@ -225,7 +226,7 @@ const OUTLINE: Record<string, React.ReactNode> = {
   database: CYLINDER, db: CYLINDER,
 }
 
-type NData = { shape: string; label: string; sub?: string; tag?: string; accent?: boolean; fill?: string; editing?: boolean }
+type NData = { shape: string; label: string; sub?: string; tag?: string; accent?: boolean; fill?: string; editing?: boolean; ref?: string }
 // fromEnd, toEnd, line, bend: DiagramEdge's; seq: a sequence's message, its place in the order
 type EData = { dashed?: boolean; accent?: boolean; editing?: boolean; fromEnd?: string; toEnd?: string; line?: string; bend?: [number, number]; seq?: number }
 type FNode = Node<NData, 'shape'>
@@ -239,6 +240,8 @@ export const FILLS: Record<string, string> = {
 const fillStyle = (f?: string) => (f && Object.hasOwn(FILLS, f) ? { '--sd-node-fill': `color-mix(in srgb, ${FILLS[f]} 26%, var(--sd-paper))` } as React.CSSProperties : undefined)
 
 const ReadOnly = createContext(false)
+// V21: the page's links (nodeState.ts): a node's state under its label, a click opens it, the Link field's picks
+export const DiagramLinksCtx = createContext<DiagramLinks | undefined>(undefined)
 // Editor-only: add a default node connected to `id` on `side` (clicking a connection dot).
 const Spawn = createContext<((id: string, side?: string) => void) | null>(null)
 
@@ -253,6 +256,8 @@ function ShapeNode({ id, data, selected }: NodeProps<FNode>) {
   const look = Object.hasOwn(SIZE, s) ? s : 'process'
   const wire = Object.hasOwn(WIRES, look)
   const fill = fillStyle(data.fill)
+  const links = useContext(DiagramLinksCtx)
+  const state = readOnly && data.ref ? links?.stateOf(data.ref) : undefined
   // the resizer and the dots sit beside the node, not in it: shapes that clip their content (tables, screens) would clip them too
   return (<>
     <div className={`sd-node sd-${look}${wire ? ' wire' : ''}${data.accent ? ' accent' : ''}${fill ? ' filled' : ''}`} style={fill} onDoubleClick={(e) => {
@@ -267,6 +272,7 @@ function ShapeNode({ id, data, selected }: NodeProps<FNode>) {
           {data.tag && <span className="sd-tag">{data.tag}</span>}
           {data.label && <div className="sd-label">{data.label}</div>}
           {data.sub && <div className="sd-sub">{MEMBERS.includes(look) ? data.sub.split('\n').map((l, i) => (l.trim() === '--' ? <hr key={i} /> : <div key={i}>{l}</div>)) : data.sub}</div>}
+          {state && <div className={`sd-state ${state.mark}`}><i aria-hidden />{state.words}</div>}
           {look === 'participant' && <span className="sd-life" aria-hidden />}
         </>}
     </div>
@@ -280,11 +286,12 @@ function ShapeNode({ id, data, selected }: NodeProps<FNode>) {
 
 function EditForm({ id, data, done, next }: { id: string; data: NData; done: () => void; next?: () => void }) {
   const { updateNodeData } = useReactFlow()
-  const [v, setV] = useState({ label: data.label, sub: data.sub ?? '', tag: data.tag ?? '' })
+  const [v, setV] = useState({ label: data.label, sub: data.sub ?? '', tag: data.tag ?? '', ref: data.ref ?? '' })
+  const links = useContext(DiagramLinksCtx)
   const wire = Object.hasOwn(WIRES, data.shape) ? WIRES[data.shape] : undefined
   const commit = (e?: { preventDefault(): void }) => {
     e?.preventDefault()
-    updateNodeData(id, { label: v.label, sub: v.sub || undefined, tag: v.tag || undefined })
+    updateNodeData(id, { label: v.label, sub: v.sub || undefined, tag: v.tag || undefined, ref: refOk(v.ref) })
     done()
   }
   return (
@@ -306,6 +313,9 @@ function EditForm({ id, data, done, next }: { id: string; data: NData; done: () 
       {(!wire || wire.lines) && <textarea placeholder={wire?.lines ?? LINES[data.shape] ?? 'Subtitle (optional)'} rows={wire || LINES[data.shape] ? 4 : 1}
         value={v.sub} onChange={(e) => setV({ ...v, sub: e.target.value })} />}
       {!wire && <input placeholder="Tag (optional)" value={v.tag} onChange={(e) => setV({ ...v, tag: e.target.value })} />}
+      {/* V21: what it points at: a workspace, a PR, a step (the page's picks), or a link typed */}
+      {!wire && <input placeholder="Link (optional): a workspace, a PR or a step" list={links?.options.length ? `sd-links-${id}` : undefined} value={v.ref} onChange={(e) => setV({ ...v, ref: e.target.value })} />}
+      {!wire && !!links?.options.length && <datalist id={`sd-links-${id}`}>{links.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</datalist>}
       <button type="submit">OK</button>
     </form>
   )
@@ -687,7 +697,7 @@ const opposite: Record<string, string> = { r: 'l', l: 'r', t: 'b', b: 't' }
 export function toFlow(d: Diagram): { nodes: FNode[]; edges: FEdge[] } {
   const nodes = d.nodes.map((n) => {
     const node = newNode(n.shape, n.x ?? 0, n.y ?? 0, n.id)
-    node.data = { shape: n.shape, label: n.label ?? '', sub: n.sub, tag: n.tag, accent: n.accent, fill: n.fill }
+    node.data = { shape: n.shape, label: n.label ?? '', sub: n.sub, tag: n.tag, accent: n.accent, fill: n.fill, ref: n.ref }
     if (n.w) node.width = n.w
     if (n.h) node.height = n.h
     if (n.z != null) node.zIndex = n.z
@@ -713,7 +723,7 @@ function fromFlow(kind: string, nodes: FNode[], edges: FEdge[], dir?: 'right' | 
   return {
     kind, dir,
     nodes: nodes.map((n) => ({
-      id: n.id, shape: n.data.shape, label: n.data.label, sub: n.data.sub, tag: n.data.tag, accent: n.data.accent || undefined, fill: n.data.fill,
+      id: n.id, shape: n.data.shape, label: n.data.label, sub: n.data.sub, tag: n.data.tag, accent: n.data.accent || undefined, fill: n.data.fill, ref: n.data.ref,
       x: Math.round(n.position.x), y: Math.round(n.position.y),
       w: Math.round(n.width ?? n.measured?.width ?? 0), h: Math.round(n.height ?? n.measured?.height ?? 0), z: n.zIndex ?? 0,
     })),
@@ -1089,7 +1099,14 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
 type ViewProps = { value: Diagram; onNodeClick?: (id: string) => void }
 const FILL = { maxZoom: 2, padding: '2.5%' } as const // React Flow 13: a bare number is px
 const clicks = (on?: (id: string) => void) => (on ? { className: 'clickable', onNodeClick: (_: unknown, n: { id: string }) => on(n.id) } : {})
-export function DiagramViewer({ value, onClose, onNodeClick, title }: ViewProps & { onClose: () => void; title?: React.ReactNode }) {
+// V21: a node with a ref opens it (the app's link handler) when the page gives no click of its own
+function useOpen(value: Diagram, on?: (id: string) => void) {
+  const links = useContext(DiagramLinksCtx)
+  if (on || !links || !value.nodes.some((n) => n.ref)) return on
+  return (id: string) => (r => r && links.open(r))(value.nodes.find((n) => n.id === id)?.ref)
+}
+export function DiagramViewer({ value, onClose, onNodeClick: click, title }: ViewProps & { onClose: () => void; title?: React.ReactNode }) {
+  const onNodeClick = useOpen(value, click)
   const ref = useRef<HTMLDialogElement>(null)
   // the flow mounts once the dialog is open: measured inside a closed (display: none) dialog, it fits a 0×0 pane
   const [open, setOpen] = useState(false)
@@ -1123,7 +1140,8 @@ export function DiagramViewer({ value, onClose, onNodeClick, title }: ViewProps 
 
 // a React Flow of its own only once it nears the screen (a spec's 15 diagrams: 3.5 s to open with all of them), its
 // height kept meanwhile
-export function DiagramView({ value, onNodeClick }: ViewProps) {
+export function DiagramView({ value, onNodeClick: click }: ViewProps) {
+  const onNodeClick = useOpen(value, click)
   const { nodes, edges } = useMemo(() => toFlow(layout(value)), [value])
   const b = getNodesBounds(nodes)
   const height = Math.max(160, Math.min(520, b.height + 80))

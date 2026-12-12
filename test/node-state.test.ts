@@ -1,0 +1,36 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { diagramToText, normalizeDiagram } from '../src/renderer/src/specmd.ts'
+import { doneOf, nodeState, stepsOf } from '../src/renderer/src/nodeState.ts'
+
+test('V21 normalizeDiagram keeps a good ref (laki://, a PR URL, a step) and drops a bad one; the text says it', () => {
+  const d = normalizeDiagram({ kind: 'roadmap', nodes: [
+    { id: 'a', shape: 'item', label: 'Cart', ref: 'laki://ws/cart' },
+    { id: 'b', shape: 'item', label: 'PR', ref: 'https://github.com/acme/shop/pull/57' },
+    { id: 'c', shape: 'item', label: 'Docs', ref: 'step: write the docs' },
+    { id: 'd', shape: 'item', label: 'Bad', ref: 'javascript:alert(1)' },
+    { id: 'e', shape: 'item', label: 'Web', ref: 'https://example.com/' },
+    { id: 'f', shape: 'item', label: 'Long', ref: `laki://ws/${'x'.repeat(600)}` },
+  ], edges: [] })!
+  assert.deepEqual(d.nodes.map(n => n.ref), ['laki://ws/cart', 'https://github.com/acme/shop/pull/57', 'step: write the docs', undefined, undefined, undefined])
+  assert.match(diagramToText(d), /- \[item\] Cart \(links to laki:\/\/ws\/cart\)/)
+})
+
+test('V21 nodeState: a working workspace, a merged PR, a ticked step; something gone: none', () => {
+  const view = {
+    workspaces: [{ id: 'cart' }, { id: 'dark', pr: { number: 57, url: 'https://github.com/acme/shop/pull/57', state: 'MERGED', checks: 'pass' } }, { id: 'old', archived: true }],
+    tabs: [{ workspace: 'cart', kind: 'agent', status: 'running' }],
+  }
+  const steps = stepsOf('# Spec\n\n- [x] Write the docs\n- [ ] Ship it\n')
+  assert.deepEqual(steps, [{ text: 'Write the docs', done: true }, { text: 'Ship it', done: false }])
+  assert.deepEqual(nodeState('laki://ws/cart', view), { mark: 'working', words: 'working' })
+  assert.deepEqual(nodeState('https://github.com/acme/shop/pull/57', view), { mark: 'merged', words: '#57 merged' })
+  assert.deepEqual(nodeState('laki://ws/dark', view)?.mark, 'merged')
+  assert.deepEqual(nodeState('step: write  the docs', view, steps), { mark: 'done', words: 'done' })
+  assert.deepEqual(nodeState('step: Ship it', view, steps)?.mark, 'open')
+  assert.equal(nodeState('laki://ws/gone', view), undefined)
+  assert.equal(nodeState('https://github.com/acme/shop/pull/1', view), undefined)
+  assert.equal(nodeState('step: not there', view, steps), undefined)
+  assert.equal(doneOf([{ ref: 'laki://ws/cart' }, { ref: 'step: Write the docs' }, {}], r => nodeState(r, view, steps)), '1 of 2 done')
+  assert.equal(doneOf([{}], r => nodeState(r, view, steps)), undefined)
+})

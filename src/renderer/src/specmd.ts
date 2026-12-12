@@ -7,7 +7,9 @@ export type Block = { type: string; props?: Record<string, any>; content?: Inlin
 
 // z: layer, higher on top; fill: a palette name (FILLS in diagram.tsx); in: the container it sits in (a lane, zone,
 // column or quadrant's id), for the automatic layout
-export type DiagramNode = { id: string; shape: string; label: string; sub?: string; tag?: string; accent?: boolean; fill?: string; x?: number; y?: number; w?: number; h?: number; z?: number; in?: string }
+export type DiagramNode = { id: string; shape: string; label: string; sub?: string; tag?: string; accent?: boolean; fill?: string; x?: number; y?: number; w?: number; h?: number; z?: number; in?: string; ref?: string /* V21: what it points at (refOk) */ }
+// V21: a node's ref: a laki:// link, a PR's https URL or "step: <a line of the spec's checklist>", 500 characters at most
+export const refOk = (v: unknown) => (typeof v === 'string' && v.trim().length <= 500 && /^(laki:\/\/\S+|https:\/\/\S+\/(pull|merge_requests)\/\d+\S*|step:\s*\S.*)$/is.test(v.trim()) ? v.trim() : undefined)
 // fromEnd, toEnd: what's drawn at each end (ENDS; unset: none at its start, an arrow at its end); line: how it runs
 // (LINES; unset: step); bend: its middle segment moved by [dx, dy]
 export type DiagramEdge = { id?: string; from: string; to: string; label?: string; dashed?: boolean; accent?: boolean; fromSide?: string; toSide?: string; fromEnd?: string; toEnd?: string; line?: string; bend?: [number, number] }
@@ -53,6 +55,7 @@ export function normalizeDiagram(raw: unknown): Diagram | null {
       h: num(n.h),
       z: num(n.z),
       in: text(n.in),
+      ref: refOk(n.ref),
     })),
     edges: objects(d.edges)
       .filter(e => text(e.from) && text(e.to))
@@ -133,7 +136,7 @@ export function diagramToText(d: Diagram): string {
   const seq = d.kind === 'sequence'
   const lines = [`Diagram type: ${d.kind}`, wire ? 'Components, back to front (indented: sits on the one above), @ x,y w×h:' : seq ? 'Participants:' : 'Nodes:']
   const put = (n: DiagramNode, pad: string) => {
-    const extra = [n.tag && `tag: ${n.tag}`, n.accent && 'highlighted', n.fill && `fill: ${n.fill}`].filter(Boolean).join(', ')
+    const extra = [n.tag && `tag: ${n.tag}`, n.accent && 'highlighted', n.fill && `fill: ${n.fill}`, n.ref && `links to ${n.ref}`].filter(Boolean).join(', ')
     const at = wire && n.x != null && n.y != null ? ` @ ${n.x},${n.y}${n.w && n.h ? ` ${n.w}×${n.h}` : ''}` : ''
     lines.push(`${pad}- [${n.shape}] ${n.label || n.id}${extra ? ` (${extra})` : ''}${at}`)
     if (n.sub) for (const l of n.sub.split('\n')) lines.push(`${pad}    ${l}`)

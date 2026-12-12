@@ -253,12 +253,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-pages', async () => {
       if (!helper) throw new Error('bots-work made no bot')
       const p = await rpc<{ path: string; slug: string }>('planNew', { project: `bot:${helper.bot}`, kind: 'brainstorm', title: 'Map page', text: 'How the map loads.' })
-      writeFileSync(join(p.path, 'flow.diagram.json'), JSON.stringify({ nodes: [{ id: 'a', label: 'Load' }, { id: 'b', label: 'Draw' }], edges: [{ from: 'a', to: 'b' }] }))
+      // V21: a timeline whose first node points at a workspace (its state under the label), and a Mermaid .mmd drawn
+      const ws = (await rpc<View>('state')).workspaces.find(w => !w.archived)?.id ?? 'none'
+      writeFileSync(join(p.path, 'flow.diagram.json'), JSON.stringify({ kind: 'roadmap', nodes: [{ id: 'a', label: 'Load', ref: `laki://ws/${ws}` }, { id: 'b', label: 'Draw' }], edges: [{ from: 'a', to: 'b' }] }))
+      writeFileSync(join(p.path, 'steps.mmd'), 'graph LR\n  A[Load] --> B[Draw]\n')
       await clickText('.bots-page .seg button', 'Pages')
       await waitFor(() => hasText('.bot-art-open', 'Map page'), 'its page listed')
       await clickText('.bot-art-open', 'Map page')
       await waitFor(() => has('.bot-pages-open .plan-title'), 'the editor')
-    }, async () => (await js<boolean>("document.querySelector('.bot-pages-open .plan-title')?.value === 'Map page'")) && (await has('.bot-pages-open .react-flow__node'))],
+    }, async () => (await js<boolean>("document.querySelector('.bot-pages-open .plan-title')?.value === 'Map page'")) && (await has('.bot-pages-open .react-flow__node')) && (await has('.bot-pages-open .sd-state')) && (await has('.bot-pages-open .out-file .mermaid'))],
     ['bots-pages-back', async () => (await clickText('.bot-pages-open .link', '← Pages'), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-pages-open'))],
     // U9: the Board: its three columns, the bot a card in Waiting; List again after
     ['bots-board', () => clickText('.bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],

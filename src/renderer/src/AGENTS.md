@@ -17,7 +17,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Elicit.tsx` | #1: `ElicitStrip`, an MCP server's form or link (claude's Elicitation hook) under the tab and in Needs you: fields, Accept / Decline / Cancel, Answer in the terminal |
 | `src/renderer/src/WsTools.tsx` | #6: `ToolsDialog`, a workspace's ⋯ › Tools…: its MCP servers and skills, from its agents' next start |
 | `src/renderer/src/Notes.tsx` | the Notes page: the list with search and colors, the open note in BlockNote (SpecEditor) |
-| `src/renderer/src/Specs.tsx` | the Specs & Brainstorms page; `SpecEditor.tsx` (BlockNote), `diagram.tsx` (React Flow), `specmd.ts` (blocks → Markdown), `plans.css`: ported from specdrop |
+| `src/renderer/src/Specs.tsx` | the Specs & Brainstorms page; `SpecEditor.tsx` (BlockNote), `diagram.tsx` (React Flow), `specmd.ts` (blocks → Markdown), `plans.css`: ported from specdrop; `nodeState.ts`: a diagram node's ref, its state from the view (V21) |
 | `src/renderer/src/Workflows.tsx` | the Workflows page: list, canvas with its blocks and variables sidebar, inspector, file, runs |
 | `src/renderer/src/WorkflowsInspector.tsx` | the Workflows page's inspector, out of Workflows.tsx (E3): the picked block's form, a wait's, a Show you's and a decision's fields, a block's id, its Test, the variables lists |
 | `src/renderer/src/tell.ts` | the quick bar's hand-off (Q1, Q7's show and tell): `handOff`, the call its target gets, a picture's path in the words (pure: `test/tell.test.ts`) |

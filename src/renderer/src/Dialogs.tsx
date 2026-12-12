@@ -2,6 +2,7 @@
 // schedulesFor…) says: Pages, in the main area (Settings, Help, the AI page, the board, New workspace…), and Dialogs,
 // over everything (Ship, Check overlaps, the timers', renames, a project's notes…). App renders them with what
 // appCtx.ts says they read.
+import { linkOptions, nodeState } from './nodeState'
 import { BRIEF } from '../../shared/brief'
 import { ToolbarSheet } from './ToolbarSheet'
 import type { Call, ParamsOf } from '../../shared/api'
@@ -491,6 +492,7 @@ export function Pages({ app }: { app: AppCtx }) {
                 reveal: path => void bridge?.openPath?.(path),
                 full,
                 toggleFull: () => toggleFull(),
+                links: steps => ({ stateOf: ref => nodeState(ref, view, steps), open: openExternal, options: linkOptions(view, steps) }),
                 ...(rail && { pinned: r => (settings.railPlans ?? []).some(x => samePlan(x, r)), pin: pinPlan }),
               }}
             />

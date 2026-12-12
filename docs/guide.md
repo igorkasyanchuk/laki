@@ -2112,10 +2112,14 @@ and a mind map start with their columns, quadrants and main idea). In the editor
 circle, one, many), *line* runs it stepped, straight or curved; drag its end onto another node or side to move it, and
 the dot on its middle to move that segment (a double click puts it back). A selected node's row changes its shape,
 fill and layer. *Tidy* lays every node out again along its arrows (*Tidy ↓* top down), ⌘Z and ⇧⌘Z undo and redo,
-⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. A **brainstorm** is an idea to explore: write the idea, who it's for and
+⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. A node's *Link* (double click it)
+points it at a workspace, a PR or a step of the spec's checklist (pick one, or paste a `laki://ws/…` link or a PR's
+address): the drawing then shows its state under the label (working, asks you, idle, merged, open, failed, done), a
+click opens it, and the diagram's head counts how many are done (*2 of 6 done*). A **brainstorm** is an idea to explore: write the idea, who it's for and
 the constraints, then *Brainstorm with Laki AI* (Laki AI must be on, Settings › AI): it reads the brief and the
 project's code and writes its options beside it (`ideas.md`, a clickable `prototype-<option>.html` per option, and its
-mind map and diagrams as `<name>.diagram.json`: drawn like a spec's, each with *Edit* (the same editor) and a trash),
+mind map and diagrams as `<name>.diagram.json`: drawn like a spec's, each with *Edit* (the same editor) and a trash;
+a Mermaid `.mmd` file is drawn too),
 which show under the brief as they come.
 
 Each spec and brainstorm has its own chat with Laki AI, in a panel on its right (the ✦ in its head shows and hides it;

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A diagram's node can point at a workspace, a PR or a checklist step and shows its state; a spec counts how many are done. Mermaid .mmd files are drawn.
 - Laki AI and bots show the pictures, GIFs and short videos they saved right in their answers: thumbnails, a big view with ← →, a video on Play.
 - Agents keep the storage folder one way (screenshots, recordings, reports, data); scratch/ is cleared after 7 days, Laki's own folders never.
 - Laki AI and bots draw charts, numbers and tables in their answers (laki-ui blocks); on Telegram each is a line of words.

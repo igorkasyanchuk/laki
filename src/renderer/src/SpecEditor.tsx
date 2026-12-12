@@ -7,9 +7,10 @@ import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import { en } from '@blocknote/core/locales'
 import { createReactBlockSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
-import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type DragEvent, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { type Diagram, DiagramEditor, DiagramView, DiagramViewer, KINDS } from './diagram'
+import { type Diagram, DiagramEditor, DiagramLinksCtx, DiagramView, DiagramViewer, KINDS } from './diagram'
+import { doneOf } from './nodeState'
 import './plans.css'
 import { type Block, blocksToMarkdown, liftDiagrams, readmeBody, restoreBlocks } from './specmd'
 import { ask, useEscape } from './ui'
@@ -44,10 +45,13 @@ const DiagramBlock = createReactBlockSpec(
       const close = () => (openOnMount.delete(block.id), setOpen(false))
       const remove = () => void ask('Delete this diagram?', { text: value.nodes?.length ? 'It goes from the spec, with everything drawn on it.' : 'It goes from the spec.', ok: 'Delete', danger: true }).then(y => y && editor.removeBlocks([block]))
       const empty = !value.nodes?.length
+      const links = useContext(DiagramLinksCtx)
+      const done = doneOf(value.nodes ?? [], links?.stateOf) // V21: "2 of 6 done"
       return (
         <div className="sd-block" contentEditable={false}>
           <div className="sd-block-head">
             <span className="eyebrow">{KINDS[value.kind]?.title ?? value.kind} diagram</span>
+            {done && <span className="muted small">{done}</span>}
             <span className="row-actions">
               {!empty && <button onClick={() => setReading(true)}>View</button>}
               <button onClick={() => setOpen(true)}>Edit</button>
