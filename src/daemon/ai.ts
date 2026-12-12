@@ -48,7 +48,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botChat, findBot, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
+import { botLaneEnd, botChat, findBot, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
@@ -790,7 +790,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     if (!t.asked && !(from && /^\s*nothing new\b/i.test(r.text))) say(t, 'ai', r.text || '(no answer)')
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
-    if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
+    if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0)
+    if (bot && botThreadOf(t.id)) botLaneEnd(t.id, r.text, t.asked) // F16: a lane's Done: or ask, a line in the main chat // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
     return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }) } // W9: the daemon's own ask (botRun: a Bot block's run counts it)
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message
@@ -838,6 +839,8 @@ export const aiWake: BotWake = {
   busy: chat => busy.has(chat),
   full: () => busy.size >= AI_AT_ONCE,
   say: (chat, text) => say(thread(chat), 'ai', text),
+  note: (chat, text, lane) => (t => (say(t, 'ai', text, undefined, true), lane && (t.chat.at(-1)!.lane = lane), changed(t)))(thread(chat)), // F16: Laki's line (m.laki), no turn
+  msgs: chat => thread(chat).chat,
   memo: chat => (busy.has(chat) ? thread(chat).memo : undefined), // F10: where its turn's ask came from
   active: id => [...busy.keys()].find(k => botIdOf(k) === id), // F9: its chat at work (one at a time)
 }

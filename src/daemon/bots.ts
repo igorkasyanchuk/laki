@@ -158,6 +158,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     if (to?.id === b.id) throw new Error('not under itself')
     if (to?.under) throw new Error(`${to.name} helps another bot itself: one level only`)
     if (to && state.bots?.some(x => x.under === b.id)) throw new Error(`${b.name} has helpers of its own: move them out first`)
+    if (to && (o.router ?? b.router) === true) throw new Error(`${b.name} is an Entry point: turn that off first`) // F16
     b.under = to?.id
   }
   if (o.face !== undefined) b.face = o.face ? true : undefined // V14: its character over its icon
@@ -218,6 +219,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
   }
   if (o.seen !== undefined) b.seen = Number(o.seen) || now()
   if (o.router !== undefined) b.router = o.router === true || undefined // A26: Entry point
+  if (b.router && b.under) throw new Error(`${b.name} helps another bot: its lead takes the tasks (Entry point)`) // F16
   if (o.inbox !== undefined) b.inbox = o.inbox === true || undefined // A25: the window's alone (main.ts)
   if (o.alerts !== undefined) {
     if (o.alerts !== null && !BOT_ALERTS.includes(o.alerts as BotAlerts)) throw new Error(`alerts: ${BOT_ALERTS.join(', ')}`)
@@ -614,12 +616,41 @@ export function botRemember(o: { text?: string; bot?: string }, len = MEMORY_AUT
   b.memory = [...list.filter(m => m.id !== drop), { id: randomUUID().slice(0, 8), text, at: now(), auto: true, by: b.name, ...(from && { from }) }]
   return done({ remembered: text, ...(drop && { dropped: list.find(m => m.id === drop)!.text }) })
 }
+// F16: Lanes: an Entry point bot's (router) main-chat turn that starts work makes a lane, a thread of its own for that
+// task: its first workspace makes it (titled by its project and workspace, from the message that turn answers, quoting
+// it), the same turn's later ones join it (one task over several projects is one lane). The turn's lane: by the message
+// it answers, in memory only. Not in THREADS_OPEN; open lanes held to Workspaces at once (Bot.wip)
+const turnLane = new Map<string, { at: number; lane: string }>()
+const lanesOpen = (b: Bot) => (b.threads ?? []).filter(t => t.lane && !t.archived).length
+function laneFor(b: Bot, ws: Workspace) {
+  const m = wake?.msgs(botChat(b.id)).findLast(x => x.role === 'user')
+  if (!m || !wake) return undefined
+  const had = turnLane.get(b.id)
+  let t = had?.at === m.at ? b.threads?.find(x => x.id === had.lane && !x.archived) : undefined
+  if (!t) {
+    if (lanesOpen(b) >= (b.wip ?? BOT_WIP)) return undefined // ponytail: past Workspaces at once, the main chat's, as before lanes
+    t = newThread(b, { title: `${state.projects.find(p => p.id === ws.project)?.name ?? ws.project} · ${wsShown(ws)}`, from: m.at, quote: m.text, lane: true })
+    turnLane.set(b.id, { at: m.at, lane: t.id })
+  }
+  wake.note(botChat(b.id, t.id), `[Laki] Started for this task: ${wsShown(ws)}`, t.id)
+  return t.id
+}
+// F16: a lane's turn ended (ai.ts aiAsk): its main chat hears one line of Laki's when it says Done: or asks the user
+export function botLaneEnd(chat: string, text: string, asked: boolean) {
+  const b = botOf(chat)
+  const t = b?.threads?.find(x => x.id === botThreadOf(chat))
+  if (!b || !t?.lane || !wake) return
+  if (asked) return wake.note(botChat(b.id), `[Laki] ${t.title} asks you: in its thread`, t.id)
+  const d = /^\s*Done:\s*(.*)/i.exec(text)
+  if (d) wake.note(botChat(b.id), `[Laki] ${t.title}: Done: ${line(d[1], 160)}`, t.id)
+}
 // a workspace its wsNew made: Created by, by the bot's name now
 export function botMade(w: { id?: string } | undefined, bot: unknown) {
   const b = state.bots?.find(x => x.id === bot)
   const ws = b && state.workspaces.find(x => x.id === w?.id)
   if (!ws) return
-  const thread = botThreadOf(botNow(b.id)) // F9: started from a thread: its events wake that one
+  const at = botNow(b.id)
+  const thread = botThreadOf(at) ?? (b.router && at === botChat(b.id) ? laneFor(b, ws) : undefined) // F9: started from a thread: its events wake that one; F16: a router's main chat: its task's lane
   ws.fromBot = { id: b.id, name: b.name, ...(thread && { thread }) }
   delete ws.botWith
   save()
@@ -645,7 +676,8 @@ export function botSystem(b: Bot) {
   const lead = b.under ? state.bots?.find(x => x.id === b.under) : undefined
   const helpers = state.bots?.filter(x => x.under === b.id) ?? []
   const team = lead ? ` You help ${lead.name}: it gives you work (a message from it). When a task of its is done, start your answer with Done: and say what changed and where: that line goes to ${lead.name}, not the user.` : helpers.length ? ` Your helpers: ${helpers.map(x => x.name).join(', ')}. Give them work with laki_bot_message; each one's Done: comes to you as a message from Laki.` : ''
-  const mem = `${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
+  const lanes = b.router ? '\nYour main chat is where tasks come in: start the work and answer in one line.\nFollow each task in its own thread, where Laki tells you what happened.' : '' // F16
+  const mem = `${lanes}${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
   return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}
 For a task that names a project, find it with laki_state; when two fit or none does, ask with laki_ask. For several projects, start one workspace in each and report each by name, one line each.
 When the user asks you to remember something, or you learn how they want the work done, keep it with laki_bot_remember (a line; it is in every prompt of yours after this).
@@ -739,7 +771,7 @@ function nextOf(b: Bot): BotNext | undefined {
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */ }
-export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
@@ -910,12 +942,11 @@ export function botsResume() {
 }
 // a question of its in its chat not answered: a message from Laki now would pass it by (its buttons grey)
 const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askOpen))(factOf(id).msgs)
-// F9: the chat a bot's events wake: the thread every workspace among them was started from, while it's open; else its
-// main chat. ponytail: a mix of a thread's and others' goes to the main chat, whole
-function wokenChat(b: Bot, evs: { ws: string }[]) {
-  const from = new Set(evs.map(e => state.workspaces.find(w => w.id === e.ws)?.fromBot?.thread))
-  const [th] = from
-  return from.size === 1 && th && b.threads?.some(t => t.id === th && !t.archived) ? botChat(b.id, th) : botChat(b.id)
+// F9, F16: the chat an event wakes: the open thread (a lane, a side thread) its workspace was started from; else the main
+// chat (a report, a workspace it messaged, one of no thread or of a closed one)
+function wokenChat(b: Bot, e: { ws: string }) {
+  const th = e.ws ? state.workspaces.find(w => w.id === e.ws)?.fromBot?.thread : undefined
+  return th && b.threads?.some(t => t.id === th && !t.archived) ? botChat(b.id, th) : botChat(b.id)
 }
 // F9: side threads (Bots.tsx' Start a thread): THREADS_OPEN open at most, a closed one kept (read, opened again), the
 // oldest closed past THREADS_KEPT gone with its file; one with nothing said for THREAD_QUIET closed as its bot's view is
@@ -926,25 +957,32 @@ const THREAD_QUIET = 7 * 86_400_000
 export function botThread(o: { id?: unknown; op?: unknown; thread?: unknown; title?: unknown; from?: unknown; quote?: unknown }) {
   const b = findBot(o.id)
   const list = (b.threads ??= [])
-  const open = () => list.filter(t => !t.archived).length
+  const open = () => list.filter(t => !t.archived && !t.lane).length // F16: lanes apart (Workspaces at once)
   if (o.op === 'new') {
     if (open() >= THREADS_OPEN) throw new Error(`${THREADS_OPEN} threads open already: close one first`)
-    const n = list.reduce((m, t) => Math.max(m, Number(t.id.slice(1)) || 0), 0) + 1
-    mkdirSync(join(botDir(b.id), 'threads'), { recursive: true, mode: 0o700 })
-    const t: BotThread = { id: `t${n}`, title: line(String(o.title ?? ''), 60) || `Thread ${n}`, at: now(), ...(typeof o.from === 'number' && { from: o.from }), ...(typeof o.quote === 'string' && o.quote.trim() && { quote: o.quote.trim().slice(0, 2000) }) }
-    list.push(t)
-    for (const old of list.filter(x => x.archived).sort((x, y) => x.archived! - y.archived!).slice(0, Math.max(0, list.length - THREADS_KEPT))) rmSync(botChatFile(b.id, old.id), { force: true }), list.splice(list.indexOf(old), 1)
-    return done(t)
+    return done(newThread(b, o))
   }
   const t = list.find(x => x.id === o.thread)
   if (!t) throw new Error('no such thread')
   if (o.op === 'rename') t.title = line(String(o.title ?? ''), 60) || t.title
   else if (o.op === 'close') t.archived = now()
   else if (o.op === 'open') {
-    if (t.archived && open() >= THREADS_OPEN) throw new Error(`${THREADS_OPEN} threads open already: close one first`)
+    if (t.archived && t.lane && lanesOpen(b) >= (b.wip ?? BOT_WIP)) throw new Error(`${b.wip ?? BOT_WIP} tasks open already (Workspaces at once): close one first`)
+    if (t.archived && !t.lane && open() >= THREADS_OPEN) throw new Error(`${THREADS_OPEN} threads open already: close one first`)
     delete t.archived
   } else throw new Error('op: new, rename, close or open')
   return done(t)
+}
+function newThread(b: Bot, o: { title?: unknown; from?: unknown; quote?: unknown; lane?: true }) {
+  const list = (b.threads ??= [])
+  const n = list.reduce((m, t) => Math.max(m, Number(t.id.slice(1)) || 0), 0) + 1
+  mkdirSync(join(botDir(b.id), 'threads'), { recursive: true, mode: 0o700 })
+  const t: BotThread = { id: `t${n}`, title: line(String(o.title ?? ''), 60) || `Thread ${n}`, at: now(), ...(typeof o.from === 'number' && { from: o.from }), ...(typeof o.quote === 'string' && o.quote.trim() && { quote: o.quote.trim().slice(0, 2000) }), ...(o.lane && { lane: true as const }) }
+  list.push(t)
+  for (const old of list.filter(x => x.archived).sort((x, y) => x.archived! - y.archived!).slice(0, Math.max(0, list.length - THREADS_KEPT))) rmSync(botChatFile(b.id, old.id), { force: true }), list.splice(list.indexOf(old), 1)
+  save()
+  changed()
+  return t
 }
 // botAsk's chat: the main one, or an open thread's (its first message has the one it was started from with it: ai.ts)
 export function botAskChat(b: Bot, thread?: unknown) {
@@ -958,8 +996,12 @@ export function botThreadSaid(chat: string, n: number) {
   const t = botOf(chat)?.threads?.find(x => x.id === botThreadOf(chat))
   if (t && t.n !== n) Object.assign(t, { n, at: now() }), save(), changed()
 }
+// F16: a lane closes once each of its workspaces is archived (or gone) or its PR merged or closed, and nothing was said in
+// it for LANE_QUIET
+const LANE_QUIET = 86_400_000
+const laneOver = (b: Bot, t: BotThread) => state.workspaces.filter(w => w.fromBot?.id === b.id && w.fromBot.thread === t.id).every(w => w.archived || /merged|closed/i.test(prOf(w.id)?.state ?? ''))
 function threadsTidy(b: Bot) {
-  for (const t of b.threads ?? []) if (!t.archived && now() - t.at > THREAD_QUIET && !wake?.busy(botChat(b.id, t.id))) t.archived = now()
+  for (const t of b.threads ?? []) if (!t.archived && !wake?.busy(botChat(b.id, t.id)) && (now() - t.at > THREAD_QUIET || (t.lane && now() - t.at > LANE_QUIET && laneOver(b, t)))) t.archived = now()
 }
 // each bot with events whose chat is free (an ask's end calls it, ai.ts): one message from Laki; past its spend a day,
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
@@ -979,13 +1021,14 @@ export function botsWake() {
     a.began()
     wake.ask(chat, a.text, a.o).then(a.ok, a.no)
   }
-  for (const [id, evs] of pending) {
+  for (const [id, all] of pending) {
     const b = state.bots?.find(x => x.id === id)
-    const chat = b ? wokenChat(b, evs) : botChat(id)
-    if (!b || !evs.length) {
+    if (!b || !all.length) {
       pending.delete(id)
       continue
     }
+    const chat = wokenChat(b, all[0]) // F16: the oldest event's chat now, with the others of that chat; the rest after it
+    const evs = all.filter(e => wokenChat(b, e) === chat)
     if (botBusy(id) || wake.full() || asksYou(id)) continue // its own end, or another chat's (your answer's too), calls this again
     try {
       botMay(b)
@@ -995,7 +1038,9 @@ export function botsWake() {
       if (/a day/.test((e as Error).message) && capSaid.get(id) !== day) capSaid.set(id, day), wake.say(chat, `${(e as Error).message}. I stop following my workspaces until then.`)
       continue
     }
-    pending.delete(id)
+    const rest = all.filter(e => !evs.includes(e))
+    if (rest.length) pending.set(id, rest)
+    else pending.delete(id)
     const go = evs.filter(e => !e.ws) // a report: no workspace's
     for (const ws of new Set(evs.flatMap(e => (e.ws ? [e.ws] : [])))) {
       go.push(...evs.filter(e => e.ws === ws && e.with)) // one it messaged: its end told once (event), no wakes counted
@@ -1005,6 +1050,8 @@ export function botsWake() {
       if ((fb.wakes ?? 0) >= WAKE_MAX) {
         fb.stopped = true
         wake.say(chat, `I stop following ${wsShown(state.workspaces.find(w => w.id === ws)!)}: say continue`)
+        const lane = b.threads?.find(t => t.lane && t.id === fb.thread)
+        if (lane && chat !== botChat(id)) wake.note(botChat(id), `[Laki] ${lane.title}: I stop following ${wsShown(state.workspaces.find(w => w.id === ws)!)} (say continue in its thread)`, lane.id) // F16
         continue
       }
       fb.wakes = (fb.wakes ?? 0) + 1

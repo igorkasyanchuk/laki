@@ -743,6 +743,18 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
   const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   // F9: the main chat's: a message's Start a thread (over it on hover) and its threads' chips (under it)
   const threadsOf = (m: AiMsg) => {
+    const lane = m.laki && m.lane ? b.threads?.find(t => t.id === m.lane) : undefined // F16: a lane's line: its thread a click away
+    if (lane && onThread)
+      return {
+        foot: (
+          <span className="bot-thread-chips">
+            <button type="button" className={`bot-thread-chip${lane.archived ? ' off' : ''}`} onClick={() => onThread(lane.id)}>
+              <Icon name="messages" size={11} />
+              {lane.title}
+            </button>
+          </span>
+        ),
+      }
     if (!onStart || !onThread || !m.at || (m.role !== 'user' && m.role !== 'ai') || m.laki) return {}
     const ts = (b.threads ?? []).filter(t => t.from === m.at)
     return {
@@ -758,7 +770,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
           {ts.map(t => (
             <button key={t.id} type="button" className={`bot-thread-chip${t.archived ? ' off' : ''}`} onClick={() => onThread(t.id)}>
               <Icon name="messages" size={11} />
-              {`Thread: ${t.title} · ${t.n ?? 0}`}
+              {`${t.lane ? '' : 'Thread: '}${t.title} · ${t.n ?? 0}`}
             </button>
           ))}
         </span>

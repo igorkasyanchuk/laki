@@ -660,6 +660,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
           <b>Laki</b> {lakiLines(m.text)}
         </summary>
         <Markdown src={m.text.split('\n').slice(1).join('\n')} chat />
+        {foot}
       </details>
     )
   if (m.role === 'user')

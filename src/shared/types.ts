@@ -1419,7 +1419,9 @@ export const SUGGEST_DAYS = 30 // a dismissed title refused this long
 // A26: where Dispatch sent the user's message (botRoute.ts): here, an open thread, a new one, or (offered, never sent)
 // another bot; by you (the box, Send elsewhere, a pick), a rule (no model) or the fast model (ai: why its one line)
 export type BotRoute = { to: 'here' | 'thread' | 'new' | 'bot'; thread?: string; bot?: string; projects?: string[]; by: 'you' | 'rule' | 'ai'; why?: string }
-export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number }
+// lane (F16): an Entry point bot's thread for one task, made as its main chat's turn starts the work (bots.ts botMade);
+// its workspaces are the ones whose fromBot.thread is its id
+export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number; lane?: true }
 export const BOT_GOAL_MAX = 300 // A10: a bot's standing goal, at most
 export type Bot = { id: string; name: string; alerts?: BotAlerts /* A20: what it may put up on its own; none: notice */; inbox?: true /* A25: it takes files from its workspaces' agents (laki_tell_bot files), the window's switch */; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
@@ -1523,7 +1525,7 @@ export type AskExplained = { does: string; outside: boolean; undo: 'yes' | 'no' 
 export const AI_STEPS = 20
 export const AI_CONTEXT_MAX = 8000 // Your instructions' characters
 // the AI page's conversation: what you asked (images: their paths), its answers, each tool it ran, a failure
-export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */; route?: BotRoute /* A26: where Dispatch sent it (a router bot's main chat) */ }
+export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; lane?: string /* F16: Laki's line of a lane's (its thread's id) */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */; route?: BotRoute /* A26: where Dispatch sent it (a router bot's main chat) */ }
 // a question Laki AI asked (laki_ask, or before a removal): its options as buttons, picked: the answer given. act: what a
 // Yes removes: only the user's click does it (the daemon's aiAnswer), never the AI itself. perm: its agent asks to use a
 // tool (claude's permission prompt, ai.ts' aiPermission), answered while it works: AI_PERM's options

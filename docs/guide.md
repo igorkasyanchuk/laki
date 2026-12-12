@@ -2981,6 +2981,10 @@ where it went (*Sent to Map*, *New task · shop*, *Better for Docs* with *Send t
 *Send elsewhere* moves it (the old thread is told and stops; workspaces it started are named for you to archive). Not
 sure, it asks with a card: the likeliest threads, *New task*, *Answer here* (10 minutes unanswered: here). Another
 bot's, a routine's or Laki's message is never routed; from Telegram the reply says where it went (→ Map).
+With Entry point on, each task it starts work for gets a thread of its own: what its workspaces do is said there, not
+in the main chat, which shows one line when a task is done, asks you, or stops being followed (a click opens its
+thread). As many tasks are open at once as its Workspaces at once; one closes on its own a day after its workspaces
+are archived or their PRs merged or closed.
 
 **Batches** (`laki_bot_plan`): given 3 or more tasks, or tasks on one file or target, a bot plans a batch: its map
 steps run at once (its Workspaces at once, one at a time with *Run sequentially*), each in a worktree of its own and

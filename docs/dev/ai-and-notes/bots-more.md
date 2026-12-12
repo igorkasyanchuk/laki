@@ -151,6 +151,18 @@ stops the old thread's turn, takes its queued copy back, writes Laki's line ther
 then asks it in the new place (here: the line moved to the end of the main chat). ai.ts' `routeInner` is its way into
 a chat (read at call time: the two import each other). BotTabs.tsx `RouteChip`. `test/bot-route.test.ts`.
 
+F16: Lanes. A router's (Entry point's) main-chat turn that starts work (bots.ts `botMade`: the turn's chat, `botNow`, is
+its main one) makes a lane (`laneFor`): a thread (`newThread`, `BotThread.lane`) titled by the first workspace's project
+and name, `from` and `quote` the message that turn answers (`wake.msgs`); the same turn's later workspaces join it
+(`turnLane`: by that message's time, in memory). A lane's workspaces are those whose `fromBot.thread` is its id. Each
+start is a Laki line in it (`wake.note`: `AiMsg.laki`, no turn). Not in `THREADS_OPEN`; open lanes held to Workspaces at
+once (`Bot.wip`): past it, the main chat's as before. `wokenChat` per event: its workspace's open thread, else the main
+chat; `botsWake` sends the oldest event's chat with the others of that chat, the rest after its turn. The main chat
+hears a lane only as Laki's lines (`AiMsg.lane`, the chip under it opens the lane): its turn's Done: or ask
+(`botLaneEnd`, from ai.ts `aiAsk`) and Laki stopping following one of its workspaces (`WAKE_MAX`). `threadsTidy`
+closes a lane quiet for `LANE_QUIET` (a day) whose workspaces are archived or gone, or their PRs merged or closed. A
+helper under a lead takes no Entry point (botSet, both ways). botSystem's two lines for a router. `test/bot-lanes.test.ts`.
+
 A25: Inbox. `Bot.inbox` (the window's alone: main.ts' botSet check with level, folders…). bots.ts `botTell` takes
 `files`: botWork.ts `inboxTake` checks every one before a copy (inside the workspace's storage folder, realpath'd, not a
 link, a file, not under `.laki-secrets`, `chats` or `scratch`, `FILE_MAX`; `INBOX_FILES` a tell; `INBOX_MAX` the

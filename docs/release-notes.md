@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: with Entry point on, each task gets a thread of its own; its workspaces report there, and the main chat shows one line when it's done or asks you.
 - Models: Antigravity, Grok, OpenCode and Pi list their models from their own CLI, with no empty chat left; every model menu answers from the last list at once after a restart.
 - Agents: laki consult (laki_consult) asks another agent once, read only, in a workspace's folder, with no tab left; each answer is in Info's Consultations.
 - Agents: laki tab --reuse hands a task to an idle helper instead of a new tab; an agent may put its own helpers to sleep (laki sleep), and past 3 idle ones the oldest sleeps; Info shows Agents & helpers.
