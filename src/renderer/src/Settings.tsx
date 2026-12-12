@@ -287,6 +287,7 @@ export type AppSettings = Paint & {
   diskLow?: number // Resources › Disk: a worktree's disk under this many GB free says so once (unset: DISK_LOW; 0: never)
   browserBudget?: number // Resources: MB of hidden pages before the oldest is unloaded (shared/browserBudget.ts)
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER, 8 hours; 0: always)
+  helperSleepAfter?: number // U20: a helper tab's (unset: 5 minutes; 0: as sleepAfter)
   webhook?: Webhook // pushes to your phone
   ai?: AiSettings // Laki AI (Settings › AI)
   aiEndpoint?: { url: string; model: string } // AI › Your endpoint: an OpenAI-compatible server (its key apart: aiEndpointKey)
@@ -2740,7 +2741,7 @@ export function SettingsPage(p: {
               </button>
             </div>
           )}
-          {sec === 'resources' && p.resources && <ResourcesSection api={p.resources} sleepAfter={s.sleepAfter ?? SLEEP_AFTER} onSleepAfter={sleepAfter => set({ sleepAfter })} browserBudget={s.browserBudget ?? 0} onBrowserBudget={p.resources.procs && (browserBudget => set({ browserBudget }))} gitTidy={s.gitTidy !== false} onGitTidy={p.resources.gitNow && (gitTidy => set({ gitTidy }))} diskLow={s.diskLow} onDiskLow={diskLow => set({ diskLow })} buildClean={s.buildClean === true} onBuildClean={p.resources.build ? buildClean => set({ buildClean }) : undefined} />}
+          {sec === 'resources' && p.resources && <ResourcesSection api={p.resources} sleepAfter={s.sleepAfter ?? SLEEP_AFTER} onSleepAfter={sleepAfter => set({ sleepAfter })} helperSleep={s.helperSleepAfter} onHelperSleep={helperSleepAfter => set({ helperSleepAfter })} browserBudget={s.browserBudget ?? 0} onBrowserBudget={p.resources.procs && (browserBudget => set({ browserBudget }))} gitTidy={s.gitTidy !== false} onGitTidy={p.resources.gitNow && (gitTidy => set({ gitTidy }))} diskLow={s.diskLow} onDiskLow={diskLow => set({ diskLow })} buildClean={s.buildClean === true} onBuildClean={p.resources.build ? buildClean => set({ buildClean }) : undefined} />}
           {sec === 'achievements' && p.achievements && <AchievementsSection api={p.achievements} />}
           {sec === 'memory' && (
             <>

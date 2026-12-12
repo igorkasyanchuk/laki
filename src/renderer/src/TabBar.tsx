@@ -14,7 +14,7 @@ import { timeLeft } from './Tunnel'
 import { retrying, retryText, tipName } from './text'
 import { Glyph, rollup } from './Glyph'
 import { type CSSProperties, Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { capsulesOf, collapseOf, fitTabs, TOOLBAR_GROUPS, TOOLBAR_ITEMS, toolbarOf, type ToolbarItem } from './toolbar'
+import { capsulesOf, collapseOf, fitTabs, foldHelpers, TOOLBAR_GROUPS, TOOLBAR_ITEMS, toolbarOf, type ToolbarItem } from './toolbar'
 import { placesOf } from '../../shared/types'
 import { click as extClick, WidgetStrip } from './Widgets'
 import { api } from './api'
@@ -134,7 +134,13 @@ export function TabList({ app }: { app: AppCtx }) {
   }, [fit])
   useLayoutEffect(() => void (fit && measure()), [fit, !!reviewTab, ws?.id]) // the Review tab come or gone: the list's own size the same
   const sel = groups.indexOf(group!)
-  const { shown, hidden } = fit && room.w ? fitTabs(groups.map(() => room.min), room.w, sel, room.min, room.more) : { shown: groups.map((_, i) => i), hidden: [] as number[] }
+  // U20: an agent's idle, asleep or ended helpers behind +N beside its tab (foldHelpers); the rest fit as tabs
+  const gtabs = groups.map(g => tabsOf(g).map(byId).filter((t): t is TabView => !!t))
+  const { folded, under } = foldHelpers(gtabs, sel)
+  const open = groups.map((_, i) => i).filter(i => !folded.has(i))
+  const fitted = fit && room.w ? fitTabs(open.map(i => room.min + (under.has(i) ? 44 : 0)), room.w, open.indexOf(sel), room.min, room.more) : { shown: open.map((_, k) => k), hidden: [] as number[] }
+  const shown = fitted.shown.map(k => open[k])
+  const hidden = fitted.hidden.map(k => open[k])
   const out = hidden.map(i => groups[i])
   const outTabs = out.flatMap(g => tabsOf(g).map(byId).filter((t): t is TabView => !!t))
   const waits = outTabs.filter(t => t.status === 'waiting').length
@@ -151,6 +157,33 @@ export function TabList({ app }: { app: AppCtx }) {
       run: () => selectGroup(g),
     }) as MenuItem)(tabsOf(g).map(byId).filter((t): t is TabView => !!t))
     return [{ head: `Hidden (${out.length})` }, ...out.map(row), { head: 'Shown' }, ...shown.map(i => row(groups[i]))]
+  }
+  // U20: a parent's helpers: each opened (woken), promoted to a tab of its own or put to sleep; the finished ones you
+  // never typed in closed together
+  const helperChip = (gi: number) => {
+    const hs = under.get(gi)!.map(i => ({ g: groups[i], t: gtabs[i][0] }))
+    const awake = hs.filter(h => !h.t.asleep && h.t.status !== 'exited').length
+    const done = hs.filter(h => !h.t.userTouched).map(h => h.t)
+    const failed = (e: Error) => toast(e.message)
+    const items: MenuItem[] = [
+      { head: `Helpers (${hs.length})` },
+      ...hs.map(({ g, t }) => ({
+        label: t.name,
+        mark: <Glyph s={tabGlyph(t)} />,
+        sub: tabSays(t),
+        items: [
+          { label: t.asleep ? 'Open (wakes it)' : 'Open', icon: 'eye' as const, run: () => selectGroup(g) },
+          { label: 'Promote to a tab of its own', icon: 'pin' as const, run: (): void => void call('tabSet', { id: t.id, helper: false }).catch(failed) },
+          ...(!t.asleep && t.status === 'idle' ? [{ label: 'Sleep now', icon: 'moon' as const, run: (): void => void call('tabSleep', { tab: t.id }).catch(failed) }] : []),
+        ],
+      })),
+      ...(done.length ? [null, { label: `Close all finished (${done.length})`, icon: 'x' as const, danger: true, run: () => closeTabs(done) }] : []),
+    ]
+    return (
+      <button key={`helpers-${gi}`} type="button" className="tab-helpers nodrag" data-asleep={awake ? undefined : ''} aria-haspopup="menu" aria-label={`${hs.length} helper${hs.length === 1 ? '' : 's'}, ${awake ? `${awake} awake` : 'asleep'}`} data-tip={`Its helpers: ${hs.map(h => `${h.t.name} (${tabSays(h.t)})`).join(', ')}`} onClick={e => openMenu(e, items)}>
+        <Glyph s={rollup(hs.map(h => h.t))} />+{hs.length}
+      </button>
+    )
   }
   const more = out.length > 0 && (
     <button
@@ -187,7 +220,7 @@ export function TabList({ app }: { app: AppCtx }) {
         // handlers call the latest app's (ui.tsx Kept)
         const deps = [g === group && !reviewOn, gi, keyOff, settings, ctxOn, costsOn, ctxLook, narrow, isNew, accounts.join('\0'), marks.map(m => m && m.letters + m.color).join(), kt('Close', 'closeTab'), ts.some(t => t.runAt || t.share) && Math.floor(Date.now() / 10_000) /* its tip's time: running, shared */, ts.length, ...ts]
         const L = () => app.cur.current
-        return <Kept key={ts[0]?.id} deps={deps} render={() => (
+        const kept = <Kept key={ts[0]?.id} deps={deps} render={() => (
           <div
             data-gi={gi}
             data-flip={ts[0]?.id}
@@ -245,6 +278,7 @@ export function TabList({ app }: { app: AppCtx }) {
             </button>
           </div>
         )} />
+        return under.has(gi) ? <Fragment key={ts[0]?.id}>{kept}{helperChip(gi)}</Fragment> : kept
       })}
       {more}
       {ws && (ws.browser === undefined ? <IconButton icon="plus" title="New tab (⌘⇧N) · ⌘-click an item: a tab of its own, never a split" className="nodrag newtab-btn" onClick={e => openMenu(e, newTabActions)} /> : <IconButton icon="plus" title={kt('New browser tab', 'newTab')} className="nodrag newtab-btn" onClick={() => quickNew('browsers')} />)}

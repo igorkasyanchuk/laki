@@ -2156,7 +2156,7 @@ export function tabSpec(ws: Workspace, o: { kind?: Tab['kind']; preset?: string;
 
 // agent: an agent opened it (tabNew from its tab, a workspace or a run it made), whose: its tab.new is that agent's
 // cwd: a new shell's folder (shellCwd's: where a shell tab of the workspace is now, as a terminal's new tab)
-export function addTab(wsRef: string, o: { parentTab?: string; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
+export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
   const ws = findWs(wsRef)
   const { pr, cmd, preset, kind, model, effort, perm, fast, sandbox } = tabSpec(ws, o)
   if (cmd !== o.cmd) o = { ...o, cmd }
@@ -2173,6 +2173,7 @@ export function addTab(wsRef: string, o: { parentTab?: string; kind?: Tab['kind'
   const cwd = kind === 'shell' && !o.cmd ? o.cwd : undefined
   if (o.resume && kind === 'agent') tab.resumeId = o.resume // a chat of its agent's (Import chats): resumed, not a new one
   if (o.parentTab && kind === 'agent') tab.parentTab = o.parentTab // A18: an agent's helper (main.ts tabNew)
+  if (o.helper && kind === 'agent') tab.helper = true // U20: an agent's or a bot's: it sleeps sooner, its tab folds (main.ts tabNew)
   if (o.account && kind === 'agent' && isAccountAgent(preset) && accountIds(preset).includes(o.account)) tab.account = o.account // a reopened tab's (spawnTab's accountFor keeps it)
   state.tabs.push(tab)
   save()
@@ -2362,7 +2363,7 @@ export function titleFrom(tab: Tab, prompt: unknown) {
   save()
 }
 
-export function tabSet(o: { id: string; name?: string; color?: string; muted?: boolean; alias?: string; clip?: unknown }) {
+export function tabSet(o: { id: string; name?: string; color?: string; muted?: boolean; alias?: string; clip?: unknown; helper?: false }) {
   const t = findTab(o.id)
   // its @name: one live tab each (an ended agent's goes to the new one); '' drops it
   const alias = typeof o.alias === 'string' ? o.alias.trim().replace(/^@/, '').toLowerCase() : undefined
@@ -2374,6 +2375,7 @@ export function tabSet(o: { id: string; name?: string; color?: string; muted?: b
   if (o.name?.trim()) (t.name = o.name.trim().slice(0, 40)), (t.titled = true)
   if (o.color !== undefined) t.color = o.color || undefined
   if (o.muted !== undefined) t.muted = o.muted || undefined
+  if (o.helper === false && (t.helper || t.parentTab)) t.helper = false // U20: Promote: a tab of its own (its parentTab kept)
   if (o.clip !== undefined) t.clip = o.clip === true // OSC 52: your answer for this shell tab (Body's clipCopy)
   save()
   changed()

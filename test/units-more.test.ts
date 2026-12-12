@@ -1555,6 +1555,28 @@ test('fitTabs: all fit; the selected one kept when it would be hidden; no room: 
   assert.deepEqual(fitTabs([], 500, -1, 96), { shown: [], hidden: [] })
 })
 
+test('foldHelpers (U20): idle, asleep or ended helpers fold under their parent; selected, waiting, at work, promoted, orphaned or a split stay', async () => {
+  const { foldHelpers } = await import('../src/renderer/src/toolbar.ts')
+  const g = (id: string, o: Record<string, unknown> = {}) => [{ id, status: 'idle', ...o }]
+  const groups = [
+    g('lead'),
+    g('h1', { parentTab: 'lead', helper: true }),
+    g('h2', { parentTab: 'lead', status: 'exited' }), // an A18 helper: no flag yet, folded too
+    g('h3', { parentTab: 'lead', status: 'waiting' }), // asks: never hidden
+    g('h4', { parentTab: 'lead', status: 'running' }),
+    g('h5', { parentTab: 'lead', helper: false }), // promoted
+    g('h6', { parentTab: 'gone' }), // its parent closed: a tab again
+    [{ id: 'h7', parentTab: 'lead', status: 'idle' }, { id: 'x', status: 'idle' }], // in a split
+    g('h8', { parentTab: 'lead' }),
+    g('h9', { parentTab: 'h1' }), // a helper's helper: its parent folded, so it stays
+  ]
+  const { folded, under } = foldHelpers(groups, 8) // h8 selected
+  assert.deepEqual([...under], [[0, [1, 2]]])
+  assert.deepEqual([...folded], [1, 2])
+  assert.deepEqual([...foldHelpers(groups, 1).under], [[0, [2, 8]], [1, [9]]], 'the selected one out of the fold, its own helper under it')
+  assert.deepEqual([...foldHelpers([g('a'), g('b', { parentTab: 'a' })], -1).under], [[0, [1]]])
+})
+
 test('fitTabs (U24): +N ▾ takes its own width, not a tab\'s; the last tab kept when picked; too narrow: only the selected', async () => {
   const { fitTabs } = await import('../src/renderer/src/toolbar.ts')
   // 4 tabs at 152 in 600: 608 doesn't fit; the button's 58 leaves 542, room for 3 (a tab's 152 would leave 2)

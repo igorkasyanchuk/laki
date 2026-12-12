@@ -325,7 +325,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   its pill; a diff hit opens its Review at that file.
 - **Uninstall Laki**: Settings › General › Developer or `laki uninstall` removes the `laki` command, the agent skills and the daemon in one go (the worktrees and your data only when ticked), each a row; then the app to the Trash.
 - **Resources**: memory and CPU for Laki and each agent, a graph of the last minutes; put an idle agent to sleep (now, or after a while) and it wakes as you
-  look; the video, extensions, the preview or the floating bubbles stop with a click. A notice before the disk fills up
+  look; an agent's helper tabs sleep 5 minutes after they finish and fold behind a *+N* chip beside its tab; the video, extensions, the preview or the floating bubbles stop with a click. A notice before the disk fills up
   (a worktree's disk under 5 GB free, or what you set), *Make room…* opening what each workspace takes, biggest first.
 - **Short on memory**: agents ask `laki load` before a heavy build or test run. With Settings › Layout › *Memory
   warning* on (off by default), a pill in the status bar names the agents holding the most memory while the Mac's memory

@@ -82,6 +82,16 @@
   you typed in, messaged or answered; none that can't resume). `tabSleep` (`laki sleep`) from an agent: only a helper it
   opened that you never touched (rpcGates). Info's *Agents & helpers*: each agent with its helpers, Sleep idle helpers,
   Close finished helpers.
+- U20, helper tabs: main.ts `tabNew` stamps `helper: true` (addTab) on an agent tab an agent opens in its own workspace
+  (`parentTab`) or a bot opens (`byBot`, set by the dispatcher from the bot's call: anyone else's dropped). resources.ts
+  `sleepy`: a helper you never touched sleeps after `settings.helperSleepAfter` (unset `HELPER_SLEEP_AFTER`, 5 minutes;
+  never past `sleepAfter`, never with it off; 0: as the others; Settings › Resources › Idle agents' *Helpers after*),
+  the others after `sleepAfter`; its chat kept, a look or a message wakes it. `tabSet { helper: false }` promotes one
+  (its `parentTab` kept). The tab bar (TabBar.tsx, toolbar.ts `foldHelpers`, pure) folds a parent's idle, asleep or ended
+  single-pane helpers behind a `.tab-helpers` chip (+N, their rollup) beside its tab: never the selected one, one waiting
+  or at work, a promoted one, one in a split, or one whose parent is gone or folded; its menu: each helper's Open (wakes
+  it), Promote to a tab of its own, Sleep now, and Close all finished (none you typed in). `fitTabs` counts the chip's 44px
+  with its parent. Tested in `test/daemon.test.ts` (U20) and `test/units-more.test.ts` (`foldHelpers`).
 - A17, laki consult: `tabConsult` (`laki consult`, laki_consult; consult.ts) runs aiOnce on that agent's profile (claude,
   codex, grok, agy, opencode; its model and effort when given, the model through core's `modelCheck`) with `cwd` the workspace's folder and `read` (claude's
   `--tools Read,Grep,Glob`; codex's read-only sandbox with its shell; an ACP agent with no MCP server and its asks refused; agy's own tools run as its settings allow, ponytail), one prompt, one

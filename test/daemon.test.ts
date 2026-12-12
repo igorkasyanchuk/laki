@@ -665,3 +665,44 @@ test("A18: reuse or reap: --reuse hands a new task to an idle or asleep helper; 
   assert.equal(r.code, 0, r.err)
   assert.match(r.out, /\(\w+\): reused, the prompt sent to it/)
 })
+
+test("U20: an agent's helper is stamped so; idle, it sleeps after 5 minutes while the others keep 8 hours; woken by a message, its chat kept; touched or promoted, the 8 hours", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lead' })
+  const lead = (await until(() => rig.tab(ws.id))).id
+  const from = { ws: ws.id, tab: lead }
+  const tab = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  const idleNow = async (id: string) => {
+    await rig.rpc('hook', { tab: id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: id, state: 'done', payload: { last_assistant_message: 'done' } })
+    await until(async () => (await tab(id))?.status === 'idle' && (await tab(id))?.resumeId && !(await tab(id))?.asleep, `${id} idle with a chat`)
+  }
+  const h = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'review', prompt: 'hush: look', from })
+  assert.deepEqual([h.parentTab, h.helper], [lead, true])
+  const mine = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'mine' })
+  assert.deepEqual([mine.parentTab, mine.helper], [undefined, undefined], "yours: no helper")
+  for (const id of [lead, h.id, mine.id]) await idleNow(id)
+  const min = (n: number) => Date.now() + n * 60e3
+  assert.deepEqual(await rig.rpc('sleepTick', { now: min(4) }), [], 'under 5 minutes: none')
+  assert.deepEqual(await rig.rpc('sleepTick', { now: min(6) }), [h.id], 'the helper only')
+  const was = (await tab(h.id)).resumeId
+  await rig.rpc('send', { target: h.id, text: 'hush: from you' }) // woken, and yours now
+  await until(async () => !(await tab(h.id)).asleep, 'awake')
+  assert.deepEqual([(await tab(h.id)).resumeId, (await tab(h.id)).userTouched], [was, true], 'its chat resumed')
+  await idleNow(h.id)
+  await rig.rpc('queueClear', { target: h.id }) // the rig's agent never reads it: nothing waits for it now
+  assert.deepEqual(await rig.rpc('sleepTick', { now: min(6) }), [], 'touched: the 8 hours')
+  // promoted: a tab of its own, its parent kept
+  const h2 = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'second', prompt: 'hush: more', from })
+  await rig.rpc('tabSet', { id: h2.id, helper: false })
+  assert.deepEqual([(await tab(h2.id)).helper, (await tab(h2.id)).parentTab], [false, lead])
+  await idleNow(h2.id)
+  assert.deepEqual(await rig.rpc('sleepTick', { now: min(6) }), [])
+  // settings.helperSleepAfter: 0 is as the others
+  const h3 = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'third', prompt: 'hush: x', from })
+  await idleNow(h3.id)
+  await rig.rpc('settingsSet', { helperSleepAfter: 0 })
+  assert.deepEqual(await rig.rpc('sleepTick', { now: min(6) }), [])
+  assert.deepEqual((await rig.rpc('sleepTick', { now: min(481) })).sort(), [lead, h.id, mine.id, h2.id, h3.id].sort(), 'past 8 hours: all')
+})

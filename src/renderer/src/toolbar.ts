@@ -96,3 +96,19 @@ export function fitTabs(widths: number[], available: number, selected: number, m
   if (!shown.length && selected >= 0 && selected < w.length) shown.push(selected)
   return { shown, hidden: all.filter(i => !shown.includes(i)) }
 }
+
+// U20: an agent's helper tabs (parentTab, a pane of their own) folded behind a +N chip beside their parent's tab: idle,
+// asleep or ended ones. One selected, waiting or at work stays a tab of its own, as one promoted (helper false), one whose
+// parent is gone (closed: never lost) and one whose parent is folded itself. under: the parent's group → its helpers'
+export type FoldTab = { id: string; parentTab?: string; helper?: boolean; status?: string }
+export function foldHelpers(groups: FoldTab[][], selected: number): { folded: Set<number>; under: Map<number, number[]> } {
+  const where = new Map(groups.flatMap((ts, i) => ts.map(t => [t.id, i] as const)))
+  const can = (ts: FoldTab[], i: number) => (t => !!t?.parentTab && t.helper !== false && i !== selected && t.status !== 'waiting' && t.status !== 'running' && ts.length === 1 && where.has(t.parentTab) && where.get(t.parentTab) !== i)(ts[0])
+  const maybe = new Set(groups.flatMap((ts, i) => (can(ts, i) ? [i] : [])))
+  const under = new Map<number, number[]>()
+  for (const i of maybe) {
+    const p = where.get(groups[i][0].parentTab!)!
+    if (!maybe.has(p)) under.set(p, [...(under.get(p) ?? []), i])
+  }
+  return { folded: new Set([...under.values()].flat()), under }
+}

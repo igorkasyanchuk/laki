@@ -1,6 +1,6 @@
 // Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep.
 // Settings.tsx re-exports it.
-import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type MergedBranch, type GitTidied, type KeptArts, type ProcUse, type Resources, SLEEP_AFTER, type TabView } from '../../shared/types'
+import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type MergedBranch, type GitTidied, type KeptArts, type ProcUse, type Resources, HELPER_SLEEP_AFTER, SLEEP_AFTER, type TabView } from '../../shared/types'
 import type { OwnWork } from '../../shared/types'
 import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
@@ -33,6 +33,7 @@ export type ResourcesApi = {
 export type TrashApi = { list: () => Promise<WsTrashed[]>; restore: (id: string) => Promise<unknown>; rm: (id?: string) => Promise<unknown>; project: (id: string) => string }
 export type KeptApi = { list: () => Promise<KeptArts[]>; rm: (dir?: string) => Promise<unknown>; open: (dir: string, file?: string) => Promise<unknown>; start: (k: KeptArts, file: string) => void; prompt?: (k: KeptArts, file: string) => void /* into the open workspace's agent's prompt */ }
 
+const HELPER_SLEEP: [number, string][] = [[0, 'As other agents'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour']] // U20
 const SLEEP: [number, string][] = [[0, 'Never'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]
 const KIND: Record<string, string> = { main: 'Laki: the app (windows, menus, notifications)', renderer: 'a window: what it draws and runs', 'gpu-process': 'GPU: drawing every window and the bubbles', network: 'network', audio: 'audio', storage: 'storage', daemon: 'the daemon: sessions, hooks, scans, the API' }
 // the last 5 minutes of the totals, a sample every 3 s while the page is open (kept while the app runs): the graph
@@ -81,7 +82,7 @@ function ResGraph() {
   )
 }
 
-export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget, onBrowserBudget, gitTidy, onGitTidy, diskLow, onDiskLow, buildClean, onBuildClean }: { api: ResourcesApi; sleepAfter: number; onSleepAfter: (min: number) => void; browserBudget: number; onBrowserBudget?: (mb: number) => void; gitTidy?: boolean; onGitTidy?: (on: boolean) => void; diskLow?: number; onDiskLow?: (gb: number) => void; buildClean?: boolean; onBuildClean?: (on: boolean) => void }) {
+export function ResourcesSection({ api, sleepAfter, onSleepAfter, helperSleep, onHelperSleep, browserBudget, onBrowserBudget, gitTidy, onGitTidy, diskLow, onDiskLow, buildClean, onBuildClean }: { api: ResourcesApi; sleepAfter: number; onSleepAfter: (min: number) => void; helperSleep?: number; onHelperSleep?: (min: number) => void; browserBudget: number; onBrowserBudget?: (mb: number) => void; gitTidy?: boolean; onGitTidy?: (on: boolean) => void; diskLow?: number; onDiskLow?: (gb: number) => void; buildClean?: boolean; onBuildClean?: (on: boolean) => void }) {
   const [r, setR] = useState<Resources | null>(null)
   const [named, setNamed] = useState<{ pid: number; name: string; stop?: string }[]>([])
   const [open, setOpen] = useState<string | null>(null) // the row whose processes show
@@ -275,6 +276,7 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget,
       {api.trash && <DeletedWorkspaces api={api.trash} />}
       {api.kept && <KeptArtifacts api={api.kept} />}
       <Group title="Idle agents" hint="An idle claude or codex you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. After a restart, one unused this long stays asleep until you open it." act={
+          <>
           <label className="nt-when">
             Sleep after
             <select aria-label="Sleep idle agents after" value={sleepAfter} onChange={e => onSleepAfter(Number(e.target.value))}>
@@ -286,6 +288,20 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget,
               ))}
             </select>
           </label>
+          {onHelperSleep && ( // U20: an agent's or a bot's helper tab, once its turn is done
+            <label className="nt-when">
+              Helpers after
+              <select aria-label="Sleep idle helpers after" value={helperSleep ?? HELPER_SLEEP_AFTER} onChange={e => onHelperSleep(Number(e.target.value))}>
+                {HELPER_SLEEP.map(([m, name]) => (
+                  <option key={m} value={m}>
+                    {name}
+                    {m === HELPER_SLEEP_AFTER ? ' (default)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          </>
         }
       />
     </>

@@ -359,3 +359,4 @@ needs no bump: `settingsSet` keeps any field.
 350: A17: tabConsult and consultList: laki consult, one question to another agent in a workspace folder, read only, no tab; its answers kept for Info's Consultations (the consults cap), a consult event
 351: F16: an Entry point bot gets a lane (BotThread.lane) a task, its events go there, the main chat a Laki line (AiMsg.lane); a bot's laki mcp key is its chat's, a router's chats take turns at once, Stop in its main chat stops them all
 352: V22: aiMedia, a picture or short video an answer of Laki AI or a bot points at, from the roots its chat may show (images, a bot's artifacts and its workspaces' storage folders, live workspaces' for Laki AI), facts first, its data with load
+353: tabSet takes helper false (Promote: a helper tab becomes a tab of its own, U20); a tab carries helper

@@ -814,6 +814,7 @@ export type Tab = {
   schedule?: string // the scheduled task whose Start fresh run opened it (schedule.ts freshTidy: its old ones closed)
   userTouched?: boolean // you typed in it, messaged or answered it (core's touched): a schedule's tidy never closes it, nor a helper's (resources.ts helperTidy)
   parentTab?: string // A18: the agent tab that opened it (laki tab, laki_new_tab): its helper, which that agent may put to sleep
+  helper?: boolean // U20: an agent's in its workspace or a bot's: it sleeps after settings.helperSleepAfter (until you touch it) and folds under its parent's tab; false: promoted, a tab of its own
 }
 
 export const ALIAS = /^[a-z][a-z0-9-]{0,23}$/ // an agent's @name: a word, lowercase, dashes
@@ -1166,6 +1167,7 @@ export type Settings = {
   prBots?: string[] // review bots whose threads the review switch sends (unset: PR_BOTS)
   browserBudget?: number // MB hidden Browsers pages may hold before the oldest is unloaded (unset, 0: never): Settings › Resources
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER; 0: always)
+  helperSleepAfter?: number // U20: a helper's (Tab.helper, untouched): unset HELPER_SLEEP_AFTER; 0: as sleepAfter
   webhook?: Webhook // pushes to your phone
   inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets by keychain.ts, else in <data>/hooks)
   allowHeadless?: string[] // Settings › Security › With Laki closed: the key-store names a daemon with no window may read, kept plain in the Keychain (keychain.ts setHeadless)
@@ -1644,6 +1646,7 @@ export type RemoteDevice = { id: string; name: string; addedAt: number; seenAt: 
 export type SavedDevice = Omit<RemoteDevice, 'notify' | 'passkey'> & { hash: string; push?: { endpoint: string; p256dh: string; auth: string }; pk?: { id: string; jwk: Record<string, unknown>; count: number }; regUntil?: number; ek?: string } // push: its Web Push subscription (push.ts WebSub); pk: its passkey (D6: the credential's id, its public key as a JWK, the signature counter); regUntil: a just-paired device may set one up until then
 export const REMOTE_TRIES = 2
 export const SLEEP_AFTER = 480 // minutes: an idle agent sleeps after 8 hours unless Settings › Resources says otherwise
+export const HELPER_SLEEP_AFTER = 5 // U20: an agent's or a bot's helper tab, its turn done: after 5 minutes (never past sleepAfter, never with it off)
 export const STORAGE_DAYS = 0 // Settings › General › Storage's Delete files after (core.ts storageTidy): never unless you pick a time (0.35 had 90)
 export const IMAGE_DAYS = 30 // days a pasted image or an attached file is kept (<data>/images, <data>/files: Laki AI's chats, prompts) unless Settings › AI says otherwise
 export const INBOX_MAX = 50 << 20 // A25: a workspace's files in a bot's inbox at most (botWork.ts inboxTake)
@@ -2126,7 +2129,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 352
+export const API = 353
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

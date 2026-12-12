@@ -3906,7 +3906,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   "<question>"` asks it and prints its reply, `laki send @<name>` tells it something; MCP's `laki_name` and
   `laki_ask_agent` do the same. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
   agent may do it only to the helper tabs it opened (`laki tab --reuse` sends a new task to an idle or asleep one of them
-  instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). `laki consult <ws> [--preset
+  instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). A helper (a tab an agent opens
+  in its own workspace, or a bot opens) you never typed in sleeps 5 minutes after its turn ends (Settings › Resources ›
+  *Helpers after*), its chat kept; in the tab bar the finished ones fold behind a *+N* chip beside their agent's tab
+  (one that asks, works or is selected stays out), whose menu opens, promotes to a tab of its own or puts to sleep each,
+  and closes the finished ones. `laki consult <ws> [--preset
   claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
   in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; another workspace's asks
   you first; each one is under Info's *Consultations*. `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a

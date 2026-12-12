@@ -859,6 +859,9 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .tabstrip.bottom > .tab-list { align-self: stretch; }
 .tab-more { align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-s); padding: 0 var(--sp-3); margin-left: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .tab-more:hover { color: var(--fg); background: var(--hover); }
+.tab-helpers { align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-s); padding: 0 var(--sp-2); margin: 0 var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-1); font-variant-numeric: tabular-nums; cursor: var(--cur-act); } /* U20: an agent's helpers, folded beside its tab */
+.tab-helpers:hover { color: var(--fg); background: var(--hover); }
+.tab-helpers[data-asleep] { opacity: 0.7; } /* all of them asleep or ended */
 .tab-more[data-tone='waiting'] { border-color: color-mix(in srgb, var(--waiting) 60%, transparent); color: var(--waiting); } /* U24: a hidden tab asks you */
 .tab-more[data-tone='done'] { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent-ink); } /* one finished */
 .menu-x:hover { color: var(--error); }
