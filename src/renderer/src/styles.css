@@ -2380,6 +2380,12 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .narrow .sp-handle { display: none; }
 .narrow .status { overflow-x: auto; scrollbar-width: none; height: 26px; }
 .narrow .status::-webkit-scrollbar { display: none; }
+/* M5: a phone's bar (StatusBar sb-phone): the branch cut to fit, its PR, ⋯ with the rest; nothing scrolls or is cut mid-icon */
+.narrow .status.sb-phone { overflow: hidden; gap: var(--sp-2); }
+.sb-phone .sb-branch { min-width: 0; overflow: hidden; }
+.sb-phone .pr-status { flex: none; }
+.sb-phone .pr-status :is(.pr-conflict, .pr-stuck, .muted) { display: none; } /* in ⋯ */
+.sb-phone .sb-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: var(--h-s); min-width: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); color: var(--text); }
 .narrow .settings-body { flex-direction: column; }
 .narrow .settings-nav { width: auto; flex-direction: row; overflow-x: auto; padding: var(--sp-3); border-right: none; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .narrow .settings-nav > button { flex: none; }

@@ -989,6 +989,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const pct = t && inner > 0 ? Math.round((t.getBoundingClientRect().width / inner) * 100) : 100
       if (pct < 80) layout.push("the Reader box's field: " + pct + '% of its width (80% at least)')
     }
+    // M5: a phone's status bar: each item inside the bar and its capsule (none cut mid-icon at their edges)
+    for (const bar of document.querySelectorAll('.narrow .status')) for (const e of bar.querySelectorAll('button, .warn')) {
+      const r = e.getBoundingClientRect(), box = (e.parentElement.closest('.sb-group') ?? bar).getBoundingClientRect()
+      if (r.width && getComputedStyle(e).visibility !== 'hidden' && (r.right > box.right + 1 || r.left < box.left - 1)) layout.push('the status bar: ' + name(e) + ' cut at its edge')
+    }
     // U8: Review's file list head (.fr-viewed) wraps: nothing in it, nor it, wider than its box (Mark all viewed cut to Mar)
     for (const v of document.querySelectorAll('.fr-viewed')) for (const e of [v, ...v.children]) if (!e.classList.contains('grow') && e.scrollWidth > e.clientWidth + 1) layout.push("Review's file list head: " + name(e) + ' ' + (e.scrollWidth - e.clientWidth) + 'px past its width')
     return { clipped: [...new Set(clipped)].slice(0, 20), over: [...new Set(over)].slice(0, 20), layout }

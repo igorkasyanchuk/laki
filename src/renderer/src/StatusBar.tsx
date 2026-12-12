@@ -63,14 +63,55 @@ function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (t
 }
 
 export function statusBarOf(app: AppCtx) {
-  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws } = app
+  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
   // #C1: the files merging its base in conflicts in, each opening in its Review tab; a lock file: regenerate it
   const conflictItems = (w: WorkspaceView): MenuItem[] => [
     { head: `Conflicts with ${w.base}` },
     ...(w.stat?.conflicts ?? []).map(c => ({ label: c.path, icon: 'conflict' as const, sub: `${c.places} place${c.places === 1 ? '' : 's'} · ${c.kind}${LOCKFILE.test(c.path) ? ' · a lock file: regenerate it' : ''}`, run: () => (reviewGo(w), reviewFileGo(w.id, c.path)) })),
     ...(w.stat?.conflictsMore ? [{ head: `and ${w.stat.conflictsMore} more` }] : []),
   ]
-  return view && !(noBar && connected) && (ws?.browser === undefined || !connected || wideBar) && ( // a browser page: none, unless something's wrong (the wide bar: always)
+  const show = view && !(noBar && connected) && (ws?.browser === undefined || !connected || wideBar) // a browser page: none, unless something's wrong (the wide bar: always)
+  if (!show) return show
+  // M5: a phone: the branch (cut to fit), its PR's number and checks, and ⋯ with the rest, so nothing's cut mid-icon
+  if (narrow) {
+    const w = ws?.browser === undefined && !pageBar ? ws : undefined
+    const more: MenuItem[] = [
+      ...(w && ctxOn && tab?.context ? [{ label: `Context ${ctxPct(tab.context)}%`, icon: 'bookOpen' as const, sub: ctxText(tab.context), run: () => {} }] : []),
+      ...(w && costsOn && w.cost?.warn ? [{ label: `Spent $${w.cost.usd.toFixed(2)}`, icon: 'coins' as const, sub: costWords(w.cost), run: () => {} }] : []),
+      ...(w && git && w.stat?.behind ? behindMenu(w) : []),
+      ...(w && git && w.stat?.conflicts?.length ? conflictItems(w) : []),
+      ...(w?.pr?.stuck ? stuckItems(w) : []),
+      ...(w?.artifacts && w.storage ? [{ label: `Artifacts: ${w.artifacts}`, icon: 'folder' as const, run: toggleArtifacts }] : []),
+      ...(w && !project?.kind && portUp ? [{ label: `Open $PORT ${w.port}`, icon: 'globe' as const, run: () => openPort(w.port) }] : []),
+      ...(tracked.length > 0 ? [{ label: 'Plan limits', icon: 'activity' as const, run: () => setDialog('usage') }] : []),
+      ...(view.dnd ? [{ label: `Quiet ${view.dnd.open ? 'until you end it' : `until ${hhmm(view.dnd.until)}`}: end now`, icon: 'moon' as const, run: () => void call('dndSet', { off: true }).catch(fail) }] : []),
+      ...(settings.recording ? [{ label: 'Recording: show private ones', icon: 'lock' as const, run: () => void call('settingsSet', { recording: false }).catch(fail) }] : []),
+      ...(view.remote ? [{ label: view.remote.url ? 'Remote access on' : 'Remote starting…', icon: 'globe' as const, run: () => setDialog({ section: 'remote' }) }] : []),
+      ...(upd?.latest ? [{ label: upd.status === 'ready' ? 'Restart to update' : `Update to ${upd.latest.version}`, icon: 'download' as const, run: () => setDialog({ section: 'general', spot: 'Updates' }) }] : []),
+    ]
+    return (
+      <div className="status sb-phone">
+        <SbSay />
+        <span className="sb-group capsule">
+          {w && git && (
+            <button className="sb-branch" data-tip={w.kind === 'worktree' ? `${w.branch} ← ${w.base}` : `${w.branch}, the repo itself`} onClick={() => setBranchFull(f => !f)}>
+              <Icon name="fork" size={11} />
+              <MidText text={branchFull ? w.branch : shortBranch(w.branch, w.project)} />
+            </button>
+          )}
+          {w?.pr && <PRStatus w={infoOf(w)} face={false} onOpen={openExternal} onToggle={(k, v) => setAuto(w, k, v)} />}
+        </span>
+        <span className="spacer" />
+        {!connected && <span className="warn" data-tip={problem}>{problem ? 'not connected' : 'reconnecting…'}</span>}
+        {!!more.length && (
+          <button type="button" className="sb-more" aria-haspopup="menu" aria-label={`More: ${more.length}`} onClick={e => openMenu(e, more)}>
+            <Icon name="more" size={14} />
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
         <div className={`status ${wideBar ? 'wide' : ''}`}>
           {wideBar && <span className="sb-foot">{footButtons(labels, true)}</span>}
           <SbSay />

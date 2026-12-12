@@ -110,7 +110,10 @@
   asks once, *Allow* or *Not now*, kept on the tab, `tabSet`'s `clip`, never an agent's (main.ts agentNo); an agent tab
   never; `all`: shells and agents; `never`), then the bridge's `copyText` (main's `copy-text`: the app window's
   sender only, a string of at most `OSC52_MAX`; the window focused or not, which `navigator.clipboard` needs) and
-  StatusBar's `sbSay` (*Copied N lines*, 2 s). test:ui's `osc52` flow prints one in a shell tab and reads main's
+  M5: a phone's status bar (StatusBar.tsx `narrow`: `.sb-phone`) is the branch (`MidText`, cut to fit), its PR's
+  number and checks (`PRStatus` with no ⋯) and a ⋯ (`sb-more`) with the rest as menu items (context, cost, behind,
+  conflicts, a stuck PR's, Artifacts, $PORT, Plan limits, Quiet, Recording, Remote, an update); smoke.ts' sheet facts
+  report an item past the bar's or its capsule's edge (`layout`). StatusBar's `sbSay` (*Copied N lines*, 2 s). test:ui's `osc52` flow prints one in a shell tab and reads main's
   clipboard. The paste guard: once copied, Body keeps `clipped` (`clipHash` of the text, its tab, when; in memory);
   Term's `onPasteCapture` asks its `pasteGuard` first, and `pasteAsks` (shared/osc52.ts: that text, another tab, a
   line break; `test/osc52.test.ts`) makes it a `choose` with the first 20 lines and the source tab's name: *Paste,

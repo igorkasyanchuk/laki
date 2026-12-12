@@ -1012,6 +1012,8 @@ email address only, unless you leave the email out on purpose (below).
   until when; *Add a device* makes a new link (and PIN) for another, good for 10 minutes and once; *Revoke* drops one
   at once, *Revoke all* (or *Forget devices* while it's off) every one. Laki says when a new device joins. With a
   quick tunnel, the link opens one tab as before.
+- On a phone the status bar keeps the branch, the PR's number and its checks; ⋯ has the rest (context, conflicts,
+  Artifacts, $PORT, Plan limits, Remote…).
 - As an app on your phone: at a stable address, the page's bar says *Add Laki to your Home Screen* (Safari: Share ›
   Add to Home Screen; Android: *Install*). It opens full screen, gets in by the paired device's cookie each time (a new
   start of remote access changes nothing for it; a revoked or expired device asks for the link and PIN again), and
