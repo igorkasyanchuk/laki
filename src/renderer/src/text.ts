@@ -788,7 +788,7 @@ export function foldersOf(paths: readonly string[]) {
 // @ in Reader's box: one of your workspaces or projects by its id (the one it's in left out; Terminals and Browsers
 // have none). As it's sent, a line for each @id in the text tells the agent what it is and how to reach it: context,
 // nothing started
-export type Mention = { token: string; label: string; sub: string; line: string; off?: string /* U14: a bot can't act there: why */ }
+export type Mention = { token: string; label: string; sub: string; line: string; off?: string /* U14: a bot can't act there: why */; id?: string /* U21: the exact one when token is a handle */ }
 export function mentionsOf(v: Pick<View, 'workspaces' | 'projects' | 'tabs'> | null | undefined, here?: string): Mention[] {
   if (!v) return []
   const projects = v.projects.filter(p => !p.kind && !p.archived)
@@ -811,38 +811,59 @@ export function mentionsOf(v: Pick<View, 'workspaces' | 'projects' | 'tabs'> | n
 // at the end (each one's kind, name and id; a workspace's branch and project), so it acts on that one, never a guess by
 // name. off: a project, or a workspace's, outside its ticked Projects (it can't act there). A bot named is context only:
 // never messaged by it
+// U21: its handle is its name, lowercase, its letters and digits (any script: Cyrillic too) joined by -; taken already:
+// its id when that reads as words (a workspace's fix-login-2), else the name and its id's first 4; the Mentioned: line
+// keeps the exact id
+export const slugOf = (name: string) => (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join('-')
+export function mentionSlug(name: string, id: string, used: Set<string>) {
+  const base = slugOf(name) || id.toLowerCase()
+  const s = [base, ...(/^[\p{L}\p{N}]+(-[\p{L}\p{N}]+)+$/u.test(id) ? [id.toLowerCase()] : []), `${base}-${id.slice(0, 4).toLowerCase()}`, `${base}-${id.toLowerCase()}`].find(x => !used.has(x))!
+  used.add(s)
+  return s
+}
 export function botMentionsOf(v: Pick<View, 'workspaces' | 'projects' | 'bots'> | null | undefined, bot: { id: string; projects?: string[] }): Mention[] {
   if (!v) return []
   const projects = v.projects.filter(p => !p.kind && !p.archived)
   const off = (p: string) => (bot.projects?.length && !bot.projects.includes(p) ? 'outside its Projects: it can\'t act there' : undefined)
   const ws = v.workspaces.filter(w => !w.archived && !w.term && projects.some(p => p.id === w.project))
+  const used = new Set<string>()
   return [
-    ...(v.bots ?? []).filter(x => x.id !== bot.id).map(x => ({ token: x.id, label: x.name, sub: 'bot', line: `- bot "${x.name}" (id ${x.id})` })),
-    ...projects.map(p => ({ token: p.id, label: p.name, sub: 'project', line: `- project "${p.name}" (id ${p.id})`, ...(off(p.id) && { off: off(p.id) }) })),
+    ...(v.bots ?? []).filter(x => x.id !== bot.id).map(x => ({ token: mentionSlug(x.name, x.id, used), id: x.id, label: x.name, sub: 'bot', line: `- bot "${x.name}" (id ${x.id})` })),
+    ...projects.map(p => ({ token: mentionSlug(p.name, p.id, used), id: p.id, label: p.name, sub: 'project', line: `- project "${p.name}" (id ${p.id})`, ...(off(p.id) && { off: off(p.id) }) })),
     ...ws.map(w => {
       const p = projects.find(p => p.id === w.project)!
-      return { token: w.id, label: w.name || w.id, sub: `workspace · ${p.name}`, line: `- workspace "${w.name || w.id}" (id ${w.id}${w.branch ? `, branch ${w.branch}` : ''}, project ${p.id})`, ...(off(p.id) && { off: off(p.id) }) }
+      return { token: mentionSlug(w.name || w.id, w.id, used), id: w.id, label: w.name || w.id, sub: `workspace · ${p.name}`, line: `- workspace "${w.name || w.id}" (id ${w.id}${w.branch ? `, branch ${w.branch}` : ''}, project ${p.id})`, ...(off(p.id) && { off: off(p.id) }) }
     }),
   ]
 }
-export const mentionsIn = (text: string, ms: Mention[]) => (named => ms.filter((m, i) => named.has(m.token) && ms.findIndex(x => x.token === m.token) === i))(new Set([...text.matchAll(/(?:^|\s)@([\w.-]+)/g)].map(m => m[1].replace(/[.-]+$/, ''))))
+// the @handles a text names (any script), lowercase, a trailing . or - (a sentence's) off
+const handlesIn = (text: string) => new Set([...text.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map(m => m[1].replace(/[.-]+$/, '').toLowerCase()))
+// U21: the ones a text names, once each: by handle, by exact id or by its name typed as one (@Dashcraft-Maintainer)
+export const mentionsIn = (text: string, ms: Mention[]) => (named => ms.filter((m, i) => (named.has(m.token.toLowerCase()) || (!!m.id && named.has(m.id.toLowerCase())) || named.has(slugOf(m.label))) && ms.findIndex(x => x.token === m.token) === i))(handlesIn(text))
 export function withBotMentions(text: string, ms: Mention[]) {
   const named = mentionsIn(text, ms)
   return named.length ? `${text}\n\nMentioned:\n${named.map(m => m.line).join('\n')}` : text
 }
 // the text as sent: a line for each @id it names (a workspace's and a project's when they share one), once each
 export function withMentions(text: string, ms: Mention[]) {
-  const named = new Set([...text.matchAll(/(?:^|\s)@([\w.-]+)/g)].map(m => m[1].replace(/[.-]+$/, '')))
-  const lines = [...new Set(ms.filter(m => named.has(m.token)).map(m => m.line))]
+  const named = handlesIn(text)
+  const lines = [...new Set(ms.filter(m => named.has(m.token.toLowerCase())).map(m => m.line))]
   return lines.length ? `${text}\n\n${lines.join('\n')}` : text
 }
 
 // the prompt boxes' completion (PromptInput's complete): @ a file, # a PR or issue, after the start or a space; / a
 // prompt template at the start of a line. The trigger the caret is in, its word so far and where it starts
 export type Trigger = { ch: '@' | '#' | '/'; q: string; from: number }
-export function triggerAt(v: string, caret: number): Trigger | null {
+// ms (U21: a box of mentions): an @ stays open past a space while its words still match a name (@Dashcraft M); its
+// words after the last @ on the line, 60 characters at most
+const spaced = (before: string, ms: Pick<Mention, 'label' | 'token'>[]) => {
+  const at = before.lastIndexOf('@')
+  const q = at < 0 ? '' : before.slice(at + 1)
+  return (at === 0 || /\s/.test(before[at - 1] ?? '')) && q.length <= 60 && /\s/.test(q) && q.trim() && !/[\n#]/.test(q) && ms.some(x => mentionHit(x, q.toLowerCase())) ? ['', '', '@', q] : null
+}
+export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' | 'token'>[]): Trigger | null {
   const before = v.slice(0, caret)
-  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before)
+  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before) ?? (ms && spaced(before, ms))
   // T17: not inside `code` or a ``` block (an odd count of backticks before it), where an @ is the text's own
   if (m && m[2] === '@' && (before.match(/`/g)?.length ?? 0) % 2) return null
   if (m) return { ch: m[2] as '@' | '#', q: m[3], from: caret - m[3].length - 1 }
@@ -855,10 +876,23 @@ export type Ref = { n: number; title: string; url: string; kind: 'PR' | 'issue';
 const refSub = (r: Ref) => [r.repo, r.kind, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
 // the rows a trigger offers, 8 at most: files (changed ones first when nothing is typed), refs by number or title words,
 // templates by name
+// U21: a mention's name or handle has the words typed (a space in them: a - in the handle)
+const mentionHit = (m: Pick<Mention, 'label' | 'token'>, q: string) => m.label.toLowerCase().includes(q) || m.token.toLowerCase().includes(q.trim().replace(/\s+/g, '-'))
+// U21: @'s rows: by kind (Bots, Projects, Workspaces: a head over each), names starting with the words first; each kind
+// gets 4 of the max before the rest fill it (projects never hide the bots); off: its pill, before it's picked
+function mentionRows(ms: Mention[], q: string, max: number) {
+  const group = (m: Mention) => (m.sub === 'bot' ? 'Bots' : m.sub === 'project' ? 'Projects' : 'Workspaces')
+  const order = ['Bots', 'Projects', 'Workspaces']
+  const starts = (m: Mention) => (m.label.toLowerCase().startsWith(q.trim()) || m.token.toLowerCase().startsWith(q.trim().replace(/\s+/g, '-')) ? 0 : 1)
+  const hits = ms.filter(m => mentionHit(m, q)).map((m, i) => ({ m, i })).sort((a, b) => order.indexOf(group(a.m)) - order.indexOf(group(b.m)) || starts(a.m) - starts(b.m) || a.i - b.i).map(x => x.m)
+  const keep = new Set(order.flatMap(g => hits.filter(m => group(m) === g).slice(0, 4)))
+  for (const m of hits) if (keep.size < max) keep.add(m)
+  return hits.filter(m => keep.has(m)).map(m => ({ label: m.label, sub: `${m.sub} · @${m.token}`, value: `@${m.token}`, group: group(m), ...(m.off && { off: m.off }) }))
+}
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
-export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[] }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template }[] {
+export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[] }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string }[] {
   const q = t.q.toLowerCase()
-  if (t.ch === '@' && o.mentions) return o.mentions.filter(m => m.token.toLowerCase().includes(q) || m.label.toLowerCase().includes(q)).slice(0, max).map(m => ({ label: m.label, sub: `${m.sub} · @${m.token}`, value: `@${m.token}` })) // Reader's: workspaces and projects
+  if (t.ch === '@' && o.mentions) return mentionRows(o.mentions, q, Math.max(max, 12)) // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too
   if (t.ch === '@') {
     const changed = new Set(o.changed ?? [])
     const all = [...(o.changed ?? []).filter(f => (o.files ?? []).includes(f) || !o.files), ...(o.files ?? []).filter(f => !changed.has(f)), ...(q ? foldersOf(o.files ?? []) : [])] // T17: folders too, once something's typed

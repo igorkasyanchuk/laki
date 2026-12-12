@@ -42,6 +42,13 @@ toast never covers Send; gone with the page (the phone bar's offset still wins w
 U14: BotChat's `@` (PromptInput's `complete.mentions`): text.ts `botMentionsOf` (other bots, projects, workspaces, by
 exact id; `off` past its Projects), chips over the box (`mentionsIn`), and `withBotMentions` adds a `Mentioned:` block
 as it's sent (each one's kind, name, id, a workspace's branch and project); botSystem says to use those exact ids.
+U21: a mention's `token` is a handle (`mentionSlug`: its name's letters and digits in any script, lowercase, joined by
+`-`; taken: its id when that reads as words, else name and the id's first 4), `id` the exact one; `mentionsIn` takes a
+handle, an id or a name typed as one (`slugOf`), case aside. `triggerAt(v, caret, ms)` keeps an `@` open past a space
+while its words match a name (the tail after the line's last `@`, 60 characters at most, no regex backtracking);
+`completions`' mention rows (`mentionRows`): grouped Bots, Projects, Workspaces (`group`, a `.pi-group` head), names
+starting with the words first, 4 a kind before the rest fill 12, `off` as a `.pi-off` pill. Laki AI's box takes the same
+list (PromptInput.tsx `aiCompleteOf`) and Ai.tsx sends `withBotMentions`. Tested in `test/bots.test.ts` (U21).
 U10: BotChat docks its open questions over the composer (`asking`: `askOpen` and `openAsks`, newest first, a pager past
 one): the first line, its options (`pick`, as the card's; a vault ask's none, Open only) and Open, which scrolls to the
 card (Ai.tsx Message's `data-ask`). Hidden while the bot works; gone as each is answered.

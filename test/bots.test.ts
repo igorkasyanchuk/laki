@@ -825,12 +825,41 @@ test("U14: a bot chat's @ mentions: exact ids in a Mentioned: block, like-named 
     bots: [{ id: 'b1', name: 'Helper' }, { id: 'b2', name: 'Shipper' }],
   }
   const ms = botMentionsOf(v, { id: 'b1', projects: ['shop'] })
-  assert.deepEqual(ms.map(m => m.token), ['b2', 'shop', 'blog', 'fix-login', 'fix-login-2', 'post'], 'bots first, never itself')
+  assert.deepEqual(ms.map(m => m.token), ['shipper', 'shop', 'blog', 'fix-login', 'fix-login-2', 'post'], 'bots first, never itself; U21: handles by name, the second fix login by its id')
   const sent = withBotMentions('merge @fix-login-2, not @fix-login; ask @b2', ms)
   assert.equal(sent, 'merge @fix-login-2, not @fix-login; ask @b2\n\nMentioned:\n- bot "Shipper" (id b2)\n- workspace "fix login" (id fix-login, branch fix-login, project shop)\n- workspace "fix login" (id fix-login-2, branch fix-login-2, project shop)')
   assert.match(ms.find(m => m.token === 'post')!.off ?? '', /outside its Projects/)
   assert.equal(ms.find(m => m.token === 'fix-login')!.off, undefined)
   assert.equal(withBotMentions('no picks', ms), 'no picks')
+})
+
+// U21: handles by name in any script, a collision told apart, multi-word names kept open past a space, kinds grouped
+test('U21: @ handles: readable, Cyrillic, collision-safe; the exact id in Mentioned:; a space keeps the trigger; rows grouped with off marked', async () => {
+  const { botMentionsOf, withBotMentions, mentionsIn, mentionSlug, triggerAt, completions, completeInto } = await import('../src/renderer/src/text.ts')
+  const v: any = {
+    projects: [{ id: 'p9f3', name: 'Dashcraft' }, { id: 'p7', name: 'Блог' }],
+    workspaces: [{ id: 'fix-nav', name: 'fix nav', project: 'p9f3' }],
+    bots: [{ id: 'b0', name: 'Me' }, { id: 'a3f91b20', name: 'Dashcraft Maintainer' }, { id: 'c41d22e0', name: 'Шеф кухні' }, { id: 'd1e2f3a4', name: 'Twin' }, { id: 'e5f6a7b8', name: 'Twin' }],
+  }
+  const ms = botMentionsOf(v, { id: 'b0', projects: ['p9f3'] })
+  assert.deepEqual(ms.map(m => m.token), ['dashcraft-maintainer', 'шеф-кухні', 'twin', 'twin-e5f6', 'dashcraft', 'блог', 'fix-nav'])
+  // picked: @dashcraft-maintainer, its exact id in the block; typed by name (any case) or by id: the same one
+  assert.equal(withBotMentions('ask @dashcraft-maintainer.', ms), 'ask @dashcraft-maintainer.\n\nMentioned:\n- bot "Dashcraft Maintainer" (id a3f91b20)')
+  assert.deepEqual(mentionsIn('@Dashcraft-Maintainer and @a3f91b20', ms).map(m => m.id), ['a3f91b20'])
+  assert.deepEqual(mentionsIn('спитай @шеф-кухні, @twin-e5f6 і @блог', ms).map(m => m.id), ['c41d22e0', 'e5f6a7b8', 'p7'])
+  assert.match(withBotMentions('@Шеф-Кухні', ms), /- bot "Шеф кухні" \(id c41d22e0\)/)
+  // a space while its words still match a name keeps @ open; past the name, closed; no mentions (files): closed at once
+  assert.deepEqual(triggerAt('hi @Dashcraft M', 15, ms), { ch: '@', q: 'Dashcraft M', from: 3 })
+  assert.equal(triggerAt('hi @Dashcraft Maintainer x', 26, ms), null)
+  assert.equal(triggerAt('hi @Dashcraft M', 15), null)
+  assert.deepEqual(completions({ ch: '@', q: 'Dashcraft M', from: 3 }, { mentions: ms }).map(r => r.value), ['@dashcraft-maintainer'])
+  assert.deepEqual(completeInto('hi @Dashcraft M', { ch: '@', q: 'Dashcraft M', from: 3 }, 15, '@dashcraft-maintainer'), { value: 'hi @dashcraft-maintainer ', caret: 25 })
+  // grouped, names starting with it first, the off one marked before it's picked
+  const rows = completions({ ch: '@', q: 'dash', from: 0 }, { mentions: ms })
+  assert.deepEqual(rows.map(r => [r.group, r.label]), [['Bots', 'Dashcraft Maintainer'], ['Projects', 'Dashcraft']])
+  assert.equal(completions({ ch: '@', q: 'блог', from: 0 }, { mentions: ms })[0].off !== undefined, true)
+  const used = new Set<string>()
+  assert.deepEqual([mentionSlug('!!!', 'abcd1234', used), mentionSlug('x', 'z1', used), mentionSlug('x', 'z1', used)], ['abcd1234', 'x', 'x-z1'])
 })
 
 // F9: a side thread: a chat of its own beside the bot's main one (bots.ts botThread)

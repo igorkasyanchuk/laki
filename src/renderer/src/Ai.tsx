@@ -19,7 +19,7 @@ import { ask as confirm, closeTo, escapes, Icon, IconButton, openFrom, Page, Scr
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
-import { clock, dayClock } from './text'
+import { clock, dayClock, withBotMentions } from './text'
 
 type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
@@ -147,7 +147,7 @@ export function AiPage({
     ;(context ? context().catch(() => '') : Promise.resolve(''))
       .then(where =>
         api.call('aiAsk', {
-          text: sent.text,
+          text: withBotMentions(sent.text, complete?.mentions?.() ?? []), // U21: @'s picks, each by its exact id
           images: sent.images.map(i => i.path),
           ...(where && { context: where }),
           queue: true,

@@ -3,7 +3,7 @@
 // a folder dropped in is its path, typed in), and voice: macOS dictation, or Settings › Voice's cloud (voice.ts). Its
 // toolbar, as Claude's: + (images), the mic and its ⌄ (start, the microphone and language, or Voice's settings), then
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
-import { type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { Fragment, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
 import { type ActionFile, type ArtPick, FILE_MAX, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
@@ -12,7 +12,7 @@ import { maskSecrets } from '../../shared/secrets'
 import { linesOf, longPaste, pastedFile, plainKey } from './paste'
 import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
-import { type AgentCommand, completeInto, type Mention, completions, pathText, type Ref, type Trigger, triggerAt, withPaths } from './text'
+import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, type Trigger, triggerAt, withPaths } from './text'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
 import { useSecretHint } from './secretHint'
 import { cloudVoice, fnOn, historyOpen, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
@@ -173,7 +173,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
   const look = () => {
     const el = box.current
     if (!complete || !el) return
-    const t = el.selectionStart === el.selectionEnd ? triggerAt(el.value, el.selectionStart) : null
+    const t = el.selectionStart === el.selectionEnd ? triggerAt(el.value, el.selectionStart, complete.mentions?.()) : null // U21: a name's space keeps @ open
     const next = t && source(t) ? t : null
     if (!next) setShut(-1) // a space, or the caret out of it: the next one opens again
     if (next?.from !== trig?.from || next?.q !== trig?.q) setLit(0)
@@ -210,14 +210,19 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
     if ((e.key === 'Enter' && !e.metaKey && !e.shiftKey && !e.altKey) || (e.key === 'Tab' && !e.shiftKey)) return e.preventDefault(), pick(rows[Math.min(lit, rows.length - 1)]), true
     return false
   }
+  useEffect(() => document.getElementById(`${list}-${lit}`)?.scrollIntoView({ block: 'nearest' }), [lit, list]) // U21: 12 rows and heads scroll
   const up = !!shown && !!box.current && box.current.getBoundingClientRect().bottom + 260 > innerHeight // no room under the box: over it
   const menu = shown && (rows.length > 0 || got.loading || got.err) && (
     <div id={list} className={`pi-complete ${up ? 'up' : ''}`} role="listbox" onMouseDown={e => e.preventDefault() /* the box keeps the focus */}>
       {rows.map((r, i) => (
-        <div key={r.value + i} id={`${list}-${i}`} role="option" aria-selected={i === lit} className={`pi-row ${i === lit ? 'on' : ''}`} onMouseEnter={() => setLit(i)} onClick={() => pick(r)}>
-          <span className="pi-label">{r.hits?.length ? [...r.label].map((ch, k) => (r.hits!.includes(k) ? <b key={k}>{ch}</b> : ch)) : r.label /* T17: what matched, bold */}</span>
-          {r.sub && <span className="pi-sub">{r.sub}</span>}
-        </div>
+        <Fragment key={r.value + i}>
+          {r.group && r.group !== rows[i - 1]?.group && <div className="pi-group" role="presentation">{r.group /* U21: @'s kinds */}</div>}
+          <div id={`${list}-${i}`} role="option" aria-selected={i === lit} className={`pi-row ${i === lit ? 'on' : ''}`} onMouseEnter={() => setLit(i)} onClick={() => pick(r)}>
+            <span className="pi-label">{r.hits?.length ? [...r.label].map((ch, k) => (r.hits!.includes(k) ? <b key={k}>{ch}</b> : ch)) : r.label /* T17: what matched, bold */}</span>
+            {r.off && <span className="pi-off" data-tip={r.off}>outside Projects</span>}
+            {r.sub && <span className="pi-sub">{r.sub}</span>}
+          </div>
+        </Fragment>
       ))}
       {!rows.length && <div className="pi-row muted">{got.err ?? 'Loading…'}</div>}
       <div className="pi-foot">↑↓ · ⏎ or ⇥ picks · esc {shown.ch === '/' ? `keeps /${shown.q}` : 'closes'}</div>
@@ -251,6 +256,9 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
     commands: o.agent ? () => api.call<AgentCommand[]>('agentCommands', { agent: o.agent!, project: proj.id }) : undefined, // none of its own (a shell): []
   }
 }
+// U21: Laki AI's box: # and / for the project in the context, and @ a bot, a project or a workspace (a bot's chat's
+// list: botMentionsOf), sent with its Mentioned: block (Ai.tsx): context only, no bot is messaged
+export const aiCompleteOf = (view: View | null, project?: string): Complete => ({ ...completeOf(view, { project }), mentions: () => botMentionsOf(view, { id: '' }) })
 
 // your prompts (the daemon's, newest first) for a box: ↑ in an empty one, or Settings › Keys' Prompt history (App sends
 // laki-history to a [data-history] box), a menu to search them; a pick replaces the box's text, for you to edit and

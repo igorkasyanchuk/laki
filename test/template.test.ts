@@ -508,7 +508,7 @@ test('mentions: @ a workspace or project in Reader\'s box; a line each as it is 
   assert.deepEqual(ms.map(m => m.token), ['fix-cart', 'shop'], 'not the one it is in, archived ones, Terminals')
   assert.equal(ms[0].line, '[Laki workspace @fix-cart: "Fix cart", project Shop, folder /wt/fix-cart, branch laki/fix-cart, agents claude. Context only: message its agent with laki send fix-cart "…", see its changes with laki diff fix-cart]')
   assert.equal(ms[1].line, '[Laki project @shop: Shop, folder /src/shop, workspaces fix-cart. Context only]')
-  assert.deepEqual(completions({ ch: '@', q: 'ca', from: 0 }, { mentions: ms }), [{ label: 'Fix cart', sub: 'workspace · Shop · @fix-cart', value: '@fix-cart' }])
+  assert.deepEqual(completions({ ch: '@', q: 'ca', from: 0 }, { mentions: ms }), [{ label: 'Fix cart', sub: 'workspace · Shop · @fix-cart', value: '@fix-cart', group: 'Workspaces' }]) // U21: its kind's head
   assert.equal(withMentions('ask @fix-cart, then @shop. And @fix-cart again; mail me@x.com', ms), `ask @fix-cart, then @shop. And @fix-cart again; mail me@x.com\n\n${ms[0].line}\n${ms[1].line}`)
   assert.equal(withMentions('nothing named @nope', ms), 'nothing named @nope')
   assert.deepEqual(mentionsOf(null), [])

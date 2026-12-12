@@ -29,7 +29,7 @@ import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { Picker } from './Picker'
 import { DeskPage } from './Desk'
 import { CalendarPage } from './Calendar'
-import { completeOf, withImages } from './PromptInput'
+import { aiCompleteOf, completeOf, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
@@ -471,7 +471,7 @@ export function Pages({ app }: { app: AppCtx }) {
         />
       ))(view.projects.find(x => x.id === dialog.project && !x.kind))}
       {(b => b && botsOn(settings) && <BotsPage at={b.bots} view={view} onClose={() => setDialog(null)} onPick={id => setDialog({ bots: id })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsOf(dialog))}
-      {dialog === 'ai' && <AiPage settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={completeOf(view, { project: extWs(ws)?.project })} />}
+      {dialog === 'ai' && <AiPage settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />}
       {(o =>
         o &&
         specsOn && (

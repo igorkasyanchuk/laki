@@ -18,7 +18,7 @@ import type { AppInfo, SkillInfo } from './Settings'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
-import { completeOf, keepFile, VoiceBar } from './PromptInput'
+import { aiCompleteOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
@@ -2144,7 +2144,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
             {aiFloat && (
               <AiFloat>
                 <Suspense fallback={null}>
-                <AiPage compact settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setAiFloat(false)} context={whereNow} inserts={extInserts(hereCtx())} complete={completeOf(view, { project: extWs(ws)?.project })} />
+                <AiPage compact settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setAiFloat(false)} context={whereNow} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />
                 </Suspense>
               </AiFloat>
             )}

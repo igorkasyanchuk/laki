@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- @ in a bot's chat and in Laki AI puts in readable handles (@dashcraft-maintainer, Cyrillic too), stays open across a space in a two-word name and groups bots, projects and workspaces.
 - Previews read as plain words: a bot's last message, the Board's cards, workspace cards and notifications drop Markdown marks and show a link's name, not its laki:// address.
 - A page's rail button clicked again keeps you where you are on it (the bot, the spec, the Settings section) instead of going back to Projects.
 - Tabs never shrink into slivers: past the bar's room they go behind +N ▾, which lists every tab with its state and an × to close it, on top or bottom.

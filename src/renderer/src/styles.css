@@ -1514,6 +1514,8 @@ html[data-motion='none'] .lift { transform: none; }
 .pi-row.on { background: var(--sel); }
 .pi-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pi-sub { color: var(--muted); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.pi-group { padding: var(--sp-2) var(--sp-4) var(--sp-1); color: var(--muted); font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; } /* U21: @'s kinds */
+.pi-off { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); color: var(--waiting); background: color-mix(in srgb, var(--waiting) 14%, transparent); }
 .pi-foot { padding: var(--sp-2) var(--sp-4) var(--sp-1); color: var(--muted); font-size: var(--fs-1); border-top: 1px solid var(--line); margin-top: 2px; }
 .prompt-input textarea { color: var(--fg); font-size: var(--fs-3); }
 .prompt-images { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
