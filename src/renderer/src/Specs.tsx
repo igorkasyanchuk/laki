@@ -15,10 +15,12 @@ import { Message, openAsks, Tools, turns } from './Ai'
 import { api as daemon, bridge, daemonBase } from './api'
 import { DiagramEditor, DiagramLinksCtx, DiagramView } from './diagram'
 import { type DiagramLinks, type Step, stepsOf } from './nodeState'
+import type { SpecMention } from './nodeState'
 import { Markdown } from './MarkdownView'
 import './plans.css'
 import './pagetitle.css'
 import { ReadDiagram, SpecEditor, useEscape } from './SpecEditor'
+import { specLink } from './links'
 import { Composer, PromptInput, useDraft } from './PromptInput'
 import { normalizeDiagram } from './specmd'
 import { shortPath } from './text'
@@ -39,6 +41,7 @@ export type SpecsApi = {
   pinned?: (r: Ref) => boolean // on the rail (the rail on: App passes these)
   pin?: (r: Ref & { title: string }, on: boolean) => void
   toProject?: (p: Plan, e: MouseEvent) => void // A23: a bot's page's Move to project… (a copy into a project's specs)
+  mentions?: () => SpecMention[] // U25: what @ offers in the editor (workspaces, PRs, bots: the view's; the page adds its specs)
 }
 type Ref = { project: string; kind: PlanKind; slug: string }
 // key: its prototypes' pages'; readmeAt: README.md's time; undo: Laki AI's or an agent's change to it can be taken back (since when)
@@ -96,6 +99,8 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
     return () => clearInterval(t)
   }, [!!sel])
   const name = (id: string) => projects.find(p => p.id === id)?.name ?? id
+  // U25: @'s Specs, this page's list (another project's too: its link names the project)
+  const withSpecs: SpecsApi = { ...api, ...(api.mentions && { mentions: () => [...api.mentions!(), ...(list ?? []).map(p => ({ group: 'Specs' as const, name: p.title || p.slug, href: specLink(p), sub: `${KIND_WORDS[p.kind][1]} · ${name(p.project)}` }))] }) }
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const matching = (list ?? []).filter(p => (!project || p.project === project) && words.every(w => `${p.title} ${name(p.project)}`.toLowerCase().includes(w)))
   const shown = matching.filter(p => !only || p.kind === only) // newest first (planList's order)
@@ -166,7 +171,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
       {level === 'templates' && !sel ? (
         <Templates templates={api.templates} save={api.saveTemplates} />
       ) : sel ? (
-        <PlanView key={`${sel.project}/${sel.kind}/${sel.slug}`} at={sel} width={width} api={api} projectName={name(sel.project)} onTitle={setSelTitle} onSaved={refresh} onGone={() => up(null)} />
+        <PlanView key={`${sel.project}/${sel.kind}/${sel.slug}`} at={sel} width={width} api={withSpecs} projectName={name(sel.project)} onTitle={setSelTitle} onSaved={refresh} onGone={() => up(null)} />
       ) : (
         <div className="plans-index">
           <header className="sched-hero">
@@ -297,6 +302,8 @@ const StillEditor = memo(SpecEditor, () => true)
 
 function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { at: Ref; width: PlanWidth; api: SpecsApi; projectName: string; onTitle: (t: string) => void; onSaved: () => void; onGone: () => void }) {
   const [got, setGot] = useState<Got | null>(null)
+  const apiNow = useRef(api) // the editor is drawn once (StillEditor): its @ reads the page's latest
+  apiNow.current = api
   // V21: its diagrams' links: their state from the view, the spec's own checklist as steps
   const links = useMemo(() => api.links?.(stepsOf(got?.markdown)), [api.links, got?.markdown])
   const [err, setErr] = useState('')
@@ -531,6 +538,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
             resave.current = false
           }}
           onChange={(blocks, markdown) => later({ blocks, markdown })}
+          mentions={api.mentions && (() => apiNow.current.mentions?.() ?? [])}
         />
         </DiagramLinksCtx.Provider>
       )}

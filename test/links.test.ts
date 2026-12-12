@@ -1,7 +1,7 @@
 // laki:// links (links.ts): what each opens
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { linkWorkspaces, parseLink, wsLink } from '../src/renderer/src/links.ts'
+import { linkWorkspaces, parseLink, specLink, wsLink } from '../src/renderer/src/links.ts'
 
 test('links: workspaces, tabs, pages; nothing else', () => {
   assert.deepEqual(parseLink(wsLink('fix-login', 't 1')), { to: 'ws', ws: 'fix-login', tab: 't 1' })
@@ -47,4 +47,10 @@ test("links: an AI answer's workspaces in bold become links, once, the longest n
   // not inside a link it made, nor code
   assert.equal(link('[see **create** there](https://x.dev) `**create**`\n```\n**create**\n```'), '[see **create** there](https://x.dev) `**create**`\n```\n**create**\n```')
   assert.equal(linkWorkspaces([])('**create**'), '**create**')
+})
+
+test('links: a spec (U25)', () => {
+  assert.deepEqual(parseLink('laki://specs/app/spec/login-flow'), { to: 'specs', project: 'app', kind: 'spec', slug: 'login-flow' })
+  assert.deepEqual(parseLink(specLink({ project: 'my app', kind: 'brainstorm', slug: 'a/b' })), { to: 'specs', project: 'my app', kind: 'brainstorm', slug: 'a/b' })
+  for (const bad of ['laki://specs', 'laki://specs/app', 'laki://specs/app/spec', 'laki://specs/app/plan/x', 'laki://specs/app/spec/x/y']) assert.equal(parseLink(bad), null, bad)
 })

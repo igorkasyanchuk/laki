@@ -634,3 +634,6 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
   }
   @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .plan-main > .plan-head::before { transition: opacity 0.2s; } }
 }
+/* U25: an @ mention (a laki:// link) drawn as a chip; a click goes through the app (SpecEditor's links.onClick) */
+.editor-wrap a[href^='laki://'] { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); text-decoration: none; white-space: nowrap; cursor: var(--cur-act); }
+.editor-wrap a[href^='laki://']:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }

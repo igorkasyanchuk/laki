@@ -73,6 +73,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let swiped = '' // row-swipe's tab
   let designWas: View['settings']['design'] = 'classic' // schedule-title's: the design before it
   let calWas: boolean | undefined // calendar's: the Calendar page's switch before it, put back by usage
+  let specsWas: boolean | undefined // spec-mention's: Specs' switch before it, put back after
+  let mention = { project: '', slug: '' } // spec-mention's spec
   let helper: { bot: string; ws: string; project: string } | undefined // bots-work's bot and workspace, for bots-acts (the view lists bots only with Laki AI on)
   // a bot's answer, as said: one turn on a fake endpoint (Your endpoint) that answers text
   const botSays = async (bot: string, content: string) => {
@@ -208,6 +210,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['art-chip-pick', () => clickText('.artifacts .art-chip', 'Screenshots'), async () => (await js<number>("document.querySelectorAll('.artifacts .art-strip .art-card').length")) === (await chips()).Screenshots && (await hasText('.artifacts .art-dir', 'screenshots'))],
     ['art-chip-data', async () => (await clickText('.artifacts .art-chip', 'Data'), await waitFor(() => has('.artifacts .art-data th'), 'the table')), () => hasText('.artifacts .art-rows', '2 rows')],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
+    // U25: a spec by its laki://specs link; @ in it lists the workspaces, a pick leaves @name linked (a chip), README.md
+    // the link
+    ['spec-mention', async () => {
+      specsWas = (await rpc<View>('state')).settings.specs
+      if (specsWas === false) (await rpc('settingsSet', { specs: true }), await nap(600)) // the window's view lags the daemon: the link before it says Specs are off
+      const project = (await rpc<View>('state')).projects.find(p => !p.kind)!.id
+      mention = { project, slug: (await rpc<{ slug: string }>('planNew', { project, kind: 'spec', title: 'Mention test', text: 'Start here.' })).slug }
+      await link(`laki://specs/${project}/spec/${mention.slug}`)()
+      await waitFor(() => has('.editor-wrap .bn-editor'), 'the editor')
+      await js("(e => { e.focus(); const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd() })(document.querySelector('.editor-wrap .bn-editor'))")
+      for (const c of ' @fix') (w.webContents.sendInputEvent({ type: 'char', keyCode: c }), await nap(30))
+      await waitFor(() => hasText('.bn-suggestion-menu-item', 'fix-cart-total'), 'the @ menu')
+      for (const type of ['keyDown', 'char', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Return' })
+    }, () => hasText(".editor-wrap a[href^='laki://ws/']", '@fix-cart-total')],
+    ['spec-mention-saved', null, async () => /\[@fix-cart-total\]\(laki:\/\/ws\/[^)]+\)/.test((await rpc<{ markdown: string }>('planGet', { project: mention.project, kind: 'spec', slug: mention.slug })).markdown)],
+    ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)

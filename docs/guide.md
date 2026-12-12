@@ -2105,7 +2105,8 @@ laki plan edit . spec csv-export "- [ ] Add the button" "- [x] Add the button"  
 ```
 
 A **spec** is what you want built, written like a Notion page: headings, checklists, tables, code, images (paste or
-drop them in) and diagrams (type `/` for the menu: flowchart, sequence, architecture, state, ER, class, swimlane, mind
+drop them in), mentions (type `@` for a workspace, a PR, another spec or a bot: it's kept as a link, `@name`, so an agent
+reading README.md gets its exact id; a click opens it) and diagrams (type `/` for the menu: flowchart, sequence, architecture, state, ER, class, swimlane, mind
 map, tree, roadmap board, priority matrix, screen flow and wireframes, drawn in a full-screen editor; a board, a matrix
 and a mind map start with their columns, quadrants and main idea). In the editor an arrow you select gets its own row:
 *Flip* turns it around, *start* and *end* pick what's drawn there (nothing, an arrow, a hollow arrow, a diamond, a
@@ -4430,6 +4431,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 | `laki://watch` | Watch, the board to read from across the room |
 | `laki://desk` | My Desk |
 | `laki://usage` | Usage (the menu bar Inbox's Today line) |
+| `laki://specs/<project>/<spec\|brainstorm>/<slug>` | a spec or brainstorm on the Specs page (its editor's @ links to one) |
 | `laki://uikit[/icons|/can]` | the extensions' UI kit, its icons, or What it can do |
 | `laki://starters` | the extension starters to pick from (a pick makes one) |
 | `laki://settings/widgets/<id>[/inspect]` | an extension's page, or its inspector |

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { diagramToText, normalizeDiagram } from '../src/renderer/src/specmd.ts'
-import { doneOf, nodeState, stepsOf } from '../src/renderer/src/nodeState.ts'
+import { blocksToMarkdown, diagramToText, normalizeDiagram, restoreBlocks } from '../src/renderer/src/specmd.ts'
+import { doneOf, nodeState, specMentions, stepsOf } from '../src/renderer/src/nodeState.ts'
 
 test('V21 normalizeDiagram keeps a good ref (laki://, a PR URL, a step) and drops a bad one; the text says it', () => {
   const d = normalizeDiagram({ kind: 'roadmap', nodes: [
@@ -33,4 +33,32 @@ test('V21 nodeState: a working workspace, a merged PR, a ticked step; something 
   assert.equal(nodeState('step: not there', view, steps), undefined)
   assert.equal(doneOf([{ ref: 'laki://ws/cart' }, { ref: 'step: Write the docs' }, {}], r => nodeState(r, view, steps)), '1 of 2 done')
   assert.equal(doneOf([{}], r => nodeState(r, view, steps)), undefined)
+})
+
+test('U25 an @ mention: README.md carries [@name](laki://ws/<id>), and parsed back it stays that link', () => {
+  const t = (text: string) => [{ type: 'text', text, styles: {} }]
+  const old = [{ id: 'p', type: 'paragraph', content: [...t('Fix it in '), { type: 'link', href: 'laki://ws/w%201', content: t('@cart fix') }, ...t(' first')] }]
+  const md = blocksToMarkdown(old as never)
+  assert.match(md, /Fix it in \[@cart fix\]\(laki:\/\/ws\/w%201\) first/)
+  // as the editor parses that line (SpecEditor's links keep laki://): the same block, so the old one itself comes back
+  const parsed = [{ type: 'paragraph', content: [...t('Fix it in '), { type: 'link', href: 'laki://ws/w%201', content: t('@cart fix') }, ...t(' first')] }]
+  const back = restoreBlocks(parsed as never, old as never)
+  assert.equal((back[0] as { id?: string }).id, 'p')
+  assert.equal(blocksToMarkdown(back), md)
+})
+
+test('U25 specMentions: live workspaces, their PRs, bots only with Bots on', () => {
+  const view = {
+    workspaces: [
+      { id: 'w 1', name: 'cart', pr: { number: 42, url: 'https://github.com/a/b/pull/42', state: 'OPEN', checks: 'pass' } },
+      { id: 'w2', archived: true },
+    ],
+    tabs: [],
+    bots: [{ id: 'b1', name: 'Scout' }],
+  }
+  assert.deepEqual(specMentions(view), [
+    { group: 'Workspaces', name: 'cart', href: 'laki://ws/w%201' },
+    { group: 'PRs', name: '#42', href: 'https://github.com/a/b/pull/42', sub: 'cart' },
+  ])
+  assert.deepEqual(specMentions(view, true).at(-1), { group: 'Bots', name: 'Scout', href: 'laki://bots/b1' })
 })

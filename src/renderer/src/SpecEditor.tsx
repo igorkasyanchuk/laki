@@ -11,11 +11,15 @@ import { type DragEvent, type ReactNode, useContext, useEffect, useMemo, useRef,
 import { createPortal } from 'react-dom'
 import { type Diagram, DiagramEditor, DiagramLinksCtx, DiagramView, DiagramViewer, KINDS } from './diagram'
 import { doneOf } from './nodeState'
+import type { SpecMention } from './nodeState'
 import './plans.css'
 import { type Block, blocksToMarkdown, liftDiagrams, readmeBody, restoreBlocks } from './specmd'
+import { openExternal } from './api'
 import { ask, useEscape } from './ui'
 
 export type SpecFiles = { upload: (f: File) => Promise<string>; resolve: (url: string) => Promise<string> }
+// the links a document keeps: BlockNote's own list (http, https, mailto, tel…, or a path) and laki://
+const linkOk = (href: string) => !/^[a-z][a-z0-9+.-]*:/i.test(href.replace(/[\0-\s]/g, '')) || /^(https?|ftps?|mailto|tel|laki):/i.test(href.trim())
 
 export { useEscape } // moved to ui.tsx (X18: a bot's page modal has it too)
 
@@ -137,9 +141,12 @@ const scheme = () => (getComputedStyle(document.documentElement).colorScheme.inc
 // onReady: what it holds as it opens (a title change saves it before any edit)
 // tick: a check-list item set from outside (a Spec's briefCheck), in place: not an edit, what's typed kept; onReady hears
 // the document after it
-export function SpecEditor({ initial, files, onReady, onChange, placeholders, tick }: { initial: { blocks?: unknown[]; markdown?: string; keep?: unknown[] }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string>; tick?: { block: string; checked: boolean } }) {
+export function SpecEditor({ initial, files, onReady, onChange, placeholders, tick, mentions }: { initial: { blocks?: unknown[]; markdown?: string; keep?: unknown[] }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string>; tick?: { block: string; checked: boolean }; mentions?: () => SpecMention[] }) {
   const editor = useCreateBlockNote({
     schema,
+    // laki:// links stay links (BlockNote drops a scheme it doesn't know); a click goes through the app (a laki:// one
+    // selects, never starts anything; others in the browser)
+    links: { isValidLink: linkOk, onClick: e => void ((a => a && openExternal(a.href))((e.target as Element).closest?.('a'))) },
     ...(placeholders && { dictionary: { ...en, placeholders: { ...en.placeholders, ...placeholders } } }), // an empty block's words (To-dos': not BlockNote's "List")
     initialContent: initial.blocks?.length ? (initial.blocks as never) : undefined,
     uploadFile: f => files.upload(f),
@@ -203,6 +210,19 @@ export function SpecEditor({ initial, files, onReady, onChange, placeholders, ti
     <div className="editor-wrap" onDropCapture={onDrop}>
       <BlockNoteView editor={editor} theme={scheme()} slashMenu={false} onChange={changed}>
         <SuggestionMenuController triggerCharacter="/" getItems={async q => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), ...diagramItems(editor)], q)} />
+        {/* U25: @ picks a workspace, a PR, a spec or a bot and leaves "@name" linked to it. ponytail: a plain link, not an
+            inline content type of its own: README.md carries it as [@name](laki://…) and any Markdown reader keeps it */}
+        {mentions && (
+          <SuggestionMenuController
+            triggerCharacter="@"
+            getItems={async q =>
+              filterSuggestionItems(
+                mentions().map(m => ({ title: m.name, subtext: m.sub, group: m.group, onItemClick: () => editor.insertInlineContent([{ type: 'link', href: m.href, content: `@${m.name}` }, ' ']) })),
+                q,
+              )
+            }
+          />
+        )}
       </BlockNoteView>
     </div>
   )

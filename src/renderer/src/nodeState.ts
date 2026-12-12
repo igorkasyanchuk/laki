@@ -50,3 +50,12 @@ export const linkOptions = (view: ViewLike, steps: Step[] = []) => [
   ...view.workspaces.flatMap(w => (w.pr ? [{ value: w.pr.url, label: `PR #${w.pr.number}: ${w.name || w.id}` }] : [])),
   ...steps.map(s => ({ value: `step: ${s.text}`, label: `Step: ${s.text}` })),
 ]
+
+// U25: what @ offers in a spec (SpecEditor): the live workspaces, their PRs, the bots (with Bots on); the Specs page adds
+// its specs. Each a link: a laki:// one only selects, never starts anything
+export type SpecMention = { group: 'Workspaces' | 'PRs' | 'Specs' | 'Bots'; name: string; href: string; sub?: string }
+export const specMentions = (view: ViewLike & { bots?: { id: string; name: string }[] }, bots = false): SpecMention[] => [
+  ...view.workspaces.filter(w => !w.archived).map(w => ({ group: 'Workspaces' as const, name: w.name || w.id, href: `laki://ws/${encodeURIComponent(w.id)}` })),
+  ...view.workspaces.flatMap(w => (w.pr ? [{ group: 'PRs' as const, name: `#${w.pr.number}`, href: w.pr.url, sub: w.name || w.id }] : [])),
+  ...(bots ? (view.bots ?? []) : []).map(b => ({ group: 'Bots' as const, name: b.name, href: `laki://bots/${encodeURIComponent(b.id)}` })),
+]

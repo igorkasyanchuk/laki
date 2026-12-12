@@ -5,7 +5,17 @@ link until the renderer says `deep-link-ready` (preload's `onDeepLink`; a main-f
 sends `deep-link`. `links.ts` `parseLink` (tested in `test/links.test.ts`), App routes it once the view is in: a
 workspace or tab, the new-workspace page filled in (`initial`: a prompt and a name, never a preset, L12; `linked`: the
 page's *Filled in from a link* while the prompt is the link's), Scheduled tasks, the Board, Settings, Help, About, Get started (`onboard`: the Help menu's *Get Started Again…*), My Desk (`desk`), the UI kit (`uikit`, `/icons`: its icon gallery, `/can`: What it can do) and the starter picker (`starters`: App's dialog `'starters'`, UiKit.tsx' `StarterPicker`; a pick is `WidgetsApi.make`, its page with nothing behind). Links select and fill
-in; they never create or run anything.
+in; they never create or run anything. `laki://specs/<project>/<spec|brainstorm>/<slug>` (U25, `specLink`): the
+Specs page on it (appRoutes' `{ specs, kind, slug }`; Specs off: a toast).
+
+@ in a spec (U25): SpecEditor's second `SuggestionMenuController` (`@`), its items from `mentions` (nodeState.ts
+`specMentions`: live workspaces, their PRs, bots with Bots on; Specs.tsx adds its list's specs), grouped Workspaces,
+PRs, Specs, Bots. A pick inserts a plain BlockNote link, text `@<name>`, href the laki:// link (a PR: its https URL):
+README.md has `[@name](laki://ws/<id>)`, so an agent reads the exact id. ponytail: a link, not an inline content type.
+BlockNote drops a scheme it doesn't know, so the editor's `links.isValidLink` (`linkOk`) keeps `laki:` (with
+BlockNote's own list) and `links.onClick` opens every link through `openExternal` (laki:// through the app's router).
+plans.css draws `a[href^='laki://']` in the editor as a chip. PlanView reads `api.mentions` through a ref (StillEditor
+is drawn once). `test/node-state.test.ts` (the round trip), `test/links.test.ts`, test:ui's `spec-mention`.
 
 With File › New Window's windows (Labs, main's `moreWin`), a link and a notification's tab (`show(tab)`: a card's
 click, a bubble's, the menu bar's) are routed: each window's renderer says its selection (preload's `selected`, IPC
