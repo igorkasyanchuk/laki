@@ -1,0 +1,47 @@
+// U26: the Artifacts strip's chips and filter. Pure: test/art-chips.test.ts
+import { kindOf } from '../../shared/storage.ts'
+
+export type ArtChip = 'all' | 'screenshots' | 'recordings' | 'reports' | 'links' | 'data' | 'laki'
+export const CHIPS: [ArtChip, string][] = [['all', 'All'], ['screenshots', 'Screenshots'], ['recordings', 'Recordings'], ['reports', 'Reports'], ['links', 'Links'], ['data', 'Data'], ['laki', 'From Laki']]
+type File = { path: string; size: number; at: number }
+type Link = { path: string; title: string; at: number }
+
+// never shown: scratch/ and the kept chats (the AI page has those)
+export const unseen = (path: string) => kindOf(path) === 'scratch' || /^chats\//i.test(path)
+// the agent's (All's, today's folders and files): not Laki's own
+export const agentsOwn = (path: string) => !unseen(path) && kindOf(path) !== 'laki'
+// files: the storage folder's; links: the kept ones. cards: the picked chip's (links first under All, then newest
+// first), each word in its path or its link's title; counts: each chip's, the words aside (a chip stays put as you
+// type); a chip with none isn't drawn
+export function artPick(files: File[], links: Link[], chip: ArtChip, filter = '') {
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const title = new Map(links.map(l => [l.path, l.title.toLowerCase()]))
+  const all = [...links.map(l => ({ path: l.path, size: 0, at: l.at })), ...files.filter(f => !unseen(f.path))]
+  const chipOf = (f: File): ArtChip | 'other' => (title.has(f.path) ? 'links' : (k => (k === 'scratch' ? 'other' : k))(kindOf(f.path)))
+  const counts: Partial<Record<ArtChip, number>> = {}
+  for (const f of all) {
+    const c = chipOf(f)
+    if (c !== 'other') counts[c] = (counts[c] ?? 0) + 1
+    if (c !== 'laki') counts.all = (counts.all ?? 0) + 1
+  }
+  const hit = (f: File) => words.every(w => f.path.toLowerCase().includes(w) || !!title.get(f.path)?.includes(w))
+  const cards = all.filter(f => (chip === 'all' ? chipOf(f) !== 'laki' : chipOf(f) === chip) && hit(f))
+  return { cards, counts, words }
+}
+
+// From Laki's rows: proof/<turn>/ (one a turn), briefs/<id>/, flows/*.json, canvas.html
+export function lakiRows(files: File[]) {
+  const top = (f: File) => f.path.split('/')
+  const proof = new Set(files.filter(f => top(f)[0] === 'proof' && top(f).length > 2).map(f => top(f)[1]))
+  const briefs = [...new Map(files.filter(f => top(f)[0] === 'briefs' && top(f).length > 2).sort((a, b) => b.at - a.at).map(f => [top(f)[1], f.at])).keys()]
+  const flows = files.filter(f => top(f)[0] === 'flows').length
+  const canvas = files.some(f => f.path === 'canvas.html')
+  return { proof: proof.size, briefs, flows, canvas }
+}
+
+// a Data card's table: the first max lines (the first one its head), split on commas or tabs; rows: the lines past it
+// ponytail: no quoted fields (a comma inside quotes splits a cell), what a glance needs
+export function csvHead(text: string, tab: boolean, max = 6) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim())
+  return { rows: lines.slice(0, max).map(l => l.split(tab ? '\t' : ',')), total: Math.max(0, lines.length - 1) }
+}

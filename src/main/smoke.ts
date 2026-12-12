@@ -41,6 +41,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const ctx = (sel: string) => js(`(e => e && e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: e.getBoundingClientRect().x + 12, clientY: e.getBoundingClientRect().y + 6 })))(document.querySelector(${q(sel)}))`)
   const typeIn = (sel: string, text: string) => js(`(e => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${q(text)}); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(sel)}))`)
   const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
+  // U26: the Artifacts strip's chips, by label: their counts
+  const chips = async () => Object.fromEntries((await js<[string, number][]>("[...document.querySelectorAll('.artifacts .art-chip')].map(b => [b.firstChild.textContent.trim(), Number(b.lastChild.textContent)])")).map(([k, n]) => [k, n])) as Record<string, number>
   // U2: two elements both drawn and apart (their boxes don't meet)
   const apart = (a: string, b: string) => js<boolean>(`(() => { const [x, y] = [${q(a)}, ${q(b)}].map(s => document.querySelector(s)?.getBoundingClientRect()); return !!x && !!y && x.width > 0 && y.width > 0 && (x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top) })()`)
   const waitFor = async (f: () => Promise<unknown>, what: string, ms = 8000) => {
@@ -188,6 +190,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.toast-undo')()
       await waitFor(async () => (v => !!v.settings.agent && (l => l.findIndex(x => x.name === v.settings.agent) === l.findIndex(x => x.agent === 'claude') + 1)(v.presets))(await rpc<View>('state')), 'it back at its place, the default', 5000)
     }, () => hasText('.settings-main .pr-badge[data-tone=def]', 'default')],
+    // U26: the Artifacts strip with files of three kinds: a chip each with its count; Screenshots: only those cards
+    ['art-chips', async () => {
+      await key('Escape')()
+      const w = await named('fix-cart-total')
+      if (!w.storage) throw new Error('fix-cart-total has no storage folder')
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+      for (const [f, body] of [['screenshots/home.png', png], ['screenshots/cart.png', png], ['reports/review.md', '# Review\n'], ['data/sales.csv', 'day,total\nmon,3\ntue,5\n']] as const) {
+        mkdirSync(join(w.storage, f, '..'), { recursive: true })
+        writeFileSync(join(w.storage, f), body)
+      }
+      await link(`laki://ws/${w.id}`)()
+      await waitFor(() => hasText('button.port-main', 'Artifacts:'), "the status bar's Artifacts")
+      await clickText('button.port-main', 'Artifacts:')
+      await waitFor(() => has('.artifacts .art-chip'), 'the chips')
+    }, async () => (c => c.Screenshots >= 2 && c.Reports >= 1 && c.Data >= 1)(await chips())],
+    ['art-chip-pick', () => clickText('.artifacts .art-chip', 'Screenshots'), async () => (await js<number>("document.querySelectorAll('.artifacts .art-strip .art-card').length")) === (await chips()).Screenshots && (await hasText('.artifacts .art-dir', 'screenshots'))],
+    ['art-chip-data', async () => (await clickText('.artifacts .art-chip', 'Data'), await waitFor(() => has('.artifacts .art-data th'), 'the table')), () => hasText('.artifacts .art-rows', '2 rows')],
+    ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)

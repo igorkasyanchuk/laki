@@ -1,4 +1,4 @@
-import { type CSSProperties, lazy, type MouseEvent, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, Fragment, lazy, type MouseEvent, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
@@ -14,6 +14,8 @@ import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
 import { Glyph, rollup } from './Glyph'
+import { agentsOwn, type ArtChip, artPick, CHIPS, csvHead, lakiRows } from './artChips'
+import { recentGroups } from './fold'
 import { dockFleet, dockRows, dockSum } from './workers'
 import type { Worker } from './workers'
 import { planCount, planNow } from '../../shared/todos'
@@ -2355,11 +2357,11 @@ export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun }: { onOpe
 export type Artifact = { path: string; size: number; at: number }
 // reveal: its folder in Finder ('' the whole storage folder); files: the side panel's Files, on the Artifacts
 // menu: a file's right click (Open, Finder, Copy…); copy: text to the clipboard (a link's URL)
-export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
-  quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
+export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
+  quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */; proof?: () => void /* U26: the Proof card (its tab) */; brief?: (id: string) => void /* its Brief page */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
 const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0]) // a file:/// link: its file's name
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-type Seen = { size: number; text?: string; image?: string; media?: string } | { error: string }
+type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean } | { error: string }
 const HTML = /\.html?$/i
 export const VIEWED = /\.(html?|md|markdown)$/i // the app's viewer shows these (Settings › General › Artifacts open)
 
@@ -2534,6 +2536,30 @@ export function ArtifactView({ path, page, read, stamp, wt, hosts, allow, onExte
     </Modal>
   )
 }
+// U26: the strip's chip, per workspace (this window's, as the page's other view choices)
+const chipStore = (ws: string, v?: string) => {
+  try {
+    if (v === undefined) return localStorage.getItem(`laki.artChip.${ws}`)
+    localStorage.setItem(`laki.artChip.${ws}`, v)
+  } catch {}
+  return null
+}
+// a Data card: a .csv's or .tsv's first lines as a table, its rows' count once read whole
+const DataHead = ({ path, text, whole }: { path: string; text: string; whole: boolean }) => {
+  const { rows, total } = csvHead(text, /\.tsv$/i.test(path))
+  return (
+    <span className="art-data">
+      <table>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>{r.map((c, j) => (i ? <td key={j}>{c}</td> : <th key={j}>{c}</th>))}</tr>
+          ))}
+        </tbody>
+      </table>
+      {whole && <span className="art-rows">{total} {total === 1 ? 'row' : 'rows'}</span>}
+    </span>
+  )
+}
 // links: what its agents published (the daemon's links file): first in the folder itself, a click opens them in the
 // browser, a right click takes one off
 export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: string; n: number; links?: { path: string; url: string; title: string; at: number }[]; api: ArtifactsApi; onClose: () => void }) {
@@ -2552,14 +2578,31 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
   // one shown big: its size and time every 2 s (stat); written anew, the list again, so it's read again (seen's key by
   // its time) and shown
   useChanged(api.current.stat && big !== null ? () => api.current.stat!(big) : undefined, big === null ? null : `${ws}/${big}`, 2000, () => void api.current.list().then(f => setFiles(f), () => {}))
-  useEffect(() => setDir(''), [ws])
+  // U26: a kind (its chip, kept per workspace) or the filter's words: every match in the whole folder, flat; All:
+  // today's folders and files, Laki's own (proof/, briefs/, flows/, the canvas) under From Laki instead
+  const [chipNow, setChipNow] = useState<ArtChip>('all')
+  const [filter, setFilter] = useState('')
+  useEffect(() => (setDir(''), setFilter(''), setChipNow((v => (CHIPS.some(([c]) => c === v) ? (v as ArtChip) : 'all'))(chipStore(ws)))), [ws])
+  const pick = useMemo(() => {
+    if (!files) return null
+    const r = artPick(files, links, chipNow, filter)
+    const chips = CHIPS.filter(([c]) => r.counts[c])
+    // one kind only: the head as it was (no chips); only Laki's own: theirs
+    const on = chips.length > 2 || !!r.counts.laki
+    const chip: ArtChip = on && r.counts[chipNow] ? chipNow : r.counts.all || !r.counts.laki ? 'all' : 'laki'
+    return { ...(chip === chipNow ? r : artPick(files, links, chip, filter)), chip, chips: on ? chips : [] }
+  }, [files, links, chipNow, filter])
+  const chip = pick?.chip ?? 'all'
+  const flat = chip !== 'all' || !!pick?.words.length
+  const own = useMemo(() => files?.filter(f => agentsOwn(f.path)) ?? null, [files])
+  const setChip = (c: ArtChip) => (setChipNow(c), chipStore(ws, c), setDir(''), setBig(null))
   // dir's own files (links first, newest first, as listed) and its folders (each with its files' count, the newest first)
   const under = (f: Artifact) => !dir || f.path.startsWith(`${dir}/`)
   const rest = (f: Artifact) => (dir ? f.path.slice(dir.length + 1) : f.path)
-  const here = useMemo(() => (files ? [...(dir ? [] : links.map(l => ({ path: l.path, size: 0, at: l.at }))), ...files.filter(f => under(f) && !rest(f).includes('/'))] : null), [files, dir, links])
+  const here = useMemo(() => (!own || !pick ? null : flat ? pick.cards : [...(dir ? [] : links.map(l => ({ path: l.path, size: 0, at: l.at }))), ...own.filter(f => under(f) && !rest(f).includes('/'))]), [own, pick, flat, dir, links])
   const folders = useMemo(() => {
     const m = new Map<string, { n: number; at: number }>()
-    for (const f of files ?? []) {
+    for (const f of flat ? [] : (own ?? [])) {
       const r = rest(f)
       if (!under(f) || !r.includes('/')) continue
       const name = r.slice(0, r.indexOf('/'))
@@ -2567,8 +2610,8 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
       m.set(name, { n: (x?.n ?? 0) + 1, at: Math.max(x?.at ?? 0, f.at) })
     }
     return [...m].sort((a, b) => b[1].at - a[1].at)
-  }, [files, dir])
-  useEffect(() => void (files && dir && !files.some(under) && setDir(dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '')), [files, dir]) // emptied: a level up
+  }, [own, flat, dir])
+  useEffect(() => void (own && dir && !own.some(under) && setDir(dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '')), [files, dir]) // emptied: a level up
   const into = (name: string) => (setDir(dir ? `${dir}/${name}` : name), setBig(null))
   const key = (f: Artifact) => `${f.path}@${f.at}`
   const need = (f: Artifact) => {
@@ -2638,6 +2681,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
     if ('error' in c) return <span className="warn small">{c.error}</span>
     if (c.image) return full ? <BigPic key={f.path} src={c.image} alt={f.path} /> : <img src={c.image} alt={f.path} />
     if (full && HTML.test(f.path) && a.page?.(f.path)) return <iframe key={`${f.at}:${cm.on}`} ref={cm.frame} onLoad={cm.load} className="art-frame" title={f.path} sandbox="allow-scripts" src={cm.src ?? a.page(f.path)} />
+    if (c.text !== undefined && !full && /\.(csv|tsv)$/i.test(f.path)) return <DataHead path={f.path} text={c.text} whole={!c.cut} />
     if (c.text !== undefined) return full && /\.(md|markdown)$/i.test(f.path) ? <div className="art-md"><Markdown src={c.text} html /></div> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
     if (full)
       return (
@@ -2667,7 +2711,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
     const page = live(f, k, 24)
     if (page) return page
     const c = seen[key(f)]
-    return c && !('error' in c) && c.text !== undefined && !linkOf(f.path) ? <pre>{c.text.split('\n').slice(0, 40).join('\n')}</pre> : look(f)
+    return c && !('error' in c) && c.text !== undefined && !linkOf(f.path) && !/\.(csv|tsv)$/i.test(f.path) ? <pre>{c.text.split('\n').slice(0, 40).join('\n')}</pre> : look(f)
   }
   const details = (f: Artifact) => {
     const l = linkOf(f.path)
@@ -2675,14 +2719,83 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
     const c = seen[key(f)]
     const n = c && !('error' in c) && c.text !== undefined ? c.text.split('\n').length - (c.text.endsWith('\n') ? 1 : 0) : -1
     const lines = n < 0 ? '' : `${n} line${n === 1 ? '' : 's'}`
-    return [f.path.includes('.') ? f.path.split('.').pop()!.toUpperCase() : 'File', sizeOf(f.size), lines, ago(f.at)].filter(Boolean).join(' · ')
+    return [flat && folderOf(f.path), f.path.includes('.') ? f.path.split('.').pop()!.toUpperCase() : 'File', sizeOf(f.size), lines, ago(f.at)].filter(Boolean).join(' · ')
   }
+  const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
+  // U26: the chips (a tablist: ← → move and pick) and the filter (from 12 artifacts up; Esc empties it first)
+  const tools = pick && (pick.chips.length > 0 || (pick.counts.all ?? 0) >= 12 || filter) && (
+    <>
+      {pick.chips.length > 0 && (
+        <span className="art-chips" role="tablist" aria-label="Kinds">
+          {pick.chips.map(([c, label]) => (
+            <button
+              key={c}
+              type="button"
+              role="tab"
+              className="art-chip"
+              aria-selected={chip === c}
+              tabIndex={chip === c ? 0 : -1}
+              onClick={() => setChip(c)}
+              onKeyDown={e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                e.preventDefault()
+                e.stopPropagation()
+                const k = (pick.chips.findIndex(x => x[0] === c) + (e.key === 'ArrowLeft' ? -1 : 1) + pick.chips.length) % pick.chips.length
+                setChip(pick.chips[k][0])
+                ;(e.currentTarget.parentElement?.children[k] as HTMLElement | undefined)?.focus()
+              }}
+            >
+              {label} <span className="muted">{pick.counts[c]}</span>
+            </button>
+          ))}
+        </span>
+      )}
+      {((pick.counts.all ?? 0) >= 12 || filter) && (
+        <input
+          type="search"
+          className="art-filter"
+          placeholder="Filter by name"
+          aria-label="Filter by name"
+          value={filter}
+          onChange={e => (setFilter(e.target.value), setBig(null))}
+          onKeyDown={e => e.key === 'Escape' && filter && (e.preventDefault(), e.stopPropagation(), setFilter(''))}
+        />
+      )}
+    </>
+  )
+  // From Laki: rows, each opening what the app has for it (the Proof card, the Brief page; else the newest file big)
+  const newest = (prefix: string) => (f => f && setBig(f.path))(here?.find(f => f.path.startsWith(prefix)))
+  const lakiList = (r: ReturnType<typeof lakiRows>) => (
+    <div className="art-laki">
+      {r.proof > 0 && (
+        <button type="button" className="art-lrow" onClick={() => (a.proof ? a.proof() : newest('proof/'))}>
+          <Icon name="check" size={14} /> Proof <span className="muted">{r.proof} {r.proof === 1 ? 'turn' : 'turns'}</span>
+        </button>
+      )}
+      {r.briefs.map(id => (
+        <button key={id} type="button" className="art-lrow" onClick={() => (a.brief ? a.brief(id) : newest(`briefs/${id}/`))}>
+          <Icon name="fileText" size={14} /> Brief <span className="muted">{id}</span>
+        </button>
+      ))}
+      {r.flows > 0 && (
+        <button type="button" className="art-lrow" onClick={() => newest('flows/')}>
+          <Icon name="film" size={14} /> Recorded flows <span className="muted">{r.flows}</span>
+        </button>
+      )}
+      {r.canvas && (
+        <button type="button" className="art-lrow" onClick={() => setBig('canvas.html')}>
+          <Icon name="image" size={14} /> Canvas export
+        </button>
+      )}
+      {!r.proof && !r.briefs.length && !r.flows && !r.canvas && <span className="muted small">None matches</span>}
+    </div>
+  )
   const openOne = (f: Artifact) => (l => (l ? go(l.url) : setBig(f.path)))(linkOf(f.path))
   return (
     <div className="artifacts">
       <div className="art-head">
         <Icon name="folder" size={12} />
-        {dir ? (
+        {dir && !flat ? (
           <>
             <IconButton icon="back" title="Back: the folder above" onClick={() => setDir(dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '')} />
             <button className="art-crumb" onClick={() => setDir('')}>
@@ -2700,7 +2813,8 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
         ) : (
           'Artifacts'
         )}{' '}
-        <span className="muted">{files ? files.filter(under).length + (dir ? 0 : links.length) : ''}</span>
+        <span className="muted">{own && here ? (flat ? here.length : own.filter(under).length + (dir ? 0 : links.length)) : ''}</span>
+        {tools}
         <span className="grow" />
         {!!(here?.length || folders.length) && <IconButton icon="expand" title="Larger: every artifact here big, with its details" onClick={() => setGallery(true)} />}
         {(a.reveal || a.files) && (
@@ -2720,7 +2834,9 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
       <div className="art-strip">
         {err && <span className="warn small">{err}</span>}
         {files && !files.length && !links.length && <span className="muted small">Nothing kept yet</span>}
-        {folders.map(([name, x]) => (
+        {files && (files.length > 0 || links.length > 0) && here && !here.length && !folders.length && chip !== 'laki' && <span className="muted small">{flat ? 'None matches' : 'Nothing kept yet'}</span>}
+        {chip === 'laki' && here && lakiList(lakiRows(here))}
+        {chip !== 'laki' && folders.map(([name, x]) => (
           <button
             key={`dir:${name}`}
             className="art-card dir"
@@ -2739,7 +2855,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
             <span className="art-name">{name}</span>
           </button>
         ))}
-        {here?.map((f, k) => {
+        {chip !== 'laki' && here?.map((f, k) => {
           const open = (el: HTMLElement) => (linkOf(f.path) ? go(linkOf(f.path)!.url) : openFrom(el, () => setBig(f.path)))
           return (
             // a div: a page's live preview is an iframe, which a button can't hold (Enter opens it, Space too or Quick Look)
@@ -2756,14 +2872,16 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
             >
               <span className="art-thumb">{live(f, k, 8) || look(f)}</span>
               <span className="art-name">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
+              {flat && folderOf(f.path) && <span className="art-dir">{folderOf(f.path)}</span>}
             </div>
           )
         })}
       </div>
       {gallery && !at && here && (
-        <Modal title={`Artifacts${dir ? ` / ${dir}` : ''} · ${here.length + folders.length}`} onClose={() => setGallery(false)} wide loose>
+        <Modal title={`Artifacts${dir && !flat ? ` / ${dir}` : ''} · ${here.length + folders.length}`} onClose={() => setGallery(false)} wide loose>
+          {tools && <div className="art-tools">{tools}</div>}
           <div className="art-gallery">
-            {dir && (
+            {dir && !flat && (
               <button type="button" className="art-gcard dir" onClick={() => setDir(dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '')}>
                 <span className="art-thumb"><span className="art-link"><Icon name="back" size={28} /></span></span>
                 <span className="art-gname">Back</span>
@@ -2777,14 +2895,20 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
                 <span className="art-gmeta">Folder · {x.n} {x.n === 1 ? 'file' : 'files'} · {ago(x.at)}</span>
               </button>
             ))}
-            {here.map((f, k) => (
+            {/* by day (the sidebar's Recent groups), each card's live preview by its place in the whole list */}
+            {(idx => recentGroups(here, f => f.at, () => false).map(g => (
+              <Fragment key={g.id}>
+                <h4 className="art-day">{g.label}</h4>
+                {g.ws.map(f => (k => (
               // a div: a page's preview is an iframe, which a button can't hold
               <div key={f.path} role="button" tabIndex={0} className="art-gcard" data-tip={linkOf(f.path) ? linkOf(f.path)!.url : `${f.path} · ${new Date(f.at).toLocaleString()}`} onClick={() => openOne(f)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOne(f))} onContextMenu={e => rightClick(e, f)}>
                 <span className="art-thumb">{wideLook(f, k)}</span>
                 <span className="art-gname">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
                 <span className="art-gmeta">{details(f)}</span>
               </div>
-            ))}
+                ))(idx.get(f.path) ?? 0))}
+              </Fragment>
+            )))(new Map(here.map((f, k) => [f.path, k])))}
           </div>
         </Modal>
       )}

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Artifacts: chips for a kind (Screenshots, Recordings, Reports, Links, Data) with counts, a filter by name from 12 up, Laki's own files under From Laki; Larger groups them by day and draws a CSV as a table.
 - Settings › Agents & profiles: each profile is one row with badges (model, effort, mode, account), its form a click away; ⋯ duplicates it, makes it the default, moves it and removes it with Undo. [Try it](laki://settings/presets)
 - Settings › Agents & profiles has Quick add: ready-made profiles for each agent (Opus · high, Plan only, YOLO…), picked with clicks and added together, with Undo.
 - The Bots list has a foot like the sidebar's: who's at work, who needs you, today's spend, List | Board and Pause all.

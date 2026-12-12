@@ -1,0 +1,14 @@
+### Artifacts by kind: chips, the filter, From Laki (U26)
+
+renderer/artChips.ts, pure: `artPick(files, links, chip, filter)` gives the
+cards (a kind's, or the words', from the whole storage folder; All: links first) and each chip's count (the words
+aside, so a chip stays put); a kind is shared/storage.ts' `kindOf` (a link: Links). `ArtifactsBar` keeps the chip per
+workspace (localStorage `laki.artChip.<ws>`: this window's, as the page's other view choices); chips only with two
+kinds or more, or with Laki's own files (`chips` empty: the head as it was); the filter from 12 artifacts up. A kind
+or words: `here` is that flat list (the folder in each card's second line, ← → in the big view go through it); All
+with none: today's folders and files, `agentsOwn` (scratch/, chats/ and Laki's own left out). From Laki: rows
+(`lakiRows`: proof turns, briefs, flows, canvas.html), the Proof card through `ArtifactsApi.proof` (its tab, Dialogs'
+`ws.proof.tab`), a brief through `brief` (its page, while Labs' Brief is on), else the newest file big. Larger: the
+same tools on top, cards by day (fold.ts `recentGroups`, none running). A `.csv`/`.tsv` card: `DataHead`, its first 6
+lines as a table, its rows' count when read whole (fileRead's `cut` unset). ponytail: no quoted fields in `csvHead`.
+test:ui's `art-chips` steps.
