@@ -37,8 +37,8 @@ models (`accounts.ts` `agentModels` with `agent: 'acp'`: `acpAsk` runs its comma
 the home folder, `acp.ts` `acpModels` reads the model select and `thought_level`'s efforts, kept a day, 5 minutes after
 none) fill the new-workspace page's model and effort menus (panels.tsx `acpPro`). Laki AI's own ACP backends are asked
 the same way (`acpBuiltIn`: `agy acp --disable-telemetry`, `grok agent --no-leader stdio`, `opencode acp`; aiAcp.ts
-`ACP_LIST`), for Settings › AI's and a bot's model field (SettingsAgents.tsx `ModelInput`: a datalist, a name typed
-swapped for its id as it's left, shared/types.ts `modelOf`; a model's efforts its Effort menu); `tabSpec` takes a model and effort
+`ACP_LIST`), for Settings › AI's and a bot's model field (ModelPicker.tsx: Laki's menu of them, a name saved before the list came
+swapped for its id, shared/types.ts `modelOf`; a model's efforts its Effort menu, `effortsFor`); `tabSpec` takes a model and effort
 for an `acp` tab (its effort unchecked: the agent's own to refuse, said on the tab). Its skills go to `~/.cursor/skills` (skill.ts `AGENTS`; its
 MCP server: `~/.cursor/mcp.json`'s `mcpServers`, shown to paste). Not installed: the tab's 127, *Install in a terminal*
 (`CURSOR_INSTALL`).

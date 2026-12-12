@@ -8,13 +8,14 @@ import { plainLine } from '../../shared/island'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
-import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP, EFFORTS, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
 import { BACKENDS, ChatAct, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
-import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
+import { BackendPick, useModels } from './SettingsAgents'
+import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
 import { BotArtifacts, BotBatches, BotCost, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
@@ -949,7 +950,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
   const said = useModels(backend, b.preset)
-  const efforts = (m => m?.efforts ?? EFFORTS[backend as keyof typeof EFFORTS])(modelOf(said, b.model ?? '') ?? said?.find(x => x.def)) // the model's own (ModelInput), else the agent's
+  const efforts = effortsFor(said, backend, b.model) // the model's own, else the agent's
   const projects = view.projects.filter(p => !p.kind)
   const mine = b.projects ?? []
   const tasks = (view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived)
@@ -1099,7 +1100,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             <span>Runs with</span>
             <div className="bot-runs">
               <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
-              <ModelInput said={said} value={b.model} placeholder="its model (its profile's, else Settings › AI's)" onSave={model => void set({ model })} />
+              <ModelPicker agent={backend} preset={b.preset} value={b.model} placeholder="its model (its profile's, else Settings › AI's)" onChange={model => void set({ model: model ?? '' })} />
               {!!efforts?.length && (
                 <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
                   <option value="">effort: Settings › AI's</option>
@@ -1164,7 +1165,7 @@ function BotFallbacks({ b, set }: { b: BotView; set: (o: object) => Promise<unkn
         {fs.map((f, i) => (
           <div key={`${i}:${f.backend}:${f.preset ?? ''}:${f.model ?? ''}`} className="bot-runs">
             <BackendPick label="" value={f} onPick={v => v.backend && at(i, { backend: v.backend, ...(v.preset && { preset: v.preset }) })} />
-            <input defaultValue={f.model ?? ''} placeholder="its model" aria-label="Model" onBlur={e => e.currentTarget.value.trim() !== (f.model ?? '') && at(i, { ...f, model: e.currentTarget.value.trim() || undefined })} />
+            <ModelPicker agent={f.backend} preset={f.preset} value={f.model} placeholder="its model" onChange={model => at(i, { ...f, model })} />
             {!!i && (
               <button type="button" className="ghost small" title="Try it before the one above" onClick={() => put([...fs.slice(0, i - 1), f, fs[i - 1], ...fs.slice(i + 1)])}>
                 Up

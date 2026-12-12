@@ -9,7 +9,7 @@ import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
@@ -26,6 +26,7 @@ import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
 import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
+import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, BigPic, closeTo, colorVar, copyImage, escapes, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 
@@ -677,13 +678,6 @@ const OTHER_AGENTS: [string, string, IconName, string][] = [
   ['custom', 'Custom command…', 'code', 'Any program: aider, a script…'],
   ['none', 'No agent', 'minus', 'Opens empty, for you to start what you like'],
 ]
-// the model menu's lines (claude's own words for them) and how much each costs next to the others
-const MODEL_SAYS: Record<string, [string, string, 'good' | 'warn' | undefined]> = {
-  fable: ['For the hardest problems', '$$$$', 'warn'],
-  opus: ['For complex work', '$$$', 'warn'],
-  sonnet: ['For most tasks', '$$', undefined],
-  haiku: ['For quick questions: the fastest', '$', 'good'],
-}
 
 // initial: a laki://new link's prompt and name (linked: the page says it came from a link, while it's that prompt); project and initial win over the last choices; images: the menu
 // bar's screenshots
@@ -1025,13 +1019,8 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   // the models claude and codex say they have (agentModels: a gateway's and custom ones too, each its efforts), by
   // agent and profile (its account); not said yet or can't: the fixed list. Above the early return below: a fresh
   // install opens this page with no project, then the sample's arrives (test/hooks.test.ts)
-  const [told, setTold] = useState<Record<string, AgentModel[]>>({})
   const mk = ag ?? (acpPro ? 'acp' : undefined) // whose models: an agent's, or an ACP profile's
-  const toldKey = `${mk}:${p.preset}`
-  useEffect(() => {
-    if ((mk !== 'claude' && mk !== 'codex' && mk !== 'acp') || told[toldKey]) return
-    void api.call<AgentModel[]>('agentModels', { agent: mk, preset: p.preset }).then(l => setTold(x => ({ ...x, [toldKey]: l })), () => setTold(x => ({ ...x, [toldKey]: [] })))
-  }, [toldKey])
+  const mm = useModelMenu(mk, p.preset) // U16, U17: every agent's list (a failure or none asked again), Favorites, Refresh (ModelPicker.tsx)
   if (!view.projects.length)
     return (
       <Page title="New workspace" onClose={onClose}>
@@ -1099,7 +1088,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         { label: 'Manage agents…', icon: 'settings', foot: true, tip: 'Settings › Agents & profiles: add one, its model, flags and account', run: () => openExternal('laki://settings/presets') },
       ],
     )
-  const said = told[toldKey]?.length ? told[toldKey] : undefined
+  const said = mm.got.items.length ? mm.got.items : undefined
   const models = said?.map(m => m.id) ?? (ag && MODELS[ag]) ?? []
   const typed = p.model?.trim()
   // a model's efforts: the ones it said ([]: none), else the agent's fixed list
@@ -1114,30 +1103,9 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   }
   const pickEffort = (x: string) => (set({ effort: x }), mk && void api.call('settingsSet', { modelEfforts: { ...view.settings.modelEfforts, [effortKey(p.model)]: x } }).catch(() => {}))
   const modelRow = canModel && (ownModel || (!!typed && !models.includes(typed))) // the menu has the rest: one picker, not two
-  // Favorites (settings.favModels, `<agent>:<model>`): a star on a row; the starred ones first, under their own head
-  // (a click on it folds them: favFolded), the rest under Model as before
-  const favs = view.settings.favModels ?? []
-  const favKey = (m: string) => `${mk}:${m}`
-  const modelMenu = (e: MouseEvent) => {
-    let now = favs // what the stars set while it's open: each from the last one's list, not the menu's first
-    const setFav = (m: string, on: boolean) => ((now = on ? [...now.filter(k => k !== favKey(m)), favKey(m)] : now.filter(k => k !== favKey(m))), void sayFail(api.call('settingsSet', { favModels: now })))
-    const all = [...models, ...(typed && !models.includes(typed) ? [typed] : [])]
-    const row = (m: string) => (x => ({ label: m, mono: true, sub: x ? [x.name, x.sub].filter(Boolean).join(' · ') : MODEL_SAYS[m]?.[0], pill: MODEL_SAYS[m]?.[1] ?? (x?.def ? 'default' : undefined), tone: MODEL_SAYS[m]?.[2], hint: typed === m ? ON : undefined, ...(mk && { star: { on: favs.includes(favKey(m)), set: (on: boolean) => setFav(m, on) } }), run: () => pickModel(m) }) as MenuItem)(said?.find(y => y.id === m))
-    const starred = mk ? favs.filter(k => k.startsWith(`${mk}:`)).map(k => k.slice(mk.length + 1)) : [] // in the order starred, one it no longer lists too (a gateway's)
-    const folded = !!view.settings.favFolded
-    const favItems: MenuItem[] = starred.length ? [{ label: `Favorites · ${starred.length}`, icon: folded ? 'chevronRight' : 'chevron', tip: folded ? 'Show your starred models' : 'Fold them away', run: () => void sayFail(api.call('settingsSet', { favFolded: !folded })) }, ...(folded ? [] : starred.map(row)), null] : []
-    openMenu(
-      e,
-      [
-        { filter: 'Type to filter…' },
-        ...favItems,
-        { head: 'Model' },
-        { label: 'default', mono: true, sub: `Whatever ${ag ? AGENT_NAMES[ag] : (prof?.name ?? 'the agent')} picks`, hint: !typed ? ON : undefined, run: () => pickModel(undefined) },
-        ...all.filter(m => !starred.includes(m)).map(row),
-        { label: 'Another model by name…', icon: 'pencil', foot: true, run: () => (setOwnModel(true), setAdv(true), setTimeout(() => modelBox.current?.focus())) },
-      ],
-    )
-  }
+  // the menu (ModelPicker.tsx modelItems): Favorites (a row's star), default, the models it said (or the fixed list),
+  // Loading… or why none, Another model by name…, Refresh models
+  const modelMenu = (e: MouseEvent) => mm.open(e, { value: typed, defaultLabel: `Whatever ${ag ? AGENT_NAMES[ag] : (prof?.name ?? 'the agent')} picks`, pick: pickModel, custom: () => (setOwnModel(true), setAdv(true), setTimeout(() => modelBox.current?.focus())) })
   const effortMenu = (e: MouseEvent) =>
     openMenu(e, [{ head: 'Effort' }, { label: 'default', mono: true, sub: 'The model’s own', hint: !p.effort ? ON : undefined, run: () => pickEffort('') }, ...(efforts ?? []).map(x => ({ label: x, mono: true, hint: p.effort === x ? ON : undefined, run: () => pickEffort(x) }) as MenuItem)])
   // how freely it acts: unset, the agent asks as it always does
@@ -1499,6 +1467,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         </div>
       </form>
       {menu}
+      {mm.menu}
     </Page>
   )
 }
@@ -1716,20 +1685,15 @@ export type GroupPicks = { template: string; preset: string; where: string; perm
 export function GroupEdit({ title, hint, name: name0 = '', picks, templates, presets, git, onClose, onSubmit }: { title: string; hint?: string; name?: string; picks: Partial<GroupPicks>; templates: string[]; presets: { name: string; agent: string }[]; git: boolean; onClose: () => void; onSubmit: (name: string, picks: GroupPicks) => Promise<void> }) {
   const [name, setName] = useState(name0)
   const [g, setG] = useState<GroupPicks>(() => ({ template: '', preset: '', where: '', perm: '', model: '', effort: '', base: '', ...Object.fromEntries(Object.entries(picks).filter(([, v]) => typeof v === 'string')) })) // unset: '', never undefined
-  const [told, setTold] = useState<Record<string, AgentModel[]>>({})
   const set = (o: Partial<GroupPicks>) => setG(x => ({ ...x, ...o }))
   const agentOf = (preset: string) => presets.find(x => x.name === preset)?.agent
   const agent = agentOf(g.preset)
   const ag = isAgent(agent) ? agent : undefined
-  useEffect(() => {
-    if ((agent !== 'claude' && agent !== 'codex') || told[g.preset]) return
-    void api.call<AgentModel[]>('agentModels', { agent, preset: g.preset }).then(l => setTold(x => ({ ...x, [g.preset]: l })), () => setTold(x => ({ ...x, [g.preset]: [] })))
-  }, [g.preset])
-  const said = told[g.preset]?.length ? told[g.preset] : undefined
+  const got = useAgentModels(ag, g.preset) // U16, U17: every agent's list, the picker's same ask
+  const said = got.items.length ? got.items : undefined
   const typed = g.model.trim()
-  const model = said?.find(m => m.id === typed || m.name.toLowerCase() === typed.toLowerCase())
-  const models = said ?? ((ag ? MODELS[ag] : [...new Set(Object.values(MODELS).flat())]) ?? []).map(id => ({ id, name: id }) as AgentModel)
-  const efforts = (model?.efforts ?? (ag ? EFFORTS[ag] : [...new Set(Object.values(EFFORTS).flat())])) ?? []
+  const model = modelOf(said, typed)
+  const efforts = (ag ? effortsFor(said, ag, typed) : [...new Set(Object.values(EFFORTS).flat())]) ?? []
   const perms: [string, string, string][] = [['ask', 'Ask first', "The agent's own: it asks before it acts"], ...(ag ? (PERMS[ag] ?? []) : [...new Map(Object.values(PERMS).flatMap(m => m!.map(x => [x[0], x] as const))).values()]).map(x => [x[0], x[1], x[2]] as [string, string, string])]
   const sel = (label: string, k: keyof GroupPicks, none: string, opts: [string, string, string?][], o: { off?: boolean; tip?: string } = {}) => (
     <label>
@@ -1772,13 +1736,7 @@ export function GroupEdit({ title, hint, name: name0 = '', picks, templates, pre
         {sel('Permission mode', 'perm', "The agent profile's", perms)}
         <label>
           Model
-          <input value={g.model} placeholder="The agent profile's" list="group-models" spellCheck={false} onChange={e => set({ model: e.target.value, ...(g.effort && (m => m?.efforts && !m.efforts.includes(g.effort))(said?.find(m => m.id === e.target.value.trim())) && { effort: '' }) })} />
-          <datalist id="group-models">
-            {models.map(m => (
-              <option key={m.id} value={m.id} label={m.name !== m.id ? m.name : undefined} />
-            ))}
-          </datalist>
-          {typed && (model ? model.id !== typed || model.sub ? <span className="muted small">{model.name}{model.id !== typed ? ` (${model.id})` : ''}{model.sub ? ` · ${model.sub}` : ''}</span> : null : said && <span className="warn small">Not one {ag ? AGENT_NAMES[ag] : 'the agent'} lists: it goes as typed</span>)}
+          <ModelPicker agent={ag} preset={g.preset} value={g.model} placeholder="The agent profile's" onChange={m => set({ model: m ?? '', ...(g.effort && (x => x && !x.includes(g.effort))(effortsFor(said, ag, m)) && { effort: '' }) })} />
         </label>
         {sel('Effort', 'effort', "The agent profile's", efforts.map(x => [x, x]), model?.efforts?.length === 0 ? { off: true, tip: `${model.name} takes no effort` } : {})}
         {git && (

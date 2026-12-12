@@ -2,12 +2,13 @@
 // the default's mark, ⋯, a chevron) and, opened, its form (every profile's, as it was, moved here from Settings.tsx).
 // ↑ ↓ between the rows, Enter or Space opens one, ⌘D duplicates it. Settings keeps the list and saves it (settingsSet)
 import { type KeyboardEvent, type MouseEvent, useEffect, useState } from 'react'
-import { AGENT_NAMES, AGENTS, EFFORTS, FAST, HOME_ACCOUNT, isAccountAgent, MODELS, NET_NO, NET_OK, PERMS, permInArgs, SANDBOX, SANDBOX_NO, sandboxOff } from '../../shared/types'
+import { AGENT_NAMES, AGENTS, effortsFor, FAST, HOME_ACCOUNT, isAccountAgent, NET_NO, NET_OK, PERMS, permInArgs, SANDBOX, SANDBOX_NO, sandboxOff } from '../../shared/types'
 import type { AccountView, Agent, Net, Preset } from '../../shared/types'
 import { profileBadges } from '../../shared/profileSays'
 import { ARGS_EG, ENV_VARS, EnvField, VarChips } from './SettingsProject'
 import { HelpQ, Says } from './SettingsKit'
 import { Icon, IconButton, type MenuItem, Switch } from './ui'
+import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 
 // what a row's menu does (Settings' list): none given, not offered
 export type ProfileActs = { duplicate: () => void; makeDefault?: () => void; up?: () => void; down?: () => void; turn: (on: boolean) => void; remove?: () => void; rename: (name: string) => void }
@@ -24,6 +25,7 @@ export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, la
   useEffect(() => setName(pr.name), [pr.name])
   const save = () => (n => (n && n !== pr.name ? acts.rename(n) : setName(pr.name)))(name.trim())
   const acct = pr.account ? accts.find(v => v.agent === pr.agent && v.id === pr.account) : undefined
+  const got = useAgentModels(open && pr.agent !== 'command' ? pr.agent : undefined, pr.name) // U17: its model's efforts (the picker's list, the same ask)
   const badges = profileBadges(pr, acct && (acct.id === HOME_ACCOUNT ? 'Default sign-in' : acct.name))
   const items: MenuItem[] = [
     { label: 'Duplicate', icon: 'copy', hint: '⌘D', run: acts.duplicate },
@@ -67,24 +69,8 @@ export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, la
           </div>
           {pr.agent !== 'command' && (
             <div className="row profile-picks">
-              <input className="mono" value={pr.model ?? ''} placeholder={`model: ${MODELS[pr.agent]?.join(', ') || "the agent's own"}`} aria-label="Model" list={`models-${pr.agent}`} onChange={e => set({ model: e.target.value.trim() || undefined })} />
-              {MODELS[pr.agent] && (
-                <datalist id={`models-${pr.agent}`}>
-                  {MODELS[pr.agent]!.map(m => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-              )}
-              {EFFORTS[pr.agent] && (
-                <select value={pr.effort ?? ''} aria-label="Effort" onChange={e => set({ effort: e.target.value || undefined })}>
-                  <option value="">effort: its own</option>
-                  {EFFORTS[pr.agent]!.map(x => (
-                    <option key={x} value={x}>
-                      {x}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <ModelPicker agent={pr.agent} preset={pr.name} value={pr.model} placeholder="model: its own" defaultLabel="The agent's own" onChange={model => set({ model })} />
+              <EffortPick efforts={effortsFor(got.items, pr.agent, pr.model)} value={pr.effort} onChange={effort => set({ effort })} />
               {PERMS[pr.agent] && (
                 <select value={permInArgs(pr.agent, pr.args) ? '' : (pr.perm ?? '')} aria-label="Permission mode" disabled={permInArgs(pr.agent, pr.args)} data-tip={permInArgs(pr.agent, pr.args) ? 'Its flags set it' : 'How freely it acts (a workspace may pick another)'} onChange={e => set({ perm: e.target.value || undefined })}>
                   <option value="">{permInArgs(pr.agent, pr.args) ? 'mode: its flags’' : 'mode: ask first'}</option>

@@ -1544,13 +1544,15 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
 // The open menu is the slot's state, not the caller's: opening or closing one draws the menu alone, not App (10 ms a
 // time with 40 workspaces). The slot is one element for good, so the caller's renders pass it by.
 type Opened = { anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; from?: HTMLElement; opener?: HTMLElement }
-function MenuSlot({ to }: { to: { current: (m: Opened | null) => void } }) {
+type SetOpened = (m: Opened | null | ((was: Opened | null) => Opened | null)) => void
+function MenuSlot({ to }: { to: { current: SetOpened } }) {
   const [m, setM] = useState<Opened | null>(null)
   to.current = setM
   return m && <Menu {...m} onClose={() => setM(null)} />
 }
-export function useMenu(): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem[], align?: 'left' | 'right') => void] {
-  const to = useRef<(m: Opened | null) => void>(() => {})
+// its third: new items for the menu while it's open, where it is, its filter kept (U17: a model menu as its list comes)
+export function useMenu(): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem[], align?: 'left' | 'right') => void, (items: MenuItem[]) => void] {
+  const to = useRef<SetOpened>(() => {})
   const [slot] = useState(() => <MenuSlot to={to} />)
   const setM = (m: Opened) => to.current(m)
   const open = (e: MouseEvent | DOMRect, items: MenuItem[], align: 'left' | 'right' = 'left') => {
@@ -1561,7 +1563,7 @@ export function useMenu(): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem
     const from = e.type === 'contextmenu' ? undefined : ((e.currentTarget as HTMLElement).closest<HTMLElement>('[data-grow-menu], .grow-menu') ?? undefined) // it grows out of it (growFrom)
     setM({ anchor, items, align: e.type === 'contextmenu' ? 'left' : align, first: e.detail === 0 && e.type === 'click', ...(from && { from }), ...(e.type !== 'contextmenu' && { opener: e.currentTarget as HTMLElement }) }) // a key's click (⌘⇧N, Space): the first is picked
   }
-  return [slot, open]
+  return [slot, open, items => to.current(m => m && { ...m, items })]
 }
 
 // tooltips for anything with data-tip, after a short hover (WebKit doesn't show title tooltips reliably). Warm, as

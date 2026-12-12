@@ -480,6 +480,20 @@ test("an agent's models: none said, or a failure, asked again after a while; a l
   assert.equal((await rig.rpc('agentModels', { agent: 'codex' }))[0].id, 'gpt-x') // a list: a day
   assert.equal(asks(), 3)
 })
+// U16: a model menu's Refresh models: a failure kept (MODELS_RETRY, 5 minutes) is asked again now, and its list comes
+test('U16: refresh asks again at once after a failure, inside MODELS_RETRY', async t => {
+  const rig = await fresh(t)
+  const asks = () => rig.fakeLog().filter((l: any) => l.bin === 'codex' && l.args[0] === 'app-server').length
+  await rig.rpc('settingsSet', { env: { FAKE_MODELS: 'fail' } })
+  await assert.rejects(rig.rpc('agentModels', { agent: 'codex' }), /ended without its models/)
+  await rig.rpc('settingsSet', { env: {} })
+  await assert.rejects(rig.rpc('agentModels', { agent: 'codex' }), /ended without its models/, 'kept: not asked again')
+  assert.equal(asks(), 1)
+  assert.deepEqual((await rig.rpc('agentModels', { agent: 'codex', refresh: true })).map((m: any) => m.id), ['gpt-x'])
+  assert.equal(asks(), 2)
+  assert.equal((await rig.rpc('agentModels', { agent: 'codex' }))[0].id, 'gpt-x', 'the new list, kept')
+  assert.equal(asks(), 2)
+})
 
 test('A16: models: codex fails at once on an error it says and reads every page; agy, grok, opencode and pi from their own CLI; on disk over a restart; refresh asks now', async t => {
   const rig = await fresh(t, { env: { LAKI_MODELS_RETRY_MS: '1000' } })

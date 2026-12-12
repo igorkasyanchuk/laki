@@ -4,7 +4,8 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { api, bridge } from './api'
 import { act, ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
-import { actionSlug, type Agent, type AgentModel, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, EFFORTS, MODELS, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
+import { actionSlug, type Agent, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
+import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
@@ -989,28 +990,13 @@ export function KeptSecrets({ list, projects, onForget }: { list: SecretKept[]; 
 // the Done check's Second opinion: its model (the ones the agent says it has, as New workspace's menu) and effort (the
 // model's, else the agent's); Agent's default first, which leaves the review on its profile's
 function ReviewModel({ agent, check, onChange }: { agent: 'claude' | 'codex'; check: DoneCheck; onChange: (c: Pick<DoneCheck, 'reviewModel' | 'reviewEffort'>) => void }) {
-  const [said, setSaid] = useState<AgentModel[]>()
-  useEffect(() => void api.call<AgentModel[]>('agentModels', { agent }).then(setSaid, () => setSaid([])), [agent])
-  const models = said?.length ? said : (MODELS[agent] ?? []).map(id => ({ id, name: id }) as AgentModel)
+  const got = useAgentModels(agent) // U17: the picker's list, the same ask
   const m = check.reviewModel
-  const efforts = models.find(x => x.id === m)?.efforts ?? EFFORTS[agent] ?? []
   return (
     <div className="switch-row row">
       {/* .switch-row is row-reverse: effort first here sits right of the model */}
-      <select value={check.reviewEffort ?? ''} aria-label="Second opinion's effort" onChange={e => onChange({ reviewModel: m, reviewEffort: e.target.value || undefined })}>
-        <option value="">Agent's default</option>
-        {efforts.map(x => (
-          <option key={x}>{x}</option>
-        ))}
-      </select>
-      <select value={m ?? ''} aria-label="Second opinion's model" onChange={e => onChange({ reviewModel: e.target.value || undefined, reviewEffort: undefined })}>
-        <option value="">Agent's default</option>
-        {[...models, ...(m && !models.some(x => x.id === m) ? [{ id: m, name: m }] : [])].map(x => (
-          <option key={x.id} value={x.id}>
-            {x.name}
-          </option>
-        ))}
-      </select>
+      <EffortPick efforts={effortsFor(got.items, agent, m)} value={check.reviewEffort} none="Agent's default" label="Second opinion's effort" onChange={e => onChange({ reviewModel: m, reviewEffort: e })} />
+      <ModelPicker agent={agent} value={m} placeholder="Agent's default" label="Second opinion's model" onChange={x => onChange({ reviewModel: x, reviewEffort: undefined })} />
       <Says title="Its model and effort" hint="A quick model for every turn, or the strongest for a risky repo" />
     </div>
   )

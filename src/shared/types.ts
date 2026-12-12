@@ -23,7 +23,7 @@ export const agentBin = (a: Agent) => (a === 'gemini' ? 'agy' : a) // its comman
 export const EFFORTS: Partial<Record<Agent, string[]>> = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high', 'xhigh'], gemini: ['low', 'medium', 'high', 'xhigh', 'max'], pi: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] }
 // a model an agent says it has (accounts.ts agentModels): its id for --model, its name and words, its efforts
 export type AgentModel = { id: string; name: string; sub?: string; efforts?: string[]; def?: boolean }
-// a model typed into a model field (SettingsAgents' ModelInput): by its id, its name, else the first whose name has the
+// a model typed into a model field (ModelPicker.tsx's): by its id, its name, else the first whose name has the
 // words typed (Neon: Gemini 4 Neon), case aside; none: not one it lists
 const modelWords = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim()} `
 export function modelOf(said: AgentModel[] | undefined, typed: string): AgentModel | undefined {
@@ -33,6 +33,17 @@ export function modelOf(said: AgentModel[] | undefined, typed: string): AgentMod
   return said.find(m => m.id.toLowerCase() === t) ?? said.find(m => m.name.toLowerCase() === t) ?? (w.trim() ? said.find(m => modelWords(m.name).includes(w)) : undefined)
 }
 export const MODELS: Partial<Record<Agent, string[]>> = { claude: ['fable', 'opus', 'sonnet', 'haiku'] }
+// U17: a model menu's rows (ModelPicker.tsx): the starred ones (favModels' `<agent>:<id>`, in the order starred, one
+// no longer listed too), then the rest: the ones it said, else the fixed list, a typed one neither has last
+export function modelRows(said: AgentModel[] | undefined, agent: string | undefined, typed?: string, favs: string[] = []) {
+  const ids = said?.length ? said.map(m => m.id) : ((agent && MODELS[agent as Agent]) || [])
+  const all = [...ids, ...(typed && !ids.includes(typed) ? [typed] : [])]
+  const starred = agent ? favs.filter(k => k.startsWith(`${agent}:`)).map(k => k.slice(agent.length + 1)) : []
+  return { starred, rest: all.filter(m => !starred.includes(m)) }
+}
+// a model's efforts: the ones it said ([]: it takes none), none picked its default's, else the agent's fixed list
+export const effortsFor = (said: AgentModel[] | undefined, agent: string | undefined, model?: string): string[] | undefined =>
+  (m => m?.efforts ?? (agent ? EFFORTS[agent as Agent] : undefined))(model?.trim() ? modelOf(said, model) : said?.find(x => x.def))
 // how freely an agent acts (unset: its own default, which asks): claude's --permission-mode; codex's sandbox and
 // approvals, agy's --mode in the same spirit. Each with what the new-workspace page says of it
 export const PERMS: Partial<Record<Agent, [id: string, label: string, sub: string, args: string[]][]>> = {

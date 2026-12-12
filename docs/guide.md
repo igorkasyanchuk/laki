@@ -1715,9 +1715,12 @@ never the last prompt.
   paths), then the agent in its color (a preset, *Shell*, *Custom command…* or *No agent*;
   the menu marks your default and, for another agent, offers *Make … the default for new workspaces*), the model
   (*Model*: the agent's default, one of its models or *Another model by name…*; Claude Code and Codex list the models they say they have, a gateway's or custom ones too, Antigravity, Grok, OpenCode
-  and Pi the ones their own CLI lists, asked once a day per account and kept for the next start; when the API refuses a model because the installed Claude Code is too old for it, the turn says so
+  and Pi the ones their own CLI lists, asked once a day per account and kept for the next start (*Loading models…* while it asks, a word on why when none came
+  back, and *Refresh models* at the menu's foot asks the agent now; a failure is asked again, never kept as none); when the API refuses a model because the installed Claude Code is too old for it, the turn says so
   (the version it needs), the model leaves the menus and the page warns on one typed or a profile's, with *Update
-  Claude Code* (a terminal running `claude update`), until it's updated; Claude's show how they compare in cost, $ to $$$$; the star at a row's end puts a model in *Favorites* at the top of the menu, with their count, a click on it folding them away), for Claude Code and Codex the effort (each model's
+  Claude Code* (a terminal running `claude update`), until it's updated; Claude's show how they compare in cost, $ to $$$$; the star at a row's end puts a model in *Favorites* at the top of the menu, with their count, a click on it folding them away;
+  the same menu picks every model in Laki: a profile's in Settings › Agents & profiles, Laki AI's and its fast model, a bot's and its fallbacks',
+  a group's, a workflow's agent step and the Done check's second opinion, each Effort then only that model's), for Claude Code and Codex the effort (each model's
   own when the agent says them; the one you last
   picked for a model comes back when you pick that model again) and the permission
   mode (*Ask first*, the agent's own; *Auto mode*; *Accept edits*; *Plan mode*, read only for Codex; *Bypass

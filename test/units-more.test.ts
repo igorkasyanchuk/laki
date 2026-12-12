@@ -2350,7 +2350,7 @@ test("⌘K's keys: ⇥ opens an item's actions whatever the width; with none, th
   assert.equal(paletteKey('Escape', false, { ...o, step: true }), 'back')
 })
 
-// A part 2: a model typed into Laki AI's or a bot's model field (ModelInput): its id, its name, a word of its name
+// A part 2: a model typed into Laki AI's or a bot's model field (ModelPicker): its id, its name, a word of its name
 test('modelOf: an id, a name or words of one (case aside) is that model; none: not one it lists', async () => {
   const { modelOf } = await import('../src/shared/types.ts')
   const said = [{ id: 'gemini-4-neon', name: 'Gemini 4 Neon' }, { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' }, { id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' }]
@@ -2362,6 +2362,21 @@ test('modelOf: an id, a name or words of one (case aside) is that model; none: n
   assert.equal(modelOf(said, '('), undefined)
   assert.equal(modelOf(undefined, 'Neon'), undefined)
   assert.equal(modelOf(said, ''), undefined)
+})
+
+// U17: a model menu's rows (ModelPicker.tsx): the agent's starred first (one it no longer lists too), then the rest (its
+// list, else the fixed one; a typed one neither has last); a model's efforts: its own, else the agent's
+test('modelRows and effortsFor: Favorites first, the list or the fixed one, a typed one kept; efforts by the model', async () => {
+  const { effortsFor, modelRows } = await import('../src/shared/types.ts')
+  const said = [{ id: 'a1', name: 'A one', efforts: ['low', 'high'] }, { id: 'a2', name: 'A two', def: true, efforts: [] }, { id: 'a3', name: 'A three' }]
+  assert.deepEqual(modelRows(said, 'codex', undefined, ['codex:a3', 'claude:opus', 'codex:gone']), { starred: ['a3', 'gone'], rest: ['a1', 'a2'] })
+  assert.deepEqual(modelRows(undefined, 'claude', 'my-model'), { starred: [], rest: ['fable', 'opus', 'sonnet', 'haiku', 'my-model'] }, 'none said: the fixed list, the typed one last')
+  assert.deepEqual(modelRows([], 'grok', 'x'), { starred: [], rest: ['x'] })
+  assert.deepEqual(modelRows(said, 'codex', 'a1').rest, ['a1', 'a2', 'a3'], 'a listed one typed: once')
+  assert.deepEqual(effortsFor(said, 'codex', 'A one'), ['low', 'high'], "the model's own, by its name too")
+  assert.deepEqual(effortsFor(said, 'codex', ''), [], "none picked: its default's ([]: it takes none)")
+  assert.deepEqual(effortsFor(said, 'codex', 'a3'), ['minimal', 'low', 'medium', 'high', 'xhigh'], "none said: the agent's")
+  assert.equal(effortsFor(undefined, 'openrouter', 'x'), undefined)
 })
 
 // A4: codex exec's asks priced from its tokens (input less the cached, the cached at its read price, output), by its

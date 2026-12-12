@@ -21,3 +21,19 @@ one place the view says which agents are found), each agent's group (`Group`'s `
 Versions, the three switches, *What agents call* and MCP servers. A Settings search for a field inside a profile's form
 opens the first profile (the spot effect's `again`) and finds it there. Nothing new in the daemon: settingsSet, the
 window's alone for presets (gates.ts). test:ui's profiles steps; `test/profile-says.test.ts`.
+
+## The model picker (U16, U17)
+
+Every place a model is picked uses `ModelPicker.tsx`: a profile's row, Settings › AI's Model and Fast model, a bot's
+and each fallback's, a group's (GroupEdit), a workflow's agent step, the Done check's second opinion, and New
+workspace's model chip (`useModelMenu`, its own chip kept). `useAgentModels(agent, preset)` keeps one list per agent
+and profile in a module Map for the window's life, shared by every picker, with its status (`idle`, `loading`, `ok`,
+`err`); a failure or an empty list is never kept as the answer, so the next picker to open asks again (agentModels'
+own MODELS_RETRY still spaces the CLI's runs), and *Refresh models* sends `refresh: true`, which skips it. The menu
+(`modelItems`): the filter, Favorites (settings.favModels, `<agent>:<id>`, folded by favFolded), default, the
+agent's models (each its name and line, MODEL_SAYS' price pill for claude's own, else *default* on its default),
+*Loading models…* or why none came back, *Another model by name…* and *Refresh models*. It is drawn again in place
+(useMenu's third: the items while it's open, its filter kept) as a list comes. `EffortPick` offers only the model's
+efforts (`effortsFor`: its own, its default's when none is picked, else the agent's fixed list). OpenRouter, an
+endpoint and a custom command have no list: a box for the id, as before. No new daemon method. test:ui's
+`profile-model` and `model-star` steps; `test/units-more.test.ts` (modelRows, effortsFor); `test/presets.test.ts` (U16).

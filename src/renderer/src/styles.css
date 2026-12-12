@@ -184,6 +184,11 @@ textarea { resize: vertical; font-family: inherit; }
    !important: some looks set the whole background (classic, notebook), which would drop it */
 select:not([multiple], [size]) { appearance: none; padding-right: 26px; background-image: linear-gradient(45deg, transparent calc(50% - 0.8px), var(--muted) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px)), linear-gradient(-45deg, transparent calc(50% - 0.8px), var(--muted) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px)) !important; background-position: right 14px center, right 9px center !important; background-size: 5px 5px !important; background-repeat: no-repeat !important; }
 select:not([multiple], [size], :disabled):hover { --muted: var(--fg); }
+/* U17: a model picker (ModelPicker.tsx): a select's look, Laki's menu on a click */
+.model-pick { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-width: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--bg); color: var(--fg); font: inherit; text-align: left; cursor: var(--cur-act); }
+.model-pick > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-pick > .icon-svg { flex: none; color: var(--muted); }
+.model-pick:hover > .icon-svg { color: var(--fg); }
 ::selection { background: color-mix(in srgb, var(--accent) var(--sel-a), transparent); color: inherit; } /* --sel-a: themes.ts selAlpha, less where its text wouldn't read */
 html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparent); } /* the window not in use: grey */
 :where(input, textarea, [contenteditable]) { caret-color: var(--accent); } /* the caret follows the accent everywhere (a rule's own wins: a PIN's boxes) */
@@ -779,6 +784,7 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .accounts { display: flex; flex-direction: column; gap: var(--sp-3); }
 .preset.off > :not(.preset-head), .preset.off .preset-head > :not(.toggle) { opacity: 0.55; } /* a preset switched off */
 .preset .row select { flex: none; width: 140px; }
+.preset .row > .model-pick { flex: 1; }
 .preset .action-slug-row { display: flex; flex-direction: row; align-items: center; gap: var(--sp-4); }
 .action-slug-row .action-slug { flex: 0 1 220px; min-width: 0; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-2); }
 .action-slug-row .action-slug.bad { border-color: var(--error); }

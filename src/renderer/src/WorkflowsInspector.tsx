@@ -1,10 +1,11 @@
 // Workflows' inspector (E3, out of Workflows.tsx): the picked block's form on the canvas page, and the fields its kinds
 // share (a wait's, a Show you's, a decision's questions, a block's id, its Test)
 import { useState } from 'react'
-import { type Agent, FAST, findAction, neverAsks, PERMS, WIDGET_EVENTS, type Preset, type RunAction } from '../../shared/types'
+import { type Agent, effortsFor, FAST, findAction, neverAsks, PERMS, WIDGET_EVENTS, type Preset, type RunAction } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, DONES, apiQuestions, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, PAR_KINDS, PAR_MAX, PAR_MIN, exitsOf, optioned, RESULTS, TESTS, METHODS, OUT_KINDS, RETRY_KINDS, RETRY_MAX, inputsOf, inputText, type Workflow, type WorkflowItem, whenProblem, pauseKeys, type WorkHours, WORK_HOURS, type Pause } from '../../shared/workflow'
 import { Icon, IconButton, Switch } from './ui'
+import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 import { BudgetField, type CallLink, dropBlock, dur, type Ext, freeId, KIND_COLOR, NEW_BLOCK, outHint, PastLine, ref, StatChips, Typed, varsHint, type WorkflowsApi } from './Workflows'
 
 // W9: a wait block's form: For a length, Until a time, Hours (working or off), or its PR's checks; the working hours
@@ -55,6 +56,18 @@ function WaitFor({ b, set, field, api }: { b: Block; set: (f: (x: Block) => void
           )}
         </>
       )}
+    </>
+  )
+}
+
+// U17: an agent block's model (its agent's list: ModelPicker) and effort (the model's own, else its agent's)
+function ModelEffort({ ag, preset, model, effort, field, onModel, onEffort }: { ag: Agent; preset?: string; model?: string; effort?: string; field: (label: string, el: React.ReactNode) => React.ReactNode; onModel: (m?: string) => void; onEffort: (e?: string) => void }) {
+  const got = useAgentModels(ag, preset)
+  const efforts = effortsFor(got.items, ag, model)
+  return (
+    <>
+      {field('Model', <ModelPicker agent={ag} preset={preset} value={model} onChange={onModel} placeholder="its default" />)}
+      {field('Effort', efforts?.length || effort ? <EffortPick efforts={efforts} value={effort} onChange={onEffort} none="its default" /> : <span className="muted small">{efforts ? 'The model takes none' : 'its default'}</span>)}
     </>
   )
 }
@@ -243,8 +256,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
             )}
           </div>
           <div className="wf-row2">
-            {field('Model', text(b.model, (x, v) => (x.model = v.trim() || undefined), false, 'its default'))}
-            {field('Effort', text(b.effort, (x, v) => (x.effort = v.trim() || undefined), false, 'its default'))}
+            <ModelEffort ag={ag} preset={prof?.name} model={b.model} effort={b.effort} field={field} onModel={m => set(x => void (x.model = m))} onEffort={e => set(x => void (x.effort = e))} />
           </div>
           {(perms.length > 0 || b.perm) &&
             field(

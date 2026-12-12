@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- One model menu everywhere a model is picked (profiles, Laki AI, bots and their fallbacks, groups, workflows, the Done check): search, Favorites, each model's words and efforts, and Refresh models.
+- New workspace and groups list Antigravity's, Grok's, OpenCode's and Pi's models too, say when none came back, and ask again after a failure.
 - ↑ prompt history opens on this chat's, bot's or workspace's prompts (Project and All a click away), keeps each prompt once, skips bare acks, and sits short over the box.
 - Your messages in Laki AI, bots, specs, the Reader and Side chat have a bar on hover: Copy, Edit, Edit from here, Send again and Delete.
 - An agent's helper tabs fold behind a +N chip beside its tab once they're done, and sleep after 5 minutes to free memory (Settings › Resources); open, promote or close them from the chip.

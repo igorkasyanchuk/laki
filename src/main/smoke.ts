@@ -161,6 +161,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Make default moves the mark (General › New workspaces says the same); Remove, then Undo, puts it back as it was
     ['profiles', async () => (await clickText('.quick-add .qa-foot button', 'Cancel'), await waitFor(async () => !(await has('.quick-add')), 'Quick add closed')), async () => (await js<number>(`(r => r.every(x => !x.classList.contains('open')) && r.some(x => x.querySelector('.pr-badge')) ? r.length : -1)([...document.querySelectorAll('.settings-main .preset')])`)) === (await rpc<View>('state')).presets.length && (await hasText('.settings-main .pr-badge[data-tone=bad]', 'bypass'))],
     ['profile-open', click('.settings-main .profile-row'), '.settings-main .preset.open input[aria-label="Profile name"]'],
+    // U17: a profile's model is the one model picker (ModelPicker.tsx): Laki's menu, default, Refresh models, another by name
+    ['profile-model', click('.settings-main .preset.open .model-pick'), async () => (await hasText('.menu-item', 'Refresh models')) && (await hasText('.menu-item', 'Another model by name')) && (await hasText('.menu-item', 'default'))],
+    ['profile-model-shut', () => js("(b => b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))(document.querySelector('.menu-backdrop'))"), async () => !(await has('.menu'))],
     ['profile-dup', async () => {
       const first = (await rpc<View>('state')).presets.find(x => x.agent === 'claude')!.name
       await click('.settings-main .preset.open .preset-head > .ib')()
@@ -771,7 +774,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => !(await has('.menu')), 'the menu shut')
       await waitFor(async () => !!(await rpc<View>('state')).settings.favModels?.length, 'favModels saved')
       await click('.nw-pick[data-tip="Its model"]')()
-    }, () => hasText('.menu-item', 'Favorites · 1')],
+    }, async () => (await hasText('.menu-item', 'Favorites · 1')) && (await hasText('.menu-item', 'Refresh models'))],
     ['model-star-off', async () => (await key('Escape')(), await rpc('settingsSet', { favModels: [] })), async () => !(await has('.menu'))],
     // New workspace: the row over the prompt is where it's made only; the agent and the template are in the prompt's
     // toolbar, what the template sends is the prompt card's last strip

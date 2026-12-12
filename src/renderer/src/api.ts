@@ -11,7 +11,7 @@ import { quietLets } from '../../shared/tray'
 import type { UpdateState } from '../../shared/update'
 import { oldName, sendAs } from '../../shared/caps'
 import { confirmOf } from '../../shared/confirm'
-import type { Preset } from '../../shared/types'
+import type { Preset, Settings } from '../../shared/types'
 import { baseKey, type Channel, channel, fromB64, keyGet, keyPut } from './e2e'
 import { confirmCode } from '../../shared/pins'
 import { nextTry, onResume, PROBE_MS } from './reconnect'
@@ -223,6 +223,7 @@ class Api {
   locked = false // D6: the page waits for its unlock (a passkey device's): its state, once it comes, opens it as a new socket would
   code = '' // a quick tunnel's page: its connection's code (pins.ts confirmCode), the one the Mac's Allow card shows
   private caps: string[] = [] // the daemon's, from its last view
+  settingsNow = () => ((this.last?.settings ?? {}) as Partial<Settings>) // U17: the last view's settings (a model menu's Favorites, read as it opens)
   desktop?: string // Desktops (Labs, desktops.tsx): the window's current one, a new project's (projectAdd, -New, -Clone)
   private waits?: { id: string; status?: string; needAt?: number }[] // the last view's tabs: an outbox answer's ask (outbox.ts)
   private touch?: { touchId: true; presets?: Preset[]; agent?: string; telegram?: string; allowHeadless?: string[] } // Touch ID on (the last view's settings.touchId): CONFIRM's calls ask main first
