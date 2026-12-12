@@ -5,6 +5,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, seen, sleep, until } from './helpers.ts'
+import { vmUsed } from '../src/daemon/resources.ts'
 
 test('disk low: one notice a low spell, Make room… opens the Disk page, again only after it had room', async t => {
   const rig = await fresh(t, { env: { LAKI_DISK_LOW_MS: '200' } })
@@ -42,6 +43,10 @@ test('load: memory pressure and load per core, a level with a lower mark to leav
   const rig = await fresh(t, { env: { LAKI_LOAD_MS: '600000' } }) // its tick: laki load's own look moves it
   const at = join(rig.data, 'test-load')
   const set = (mem: number, perCore: number) => writeFileSync(at, JSON.stringify({ mem, perCore }))
+  // Activity Monitor's Memory Used: App Memory (anonymous less purgeable) + Wired + Compressed
+  const vm = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages wired down:   213409.\nPages purgeable:   18314.\nAnonymous pages:   618358.\nPages occupied by compressor:   303498.\n'
+  assert.equal(vmUsed(vm), (618358 - 18314 + 213409 + 303498) * 16384)
+  assert.equal(vmUsed('Pages free: 1.'), undefined)
   // the status bar's free memory and disk (a Terminals workspace's): numbers, each under its total
   const f = await rig.rpc('machineFree')
   assert.ok(f.mem > 0 && f.mem <= f.memTotal && f.disk > 0 && f.disk <= f.diskTotal, JSON.stringify(f))

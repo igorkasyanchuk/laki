@@ -656,13 +656,21 @@ export async function loadTick(now = Date.now()) {
   changed()
 }
 export const memLevel = () => sample.mem // #6: 0 normal, 1 warn, 2 critical (device.ts' sleep sooner)
-// the status bar's free memory and disk (a Terminals workspace's): memory as macOS counts it free (sysctl
-// kern.memorystatus_level, a percent of RAM: memory_pressure's "free percentage"), else node's freemem; the disk of
-// the data folder's volume. Nothing about any tab or file
+// Activity Monitor's Memory Used from vm_stat: App Memory (anonymous pages less purgeable), Wired and Compressed
+// (the compressor's own pages), in bytes; undefined when a field is missing
+export function vmUsed(text: string) {
+  const n = (k: string) => Number(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(text)?.[1])
+  const page = Number(/page size of (\d+) bytes/.exec(text)?.[1])
+  const used = (n('Anonymous pages') - n('Pages purgeable') + n('Pages wired down') + n('Pages occupied by compressor')) * page
+  return Number.isFinite(used) && used > 0 ? used : undefined
+}
+// the status bar's free memory and disk (a Terminals workspace's): memory as Activity Monitor has it, Physical
+// Memory less Memory Used (vmUsed), else node's freemem; the disk of the data folder's volume. Nothing about any tab
+// or file
 export async function machineFree() {
   const memTotal = totalmem()
-  const pct = process.platform === 'darwin' ? Number((await run('sysctl', ['-n', 'kern.memorystatus_level']).catch(() => ({ stdout: '' }))).stdout.trim()) : NaN
-  const mem = pct > 0 && pct <= 100 ? Math.round((memTotal * pct) / 100) : freemem()
+  const used = process.platform === 'darwin' ? vmUsed((await run('vm_stat', []).catch(() => ({ stdout: '' }))).stdout) : undefined
+  const mem = used !== undefined ? Math.max(0, memTotal - used) : freemem()
   const s = (() => {
     try {
       return statfsSync(dir)
