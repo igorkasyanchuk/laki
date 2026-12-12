@@ -140,6 +140,8 @@
               "pr.review_requested",
               "pr.new_commits",
               "webhook",
+              "base.failed",
+              "base.fixed",
               "custom.*"
             ]
           },
