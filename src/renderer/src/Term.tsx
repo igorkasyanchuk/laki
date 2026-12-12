@@ -16,7 +16,7 @@ import { ago } from './Info'
 import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import { FONT_SIZE, fontStack, termLook } from './settingsBase'
-import { clock, wordTrim } from './text'
+import { clock, said, wordTrim } from './text'
 import { termTheme, transparent } from './themes'
 import { ask, BigPic, closeTo, Icon, type IconName, openFrom } from './ui'
 import { still } from './motion'
@@ -356,7 +356,7 @@ export function Term({
     // a selection goes to the clipboard as you make it (Settings: Copy selected text)
     term.onSelectionChange(() => {
       const text = term.getSelection()
-      if (copy.current && text) navigator.clipboard.writeText(text).catch(() => {})
+      if (copy.current && text) void said(navigator.clipboard.writeText(text), 'Not copied')
       if (!text) setPill(null)
     })
     let raf = 0
@@ -560,7 +560,7 @@ function TermPics({ pics, image, cwd, onOpen }: { pics: Pic[]; image?: (path: st
           </div>
           <div className="term-pic-acts">
             <button type="button" className="sm" disabled={!shown?.url} onClick={() => shown?.url && onOpen({ src: shown.url, name: picName(on), size: [shown.dim, sizeOf(shown.url)].filter(Boolean).join(' · ') })}>Open</button>
-            <button type="button" className="sm" onClick={() => void navigator.clipboard.writeText(on.path).catch(() => {})}>Copy path</button>
+            <button type="button" className="sm" onClick={() => void said(navigator.clipboard.writeText(on.path), 'Not copied')}>Copy path</button>
             {bridge?.reveal && <button type="button" className="sm" onClick={() => void bridge!.reveal!(on.path)}>Reveal in Finder</button>}
           </div>
         </div>

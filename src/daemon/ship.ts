@@ -25,6 +25,7 @@ import { findSecrets, redact } from './share.ts'
 import { stackBase } from './stack.ts'
 import { ticketOf } from './tickets.ts'
 import { widgetEvent } from './widgets.ts'
+import { clipHash } from '../shared/osc52.ts'
 
 // ls-tree's or ls-files -s's lines (both: the mode first, the path after a tab): the gitlinks' paths
 const gitlinks = async (at: At, ...args: string[]) => (await git(at, ...args)).split('\0').filter(l => l.startsWith('160000 ')).map(l => l.slice(l.indexOf('\t') + 1))
@@ -58,7 +59,7 @@ const swapped = async (ws: Workspace, links: string[]) => (links.length ? (await
 // U5: the Ship sheet's, all optional (laki ship's flags; none: as before, every change, gh pr create --fill). files: the
 // changed paths to commit (treeOf's, the others stay uncommitted); mode: stop after the commit or the push; title and
 // body: the PR's (else gh's --fill); base: the PR's base branch; reviewers: GitHub logins or org/team names
-export type ShipOpts = GateOpts & { files?: string[]; hunks?: Record<string, number[]> /* U5: of a picked file, only these hunks (Ship's per-hunk boxes) */; title?: string; body?: string; draft?: boolean; base?: string; reviewers?: string[]; mode?: 'commit' | 'push' | 'pr'; allowSecrets?: true | string[]; allowHooks?: true | 'skip'; proof?: boolean; walk?: boolean; close?: boolean } // walk: the Review tab's kept Walk through as a reading order in the PR's body (walkOf), only when true; proof: the last Done check's facts in the PR's body (proofOf): unset when current, true a stale one's note too, false none
+export type ShipOpts = GateOpts & { files?: string[]; hunks?: Record<string, (number | string)[]> /* U5: of a picked file, only these hunks (Ship's per-hunk boxes); U15: each by its fingerprint (shared/osc52.ts clipHash of its text), an index still taken */; title?: string; body?: string; draft?: boolean; base?: string; reviewers?: string[]; mode?: 'commit' | 'push' | 'pr'; allowSecrets?: true | string[]; allowHooks?: true | 'skip'; proof?: boolean; walk?: boolean; close?: boolean } // walk: the Review tab's kept Walk through as a reading order in the PR's body (walkOf), only when true; proof: the last Done check's facts in the PR's body (proofOf): unset when current, true a stale one's note too, false none
 const NAME_OK = /^[A-Za-z0-9][\w.-]*(\/[A-Za-z0-9][\w.-]*)?$/
 // what treeOf's tree changes against HEAD, each path once (no renames: a rename is its old path gone and its new one)
 async function changedIn(ws: Workspace, tree: string) {
@@ -104,20 +105,20 @@ const gIn = (ws: Workspace, idx: string, args: string[], input: string) =>
   })
 // files: a tree of HEAD with only those paths taken from tree (each checked inside the workspace, and changed); hunks:
 // of a file changed in place, only those hunks of its diff (U5), put on HEAD's in the pick index by git apply --cached
-async function treePick(ws: Workspace, tree: string, files: string[], hunks: Record<string, number[]> = {}) {
+async function treePick(ws: Workspace, tree: string, files: string[], hunks: Record<string, (number | string)[]> = {}) {
   if (!files.length) return (await git(ws, 'rev-parse', 'HEAD^{tree}')).trim() // none: HEAD's (ls-tree with no path lists all)
   const all = new Map((await changedIn(ws, tree)).map(f => [f.path, f.status]))
   for (const f of files) {
     inside(ws, f)
     if (!all.has(f)) throw new Error(`${f}: not one of the workspace's uncommitted changes`)
   }
-  if (typeof hunks !== 'object' || hunks === null || Array.isArray(hunks)) throw new Error('hunks: { path: [hunk indexes] }')
+  if (typeof hunks !== 'object' || hunks === null || Array.isArray(hunks)) throw new Error('hunks: { path: [hunk fingerprints or indexes] }')
   const part = Object.entries(hunks)
   if (part.length && ws.host) throw new Error("hunks: an SSH host's files ship whole") // ponytail: gIn is this Mac's; a host's would pipe the patch over ssh
   for (const [f, hs] of part) {
     if (!files.includes(f)) throw new Error(`${f}: hunks of a file that isn't picked`)
     if (all.get(f) !== 'M') throw new Error(`${f}: a new or deleted file ships whole`)
-    if (!Array.isArray(hs) || !hs.length || !hs.every(i => Number.isInteger(i) && i >= 0)) throw new Error(`${f}: which hunks? Pick one, or leave the file out`)
+    if (!Array.isArray(hs) || !hs.length || !hs.every(i => (typeof i === 'number' && Number.isInteger(i) && i >= 0) || (typeof i === 'string' && /^\d+:[0-9a-z]+$/.test(i)))) throw new Error(`${f}: which hunks? Pick one, or leave the file out`)
   }
   const whole = part.length ? files.filter(f => !Object.hasOwn(hunks, f)) : files
   const idx = await turnIndex(ws, 'pick')
@@ -135,10 +136,10 @@ async function treePick(ws: Workspace, tree: string, files: string[], hunks: Rec
   return (await gAt(ws, idx, ['write-tree'])).trim()
 }
 // U5: a file's diff from HEAD to tree (git diff's, as Ship's sheet shows it: the same hunks) with only the hunks keep
-// names; each kept one's new start moved by what the dropped ones before it added or took out. ponytail: indexes of
-// the diff as ship reads it, so an edit to that file since the sheet loaded can shift them; send the hunks' text if
-// that bites
-export async function hunkPatch(ws: Workspace, tree: string, path: string, keep: number[]) {
+// names; each kept one's new start moved by what the dropped ones before it added or took out. U15: keep's by each
+// hunk's fingerprint (its @@ line and body hashed, as the sheet read them): an edit to the file since that changed or
+// moved a picked one (its line numbers too) matches none, refused, never another hunk shipped in its place
+export async function hunkPatch(ws: Workspace, tree: string, path: string, keep: (number | string)[]) {
   const text = (await exec(ws, 'git', ['diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', tree, '--', `:(literal)${path}`])).stdout
   const lines = text.split('\n')
   if (lines.at(-1) === '') lines.pop()
@@ -146,14 +147,16 @@ export async function hunkPatch(ws: Workspace, tree: string, path: string, keep:
   if (at < 0) throw new Error(`${path}: no hunks to pick (binary, or only its mode): ship it whole`)
   const hunks: string[][] = []
   for (const l of lines.slice(at)) l.startsWith('@@') ? hunks.push([l]) : hunks.at(-1)!.push(l)
-  if (keep.some(i => i >= hunks.length)) throw new Error(`${path} changed since Ship read it: open Ship again`)
+  const keys = hunks.map(h => clipHash(h.join('\n')))
+  const at2 = keep.map(k => (typeof k === 'string' ? keys.indexOf(k) : k))
+  if (at2.some(i => i < 0 || i >= hunks.length)) throw new Error(`${path} changed since Ship read it: open Ship again`)
   const out = lines.slice(0, at)
   let shift = 0
   hunks.forEach((h, i) => {
     const m = /^@@ -(\d+)(,\d+)? \+(\d+)(,\d+)? @@(.*)$/.exec(h[0])
     if (!m) throw new Error(`${path}: a hunk git didn't write`)
     const grew = Number(m[4]?.slice(1) ?? 1) - Number(m[2]?.slice(1) ?? 1)
-    if (!keep.includes(i)) return void (shift -= grew)
+    if (!at2.includes(i)) return void (shift -= grew)
     out.push(`@@ -${m[1]}${m[2] ?? ''} +${Number(m[3]) + shift}${m[4] ?? ''} @@${m[5]}`, ...h.slice(1))
   })
   return out.join('\n') + '\n'

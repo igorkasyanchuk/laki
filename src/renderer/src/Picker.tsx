@@ -36,12 +36,15 @@ export function selectorOf(el: Element): string {
 
 // the React components it's in, outermost first, from React's own fiber on the node (a dev build's names; the packed
 // app's are minified, still there)
+type Fiber = { type?: unknown; return?: Fiber | null } // React's fiber: what componentsOf reads of it
+type Named = { displayName?: string; name?: string; render?: { name?: string }; type?: { name?: string } }
 export function componentsOf(el: Element): string[] {
   const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'))
   const out: string[] = []
-  for (let f = key ? (el as any)[key] : null; f && out.length < 10; f = f.return) {
+  for (let f: Fiber | null | undefined = key ? (el as unknown as Record<string, Fiber>)[key] : null; f && out.length < 10; f = f.return) {
     const t = f.type
-    const name = typeof t === 'function' ? t.displayName || t.name : t && typeof t === 'object' ? t.displayName || t.render?.name || t.type?.name : ''
+    const n = t as Named
+    const name = typeof t === 'function' ? n.displayName || n.name : t && typeof t === 'object' ? n.displayName || n.render?.name || n.type?.name : ''
     if (name && out[0] !== name) out.unshift(name)
   }
   return out
@@ -50,7 +53,7 @@ export function componentsOf(el: Element): string[] {
 // the UI kit's elements by their root's class (k-ck: checklist), from drawing each one's sample once (one shown in a
 // stack or a row: the element itself)
 let kitClass: Map<string, string> | undefined
-const own = (type: string, e: any): any => (e?.type === type ? e : Array.isArray(e?.children) ? e.children.map((c: unknown) => own(type, c)).find(Boolean) : undefined)
+const own = (type: string, e: unknown): unknown => (o => (o?.type === type ? o : Array.isArray(o?.children) ? o.children.map((c: unknown) => own(type, c)).find(Boolean) : undefined))(e as { type?: unknown; children?: unknown } | null)
 const kitOf = (c: string) =>
   (kitClass ??= new Map(
     UI_SAMPLES.map(x => [/class="(k-[\w-]+)/.exec(uiHtml(own(x.type, x.spec) ?? x.spec, { data: x.data, config: {}, at: 0 }, { full: true }))?.[1] ?? '', x.type] as [string, string]).filter(([k], i, all) => k && all.findIndex(y => y[0] === k) === i),

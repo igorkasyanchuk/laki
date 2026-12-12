@@ -1,6 +1,6 @@
 // Settings' connect sections: phone pushes, Telegram, tunnels, remote access and the simulators. Settings.tsx re-exports it.
 import type { Call, ParamsOf } from '../../shared/api'
-import { ANSWER_WHY, answerOk, type InHook, type KeyLeft, type NamedTunnel, type SimCheck, type SimDev, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
+import { ANSWER_WHY, answerOk, type InHook, type KeyLeft, type NamedTunnel, type SimCheck, type SimDev, type SlackView, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
 import { pinPrint } from '../../shared/pins'
 import { secretLabel } from '../../shared/env'
 import { hookCurl } from '../../shared/clientRecipes'
@@ -12,6 +12,7 @@ import { headlessToggle } from '../../shared/confirm'
 import { QR } from './Tunnel'
 import { ago } from './Info'
 import { hc, clock } from './text'
+export { ServersSection } from './RemoteServers' // X10: Settings › Remote access › Servers
 
 // the webhook's formats (Settings › Phone pushes): id, name, an example URL
 const FORMATS: [NonNullable<Webhook['format']>, string, string][] = [
@@ -169,6 +170,76 @@ const LEVELS: [TgLevel, string, string][] = [
   ['answer', 'Answer', "Pushes; a tap on a push's button picks that choice, as a click here would; a reply to a push goes to its agent, a photo or a file too (a choice's number answers its question); /menu's buttons open any workspace, and its Talk here sends what you type or say to its agent; /ai talks to Laki AI, whose tools do only what this level allows; /status, /screen, /diff and /quiet."],
   ['control', 'Control', 'Everything Answer does, and /new <project> <task> or a project\'s New task (its next message, typed or said, a screenshot or a file too) starts a workspace (10 an hour at most); /stop or a workspace\'s ⏹ Stop ends its turn; a green PR\'s 🔀 Merge, asked twice. Ship, archive and settings stay on the Mac at every level.'],
 ]
+// X9: Slack (daemon/slack.ts), under Telegram: your own Slack app in Socket Mode (no public port, no tunnel), its two
+// tokens, who's paired (a code a person DMs it), Progress (off: asks only) and off
+export function SlackSection({ sl, call }: { sl: SlackView; call: Call }) {
+  const [app, setApp] = useState('')
+  const [bot, setBot] = useState('')
+  const [said, setSaid] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [code, setCode] = useState<{ code: string; until: number }>()
+  const run = (f: () => Promise<unknown>, ok = '') => (setBusy(true), setSaid(''), f().then(() => setSaid(ok), (e: Error) => setSaid(e.message)).finally(() => setBusy(false)))
+  const set = (p: Record<string, unknown>, ok = '') => run(() => call('slackSet', p), ok)
+  useEffect(() => void (!sl.pairing && setCode(undefined)), [sl.pairing])
+  return (
+    <>
+      <h2>Slack</h2>
+      <p className="muted small">
+        Your own Slack app in Socket Mode: Laki opens the connection, so there's no public port or tunnel. Agents' asks come as cards with Allow and Deny; “Reviewer: look at the
+        open PRs” in a DM or a mention goes to that bot, its answer in the same thread; /bots lists them. Docs › Slack has the app manifest to paste.
+      </p>
+      {sl.notice && <p className="warn small">{sl.notice}</p>}
+      <Group title="1 · Your Slack app" hint="Its app-level token (connections:write) and its bot token">
+        {sl.token ? (
+          <div className="tg-row">
+            <span className="tg-ok">✓ {sl.team ?? 'Connected'}</span>
+            <span className="muted small">{sl.connected ? 'listening' : sl.users?.length ? 'connecting…' : 'pair someone to listen'}</span>
+            <button type="button" disabled={busy} onClick={() => set({ forget: true }, 'Removed: its tokens are gone from this Mac')}>
+              Remove app
+            </button>
+          </div>
+        ) : (
+          <div className="tg-row">
+            <input className="mono" type="password" value={app} placeholder="xapp-…" aria-label="App-level token" spellCheck={false} autoComplete="off" onChange={e => setApp(e.target.value)} />
+            <input className="mono" type="password" value={bot} placeholder="xoxb-…" aria-label="Bot token" spellCheck={false} autoComplete="off" onChange={e => setBot(e.target.value)} />
+            <button type="button" className="primary" disabled={busy || !app.trim() || !bot.trim()} onClick={() => run(() => call('slackSet', { appToken: app.trim(), botToken: bot.trim() }).then(() => (setApp(''), setBot(''))), 'Connected')}>
+              Connect
+            </button>
+          </div>
+        )}
+      </Group>
+      {sl.token && (
+        <Group title="2 · Who may use it" hint="Only people paired here; anyone else is told no once">
+          {(sl.users ?? []).map(u => (
+            <div key={u.id} className="tg-row">
+              <span className="tg-ok">✓ {u.name}</span>
+              <span className="muted small mono">{u.id}</span>
+              <button type="button" disabled={busy} onClick={() => set({ unpair: u.id }, 'Unpaired')}>
+                Unpair
+              </button>
+            </div>
+          ))}
+          {code ? (
+            <p className="small">
+              DM your app <code>pair {code.code}</code> from the Slack account to pair. It works once, until {clock(code.until)}.
+            </p>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => run(() => call('slackPair').then(setCode))}>
+              Pair someone
+            </button>
+          )}
+          <Switch className="switch-row" on={!!sl.progress} onChange={v => set({ progress: v })}>
+            Progress messages: “on it” and turns' ends, not only asks
+          </Switch>
+          <Switch className="switch-row" on={!sl.off} onChange={v => set({ off: !v })}>
+            On
+          </Switch>
+        </Group>
+      )}
+      {said && <p className="muted small">{said}</p>}
+    </>
+  )
+}
 export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call }) {
   const [token, setToken] = useState('')
   const [said, setSaid] = useState('') // the last call's outcome

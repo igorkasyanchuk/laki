@@ -5,6 +5,7 @@ import type { Call } from '../../shared/api'
 import { Fragment, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SecretFound, WorkspaceView } from '../../shared/types'
 import type { SplitLayer } from '../../shared/split'
+import { clipHash } from '../../shared/osc52'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
 import { risksOf } from '../../shared/walk'
 import { lineDiff } from '../../shared/ask'
@@ -161,7 +162,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const peek = (path: string) => setOpen(o => (o === path ? null : path))
   const all = d?.files ?? []
   const picked = all.filter(f => on.has(f.path))
-  const hunks = Object.fromEntries(picked.flatMap(f => (c => (c?.size ? [[f.path, [...Array(diffs?.get(f.path)?.hunks.length ?? 0).keys()].filter(i => !c.has(i))]] : []))(cut.get(f.path))))
+  const hunks = Object.fromEntries(picked.flatMap(f => (c => (c?.size ? [[f.path, (diffs?.get(f.path)?.hunks ?? []).flatMap((h, i) => (c.has(i) ? [] : [clipHash(h)]))]] : []))(cut.get(f.path)))) // U15: each by its fingerprint: one the file's edit since moved or changed is refused
   const nothing = !picked.length && !d?.ahead
   const shown = found.filter(f => (f.commit || on.has(f.file)) && !ok.has(f.hash)) // an unticked file's aren't committed; a commit's goes with the push
   // the primary (and ⌘↵): Open PR, Push to PR, Merge (App's prAct: its confirm, Touch ID, an extension's gate) or Merge

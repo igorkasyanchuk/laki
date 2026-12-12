@@ -175,7 +175,11 @@ that subscription (`webPush.gone`). No relay of Laki's: the bytes go to the vend
 read them. Actions: each is the tap ntfy's buttons send, `nonce:n:<tapSig>` (phone.ts' `awaiting`, `tapKey`); the
 worker's `notificationclick` posts it to `POST /tap` (the page's origin, a paired device's cookie, the signature
 checked: `tapOf`; 403 from a device with no subscription: `devicePushes`), and phone.ts' `takeTap` answers it exactly as a polled ntfy or Telegram tap. Nothing to poll, so
-`listen` doesn't for webpush. A click elsewhere on the notification opens the app (its `url`, an https one: that page).
+`listen` doesn't for webpush. A click elsewhere on the notification opens the app (its `url`, an https one: that page; else `/#ws=…&tab=…`, the
+payload's `ws` and `tab`, the tab alone with Details none). M3: `clients.matchAll({ type: 'window', includeUncontrolled })`
+first: a window of the page's origin is focused and posted `{ type: 'laki-open', url }` (pwa.tsx turns it into a
+`laki-open` window event, App.tsx routes it as a `laki://ws` link, a tab alone by its workspace), never a second
+window; none open, or another origin (D4: a new address), `openWindow`.
 
 The link to the phone (D4, `settings.remotePush`, off unless true; REMOTE_KEYS': not from a phone or an agent):
 phone.ts `phoneRemote` pushes through the phone webhook (`pushOn`) when remote access starts (`remoteStart`: the link,

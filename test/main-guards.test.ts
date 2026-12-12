@@ -387,3 +387,48 @@ test('glassPlan: solid under Reduce transparency, square corners in full screen,
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
   for (const re of [/nativeTheme\.on\('updated'/, /NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', glassAgain/, /'enter-full-screen', 'leave-full-screen'\] as const\) w\.on\(ev as 'enter-full-screen', \(\) => applyGlass\(w\)\)/, /glassAgain\(\) \/\/ V15: Tinted's tint/, /trackGlass\(w, \{ on: true, panel: 'sidebar' \}\)/, /trackGlass\(w, \{ on: true, panel: 'popover' \}\)/]) assert.match(main, re)
 })
+
+// V18: Tinted's tint lighter in Light than in Dark, by the window's appearance, set again as Dark Mode flips
+test("Laki Glass: Tinted's alpha by the window's appearance; main sets it again on a Dark Mode flip", () => {
+  const mm = readFileSync(new URL('../native/laki-glass.mm', import.meta.url), 'utf8')
+  assert.match(mm, /bestMatchFromAppearancesWithNames:@\[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua \]/)
+  assert.match(mm, /colorWithAlphaComponent:\(dark \? 0\.18 : 0\.09\)/)
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+  assert.match(main, /darkWas !== nativeTheme\.shouldUseDarkColors\) && \(\(reducedWas = [^)]*\), \(darkWas = nativeTheme\.shouldUseDarkColors\), glassAgain\(\)\)/)
+})
+
+// B2: Recording mode and Quiet while the screen is shared: only what it turned on goes as the share ends
+test('B2: shareStep turns Recording mode and Quiet on as a share starts and off as it ends; yours stays; turned off by you or Pause once holds for this share', async () => {
+  const { SHARE_IDLE, shareStep, sharingIn } = await import('../src/main/guards.ts')
+  const on = true
+  // auto-on, then off cleanly
+  let r = shareStep(SHARE_IDLE, { on, sharing: true, recording: false, quiet: false })
+  assert.deepEqual(r.set, { recording: true, quiet: true })
+  r = shareStep(r.s, { on, sharing: true, recording: false, quiet: false }) // its rpc not seen yet: not yours
+  assert.deepEqual([r.set, r.s.paused, r.s.sure], [{}, false, false])
+  r = shareStep(r.s, { on, sharing: true, recording: true, quiet: true })
+  assert.equal(r.s.sure, true)
+  r = shareStep(r.s, { on, sharing: false, recording: true, quiet: true })
+  assert.deepEqual([r.set, r.s], [{ recording: false, quiet: false }, SHARE_IDLE])
+  // Recording mode on by you before: stays on after; only Quiet, its own, goes
+  r = shareStep(SHARE_IDLE, { on, sharing: true, recording: true, quiet: false })
+  assert.deepEqual(r.set, { quiet: true })
+  r = shareStep(shareStep(r.s, { on, sharing: true, recording: true, quiet: true }).s, { on, sharing: false, recording: true, quiet: true })
+  assert.deepEqual(r.set, { quiet: false }, 'yours stays on')
+  // you turn Recording mode off during the share: Quiet goes too, nothing again till the next share
+  r = shareStep(shareStep(shareStep(SHARE_IDLE, { on, sharing: true, recording: false, quiet: false }).s, { on, sharing: true, recording: true, quiet: true }).s, { on, sharing: true, recording: false, quiet: true })
+  assert.deepEqual([r.set, r.s.paused], [{ quiet: false }, true])
+  r = shareStep(r.s, { on, sharing: true, recording: false, quiet: false })
+  assert.deepEqual(r.set, {}, 'held for this share')
+  r = shareStep(shareStep(r.s, { on, sharing: false, recording: false, quiet: false }).s, { on, sharing: true, recording: false, quiet: false })
+  assert.deepEqual(r.set, { recording: true, quiet: true }, 'the next share: on again')
+  // Pause once
+  r = shareStep(shareStep(r.s, { on, sharing: true, recording: true, quiet: true }).s, { on, sharing: true, recording: true, quiet: true, pause: true })
+  assert.deepEqual([r.set, r.s.paused], [{ recording: false, quiet: false }, true])
+  assert.deepEqual(shareStep(r.s, { on, sharing: true, recording: false, quiet: false }).set, {})
+  // the setting turned off mid-share: what it turned on goes
+  r = shareStep(shareStep(SHARE_IDLE, { on, sharing: true, recording: false, quiet: true }).s, { on: false, sharing: true, recording: true, quiet: true })
+  assert.deepEqual(r.set, { recording: false })
+  assert.deepEqual(shareStep(SHARE_IDLE, { on: false, sharing: true, recording: false, quiet: false }).set, {}, 'off: nothing')
+  assert.deepEqual([sharingIn('launchd\nCptHost\nzoom.us\n'), sharingIn('launchd\nzoom.us\n'), sharingIn('  screencapture\n')], [true, false, true])
+})

@@ -31,9 +31,24 @@ export const selCands = (el: { tag: string; id?: string; testid?: [string, strin
   return out
 }
 
+// S20: a field's secret kind (password, card, code, secret) or none, by what the page says of it: it was a password field
+// once (a Show password toggle made it text since: wasPassword), its type and autocomplete, and the words of its name,
+// id, aria-label, placeholder and label (apiKey, One-time code: each word apart). Self-contained: it runs in the page too
+export type SecretMeta = { wasPassword?: boolean; type?: string; autocomplete?: string; name?: string; id?: string; aria?: string; placeholder?: string; label?: string }
+export const secretKind = (m: SecretMeta): string | undefined => {
+  const words = [m.name, m.id, m.aria, m.placeholder, m.label].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[^A-Za-z\d]+/g, ' ').toLowerCase()
+  const ac = (m.autocomplete ?? '').toLowerCase()
+  const has = (re: RegExp) => re.test(` ${words} `)
+  if (m.wasPassword || m.type === 'password' || /password$/.test(ac) || has(/(?<![a-z])(pass(word|wd|code|phrase)?|pwd)(?![a-z])/)) return 'password'
+  if (/^cc-|(^| )cc-/.test(ac) || has(/(?<![a-z])(card|cvc|cvv|csc)(?![a-z])|(?<![a-z])cc (number|num|exp|csc|cvc|cvv)(?![a-z])/)) return 'card'
+  if (/one-time-code/.test(ac) || has(/(?<![a-z])(otp|totp|2fa|mfa)(?![a-z])|one time (code|pass)|verification code/)) return 'code'
+  if (has(/(?<![a-z])(secret|token|apikey|api key|access key|private key)(?![a-z])/)) return 'secret'
+  return undefined
+}
+
 // in the page: what you do, each to the binding as JSON (a RecEv); trusted events only (none a script made). Off with
 // window.__lakiRecOff()
-export const REC = (bind: string, cands: (el: object) => string[]) => {
+export const REC = (bind: string, cands: (el: object) => string[], secret: (m: object) => string | undefined) => {
   const w = window as unknown as Record<string, unknown>
   if (w.__lakiRecOff) return
   const say = (e: object) => (w[bind] as ((s: string) => void) | undefined)?.(JSON.stringify(e))
@@ -54,11 +69,16 @@ export const REC = (bind: string, cands: (el: object) => string[]) => {
       } catch {} // one the page's CSS can't read: the next
     return path(el)
   }
-  const kind = (el: Element) =>
-    el.matches('input[type=password], [autocomplete$="password"], [name*="pass" i]') ? 'password'
-    : el.matches('[autocomplete^="cc-"], [name*="card" i], [name*="cvc" i], [name*="cvv" i]') ? 'card'
-    : el.matches('[autocomplete="one-time-code"], [name*="otp" i]') ? 'code'
-    : el.matches('[name*="secret" i], [name*="token" i], [name*="apikey" i], [name*="api_key" i], [name*="api-key" i]') ? 'secret' : undefined
+  // a field seen as a password (at attach, as it's focused or typed in, before any click: a Show password toggle) stays one
+  const pw = new WeakSet<Element>()
+  const sweep = () => document.querySelectorAll('input[type=password]').forEach(x => pw.add(x))
+  const seen = (e: Event) => (e.target instanceof HTMLInputElement && e.target.type === 'password' && pw.add(e.target), e.type === 'click' && sweep())
+  const kind = (el: Element) => {
+    const a = (k: string) => el.getAttribute(k) || undefined
+    const by = a('aria-labelledby')?.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' ')
+    const label = (el as HTMLInputElement).labels?.[0]?.textContent ?? by ?? undefined
+    return secret({ wasPassword: pw.has(el), type: (el as HTMLInputElement).type, autocomplete: a('autocomplete'), name: a('name'), id: el.id || undefined, aria: a('aria-label'), placeholder: a('placeholder'), label: label?.trim().slice(0, 200) })
+  }
   const textish = (t: EventTarget | null): t is HTMLInputElement | HTMLTextAreaElement => t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !/^(checkbox|radio|submit|button|reset|file|hidden|image|range|color)$/.test(t.type))
   const said = new WeakMap<Element, string>() // a field's text as last told
   const fill = (el: HTMLInputElement | HTMLTextAreaElement) => {
@@ -70,7 +90,7 @@ export const REC = (bind: string, cands: (el: object) => string[]) => {
   const on: [string, (e: Event) => void][] = [
     ['click', e => {
       if (!e.isTrusted || !(e.target instanceof Element)) return
-      const el = e.target.closest('a, button, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=option], input, select, textarea, label') ?? e.target
+      const el = e.target.closest('a, button, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=option], [role=checkbox], [role=switch], [role=radio], input, select, textarea, label') ?? e.target
       if (el.matches('input:not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, option, label')) return // their change says it
       say({ kind: 'click', sel: sel(el) })
     }],
@@ -86,6 +106,8 @@ export const REC = (bind: string, cands: (el: object) => string[]) => {
       if (k.isTrusted && k.key === 'Enter' && !k.isComposing && k.target instanceof HTMLInputElement && textish(k.target)) fill(k.target), say({ kind: 'press', key: 'Enter' })
     }],
   ]
+  on.unshift(['focusin', seen], ['input', seen], ['click', seen]) // first: a click's toggle can't make it text before it's seen
+  sweep()
   for (const [k, f] of on) document.addEventListener(k, f, true)
   w.__lakiRecOff = () => {
     for (const [k, f] of on) document.removeEventListener(k, f, true)

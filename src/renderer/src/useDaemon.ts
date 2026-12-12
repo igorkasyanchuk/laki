@@ -18,7 +18,7 @@ import type { WidgetApi } from './Widgets'
 import { askScope, diffCounts, optLabel, permVerb, waitKind } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
 import { hasCap } from '../../shared/caps'
-import { hc, argsBody, noteCut, noteWhole } from './text'
+import { hc, argsBody, noteCut, noteWhole, said } from './text'
 import { settle } from './motion'
 import { viewShare } from './viewShare'
 import { convoNote, type Heard, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
@@ -92,7 +92,7 @@ export function useDaemon(a: DaemonCtx) {
       } else if (m.ev === 'widget-say') widgetSay.current?.(m.widget, { toast: m.toast, modal: m.modal, close: m.close }, m.ws)
       else if (m.ev === 'toolAsk' || m.ev === 'termAsk' || m.ev === 'clientAsk' || m.ev === 'remoteQuickAsk') toolAsk.current ? toolAsk.current(m) : earlyAsks.current.push(m)
       else if (m.ev === 'clientQuiet') toast(String(m.text))
-      else if (m.ev === 'remoteIdle') toast(String(m.text), () => void api.call('remoteKeep').catch(() => {}), 'Keep') // T10 // T9, T11: a client's token ending soon, a limit it hit
+      else if (m.ev === 'remoteIdle') toast(String(m.text), () => void said(api.call('remoteKeep'), 'Not kept'), 'Keep') // T10 // T9, T11: a client's token ending soon, a limit it hit
       else if (m.ev === 'toolDone' || m.ev === 'termDone' || m.ev === 'clientDone' || m.ev === 'remoteQuickDone') (earlyAsks.current = earlyAsks.current.filter(x => x.req !== m.req)), toolLine.drop(m.req) && toolOn === m.req && unchoose(m.req) // answered elsewhere: out of line
       else if (m.ev === 'problem') setProblem(m.text)
       else if (m.ev === 'pin') (setPinAsk({ left: m.left }), setProblem(undefined)) // asked: a miss before it (the link's key alone) says nothing

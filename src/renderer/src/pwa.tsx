@@ -44,7 +44,7 @@ export async function pwaStart() {
     window.addEventListener('beforeinstallprompt', e => (e.preventDefault(), (offer = e as unknown as typeof offer), seq++, tell()))
     if ('serviceWorker' in navigator) {
       await navigator.serviceWorker.register('/sw.js').catch(() => {})
-      navigator.serviceWorker.addEventListener('message', e => Array.isArray(e.data?.pinBad) && pinWarn(e.data.pinBad)) // #P1: a file asked for that isn't the Mac's
+      navigator.serviceWorker.addEventListener('message', e => (Array.isArray(e.data?.pinBad) ? pinWarn(e.data.pinBad) : e.data?.type === 'laki-open' && typeof e.data.url === 'string' && window.dispatchEvent(new CustomEvent('laki-open', { detail: e.data.url })))) // #P1: a file asked for that isn't the Mac's; M3: a notification tapped with this page open (App.tsx)
       onPins(pinsGot)
     }
   }

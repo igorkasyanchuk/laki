@@ -187,6 +187,7 @@ html.glass { --glass-edge: color-mix(in srgb, var(--fg) 13%, transparent); --gla
    phone's bar as the list scrolls, its buttons 48px for a thumb; the next one springs in (Motion None: none) */
 .needs-mode { align-self: flex-start; }
 .needs-deck { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-xl); background: var(--surface-bg, var(--panel)); backdrop-filter: var(--surface-blur); box-shadow: var(--lift-3); }
+.needs-deck { touch-action: pan-y; } /* M3: a sideways swipe is the page's, a scroll the list's */
 .needs-deck-head { display: flex; align-items: center; gap: var(--sp-3); }
 .needs-deck :is(.need-opts button, .need-cmd button, .needs-deck-head button) { min-height: 48px; padding-inline: var(--sp-5); font-size: var(--fs-4); }
 .needs-deck .need-opts { gap: var(--sp-3); }
@@ -224,3 +225,10 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 /* #9 predicted typing on an SSH tab (termPredict.ts): over the screen, a cell per character, until the echo draws it */
 .term-predict { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; white-space: pre; color: var(--fg); background: var(--term-bg); text-decoration: underline dotted color-mix(in srgb, var(--accent) 70%, transparent); text-underline-offset: 3px; opacity: .75; }
 .term-predict span { display: inline-block; width: var(--cw); text-align: center; }
+/* X10: another Laki's workspaces and asks, read only (RemoteServers.tsx) */
+.srv .project-head { gap: var(--sp-1); }
+.srv-proj { padding: var(--sp-1) var(--sp-3); }
+.srv-ws, .srv-ask { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
+.srv-dot { flex: none; width: var(--sp-2); height: var(--sp-2); border-radius: var(--r-pill); background: var(--muted); }
+.srv-dot[data-s='running'] { background: var(--running); }
+.srv-dot[data-s='waiting'] { background: var(--waiting); }

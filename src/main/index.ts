@@ -954,7 +954,8 @@ const glassAgain = () => {
   for (const w of BrowserWindow.getAllWindows()) applyGlass(w)
 }
 let reducedWas = nativeTheme.prefersReducedTransparency
-nativeTheme.on('updated', () => reducedWas !== nativeTheme.prefersReducedTransparency && ((reducedWas = nativeTheme.prefersReducedTransparency), glassAgain()))
+let darkWas = nativeTheme.shouldUseDarkColors // V18: Tinted's tint is lighter in Light: set again as Dark Mode flips (sunset's too)
+nativeTheme.on('updated', () => (reducedWas !== nativeTheme.prefersReducedTransparency || darkWas !== nativeTheme.shouldUseDarkColors) && ((reducedWas = nativeTheme.prefersReducedTransparency), (darkWas = nativeTheme.shouldUseDarkColors), glassAgain()))
 if (mac) systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', glassAgain) // Reduce transparency, whichever says it first
 // Glass (Settings › Appearance): macOS's blur behind the page, whose backgrounds go see-through; the translucent
 // sidebar's (side): the sidebar material under the sidebar and the rail, the main area a card over it

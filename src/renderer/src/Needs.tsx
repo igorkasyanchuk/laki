@@ -25,6 +25,7 @@ import { ago } from '../../shared/widget'
 import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, Num } from './ui'
 
 export type Need = { t: TabView; w: WorkspaceView }
+const SKIP_PX = 80 // M3: Deck's swipe, sideways this far, moves the front ask to the back
 export type NeedsApi = {
   keep: (t: TabView) => void // a turn that ended on an API error: goes on
   capRaise?: (w: WorkspaceView) => void // over its spend cap or today's: Raise $5 and continue (wsCapRaise)
@@ -33,6 +34,7 @@ export type NeedsApi = {
   nudge?: (t: TabView) => void // a loop's Nudge: a message to it, yours to change first
   stop?: (t: TabView) => void // a loop's Stop: its interrupt (stopAll's tab)
   open: (t: TabView, from?: HTMLElement) => void // from: the card clicked (it flies into the tab: ui.tsx cardMorph)
+  toast?: (text: string, undo?: () => void) => void // M3: Deck's Skipped, with Undo
   answer: (t: TabView, n: number, label: string, say?: string) => void // say: No, and say why (Diff.tsx useSayWhy)
   answerFor?: (t: TabView, n: number, label: string) => Promise<unknown> // a group's choice, one tab at a time: its failure that tab's own
   pick: (t: TabView, pick: 'first' | 'last') => void // a permission prompt with no menu read: Allow / Deny
@@ -123,12 +125,18 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
   const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
   // a phone's Deck (2 or more asks): the front ask alone, its card at the bottom of the list over the phone's bar, its
-  // buttons thumb-sized; answered, the next one springs in. Taps on its labeled choices only: no swipe answers an ask
+  // buttons thumb-sized; answered, the next one springs in. Taps on its labeled choices only: no swipe answers an ask.
+  // M3: a sideways swipe (never begun on a button or a field) or Later moves the front ask to the back, Undo in the toast
   const [deck, setDeck] = useState(() => load('laki.needsDeck', false))
+  const [later, setLater] = useState<string[]>([]) // the asks moved to the back (their tabs), in order
+  const drag = useRef<{ x: number; y: number; id: number }>(undefined)
   if (!given.length && !unanswered.length && !paused.length && !waiting.length && !gone.length && !bots.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
-  const front = api.phone && deck && g.asks.length > 1 ? g.asks[0] : undefined
+  const asks = [...g.asks.filter(x => !later.includes(x.t.id)), ...later.flatMap(id => g.asks.filter(x => x.t.id === id))]
+  const front = api.phone && deck && asks.length > 1 ? asks[0] : undefined
+  const skip = (id: string) => (setLater(l => [...l.filter(x => x !== id), id]), api.toast?.('Skipped: moved to the end', () => setLater(l => l.filter(x => x !== id))))
+  const slide = (el: HTMLElement, dx = 0) => void (el.style.transform = dx ? `translateX(${dx}px)` : '')
   const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, paused.length && `${paused.length} paused`, waiting.length && `${waiting.length} waiting for secrets`, gone.length && `${gone.length} ${gone.length === 1 ? 'codespace' : 'codespaces'} deleted soon`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
   const allSeen = async () => (g.done.length <= 3 || (await ask(`Mark ${g.done.length} finished turns as seen?`, { text: 'They leave Needs you; each stays in its workspace.', ok: 'Mark as seen' }))) && api.seenAll(g.done.map(x => x.t))
   const now = Date.now()
@@ -231,10 +239,28 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
           )}
           {unOpen && api.unanswered && unanswered.map(u => <UnansweredRow key={u.id} u={u} api={api} />)}
           {front && (
-            <div className="needs-deck" role="group" aria-label={`Ask 1 of ${g.asks.length}`}>
+            <div
+              className="needs-deck"
+              role="group"
+              aria-label={`Ask 1 of ${g.asks.length}`}
+              onPointerDown={e => {
+                drag.current = (e.target as Element).closest('button, a, input, textarea, select, [contenteditable]') ? undefined : { x: e.clientX, y: e.clientY, id: e.pointerId }
+                if (drag.current) e.currentTarget.setPointerCapture(e.pointerId) // its pointerup even off the card
+              }}
+              onPointerMove={e => (d => d?.id === e.pointerId && Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y) && slide(e.currentTarget, e.clientX - d.x))(drag.current)}
+              onPointerUp={e => {
+                const d = drag.current
+                drag.current = undefined
+                slide(e.currentTarget)
+                if (d?.id === e.pointerId && Math.abs(e.clientX - d.x) >= SKIP_PX && Math.abs(e.clientX - d.x) > 2 * Math.abs(e.clientY - d.y)) skip(front.t.id)
+              }}
+              onPointerCancel={e => ((drag.current = undefined), slide(e.currentTarget))}>
               <div className="needs-deck-head">
                 <span className="muted small">1 of {g.asks.length}</span>
                 <span className="grow" />
+                <button type="button" onClick={() => skip(front.t.id)}>
+                  Later
+                </button>
                 {!!front.w.branch && (
                   <button type="button" onClick={() => api.review(front.t)}>
                     Open diff

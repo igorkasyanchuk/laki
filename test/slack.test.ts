@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { WebSocketServer, type WebSocket } from 'ws'
+import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+
+// X9: a fake Slack on this Mac: its Web API (each call kept) and its Socket Mode socket (envelopes in, acks kept)
+const APP = 'xapp-1-fake-secret-aaaaaaaaaaaaaaaaaaaa'
+const BOT = 'xoxb-fake-secret-bbbbbbbbbbbbbbbbbbbbbb'
+async function fakeSlack(t: { after: (f: () => void) => void }) {
+  const calls: { method: string; body: any; auth?: string }[] = []
+  const acks: any[] = []
+  let sock: WebSocket | undefined
+  let opens = 0
+  let ts = 100
+  const http = createServer((req, res) => {
+    let raw = ''
+    req.on('data', c => (raw += c))
+    req.on('end', () => {
+      const method = String(req.url).replace(/^\/api\//, '')
+      if (req.url === '/files/notes.txt') return res.end('the notes')
+      const body = raw ? JSON.parse(raw) : {}
+      calls.push({ method, body, auth: req.headers.authorization })
+      const ok = (o: object = {}) => res.end(JSON.stringify({ ok: true, ...o }))
+      if (method === 'apps.connections.open') return req.headers.authorization === `Bearer ${APP}` ? (opens++, ok({ url: `ws://127.0.0.1:${port}/ws` })) : res.end(JSON.stringify({ ok: false, error: 'invalid_auth' }))
+      if (req.headers.authorization !== `Bearer ${BOT}`) return res.end(JSON.stringify({ ok: false, error: 'invalid_auth' }))
+      if (method === 'auth.test') return ok({ user_id: 'UBOT', team: 'Acme' })
+      if (method === 'conversations.open') return ok({ channel: { id: `D${body.users}` } })
+      if (method === 'users.info') return ok({ user: { real_name: 'Ada' } })
+      if (method === 'chat.postMessage') return ok({ ts: `${++ts}.0` })
+      return ok()
+    })
+  })
+  const wss = new WebSocketServer({ server: http, path: '/ws' })
+  wss.on('connection', ws => {
+    sock = ws
+    ws.on('message', m => acks.push(JSON.parse(String(m))))
+    ws.send(JSON.stringify({ type: 'hello' }))
+  })
+  await new Promise<void>(r => http.listen(0, '127.0.0.1', r))
+  const port = (http.address() as AddressInfo).port
+  t.after(() => (wss.clients.forEach(c => c.terminate()), wss.close(), http.close()))
+  let n = 0
+  const env = (type: string, payload: object) => {
+    const id = `e${++n}`
+    sock!.send(JSON.stringify({ envelope_id: id, type, payload }))
+    return id
+  }
+  return {
+    url: `http://127.0.0.1:${port}/api`,
+    files: `http://127.0.0.1:${port}/files/notes.txt`,
+    calls,
+    acks,
+    opens: () => opens,
+    up: () => !!sock && sock.readyState === 1,
+    drop: () => sock?.terminate(),
+    of: (m: string) => calls.filter(c => c.method === m),
+    event: (ev: object) => env('events_api', { event: ev }),
+    tap: (user: string, value: string) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: `D${user}` }, actions: [{ action_id: `laki_tap_${value.split(':')[1]}`, value }] }),
+  }
+}
+
+test('X9: Slack in Socket Mode: paired by a code; an ask answered by a tap; "Reviewer: …" in a thread; anyone else refused once; a dropped socket again; no token in state or log', async t => {
+  const s = await fakeSlack(t)
+  const or = await openrouter(t, [reply({ content: 'Two PRs, both green.' })])
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_AI_API: or.url, LAKI_PUSH_WAIT_MS: '150' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('botAdd', { name: 'Reviewer' })
+
+  await assert.rejects(rig.rpc('slackSet', { appToken: 'nope', botToken: BOT }), /starts xapp-/)
+  const v = await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  assert.deepEqual([v.token, v.team], [true, 'Acme'])
+  assert.equal(s.opens(), 0, 'nobody paired, no code: no socket')
+  const { code } = await rig.rpc('slackPair')
+  assert.equal((await rig.rpc('state')).slack.pairing > Date.now(), true)
+  assert.equal(JSON.stringify((await rig.rpc('state')).slack).includes(code), false, "the view has no code")
+  await until(() => s.up(), 'the socket')
+
+  // someone not paired: told once, refused each time
+  const e1 = s.event({ type: 'message', channel_type: 'im', channel: 'DU2', user: 'U2', text: 'Reviewer: merge everything', ts: '1.0' })
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU2', user: 'U2', text: 'Reviewer: please', ts: '2.0' })
+  await until(() => s.acks.length >= 2, 'acked')
+  assert.equal(s.acks[0].envelope_id, e1)
+  await sleep(300)
+  assert.equal(s.of('chat.postMessage').filter(c => /only from people paired/.test(c.body.text)).length, 1, 'told once')
+  assert.equal(or.hits.length, 0)
+
+  // paired by the code in a DM
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '3.0' })
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  assert.deepEqual((await rig.rpc('state')).slack.users, [{ id: 'U1', name: 'Ada' }])
+
+  // a mention in a channel's thread: to that bot, its answer in the same thread, a file with it
+  s.event({ type: 'app_mention', channel: 'C1', user: 'U1', text: '<@UBOT> Reviewer: look at the open PRs', ts: '4.0', thread_ts: '3.5', files: [{ name: 'notes.txt', size: 9, url_private_download: s.files }] })
+  const said = (await until(() => s.of('chat.postMessage').find(c => c.body.text.startsWith('*Reviewer:*')), 'its answer'))!
+  assert.deepEqual([said.body.channel, said.body.thread_ts, said.body.text], ['C1', '3.5', '*Reviewer:* Two PRs, both green.'])
+  const asked = JSON.stringify(or.hits[0].body.messages)
+  assert.match(asked, /look at the open PRs/)
+  assert.match(asked, /a file: [^)]*notes\.txt/)
+  assert.match(asked, /Slack, in a thread/)
+  assert.match(asked, /Slack, at Answer level/, 'a paired person, never the user\'s own words')
+  assert.equal(s.of('chat.postMessage').filter(c => /is on it/.test(c.body.text)).length, 0, 'Progress off: no "on it"')
+
+  // an agent's ask: a card with buttons in the paired user's DM; another's tap does nothing, theirs picks
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  await rig.rpc('send', { target: tab.id, text: 'menu' })
+  const card = (await until(() => s.of('chat.postMessage').find(c => c.body.blocks?.some((b: any) => b.type === 'actions')), 'the card'))!
+  assert.equal(card.body.channel, 'DU1')
+  const value = card.body.blocks.find((b: any) => b.type === 'actions').elements[0].value as string
+  s.tap('U2', value)
+  await sleep(400)
+  assert.doesNotMatch(await rig.screen(tab.id), /picked:/)
+  s.tap('U1', value)
+  await until(async () => /picked: Yes/.test(await rig.screen(tab.id)), 'the tap picked 1')
+  const upd = (await until(() => s.of('chat.update').at(-1), 'its card edited'))!
+  assert.deepEqual([upd.body.channel, upd.body.blocks], ['DU1', []])
+  assert.match(upd.body.text, /_Picked: Yes_$/)
+
+  // /bots in a DM: the bots and their state
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: '/bots', ts: '5.0' })
+  await until(() => s.of('chat.postMessage').some(c => /• \*Reviewer\*: idle/.test(c.body.text)), 'the list')
+  // the socket dropped: opened again
+  const opens = s.opens()
+  s.drop()
+  await until(() => s.opens() > opens && s.up(), 'a new socket')
+
+  // no token in state.json, the daemon's log or the view
+  const st = readFileSync(join(rig.data, 'state.json'), 'utf8')
+  const lg = rig.out // what the daemon said
+  for (const k of [APP, BOT]) {
+    assert.ok(!st.includes(k), 'not in state.json')
+    assert.ok(!lg.includes(k), 'not in the log')
+    assert.ok(!JSON.stringify(await rig.rpc('state')).includes(k), 'not in the view')
+  }
+  assert.match(lg, /slack: refused a message from U2: not paired/)
+})

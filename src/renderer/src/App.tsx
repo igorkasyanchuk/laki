@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { earconsOn, stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -12,10 +12,10 @@ import { usePanelHost } from './panelWin'
 import { setSecretHint } from './secretHint'
 import { maskSecrets } from '../../shared/secrets'
 import { DOCK_ICONS, dockPng } from './dock'
-import { ago, ciText, prState, REVIEW, showAvatars } from './Info'
+import { ago, showAvatars } from './Info'
 import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTasks } from './panels'
 import type { AppInfo, SkillInfo } from './Settings'
-import { designTraits, FONT_SIZE, isSection, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
+import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
 import { completeOf, keepFile, VoiceBar } from './PromptInput'
@@ -25,13 +25,12 @@ import { opinionAgent } from '../../shared/opinion'
 import { imagesVia, layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } from './Widgets'
 import type { SayModal } from '../../shared/widget'
 import type { WorkflowItem } from '../../shared/workflow'
-import { floatChip, flowChip } from '../../shared/island'
 import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
 import { sayStore } from './announce'
 import { badgeOf, counted, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
-import { bounceOf, dockProgress, inboxOf, NEEDS, peekOf, quietSummary, stateOf } from '../../shared/tray'
+import { bounceOf, dockProgress, inboxOf, NEEDS, quietSummary, stateOf } from '../../shared/tray'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
 import type { Heavy, SpendView } from './Spend'
 import { turnNext } from './Diff'
@@ -40,17 +39,16 @@ import type { Collision } from '../../shared/overlap'
 import { xterms, type SelectionUse } from './Term'
 import { PhoneBar, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
-import { parseLink } from './links'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
-import { clock, hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, said, pendingWords, prNo, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
-import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, css, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
+import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, said, pendingWords, shortPath, spinsUntil, USAGE_AT, withPaths, youtubeEmbed } from './text'
+import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { type ShownPop, type ShownWin, useNotices } from './Shown'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
+import { ask, AskHost, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
 import { type Action, type AppBase, type AppCtx, appIcon, botsOf, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
@@ -72,14 +70,15 @@ import { widgetsOf } from './AppWidgets'
 import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 import { releaseNotes } from './releaseNotes'
-import { clockPrefs, hc } from './clock'
+import { clockPrefs } from './clock'
 import { type ClosedPage, closedPop, closedPush } from './closedPages'
+import { routeLink, useBgUrl, useFolderDrop } from './appRoutes'
+import { useFloats } from './appFloats'
+import { usePageZoom } from './pageZoom'
 
 // E8: loaded as it first shows (the floating AI chat): not in the window's first load
 const AiPage = lazy(() => import('./Ai').then(m => ({ default: m.AiPage })))
 const DOCK_MS = 320 // the AI button's way down into the status bar: styles.css' ai-dock
-const OWN_ZOOMS = [0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] // a page's own ⌘± steps, a browser's
-const FIXED_PAGE = '.page-body:has(> :is(.desk-tabs, .desk-grid, .desk-empty, .wf-page))' // pages ⌘± leaves be (styles.css)
 
 
 // Run ▾'s project scripts besides run (RUN_SCRIPTS)
@@ -772,25 +771,7 @@ export function App() {
     localStorage.setItem('laki.previewW', JSON.stringify(previewW))
   }, [panelOpen, panelTab, panelW, previewW])
 
-  // Settings › Appearance › Background image: the daemon's file as a blob URL here (a short one in the theme's CSS)
-  const bgFile = view?.settings.background?.file
-  const [bgUrl, setBgUrl] = useState('')
-  useEffect(() => {
-    let url = ''
-    let live = true // a late answer, after the file changed or went: dropped
-    if (bgFile)
-      void api.call<string | null>('bgGet').then(
-        d => {
-          if (!d || !live) return
-          const [head, b64] = d.split(',')
-          const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
-          setBgUrl((url = URL.createObjectURL(new Blob([bytes], { type: head.slice(5, head.indexOf(';')) }))))
-        },
-        () => {},
-      )
-    else setBgUrl('')
-    return () => void ((live = false), url && URL.revokeObjectURL(url))
-  }, [bgFile])
+  const bgUrl = useBgUrl(view?.settings.background?.file)
   setBgImage(bgUrl)
   // the theme, painted before the terminals read it (their effects run before ours)
   const paint = paintOf(view?.settings)
@@ -838,86 +819,7 @@ export function App() {
     window.addEventListener('laki-stop', f)
     return () => window.removeEventListener('laki-stop', f)
   }, [])
-  // the floating bubbles (Settings › Appearance; main shows them while Laki isn't in front): each workspace whose agent
-  // works or waits, the waiting ones first, with what it asked or last said, then the recent ones, in the theme's colors
-  const fs = view?.settings
-  // a bubble's card says what the sidebar's hover card does: the branch, the agents, the PR, the diff, the ports
-  const projWords = (w: WorkspaceView) => (p => (p ? `${emojiOf(p.icon) ? `${emojiOf(p.icon)} ` : ''}${p.name}` : ''))(projOf(w)) // a card's project: its emoji too (ponytail: an icon by name isn't drawn there)
-  const floatMore = (w: WorkspaceView) => {
-    const pr = w.pr
-    return {
-      ...((c => c && { chip: c })(floatChip(w.stat, (tabsByWs.get(w.id) ?? []).reduce((n, t) => n + (t.kind === 'agent' ? (t.usage?.cost ?? 0) : 0), 0)))), // Recording mode: a private one's out of the view (veiled), its chip too
-      branch: `${w.branch || w.path.split('/').pop()} · $PORT ${w.port}`,
-      agents: (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent').map(t => `${t.name}${t.progress ? ` ${t.progress.pct}%` : ''}`).join(' · '),
-      pr: pr && { state: prState(pr), text: `${prNo(pr)} ${pr.title}`, meta: [pr.author && !pr.mine && `by ${pr.author}`, (pr.list?.length || pr.checks) && ciText(pr), pr.review && REVIEW[pr.review], pr.conflict && pr.state === 'OPEN' && 'conflicts'].filter(Boolean).join(' · ') },
-      lines: [
-        w.stat && (w.stat.add > 0 || w.stat.del > 0 || w.stat.dirty > 0) && `+${w.stat.add} −${w.stat.del} in ${w.stat.files} ${w.stat.files === 1 ? 'file' : 'files'}${w.stat.dirty ? `, ${w.stat.dirty} not committed` : ''}`,
-        w.ports.length > 0 && `listening on ${w.ports.map(p => `:${p}`).join(' ')}`,
-      ].filter((x): x is string => !!x),
-    }
-  }
-  // the island's cards (floaterAt notch) and the reply window: the agent, since when it needs you, its menu, its last
-  // answer and how long its turn took (runs: each tab's last turn start, as the view gave it while it ran)
-  for (const t of view?.tabs ?? []) if (t.runAt) turnAt.current[t.id] = t.runAt
-  const islandOf = (t: TabView) => ({ ...(t.done && (p => p && { peek: p })(peekOf(t.last, t.changes, peekHidden(view?.workspaces.find(w => w.id === t.workspace)?.project ?? '')))), agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
-  const talkOn = fs?.talkOn === true && fs?.voice?.on !== false && (voiceRecords(fs?.voice) || fs?.voice?.talkEngine === 'mac') // Q2: the talk key: its pill needs the cloud engine, or this Mac's (Laki Speech)
-  // Settings' Recent sessions too: the workspaces whose agent worked last, one bubble each, after the ones at work
-  // (finished ones you haven't seen first, then by when; one idle longer than floaterRecentHours drops out)
-  const recentN = Math.min(5, Math.max(0, Math.floor(fs?.floaterRecent ?? 3)))
-  const recentFor = (fs?.floaterRecentHours ?? 4) * 3600e3
-  const staleMin = fs?.staleAfter ?? STALE_AFTER // a finish this many minutes old is stale (isStale): Needs you's Earlier, ⌘J and the bubbles last
-  const [minTick, minute] = useState(0)
-  useEffect(() => {
-    if ((!recentN || !recentFor) && !(staleMin > 0)) return
-    const t = setInterval(() => minute(n => n + 1), 60e3) // recent ones age out, and finishes go stale, without a state change (hidden too: the bubbles are their own windows)
-    return () => clearInterval(t)
-  }, [recentN, recentFor, staleMin])
-  const doneAlert = fs?.floaterDone !== false
-  const floatColors = useMemo(() => Object.fromEntries(([['bg', '--panel'], ['fg', '--fg'], ['muted', '--muted'], ['line', '--line'], ['running', '--running'], ['waiting', '--waiting'], ['done', '--done'], ['error', '--error'], ['accent', '--accent'], ['font', '--ui-font'], ...TAB_COLORS.map(c => [`tc${c}`, `--tc-${c}`])] as const).map(([k, v]) => [k, css(v)])), [theme]) // as painted just above
-  const { floats, floatOpts, floatKey } = useMemo(() => {
-    const atWork = fs?.floater === false && !talkOn ? [] : live.flatMap(w => {
-      const ag = (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent')
-      const t = ag.find(t => t.status === 'waiting') ?? ag.find(t => t.status === 'running')
-      const last = t && (t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') : t.last && `Its last turn: ${t.last}`) // working: what it said the turn before
-      return t ? [{ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
-    }).sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
-    const workingWs = new Set(atWork.map(f => tabById.get(f.tab)?.workspace).filter(Boolean))
-    const freshDone = (t: TabView) => t.done && !isStale(t, staleMin)
-    const recent = (!recentN && !doneAlert) || (fs?.floater === false && !talkOn) ? [] : live
-      .filter(w => !workingWs.has(w.id))
-      .flatMap(w => {
-        const t = (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent' && t.status !== 'exited' && active.current[t.id]).sort((a, b) => active.current[b.id] - active.current[a.id])[0]
-        return t && (!recentFor || (doneAlert && freshDone(t)) || Date.now() - active.current[t.id] < recentFor) ? [{ t, w, at: active.current[t.id] }] : []
-      })
-      .sort((a, b) => Number(freshDone(b.t)) - Number(freshDone(a.t)) || b.at - a.at)
-      .filter((x, i) => i < recentN || (doneAlert && freshDone(x.t)))
-      .map(({ t, w }) => ({ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: (freshDone(t) ? 'done' : 'idle') as 'idle' | 'done', color: tint(w), last: t.last && `Its last answer: ${t.last.replace(/\s+/g, ' ').trim().slice(0, 300)}`, ...(t.done && { unseen: true }), ...islandOf(t), ...floatMore(w) }))
-    const pool = [...atWork, ...recent].slice(0, Math.max(1, fs?.floaterMax ?? 12))
-    const floats = fs?.floater === false ? [] : pool // the talk pill's are the same, with the bubbles off too
-    const quietNow = (view?.dnd?.until ?? 0) > Date.now()
-    const optsBase = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
-      menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(voiceRecords(fs?.voice) && { cloudVoice: true }),
-      ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), ...(aiOn(fs) && hasCap(view, 'ask.explain') && { explain: true }), ...((c => c && { flow: c })(flowChip(view?.flows))), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.floaterFollow === true && { follow: true }), ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(typeof fs?.notchWidth === 'number' && { notchWidth: fs.notchWidth }), ...(fs?.hideFloats === true && { hide: true }), ...((c => c && { cycle: c })(hc().hourCycle)) /* the cards' times (ask.ts) */,
-      ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
-      ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
-      ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !quietNow && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }), ...(talkOn && earconsOn(fs, quietNow) && { earcons: true }),
-      ...(talkOn && fs?.talkHold === 'rightOption' && !fs?.recording && !quietNow && { hold: true }) /* Q15: never in Quiet or Recording mode */,
-      ...(talkOn && aiOn(fs) && fs?.voice?.speak === 'short' && !fs?.recording && !quietNow && { speak: true }) /* never in Quiet or Recording mode */,
-      ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),
-      note: fs?.voice?.routeNote !== false, todo: fs?.voice?.routeTodo !== false, aiWord: fs?.voice?.aiWord, fixes: fs?.voice?.fixes } }) } // Q5: Route by first words' names
-    const floatOpts = talkOn ? { ...optsBase, talk: pool } : optsBase
-    return { floats, floatOpts, floatKey: JSON.stringify([pool, fs?.floater === false, floatColors, optsBase, talkOn]) }
-  }, [view, live, tabsByWs, tabById, floatColors, minTick])
-  const asking = view?.tabs.filter(t => t.status === 'waiting').map(t => t.id).join(' ') // none: not connected, nothing known
-  useEffect(() => void (asking !== undefined && bridge?.asking?.(asking ? asking.split(' ') : [])), [asking]) // asks on screen: an answered one's card goes
-  useEffect(() => {
-    bridge?.floats?.(floats, floatColors, floatOpts)
-    const keep = new Set(view?.tabs.map(t => t.id))
-    for (const id of Object.keys(active.current)) if (view && !keep.has(id)) delete active.current[id] // closed tabs go
-    try {
-      localStorage.setItem('laki.active', JSON.stringify(active.current))
-    } catch {}
-  }, [floatKey])
+  const { projWords, talkOn, staleMin } = useFloats({ view, live, tabsByWs, tabById, projOf, peekHidden, active, waits, turnAt, tint, theme })
 
   const archived = useRef<string[]>([]) // workspaces archived for a merged PR, while their toast shows
   const archivedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -1127,47 +1029,24 @@ export function App() {
     if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}${go.tab ? `?tab=${encodeURIComponent(go.tab)}` : ''}`), go.panel && /^(info|files|changes|commits|issue|canvas|review|preview|device|side|ext:.+)$/.test(go.panel) && showPanel(go.panel as PanelTab)
     else if (go.to === 'needs') setSideOpen(true), setFolded(f => f.filter(x => x !== 'needs')) // the drawer, its Needs you list unfolded
   }, [view])
-  // laki:// links select and fill in; nothing starts from one
+  // M3: a notification tapped with this page open: the worker focuses it and says where (pwa.tsx' laki-open), no second
+  // window: this page's address only; a tab alone (a push with no details) finds its workspace
+  useEffect(() => {
+    const on = (e: Event) => {
+      const u = new URL(String((e as CustomEvent).detail), location.href)
+      if (u.origin !== location.origin) return
+      const h = new URLSearchParams(u.hash.slice(1))
+      const tab = h.get('tab') ?? undefined
+      const ws = h.get('ws') ?? (tab ? viewRef.current?.tabs.find(t => t.id === tab)?.workspace : undefined)
+      if (ws) setLink(`laki://ws/${encodeURIComponent(ws)}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`)
+    }
+    window.addEventListener('laki-open', on)
+    return () => window.removeEventListener('laki-open', on)
+  }, [])
   useEffect(() => {
     if (!link || !view) return
     setLink(undefined)
-    const l = parseLink(link)
-    const proj = (id?: string) => view.projects.find(p => p.id === id || p.name === id)?.id
-    if (l?.to === 'ws') {
-      // by id, else by name (a model may write the name): a live one first
-      const w = view.workspaces.find(w => w.id === l.ws) ?? [...view.workspaces].sort((a, b) => +!!a.archived - +!!b.archived).find(w => (w.name || w.id) === l.ws || wsName(w) === l.ws) // its own name (MCP's) or the one shown
-      const t = view.tabs.find(t => t.id === l.tab && t.workspace === w?.id)
-      if (!w) toast(`No workspace ${l.ws}`)
-      else if (w.archived) toast(`${wsName(w)} is archived`)
-      else {
-        setDialog(null)
-        t ? selectTab(t) : setWsId(w.id)
-      }
-    } else if (l?.to === 'new') {
-      if (!view.projects.length) return toast('Add a project first (⌘O)')
-      if (l.project && !proj(l.project)) toast(`No project ${l.project}: pick one`)
-      setNewFor(proj(l.project))
-      setNewInit({ prompt: l.prompt, name: l.name, ...(l.prompt && { linked: true }) })
-      setDialog('new')
-    } else if (l?.to === 'schedules') setDialog({ schedules: proj(l.project) ?? '', ...(l.edit && { edit: l.edit }) })
-    else if (l?.to === 'settings') setDialog(l.section && isSection(l.section) ? { section: l.section, ...(l.spot && { spot: l.spot }) } : 'settings')
-    else if (l?.to === 'studio') setDialog({ extension: l.id, back: { section: 'widgets' } })
-    else if (l?.to === 'extension') view.widgets?.some(w => w.id === l.id) ? setDialog({ extension: l.id, back: { section: 'widgets' }, ...(l.inspect && { tab: 'data' as const }) }) : toast(`No extension ${l.id}`)
-    else if (l?.to === 'help') setDialog('help')
-    else if (l?.to === 'board') setDialog('board')
-    else if (l?.to === 'watch') setDialog('watch')
-    else if (l?.to === 'achievements') setDialog('achievements')
-    else if (l?.to === 'ai') setDialog('ai')
-    else if (l?.to === 'bots') botsOn(view.settings) ? setDialog({ bots: l.id ?? '' }) : toast('Bots are off: Settings › General › Pages')
-    else if (l?.to === 'about') setDialog('about')
-    else if (l?.to === 'onboard') (setOnboard(o => ({ ...o, off: false })), setDialog('onboard'))
-    else if (l?.to === 'desk') settings.desk !== false ? setDialog('desk') : toast('My Desk is off: Settings › General › Pages')
-    else if (l?.to === 'uikit') setDialog({ uikit: true, ...(l.icons && { icons: true }), ...(l.can && { can: true }) })
-    else if (l?.to === 'starters') setDialog('starters')
-    else if (l?.to === 'toolbar') setDialog('toolbar')
-    else if (l?.to === 'usage') setDialog('usage')
-    else if (l?.to === 'workflows') (w => setDialog(l.run ? { workflows: '', start: { ...w, at: Date.now() } } : { workflows: '', wf: w }))({ id: l.id, source: l.source, ...(l.project && { project: l.project }) })
-    else toast(`Laki can't open ${link.slice(0, 80)}`)
+    routeLink(link, view, { toast, setDialog, selectTab, setWsId, setNewFor, setNewInit, setOnboard, desk: settings.desk !== false })
   }, [link, view])
 
   // tell the daemon what's on screen: it clears ● there and doesn't set it
@@ -1182,56 +1061,7 @@ export function App() {
   const wsHere = !covered && ws && !ws.archived && !ws.host && !project?.kind ? ws.id : null
   useEffect(() => reportView(() => ({ tab: current.current, tabs: shownTabs.current, browse: !!bridge?.browse, ws: wsHere })), [tab?.id, visible.join(), wsHere, drawerOver])
 
-  // a folder dropped on the window becomes a project (git or not), then a new workspace in it
-  useEffect(() => {
-    const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
-    // a drop target inside (the prompt's images) prevents the default: not a folder for us then
-    const over = (e: DragEvent) => {
-      if (!files(e)) return
-      setDropping(!e.defaultPrevented)
-      e.preventDefault()
-    }
-    const leave = (e: DragEvent) => !e.relatedTarget && setDropping(false)
-    const drop = async (e: DragEvent) => {
-      setDropping(false)
-      if (!files(e) || e.defaultPrevented) return
-      e.preventDefault()
-      if (!bridge?.pathOf) return fail(new Error('Drop folders on the app window'))
-      void addFolders([...e.dataTransfer!.files].map(f => bridge!.pathOf!(f)))
-    }
-    // each a project (one already: that one), then the new-workspace page for the last; a drop on the window or the Dock icon
-    const addFolders = async (paths: string[]) => {
-      let last: Project | null = null
-      for (const path of paths) last = (await call<Project>('projectAdd', { path }).catch(() => null)) ?? last // call says why
-      if (last) {
-        setNewFor(last.id)
-        setDialog('new')
-      }
-    }
-    // the Dock's (a recent project, a folder opened with Laki): a project you have goes to its workspace open last (else its first;
-    // none: New workspace for it), as its laki:// link; another is added, as a drop on the window is
-    const openFolders = (paths: string[]) => {
-      const v = viewRef.current
-      const known = (path: string) => v?.projects.find(p => !p.host && p.path.replace(/\/+$/, '') === path.replace(/\/+$/, ''))
-      const last = paths.map(known).findLast(Boolean)
-      const rest = paths.filter(p => !known(p))
-      if (rest.length) return void addFolders(rest)
-      if (!last) return
-      const live = v?.workspaces.filter(x => x.project === last.id && !x.archived) ?? []
-      const w = live.find(x => x.id === load<string | null>('laki.ws', null)) ?? live[0] // the one open last, else its first
-      setLink(w ? `laki://ws/${encodeURIComponent(w.id)}` : `laki://new?project=${encodeURIComponent(last.id)}`)
-    }
-    const unFolders = bridge?.onFolders?.(openFolders)
-    window.addEventListener('dragover', over)
-    window.addEventListener('dragleave', leave)
-    window.addEventListener('drop', drop)
-    return () => {
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('dragleave', leave)
-      window.removeEventListener('drop', drop)
-      unFolders?.()
-    }
-  }, [call])
+  useFolderDrop({ call, fail, setDropping, setNewFor, setDialog, setLink, viewRef })
 
   // panes: a pane (or a whole tab) dropped beside or onto another pane, or into the tab bar; only where that
   // changes something
@@ -1652,7 +1482,7 @@ export function App() {
     void releaseNotes().then(t => on && setNews(newsSince(t, seenV, appVersion)))
     return () => void (on = false)
   }, [seenV])
-  const newsSeen = () => (setNews(NO_NEWS), void api.call('settingsSet', { seenVersion: appVersion }).catch(() => {}))
+  const newsSeen = () => (setNews(NO_NEWS), void said(api.call('settingsSet', { seenVersion: appVersion })))
   // Update when idle (the daemon's view.updateIdle, so it outlives this window: Settings › Updates, an agent's laki
   // update --when-idle): the release looked for and downloaded, installed once no agent works or asks (the agent that
   // asked aside: its turn goes on, the daemon outlives the app), then, in the new app, the older daemon restarted once
@@ -1834,20 +1664,7 @@ export function App() {
   useEffect(() => void (view && setZooms(z => (Object.keys(z).every(id => view.tabs.some(t => t.id === id)) ? z : Object.fromEntries(Object.entries(z).filter(([id]) => view.tabs.some(t => t.id === id)))))), [tabIds])
   // Appearance's Pages size: Settings, Help and the list pages, over the terminal font's size they follow
   const pageZoom = PAGE_ZOOMS.includes(settings.pageZoom as number) ? settings.pageZoom! : 1
-  // ⌘± on a page: its own size over that, kept per page (laki.pageZooms, by its dialog's kind), as a browser keeps a
-  // site's; ⌘0 back to 100%
-  const [ownZooms, setOwnZooms] = useState<Record<string, number>>(() => (z => (z && typeof z === 'object' && !Array.isArray(z) ? z : {}))(load<unknown>('laki.pageZooms', {})) as Record<string, number>)
-  useEffect(() => void localStorage.setItem('laki.pageZooms', JSON.stringify(ownZooms)), [ownZooms])
-  const pageKey = !dialog ? undefined : settingsOf(dialog) ? 'settings' : typeof dialog === 'string' ? dialog : Object.keys(dialog)[0]
-  const own = (pageKey && OWN_ZOOMS.includes(ownZooms[pageKey]) && ownZooms[pageKey]) || 1
-  const zoomPage = (d: number) => {
-    const i = OWN_ZOOMS.indexOf(own)
-    const z = d ? OWN_ZOOMS[Math.min(OWN_ZOOMS.length - 1, Math.max(0, i + d))] : 1
-    if (!pageKey || z === own) return
-    if (document.querySelector(FIXED_PAGE)) return toast('This page keeps its size: its tiles and blocks drag in fixed steps') // styles.css: no zoom there
-    setOwnZooms(({ [pageKey]: _, ...rest }) => (z === 1 ? rest : { ...rest, [pageKey]: z }))
-    toast(`This page: ${Math.round(z * 100)}%${z === 1 ? '' : ' (⌘0: 100%)'}`, undefined, undefined, true)
-  }
+  const { pageKey, own, zoomPage } = usePageZoom(dialog, toast)
 
   // the sidebar's order: projects, and workspaces and seps within their project, dragged
   const rows = useRowDrag(d => {
@@ -2138,6 +1955,9 @@ export function App() {
   quickRef.current = quickNew
   useEffect(() => {
     bridge?.onBrowserTab?.((url, front) => void quickRef.current('browsers', url, front))
+    const browse = (e: Event) => void quickRef.current('browsers', String((e as CustomEvent).detail)) // X10: a server's page (RemoteServers.tsx)
+    window.addEventListener('laki-browse', browse)
+    return () => window.removeEventListener('laki-browse', browse)
   }, [])
   const newIn = (p: Project) => (p.kind ? quickNew(p.kind) : newWs(p.id)) // a project head's +
   // a project's or group's +: a workspace, or a terminal in the project's own folder (API 107; before: a workspace at once)

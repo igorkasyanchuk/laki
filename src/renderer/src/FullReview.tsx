@@ -26,7 +26,7 @@ import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
 import type { PanelApi, Thread } from './SidePanel'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
-import { fileTree, findHits, hunkNext, prName, prNo, reviewList } from './text'
+import { fileTree, findHits, hunkNext, prName, prNo, reviewList, said as sayFail } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
@@ -386,7 +386,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
           className={`dl-blame ${zero ? 'mine' : ''}`}
           data-tip={zero ? 'Not committed yet' : `${c.sha.slice(0, 8)} · ${c.author} · ${new Date(c.at * 1000).toLocaleString()} · ${c.summary} · click: copy its id`}
           onMouseDown={e => e.stopPropagation()}
-          {...act(e => (e.stopPropagation(), zero || void navigator.clipboard.writeText(c.sha).catch(() => {})))}
+          {...act(e => (e.stopPropagation(), zero || void sayFail(navigator.clipboard.writeText(c.sha), 'Not copied')))}
         >
           {again ? '' : zero ? 'not committed' : `${c.author.split(/\s+/)[0]} · ${when(c.at)}`}
         </span>

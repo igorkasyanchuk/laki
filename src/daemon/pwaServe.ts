@@ -166,9 +166,18 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close()
   if (e.action) return e.waitUntil(fetch('/tap', { method: 'POST', body: e.action, credentials: 'same-origin' }))
-  const u = e.notification.data && e.notification.data.url // D4: remote access's link
-  if (typeof u === 'string' && u.startsWith('https://')) return e.waitUntil(clients.openWindow(u))
-  e.waitUntil(clients.matchAll({ type: 'window' }).then(l => (l[0] ? l[0].focus() : clients.openWindow('/'))))
+  const d = e.notification.data || {}
+  const at = typeof d.ws === 'string' ? '#ws=' + encodeURIComponent(d.ws) + (typeof d.tab === 'string' ? '&tab=' + encodeURIComponent(d.tab) : '') : typeof d.tab === 'string' ? '#tab=' + encodeURIComponent(d.tab) : ''
+  const u = typeof d.url === 'string' && d.url.startsWith('https://') ? d.url : '/' + at // D4: remote access's link; else its workspace and tab
+  const same = new URL(u, self.location.origin).origin === self.location.origin
+  // M3: a window of this page open already: that one focused and told where (laki-open), never a second; another
+  // address (D4: remote access moved): a window of its own
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => {
+    const w = same && l.find(c => (x => x.origin === self.location.origin && x.pathname === '/')(new URL(c.url))) // the app's page, not an artifact's on this address
+    if (!w) return clients.openWindow(u)
+    const tell = c => (c || w).postMessage({ type: 'laki-open', url: new URL(u, self.location.origin).href })
+    return w.focus().then(tell, () => tell())
+  }))
 })
 `
 // #P1: the remote page's files and their SHA-256 (shared/pins.ts): / (index.html), assets/, the icons, the manifest and

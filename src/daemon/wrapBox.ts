@@ -1,7 +1,8 @@
 // The macOS wrapper sandbox (a profile's wrap, shared/wrap.ts; S13: bubblewrap on Linux): moved out of core.ts as it was (test/docs.test.ts
 // CORE_MAX); core re-exports what other modules import from it. In core's cycle: nothing here reads another module's
 // binding as it loads (test/load-order.test.ts).
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { ptySock } from '../ptyhost/proto.ts'
@@ -9,12 +10,13 @@ import { type Agent, isAccountAgent, isAgent, netList, type Tab } from '../share
 import { writeAtomic } from '../shared/conn.ts'
 import { bwrapArgv, ownBoxOn, type WrapIn, wrapProfile, wrapRefused } from '../shared/wrap.ts'
 import { accountEnv, accountFor } from './accounts.ts'
-import { changed, claudePlugin, gitWrites, hookFiles, localHooks, presetOf, q, rtOf, sandboxed, state } from './core.ts'
+import { changed, claudePlugin, gitWrites, hookFiles, localHooks, presetOf, q, rtOf, runDir, sandboxed, state } from './core.ts'
 import { dir, inRig } from './dir.ts'
 import { statusDir, statusSh } from './meters.ts'
 import { proxyFor, proxyPort, proxyUp } from './netProxy.ts'
 import { peerOn } from './callers.ts'
 import { daemonPort } from './remote.ts'
+import { ownPorts } from './netAddr.ts'
 import { piDir } from './share.ts'
 import { sharedFor as skillsShared, shareOn } from './shareSkills.ts'
 
@@ -57,6 +59,24 @@ export const WRAP_MISSING =
   process.platform === 'linux'
     ? "bubblewrap (bwrap) isn't on this computer: the profile's wrapper sandbox can't start, so the agent doesn't (install it: sudo apt install bubblewrap, sudo dnf install bubblewrap or sudo pacman -S bubblewrap; or turn the wrapper off in its profile)"
     : "macOS's sandbox-exec (/usr/bin/sandbox-exec) isn't on this Mac: the profile's wrapper sandbox can't start, so the agent doesn't (turn it off in its profile to run it without)"
+// S18: a sandbox's rules for a process Laki spawns itself (a bot's CLI, a shared MCP server), never in argv where ps shows
+// every process its text and your secrets' paths: in a 0600 file of run/ (in Laki's data folder, which the sandbox
+// denies), sandbox-exec's profile with its -D parameters written in (SBPL's strings escape as JSON's do: \" and \\), or
+// bwrap's arguments NUL-separated (its --args). The caller removes it as the process ends; the daemon's start sweeps run/
+export function sbFile(p: { text: string; params: string[] }, name: string) {
+  const vals = new Map<string, string>()
+  for (let i = 0; i + 1 < p.params.length; i += 2) (([k, ...v]) => vals.set(k, v.join('=')))(p.params[i + 1].split('='))
+  const file = join(runDir, `${name}-${randomBytes(8).toString('hex')}.sb`)
+  writeAtomic(file, p.text.replace(/\(param "(P\d+)"\)/g, (_, k: string) => JSON.stringify(vals.get(k) ?? '')), 0o600)
+  return file
+}
+export function argsFile(argv: string[], name: string) {
+  const file = join(runDir, `${name}-${randomBytes(8).toString('hex')}.args`)
+  writeAtomic(file, `${argv.join('\0')}\0`, 0o600)
+  return file
+}
+// a command under bwrap with its arguments from a file: a shell opens it on fd 3 and execs bwrap (its argv: no path)
+export const bwrapRun = (bin: string, file: string, cmd: string, args: string[]) => ({ cmd: '/bin/sh', args: ['-c', 'f=$1; shift; exec "$0" --args 3 "$@" 3<"$f"', bin, file, cmd, ...args] })
 // a path as the sandbox sees it: its realpath, or its nearest folder's and the rest (one not made yet)
 export function realOf(p: string): string {
   try {
@@ -83,17 +103,17 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
   const linux = process.platform === 'linux'
   const ws = state.workspaces.find(w => w.id === tab.workspace)!
   const account = isAccountAgent(tab.preset ?? '') ? Object.values(accountEnv(accountFor(tab, presetOf(tab)?.account)))[0] : undefined // another of your accounts: its folder, in Laki's data folder
-  const late = realOf(join(dir, 'hooks-late', `${tab.id.replace(/[^\w.-]/g, '')}.jsonl`))
-  // S13: bubblewrap binds a file that's there, so its hook spool is made first (ponytail: once the daemon takes it, a
-  // rename, the tab's later lines go to the taken one till it starts again)
-  if (linux) mkdirSync(join(dir, 'hooks-late'), { recursive: true, mode: 0o700 }), writeFileSync(late, '', { flag: 'a', mode: 0o600 })
+  // R22: its hook spool's folder (laki hook's <tab>/events.jsonl), made first: bubblewrap binds what's there, and the
+  // folder, not the file, so the daemon taking the file (a rename) never leaves the tab's later lines on the taken one
+  const late = join(dir, 'hooks-late', tab.id.replace(/[^\w.-]/g, ''))
+  mkdirSync(late, { recursive: true, mode: 0o700 })
   const o: WrapIn = {
     agent: tab.preset as Agent,
     worktree: realOf(ws.path),
     home: realOf(homedir()),
     gitDirs: gitWrites(ws.path, true).map(realOf), // the files git commit writes, never a worktree's whole git folder (its config.worktree: a program Laki's own git runs)
     tmp: linux ? [...new Set([realOf('/tmp'), realOf(tmpdir())])] : [realOf('/tmp'), dirname(realOf(tmpdir()))], // a Mac's $TMPDIR is …/T: its folder's
-    write: [...(mkdirSync(join(dir, 'hooks-late'), { recursive: true, mode: 0o700 }), [late]), ...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
+    write: [realOf(late), ...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
     allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), keysDir(tab.id), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
     net: presetOf(tab)?.net,
@@ -142,7 +162,7 @@ export const netProxyUp = () =>
       if (!t || !ws || !wrapped(t) || presetOf(t)?.net !== 'list') return
       return netList(f => existsSync(join(ws.path, f)), t.preset ?? '', state.projects.find(p => p.id === ws.project)?.netAllow)
     },
-    ports: () => (daemonPort ? [daemonPort] : []), // localhost's, through the proxy: never the daemon's
+    ports: ownPorts, // localhost's, through the proxy: never one of Laki's own (S18: netAddr.ts ownPorts, not the daemon's alone)
     // S9: the password's own tab's process (a sibling's that read it with ps eww: refused); a bot's: under the daemon, in no tab
     verifyPeer: async (port, id) => (p => (id.startsWith('bot-') ? p.own : p.tab?.id === id))(await peerOn(port, proxyPort() ?? 0)),
     refused: (id, host) => {

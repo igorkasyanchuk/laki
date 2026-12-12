@@ -1,0 +1,294 @@
+// X9: Slack (Settings › Telegram › Slack): your own Slack app in Socket Mode, as Telegram's bot. Only this Mac calls
+// Slack (apps.connections.open, then a WebSocket out to the URL it gives; nothing listens here). Its app token (xapp-)
+// and bot token (xoxb-) in the Keychain (keychain.ts; else <data>/slack-*-token, 0600), never in state.json, the view,
+// a log or an error (scrub). Only paired Slack users count (a DM "pair <code>" while Settings shows a code); anyone else
+// is told once and refused (logged). Its level is Telegram's Answer (main.ts slackHooks.call): an agent's ask as a card
+// (Allow, Deny: an always-allow choice or a risky command opens Laki instead), "Name: task" in a DM or a mention to that
+// bot (its answer in the same thread), /bots, a file sent with a task (Telegram's way: in, never out). A turn's end
+// only with Progress on (off by default)
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { join } from 'node:path'
+import WebSocket from 'ws'
+import { readCapped } from '../shared/conn.ts'
+import type { Slack, SlackView } from '../shared/types.ts'
+import { changed, fileSave, imageSave, log, save, state } from './core.ts'
+import { dir } from './dir.ts'
+import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
+import { pushText, type Push } from './push.ts'
+import { redact } from './share.ts'
+
+// Slack's Web API, or tests' fake on this Mac (LAKI_SLACK_API, as LAKI_TELEGRAM_API)
+const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/api$/.test(process.env.LAKI_SLACK_API ?? '') ? process.env.LAKI_SLACK_API! : 'https://slack.com/api')
+const PAIR_MS = Number(process.env.LAKI_SLACK_PAIR_MS) || 10 * 60_000
+const FILE_MAX = 20 << 20 // as Telegram's
+const KEYS = { app: 'slack-app', bot: 'slack-bot' } as const
+const fileOf = (k: keyof typeof KEYS) => join(dir, `${KEYS[k]}-token`)
+const tok = (k: keyof typeof KEYS) => keyRead(KEYS[k], fileOf(k))
+keyFiles(() => (Object.keys(KEYS) as (keyof typeof KEYS)[]).map(k => [KEYS[k], fileOf(k)]))
+const S = (): Slack => (state.slack ??= {})
+export const APP_TOKEN = /^xapp-[\w-]{20,200}$/
+export const BOT_TOKEN = /^xoxb-[\w-]{20,200}$/
+// every place a token could show: an error, a URL
+export const slackScrub = (s: string) => s.replace(/xox[a-z]-[\w-]+|xapp-[\w-]+/g, '•••')
+// main.ts: call (Telegram's gate at Answer), ai (a bot's chat: aiAsk), botsView (/bots)
+type Rpc = (method: string, params?: Record<string, unknown>) => Promise<any>
+export const slackHooks: { call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string }, rpc: Rpc) => Promise<{ text?: string }>; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
+
+export const slackOn = () => !!state.slack?.keyed && !!state.slack.users?.length && !state.slack.off
+const paired = (u?: string) => !!u && !!state.slack?.users?.some(x => x.id === u)
+
+// one Web API call: its JSON, or an error in Slack's words, scrubbed
+async function api<R = Record<string, unknown>>(method: string, body: object, k: keyof typeof KEYS = 'bot', t = tok(k)): Promise<R> {
+  if (!t) throw new Error('no Slack app yet: its tokens in Settings › Telegram › Slack')
+  let res: Response
+  try {
+    res = await fetch(`${API()}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${t}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000), redirect: 'error' })
+  } catch (e) {
+    throw new Error(slackScrub(`Slack didn't answer (${(e as Error).message})`))
+  }
+  const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+  if (!j.ok) throw new Error(slackScrub(`Slack: ${j.error ?? res.status}`))
+  return j as R
+}
+const quiet = (p: Promise<unknown>) => void p.catch(e => log(`slack: ${slackScrub((e as Error).message)}`))
+const say = (channel: string, text: string, thread?: string, blocks?: object[]) => api<{ ts?: string }>('chat.postMessage', { channel, text: text.slice(0, 3900), ...(thread && { thread_ts: thread }), ...(blocks && { blocks }), unfurl_links: false })
+// a paired user's DM (conversations.open), kept while Laki runs
+const dms = new Map<string, string>()
+const dmOf = async (u: string) => dms.get(u) ?? (await api<{ channel?: { id?: string } }>('conversations.open', { users: u })).channel?.id ?? ''
+
+// ---------- pushes: an agent's ask as a card for each paired user (phone.ts send), its buttons a nonce's choices
+export type SlackRef = { channel: string; ts: string }
+const ALWAYS = /always|don't ask|do not ask|for (this|the) session|all edits|bypass/i
+export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): Promise<SlackRef[]> {
+  if (!slackOn()) return []
+  const { title, body } = pushText({ ...p, options: undefined })
+  const text = `*${redact(title)}*${body ? `\n${redact(body).slice(0, 2500)}` : ''}`
+  const opts = p.nonce && p.taps !== false ? (p.options ?? []).filter(o => !ALWAYS.test(o.label)).slice(0, 5) : []
+  const more = p.event === 'waiting' && (p.options?.length ?? 0) > opts.length
+  const blocks = [
+    { type: 'section', text: { type: 'mrkdwn', text } },
+    ...(opts.length ? [{ type: 'actions', elements: opts.map(o => ({ type: 'button', action_id: `laki_tap_${o.n}`, value: `${p.nonce}:${o.n}`, text: { type: 'plain_text', text: `${o.n}. ${o.label}`.slice(0, 70) }, ...(o.n === 1 && { style: 'primary' }) })) }] : []),
+    ...(more ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.taps === false ? 'A risky command: answer it in Laki on your Mac.' : 'Its other choices (always allow…): in Laki on your Mac.' }] }] : []),
+  ]
+  const refs: SlackRef[] = []
+  for (const u of state.slack?.users ?? []) {
+    try {
+      const channel = await dmOf(u.id)
+      dms.set(u.id, channel)
+      const m = await say(channel, text, undefined, blocks)
+      if (m.ts) refs.push({ channel, ts: m.ts })
+    } catch (e) {
+      log(`slack: a push to ${u.id}: ${slackScrub((e as Error).message)}`)
+    }
+  }
+  return refs
+}
+// an ask answered (said: what was picked) or gone: each card says so, its buttons gone
+export function slackDone(refs: SlackRef[], p: Push, said: string) {
+  const { title } = pushText({ ...p, options: undefined })
+  for (const r of refs) quiet(api('chat.update', { channel: r.channel, ts: r.ts, text: `*${redact(title)}*\n_${said}_`, blocks: [] }))
+}
+
+// ---------- pairing: a code for 10 minutes (Settings shows it), a DM "pair <code>" from the one who pairs
+let pair: { code: string; until: number } | undefined
+export function slackPair() {
+  if (!state.slack?.keyed) throw new Error('paste its tokens first')
+  pair = { code: randomBytes(4).toString('hex'), until: Date.now() + PAIR_MS }
+  sync()
+  changed()
+  return { ...pair }
+}
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+const told = new Set<string>() // someone not paired: told once (while Laki runs), each refusal logged
+function refuse(u: string, channel: string, thread?: string) {
+  log(`slack: refused a message from ${u}: not paired`)
+  if (told.has(u)) return
+  told.add(u)
+  quiet(say(channel, 'Laki takes messages only from people paired with it (Settings › Telegram › Slack on its Mac).', thread))
+}
+
+// ---------- Socket Mode: connections.open, a WebSocket to its URL, every envelope acknowledged; a dropped one again,
+// 1 s doubling to 60 s (back to 1 s on its hello)
+let sock: WebSocket | undefined
+let wait = 1000
+let timer: NodeJS.Timeout | undefined
+let up = false
+let stopped = false // the daemon going down: no new socket
+const wanted = () => !stopped && !!state.slack?.keyed && !state.slack.off && (!!state.slack.users?.length || (!!pair && pair.until > Date.now()))
+export function sync() {
+  if (wanted() && !sock && !timer) void connect()
+  if (!wanted() && sock) sock.close(), (sock = undefined)
+}
+const again = () => {
+  if (timer || !wanted()) return
+  timer = setTimeout(() => ((timer = undefined), void connect()), wait)
+  timer.unref?.()
+  wait = Math.min(wait * 2, 60_000)
+}
+async function connect() {
+  if (!wanted()) return
+  let url: string | undefined
+  try {
+    url = (await api<{ url?: string }>('apps.connections.open', {}, 'app')).url
+    if (!url || !/^wss:\/\/|^ws:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url)) throw new Error('Slack gave no socket')
+  } catch (e) {
+    S().notice = slackScrub((e as Error).message)
+    changed()
+    return again()
+  }
+  if (!wanted() || sock) return
+  const ws = (sock = new WebSocket(url))
+  ws.on('message', raw => void take(ws, String(raw)))
+  ws.on('close', () => {
+    if (sock === ws) sock = undefined
+    if (up) (up = false), changed()
+    again()
+  })
+  ws.on('error', e => log(`slack: its socket: ${slackScrub(e.message)}`))
+}
+type Env = { envelope_id?: string; type?: string; payload?: { event?: Ev } & Parameters<typeof tapped>[0] & Parameters<typeof slashOf>[0] }
+async function take(ws: WebSocket, raw: string) {
+  let e: Env
+  try {
+    e = JSON.parse(raw)
+  } catch {
+    return
+  }
+  if (!wanted()) return void ws.close() // a pair code ran out, no one paired: closed till one's shown
+  if (e.type === 'hello') return void ((wait = 1000), (up = true), S().notice && delete S().notice, changed())
+  if (e.type === 'disconnect') return ws.close() // Slack's own refresh: a new one at once
+  const slash = e.type === 'slash_commands' ? slashOf(e.payload) : undefined
+  if (e.envelope_id) ws.send(JSON.stringify({ envelope_id: e.envelope_id, ...(slash && { payload: { text: slash } }) })) // acknowledged first: Slack resends what waits 3 s
+  try {
+    if (e.type === 'events_api') await message(e.payload?.event ?? {})
+    else if (e.type === 'interactive') await tapped(e.payload ?? {})
+  } catch (x) {
+    log(`slack: ${slackScrub((x as Error).message)}`)
+  }
+}
+const botsList = () => {
+  const bs = slackHooks.botsView?.() ?? []
+  return bs.length ? bs.map(b => `• *${b.name}*: ${b.off ? 'off' : b.state}`).join('\n') + '\nSend one a task: “Name: what to do”.' : 'No bots yet: make one on the Bots page in Laki.'
+}
+function slashOf(p: { command?: string; user_id?: string } = {}) {
+  if (!paired(p.user_id)) return (log(`slack: refused ${p.command} from ${p.user_id}: not paired`), 'Laki takes commands only from people paired with it.')
+  return p.command === '/bots' ? botsList() : `Laki knows /bots only.`
+}
+// a button's tap: a paired user's, an ask's choice as Telegram's tap (phone.ts takeTap)
+async function tapped(p: { type?: string; user?: { id?: string }; actions?: { action_id?: string; value?: string }[]; channel?: { id?: string } }) {
+  if (p.type !== 'block_actions') return
+  if (!paired(p.user?.id)) return refuse(String(p.user?.id), String(p.channel?.id ?? ''))
+  for (const a of p.actions ?? []) {
+    const [nonce, n] = String(a.value ?? '').split(':')
+    if (a.action_id?.startsWith('laki_tap_') && /^[0-9a-f]{16}$/.test(nonce) && Number(n) > 0) await slackHooks.tap?.(nonce, Number(n))
+  }
+}
+// a bot by name, as Telegram's ("Reviewer: look at the PRs", "@Reviewer look…")
+function botNamed(text: string) {
+  const rx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  for (const b of [...(state.bots ?? [])].sort((x, y) => y.name.length - x.name.length)) {
+    const m = new RegExp(`^(?:@?${rx(b.name)}\\s*:|@${rx(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, 'i').exec(text)
+    if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
+  }
+}
+const AI_WHERE = 'Slack, in a thread: answer short, in plain Markdown; laki:// links and Laki\'s pages don\'t open there. From there your tools do only what the chat may: read the workspaces, screens and diffs, message an agent; anything else is for the Mac.'
+type Ev = { type?: string; subtype?: string; bot_id?: string; user?: string; text?: string; channel?: string; channel_type?: string; ts?: string; thread_ts?: string; files?: { name?: string; mimetype?: string; size?: number; url_private_download?: string }[] }
+async function message(ev: Ev) {
+  if (ev.type !== 'message' && ev.type !== 'app_mention') return
+  if (ev.bot_id || (ev.subtype && ev.subtype !== 'file_share')) return // its own, an edit, a join
+  if (ev.type === 'message' && ev.channel_type !== 'im') return // a channel's: its mentions only
+  const u = String(ev.user ?? '')
+  const channel = String(ev.channel ?? '')
+  const thread = ev.thread_ts ?? ev.ts
+  const text = String(ev.text ?? '').replace(/<@[A-Z0-9]+>/g, '').trim()
+  const code = /^pair\s+([0-9a-f]{8})$/i.exec(text)?.[1]
+  if (code && ev.channel_type === 'im') {
+    if (!pair || pair.until < Date.now() || !same(code.toLowerCase(), pair.code)) return void quiet(say(channel, 'That code ran out, or is no code of Laki\'s: show a new one in Settings › Telegram › Slack.', thread))
+    pair = undefined
+    const name = await api<{ user?: { real_name?: string; name?: string } }>('users.info', { user: u }).then(r => r.user?.real_name || r.user?.name || u, () => u)
+    S().users = [...(S().users ?? []).filter(x => x.id !== u), { id: u, name: name.slice(0, 80), at: Date.now() }]
+    told.delete(u)
+    log(`slack: paired ${u}`)
+    save(), changed()
+    return void quiet(say(channel, `Paired: Laki's asks come here, and “Name: task” goes to that bot. /bots lists them.`, thread))
+  }
+  if (!paired(u)) return refuse(u, channel, thread)
+  if (/^\/?bots$/i.test(text)) return void quiet(say(channel, botsList(), thread))
+  const b = botNamed(text)
+  if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))
+  if (!slackHooks.ai) return
+  const images: string[] = []
+  const files: string[] = []
+  for (const f of (ev.files ?? []).slice(0, 5)) {
+    try {
+      const p = await fileIn(f)
+      ;(p.image ? images : files).push(p.path)
+    } catch (e) {
+      return void quiet(say(channel, `Not taken: ${slackScrub((e as Error).message)}`, thread))
+    }
+  }
+  if (state.slack?.progress) quiet(say(channel, `_${b.name} is on it._`, thread))
+  const task = [b.text, ...files.map(f => `(a file: ${f})`)].join('\n')
+  log(`slack: ${u} asked ${b.name}`)
+  await slackHooks.ai({ text: task, images, context: AI_WHERE, bot: b.id }, (m, x = {}) => slackHooks.call!(m, x)).then(
+    r => quiet(say(channel, `*${b.name}:* ${redact((r.text ?? '').trim() || '(no answer)').slice(0, 3500)}`, thread)),
+    e => quiet(say(channel, `*${b.name}:* ${slackScrub((e as Error).message)}`, thread)),
+  )
+}
+// a file sent with a task: into Laki's images or files (core's imageSave, fileSave), with the bot token (Slack's private URLs)
+async function fileIn(f: NonNullable<Ev['files']>[number]) {
+  if ((f.size ?? 0) > FILE_MAX) throw new Error('over 20 MB')
+  const url = String(f.url_private_download ?? '')
+  const ok = url.startsWith('https://files.slack.com/') || (API() !== 'https://slack.com/api' && url.startsWith(API().replace(/\/api$/, '/')))
+  if (!ok) throw new Error("not Slack's file")
+  const res = await fetch(url, { headers: { authorization: `Bearer ${tok('bot')}` }, signal: AbortSignal.timeout(60_000), redirect: 'error' }).catch((e: Error) => {
+    throw new Error(slackScrub(`Slack didn't send the file (${e.message})`))
+  })
+  if (!res.ok) throw new Error(`Slack didn't send the file (${res.status})`)
+  const { buf, cut } = await readCapped(res, FILE_MAX)
+  if (cut) throw new Error('over 20 MB')
+  const name = String(f.name ?? 'file').replace(/[/\\]/g, '_').slice(0, 120)
+  const ext = (/\.(png|jpe?g|gif|webp)$/i.exec(name)?.[1] ?? '').toLowerCase()
+  return ext ? { image: true, path: await imageSave({ data: buf.toString('base64'), ext }) } : { image: false, path: await fileSave({ name, data: buf.toString('base64') }) }
+}
+
+// ---------- Settings: the tokens (auth.test), Progress, off, a user unpaired
+export async function slackSet(p: { appToken?: unknown; botToken?: unknown; progress?: unknown; off?: unknown; unpair?: unknown; forget?: unknown }) {
+  const s = S()
+  if (p.forget === true) {
+    keyWrite(KEYS.app, fileOf('app'), '')
+    keyWrite(KEYS.bot, fileOf('bot'), '')
+    delete state.slack
+    pair = undefined
+    sock?.close()
+  } else {
+    if (p.appToken !== undefined || p.botToken !== undefined) {
+      const a = String(p.appToken ?? '').trim()
+      const b = String(p.botToken ?? '').trim()
+      if (!APP_TOKEN.test(a)) throw new Error('an app-level token starts xapp- (its Basic Information › App-Level Tokens, with connections:write)')
+      if (!BOT_TOKEN.test(b)) throw new Error('a bot token starts xoxb- (its OAuth & Permissions)')
+      const me = await api<{ user_id?: string; team?: string }>('auth.test', {}, 'bot', b)
+      await keyWriteSafe(KEYS.app, fileOf('app'), a)
+      await keyWriteSafe(KEYS.bot, fileOf('bot'), b)
+      if (s.botUser && s.botUser !== me.user_id) delete s.users // another app: pair again
+      Object.assign(s, { keyed: true, botUser: me.user_id, team: me.team })
+      delete s.notice
+      sock?.close()
+    }
+    if (typeof p.progress === 'boolean') p.progress ? (s.progress = true) : delete s.progress
+    if (typeof p.off === 'boolean') p.off ? (s.off = true) : delete s.off
+    if (typeof p.unpair === 'string') (s.users = s.users?.filter(x => x.id !== p.unpair)), !s.users?.length && delete s.users
+  }
+  save()
+  sync()
+  changed()
+  return slackView() ?? { token: false }
+}
+export function slackView(): SlackView | undefined {
+  const s = state.slack
+  if (!s) return undefined
+  return { token: !!s.keyed, ...(s.team && { team: s.team }), ...(s.users?.length && { users: s.users.map(u => ({ id: u.id, name: u.name })) }), ...(s.progress && { progress: true }), ...(s.off && { off: true }), ...(s.notice && { notice: s.notice }), ...(up && { connected: true }), ...(pair && pair.until > Date.now() && { pairing: pair.until }) } // its code: slackPair's caller only
+}
+// main.ts, as the daemon starts and stops
+export const slackStart = () => sync()
+export const slackStop = () => ((stopped = true), clearTimeout(timer), (timer = undefined), sock?.close(), (sock = undefined))

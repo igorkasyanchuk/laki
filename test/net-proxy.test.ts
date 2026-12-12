@@ -8,7 +8,7 @@ import { connect, createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { publicAddr } from '../src/daemon/netAddr.ts'
+import { ownPorts, publicAddr, setOwnPorts } from '../src/daemon/netAddr.ts'
 import { hostOn, proxyDown, proxyDrop, proxyFor, proxyUp } from '../src/daemon/netProxy.ts'
 
 // a raw request through the proxy: its status line and what came after. then: once tunneled, sent through it; done
@@ -177,4 +177,22 @@ test("the proxy: a tab's password from another process is refused (verifyPeer), 
   await proxyDown()
   await proxyUp(join(home, 'net-proxy.json'), { list: () => ['localhost'], refused: () => {}, verifyPeer: async () => { throw new Error("couldn't tell") } })
   assert.match((await ask(one, CONNECT(one))).status, /^HTTP\/1\.1 407/)
+})
+
+// S18: the wrapper's proxy refuses every one of Laki's own ports (netAddr.ts ownPorts: wrapBox.ts netProxyUp's), not the
+// daemon's alone: inbound webhooks', the remote page's WebSocket proxy's, a share's
+test("the proxy: none of Laki's own ports (ownPorts: hooks', the WebSocket proxy's), though localhost is listed", async t => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-proxy-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const servers = await Promise.all([0, 1, 2].map(() => new Promise<ReturnType<typeof createServer>>(r => { const s = createServer(c => c.on('data', d => c.write(`${d}!`))); s.listen(0, '127.0.0.1', () => r(s)) })))
+  t.after(() => servers.forEach(s => s.close()))
+  const [hook, ws, other] = servers.map(s => (s.address() as AddressInfo).port)
+  setOwnPorts(() => [4321, undefined, hook, undefined, ws])
+  t.after(() => setOwnPorts(() => []))
+  await proxyUp(join(home, 'net-proxy.json'), { list: () => ['localhost'], refused: () => {}, ports: ownPorts })
+  t.after(proxyDown)
+  const one = proxyFor('tab1')
+  const CONNECT = (p: number) => `CONNECT localhost:${p} HTTP/1.1\r\nHost: localhost\r\nProxy-Authorization: Basic ${auth(one)}\r\n\r\n`
+  for (const p of [hook, ws]) assert.match((await ask(one, CONNECT(p))).status, /^HTTP\/1\.1 403/, String(p))
+  assert.equal((await ask(one, CONNECT(other), 'hi')).rest, 'hi!', 'another port on this Mac: through')
 })

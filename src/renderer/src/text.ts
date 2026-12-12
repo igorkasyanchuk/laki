@@ -3,7 +3,7 @@
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
-import { type CheckTally, type Found, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotView, type CheckTally, type Found, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1371,3 +1371,8 @@ export const dragHeight = (h: number, lo: number, hi: number) => (h > hi ? hi + 
 export const nearestOf = <K extends string>(h: number, hs: Record<K, number>) => (Object.keys(hs) as K[]).reduce((m, x) => (Math.abs(hs[x] - h) < Math.abs(hs[m] - h) ? x : m))
 export const flickTo = <K extends string>(h: number, v: number, hs: Record<K, number>) => nearestOf(h - v * 200, hs)
 
+
+// V14: a bot's face (ui.tsx BotFace): off, idle; at work or asking, so; V16: its last turn failed or past its Spend a
+// day, failed (never the smile), before unread's done
+export type Face = Partial<Pick<BotView, 'state' | 'unread' | 'off' | 'failed' | 'over'>>
+export const faceOf = (b: Face) => (b.off ? 'idle' : b.state === 'working' ? 'working' : b.state === 'asks' ? 'asks' : b.failed || b.over ? 'failed' : b.unread ? 'done' : 'idle')

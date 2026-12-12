@@ -118,7 +118,7 @@ export function webPushPayload(w: Webhook, p: Push) {
   p = shown(w, p)
   const { title, body } = pushText(p)
   const taps = buttons(p)
-  const o = { title: cut(title, 200), body: cut(body, 1500), tag: p.tab || title, ...(p.url && { url: p.url }), ...(p.badge !== undefined && { badge: p.badge }), actions: (taps.length > 2 ? [taps[0], taps.at(-1)!] : taps).map(o => ({ title: cut(o.label, 40), tap: `${p.nonce}:${o.n}:${tapSig(p.key ?? '', p.nonce!, o.n)}` })) }
+  const o = { title: cut(title, 200), body: cut(body, 1500), tag: p.tab || title, ...(p.url && { url: p.url }), ...(p.workspace && { ws: p.workspace }), ...(p.tab && { tab: p.tab }), ...(p.badge !== undefined && { badge: p.badge }), actions: (taps.length > 2 ? [taps[0], taps.at(-1)!] : taps).map(o => ({ title: cut(o.label, 40), tap: `${p.nonce}:${o.n}:${tapSig(p.key ?? '', p.nonce!, o.n)}` })) }
   while (Buffer.byteLength(JSON.stringify(o)) > PAYLOAD_MAX && o.body.length > 1) o.body = cut(o.body, Math.floor(o.body.length * 0.8))
   return o
 }

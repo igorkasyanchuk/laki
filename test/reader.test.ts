@@ -478,3 +478,44 @@ test('contextExcise (Context Surgery): its heavy tool outputs listed; picked one
   assert.equal(readFileSync(file, 'utf8'), before, 'its chat as it was')
   assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id).resumeId, 'chat-x', 'the tab you were in, on its own chat')
 })
+
+// R22: a codex chat whose subagent works while the chat itself is quiet: its rollout watched too, so the Reader is told
+// (the chat event) and reads its new step at once (not KID_AGAIN later); live as soon as each spawn line has its rollout
+test("R22: the Reader is told as a codex subagent's rollout grows, the chat's own file idle", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => (await rig.screen(tab.id)).includes('fake codex'), 'codex up')
+  const PARENT = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50'
+  const KID = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d'
+  const day = join(rig.home, '.codex', 'sessions', '2026', '12', '02')
+  mkdirSync(day, { recursive: true })
+  const line = (o: object) => `${JSON.stringify(o)}\n`
+  const call = (name: string, a: object, id: string) => line({ type: 'response_item', payload: { type: 'function_call', name, arguments: JSON.stringify(a), call_id: id } })
+  writeFileSync(join(day, `rollout-2026-12-02T10-00-00-${PARENT}.jsonl`), line({ type: 'session_meta', payload: { id: PARENT } }) + line({ type: 'event_msg', payload: { type: 'user_message', message: 'audit it' } }) + call('spawn_agent', { message: 'Check the tests' }, 'c1') + line({ type: 'response_item', payload: { type: 'function_call_output', call_id: 'c1', output: JSON.stringify({ agent_id: KID }) } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'running' })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { 'thread-id': PARENT } })
+  await until(async () => (await rig.tab(ws.id)).resumeId === PARENT, 'its chat named')
+  // its spawn line before the subagent's rollout is there: not live, the Reader asks again
+  let r = await until(async () => (x => x.said?.some((s: any) => s.kid) && x)(await rig.rpc('chatRead', { tab: tab.id })), 'the spawn line')
+  assert.equal(r.live, undefined, 'a spawn line with no rollout yet: asked again')
+  const kidFile = join(day, `rollout-2026-12-02T10-00-01-${KID}.jsonl`)
+  writeFileSync(kidFile, line({ type: 'session_meta', payload: { id: KID, source: { subagent: { thread_spawn: { parent_thread_id: PARENT } } } } }) + line({ type: 'event_msg', payload: { type: 'task_started' } }) + line({ type: 'event_msg', payload: { type: 'user_message', message: 'Check the tests' } }))
+  r = await until(async () => (x => x.live && x.bg?.length && x)(await rig.rpc('chatRead', { tab: tab.id })), 'matched: live, its chip at work')
+  const c = await connect(rig)
+  t.after(() => c.close())
+  await sleep(300)
+  const told = c.events.filter(e => e.ev === 'chat').length
+  appendFileSync(kidFile, call('shell', { command: ['bash', '-lc', 'npm test'] }, 's1'))
+  await until(() => c.events.filter(e => e.ev === 'chat' && e.tab === tab.id).length > told, "told by the subagent's rollout", 5000)
+  const now = await rig.rpc('chatRead', { tab: tab.id, v: r.v })
+  assert.deepEqual(now.said.find((s: any) => s.kid).kid.steps, ['shell: bash -lc npm test'], 'its new step read at once')
+  // its tab closed: its watches go with it
+  await rig.rpc('tabClose', { id: tab.id })
+  await sleep(300)
+  const after = c.events.filter(e => e.ev === 'chat').length
+  appendFileSync(kidFile, call('shell', { command: ['bash', '-lc', 'ls'] }, 's2'))
+  await sleep(800)
+  assert.equal(c.events.filter(e => e.ev === 'chat').length, after, 'closed: not told')
+})

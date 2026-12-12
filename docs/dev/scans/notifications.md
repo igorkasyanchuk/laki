@@ -99,6 +99,16 @@ drops it once `flowHooks.waitKey(id)` (the run's wait's options, none past it) i
 *More (n)…* to `phone.ts` `remotePage` (main.ts: remote access's origin while it runs and isn't open to anyone with the
 link; never its token, key or PIN), else the first 3; every choice is in the text either way. Tested in `test/push.test.ts`.
 
+X9: Slack (`slack.ts`, `state.slack`, the view's `slack` by `slackView`: no token, no code) rides `phone.ts`' `send`
+as Telegram does: `to()`'s `sl` (an agent's waits; a turn's end only with `progress`), the nonce kept with `sl` and its
+cards (`slMsg`, `slackDone` edits them), `takeTap(tap, false, true)` for a paired user's `block_actions` (an agent's ask
+only); an always-allow choice (`ALWAYS`) or a risky Bash command (`risky`, `slTaps`) gets no button. Socket Mode:
+`apps.connections.open` (the app token), a `ws` client to its URL (wss:, or 127.0.0.1 for tests' `LAKI_SLACK_API`), each
+envelope acknowledged before it's handled (a slash command's text in its ack), a drop again in 1 s doubling to 60 s
+(1 s after a `hello`), only while someone's paired or a code waits. Its calls through main.ts' `slackHooks.call`:
+Telegram's gate at Answer (`TELEGRAM_OK`'s `answer` methods, `TG_SAYS`, ANSWER's checks); "Name: task" to that bot's
+chat (`aiAsk`, queued). Tokens: keychain.ts `slack-app`, `slack-bot`, scrubbed from every error (`slackScrub`).
+
 Telegram (Settings › Telegram, `telegram.ts`; `state.telegram`, the view's `telegram` by `tgView`: no token, no code, no
 ids; `keyed`: a token is kept, so a view or a push never reads the key store) is your own bot, paired with one user in its private chat. The token: `telegramSet { token }` checks it with
 `getMe` (BotFullInfo: `username`, `has_topics_enabled`), keeps it by `keychain.ts` `keyWrite('telegram', <data>/telegram-token)`

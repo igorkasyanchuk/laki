@@ -9,9 +9,12 @@
 // daemon stops or its command changes. Its requests to the client (roots, sampling, elicitation) are refused; its
 // tools/list_changed is logged. A tools/call with a progressToken, from an agent that takes text/event-stream: answered
 // as a stream, its progress (by a token of Laki's, the agent's put back) and the server's log lines while it runs, then
-// the answer. ponytail: anything else is answered as JSON and an agent's GET stream is refused (405, as the spec allows),
-// so a log line with no such call running is dropped (an agent sees changed tools as its next chat lists them), and one
-// while two or more run (it names no call: it could be another agent's); one stdio pipe serves the calls in turn as the server answers
+// the answer. Anything else is answered as JSON. A14: an agent's GET stream (Accept: text/event-stream) is kept open,
+// a comment every KEEP_MS, and the server's tools/list_changed and resources/list_changed go to every agent's stream of
+// that server (`listens`, by its id: they outlive a restart of its process), so a live chat sees changed tools at once;
+// a GET without that Accept, or another method, 405. R23: an agent's notifications/cancelled reaches its own call (by its
+// tab and id), and a request whose connection ends cancels its calls still running. ponytail: a log line with no such
+// call running is dropped, and one while two or more run (it names no call: it could be another agent's); one stdio pipe serves the calls in turn as the server answers
 // them; it counts once in Resources as the daemon's own child, not per tab. Its stderr: the last 200 lines per server,
 // secrets masked (shared/secrets.ts' shapes, as the diagnostics do: share.ts redact; its own env's values too), kept past its end; the last 5 in the error a
 // call gets when it ends, all of them in Settings' Logs (mcpShareLogs). Its stats (mcpShareStats, Settings' status): the
@@ -21,16 +24,17 @@
 // answered with an error) and started again now
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import type { McpServer } from '../shared/mcp.ts'
 import { envSplit } from '../shared/env.ts'
-import { mcpProfile } from '../shared/wrap.ts'
+import { mcpBwrapArgv, mcpProfile } from '../shared/wrap.ts'
 import { ptySock } from '../ptyhost/proto.ts'
-import { log, mcpOf, realOf, runDir, sandboxBin, state } from './core.ts'
+import { log, mcpOf, realOf, sandboxBin, state } from './core.ts'
+import { argsFile, sbFile, wrapBin } from './wrapBox.ts'
 import { dir } from './dir.ts'
 import { redact } from './share.ts'
 import { daemonPort } from './remote.ts'
@@ -66,27 +70,38 @@ const isShared = (s: McpServer) => !!s.shared && !!s.command && !s.url
 // every server marked shared now: Settings' and each project's own
 const allShared = () => [...(state.settings?.mcp ?? []), ...state.projects.flatMap(p => p.config?.mcp ?? [])].filter(isShared)
 
-type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; streams: Map<string, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean; at: number; id: string }
+// owners (R23): a call's Laki id by its tab and the agent's own id ('<tab>:<JSON id>'): only that tab's cancel reaches it
+type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; owners: Map<string, number>; streams: Map<string, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean; at: number; id: string }
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } }
 const kids = new Map<string, Child>() // by idOf
-type Stat = { calls: number; errors: number; ms: number; last?: number }
+type Stat = { calls: number; errors: number; ms: number; last?: number; changed?: number }
 const stats = new Map<string, Stat>() // by idOf: the agents' calls since the daemon started, past a process's end
 const statOf = (id: string) => stats.get(id) ?? stats.set(id, { calls: 0, errors: 0, ms: 0 }).get(id)!
 
 // its process: under sandbox-exec when it says so, on a Mac (wrap.ts mcpProfile: the same URL either way, so a switch
-// of it starts the process again, not the agents); off a Mac, or sandbox-exec gone: refused, never run unboxed
-// The profile goes in a file of its own (<data>/run/mcp-*.sb, 0600: the data folder it denies, so the server can't read
-// it either), its paths written in, never in argv where ps shows every process its text and your secrets' paths;
-// removed as the process ends, and at the daemon's start (restoreAll's sweep of run/)
+// of it starts the process again, not the agents); S18: on Linux under bubblewrap (mcpBwrapArgv); neither there:
+// refused, never run unboxed. The profile, or bwrap's arguments, in a file of its own (<data>/run/mcp-*, 0600: the data
+// folder it denies, so the server can't read it either; wrapBox.ts sbFile, argsFile), never in argv where ps shows every
+// process its text and your secrets' paths; removed as the process ends (bwrap's at once: it reads them on fd 3), and at
+// the daemon's start (restoreAll's sweep of run/)
 function spawnOf(s: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
   if (!s.sandbox) return spawn(s.command!, s.args ?? [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
-  const bin = process.platform === 'darwin' ? sandboxBin() : undefined
+  const linux = process.platform === 'linux'
+  const bin = linux ? wrapBin() : process.platform === 'darwin' ? sandboxBin() : undefined
+  if (!bin && linux) throw new Error("its sandbox is bubblewrap (bwrap), not on this computer: install it (sudo apt install bubblewrap, sudo dnf install bubblewrap or sudo pacman -S bubblewrap), or turn its Sandbox off to run it")
   if (!bin) throw new Error("its sandbox is macOS's sandbox-exec, not on this machine: turn its Sandbox off to run it")
-  const { text, params } = mcpProfile({ home: realOf(homedir()), data: realOf(dir), ptySock: realOf(ptySock()) }) // the pty host's socket too (its own, out of the data folder when that's long)
-  const vals = new Map<string, string>()
-  for (let i = 0; i + 1 < params.length; i += 2) (([k, ...v]) => vals.set(k, v.join('=')))(params[i + 1].split('='))
-  const file = join(runDir, `mcp-${randomBytes(8).toString('hex')}.sb`)
-  writeAtomic(file, text.replace(/\(param "(P\d+)"\)/g, (_, k: string) => JSON.stringify(vals.get(k) ?? '')), 0o600) // SBPL's strings escape as JSON's do: \" and \\
+  const o = { home: realOf(homedir()), data: realOf(dir), ptySock: realOf(ptySock()) } // the pty host's socket too (its own, out of the data folder when that's long)
+  if (linux) {
+    const file = argsFile(mcpBwrapArgv(o, existsSync), 'mcp')
+    const fd = openSync(file, 'r')
+    try {
+      return spawn(bin, ['--args', '3', s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe', fd] })
+    } finally {
+      closeSync(fd)
+      rmSync(file, { force: true })
+    }
+  }
+  const file = sbFile(mcpProfile(o), 'mcp')
   try {
     const p = spawn(bin, ['-f', file, s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe'] })
     p.once('exit', () => rmSync(file, { force: true })).once('error', () => rmSync(file, { force: true }))
@@ -115,13 +130,13 @@ export function mcpShareLogs(p: { name: string; project?: string }) {
   const s = sharedNamed(p)
   return { lines: logs.get(idOf(s)) ?? [], running: !!live(idOf(s)) }
 }
-export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number } // at: started; last: its last call; ms: a call's mean
+export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number } // at: started; last: its last call; ms: a call's mean; inFlight (A14): its calls waiting now, while it runs; toolsChangedAt: its last tools/list_changed
 // Settings' status, each shared server of Settings' (or a project's) by name
 export function mcpShareStats(p: { project?: string } = {}): Record<string, McpShareStat> {
   return Object.fromEntries(sharedIn(p?.project).map(s => {
     const c = live(idOf(s))
     const st = statOf(idOf(s))
-    return [s.name, { running: !!c, ...(c && { pid: c.p.pid, at: c.at }), ...(st.last && { last: st.last }), calls: st.calls, errors: st.errors, ...(st.calls && { ms: Math.round(st.ms / st.calls) }) }]
+    return [s.name, { running: !!c, ...(c && { pid: c.p.pid, at: c.at, inFlight: c.waits.size }), ...(st.last && { last: st.last }), ...(st.changed && { toolsChangedAt: st.changed }), calls: st.calls, errors: st.errors, ...(st.calls && { ms: Math.round(st.ms / st.calls) }) }]
   }))
 }
 // Settings' Restart: stopped (a call running gets an error, as at any end) and started again now
@@ -168,7 +183,7 @@ function child(s: McpServer): Child {
   if (was) was.p.kill(), kids.delete(id) // its Sandbox switched: started again
   const base = state.settings?.hideSecrets ? envSplit(process.env).pass : process.env // as an agent's environment has it
   const p = spawnOf(s, { ...base, ...(s.env ?? {}) })
-  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox, at: Date.now(), id }
+  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), owners: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox, at: Date.now(), id }
   p.stdout!.setEncoding('utf8')
   p.stdout!.on('data', (d: string) => {
     c.buf += d
@@ -184,7 +199,7 @@ function child(s: McpServer): Child {
       }
       if (typeof m.id === 'number' && !m.method) (f => f && (c.waits.delete(m.id as number), f(m)))(c.waits.get(m.id))
       else if (m.method && m.id !== undefined) send(c, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Laki shares this server: it takes no requests from it' } }) // roots, sampling, elicitation
-      else if (m.method === 'notifications/tools/list_changed') log(`mcp share ${s.name}: its tools changed (an agent's next chat lists them)`)
+      else if (m.method === 'notifications/tools/list_changed' || m.method === 'notifications/resources/list_changed') tell(id, s.name, m.method)
       else if (m.method === 'notifications/progress') c.streams.get(String((m.params as { progressToken?: unknown } | undefined)?.progressToken))?.(m)
       else if (m.method === 'notifications/message' && c.streams.size === 1) for (const f of c.streams.values()) f(m) // a log line names no call: only when one is running, never another agent's
     }
@@ -218,18 +233,49 @@ function child(s: McpServer): Child {
   return c
 }
 let tokens = 0 // progress tokens of Laki's
+// A14: the agents' GET streams, by the server's id (a restart of its process keeps them), each a comment every KEEP_MS
+const listens = new Map<string, Set<ServerResponse>>()
+const KEEP_MS = 25_000
+const LISTEN_MAX = 64 // a server's streams at once
+function listen(id: string, tab: string, res: ServerResponse) {
+  const all = listens.get(id) ?? listens.set(id, new Set()).get(id)!
+  if (all.size >= LISTEN_MAX) return void (res.writeHead(503, { 'retry-after': '30' }), res.end())
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'mcp-session-id': `laki-${tab}` })
+  res.flushHeaders()
+  all.add(res)
+  const t = setInterval(() => res.write(': keepalive\n\n'), KEEP_MS).unref()
+  res.once('close', () => (clearInterval(t), all.delete(res), all.size || listens.delete(id)))
+}
+// its tools or resources changed: told to every agent's stream of it, now
+function tell(id: string, name: string, method: string) {
+  if (method === 'notifications/tools/list_changed') statOf(id).changed = Date.now()
+  const all = listens.get(id)
+  log(`mcp share ${name}: its ${method.split('/')[1]} changed (${all?.size ?? 0} agent stream${all?.size === 1 ? '' : 's'} told)`)
+  for (const r of all ?? []) if (!r.destroyed) r.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', method })}\n\n`)
+}
 const send = (c: Child, m: Rpc) => void c.p.stdin!.write(`${JSON.stringify(m)}\n`)
-function ask(c: Child, method: string, params: unknown): Promise<Rpc> {
+// own: the agent's call (its tab and id) and the HTTP request's ids, so its cancel, or the request's end, reaches it (R23)
+function ask(c: Child, method: string, params: unknown, own?: { key: string; ids: Set<number> }): Promise<Rpc> {
   const id = c.next++
   const st = method === 'initialize' ? undefined : statOf(c.id) // an agent's call, not Laki's own initialize
   const t0 = Date.now()
   if (st) (st.calls++, (st.last = t0))
-  const done = (m: Rpc) => (st && ((st.ms += Date.now() - t0), m.error && st.errors++), m)
+  if (own) c.owners.set(own.key, id), own.ids.add(id)
+  const done = (m: Rpc) => (own && (c.owners.get(own.key) === id && c.owners.delete(own.key), own.ids.delete(id)), st && ((st.ms += Date.now() - t0), m.error && m.error.code !== -32800 && st.errors++), m) // a cancel (R23): not the server's error
   return new Promise(ok => {
     const t = setTimeout(() => c.waits.delete(id) && ok(done({ error: { code: -32001, message: `no answer in ${CALL_MS / 60000} minutes` } })), CALL_MS)
     c.waits.set(id, m => (clearTimeout(t), ok(done(m))))
     send(c, { jsonrpc: '2.0', id, method, params })
   })
+}
+// R23: a call cancelled (its agent's notifications/cancelled, or its HTTP request gone): the server told by Laki's id, the
+// wait answered now, so it never holds the server (nor its idle stop) for CALL_MS
+function cancel(c: Child, id: number, reason?: unknown) {
+  const f = c.waits.get(id)
+  if (!f) return
+  c.waits.delete(id)
+  send(c, { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id, ...(typeof reason === 'string' && reason && { reason: reason.slice(0, 200) }) } })
+  f({ error: { code: -32800, message: 'cancelled' } })
 }
 
 // POST /mcp/<id>/<tab> with its key as Authorization: Bearer: one JSON-RPC message (or a batch) from an agent, answered
@@ -243,7 +289,8 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
   const s = mcpOf(tab).find(x => isShared(x) && idOf(x) === m[1]) // one this tab's agent is given, as it is now
   if (!s) return out(404, { error: 'no such shared MCP server for this tab (its settings changed: start the agent again)' })
   if (req.method === 'DELETE') return out(200)
-  if (req.method !== 'POST') return out(405, undefined, { allow: 'POST, DELETE' })
+  if (req.method === 'GET' && /text\/event-stream/.test(String(req.headers.accept ?? ''))) return listen(idOf(s), tab.id, res)
+  if (req.method !== 'POST') return out(405, undefined, { allow: 'GET, POST, DELETE' })
   let body = ''
   for await (const chunk of req) {
     body += chunk
@@ -263,11 +310,21 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
   }
   const init = await c.init
   if (init.error) return out(502, { jsonrpc: '2.0', id: null, error: init.error })
+  // R23: this request's calls: its end (the agent stopped waiting, its connection gone) cancels the ones still running
+  const ids = new Set<number>()
+  res.once('close', () => { if (!res.writableEnded) for (const d of [...ids]) cancel(c, d, 'the agent went away') })
+  const own = (rid: unknown) => ({ key: `${m[2]}:${JSON.stringify(rid)}`, ids })
   const one = async (r: Rpc): Promise<Rpc | undefined> => {
-    if (r.id === undefined || r.id === null) return undefined // an agent's notification: dropped (a cancel names its own ids, another agent's to the server)
+    if (r.id === undefined || r.id === null) {
+      // an agent's notification: dropped, but its cancel: by its own id, its tab's calls only (never another tab's)
+      const rid = (r.params as { requestId?: unknown } | undefined)?.requestId
+      const d = r.method === 'notifications/cancelled' && (typeof rid === 'string' || typeof rid === 'number') ? c.owners.get(own(rid).key) : undefined
+      if (d !== undefined) cancel(c, d, (r.params as { reason?: unknown }).reason)
+      return undefined
+    }
     if (r.method === 'initialize') return { jsonrpc: '2.0', id: r.id, result: init.result }
     if (r.method === 'ping') return { jsonrpc: '2.0', id: r.id, result: {} }
-    const a = await ask(c, String(r.method ?? ''), r.params)
+    const a = await ask(c, String(r.method ?? ''), r.params, own(r.id))
     return { jsonrpc: '2.0', id: r.id, ...(a.error ? { error: a.error } : { result: a.result }) }
   }
   const head = { 'mcp-session-id': `laki-${m[2]}` }
@@ -279,7 +336,7 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
     const ev = (o: Rpc) => void (!res.destroyed && res.write(`event: message\ndata: ${JSON.stringify(o)}\n\n`))
     c.streams.set(mine, n => ev(n.method === 'notifications/progress' ? { ...n, params: { ...(n.params as object), progressToken: tok } } : n))
     try {
-      const a = await ask(c, 'tools/call', { ...p, _meta: { ...p!._meta, progressToken: mine } })
+      const a = await ask(c, 'tools/call', { ...p, _meta: { ...p!._meta, progressToken: mine } }, own(msg.id))
       ev({ jsonrpc: '2.0', id: msg.id, ...(a.error ? { error: a.error } : { result: a.result }) })
     } finally {
       c.streams.delete(mine)
@@ -297,4 +354,5 @@ export function mcpShareStop(all = false) {
   const now = new Set(allShared().map(idOf))
   for (const [id, c] of kids) if (all || !now.has(id)) (c.p.kill(), kids.delete(id), log(`mcp share ${c.name}: stopped`))
   for (const m of [logs, stats]) for (const id of m.keys()) if (!now.has(id)) m.delete(id) // a server no longer shared, or changed (a new id): its lines and stats go
+  for (const [id, rs] of listens) if (all || !now.has(id)) for (const r of rs) r.end() // its agents' streams end (A14): they GET again, from the server as it is now
 }

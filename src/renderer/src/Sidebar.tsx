@@ -1,6 +1,7 @@
 // The sidebar: its head, the picked rows' bar, Needs you, Pinned, each project's workspaces (its groups, the ones being
 // made), the timers and the foot (Sidebar), and what its rows are made of (sideOf: a workspace's row, a group's head,
 // the peek card App shows over everything). App renders them with what appCtx.ts says they read.
+import { ServersSide } from './RemoteServers'
 import { ToolGroup } from './TabBar'
 import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
@@ -170,6 +171,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   // ⌘J: the next tab that needs you (waiting first, then done unseen; the Dock's count), around
   // the Needs you list's cards: answered as main's notification actions do (answer refuses a menu that changed)
   const needsApi: NeedsApi = {
+    toast: (text, undo) => toast(text, undo),
     botOpen: id => setDialog({ bots: id }), // Bots (Labs): one that asks you
     unanswered: (id, o) => call('unanswered', { id, ...o }), // Needs you › Unanswered (unanswered.ts)
     flowOn: f => call('flowPause', { id: f.id, source: f.source, project: f.project, on: true }).catch(e => toast((e as Error).message)), // a paused workflow's card: on again, it leaves
@@ -867,6 +869,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
           <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} bots={view.bots?.filter(b => b.state === 'asks')} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
+        {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (
           <div className="project pinned">
             <div className="project-head" role="treeitem" aria-level={1} aria-expanded aria-label="Pinned" tabIndex={-1}>

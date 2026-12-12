@@ -42,10 +42,13 @@ usedPercent, resetsAt? }] }] }` (`quotaRead`): each account a row (agent and sou
 accounts a source and 8 windows an account (`QUOTA_MAX`). No reader of Laki's own takes another app's token (Copilot,
 Cursor, z.ai…): a quota source covers them.
 
-Forecast (`shared/forecast.ts`, `usage.ts` `withForecast` on `usage`'s answer): each account's window keeps its last
-6 readings in memory (`keep`: a new one only when its time or percent moved), and `forecast` gives `left` on the
-window, the minutes until 100% at the pace since the window's last reset (`used` fell or `resets` moved); none with
-fewer than 2 readings since it, no pace, or a reset before it'd get there. The status bar's ring shows *~25 min left*
+Forecast (`shared/forecast.ts`, `usage.ts` `withForecast` on `usage`'s answer): each account's window, per source
+(the status line's week and the endpoint's can differ by a point: a switch is no pace), keeps its last 6 readings in
+memory (`keep`: a new one only when its time or percent moved; the newest takes the last one's place till that one is
+`FORECAST_GAP`, 2 minutes, past the one before, so six span 8 minutes or more, not one busy minute of status lines), and
+`forecast` gives `left` on the window, the minutes until 100% at the pace since the window's last reset (`used` fell or
+`resets` moved); none with readings over less than `FORECAST_SPAN` (5 minutes: a whole percent's one step in a minute
+was a week at 80% *~6 min left*), no pace, or a reset before it'd get there. The status bar's ring shows *~25 min left*
 in the waiting color under `FORECAST_WARN` (45 minutes); the popover's row says it on any window that has one, and
 under a window that runs out soon, *Using the most:* the account's two tabs with the highest cost (ponytail: their
 chats' use since they began, not only in that window). A daemon restart starts the readings over;

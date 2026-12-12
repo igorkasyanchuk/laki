@@ -753,7 +753,7 @@ function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
     }
     const on = async (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || !e.data || typeof e.data !== 'object' || e.data.jsonrpc !== '2.0') return
-      const { id, method, params } = e.data as { id?: number | string; method?: string; params?: any }
+      const { id, method, params } = e.data as { id?: number | string; method?: string; params?: { height?: unknown; url?: unknown; name?: unknown; arguments?: Record<string, unknown>; content?: unknown } }
       const reply = (r: { result?: unknown; error?: { code: number; message: string } }) => id !== undefined && post({ id, ...r })
       const no = (message: string, code = -32000) => reply({ error: { code, message } })
       const { app: a, tab: t } = now.current
@@ -780,7 +780,7 @@ function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
           return reply({ result: await api.appCall(t.id, a.id, name, params?.arguments ?? {}) })
         }
         if (method === 'ui/message') {
-          const text = (Array.isArray(params?.content) ? params.content : []).map((c: any) => (c?.type === 'text' ? String(c.text ?? '') : '')).join('\n').trim()
+          const text = (Array.isArray(params?.content) ? params.content : []).map((c: { type?: unknown; text?: unknown } | null) => (c?.type === 'text' ? String(c.text ?? '') : '')).join('\n').trim()
           if (text && !whole(text)) return no(`a message ${UNSHOWN}`)
           if (!text || !(await ask(`The ${a.server} app wants to send ${t.name} a message`, { text, ok: 'Send' }))) return no('you said no')
           await api.send(t.id, text)

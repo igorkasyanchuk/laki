@@ -27,7 +27,9 @@ level, `botAsk` and `botStop` at answer, the rest at Full):
 - `botSet { id, … }`: every field checked first, all or nothing (`patch`): a color of `TAB_COLORS`, a backend of four,
   an effort of `EFFORTS`, projects that exist, a spend a day of 0.01 to 1000 dollars (null: none), the Memory list as
   edited (`memoryOf`: a learned item sent without `auto` drops `auto` and `by`: Keep it as yours; none is made a learned
-  one), `instructions` (`AI_CONTEXT_MAX`; `botSystem` puts it after About as the user's rules), `group` (40, `''`
+  one), `instructions` (`AI_CONTEXT_MAX`; `botSystem` puts it after About as the user's rules), `goal` (A10: one line, `BOT_GOAL_MAX` 300, past it refused, `''`
+  clears it; `botSystem`'s `Your goal:` line after the rules; the user's alone: no tool of the bot's sets it; BotChat's bar
+  over its message box, Edit in place; `laki bot set --goal`, `laki bot ls` shows it), `group` (40, `''`
   clears), `pinned` and `railPin` (`true` stamps now, kept if set; `null` clears; a rail pin past `RAIL_PINS` refused:
   "The rail holds 5 pins: unpin one first"); `seen` (the page's, as it shows the chat) clears the unread mark.
 - `botRm { id }`: its ask stopped and its chat forgotten (`ai.ts` `aiForget`), then its folder to the Trash
@@ -150,7 +152,13 @@ skipped: set a check-in, open it again or mark it done. U13: a waiting one's `wa
 review, you, time) and `waitNote` (80 characters), from `botTasks` or the Tasks tab (`tasksOf`), both checked and gone
 as it leaves waiting; botsView's `waitGuess` fills in agent or ci for one that says neither from its workspaces (an
 agent at work or asking; its PR's checks running), never kept (a guess sent back isn't taken). The Tasks tab's
-`WaitLine`: on what, the note, how long; on you in `--waiting`. **Its workspaces**
+`WaitLine`: on what, the note, how long; on you in `--waiting`. W6: `BotTask.after`, its tasks it waits on (`BOT_AFTER`,
+`afterOf`: its own, not itself, no cycle, from `botTasks` add and set or a changed one from the Tasks tab;
+`afterTidy`: a blocker gone, deleted or given away, gone from each after); `blockersOf` (types.ts) is what isn't done
+(the tab's *blocked*). Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
+wakes it once (`botReport`). A blocker's workspace failing (its agent stopped on an error, its Done check over, its PR
+closed unmerged: `blockerFailed`) tells each bot with a task on it that another waits on, once a task and workspace
+(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. **Its workspaces**
 (`laki_bot_workspaces`: the ones it started, each one's agents, PR, checks, Done check and last line). **Another bot**
 (`laki_bot_message { to, text, wait, files }`): `botRun` with `sender` and `origin` "<name> (another bot)", never the
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day
@@ -161,7 +169,14 @@ user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask
 instead of `when`, in a project of its Projects only (`botRoutine`, and `scheduleSet` for any caller); its ask's
 origin `an event` (ai.ts `originOf`: `event: <name>`), what came with it fenced by `fillEvent`; `BOT_EVENT_DAY` (20) a
 day at most (its `perDay` up to it), the rest `dropped:`, said once a day in its chat (`botHooks.say`, bots.ts
-`botSay`); an event on a bot's own workspace's branch (`fromBot`) skipped (except: @bots). **Folders** (`Bot.folders`, `foldersOf` checks each as it's set: there, a folder, never
+`botSay`); an event on a bot's own workspace's branch (`fromBot`) skipped (except: @bots). W5: Tidy memory, a routine
+with `action: 'tidy-memory'` (`TIDY_ACTION`, kept on a bot's task only): no turn of its chat, `botHooks.tidy`
+(botWork.ts `botTidy`): its learned lines (auto, never the user's) to one tool-free `aiOnce` (its backend and preset,
+in its spend a day: `botSpend`), the JSON plan `{ merge: [[ids], text][], drop: [ids] }` checked whole
+(shared/memoryTidy.ts `validateTidyPlan`: an unknown id, a line of the user's, one in two places or a merged line past
+`MEMORY_AUTO_LEN` refuses all of it: the run fails) and kept as `Bot.tidy` (Bots.tsx `BotTidy`, the card);
+`botTidyAnswer` (the user's: no agent) applies it at the Yes as one change (`applyTidyPlan`, checked again: a merged
+line takes its first's place, `was` its lines) or drops it at the No. `Bot.never`: skipped, and why (schedule.ts). **Folders** (`Bot.folders`, `foldersOf` checks each as it's set: there, a folder, never
 `/`, Laki's data folder or one holding it): `laki_bot_files` (list, search; delete and move a card, `botFileAct` at the
 Yes, a delete to the Trash), `laki_bot_read` (256 KB), `laki_bot_write` (Read & write ones only); `pathIn` realpaths
 every path inside its folders or its own artifacts, never its `.vault`. **Artifacts** (`laki_bot_artifact`, into
@@ -180,7 +195,7 @@ reset, then a line and back. The call log's row names the backend that ran (`run
 clears `limited`.
 
 **Levels** (`Bot.level`: Laki only unless set; Settings › Permissions; Full needs botSet's `confirm: 'FULL'`). At Ask me
-and Full its CLI runs under `sandbox-exec` (`bots.ts` `botBox`, `shared/wrap.ts` `wrapProfile`): cwd and writes its
+and Full its CLI runs under `sandbox-exec` (`bots.ts` `botBox`, `shared/wrap.ts` `wrapProfile`; S18: on Linux under bubblewrap, `bwrapArgv`'s same rules, its net list by the proxy's env only; the profile or bwrap's arguments in a 0600 file of `run/`, never argv, removed by `BoxRun.done` as it ends): cwd and writes its
 work folder (`<bot>/work`) and Read & write folders (and its account's), reads its artifacts and the call's own files
 in Laki's data folder, none of the rest of it nor `SECRET_HOME`; the network all, or `Bot.net`'s sites through Laki's
 proxy (`proxyFor('bot-<id>')`, wrapBox.ts' list). It can't read daemon.json there, so its `laki mcp` runs outside
@@ -191,7 +206,7 @@ profile without `tools:`, opencode's permission `allow` at Full, a permission at
 for a bot: Allow once, **Always for this bot** (`Bot.allowTools`: a tool, or `Bash(<first two words>:*)`; a chained
 command is asked each time), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
 Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
-or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it). `ponytail:` macOS only.
+or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it).
 
 **From Telegram** (`telegram.ts` `botNamed`): "Name: task" or "@Name task" goes to that bot (`tgHooks.ai` with `bot`),
 its answer back with its name, its question's buttons answered in its chat (`lastBot`); `/bots` (with Bots on) lists
@@ -312,8 +327,7 @@ per claude account as Laki AI's key is (keychain.ts keyWriteSafe), given only in
 never argv, a log or the view). Its env's own way (`CLAUDE_AUTH_ENV`: an API key, a gateway, a cloud) needs none. None:
 `cli` refuses before it starts (`BOX_SIGN_IN`), the view's `claudeToken: 'needed'` shows the card, and `fallbackWhy`
 skips such a claude. One saved but still wrapped (a Developer ID build, no window yet to unwrap it) counts as set and says
-to open Laki (`BOX_LOCKED`). At Ask me its commands don't get the token (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`); at Full
-they do, as the scrub would force claude's default mode. `signInHelp` says claude's own sign-in errors with what to do
+to open Laki (`BOX_LOCKED`). At Ask me its commands don't get the token (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`). S19: claude itself never gets it either: `claudeProxy.ts` gives the turn a sentinel as `CLAUDE_CODE_OAUTH_TOKEN` and its 127.0.0.1 proxy as `ANTHROPIC_BASE_URL`, which swaps the token in for api.anthropic.com only and forgets the sentinel as claude ends; at Full (no scrub: it would force claude's default mode) its commands see only that sentinel. A base URL of the user's own: the token as before. `signInHelp` says claude's own sign-in errors with what to do
 by how it signed in (`signInWay`: its token, a new one; its env's key, check it; else /login).
 The New bot form picks Runs with (`BackendPick`: ready or why not) and Laki only or Ask me before it's made.
 
@@ -325,8 +339,10 @@ chat's message it was started from (`quote`, fenced, the model's only: ai.ts `sa
 (`botThreadSaid`, the chip's count without tool lines). 5 open (`THREADS_OPEN`); 30 kept with the closed ones, the oldest
 closed one's file gone past that; one quiet for 7 days closes as `botsView` is made (`threadsTidy`). One chat of a bot at
 work at once: `aiWake.active(id)` is the busy one, `botNow(id)` is it (else the main chat) for its tools' cards, asks,
-Activity lines and `botOfCall`'s turn check; aiAsk refuses another of its chats meanwhile (ponytail: refused, said back
-in its box, not queued). `botMade` stores the thread a workspace was started from (`fromBot.thread`); `wokenChat` sends
+Activity lines and `botOfCall`'s turn check; a message to another of its chats meanwhile waits in that chat's
+queue (A15: the box sends `queue`; `Queued.at`), and as a turn of the bot's ends with none of its own waiting, aiAsk's
+finally drains the bot's other chat whose oldest is oldest (drain puts it back while the bot works elsewhere); one sent
+without `queue` (`laki bot ask`) is refused as before. `botMade` stores the thread a workspace was started from (`fromBot.thread`); `wokenChat` sends
 a wake-up there while it's open, when every event in it is that thread's (a mix: the main chat, whole). `botsWake` and
 scheduled asks wait while any of its chats works. `botRm` forgets each thread's chat; its folder (threads too) goes to
 the Trash. Fresh chat (R11) is the main chat's only.
@@ -361,7 +377,7 @@ A9, suggestions (`Bot.suggestions`, `dismissedSuggestions`; botWork.ts): `laki_b
 main.ts BOT_OWN gives the bot; BOT_ANY and BOT_WHERE: a kept bot's project its own) adds `{ title ≤80, why ≤200, project? }`,
 SUGGEST_MAX open, the same title (`sugKey`: case and marks aside) once, one dismissed refused SUGGEST_DAYS ("dismissed on
 <date>"). The window's `botSuggestion` (`start`: `botTasks` add, then `botRun` as Laki's line, origin "Laki (the user started your suggestion)":
-"Start: <title>", never the user's own message, as the words are the bot's; `botMay` first, so an off bot's Start is
+"Start: <title>" (A15: "Start (in <name>, project <id>): …" when it named a project), never the user's own message, as the words are the bot's; `botMay` first, so an off bot's Start is
 refused; `dismiss`; `undo`). botsTick drops dismissals past 30 days. Nothing notifies: botAsks.ts reads only
 `last` and `state`. Bots.tsx `BotSuggestions` over the main chat's composer (none in a thread), Dismiss's Undo inline.
 `laki_bot_suggest` is left out of ALWAYS_LOAD (its schema past 24 KB).

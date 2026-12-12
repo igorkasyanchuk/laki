@@ -83,7 +83,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   pins to the top and the rail). The rail's Bots: a chat each; its questions show in Needs you. A bot keeps its own
   task list and check-ins, routines (at your Yes), artifacts and pages (specs and brainstorms of its own), folders you
   give it (Read, or Read & write), messages other bots, ships, merges a green PR and archives on its own (only the workspaces it started; its Activity tab lists what it did; Never ask me: no questions at all), and at Ask me
-  or Full works itself in Laki's sandbox (its work folder; your projects read only). From Telegram: *Name: task*, `/bots`. Usage
+  or Full works itself in Laki's sandbox (its work folder; your projects read only). From Telegram or Slack: *Name: task*, `/bots`. A group's *Room*:
+  one chat for its bots, @Name or a bot's topic words pick who answers. Usage
   and its Limits show what each costs (its asks and its workspaces'), its Spend a day counts both, and its vault keeps
   tokens no AI sees, filled in only in requests Laki makes to the sites you list. `laki bot`.
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
@@ -291,7 +292,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   anyone with the link, if you type *confirm* (a red warning says what that risks; 24 hours at most); or through Tailscale, for your
   tailnet's devices only (a PIN too if you like), or with Funnel and a PIN for the internet. Its link opens once, in one tab;
   copy the link and the PIN apart, or *Copy all* for both in one message. End to end: what the phone and the Mac say is
-  sealed between them, so the tunnel's provider can't read or log it.
+  sealed between them, so the tunnel's provider can't read or log it. *Servers* (a first step): another Laki's workspaces
+  and asks in your sidebar, read only, through its remote access link.
 - **The phone, offline**: what you send (an answer, a message, a new workspace) while the Mac is out of reach waits on the
   phone, kept even if the page closes, and goes once it's back; a talk button sends your words to an agent by its name,
   a new task or Laki AI, shown 2 seconds first.

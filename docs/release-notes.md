@@ -3,6 +3,29 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Plan limits: *~n min left* no longer shows on a weekly limit from one percent's step in a minute; it waits for 5 minutes of readings
+- New workspace: paste a list of 2 to 10 tasks and *Create N workspaces* starts one for each; in ⌘K, type `new <project> <prompt>` to start one at once
+- Bots: Ask me and Full work on Linux too (bubblewrap), and a sandboxed claude bot never sees your sign-in token
+- Bots: a suggestion made after an issue, a webhook or a routine says where it came from, and its Start treats its words as data
+- Agent browser: Record keeps a password shown with *Show password* hidden, and fields named like a card, a code or a key
+- Shared MCP servers: a tool call the agent cancels stops at once instead of holding the server; agents see a server's changed tools at once, and Settings shows the calls running now
+- Rooms: a bot group's shared chat (Bots › a group's ⋯ › Open room): write once, and the bot you name with @, or whose topic matches, answers; you see who before you send
+- Servers (a first step): another Laki's workspaces and asks in your sidebar, read only, through its remote access (Settings › Remote access › Servers)
+- Slack: your own Slack app in Socket Mode (no tunnel): agents' asks as Allow/Deny cards, “Reviewer: task” to a bot in a thread, /bots (Settings › Telegram › Slack)
+- Bots: a task can wait on others (after): blocked until they're done; a blocker that fails tells the bot once, and so does the last one done
+- Bots: a Tidy memory routine (off until you turn it on) merges the learned lines that repeat and drops stale ones, as a plan you approve; your own lines stay as they are
+- Scheduled tasks: Test now checks an Only if condition without running anything, and the form shows the next five runs; the Workflows canvas zooms (⌘ and the wheel, or the capsule's −, +, Fit)
+- Voice: local Whisper keeps whisper.cpp's whisper-server warm by itself (started at your first recording, stopped after 15 idle minutes), so only the first recording waits for the model
+- Recording mode and Quiet can turn on by themselves while you share or record the screen (Settings › Notifications › While sharing the screen), and off as you stop
+- Phone: tapping a notification with Laki already open goes to that window and its workspace instead of opening another; in Deck, swipe an ask aside or tap Later to answer it last
+- Bots: a message to a bot's main chat while one of its threads works waits and goes right after, and a suggestion's Start says its project
+- Bots: give a bot a standing Goal (Settings › General, or `laki bot set --goal`): it's in every prompt and over its message box
+- Bots: a bot whose last turn failed or that went past its Spend a day shows a red, unhappy face instead of the smile
+- Laki Glass: Tinted is lighter in Light mode and follows a Dark Mode switch; in the background, Frosted's floating glass settles
+- Ship: a hunk you picked that the agent's edit has since moved or changed is refused, never another one committed in its place
+
 ## 0.92.0 · Dec 11, 2026
 
 - Ship warns when the branch weakened its tests (a skip, a deleted test file, fewer assertions), with *Send to agent*; the Proof card says so too

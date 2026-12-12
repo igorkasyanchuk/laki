@@ -40,7 +40,7 @@ export function springKeyframes(o: { from: number; to: number; velocity?: number
   return { frames, duration: Math.round((frames.length - 1) * FRAME) }
 }
 
-type Live = { a: Animation; at: number; from: number[]; to: number[]; v: number[]; s: Spring }
+type Live = { a: Animation; from: number[]; to: number[]; v: number[]; s: Spring }
 const live = new WeakMap<Element, Map<string, Live>>()
 export const springStill = () => document.documentElement.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches
 // a spring on el's prop (several numbers: a translate's x and y), in unit; one still running there is taken over from
@@ -52,7 +52,9 @@ export function animateSpring(el: Element, prop: string, o: { from: number[]; to
   const was = mine.get(key)
   let [from, v] = [o.from, o.velocity ?? o.from.map(() => 0)]
   if (was?.a.playState === 'running') {
-    const t = (performance.now() - was.at) / 1000
+    // V17: the animation's own clock (a paused, slowed or late-started one isn't the wall's)
+    const ct = Number(was.a.currentTime)
+    const t = Number.isFinite(ct) && ct > 0 ? ct / 1000 : 0
     const now = was.from.map((f, i) => springAt(f, was.to[i], was.v[i], was.s, t))
     ;[from, v] = [now.map(p => p[0]), now.map(p => p[1])]
   }
@@ -64,7 +66,7 @@ export function animateSpring(el: Element, prop: string, o: { from: number[]; to
   const n = Math.max(...ks.map(k => k.frames.length))
   const frames = Array.from({ length: n }, (_, j) => ({ [prop]: ks.map(k => `${k.frames[Math.min(j, k.frames.length - 1)]}${o.unit ?? 'px'}`).join(' ') }))
   const a = el.animate(frames, { duration: Math.round((n - 1) * FRAME), easing: 'linear', pseudoElement: o.pseudo })
-  const it: Live = { a, at: performance.now(), from, to: o.to, v, s: { ...SPRING, ...strip(s) } }
+  const it: Live = { a, from, to: o.to, v, s: { ...SPRING, ...strip(s) } }
   mine.set(key, it)
   a.onfinish = a.oncancel = () => void (mine.get(key) === it && mine.delete(key))
   return a

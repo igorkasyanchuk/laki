@@ -6,9 +6,11 @@
 headers: never argv): `id` the server's command, args and env hashed, `key` an HMAC of the tab's id
 (`<data>/mcp-share.key`, 0600). Its process gets an agent's environment (Hide secrets' filter when on). Before the GET pages and the
 Origin check: any Origin is refused (403), a key that isn't the tab's or a server this tab isn't given is 404, GET is
-405, DELETE 200. A POST's JSON-RPC message or batch: `initialize` answered from the daemon's own initialize of the
+405 unless it takes `text/event-stream` (A14: then a stream kept open, a comment every 25 s, 64 a server at
+most, 503 past that; the server's `tools/list_changed` and `resources/list_changed` go to every agent's stream of it,
+by the server's id so a restart of its process keeps them, ended as it stops being shared), DELETE 200. A POST's JSON-RPC message or batch: `initialize` answered from the daemon's own initialize of the
 server (once per process), `ping` here, `notifications/initialized` dropped, any other request passed on with an id of
-the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an agent's notification dropped (202: a cancel names the agent's own ids). A
+the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an agent's notification dropped (202), but its `notifications/cancelled` (R23): by the tab and the agent's own id (`Child.owners`), sent on to the server with Laki's id and the wait answered -32800 at once; another tab's ids never match. A request's connection gone (`res` closed before its answer) cancels its calls still running the same way. A
 `tools/call` alone with `_meta.progressToken`, from an agent that accepts `text/event-stream`: answered as an SSE stream
 (`event: message`, one JSON-RPC message per `data:`), the server's `notifications/progress` for it (sent on with a token of
 the daemon's, `laki-<n>`, the agent's put back) and its `notifications/message` while it runs (only while it's the one such call running: a log line names
@@ -19,7 +21,7 @@ under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`
 the data folder, no unix socket there), so a wrapped agent can't reach those through it; the profile, its paths
 written in, goes in `<data>/run/mcp-<hex>.sb` (0600) and `sandbox-exec -f` reads it, never `-p`/`-D` in argv (which
 `ps` shows every process); removed as the process ends, and by `restoreAll`'s sweep of `run/` at the start; switched, the process starts
-again at the same URL; off a Mac, or sandbox-exec gone, it doesn't start (502). Diagnostics' *Shared MCP servers* line
+again at the same URL. S18: on Linux under bubblewrap (`mcpBwrapArgv`: `/` as it is, the data folder a tmpfs, the secrets and agents' settings hidden, the pty host's socket under /dev/null), its arguments NUL-separated in `<data>/run/mcp-<hex>.args` (0600; wrapBox.ts `argsFile`) handed as fd 3 (`--args 3`) and removed once it's started; neither there (no bwrap, no sandbox-exec), it doesn't start (502). Diagnostics' *Shared MCP servers* line
 says each running one and whether it's sandboxed. Its stderr: the last 200 lines per server (by `id`), masked as the
 diagnostics are (share.ts `redact`) and its own env's values too, kept past its end; a call waiting as it ends gets the
 last 5 in its error; `mcpShareLogs { name, project? }` (the user's: AGENT_NO, REMOTE_NO) gives them and whether it runs,

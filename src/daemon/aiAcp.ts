@@ -79,7 +79,7 @@ export type AcpTurn = {
   onTool?: (id: string, name: string, input: unknown) => void
   permission?: (tool: string, input: unknown) => Promise<boolean> // a tool not Laki's: the chat's ask
   own?: 'ask' | 'full' // a bot at Ask me or Full (bots.ts botBox): its own tools on, asked or not
-  wrap?: (cmd: string, args: string[]) => { cmd: string; args: string[] } // its sandbox around the process
+  wrap?: (cmd: string, args: string[]) => { cmd: string; args: string[]; done?: () => void } // its sandbox around the process (done: its file gone as it ends)
   boxEnv?: Record<string, string> // its proxy, when its network is a list
 }
 export type AcpDone = { text: string; session: string; in: number; out: number; cached: number; model?: string }
@@ -117,6 +117,7 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
   return new Promise<AcpDone>((resolve, reject) => {
     const r = o.wrap ? o.wrap(name, args) : { cmd: name, args }
     const c: ChildProcess = spawn(r.cmd, r.args, { cwd: o.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
+    c.once('close', () => r.done?.()).once('error', () => r.done?.())
     own(c, o.name, 'ai')
     let n = 0
     const waits = new Map<number, { ok: (r: Result | undefined) => void; fail: (e: Error) => void }>()

@@ -22,6 +22,7 @@ export type SchedulesApi = {
   rm(id: string, dependents?: 'off'): Promise<unknown> // Delete permanently: an archived one's; dependents (T9): the tasks after it turned off
   toast?: (text: string, undo?: () => void) => void // Archive's, with Undo
   run(id: string): Promise<ScheduleRun>
+  testOnlyIf?(s: { id?: string; project: string; onlyIf: OnlyIf; preset?: string; base?: string }): Promise<{ ok: boolean; check: string; why?: string }> // W3: Test now (scheduleTestOnlyIf)
   open(ws: string, tab?: string): void
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
   flows?: () => Promise<WorkflowItem[]> // Workflows on: a task may run one instead of a prompt
@@ -81,7 +82,7 @@ type Draft = { form: Form; orig: string | null }
 // row, ⇧-click a run of them: the bar turns them on or off or moves them; a right click on a row or a head does the same
 // for it. A group is only its rows' name: New group… names one as rows go into it
 // rowMenu: one row's own right click (not picked with others), given its Move to group items (Bots: its ⋯'s)
-export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMove, onTurn, rowMenu }: { items: T[]; keyOf: (t: T) => string; groupOf: (t: T) => string | undefined; onOf: (t: T) => boolean; row: (t: T) => React.ReactNode; store: string; what: string; onMove: (keys: string[], group: string) => void; onTurn: (keys: string[], on: boolean) => void; rowMenu?: (key: string, move: MenuItem[]) => MenuItem[] }) {
+export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMove, onTurn, rowMenu, groupMenu }: { items: T[]; keyOf: (t: T) => string; groupOf: (t: T) => string | undefined; onOf: (t: T) => boolean; row: (t: T) => React.ReactNode; store: string; what: string; onMove: (keys: string[], group: string) => void; onTurn: (keys: string[], on: boolean) => void; rowMenu?: (key: string, move: MenuItem[]) => MenuItem[]; groupMenu?: (group: string) => MenuItem[] /* X11: a group's own items (Bots: Open room) */ }) {
   const [shut, setShut] = useState<string[]>(() => load<string[]>(store, []))
   const [picked, setPicked] = useState<string[]>([])
   const [over, setOver] = useState<string | null>(null)
@@ -169,6 +170,7 @@ export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMo
                     null,
                     { label: 'Rename…', icon: 'pencil', run: () => void askText('Rename group', { value: g, ok: 'Rename' }).then(n => n?.trim() && n.trim() !== g && onMove(mine.map(keyOf), n.trim())) },
                     { label: 'Ungroup', icon: 'x', run: () => onMove(mine.map(keyOf), '') },
+                    ...(groupMenu ? [null, ...groupMenu(g)] : []),
                   ]))} />
               </div>
               {!shut.includes(g) && mine.map(rowOf)}
@@ -265,6 +267,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     setForm(f)
   }
   const [err, setErr] = useState('')
+  const [tested, setTested] = useState<'busy' | { ok: boolean; check: string; why?: string }>() // W3: Test now's answer, for the condition as it was
   const [busy, setBusy] = useState<string[]>([]) // tasks whose Run now is starting
   const [, tick] = useState(0)
   useEffect(() => {
@@ -275,6 +278,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const [allRuns, setAllRuns] = useState(false)
   const [hideSkips, setHideSkips] = useState(() => load<boolean>('laki.hideSkips', false)) // T3: skipped runs out of the log
   const [menu, openMenu] = useMenu()
+  useEffect(() => setTested(undefined), [JSON.stringify(form?.onlyIf), form?.project, form?.id]) // another condition: its own test
   const set = (k: Partial<Form>) => setForm(f => f && { ...f, ...k })
   const project = view.projects.find(p => p.id === form?.project)
   const rule = form?.when.trim() && !parseAfter(form.when) ? parseWhen(form.when) : null // T9's "after <task>": not a time
@@ -436,7 +440,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const nextOf = (r: Exclude<typeof rule, null>) => {
     if ('error' in r) return []
     const out: number[] = []
-    for (let t = Date.now(); out.length < (r.once ? 1 : 3); ) {
+    for (let t = Date.now(); out.length < (r.once ? 1 : 5); ) {
       const n = nextRun(r, t)
       if (!n) break
       out.push((t = n))
@@ -803,6 +807,12 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                 <Icon name="chevron" size={11} />
               </button>
             )}
+            {form.onlyIf && api.testOnlyIf && !form.workflow && !form.widget && (
+              <button type="button" className="nw-chip" disabled={tested === 'busy'} data-tip="Check it now as its next run would: no agent starts, nothing is logged" onClick={() => (setTested('busy'), api.testOnlyIf!({ id: form.id, project: form.project, onlyIf: form.onlyIf!, preset: form.preset, base: form.base }).then(setTested, e => setTested({ ok: false, check: '', why: (e as Error).message })))}>
+                <Icon name="flask" />
+                <span className="nw-chip-text">{tested === 'busy' ? 'Testing…' : 'Test now'}</span>
+              </button>
+            )}
             {newEach && (
               <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="Its older run workspaces archived as a new one starts (only those with nothing to lose); one that changed nothing archived as it ends" onClick={keepMenu}>
                 <Icon name="archive" />
@@ -836,6 +846,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
             </button>
             {reportOn && <ReportChip view={view} form={form} set={set} openMenu={openMenu} />}
           </div>
+          {tested && tested !== 'busy' && (
+            <div className={tested.ok ? 'schedule-preview' : 'field-err'} role="status">
+              <Icon name={tested.ok ? 'check' : 'minus'} /> {tested.ok ? `It would run${tested.check ? `: {{check}} is ${tested.check}` : ''}` : `It would skip: ${tested.why ?? 'no'}`}
+            </div>
+          )}
         </section>
         <section className="sched-field">
           <h4>Name</h4>

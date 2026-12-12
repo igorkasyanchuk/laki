@@ -13,6 +13,8 @@
 .bot-face[data-face='asks']::after { content: ''; position: absolute; top: calc(var(--u) * -1); right: calc(var(--u) * -1); width: var(--u); height: calc(var(--u) * 3); border-radius: var(--u); background: var(--waiting); }
 .bot-face[data-face='idle'] { opacity: 0.55; }
 .bot-face[data-face='idle'] > i { top: calc(var(--u) * 2.5); height: 1px; }
+.bot-face[data-face='failed'] { --c: var(--error); }
+.bot-face[data-face='failed'] > b { top: calc(var(--u) * 4.5); height: var(--u); background: none; border: 1px solid var(--c); border-bottom: 0; border-radius: var(--u) var(--u) 0 0; box-sizing: border-box; }
 @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none']) .bot-face[data-face='working'] > i { animation: face-look 2.4s steps(1, end) infinite; } }
 @keyframes face-look { 25% { translate: calc(var(--u) * -1) 0; } 50% { translate: 0 0; } 75% { translate: var(--u) 0; } }
 /* the list: rows like the sidebar's workspace rows (a status mark, the icon, name and last words, the time), compact;
@@ -81,6 +83,9 @@
 .bot-task:hover { background: var(--hover); }
 .bot-task > input[type='checkbox'] { flex: none; width: auto; margin: 0; }
 .bot-task-text { flex: 1; min-width: 0; border: none; background: none; color: var(--fg); font: inherit; }
+/* W6: what a task waits on, and blocked while one isn't done */
+.bot-task-after { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-task-blocked { margin-left: var(--sp-1); padding: 0 var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); }
 .bot-task.t-done .bot-task-text { color: var(--muted); text-decoration: line-through; }
 .bot-wait { flex: none; white-space: nowrap; }
 .bot-wait.on-you { color: var(--waiting); }
@@ -224,3 +229,22 @@
 .bot-sug { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); }
 .bot-sug .grow { display: flex; flex-direction: column; min-width: 0; }
 .bot-sug-undo { display: flex; align-items: center; gap: var(--sp-2); }
+/* A10: a bot's goal over its message box */
+.bot-goal { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); font-size: var(--fs-2); }
+.bot-goal > .grow { flex: 1; min-width: 0; }
+.bot-goal > span.grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* W5: Tidy memory's plan card (Bots.tsx BotTidy) */
+.bot-tidy { margin: 0 auto var(--sp-2); width: min(100%, 740px); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
+.bot-tidy ul { margin: var(--sp-1) 0 var(--sp-2); padding-left: var(--sp-4); max-height: 240px; overflow: auto; }
+.bot-tidy li { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-1); font-size: var(--fs-2); }
+.bot-tidy del { color: var(--muted); }
+.bot-tidy ins { text-decoration: none; background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: var(--r-xs); padding: 0 var(--sp-1); }
+/* X11: a group's Room (Bots.tsx BotRoomView) */
+.bot-room { display: flex; flex-direction: column; gap: var(--sp-2); }
+.bot-room-msgs { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
+.bot-room-msg { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-m); background: var(--panel); }
+.bot-room-msg.you { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.bot-room-msg.laki { color: var(--muted); }
+.bot-room-text { white-space: pre-wrap; }
+.bot-room-who { min-width: 90px; }
+.bot-room-topics .row { gap: var(--sp-2); margin-top: var(--sp-1); }

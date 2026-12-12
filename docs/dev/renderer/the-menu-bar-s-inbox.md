@@ -26,3 +26,9 @@ as Needs you counts it) and it has its own time (`Ask.at`); with two or more, th
 main takes the cards marked safe, reads the daemon's view (`state`) and answers each only while it still waits on that
 ask (`at`), `bulkOk` still passes and `bulkPick`'s plain yes (never a standing choice) is there, with its words
 (`answer`'s label); the rest stay, counted on the page.
+
+B2: *While sharing the screen* (`settings.autoRecording`, the window's `floats` opts' `autoRec`): menu.ts `shareLook`
+runs `ps -axco comm` every 5 s (macOS, not while locked) and guards.ts `shareStep` (a pure state machine: what it
+turned on, `sure` once the badge shows it, `paused` by Pause Once or one you turned off) says what to set: `settingsSet
+{ recording }` and `dndSet { on | off }`. The tray menu shows *Screen shared: … on* and *Pause Once* while it holds.
+guards.ts `SHARE_PROCS` (CptHost, ScreenSharingAgent, screencapture); a browser's share and mirroring aren't seen.

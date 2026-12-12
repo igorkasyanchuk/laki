@@ -3,7 +3,7 @@
 // edges, a wireframe's components back to front) and its PNG in files/. Headings sit a level under README.md's title.
 
 type Inline = { type: string; text?: string; href?: string; styles?: Record<string, unknown>; content?: Inline[]; props?: Record<string, any> }
-export type Block = { type: string; props?: Record<string, any>; content?: Inline[] | { rows?: { cells: any[] }[] }; children?: Block[] }
+export type Block = { type: string; props?: Record<string, any>; content?: Inline[] | { rows?: { cells: (Inline[] | { content?: Inline[] })[] }[] }; children?: Block[] }
 
 // z: layer, higher on top; fill: a palette name (FILLS in diagram.tsx); in: the container it sits in (a lane, zone,
 // column or quadrant's id), for the automatic layout
@@ -26,8 +26,9 @@ const side = (v: unknown) => (['l', 'r', 't', 'b'].includes(v as string) ? (v as
 const oneOf = (list: string[], v: unknown) => (list.includes(v as string) ? (v as string) : undefined)
 const bend = (v: unknown): [number, number] | undefined => (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && Number.isFinite(n)) ? [v[0], v[1]] : undefined)
 const objects = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 1000) : [])
-export function normalizeDiagram(d: any): Diagram | null {
-  if (!Array.isArray(d?.nodes)) return null
+export function normalizeDiagram(raw: unknown): Diagram | null {
+  const d = (raw ?? {}) as { nodes?: unknown; edges?: unknown; kind?: unknown; dir?: unknown }
+  if (!Array.isArray(d.nodes)) return null
   const nodes = objects(d.nodes)
   const ids = new Set(nodes.map(n => text(n.id)))
   let k = 0
@@ -395,8 +396,8 @@ function block(b: Block, depth: number, n: number): string {
       out = `Attachment: [${p.name || 'file'}](${p.url})${p.caption ? ` — ${p.caption}` : ''}`
       break
     case 'table': {
-      const cells: any[][] = ((b.content as any)?.rows ?? []).map((r: any) => r.cells)
-      const rows = cells.map(r => '| ' + r.map((c: any) => inline(Array.isArray(c) ? c : c.content)).join(' | ') + ' |')
+      const cells = (Array.isArray(b.content) ? [] : (b.content?.rows ?? [])).map(r => r.cells)
+      const rows = cells.map(r => '| ' + r.map(c => inline(Array.isArray(c) ? c : c.content)).join(' | ') + ' |')
       if (rows.length) rows.splice(1, 0, '|' + ' --- |'.repeat(cells[0].length))
       out = rows.join('\n')
       break

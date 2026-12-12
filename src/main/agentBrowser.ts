@@ -10,7 +10,7 @@ import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts
 import { FACTS, type GateMode, RISKY, riskOf } from '../shared/browserRisk.ts'
 import { isRef, REF_ATTR, refGone, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
-import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, selCands } from '../shared/browserRecord.ts'
+import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, secretKind, selCands } from '../shared/browserRecord.ts'
 import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
 import { BrowserWindow, ipcMain } from 'electron'
 import { win } from './index.ts'
@@ -149,7 +149,7 @@ ipcMain.handle('agent-hold', (e, ws: unknown, on: unknown) => {
 // closed) takes REC out and answers the flow (shared/browserRecord.ts flowOf), which the renderer saves
 // (browserFlowSave). Never outside Take over. ponytail: the tab on screen as you took it over; another tab's isn't kept
 type Rec = { evs: RecEv[]; wc: Electron.WebContents; script?: string }
-const recSrc = `(${String(REC)})(${JSON.stringify(REC_BIND)}, ${String(selCands)})`
+const recSrc = `(${String(REC)})(${JSON.stringify(REC_BIND)}, ${String(selCands)}, ${String(secretKind)})`
 // REC and its binding in a world of their own (each document's, by name): the page's scripts never see the binding, so
 // none can add a step of its own to your flow
 const REC_WORLD = 'laki-rec'

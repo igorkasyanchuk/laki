@@ -11,7 +11,7 @@ import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '.
 import { Terminal } from '@xterm/xterm'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
-import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
+import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { COPILOT, CURSOR, isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
@@ -37,7 +37,7 @@ import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
 import { ActionsField, ARGS_EG, ENV_VARS, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField, VarChips } from './SettingsProject'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
-import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
+import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, ServersSection, type SimApi, SimSection, SlackSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
 import { NotifySection } from './SettingsNotify'
@@ -305,6 +305,7 @@ export type AppSettings = Paint & {
   floaterMax?: number // the bubbles at most (unset: 12)
   floaterCards?: boolean // a bubble's card on hover (unset: on)
   hideFloats?: boolean // 10c: kept out of screen recording (off unless true)
+  autoRecording?: boolean // B2: Recording mode and Quiet while the screen is shared (macOS)
   floaterDone?: boolean // a finished agent you haven't seen: a green, pulsing bubble until a click or a look (unset: on)
   floaterNew?: boolean // the bubbles' + (unset: on)
   floaterMenu?: 'stack' | 'card' // its actions: stacked in the drop, or a menu beside it (unset: stack)
@@ -650,7 +651,7 @@ export function SettingsPage(p: {
   resources?: ResourcesApi
   simulator?: SimApi // Simulators: the daemon's sim (its checks, the devices to start and stop)
   webhookTest?: (w: Webhook) => Promise<unknown> // Phone pushes' Send test
-  telegram?: TelegramView // Settings › Telegram: the view's (no token, no code); none: an older daemon (caps' telegram)
+  servers?: ServerView[]; slack?: SlackView; telegram?: TelegramView // X10: servers, other Lakis read only. X9: slack, Settings › Telegram › Slack (no token, no code). Settings › Telegram: the view's (no token, no code); none: an older daemon (caps' telegram)
   cli?: CliApi // General › Developer: the laki command in any shell
   uninstall?: UninstallApi // B3: General › Developer's Uninstall Laki
   backup?: BackupApi // General › Backup: laki backup and restore
@@ -2604,7 +2605,7 @@ export function SettingsPage(p: {
               opts={{ when: s.remoteWhen === 'locked' ? 'locked' : 'manual', awake: s.remoteAwake ?? 'ac', level: s.remoteLevel === 'answer' ? 'answer' : 'full', mail: s.remoteMail ?? '', auth: s.remoteAuth ?? 'email', tries: s.remoteTries ?? REMOTE_TRIES, tsPin: !!s.remoteTsPin, funnel: !!s.remoteFunnel, host: s.remoteHost ?? '', wrong: s.remoteWrong === 'stop' ? 'stop' : 'wait', days: s.remoteDeviceDays ?? 30, push: s.remotePush === true, hook: hookOf(s.webhook), passkey: s.remotePasskey !== false, pinBack: s.remotePinFallback !== false, idle: s.remoteIdle ?? 15, idleOff: s.remoteIdleOff ?? 12, domain: s.tunnel?.name?.trim() && s.tunnel.domain?.trim() ? s.tunnel.domain.trim().toLowerCase() : undefined }}
               set={o => set({ ...(o.idleOff !== undefined && { remoteIdleOff: o.idleOff }), ...(o.when !== undefined && { remoteWhen: o.when }), ...(o.awake !== undefined && { remoteAwake: o.awake }), ...(o.mail !== undefined && { remoteMail: o.mail }), ...(o.auth !== undefined && { remoteAuth: o.auth }), ...(o.tries !== undefined && { remoteTries: o.tries }), ...(o.tsPin !== undefined && { remoteTsPin: o.tsPin }), ...(o.funnel !== undefined && { remoteFunnel: o.funnel }), ...(o.host !== undefined && { remoteHost: o.host }), ...(o.wrong !== undefined && { remoteWrong: o.wrong }), ...(o.days !== undefined && { remoteDeviceDays: o.days }), ...(o.push !== undefined && { remotePush: o.push }), ...(o.passkey !== undefined && { remotePasskey: o.passkey }), ...(o.pinBack !== undefined && { remotePinFallback: o.pinBack }), ...(o.idle !== undefined && { remoteIdle: o.idle }), ...(o.level !== undefined && { remoteLevel: o.level }) })}
             />
-          )}
+          )}{sec === 'remote' && p.call && !!bridge && <ServersSection servers={p.servers ?? []} call={p.call} />}
           {sec === 'remote' && p.remote && !!bridge && /Mac/.test(navigator.userAgent) && ( // the Mac's window: an iPhone's remote page says "like Mac OS X" too
             <Group title="Handoff">
               <div className="setting-box">
@@ -2756,7 +2757,7 @@ export function SettingsPage(p: {
             <OutLoud s={s} set={set} />
           )}
           {sec === 'webhook' && <WebhookSection w={s.webhook ?? {}} onChange={webhook => set({ webhook })} test={p.webhookTest} mac={{ pushAtMac: s.pushAtMac, pushAfter: s.pushAfter, pushIdle: s.pushIdle }} onMac={set} />}
-          {sec === 'telegram' && p.call && p.telegram && <TelegramSection tg={p.telegram} call={p.call} />}
+          {sec === 'telegram' && p.call && p.telegram && (<><TelegramSection tg={p.telegram} call={p.call} />{!!bridge && <SlackSection sl={p.slack ?? { token: false }} call={p.call} />}</>)}
           {on('pr') && (
             <>
               <h2>Pull requests</h2>

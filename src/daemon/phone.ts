@@ -17,6 +17,8 @@ import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webP
 import { flowHooks } from './schedule.ts'
 import { redact } from './share.ts'
 import { tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
+import { type SlackRef, slackDone, slackOn, slackPush } from './slack.ts'
+import { risky } from '../shared/ask.ts'
 import { register } from './ticks.ts'
 import { unansweredHeard } from './unanswered.ts'
 
@@ -47,7 +49,7 @@ const quiet = (ws?: Workspace, ask = false) => (state.dnd?.until ?? 0) > Date.no
 // where a push goes: the webhook (Settings › Phone pushes) and Telegram (Settings › Telegram), each by its own When
 // (any: a workflow's, remote access's: not a turn's); bell: T16's one-time bell, whatever they say. Telegram's Only when
 // I ask (pushOff): none, but a bell and the workspace you talk to there: its asks and its turns' ends (ws: the push's)
-type To = { hook?: Webhook; tg: boolean }
+type To = { hook?: Webhook; tg: boolean; sl?: boolean /* X9: Slack: an agent's asks, its turns' ends with Progress on */ }
 // a wait's row for the webhook (Settings › Notifications: permission, question, plain wait), unset: its old waiting
 const rowOf = (t: To, wk: WaitKind): To => (t.hook && !(t.hook.waits?.[wk] ?? t.hook.waiting !== false) ? { ...t, hook: undefined } : t)
 function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
@@ -56,21 +58,27 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
   const on = (waiting?: boolean, done?: boolean) => bell || kind === 'any' || (kind === 'waiting' ? waiting !== false : !!done)
   const asked = !t?.pushOff || bell || (kind !== 'any' && !!ws && t.focus === ws)
   // the webhook's waits, on while one of its rows is (phone's waitKind picks the row as the menu is drawn)
-  return { hook: pushOn(w) && on(w.waiting !== false || Object.values(w.waits ?? {}).some(Boolean), w.done === true) ? w : undefined, tg: tgOn() && asked && on(t?.waiting, t?.done !== false) }
+  return { hook: pushOn(w) && on(w.waiting !== false || Object.values(w.waits ?? {}).some(Boolean), w.done === true) ? w : undefined, tg: tgOn() && asked && on(t?.waiting, t?.done !== false), sl: slackOn() && (kind === 'waiting' || (kind === 'done' && !!state.slack?.progress)) }
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
-function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push> } = {}) {
+function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
-  const nonce = ask && p.options?.length && (hook || tg) ? randomBytes(8).toString('hex') : undefined
-  if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, push: p }), hook && listen(t.hook!)
+  const sl = !!t.sl && !!ask?.tab && o.slTaps !== false // X9: an agent's ask only, never a risky command's
+  const nonce = ask && p.options?.length && (hook || tg || sl) ? randomBytes(8).toString('hex') : undefined
+  if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
   const what = o.what ?? p.tab
   if (t.hook) pushTo(t.hook, { ...p, ...(nonce && hook && { nonce, key: tapKey() }) }).catch(e => log(`push ${what}: ${e.message}`))
   if (t.tg)
     tgPush({ ...p, ...o.tg, ...(nonce && tg && { nonce }) }).then(
       msg => void (nonce && msg && (a => a && (a.msg = msg))(awaiting.get(nonce))),
       e => log(`telegram ${what}: ${e.message}`),
+    )
+  if (t.sl)
+    slackPush({ ...p, ...(nonce && sl && { nonce }), taps: o.slTaps !== false }).then(
+      refs => void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce))), // answered before its cards were up: their buttons gone at once
+      e => log(`slack ${what}: ${e.message}`),
     )
 }
 // a muted workspace, or one of a muted project (Mute project)
@@ -79,7 +87,7 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   if (quiet(ws, kind === 'waiting')) return // U8: Do not disturb: an important workspace's ask only
   const t = to(kind, bell, tab.workspace)
-  if ((!t.hook && !t.tg) || pushed.get(tab.id) === kind || (!bell && (tab.muted || mutedWs(ws))) || hidden(ws)) return
+  if ((!t.hook && !t.tg && !t.sl) || pushed.get(tab.id) === kind || (!bell && (tab.muted || mutedWs(ws))) || hidden(ws)) return
   pushed.set(tab.id, kind)
   // #1: at the Mac a turn's end shows there only; an ask goes to the phone only if it still waits after pushAfter (you
   // answered it on the Mac meanwhile: dropped, never sent late). A bell (T16) is pushed anyway
@@ -103,7 +111,7 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     // its kind's row (Settings › Notifications): a permission, a question, a plain wait; unset, the old waiting's
     const wk = kind === 'waiting' ? waitKind({ ask: perm ? { options: ask?.options ?? [], tool: perm.tool } : ask, planAsk: rtOf(tab.id).planAsk, secret: rtOf(tab.id).secret, elicit: rtOf(tab.id).elicit }, text) : undefined
     const to = wk && !bell ? rowOf(t, wk) : t
-    if (!to.hook && !to.tg) return void log(`push not sent: ${tab.name}'s ${wk === 'perm' ? 'permission ask' : wk === 'ask' ? 'question' : 'wait'} is off for the phone`)
+    if (!to.hook && !to.tg && !to.sl) return void log(`push not sent: ${tab.name}'s ${wk === 'perm' ? 'permission ask' : wk === 'ask' ? 'question' : 'wait'} is off for the phone`)
     const said = perm ? `${perm.tool}: ${redact(perm.what)}` : question
     // Telegram's done one: the agent's last line and the workspace's diff (+add −del · files), a reply to it goes back
     const st = kind === 'done' ? stats.get(tab.workspace) : undefined
@@ -111,7 +119,7 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     // Telegram's ask: an Edit's change too (tgDiff; titles only and none drop it, plainPush), its file to number it by
     const file = perm?.diff && ws && !ws.host ? (perm.what.startsWith('~/') ? join(homedir(), perm.what.slice(2)) : isAbsolute(perm.what) ? perm.what : join(ws.path, perm.what)) : undefined
     const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : ''].filter(Boolean).join('\n') || undefined } : perm?.diff ? { diff: { text: perm.diff, file } } : undefined
-    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: said || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg })
+    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: said || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg, slTaps: !(perm?.tool === 'Bash' && risky(perm.what)) })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
   if (kind === 'waiting') setTimeout(go, hold ? Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000 : Number(process.env.LAKI_PUSH_WAIT_MS) || 800) // tests' shorter
@@ -145,13 +153,14 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push }
+type Awaits = { tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
   const a = awaiting.get(k)
   awaiting.delete(k)
   if (a?.msg && a.push) tgDone(a.msg, a.push, said)
+  if (a?.slMsg && a.push) slackDone(a.slMsg, a.push, said)
 }
 // the ask a Telegram message is (its buttons', still waiting): its tab and choices as pushed (key); a reply to it may pick one
 export const askOfMsg = (msg: number) => [...awaiting.values()].find(a => a.msg === msg && a.tab && a.tg)
@@ -207,9 +216,9 @@ export async function phoneTick() {
 // a tap on a pushed button (Telegram's, ntfy's, a Web Push notification's action): the ask it was for, if it still asks
 // the same, answered as a click in Laki would; what it did (Picked: …), else undefined. Telegram's (tg): an agent's ask
 // only, never a workflow's (its confirm may merge) nor remote access's Keep (gates.ts TELEGRAM_OK has neither)
-export async function takeTap(tap: Tap, tg = false): Promise<string | undefined> {
+export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string | undefined> {
   const a = awaiting.get(tap.nonce)
-  if (!a || (tg && (!a.tab || !a.tg))) return
+  if (!a || (tg && (!a.tab || !a.tg)) || (sl && (!a.tab || !a.sl))) return // X9: Slack's, an agent's ask it had buttons for
   awaiting.delete(tap.nonce) // taken: a second tap of it finds nothing
   // its message says what became of it (said: what was picked; none: it moved on, or failed), its buttons gone
   const done = <S extends string | undefined>(said: S) => (awaiting.set(tap.nonce, a), gone(tap.nonce, said), said)

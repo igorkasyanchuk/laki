@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CHUNK, chunked } from '../src/daemon/ship.ts'
+import { clipHash } from '../src/shared/osc52.ts'
 import { fresh, until } from './helpers.ts'
 
 test('chunked: at most CHUNK paths and 100 KB a part, every path once, in order', () => {
@@ -77,4 +78,42 @@ test('ship: hunks picks part of a file, the rest stays uncommitted; a new file o
   const ended2 = await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === tab2.id)), 'ship done', 60000)
   assert.equal(ended2.code, 0, await rig.screen(tab2.id))
   assert.equal(execFileSync('git', ['show', 'HEAD:two.txt'], { cwd: ws.path, encoding: 'utf8' }), [...lines.slice(0, 2), 'line 2 kept', ...lines.slice(3, 36), 'end', ...lines.slice(36)].join('\n') + '\n') // hunk 0 (line 2 back, a and b) not in it
+})
+
+// U15: the sheet sends each picked hunk's fingerprint; an edit since that moved it (lines added above) matches none, so
+// ship refuses, never shipping the hunk now at the index it read
+test('ship: a picked hunk moved by an edit since the sheet read it is refused; read again, the same hunk ships', async t => {
+  const rig = await fresh(t)
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`)
+  writeFileSync(join(rig.repo, 'two.txt'), lines.join('\n') + '\n')
+  execFileSync('git', ['add', 'two.txt'], { cwd: rig.repo, env: rig.env })
+  execFileSync('git', ['commit', '-qm', 'two'], { cwd: rig.repo, env: rig.env })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const now = [...lines]
+  now[20] = 'line 20 kept'
+  now[35] = 'line 35 debug'
+  writeFileSync(join(ws.path, 'two.txt'), now.join('\n') + '\n')
+  // the sheet's read: the daemon's diff, each hunk its @@ line and body (Diff.tsx diffByFile's hunks)
+  const hunksOf = async () => {
+    const d: string = (await rig.rpc('diff', { ws: ws.id, uncommitted: true })).diff
+    const out: string[] = []
+    for (const l of d.split('\n').slice(d.split('\n').findIndex(l => l.startsWith('@@')))) l.startsWith('@@') ? out.push(l) : (out[out.length - 1] += `\n${l}`)
+    return out
+  }
+  const read = await hunksOf()
+  assert.equal(read.length, 2)
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, encoding: 'utf8' })
+  // meanwhile the agent adds lines at the top: a new hunk 0, the picked one moved down
+  writeFileSync(join(ws.path, 'two.txt'), ['added a', 'added b', ...now].join('\n') + '\n')
+  await assert.rejects(rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'commit', files: ['two.txt'], hunks: { 'two.txt': [clipHash(read[0])] } }), /two\.txt changed since Ship read it: open Ship again/)
+  assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, encoding: 'utf8' }), head, 'nothing committed')
+  const again = await hunksOf()
+  const pick = again.find(h => h.includes('+line 20 kept'))!
+  const tab = await rig.rpc('ship', { ws: ws.id, message: 'Only line 20', mode: 'commit', files: ['two.txt'], hunks: { 'two.txt': [clipHash(pick)] } })
+  const ended = await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)), 'ship done', 60000)
+  assert.equal(ended.code, 0, await rig.screen(tab.id))
+  const committed = execFileSync('git', ['show', 'HEAD:two.txt'], { cwd: ws.path, encoding: 'utf8' })
+  assert.match(committed, /^line 20 kept$/m)
+  assert.doesNotMatch(committed, /added a|line 35 debug/, 'only the hunk picked')
 })

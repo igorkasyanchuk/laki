@@ -4,11 +4,12 @@
 // handler checks its sender. index.ts calls appMenu() once everything is defined
 import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, powerMonitor, screen, Tray } from 'electron'
 import { barInbox, inboxHide, inboxOpen, inboxSet } from './cards.ts'
-import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, type NativeItem, recentOk } from './guards.ts'
+import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, type NativeItem, recentOk, SHARE_IDLE, shareStep, sharingIn } from './guards.ts'
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
 import { type KeyId, keyMap } from '../shared/keys.ts'
-import { fnCut, protectFloats } from './floater.ts'
+import { floats, fnCut, protectFloats } from './floater.ts'
+import { execFile } from 'node:child_process'
 import { rpc } from '../shared/conn.ts'
 import { screenItems, screenshot } from './shots.ts'
 import { writeFileSync } from 'node:fs'
@@ -60,6 +61,7 @@ export let recording = false // the last badge's: Recording mode is on (settings
 export let trayNow: TrayState | undefined // the last badge's state (its picture), for a drop's highlight and back
 let quietUntil = 0 // U8: the last badge's: quiet until (ms), its picture slashed, End Quiet in the menu
 export const quietOn = () => quietUntil > Date.now()
+let share = SHARE_IDLE // B2: what a screen share turned on (shareLook)
 const quietSet = (o: object) => void rpc('dndSet', o).catch(() => {})
 let trayBuilt: Menu | null = null // the menu: the tray's own (a click), or a right click's with Inbox
 let lastBadgeCount: string | undefined
@@ -80,6 +82,7 @@ export function trayMenu() {
       ...trayTabs,
       ...(trayTabs.length ? [{ type: 'separator' as const }] : []),
       { label: 'New Task…', click: () => quickWin() }, // the quick bar (Q1), over the app you're in
+      ...(share.sharing && !share.paused && (share.rec || share.quiet) ? [{ label: `Screen shared: ${[share.rec && 'Recording mode', share.quiet && 'Quiet'].filter(Boolean).join(' and ')} on`, enabled: false }, { label: 'Pause Once', click: () => shareLook(true) }] : []), // B2
       { label: 'Recording Mode', type: 'checkbox', checked: recording, click: () => void rpc('settingsSet', { recording: !recording }).catch(() => {}) }, // private workspaces hidden
       // U8: Quiet (the daemon's dndSet, as the app): no notifications, sounds, cards or pushes but asks and laki alert's
       quietOn() ? { label: `End Quiet (until ${hhmm(quietUntil)})`, click: () => quietSet({ off: true }) } : { label: 'Quiet', submenu: quietChoices().map((c, i) => ({ label: c.label.replace(/\b[a-z]/g, ch => ch.toUpperCase()), click: () => quietSet(quietChoices()[i].o) /* as it's clicked: a menu built at 8:50 and clicked at 9:05 means tomorrow's 9:00 */ })) },
@@ -97,6 +100,20 @@ export function trayMenu() {
     tray.setContextMenu(ctx)
   }
 }
+// B2 (guards.ts shareStep): while the screen is shared, Recording mode and Quiet, with Settings' While sharing the screen
+// on (floats.autoRec, the window's word): one ps every 5 s, none while the screen is locked; macOS only
+function shareLook(pause = false) {
+  if (!floats.autoRec && !share.sharing) return
+  execFile('ps', ['-axco', 'comm'], { timeout: 3000 }, (err, out) => {
+    const r = shareStep(share, { on: floats.autoRec === true, sharing: !err && sharingIn(out), recording, quiet: quietOn(), pause })
+    const was = share
+    share = r.s
+    if (r.set.recording !== undefined) void rpc('settingsSet', { recording: r.set.recording }).catch(() => {})
+    if (r.set.quiet !== undefined) quietSet(r.set.quiet ? { on: true } : { off: true })
+    if (JSON.stringify(was) !== JSON.stringify(share)) trayMenu()
+  })
+}
+if (mac) app.whenReady().then(() => setInterval(() => powerMonitor.getSystemIdleState(1) !== 'locked' && shareLook(), 5000).unref())
 // Handoff (macOS, Settings › Remote access › Offer on my nearby devices, off unless on): the remote page's lasting
 // address (guards.ts handoffUrl, from the window's view) offered to your nearby Apple devices while Laki is in front;
 // dropped as remote access stops or moves, in Recording mode, or with Laki in the background
@@ -181,7 +198,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
     tray.setToolTip(tip)
   }
   const normItems = (Array.isArray(items) ? items : []).slice(0, 30).map(i => [String(i.tab), String(i.label).slice(0, 90)] as const)
-  const menuKey = JSON.stringify([normItems, recording, qOn ? quietUntil : quietChoices()[2].label, barInbox, shotOn, keys.tell, keys.shot, keys.open]) // Quiet's until 9:00 or tomorrow's
+  const menuKey = JSON.stringify([normItems, recording, share, qOn ? quietUntil : quietChoices()[2].label, barInbox, shotOn, keys.tell, keys.shot, keys.open]) // Quiet's until 9:00 or tomorrow's
   if (menuKey !== lastTrayMenuKey) {
     trayTabs = normItems.map(([tab, label]) => ({ label, click: () => show(tab) }))
     trayMenu()

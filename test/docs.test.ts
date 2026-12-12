@@ -128,12 +128,16 @@ test(`core.ts: ${CORE_MAX} lines at most`, () => {
 
 // the other files that keep growing: past each one's MAX lines, put the new code in a module of its own (main.ts:
 // pwaServe.ts, remoteLine.ts and the like, src/daemon/AGENTS.md; Settings.tsx: a Settings*.tsx section; App.tsx: an
-// App*.tsx part or a hook; styles.css: a lazy page's own file). Lowering one is always fine, in the same commit
+// App*.tsx part or a hook (appRoutes.ts, appFloats.ts, pageZoom.ts); Workflows.tsx: WorkflowsInspector.tsx and the like;
+// styles.css: a lazy page's own file). Lowering one is always fine, in the same commit
 const MAX_LINES: [string, number][] = [
   ['src/daemon/main.ts', 2600], // MAIN_MAX
   ['src/renderer/src/Settings.tsx', 3070], // SETTINGS_MAX
   ['src/renderer/src/App.tsx', 2400], // APP_MAX
   ['src/renderer/src/styles.css', 4500], // STYLES_MAX
+  ['src/renderer/src/Workflows.tsx', 2400], // the inspector: WorkflowsInspector.tsx (E3)
+  ['src/daemon/workflow.ts', 2950],
+  ['src/daemon/ai.ts', 2700],
 ]
 for (const [f, max] of MAX_LINES)
   test(`${f}: ${max} lines at most`, () => {

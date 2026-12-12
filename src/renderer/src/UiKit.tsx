@@ -27,7 +27,7 @@ const SAMPLE_WS = { id: 'sample', name: 'fix-login', project: 'web', branch: 'fi
 type Look = { ui?: UiSpec; data: unknown; size: [number, number]; ws?: boolean; button?: { icon: string; label: string; badge: string }; code?: string; js?: boolean }
 function lookOf(k: StarterKind): Look {
   const f = STARTERS[k].files('starter', STARTERS[k].title)
-  let m: any = {}
+  let m: { place?: string; icon?: string; label?: string; badge?: string; ui?: UiSpec; scope?: string; sample?: unknown; size?: number[] } = {}
   try {
     m = JSON.parse(f['widget.json'] ?? '{}')
   } catch {}

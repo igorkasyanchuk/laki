@@ -43,7 +43,8 @@
   `detach` and the vibrancy as before. V15: main keeps each window's last ask (`glassOpts`) and applies it again
   (`applyGlass`, guards.ts `glassPlan`) as Reduce transparency changes (nativeTheme's `updated`, the workspace's
   accessibility notification: detached and solid `winBg()` at once, attached again after), the accent changes (Tinted's
-  tint) and the window enters or leaves full screen (radius 0, the addon's third argument, and `glass-r` 0: the page's
+  tint; V18: its alpha 0.09 in Light, 0.18 in Dark, by the window's `effectiveAppearance`, so a Dark Mode flip applies it
+  again too) and the window enters or leaves full screen (radius 0, the addon's third argument, and `glass-r` 0: the page's
   `--f-win-r` drops; null after: the look's own). Another attach sets the same glass view again (no flash). The side
   panel and panelWin's glassy panels (quick, new, ai, tab, sim) get Laki Glass too, in the app window's Strength, else
   their own material (sidebar, popover); floater.ts' panels keep their vibrancy.

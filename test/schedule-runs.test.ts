@@ -261,3 +261,23 @@ test('T2: on a battery under 20% a catch-up waits, unless its task says onLowBat
   assert.ok((await rig.rpc('state')).schedules.find((x: any) => x.id === waits.id).catchup, 'still waiting for power')
   assert.equal((await task({ id: waits.id, onLowBattery: false })).onLowBattery, undefined)
 })
+
+// W3: Schedules' Test now: the run condition checked as its next run would, nothing run or kept; the user's alone
+test("W3: scheduleTestOnlyIf: a command's pass or skip (its first line, its exit), a saved task's own condition, no run logged and its fields as they were; an agent or a phone can't", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const test = (o: object) => rig.rpc('scheduleTestOnlyIf', { project: p.id, preset: 'claude', ...o })
+  assert.deepEqual(await test({ onlyIf: { kind: 'cmd', cmd: 'echo three new; echo more' } }), { ok: true, check: 'three new' })
+  assert.deepEqual(await test({ onlyIf: { kind: 'cmd', cmd: 'echo nothing; exit 3' } }), { ok: false, check: '', why: 'its check said no (exit 3): nothing' })
+  await assert.rejects(test({ onlyIf: { kind: 'cmd', cmd: ' ' } }), /a command/)
+  await assert.rejects(test({}), /no run condition to test/)
+  const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'look: {{check}}', when: 'every day at 2am', onlyIf: { kind: 'cmd', cmd: 'echo ok' } })
+  const before = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id)
+  assert.deepEqual(await rig.rpc('scheduleTestOnlyIf', { id: s.id }), { ok: true, check: 'ok' }, 'its own condition, its project')
+  const after = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id)
+  assert.deepEqual(after, before, 'nothing of it changed')
+  assert.equal(((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === s.id).length, 0, 'no run logged')
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w3' })
+  const tab = await until(async () => rig.tab(ws.id), 'a tab')
+  await assert.rejects(rig.rpc('scheduleTestOnlyIf', { id: s.id, from: { ws: ws.id, tab: tab.id } }), /test a scheduled task's run condition/)
+})

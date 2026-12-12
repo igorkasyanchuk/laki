@@ -166,6 +166,22 @@ export function bwrapArgv(o: WrapIn, there: (path: string) => boolean = () => tr
     ...(pty ? ['--ro-bind', '/dev/null', pty] : []),
   ]
 }
+// S18: mcpProfile's rules under bubblewrap (a shared MCP server's process on Linux): everything as it is and writable (its
+// caches), its own processes only, Laki's data folder emptied (its token, each tab's key, the sockets there), every
+// secret and every agent's settings hidden as bwrapArgv hides them (only those there), the pty host's socket under /dev/null
+export function mcpBwrapArgv(o: { home: string; data: string; ptySock?: string }, there: (path: string) => boolean = () => true): string[] {
+  const trim = (p: string) => p.replace(/\/+$/, '') || '/'
+  const h = (rel: string) => `${trim(o.home)}/${rel}`
+  const data = trim(o.data)
+  const pty = o.ptySock && there(o.ptySock) && o.ptySock !== data && !o.ptySock.startsWith(`${data}/`) ? o.ptySock : undefined
+  const hide = [...new Set([...SECRET_HOME, ...LINUX_SECRET_HOME, ...SECRET_FILES, ...Object.values(AGENT_WRITES).flat()])]
+  return [
+    ...['--die-with-parent', '--unshare-pid', '--bind', '/', '/', '--dev', '/dev', '--proc', '/proc'],
+    ...(there(data) ? ['--tmpfs', data] : []),
+    ...hide.filter(rel => there(h(rel))).flatMap(rel => (kindOf(rel) === 'literal' ? ['--ro-bind', '/dev/null', h(rel)] : ['--tmpfs', h(rel)])),
+    ...(pty ? ['--ro-bind', '/dev/null', pty] : []),
+  ]
+}
 // a refused write in what a wrapped tab printed: the path, when the line says Operation not permitted (macOS's EPERM)
 // or Read-only file system (Linux's: bubblewrap's read-only mounts, EROFS)
 export function wrapRefused(out: string): string | undefined {

@@ -78,6 +78,11 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
           </label>
         )}
         {quiet && cli && macApp() && <FocusQuiet cli={cli} />}
+        {macApp() && (
+          <Switch className="switch-row" on={s.autoRecording === true} onChange={v => set({ autoRecording: v })}>
+            <Says title="While sharing the screen" hint="Recording mode and Quiet turn on as you share or record the screen (Zoom, Screen Sharing, ⌘⇧5) and off as you stop; one you turned on yourself stays. The menu bar's Pause Once skips this share" />
+          </Switch>
+        )}
         <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
           <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
         </Switch>

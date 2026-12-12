@@ -76,18 +76,20 @@ function readOn(file: string, t: { pos?: number }, fresh: () => void): string | 
 // A5: the Reader told as a chat it reads grows (the chat event, its tab's id; 250 ms apart at most) instead of asking
 // every 1.5 s: the transcript chatRead last read watched (fs.watch; a /clear's new one once it's read again: the
 // Reader does as the tab's status moves), an ACP tab's as acp.ts adds, the background output shown (bgOutput) the same.
-// ponytail: a watch per tab a window read, closed at the next read after its tab's gone
+// R22: a codex chat's subagents at work, their rollouts too ('<tab> kid <file>': its own write, not the chat's, tells; one
+// that ends, unwatched). A watch per tab a window read, closed as its tab goes (statusGone) or at the next read after
 const watched = new Map<string, { file: string; w: FSWatcher }>() // by the tab's id; its shown output's: '<tab> bg'
 const told = new Set<string>()
 export const chatTold = (tab: string) => void (told.has(tab) || (told.add(tab), setTimeout(() => (told.delete(tab), broadcast({ ev: 'chat', tab })), 250).unref()))
-function watchOn(key: string, tab: string, file: string | undefined) {
+const unwatch = (tab: string) => { for (const [k, x] of watched) if (k.split(' ')[0] === tab) x.w.close(), watched.delete(k) }
+function watchOn(key: string, tab: string, file: string | undefined, then = () => chatTold(tab)) {
   const had = watched.get(key)
   if (had?.file === file) return
   had?.w.close()
   watched.delete(key)
   if (!file) return
   try {
-    const w = watch(file, { persistent: false }, () => chatTold(tab))
+    const w = watch(file, { persistent: false }, then)
     w.on('error', () => (w.close(), watched.delete(key)))
     watched.set(key, { file, w })
   } catch {} // gone meanwhile: the next read watches what's there
@@ -108,7 +110,7 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) throw new Error('no such tab')
   for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id) // closed tabs'
-  for (const [k, x] of watched) if (!state.tabs.some(t => t.id === k.split(' ')[0])) x.w.close(), watched.delete(k)
+  for (const k of new Set([...watched.keys()].map(k => k.split(' ')[0]))) if (!state.tabs.some(t => t.id === k)) unwatch(k)
   const n = Number.isInteger(p.limit) ? Math.min(Math.max(p.limit!, 1), READ_MAX) : 400
   const acp = acpChat(tab.id) // an ACP tab's: what acp.ts kept as it came
   if (acp) return p.v === acp.v ? { v: acp.v, live: true } : { v: acp.v, said: acp.said.slice(-n), ...(acp.said.length > n && { earlier: acp.said.length - n }), live: true }
@@ -119,11 +121,19 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
     ;(r.said = []), (r.bg = bgNew()), (r.calls = new Map()), (r.ids = new Map()), r.v++
   })
   watchOn(tab.id, tab.id, r.file)
-  // live: its file watched now (chatTold tells as it grows); not yet (a /clear's chat not written): the Reader asks again
-  const live = !!r.file && watched.get(tab.id)?.file === r.file ? { live: true as const } : {}
   if (text === undefined && !r.past) return { none: true } // a /clear's chat not written yet: the earlier ones and the line
   if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, r.ids), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too; codex: its spawn_agent calls
-  if (tab.preset === 'codex' && r.file && !r.kept && tab.resumeId && r.file.endsWith(`${tab.resumeId}.jsonl`) && kidsInto(r, r.file, tab.resumeId)) r.v++
+  let kidsOff = false // R22: a spawn line no subagent's rollout matches yet: the Reader asks again till one does
+  if (tab.preset === 'codex' && r.file && !r.kept && tab.resumeId && r.file.endsWith(`${tab.resumeId}.jsonl`)) {
+    if (kidsInto(r, r.file, tab.resumeId)) r.v++
+    const kids = kidsOf(r.file, tab.resumeId)
+    const on = new Set(kids.filter(atWork).map(x => x.file))
+    for (const [k] of watched) if (k.startsWith(`${tab.id} kid `) && !on.has(k.slice(tab.id.length + 5))) watched.get(k)!.w.close(), watched.delete(k)
+    for (const f of on) watchOn(`${tab.id} kid ${f}`, tab.id, f, () => ((x => x && (x.read = 0))(kidSeen.get(f)), chatTold(tab.id))) // read again at once, past KID_AGAIN
+    kidsOff = r.said.filter(x => x.kid).length > kids.length // every spawn line, ended ones too: kids counts every rollout
+  }
+  // live: its file watched now (chatTold tells as it grows); not yet (a /clear's chat not written): the Reader asks again
+  const live = !!r.file && watched.get(tab.id)?.file === r.file && !kidsOff ? { live: true as const } : {}
   if (r.calls.size > 300) for (const k of [...r.calls.keys()].slice(0, r.calls.size - 200)) r.calls.delete(k) // the newest 200 (callsOf's)
   if (r.ids.size > 3000) for (const k of [...r.ids.keys()].slice(0, r.ids.size - 2000)) r.ids.delete(k) // a result comes soon after its call
   if (p.v === r.v) return { v: r.v, ...live }
@@ -172,14 +182,14 @@ function kidsOf(file: string, id: string, fresh = false) {
     if (kidLook.size > 200) kidLook.clear()
     kidLook.set(file, { at: Date.now(), files })
   }
-  return files!.flatMap(f => (x => (x ? [x] : []))(kidRead(f, fresh)))
+  return files!.flatMap(f => (x => (x ? [{ ...x, file: f }] : []))(kidRead(f, fresh)))
 }
 const atWork = (x: { kid: Kid; at: number }) => !x.kid.end && Date.now() - x.at < KID_QUIET
 // the threads onto the chat's spawn lines (said's kid): by the id its call's output named, else the next one not named,
 // in order; the ones at work are its Subagents chip (bg). True: a line or the chip changed
 function kidsInto(r: Reader, file: string, id: string): boolean {
-  const kids = kidsOf(file, id)
   const lines = r.said.filter(x => x.kid)
+  const kids = kidsOf(file, id, lines.length > (kidLook.get(file)?.files.length ?? 0)) // R22: a spawn line more than it knows: looked for again
   const named = new Set(lines.map(x => x.kid!.id).filter(Boolean))
   const free = kids.filter(x => !named.has(x.kid.id))
   let changed = false
@@ -951,7 +961,7 @@ export function ownStatusLine(ws: Workspace, t: Tab): string | undefined {
   }
 }
 // a closed tab's (core's closeTab), and hourly every gone tab's
-export const statusGone = (id: string) => rmSync(join(statusDir, `${id}.json`), { force: true })
+export const statusGone = (id: string) => (rmSync(join(statusDir, `${id}.json`), { force: true }), unwatch(id), readers.delete(id)) // R22: its Reader's watches too, as it closes
 export function statusTidy() {
   const live = new Set(state.tabs.map(t => t.id))
   for (const f of existsSync(statusDir) ? readdirSync(statusDir) : []) if (!live.has(f.replace(/(\.\d+)?\.(json|tmp)$/, ''))) rmSync(join(statusDir, f), { force: true })

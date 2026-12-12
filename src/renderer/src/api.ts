@@ -217,7 +217,7 @@ class Api {
   private seq = 0
   private waiting = new Map<number, { res: (v: any) => void; rej: (e: Error) => void }>()
   private listeners = new Set<(m: Msg) => void>()
-  private calls = new Set<(method: string, params: any, r: any) => void>() // each call that went well, with its result (App's achievements)
+  private calls = new Set<(method: string, params: unknown, r: unknown) => void>() // each call that went well, with its result (App's achievements)
   connected = false
   answerOnly = false // D7: a phone at answer only (its view's remote.level): its terminals take no keys
   locked = false // D6: the page waits for its unlock (a passkey device's): its state, once it comes, opens it as a new socket would
@@ -303,12 +303,12 @@ class Api {
         this.ch = ch
         up()
       }
-      const handle = (m: any) => {
+      const handle = (m: Msg) => {
         if (m.ev === 'state') {
           // P2: a patch onto the last whole view (a socket's first state is whole); every listener reads a whole one,
           // patched: true says what didn't come kept its objects
           if (m.view) this.last = m.view
-          else if (this.last && (m.patch || m.items || m.gone)) m = { ev: 'state', view: (this.last = viewPatch(this.last, m)), patched: true }
+          else if (this.last && (m.patch || m.items || m.gone)) m = { ev: 'state', view: (this.last = viewPatch(this.last, m as Parameters<typeof viewPatch>[1])), patched: true }
           else return
         }
         if (m.ev === 'e2e-device' && typeof m.key === 'string') return void baseKey(fromB64(m.key)).then(k => keyPut('device', k)) // D3: its next visits (no link) seal with it
@@ -445,7 +445,7 @@ class Api {
     return () => void this.listeners.delete(f)
   }
 
-  onCall(f: (method: string, params: any, r: any) => void) {
+  onCall(f: (method: string, params: unknown, r: unknown) => void) {
     this.calls.add(f)
     return () => void this.calls.delete(f)
   }

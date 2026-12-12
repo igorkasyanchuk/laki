@@ -52,12 +52,20 @@ const NONE = Symbol('no answer')
 const got = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, wait).catch((e: { answered?: true }) => (e?.answered ? undefined : NONE)) // its own no: nothing kept
 // R2: a turn's end or an ask the daemon didn't answer (restarting, stalled) kept for it to replay (daemon/hookSpool.ts),
 // so its Done check and notices still come; with the key only (the replay checks it); never fails or waits
-if (got === NONE && key && /^(idle|done|waiting|failed)$/.test(state))
+if (got === NONE && key && /^(idle|done|waiting|failed)$/.test(state)) {
+  const row = `${JSON.stringify({ tab, state, payload, key, at: Math.round(performance.timeOrigin) })}\n`
+  const d = join(dataDir(), 'hooks-late')
+  const bare = tab.replace(/[^\w.-]/g, '')
   try {
-    const d = join(dataDir(), 'hooks-late')
-    mkdirSync(d, { recursive: true, mode: 0o700 })
-    appendFileSync(join(d, `${tab.replace(/[^\w.-]/g, '')}.jsonl`), `${JSON.stringify({ tab, state, payload, key, at: Math.round(performance.timeOrigin) })}\n`, { mode: 0o600 })
-  } catch {} // a sandbox that can't write there: lost, as before
+    mkdirSync(join(d, bare), { recursive: true, mode: 0o700 }) // R22: a folder of the tab's (a Linux sandbox binds it whole)
+    appendFileSync(join(d, bare, 'events.jsonl'), row, { mode: 0o600 })
+  } catch {
+    // a wrapped tab started before R22: its sandbox lets it write the flat <tab>.jsonl only (hookSpool reads both)
+    try {
+      appendFileSync(join(d, `${bare}.jsonl`), row, { mode: 0o600 })
+    } catch {} // a sandbox that can't write there: lost, as before
+  }
+}
 // S11: a fail-closed gate and no answer (the daemon restarting or stalled): claude's deny, so the call waits for Laki
 const said = got === NONE ? (closed ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: "Laki's tool gate didn't answer: try again once Laki is back" } } : undefined) : got
 // a pipe's write past its buffer ends later (macOS): exit once it's out, a second at most

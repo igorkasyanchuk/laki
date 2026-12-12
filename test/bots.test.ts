@@ -54,12 +54,14 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
 
   // an ask: its system prompt says who it is; the tool runs as the bot (another project: the tool's error back to it)
   or.answers.push(call('laki_new_workspace', { project: b2.id, prompt: 'look', preset: 'none', name: 'look' }), call('laki_new_workspace', { project: a.id, prompt: 'fix the typo', preset: 'none', name: 'typo' }), reply({ content: 'Started typo in repo.' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 }))
+  await rig.rpc('botSet', { id: bot.id, goal: '  Keep   the docs typo-free ' }) // A10: in every prompt, after its rules
   assert.deepEqual(await rig.rpc('botAsk', { id: bot.id, text: 'fix the typo' }), { text: 'Started typo in repo.' })
   const sys = or.hits[1].body.messages[0]
   const sysText = typeof sys.content === 'string' ? sys.content : sys.content[0].text
   assert.match(sysText, /You are Helper, one of the user's bots in Laki/)
   assert.match(sysText, /I fix small things, one workspace each\./)
   assert.match(sysText, /You may act only in these projects: repo\./)
+  assert.match(sysText, /I fix small things, one workspace each\.\nYour goal: Keep the docs typo-free/)
   assert.match(or.hits[2].body.messages.at(-1).content, /Helper works in repo only, not in other/)
   const typo = (await rig.rpc('state')).workspaces.find((w: any) => w.id === 'typo')
   assert.deepEqual(typo.fromBot, { id: bot.id, name: 'Helper' })
@@ -310,6 +312,11 @@ test("bots: botSet's group, pinned, railPin and instructions within their limits
   assert.equal((await rig.rpc('botSet', { id: bot.id, pinned: true })).pinned, at, 'pinned again: its place kept')
   b = await rig.rpc('botSet', { id: bot.id, pinned: null, group: '', instructions: '' })
   assert.deepEqual([b.pinned, b.group, b.instructions], [undefined, undefined, undefined])
+  // A10: its goal, 300 characters at most (refused past it, nothing changed), empty clears it
+  assert.equal((await rig.rpc('botSet', { id: bot.id, goal: 'g'.repeat(300) })).goal.length, 300)
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, goal: 'g'.repeat(301), group: 'Kept?' }), /a goal of 300 characters at most/)
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === bot.id).group, undefined, 'all or nothing')
+  assert.equal((await rig.rpc('botSet', { id: bot.id, goal: ' ' })).goal, undefined)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   for (let i = 0; i < 4; i++) await rig.rpc('wsSet', { id: (await rig.rpc('wsNew', { project: p.id, preset: 'none', name: `w${i}` })).id, railPin: true })
   assert.ok((await rig.rpc('botSet', { id: bot.id, railPin: true })).railPin > 0, 'the fifth place')
@@ -972,4 +979,79 @@ test("F12: Release crew makes 3 bots, 2 under its lead; a helper's Done: reaches
   // the lead deleted: its helpers on their own
   await rig.rpc('botRm', { id: lead.id })
   assert.deepEqual((await bots()).filter((b: any) => [notes.id, checker.id].includes(b.id)).map((b: any) => b.under), [undefined, undefined])
+})
+
+// W5: Tidy memory: the plan checked whole (pure), then the routine's run: a plan card, No leaves its memory, Yes applies it
+test('bots: Tidy memory: a plan of merges and drops checked whole; never your lines; its routine asks your Yes, off by default, not with Never ask me', async t => {
+  const { validateTidyPlan, applyTidyPlan } = await import('../src/shared/memoryTidy.ts')
+  const mem = [
+    { id: 'a1', text: 'The user likes small PRs.', at: 1, auto: true },
+    { id: 'u1', text: 'mine', at: 2 },
+    { id: 'a2', text: 'Small PRs, please.', at: 3, auto: true },
+    { id: 'a3', text: 'The release is on Friday (last month).', at: 4, auto: true },
+  ]
+  const plan = { merge: [[['a1', 'a2'], '  The user wants small PRs. ']], drop: ['a3'] }
+  assert.deepEqual(validateTidyPlan(mem, plan), { merge: [[['a1', 'a2'], 'The user wants small PRs.']], drop: ['a3'] })
+  assert.throws(() => validateTidyPlan(mem, { merge: [], drop: ['a3', 'u1'] }), /line u1 is yours/)
+  assert.throws(() => validateTidyPlan(mem, { merge: [[['a1', 'u1'], 'x']], drop: [] }), /line u1 is yours/)
+  assert.throws(() => validateTidyPlan(mem, { drop: ['nope'] }), /no line nope/)
+  assert.throws(() => validateTidyPlan(mem, { merge: [[['a1', 'a2'], 'x'.repeat(601)]] }), /600 characters at most/)
+  assert.throws(() => validateTidyPlan(mem, { merge: [[['a1', 'a2'], 'x']], drop: ['a1'] }), /a1 is in the plan twice/)
+  assert.throws(() => validateTidyPlan(mem, { merge: [[['a1'], 'x']] }), /two lines or more/)
+  assert.throws(() => validateTidyPlan(mem, 'drop all'), /not a plan/)
+  const after = applyTidyPlan(mem, plan as never, { now: 9, id: () => 'n1', by: 'Helper' })
+  assert.deepEqual(after.map(m => [m.id, m.text, m.auto]), [['n1', 'The user wants small PRs.', true], ['u1', 'mine', undefined]])
+  assert.equal(after[0].was, 'The user likes small PRs.\nSmall PRs, please.')
+
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  for (const text of ['The user likes small PRs.', 'Small PRs, please.', 'The release is on Friday (last month).']) await rig.rpc('botRemember', { text, bot: bot.id, botKey: BOT_KEY })
+  await rig.rpc('botSet', { id: bot.id, memory: [...(await rig.rpc('state')).bots[0].memory, { text: 'mine' }] })
+  const memOf = async () => (await rig.rpc('state')).bots[0].memory as { id: string; text: string; auto?: boolean }[]
+  const before = await memOf()
+  const [a1, a2, a3] = before.filter(m => m.auto).map(m => m.id)
+  const u1 = before.find(m => !m.auto)!.id
+  const task = await rig.rpc('scheduleSet', { askBot: bot.id, project: p.id, name: 'Tidy memory', when: 'every monday at 9am', prompt: 'Tidy.', action: 'tidy-memory', on: false })
+  assert.deepEqual([task.action, task.on], ['tidy-memory', false], 'kept, and off as the starter saves it')
+  const runOf = async (n: number) => until(async () => (x => x && x.state !== 'running' && x)(((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === task.id).sort((x: any, y: any) => x.at - y.at)[n]), `run ${n}`)
+  const turns = or.hits.length
+
+  // a plan: a card, no turn of its chat, memory as it was; No: as it was still
+  or.answers.push(reply({ content: JSON.stringify({ merge: [[[a1, a2], 'The user wants small PRs.']], drop: [a3] }) }))
+  await rig.rpc('scheduleRun', { id: task.id })
+  assert.equal((await runOf(0)).state, 'done')
+  assert.equal(or.hits.length, turns + 1)
+  assert.equal(or.hits.at(-1)!.body.tools, undefined, 'tool-free')
+  assert.match(JSON.stringify(or.hits.at(-1)!.body.messages), /Small PRs, please\./)
+  assert.doesNotMatch(JSON.stringify(or.hits.at(-1)!.body.messages), /"mine"|: mine/, 'your lines are not sent')
+  assert.deepEqual((await rig.rpc('state')).bots[0].tidy.plan, { merge: [[[a1, a2], 'The user wants small PRs.']], drop: [a3] })
+  assert.deepEqual(await memOf(), before)
+  await rig.rpc('botTidyAnswer', { id: bot.id, yes: false })
+  assert.equal((await rig.rpc('state')).bots[0].tidy, undefined)
+  assert.deepEqual(await memOf(), before, 'No: nothing changed')
+
+  // a plan that touches your line: refused whole, no card
+  or.answers.push(reply({ content: JSON.stringify({ merge: [], drop: [a3, u1] }) }))
+  await rig.rpc('scheduleRun', { id: task.id })
+  assert.match((await runOf(1)).said, /is yours/)
+  assert.equal((await rig.rpc('state')).bots[0].tidy, undefined)
+
+  // Yes: applied as one change
+  or.answers.push(reply({ content: '```json\n' + JSON.stringify({ merge: [[[a1, a2], 'The user wants small PRs.']], drop: [a3] }) + '\n```' }))
+  await rig.rpc('scheduleRun', { id: task.id })
+  await runOf(2)
+  assert.deepEqual(await rig.rpc('botTidyAnswer', { id: bot.id, yes: true }), { applied: true })
+  assert.deepEqual((await memOf()).map(m => [m.text, !!m.auto]), [['The user wants small PRs.', true], ['mine', false]])
+  await assert.rejects(rig.rpc('botTidyAnswer', { id: bot.id, yes: true }), /answered already/)
+
+  // Never ask me: not run, and why
+  await rig.rpc('botSet', { id: bot.id, never: true })
+  await rig.rpc('scheduleRun', { id: task.id })
+  const r = await runOf(3)
+  assert.deepEqual([r.skipped, r.what], [true, 'skipped: Never ask me is on, and Tidy memory always asks you first'])
+  assert.equal(or.hits.length, turns + 3)
 })

@@ -4,9 +4,9 @@ import { haptic } from './haptic'
 import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as KE, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { flipMoves } from './flip'
 import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf, iconPx, isIconName, onIconLook } from '../../shared/icons'
-import { type Account, accountMark, type BotView, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
+import { type Account, accountMark, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
 import { createPortal, flushSync } from 'react-dom'
-import { autoColor, badgeLetters, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
+import { autoColor, badgeLetters, faceOf, type Face, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
 import { keyShow, type KeyId } from '../../shared/keys'
 import { overUsual } from '../../shared/nextStep'
 import { morphOk, moving, namer, still } from './motion'
@@ -975,8 +975,7 @@ export const iconWords = (n: string) => n.replace(/([a-z])([A-Z0-9])/g, '$1 $2')
 // V14: a bot's character (Bot.face), in its color: what it's doing, as a face (bots.css .bot-face: working looks side to
 // side, asks has a hand up, news smiles, idle or off has its eyes shut). The Bots page's and the rail's (Chrome.tsx, which
 // loads bots.css for it)
-export const faceOf = (b: Partial<Pick<BotView, 'state' | 'unread' | 'off'>>) => (b.off ? 'idle' : b.state === 'working' ? 'working' : b.state === 'asks' ? 'asks' : b.unread ? 'done' : 'idle')
-export const BotFace = ({ b, size }: { b: Partial<Pick<BotView, 'state' | 'unread' | 'off'>>; size: number }) => (
+export const BotFace = ({ b, size }: { b: Face; size: number }) => (
   <span className="bot-face" data-face={faceOf(b)} style={{ '--face': `${size}px` } as CSSProperties} aria-hidden>
     <i />
     <i />

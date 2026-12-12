@@ -45,7 +45,7 @@ type FloatOpts = {
   hold?: boolean /* Q15: Settings › Voice › Talk key › Hold Right Option, on (a Mac's; never in Quiet or Recording mode: the app window says) */
   explain?: boolean /* Laki AI on: a command ask's ? on the island's card (askExplain) */
   flow?: FlowChip /* the workflow runs going: the island pill's chip (shared/island.ts flowChip) */
-  speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */
+  speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; autoRec?: boolean /* B2: Settings' While sharing the screen: Recording mode and Quiet (menu.ts shareLook) */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */
   earcons?: boolean /* Settings › Voice › Sounds, not in Quiet (the app window says): the pill's chime and tick */
   speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */; notchWidth?: number /* Settings' Notch width (island.ts notchOf) */
   follow?: boolean /* Settings' Follow active display: the edge's drop goes to the screen the pointer is on (followScreen) */
@@ -305,6 +305,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.hold === true && { hold: true }),
     ...(o.speak === true && { speak: true }),
     ...(o.hide === true && { hide: true }),
+    ...(o.autoRec === true && { autoRec: true }),
     ...((o.cycle === 'h12' || o.cycle === 'h23') && { cycle: o.cycle }),
     ...(o.follow === true && { follow: true }),
     ...(o.aiShow === true && { aiShow: true }),

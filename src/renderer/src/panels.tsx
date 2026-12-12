@@ -5,6 +5,7 @@ import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
 import { keyFor, keyMap, keyShow } from '../../shared/keys'
 import { aiOn as aiOnOf } from '../../shared/types'
 import { opLeft, opWords } from '../../shared/nextStep'
+import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
@@ -22,8 +23,8 @@ import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
-import { hc, dayClock, clock, leftClock, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
-import { AcctBadge, AGENT_COLORS, BigPic, closeTo, colorVar, copyImage, escapes, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
+import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
+import { AcctBadge, AGENT_COLORS, ask, BigPic, closeTo, colorVar, copyImage, escapes, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 
 // a click outside closes it, unless something was typed in it: then it nods instead (Esc or its buttons close it);
@@ -989,8 +990,10 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     set(k)
   }
   const clear = () => (set({ prompt: '', name: '' }), setImages([]), setRivals([]), setPrev(undefined))
-  const submit = async () => {
+  // U6: tasks, the prompt's list split (shared/batchPrompt.ts): a workspace each, made at once with these same picks
+  const submit = async (tasks?: string[]) => {
     if (busy || saving) return
+    if (tasks && !(await ask(`Create ${tasks.length} workspaces?`, { text: tasks.map(t => `• ${t.split('\n')[0].slice(0, 120)}`).join('\n'), ok: `Create ${tasks.length}` }))) return
     setBusy(true)
     keep(LAST_NEW, { project: p.project, preset: p.preset, cmd: p.cmd, local: p.local, model: p.model, effort: p.effort, perm: permSent === 'bypassPermissions' ? undefined : permSent /* never by itself: picked each time */, fast: fastSent, sandbox: boxSent, place: p.place, tpl: tplName, agent } satisfies LastNew)
     const mine = drafts()[p.project]
@@ -999,7 +1002,18 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       const prompt = withImages(answers.length ? [filled.trimEnd(), `Answers:\n${answers.join('\n')}`].filter(Boolean).join('\n\n') : filled, images) || undefined // Ask me first's picks
       const own = (isAgent(starts) || acpPro) && !fan // a race's agents keep their own models
       const place = p.place && proj?.seps?.some(s => s.id === p.place) ? p.place : 'top' // under its sep, else first in the project
-      await onCreate({ ...p, place, pr: undefined /* a PR's branch: laki new --pr; a prompt naming one links it */, prompt, name: p.name || (tpl && !prIn(p.prompt) ? nameOf(p.prompt ?? '') : undefined) /* a PR's: the daemon's, after its title */, named: p.name?.trim() ? true : undefined /* typed: no agent renames it */, local: p.local || plain, codespace: inCs ? p.codespace : undefined, preset: p.preset === 'custom' ? 'custom' : p.preset, cmd: p.preset === 'custom' ? p.cmd : undefined, model: own ? p.model?.trim() || undefined : undefined, effort: own && p.effort && efforts?.includes(p.effort) ? p.effort : undefined /* one its model takes */, perm: own ? permSent : undefined, fast: own ? fastSent : undefined, sandbox: own ? boxSent : undefined, fan, noSetup: canSkip && p.noSetup ? true : undefined, ...(tpl && { vars: true }), ...(start !== undefined && isAgent(starts) && !inCs && { startAt: start }) })
+      const one = (prompt: string | undefined, name: string | undefined, named?: true) => ({ ...p, place, pr: undefined /* a PR's branch: laki new --pr; a prompt naming one links it */, prompt, name, named /* typed: no agent renames it */, local: p.local || plain, codespace: inCs ? p.codespace : undefined, preset: p.preset === 'custom' ? 'custom' : p.preset, cmd: p.preset === 'custom' ? p.cmd : undefined, model: own ? p.model?.trim() || undefined : undefined, effort: own && p.effort && efforts?.includes(p.effort) ? p.effort : undefined /* one its model takes */, perm: own ? permSent : undefined, fast: own ? fastSent : undefined, sandbox: own ? boxSent : undefined, fan, noSetup: canSkip && p.noSetup ? true : undefined, ...(tpl && { vars: true }), ...(start !== undefined && isAgent(starts) && !inCs && { startAt: start }) })
+      if (tasks) {
+        // each its own wsNew (onCreate closes the page after one): the ones made stay made; a failure said after
+        const r = await Promise.allSettled(tasks.map(t => api.call<WorkspaceView>('wsNew', { ...one(withImages(t, images) || undefined, nameOf(t)), fan: undefined })))
+        const no = r.flatMap((x, i) => (x.status === 'rejected' ? [{ e: x.reason as Error, t: tasks[i] }] : []))
+        if (!no.length) return onClose()
+        void sayFail(Promise.reject(no[0].e), `${no.length} of ${tasks.length} workspaces not made`)
+        set({ prompt: no.map(x => `- ${x.t.replace(/\n/g, '\n  ')}`).join('\n') }) // the ones not made stay, to try again
+        setBusy(false)
+        return
+      }
+      await onCreate(one(prompt, p.name || (tpl && !prIn(p.prompt) ? nameOf(p.prompt ?? '') : undefined) /* a PR's: the daemon's, after its title */, p.name?.trim() ? true : undefined))
     } catch {
       setBusy(false)
       if (mine && !drafts()[p.project]) draftKeep(p.project, mine)
@@ -1023,6 +1037,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       </Page>
     )
   const prompting = view.presets.some(x => x.name === p.preset && (x.agent !== 'command' || x.acp)) // an ACP profile takes a prompt too (its first, over ACP)
+  const batch = prompting && !tpl && !answers.length ? parseBatchTasks(p.prompt ?? '') : undefined // U6: a list of 2 to 10 tasks
   const sep = proj?.seps?.find(s => s.id === p.place)
   const canName = !p.local && !plain
   const canModel = (isAgent(starts) || acpPro) && !racing // a race's agents keep their own
@@ -1103,12 +1118,12 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const favKey = (m: string) => `${mk}:${m}`
   const modelMenu = (e: MouseEvent) => {
     let now = favs // what the stars set while it's open: each from the last one's list, not the menu's first
-    const setFav = (m: string, on: boolean) => ((now = on ? [...now.filter(k => k !== favKey(m)), favKey(m)] : now.filter(k => k !== favKey(m))), void api.call('settingsSet', { favModels: now }).catch(() => {}))
+    const setFav = (m: string, on: boolean) => ((now = on ? [...now.filter(k => k !== favKey(m)), favKey(m)] : now.filter(k => k !== favKey(m))), void sayFail(api.call('settingsSet', { favModels: now })))
     const all = [...models, ...(typed && !models.includes(typed) ? [typed] : [])]
     const row = (m: string) => (x => ({ label: m, mono: true, sub: x ? [x.name, x.sub].filter(Boolean).join(' · ') : MODEL_SAYS[m]?.[0], pill: MODEL_SAYS[m]?.[1] ?? (x?.def ? 'default' : undefined), tone: MODEL_SAYS[m]?.[2], hint: typed === m ? ON : undefined, ...(mk && { star: { on: favs.includes(favKey(m)), set: (on: boolean) => setFav(m, on) } }), run: () => pickModel(m) }) as MenuItem)(said?.find(y => y.id === m))
     const starred = mk ? favs.filter(k => k.startsWith(`${mk}:`)).map(k => k.slice(mk.length + 1)) : [] // in the order starred, one it no longer lists too (a gateway's)
     const folded = !!view.settings.favFolded
-    const favItems: MenuItem[] = starred.length ? [{ label: `Favorites · ${starred.length}`, icon: folded ? 'chevronRight' : 'chevron', tip: folded ? 'Show your starred models' : 'Fold them away', run: () => void api.call('settingsSet', { favFolded: !folded }).catch(() => {}) }, ...(folded ? [] : starred.map(row)), null] : []
+    const favItems: MenuItem[] = starred.length ? [{ label: `Favorites · ${starred.length}`, icon: folded ? 'chevronRight' : 'chevron', tip: folded ? 'Show your starred models' : 'Fold them away', run: () => void sayFail(api.call('settingsSet', { favFolded: !folded })) }, ...(folded ? [] : starred.map(row)), null] : []
     openMenu(
       e,
       [
@@ -1208,7 +1223,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const later = start !== undefined && isAgent(starts) && !inCs
   const label = later ? 'Schedule' : fan ? `Create ${fan.length} workspaces` : 'Create'
   const send = (
-    <button type="button" className={`nw-send ${later ? 'wide' : ''}`} aria-label={label} data-tip={`${saving ? 'Saving an image…' : later ? 'Make the workspace now, its agent at its time' : label} (⌘⏎)`} disabled={busy || saving || !p.project} onMouseDown={e => e.preventDefault()} onClick={submit}>
+    <button type="button" className={`nw-send ${later ? 'wide' : ''}`} aria-label={label} data-tip={`${saving ? 'Saving an image…' : later ? 'Make the workspace now, its agent at its time' : label} (⌘⏎)`} disabled={busy || saving || !p.project} onMouseDown={e => e.preventDefault()} onClick={() => void submit()}>
       {busy || saving ? <span className="btn-spin" /> : later ? <span>Schedule</span> : <Icon name="arrowUp" />}
       {fan && !busy && <span className="nw-send-n">{fan.length}</span>}
     </button>
@@ -1330,7 +1345,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               saveFile={(data, name) => api.call<string>('fileSave', { data, name })}
               dictate={bridge?.dictate}
               dictationSettings={bridge?.dictationSettings}
-              onSubmit={submit}
+              onSubmit={() => void submit()}
               onBusy={setSaving}
               rows={8}
               placeholder="Message the agent: paste or drop screenshots and files"
@@ -1365,6 +1380,11 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               </div>
             </>
           )}
+          {batch && (
+            <button type="button" className="chip nw-batch" disabled={busy || saving} data-tip="Your list, a workspace for each item, with these same picks" onClick={() => void submit(batch)}>
+              Create {batch.length} workspaces
+            </button>
+          )}
           {tpl && prompting && (
             <div className="template-preview muted small" data-tip="What the agent gets: your words in the template">
               {filled || ' '}
@@ -1378,7 +1398,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             view.modelNeeds?.[m] && (
               <div className="warn small nw-warn">
                 {view.claudeHas ? `Claude Code ${view.claudeHas}` : 'This Claude Code'} can't run {m}: it needs {view.modelNeeds[m]} or newer. Update it, or pick another model.{' '}
-                <button type="button" className="link small" data-tip="A new terminal running claude update" onClick={() => void api.call('agentUpdate', { agent: 'claude' }).catch(() => {})}>
+                <button type="button" className="link small" data-tip="A new terminal running claude update" onClick={() => void sayFail(api.call('agentUpdate', { agent: 'claude' }), 'claude update')}>
                   Update Claude Code
                 </button>
               </div>

@@ -17,7 +17,7 @@ import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, API, stripHidden, wsShown, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, API, stripHidden, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -66,6 +66,9 @@ import { screenReply } from './reply.ts'
 import { hostScan, usageScan, usageScanStop } from './usageScan.ts'
 import * as phoneMod from './phone.ts'
 import * as tgMod from './telegram.ts'
+import * as slackMod from './slack.ts'
+import * as serversMod from './servers.ts'
+import * as roomsMod from './botRooms.ts'
 import { policy, policyTick } from './policy.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
@@ -89,8 +92,8 @@ import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, no
 import { checkAgain, checkStop, checkTidy, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
-import { alertAnswer, alertMacOnly, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
-import { capRaises, capTick, wsCapRaise } from './cap.ts'
+import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
+import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, keySweep, setHeadless, setWrapper, wrapping } from './keychain.ts'
 import { envNames, envPreWrap } from './envKeys.ts'
@@ -109,13 +112,14 @@ import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { wsFlowDraft } from './flowDraft.ts'
-import { voiceLocalFind } from './voiceLocal.ts'
+import { voiceLocalFind, voiceWarmStop } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
 import { tabKeysTidy } from './wrapBox.ts'
 import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
 import { branchTidy } from './branchTidy.ts'
-import { AGENT_NO, AGENT_OK, AGENT_OWN, AGENT_SETTINGS_OK, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_KEYS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
+import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
+import { agentNo, agentSend, ANSWER_SAYS, bangNo, BOUND_PICKS, hiddenNo, notAgent, ownWs, remoteNo, stringOnly, takesFrom, turnsSeen, typed, wsRef, yours } from './rpcGates.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
 // settingsSet and projectSet in the order they came: one waiting on its secrets' wrap (envPreWrap, the app's window: 3 s
 // at most) holds the next, so an older save never lands over a newer one (Settings sends them all)
@@ -498,6 +502,11 @@ const api = {
   webhookTest: ({ from: _, ...p }: In<typeof phoneMod.webhookTest>) => (webhookOk(p.url), phoneMod.webhookTest(p)), // S5: yours only (AGENT_NO), and not your network's
   telegramSet: ({ from: _, ...p }: In<typeof tgMod.telegramSet>) => tgMod.telegramSet(p), // Settings › Telegram: the bot's token (getMe), its level and switches, Unpair; yours only (AGENT_NO, REMOTE_NO, no client's)
   telegramPair: () => tgMod.telegramPair(), // a one-time code for 10 minutes: its t.me link, for your window's QR only
+  slackSet: ({ from: _, ...p }: In<typeof slackMod.slackSet>) => slackMod.slackSet(p), // X9: Settings › Telegram › Slack: its tokens (auth.test), Progress, off, Unpair, Forget
+  serverAdd: ({ from: _, ...p }: In<typeof serversMod.serverAdd>) => serversMod.serverAdd(p), // X10: another Laki by its remote access link (and PIN), read only
+  serverRm: (p: In<typeof serversMod.serverRm>) => serversMod.serverRm(p),
+  botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), // X11: a bot group's Room: its topics and fallback; your message, routed
+  slackPair: () => slackMod.slackPair(), // X9: a one-time code for 10 minutes, its caller's only (a DM "pair <code>")
   telegramTest: () => tgMod.telegramTest(), // Send test, to the paired chat
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)
   uiReset: () => core.uiReset(),
@@ -540,7 +549,7 @@ const api = {
   voiceText: (p: In<typeof voiceText>) => voiceText(p), // Settings › Voice's cloud: { audio: WAV in base64 } → { text }
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
   send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byClient?: string }) => {
-    text(p.text, 'text')
+    stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
     if (mode !== undefined && !core.SEND_MODES.includes(mode)) throw new Error(`mode: ${core.SEND_MODES.join(', ')}`)
@@ -696,7 +705,7 @@ const api = {
   shipBody: (p: In<typeof shipMod.shipBody>) => shipMod.shipBody(p), // Update description: a draft against the PR's body, or put on it
   shipDraftAi: (p: In<typeof shipDraftAi>) => shipDraftAi(p), // the Ship sheet's ✨ Draft from diff
   screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; reply?: boolean; from?: unknown }) => (await crossAsk(p, 'screen'), p.reply === true ? screenReply(p.target, p.lines, p.by) : core.screen(p.target, p.lines, p.by, p.all === true)), // reply: its whole last answer (reply.ts)
-  input: async (p: { tab: string; data: string; from?: unknown }, c) => (text(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
+  input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p: { tab: string; cols: number; rows: number }, c) => core.resize(p.tab, p.cols, p.rows, c),
   view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
@@ -706,6 +715,7 @@ const api = {
     return scheduleMod.scheduleSet(core.agentCaller(from) ? { ...p, on: false, ...(!p.id && { madeBy: core.agentTab(from)?.id }) } : p)
   }, // an agent's: off, until you turn it on (M5); a new one's maker (#5 Report to's default), never the caller's to say
   scheduleRm: async (p: { id: string; dependents?: 'off'; from?: unknown }) => (await rmAsk(p, `remove the scheduled task ${String(p.id ?? '')}`, 'It runs no more.'), scheduleMod.scheduleRm(p.id, p.dependents)),
+  scheduleTestOnlyIf: (p: In<typeof scheduleMod.scheduleTestOnlyIf>) => scheduleMod.scheduleTestOnlyIf(p), // W3: Schedules' Test now (gates.ts: the user's)
   scheduleRun: (p: { id: string; from?: unknown }) => (notAgent(p, 'run a scheduled task now'), scheduleMod.scheduleRun(p.id)),
   scheduleCopy: (p: { id: string }) => scheduleMod.scheduleCopy(p?.id), // Duplicate: off, … (copy), no runs
   scheduleSkip: (p: In<typeof scheduleMod.scheduleSkip>) => scheduleMod.scheduleSkip({ id: String(p?.id ?? ''), ...(p?.off === true && { off: true }) }), // Skip next run (off: undo)
@@ -948,28 +958,6 @@ const api = {
 export type Api = typeof api
 const table: Record<string, Handler> = api // a name looked up at run time
 
-// a settingsSet that changes one of these (sent back unchanged is fine: Settings saves them all)
-const changes = (p: Params, keys: (k: string) => boolean) => Object.keys(p ?? {}).some(k => keys(k) && JSON.stringify(p[k]) !== JSON.stringify((core.state.settings as Record<string, unknown> | undefined)?.[k]))
-// an agent's: every setting but the look and layout (gates.ts AGENT_SETTINGS_OK); what call() and whoCalls add is no setting
-const CALL_KEYS = new Set(['from', 'caller', 'byClient', 'now', 'touchTicket', 'cid'])
-const agentSettingsNo = (p: Record<string, unknown>) => changes(p, k => !AGENT_SETTINGS_OK.has(k) && !CALL_KEYS.has(k))
-// S11: and what puts something on the internet, or runs later or in every new workspace, as you: a tunnel, a share that
-// never ends, a project's scripts, a scheduled task. A shell tab stays (the phone's own terminal: it's the user, signed in)
-const SCRIPT_KEYS = ['setup', 'teardown', 'suspend', 'resume', 'run', 'test', 'lint', 'format', 'deploy', 'ticket', 'check', 'actions', 'env', 'mcp'] // mcp: a server is a command agents run
-// a projectSet's config replaces the whole: a key left out clears it, an env value sent back masked (S3) is the one kept
-const norm = (k: string, v: unknown, cur: { env?: Record<string, unknown>; mcp?: unknown } | undefined): unknown => {
-  const back = (env: object, was: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(env).map(([n, y]) => [n, y === MASK ? was?.[n] : y]))
-  const x = typeof v === 'string' ? v.trim() || undefined : k === 'env' && v && typeof v === 'object' ? back(v, cur?.env) : k === 'mcp' && Array.isArray(v) ? v.map(s => (s?.env && typeof s.env === 'object' ? { ...s, env: back(s.env, (cur?.mcp as { name?: string; env?: Record<string, unknown> }[] | undefined)?.find(c => c?.name === s.name)?.env) } : s)) : (v ?? undefined)
-  return x && typeof x === 'object' && !Object.keys(x).length ? undefined : x // none and empty alike
-}
-const scriptsChange = (p: Params) => (c => !!c && typeof c === 'object' && (cur => SCRIPT_KEYS.some(k => JSON.stringify(norm(k, (Object.entries(c).find(([x]) => x === k) ?? [])[1], cur)) !== JSON.stringify(norm(k, cur?.[k], cur))))((core.state.projects.find(x => x.id === p.id) as any)?.config))(p?.config)
-const remoteNo = (method: string, p: Params) =>
-  REMOTE_NO.has(method) ||
-  (method === 'widgetSet' && (p?.on === true || p?.net === true || p?.source !== undefined)) ||
-  (method === 'settingsSet' && changes(p, k => REMOTE_KEYS.test(k))) ||
-  (method === 'shareStart' && Number(p?.hours ?? 0) === 0) || (method === 'ship' && p?.allowHooks !== undefined) || // S8: the branch's hooks, the Mac's own yes
-  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined)) || // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
-  (method === 'alertAnswer' && alertMacOnly(p) && BOUND_PICKS.includes(String(p?.choice))) // T13: a bound client's Revoke or Allow this program
 
 // M5: a local client's caller by its process (core.tabOfPeer), for the methods that ask who: what the CLI and laki mcp
 // say (from, caller: $LAKI_TAB) only names a tab; a process in a tab is that tab's, an agent's whatever its env says.
@@ -1183,7 +1171,6 @@ async function clientCalls(sock: Socket, method: string, p: unknown, c: clientsM
 // refused (fails closed)
 const clientProgs = new WeakMap<Socket, Promise<clientsMod.Prog | undefined>>()
 const boundTold = new Set<string>() // client id and program: its notice sent
-const BOUND_PICKS = ['Revoke', 'Allow this program']
 const ownExe = (() => { try { return realpathSync(process.execPath) } catch { return process.execPath } })() // Laki's helper (or node): its CLI's calls are their starter's
 async function clientBound(sock: Socket, method: string, p: unknown, c: clientsMod.Client) {
   if (!clientProgs.has(sock)) clientProgs.set(sock, core.peerPid(sock.remotePort ?? 0).then(pid => clientsMod.progBehind(pid, ownExe)).catch(() => undefined)) // through laki mcp: the program that started it
@@ -1372,27 +1359,6 @@ function wrapperSet(c: core.Conn | undefined, on: boolean) {
 const termAnswer = (p: Params) => void [...termAsks.values()].find(a => a.msg.req === p?.req)?.answer(p?.allow === true)
 // the CLI's own question while its call waits (not a method of api: it reads the socket, as appPair does)
 const termHeld = async (sock: Socket) => (who => !!who?.term && termAsks.has(who.term.key))(await core.peerWho(sock.remotePort ?? 0).catch(() => undefined))
-// S7: what Recording mode keeps from an agent in another workspace: the state's private rows, a private workspace's
-// kept turns (their prompts, their diffs) and its diff (laki diff, MCP's laki_diff and laki://ws/<id>/diff); its files,
-// database, commits, blame and artifacts by readsOwn's hiddenNo (OWN_READS), its screen and a send by crossAsk's
-const RECORDED = new Set(['state', 'turnList', 'turnDiff', 'diff'])
-// a workspace Recording mode hides is none to a caller outside it (an agent of another workspace; a trusted client, with
-// none of its own: clientHidden), in a missing one's words
-const hiddenNo = (me: string | undefined, ws: Workspace | undefined, ref: string) => {
-  if (ws && ws.id !== me && phoneMod.hidden(ws)) throw new Error(`no workspace ${ref}`)
-}
-const turnsSeen = (p: Params) => {
-  const me = core.agentCaller(p?.from)
-  if (!me) return
-  // resolved as the method resolves it (findWs, findTab: an id's unique prefix too), else a prefix would pass unseen
-  let ws: Workspace | undefined
-  try {
-    ws = p?.ws !== undefined ? core.findWs(String(p.ws)) : core.findWs(core.findTab(String(p?.tab ?? '')).workspace)
-  } catch {} // none: the method's own error says so
-  hiddenNo(me, ws, String(p?.ws ?? p?.tab ?? ''))
-}
-// S7: the state too while Recording mode hides something (only then: every laki ls would pay the lookup)
-const takesFrom = (method: string) => FROM.has(method) || (RECORDED.has(method) && !!core.state.settings?.recording && (core.state.workspaces.some(w => w.private) || core.state.projects.some(x => x.private)))
 // Laki AI asked by an agent (laki ai from its tab) acts as that agent, not as you: each call it makes carries the
 // agent's from (caller), as whoCalls gives the agent's own, and passes agentNo; so the asks (rm, another workspace's
 // tabs) and the refusals are the ones the agent's own call gets. Its message says who asked, and never waits in the
@@ -1442,53 +1408,6 @@ async function whoCalls<P>(sock: Socket, method: string, p: P, known?: Tab, app 
   const me = { ws: tab.workspace, tab: tab.id }
   return from ? { ...o, from: { ...(o.from && typeof o.from === 'object' ? o.from : {}), ...me } } : { ...o, caller: me }
 }
-// from: FROM's (whoCalls'), caller: CALLER's; the other one an RPC says only makes it stricter
-const notAgent = (p: Params, what: string) => {
-  if (core.agentCaller(p.from) ?? core.agentCaller(p.caller)) throw new Error(`an agent can't ${what}: it's the user's (ask them)`)
-}
-// a sandboxed agent's calls: what it starts is sandboxed too, and nothing of its own runs outside the sandbox: no
-// terminal (a shell tab or workspace, keys or a send into one, a ! line that Claude Code or Codex runs as a command), no
-// Run ▾ action (its script reads the worktree the agent writes). A command it asks for runs once you allow it (tabNew's
-// cmdAsk). ponytail: the Done check's scripts, a scheduled task's agent (its profile's sandbox) and git hooks a repo keeps
-// in its tree (husky's core.hooksPath) still run outside it, as the user
-// the editor's and Changes' writes (files.ts): the daemon's own, outside any sandbox and any agent's permission prompts
-const FILE_EDITS = new Set(['fileWrite', 'fileNew', 'fileUndo', 'hunkUndo', 'hunkRedo'])
-// S7: what runs a file it wrote as a page or a program: its default app, or a browser (its page's scripts, on file://)
-const fileApp = (app: unknown) => app === 'default' || (typeof app === 'string' && Object.hasOwn(core.BROWSERS, app))
-const GIT_PATH = /(^|[\\/])\.git([\\/]|$)/i // .git/config, .git/hooks: what git runs as you
-// what a message typed into an agent may not hold (boxNo's, a client's without cmd: clientNo): editing keys and other
-// controls (arrows, Backspace, ⌃U…: with them `a!`, ←, ⌫ leaves a ! first, in one call or over several; core's noKeys
-// strips them before typing, C1's too, so \x01!cmd would land as !cmd), and a ! line (claude's and codex's command mode)
-const bangNo = (text: string, name: string) =>
-  /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text) ? `send editing keys into ${name} (they could make a ! line its agent runs as a command)` : /(?:^|[\r\n])[ \t]*!/.test(text) ? `send a ! line (${name}'s agent runs it as a command)` : undefined
-function boxNo(method: string, p: Params) {
-  if (!core.boxedCaller(p.caller) && !core.boxedCaller(p.from)) return
-  const no = (what: string) => {
-    throw new Error(`a sandboxed agent can't ${what}: it would run outside its sandbox (ask the user)`)
-  }
-  if (method === 'tabNew' && (p.kind === 'shell' || (!p.kind && !(typeof p.cmd === 'string' && p.cmd.trim()) && (!p.preset || p.preset === 'shell')))) no('open a terminal')
-  if (method === 'wsNew' && (p.preset || core.state.settings?.agent) === 'shell') no('open a terminal') // a race's: refused as no agent (wsFan)
-  if (method === 'quickNew' && p.kind !== 'browsers') no('open a terminal') // S5: a Terminals workspace's
-  if (method === 'openIn' && p.file && fileApp(p.app)) no('open a file in a browser or with its default app') // S7
-  if ((method === 'tabNew' || method === 'wsNew' || method === 'wsFan') && p.sandbox !== false) p.sandbox = true // false: agentNo's refusal; an agent without one (grok…): modelCheck's
-  // a fork starts what its workspace's resumable claude tab is (its mode, its sandbox), else a terminal: a sandboxed one's own
-  // workspace's only (agentNo's; hidden: none, first), and only into a sandbox
-  if (method === 'wsFork') (ws => (hiddenNo(core.agentCaller(p.from), ws, String(p.id ?? '')), ws.id === core.agentCaller(p.from) && core.forkAgent(ws.id)?.sandbox !== true && no('fork a workspace into a terminal or an agent outside a sandbox')))(core.findWs(String(p.id ?? '')))
-  if (method === 'run') no('start a Run ▾ action')
-  if (method === 'device' && (p.op === 'windows' || (p.op === 'shot' && String(p.app ?? '').trim()))) no("see other apps' windows (Laki's Screen Recording, not its sandbox's; the simulator is fine)")
-  if (method === 'wsUpdate') no('update a branch through Laki (the merge and its git hooks run outside its sandbox)')
-  if (method === 'projectAdd') no('add a project (a repo it made, its hooks and config run as you once a workspace starts there)')
-  if (method === 'tabReopen') no('reopen a closed tab (a terminal, or an agent outside its sandbox)')
-  if (method === 'wsRestore') no('restore a workspace (its tabs start again as they were, terminals and their profiles too)')
-  if (FILE_EDITS.has(method)) no('change files through Laki (the daemon writes them, not its sandbox)')
-  if (method === 'wsRm' || method === 'projectRm' || method === 'scheduleRm') no(`remove a ${method === 'wsRm' ? 'workspace' : method === 'projectRm' ? 'project' : 'scheduled task'}`)
-  if (method === 'send' || method === 'input') {
-    const tab = core.resolveTarget(String((method === 'send' ? p.target : p.tab) ?? ''))
-    if (!(tab.kind === 'agent' && core.tracked(tab))) no(method === 'send' ? `send into ${tab.name}, a terminal` : `type into ${tab.name}, a terminal`)
-    const why = bangNo(String((method === 'send' ? p.text : p.data) ?? ''), tab.name)
-    if (why) no(why)
-  }
-}
 // M5: the user's alone, from an agent's tab (by its process): answering an ask (an extension's, Laki AI's, an agent's
 // menu: its own included), an extension's files, a PR review or comment (gh posts it as you), remote access, memory's compaction (N11: it goes to a model), the settings remote access can't change either, and keys
 // into a tab whose agent asks something (they'd answer it). N15: a project's trust and its config (setup, teardown, run,
@@ -1526,51 +1445,6 @@ for (const k of [...CLIENT_READ, ...Object.values(CLIENT_SCOPE).flat()]) if (!Ob
 // as it is; a function (ANSWER_SAYS): why not, or ''. Every method of api is in ANSWER or ANSWER_NO, checked as the
 // daemon loads: a new one is classified, never allowed by default. Laki AI's tools for a remote ask go through the same
 // gates (aiAsk's rpc with its Conn)
-// a new tab's or workspace's agent: its profile's, else what it names; none: wsNew's default agent, tabNew's a shell (tabSpec)
-const agentOf = (p: Params, tab: boolean) => (name => (name ? core.presetNamed(name)?.agent ?? name : ''))(typeof p?.preset === 'string' && p.preset ? p.preset : tab ? '' : core.state.settings?.agent || 'claude')
-const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'sandbox', 'issue', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped
-const newOk = (tab: boolean) => (p: Params) => {
-  const extra = Object.keys(p ?? {}).find(k => !NEW_KEYS.has(k))
-  if (extra) return extra
-  if (typeof p?.cmd === 'string' && p.cmd.trim()) return 'a command'
-  if (typeof p?.prompt === 'string' && bangLine(p.prompt)) return "a command (a line that starts with ! is the agent's shell)" // as sendOk's
-  const agent = agentOf(p, tab)
-  if (!isAgent(agent)) return agent ? `${agent}: not an agent` : 'a shell'
-  // clientNo's rule: its pick, else its profile's mode or flags; a profile that runs outside its sandbox
-  const preset = typeof p?.preset === 'string' && p.preset ? p.preset : undefined
-  if ((p?.perm !== undefined && neverAsks(agent, String(p.perm))) || core.startsAskless({ preset, perm: typeof p?.perm === 'string' ? p.perm : undefined })) return 'a mode that never asks'
-  return p?.sandbox === false || core.presetNamed(preset)?.sandbox === false ? 'no sandbox' : ''
-}
-// a ! line, or one once its controls are gone (core.typeInto strips them: \x01!id, \x1b[A!id land as !id): bangNo's
-const bangLine = (text: string) => !!bangNo(text, '') || /(?:^|[\r\n])[ \t]*!/.test(core.noKeys(text))
-// a message to an agent: whole (no keys without Enter, which could build one in pieces), and not its shell mode (a line
-// that starts with ! runs as a command in claude, codex and agy, with no ask)
-const sendOk = (p: Params) => {
-  let t: Tab
-  try {
-    t = core.resolveTarget(String(p?.target ?? ''))
-  } catch (e) {
-    return (e as Error).message
-  }
-  if (!core.tracked(t)) return "a shell's (only an agent's)"
-  if (p?.enter === false) return 'keys without Enter'
-  if (core.tabNeverAsks(t)) return `${t.name} runs in a mode that never asks` // clientNo's without yolo
-  return bangLine(String(p?.text ?? '')) ? "a command (a line that starts with ! is the agent's shell)" : '' // any line: without bracketed paste each goes as its own
-}
-const WS_SET = new Set(['id', 'name', 'color', 'pinned', 'railPin', 'from', 'asked'])
-// what some say, checked (the rest of gates.ts' ANSWER_OK as they are)
-const ANSWER_SAYS: Record<string, (p: Params) => string> = {
-  send: sendOk,
-  laterAdd: p => sendOk({ target: p?.tab, text: p?.text }), // a send's, later
-  laterSet: p => (l => (l ? sendOk({ target: p?.tab ?? l.tab, text: p?.text ?? l.text }) : ''))(core.state.laters?.find(x => x.id === p?.id)),
-  answer: p => (typeof p?.say === 'string' && p.say.trim() ? 'say why (a message to the agent)' : ''), // No, and say why: a full device's
-  wsNew: newOk(false),
-  tabNew: newOk(true),
-  wsSet: p => Object.keys(p ?? {}).find(k => !WS_SET.has(k)) ?? '',
-  alertAnswer: p => (alertMacOnly(p) ? 'raise a spend cap or use a plan-limit reset' : ''), // the Mac's choices: cap.ts' that raise it, accounts.ts usageReset's Use reset
-  // Needs you › Unanswered: Dismiss, or one of its choices; your own words are a message to the agent, a project's days its setting
-  unanswered: p => (p?.project !== undefined ? "a project's setting" : p?.dismiss === true || core.state.unanswered?.find(u => u.id === p?.id)?.options.some(o => o.replace(/\s+/g, ' ').trim() === String(p?.answer ?? '').replace(/\s+/g, ' ').trim()) ? '' : 'your own words (a message to the agent)'),
-}
 const ANSWER: Record<string, true | ((p: Params) => string)> = Object.fromEntries([...ANSWER_OK].map(k => [k, Object.hasOwn(ANSWER_SAYS, k) ? ANSWER_SAYS[k] : true]))
 for (const k of Object.keys(ANSWER_SAYS)) if (!ANSWER_OK.has(k)) throw new Error(`ANSWER_SAYS' ${k} isn't at the answer level (gates.ts GATES' remote): its check would never run`)
 for (const k of Object.keys(api)) if (Object.hasOwn(ANSWER, k) === ANSWER_NO.has(k)) throw new Error(`api's ${k} is ${ANSWER_NO.has(k) ? 'in ANSWER and ANSWER_NO' : 'in neither ANSWER nor ANSWER_NO'}: classify it for remote access's answer level (D7: src/daemon/gates.ts GATES' remote)`)
@@ -1588,6 +1462,7 @@ Object.assign(scheduleMod.botHooks, {
   stop: (id: string) => void aiStop({ chat: botsMod.botChat(id) }),
   report: botsMod.botReport, say: botsMod.botSay, // W7: say: a line of its own (its routine's events past their most)
   tick: botWork.botsTick,
+  tidy: botWork.botTidy, // W5
 } satisfies typeof scheduleMod.botHooks)
 scheduleMod.reportHooks.ai = (from, text) => {
   const rpc = asAgent(from)
@@ -1612,6 +1487,16 @@ tgMod.tgHooks.call = (method, p) => {
   if (why) return Promise.reject(new Error(`not from Telegram: ${why}`))
   return call(method, p)
 }
+// X9: Slack's (slack.ts slackHooks.call): Telegram's gate at Answer, whatever Telegram's own level; a tap, its ask's
+slackMod.slackHooks.call = (method, p) => {
+  if (!Object.hasOwn(TELEGRAM_OK, method) || TELEGRAM_OK[method] !== 'answer') return Promise.reject(new Error(`not from Slack (${method}): do it on the Mac`))
+  const ok = Object.hasOwn(TG_SAYS, method) ? TG_SAYS[method] : Object.hasOwn(ANSWER, method) ? ANSWER[method] : true
+  const why = ok === true ? '' : ok(p)
+  return why ? Promise.reject(new Error(`not from Slack: ${why}`)) : call(method, p)
+}
+slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
+slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
+slackMod.slackHooks.botsView = () => botsMod.botsView() ?? []
 const answerNo = (method: string, p: Params) => {
   const ok = Object.hasOwn(ANSWER, method) ? ANSWER[method] : undefined
   const why = ok === undefined ? method : ok === true ? '' : ok(p)
@@ -1619,173 +1504,9 @@ const answerNo = (method: string, p: Params) => {
 }
 // S5: deny unless allowed: every method says who may call it (FROM, CALLER) or that anyone may (OPEN)
 for (const k of Object.keys(api)) if (!FROM.has(k) && !CALLER.has(k) && !OPEN.has(k)) throw new Error(`api's ${k} isn't in FROM, CALLER or OPEN: classify it (src/daemon/gates.ts GATES' who)`)
-// Shift-Tab moves a tab to a mode that asks less (tabMode's key). As a terminal sends it: CSI Z with any parameters, or a
-// Tab by CSI u or modifyOtherKeys. keyTail: per tab, an agent's keys that end in the start of one, so \x1b then [Z in two
-// calls is refused too; a plain Esc goes through, only what would finish the key doesn't. Only input moves it: a send may
-// just be queued, and queueNow's Esc is one the agent asked for.
-// ponytail: these bytes only. A key rebound in claude's keybindings.json, a slash command typed (/permissions), and an
-// agent with a shell posing as a process in no tab get past it; per-tab tokens are the real fix (AGENT_NO's note)
-const SHIFT_TAB = /\x1b\[(?:[\d:;]*Z|9[\d:]*;[\d:;]*u|27;\d+;9~)/ // 9[\d:]*: kitty's alternate keys (9:9;2u)
-const KEY_START = /\x1b(?:\[[\d:;]*)?$/
-const keyTail = new Map<string, string>()
-function shiftTabNo(p: Params, tab: string, text: string, keep = true) {
-  const all = (keyTail.get(tab) ?? '') + text
-  if (SHIFT_TAB.test(all)) notAgent(p, 'change a permission mode')
-  if (!keep) return
-  const start = KEY_START.exec(all)?.[0]
-  if (start) keyTail.set(tab, start)
-  else keyTail.delete(tab)
-}
-// what goes to a terminal is a string: the checks here read String(x), and node-pty writes an array as its bytes
-// ([27, 91, 90] is "27,91,90" to a pattern and Shift-Tab to the agent), so anything else is refused before them
-function text(v: unknown, what: string) {
-  if (typeof v !== 'string') throw new Error(`${what} must be a string`)
-}
-// a /laki comment's task (T4): a login it lists that the task as it is doesn't
-const newLogin = (p: Params) => {
-  const was = new Set(core.state.schedules?.find(x => x.id === p?.id)?.trigger?.logins ?? [])
-  const t = p?.trigger as { logins?: unknown } | undefined
-  return Array.isArray(t?.logins) && t.logins.some(x => !was.has(String(x).trim().replace(/^@/, '').toLowerCase()))
-}
-// S16: what an agent reads of a workspace through the daemon (its files and their list, a database, a diff, its commits,
-// blame, kept turns, its PR's files; its storage folder's too): its own, or a worker it started (laki new from its tab:
-// crossAsk's rule, the orchestrator's laki diff), as its sandbox reads no other worktree (wrap.ts denies the data
-// folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17); #8's
-// canvas calls write too, its own workspace's canvas only
-const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'splitPlan', 'overlapCheck', 'prLog', 'fileWeb'])
-// a workspace's thing an agent acts on (a share, a tunnel, a run, an extension's Always there): its own workspace's or a
-// worker's it started (laki new from its tab); Recording mode's hidden one is none (hiddenNo, first)
-const ownWs = (me: string, ws: Workspace | undefined, ref: string) => (hiddenNo(me, ws, ref), !!ws && (ws.id === me || ws.from === me))
-function readsOwn(method: string, p: Params, me: string) {
-  const no = () => new Error("an agent can read its own workspace's files, diffs and turns only (and a worker's it started)")
-  // Recording mode's hidden one is none (hiddenNo, first: no refusal tells it's there); a tab names its workspace too
-  // (turnDiff reads the tab's, whatever ws says): each one said is checked
-  const check = (ref: string, ws: Workspace) => (hiddenNo(me, ws, ref), ws.id === me || ws.from === me)
-  if (method === 'files' && p.project !== undefined) throw no()
-  if (method === 'wsPeek') p = { ws: p.id } // its workspace by id
-  if ((p.ws !== undefined || p.tab === undefined) && !check(String(p.ws ?? ''), core.findWs(String(p.ws ?? '')))) throw no()
-  if (p.tab !== undefined && !check(String(p.tab), core.findWs(core.findTab(String(p.tab)).workspace))) throw no()
-}
-const PLAN_OWN = new Set(['planEdit', 'planFile', 'planFileRm', 'planGet', 'planList', 'planNew', 'planRm', 'planSave', 'planUndo', 'planUpload', 'planWrite'])
-function agentNo(method: string, p: Params) {
-  if (method === 'input') text(p.data, 'data')
-  if (method === 'send') text(p.text, 'text')
-  boxNo(method, p)
-  if (method === 'settingsSet' && (remoteNo(method, p) || agentSettingsNo(p))) notAgent(p, 'change that setting')
-  else if (method === 'scheduleSet' && (o => !!o && typeof o === 'object' && 'kind' in o && o.kind === 'cmd')(p?.onlyIf)) notAgent(p, "set a command as a scheduled task's run condition (it runs as the user)") // T3: the built-in conditions are fine
-  else if (method === 'scheduleSet' && newLogin(p)) notAgent(p, 'add a login that may start a scheduled task by a /laki comment') // its own gh login and the ones you listed are fine
-  else if (method === 'scheduleSet' && p?.maxMinutes === 0 && core.state.schedules?.find(x => x.id === p.id)?.maxMinutes !== 0) notAgent(p, "turn off a scheduled task's time limit (settings.scheduleMaxMinutes is the user's too)") // T8: 1 to 1440 minutes is fine; a task already without one, sent back as it is, too
-  else if (method === 'updateIdle' && p.on !== false && core.agentCaller(p.caller) && (core.state.settings?.updateCheck === false || (core.state.settings?.updateDelay ?? 0) > 0)) throw new Error("an agent can't update Laki while Check for updates is off or an Update delay is set: it's the user's (ask them)") // its caller, not from (CALLER)
-  else if (method === 'projectSet' && (p.config !== undefined || p.memory !== undefined || p.inRepo !== undefined)) notAgent(p, `change a project's ${p.config !== undefined ? 'scripts, env and settings' : p.memory !== undefined ? 'memory list (laki memory add adds to it)' : 'notes and memory place (in its repo or in Laki)'}`)
-  else if ((method === 'wsSet' || method === 'projectSet') && p.private !== undefined) notAgent(p, 'change what Recording mode hides')
-  else if (method === 'projectSet' && p.muted !== undefined) notAgent(p, "mute or unmute a project (what reaches the user: theirs)")
-  else if (method === 'wsSet' && p?.cap !== undefined && capRaises(p.id, p.cap)) notAgent(p, 'raise or remove a spend cap') // a lower one is fine
-  else if ((method === 'projectSet' && p?.cap !== undefined) || (method === 'presetSave' && p.set && typeof p.set === 'object' && 'cap' in p.set)) notAgent(p, "change a project's or a profile's spend cap")
-  else if (method === 'presetSave' && p.set && typeof p.set === 'object' && 'net' in p.set) notAgent(p, "change a profile's network (what its sandbox lets it reach)")
-  else if (method === 'presetSave' && p.set && typeof p.set === 'object' && 'envAllow' in p.set) notAgent(p, "let secret-looking variables through to agents")
-  else if (method === 'presetSave' && p.set && typeof p.set === 'object' && 'wrap' in p.set) notAgent(p, "change a profile's wrapper sandbox")
-  else if (method === 'projectSet' && p.allow !== undefined) notAgent(p, "change a project's auto-answer rules (what Laki allows for every agent: the user's, in Settings)")
-  else if (method === 'projectSet' && p.alwaysAsk !== undefined) notAgent(p, "change what a project always asks for (the user's, in Settings)")
-  else if (method === 'projectSet' && p.costWarn !== undefined) notAgent(p, "change a project's cost warning (the user's, in Settings)")
-  else if (method === 'projectSet' && p.keepRunning !== undefined) notAgent(p, "change whether a host's tabs keep running (the user's, in Settings)")
-  else if (method === 'wsSet' && p.important !== undefined) notAgent(p, 'mark a workspace important (its asks come as cards over every app: the user picks which)')
-  else if (method === 'projectTrust' && p.hash !== undefined) notAgent(p, "trust a project's .laki.json")
-  else if (method === 'memoryAdd' && p.auto === false) notAgent(p, "add to a project's memory as the user's (laki memory add without --mine keeps it as learned)")
-  else if (method === 'input' && core.asking(String(p.tab))) notAgent(p, 'type into a tab that asks something')
-  else if (method === 'input' && core.agentCaller(p.from)) shiftTabNo(p, String(p.tab), String(p.data ?? ''))
-  else if (method === 'send' && core.agentCaller(p.from)) {
-    const id = core.resolveTarget(String(p.target ?? '')).id
-    shiftTabNo(p, id, core.noKeys(String(p.text ?? '')), false) // send strips escapes, but its text can finish an Esc that input left
-    if (p.mode === 'interrupt' || p.mode === 'steer') keyTail.set(id, '\x1b') // #4: either may press Esc for the agent, as queueNow's
-  }
-  else if (method === 'queueNow' && core.agentCaller(p.from)) keyTail.set(core.resolveTarget(String(p.tab ?? '')).id, '\x1b') // it presses Esc for the agent
-  else if (method === 'tabMode') notAgent(p, 'change a permission mode')
-  else if (method === 'tabDraft') notAgent(p, "read or change what the user is typing")
-  else if (method === 'prAct' && (p.act === 'approve' || p.act === 'close' || p.act === 'merge' || p.act === 'revert' || p.act === 'ci' || p.act === 'nudge')) notAgent(p, p.act === 'ci' ? "approve a fork PR's held CI runs as you (its code would run in your CI)" : p.act === 'nudge' ? 'ask reviewers again as you' : `${p.act} a PR as you${p.act === 'merge' ? ' (turn on Merge when green yourself)' : ''}`) // S3: merge too: code into the base with no one reading it
-  else if (method === 'wsSet' && ['autoFix', 'autoReview', 'autoMerge', 'autoLand'].some(k => p[k] !== undefined)) notAgent(p, "turn a workspace's PR switches on or off (Fix CI, Address reviews, Merge when green: the user's, in the status bar)")
-  else if (method === 'prDraft' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can draft or ready its own workspace's PR only")
-  else if ((method === 'prAttach' || method === 'prDetach' || method === 'prLabel') && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can attach, detach or label its own workspace's PR only") // S5
-  else if (method === 'shipBody' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can update its own workspace's PR description only") // S5; replace: never an agent's (ship.ts)
-  else if (method === 'portKill' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can stop what listens in its own workspace only") // S5
-  else if (method === 'tabReopen' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error('an agent can reopen a closed tab in its own workspace only')
-  else if (method === 'prThreads' && p.all === true) notAgent(p, "read everyone's PR comments (only trusted reviewers' go to agents)")
-  else if ((method === 'wsNew' || method === 'tabNew') && p.sandbox === false) notAgent(p, "start an agent outside its profile's sandbox")
-  else if (method === 'ship' && ((p.allowSecrets !== undefined && p.allowSecrets !== false) || p.allowHooks !== undefined)) notAgent(p, p.allowHooks !== undefined ? "let Ship run the hooks the branch changed (the user's yes)" : 'ship past the secret check (the user says what is not a secret)')
-  else if (method === 'aiAsk' && String(p.chat ?? '').startsWith('widget:')) notAgent(p, "ask in an extension's page chat (what Laki AI changes there stays on)")
-  else if (method === 'tunnelStart' && p.host !== undefined) notAgent(p, 'make a permanent tunnel (a public address that stays, a DNS record of yours)')
-  else if (method === 'tabSet' && p.clip !== undefined) notAgent(p, 'let a tab copy to the clipboard (the user answers that)')
-  else if (method === 'tabSet' && fromTab(p.from) !== p.id) notAgent(p, p.alias !== undefined ? "name another agent's tab (laki name names your own)" : "rename, color or mute a tab that isn't its own") // an alias: else it could take a name and its messages; S11: the rest too (a muted tab's asks go unseen)
-  else if (FILE_EDITS.has(method) && core.agentCaller(p.from)) {
-    // S2: its own workspace's files (it writes those itself anyway), never git's own: another's is the user's to change
-    if (core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can change files in its own workspace only (ask the user)")
-    if (GIT_PATH.test(String(p.path ?? ''))) throw new Error("an agent can't change a workspace's .git through Laki")
-  }
-  else if (PLAN_OWN.has(method) && core.agentCaller(p.from)) {
-    // its own project's specs and brainstorms only (none named: planList's are its own project's)
-    const mine = core.findWs(core.agentCaller(p.from)!).project
-    if (method === 'planList' && p.project === undefined) p.project = mine
-    else if (core.findProject(String(p.project ?? '')).id !== mine) throw new Error("an agent can read and write its own project's specs only")
-  }
-  else if ((method === 'fileSave' || method === 'imageSave') && core.agentCaller(p.from) && p.ws !== undefined && p.ws !== core.agentCaller(p.from)) throw new Error("an agent can keep a file in its own workspace's folder only") // none: _global (laki new --image)
-  else if (method === 'wsUpdate' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error('an agent can update its own workspace only')
-  else if (method === 'wsFork' && core.agentCaller(p.from) && (me => (ref => (ws => (hiddenNo(me, ws, ref), ws.id !== me))(core.findWs(ref)))(String(p.id ?? '')))(core.agentCaller(p.from)!)) throw new Error('an agent can fork its own workspace only')
-  else if (method === 'prFix' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can send its own workspace's PR fixes to its agent only (and a worker's it started)") // a prompt into another's agent
-  else if (method === 'briefCheck' && core.agentCaller(p.from) && p.ws && core.findWs(String(p.ws)).id !== core.agentCaller(p.from)) throw new Error("an agent can tick its own workspace's spec only")
-  else if (method === 'wsSpend' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can read its own workspace's spend only")
-  else if (OWN_READS.has(method) && core.agentCaller(p.from)) readsOwn(method, p, core.agentCaller(p.from)!)
-  else if (method === 'logs' && core.agentCaller(p.from) && !String(p.key ?? '').startsWith('widget:') && !(k => k.startsWith('ws:') && (ref => ownWs(core.agentCaller(p.from)!, core.findWs(ref), ref))(k.slice(3)))(String(p.key ?? ''))) throw new Error("an agent can read its own workspace's log only (and a worker's it started)") // new (every wsNew's asks) neither; an unknown one: findWs' no workspace, as a hidden one's (hiddenNo)
-  else if (method === 'tabClose' && core.agentCaller(p.from) && core.findTab(String(p.id ?? '')).workspace !== core.agentCaller(p.from)) throw new Error('an agent can close tabs in its own workspace only')
-  else if (method === 'shareStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.state.workspaces.find(w => w.id === core.resolveTarget(String(p.tab ?? '')).workspace), String(p.tab ?? ''))) throw new Error("an agent can stop sharing its own workspace's tabs only")
-  else if (method === 'tunnelStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can stop its own workspace's tunnels only")
-  else if (method === 'widgetGrantRm' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can take back an extension's Always in its own workspace only")
-  else if (method === 'openIn' && p.file && fileApp(p.app)) notAgent(p, `open a file ${p.app === 'default' ? 'with its default app' : 'in a browser'} (a page it wrote would run outside Laki; laki show opens it in the viewer)`) // S7: a browser too
-  else if (method === 'sim' && /^android:(?!emulator-\d+$)/.test(String(p.device ?? ''))) notAgent(p, 'drive a phone on USB (an emulator is fine)')
-  else if (AGENT_NO[method]) notAgent(p, AGENT_NO[method])
-}
 // M5: an agent's send or screen into another workspace's tab: asked in the app first, as an extension's tool is (Always:
 // from that workspace into that one, until Laki restarts). ponytail: kept in memory
 const crossOk = new Set<string>()
-// #1: an agent's send goes to agents (agent: true, as MCP's laki_send), or into a terminal of its own workspace, which is
-// then the agent's (core.agentTyped): what it runs there isn't yours. Another workspace's terminal is refused before any
-// ask. Yours gives it back
-// a new workspace's prompt, yours (no agent's tab asked: byCaller's from; no agent said, as MCP and Laki AI do), into
-// your prompts' history
-const yours = <T extends { from?: string; agent?: string; prompt?: string; byClient?: string }>(p: T) => (p.from || p.agent || p.byClient || core.promptKeep(p.prompt), p) // T1: a trusted client's isn't yours either
-function agentSend(p: Params) {
-  const tab = core.resolveTarget(String(p.target ?? ''))
-  const by = core.agentCaller(p.from)
-  if (by) delete p.steer // into a running turn is your follow-ups' only: an agent's waits its turn (an Enter typed now could answer a menu just drawn)
-  if (p.byClient) {
-    // T1: a client's too (vars: agent variables are Laki's own sends', never an RPC's); to an agent it's an agent's message,
-    // so core.send refuses a tab that asks as it types (no gap after a check); a terminal (cmd) not while its agent asks
-    delete p.steer
-    delete p.vars
-    if (core.tracked(tab)) p.agent = true
-    else if (core.asking(tab.id)) throw new Error(`${tab.name} is asking the user something: only they answer it`)
-  }
-  if (!by) {
-    core.youTyped(tab.id, String(p.text ?? ''))
-    if (p.enter !== false && !p.by && !p.byClient && core.tracked(tab)) core.promptKeep(p.text, tab.workspace) // a prompt you sent an agent (not an insert, a command, Laki AI's or a side chat's: by)
-  }
-  else if (core.tracked(tab)) p.agent = true
-  else if (tab.workspace !== by) throw new Error(`${tab.name} isn't an agent, and it's in another workspace: an agent's messages go to agents only (ask the user to run it there)`)
-  else core.agentTyped(tab.id)
-}
-// keys: an agent's into a terminal of its own workspace make it the agent's (as a send does); yours give it back
-function typed(p: Params, tab: string, data: string) {
-  if (core.agentCaller(p.from)) core.agentTyped(tab)
-  else core.youTyped(tab, data, true)
-}
-// keys (input) ask as a send does, a terminal attached to as a screen read; an event (emit, #3) with another workspace's
-// ws: its workflows and extensions run there, so it asks as a send does (target: the event, text: its data)
-// a workspace as findWs takes it (an id's start too), else by its name: the one the call goes to
-const wsRef = (ref: string) => {
-  try {
-    return core.findWs(ref).id
-  } catch {
-    return core.state.workspaces.find(w => w.name === ref)?.id
-  }
-}
 // an agent's stop or delete of a workflow run: its own workspace's (or a worker's it started) as it is; any other (another
 // workspace's, one queued with none yet) asks you, as a removal does. A hidden workspace's run is none (flowGet's words)
 async function runAsk(p: Params, what: 'stop' | 'delete') {
@@ -2460,6 +2181,8 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
     } catch {}
   remoteMod.setDaemonPort(port)
   void tgMod.tgStart() // Settings › Telegram: its bot's name once, the long poll while it's paired
+  slackMod.slackStart() // X9: its socket while someone's paired
+  serversMod.serversStart() // X10
   // H4.5: idle, nobody looking: no client connected, or no agent running and either no window shown or the Mac away (its
   // screen locked or no input for 10 minutes, by the app's presence: phone.ts) with no remote page shown (a phone looking
   // keeps it awake, as a window does). A presence older than 2 minutes says nothing (a headless daemon, a browser only).
@@ -2551,6 +2274,9 @@ function shutdown(keep: unknown = false) {
   remoteMod.tunnelsDown() // kept in state.json: they come back with the next daemon
   remoteMod.stopShares()
   mcpShareStop(true) // #5: the shared MCP servers' processes
+  voiceWarmStop() // B3: Local Whisper's warm whisper-server
+  slackMod.slackStop() // X9
+  serversMod.serversStop() // X10
   usageScanStop() // the machine scan: what it applied saved, the ledger first
   metersMod.daysWrite() // the Usage page's days, written a moment after each read
   remoteMod.remoteDown() // kept in state.json too (D2)

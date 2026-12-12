@@ -200,4 +200,9 @@ network call: whisper.cpp's `whisper-cli` (or `whisper-cpp`) or `mlx_whisper`, f
 program); a whisper.cpp model from `voice.localModel`, else the first `ggml-*.bin` in the usual folders. `voiceLocalFind`
 is what Settings shows (the program, its model, or what's missing); `voiceLocalText` runs it by `execFile` (no shell, at
 most `LOCAL_WAIT`, 2 minutes) on a temp file of its own (0600, in a 0700 folder, gone in `finally`), and its text is then
-cleaned as Cloud's is (ai.ts `voiceText`: fillers, your words).
+cleaned as Cloud's is (ai.ts `voiceText`: fillers, your words). B3: with no `voice.localUrl`, a whisper.cpp program with
+a model and a `whisper-server` beside it: `warmUrl` starts that at the first recording (`-m <model> --host 127.0.0.1
+--port <free>`, readiness: its port open within 30 s), every recording after goes to its `/inference`, and
+`WARM_IDLE_MS` (15 minutes, `LAKI_WHISPER_IDLE_MS` in tests) with none stops it (`voiceWarmStop`: SIGTERM, SIGKILL 3 s
+on; another model or program, and main.ts' shutdown, too). One that doesn't start or answer: the program, logged only,
+not tried again for 10 minutes (`warmBad`). test/voice-local.test.ts.

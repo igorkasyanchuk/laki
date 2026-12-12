@@ -144,11 +144,11 @@ export type ProjectInfo = { skills?: SkillProfile /* its new workspaces' skills 
 // #6: Settings' own (every project's): its title and hint, and Import, which lists the agents' own servers to copy in
 export type McpFound = { agent: string; name: string; file: string; what: string; env: string[]; has: boolean }
 export type McpLogs = { lines: string[]; running: boolean }
-export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number } // daemon/mcpShare.ts'
+export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number } // daemon/mcpShare.ts'
 export type McpShare = { logs: (name: string) => Promise<McpLogs>; stats: () => Promise<Record<string, McpShareStat>>; restart: (name: string) => Promise<unknown> }
 // a shared server's status (mcpShareStats, every 5 s while shown): running or not, its calls, failed ones, a call's mean
-const statText = (x: McpShareStat) => `${x.running ? 'Running' : 'Stopped'} · ${x.calls} call${x.calls === 1 ? '' : 's'}${x.errors ? ` · ${x.errors} failed` : ''}${x.ms !== undefined ? ` · ${x.ms} ms each` : ''}`
-const statTip = (x: McpShareStat) => (x.running ? `pid ${x.pid}, started ${ago(x.at)}` : "Not running: an agent's next call starts it (it stops after 30 minutes with no call)") + (x.last ? `; last call ${ago(x.last)}` : '')
+const statText = (x: McpShareStat) => `${x.running ? 'Running' : 'Stopped'}${x.inFlight ? ` · ${x.inFlight} running now` : ''} · ${x.calls} call${x.calls === 1 ? '' : 's'}${x.errors ? ` · ${x.errors} failed` : ''}${x.ms !== undefined ? ` · ${x.ms} ms each` : ''}`
+const statTip = (x: McpShareStat) => (x.running ? `pid ${x.pid}, started ${ago(x.at)}` : "Not running: an agent's next call starts it (it stops after 30 minutes with no call)") + (x.last ? `; last call ${ago(x.last)}` : '') + (x.toolsChangedAt ? `; its tools changed ${ago(x.toolsChangedAt)}` : '')
 export function McpServers({ list = [], profiles, onChange, title = 'MCP servers', hint, onImport, share }: { list?: McpServer[]; profiles: { name: string; agent: string }[]; onChange: (l: McpServer[]) => void; title?: string; hint?: string; onImport?: { find: () => Promise<McpFound[]>; copy: (pick: string[]) => Promise<string[]> }; share?: McpShare }) {
   const logs = share?.logs
   const [st, setSt] = useState<Record<string, McpShareStat>>({})

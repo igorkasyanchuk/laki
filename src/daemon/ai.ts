@@ -7,7 +7,8 @@
 // event says which chat as `of` ('' the AI page's): an `id` would make it a reply.
 import { secretsIn } from '../shared/secrets.ts'
 import { vaultSaved } from './botVault.ts'
-import { type ChildProcess, execFile, spawn } from 'node:child_process'
+import { type ChildProcess, type ChildProcessByStdio, execFile, spawn } from 'node:child_process'
+import type { Readable } from 'node:stream'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile as readFileAsync } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
@@ -35,6 +36,7 @@ import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkP
 import { dir, walkFile } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { boxSignIn, signInHelp, signInWay, type SignInWay } from './claudeSignIn.ts'
+import { claudeProxyFor } from './claudeProxy.ts'
 import { execGroup, own } from './resources.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
 import { accountEnv, accountUsed, accountView } from './accounts.ts'
@@ -46,7 +48,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
+import { type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { botAct } from './botActs.ts'
 import { botRotate } from './botWork.ts'
@@ -396,7 +398,7 @@ const threads = new Map<string, Thread>()
 // it waited behind. The Mac's (aiHooks.local's) are kept in the chat's file too (`queued`) and go as it loads again after a
 // restart (aiResume: the AI page's chat as the daemon starts; another chat as it's opened). ponytail: a phone's or
 // Telegram's aren't kept: their sender's gates don't outlive its socket, and a restart never runs them with the Mac's
-type Queued = { text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean } // origin, laki: whose it is when not the user's, kept to its turn
+type Queued = { text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean; at?: number } // origin, laki: whose it is when not the user's, kept to its turn; at (A15): when it was queued, a bot's other chats drained oldest first
 export const aiHooks: { local?: Rpc; tgControl?: () => boolean } = {} // main.ts: the Mac's own rpc (a window's, the CLI's); Telegram at its Control level
 const QUEUE_MAX = 10
 // the chats whose ask is at work, each its stop: one ask per chat, AI_AT_ONCE chats at a time (a new extension starts
@@ -706,15 +708,17 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const t = thread(p.chat)
   const bot = botOf(t.id)
   if (bot) botMay(bot) // off, or past its spend a day: nothing goes, queued neither
-  // F9: one turn a bot at once, its main chat's or a thread's. ponytail: a message to another of its chats meanwhile is
-  // refused (said, back in its box), not queued behind it; a wake-up waits (botsWake)
+  // F9: one turn a bot at once, its main chat's or a thread's. A15: a message to another of its chats meanwhile waits in
+  // that chat's queue (the box's), sent as this turn ends (aiAsk's finally: the oldest of its chats' next); one not
+  // queueable (a bot's ask of it, laki bot ask) is refused; a wake-up waits (botsWake)
   const at = bot && aiWake.active(bot.id)
-  if (at && at !== t.id) throw new Error(`${bot.name} is at work in ${botThreadOf(at) ? `its thread “${bot.threads?.find(x => x.id === botThreadOf(at))?.title ?? botThreadOf(at)}”` : 'its main chat'}: send it once that's done, or Stop it there`)
+  const elsewhere = !!at && at !== t.id
+  if (elsewhere && !p.queue) throw new Error(`${bot.name} is at work in ${botThreadOf(at) ? `its thread “${bot.threads?.find(x => x.id === botThreadOf(at))?.title ?? botThreadOf(at)}”` : 'its main chat'}: send it once that's done, or Stop it there`)
   // 4.2: a secret never goes to a bot's model: its vault takes it (the box's Save to vault…, its Settings › Vault)
   if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
-  if (p.queue && busy.has(t.id)) {
+  if (p.queue && (busy.has(t.id) || elsewhere)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
-    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }) })
+    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), at: Date.now() })
     changed(t)
     return { queued: t.queue.length }
   }
@@ -790,7 +794,11 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     try {
       logCall(call)
     } catch {}
+    const mine = !!t.queue?.length
     drain(t)
+    // A15: none of its own waiting: a bot's other chat with one queued (the oldest), as its turn was this one's
+    const bid = botIdOf(t.id)
+    if (bid && !mine) (o => o && drain(o))([...threads.values()].filter(x => x !== t && botIdOf(x.id) === bid && x.queue?.length && !busy.has(x.id)).sort((a, b) => (a.queue![0].at ?? 0) - (b.queue![0].at ?? 0))[0])
     setImmediate(botsWake) // a bot's events waiting for this chat, or for a free one of AI_AT_ONCE: after drain's own
     if (botIdOf(t.id) && !botThreadOf(t.id)) setImmediate(() => void botRotate(botIdOf(t.id)!)) // R11: a fresh chat, if it's due and the chat free (its main one's)
   }
@@ -819,7 +827,7 @@ function drain(t: Thread) {
   setImmediate(() =>
     aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki }, next[0].rpc).catch(e => {
       if (t.chat.findLast(m => m.role === 'user')?.text === text) return // it asked: its end went on to the rest
-      if (busy.has(t.id)) return void ((t.queue ??= []).unshift(...next), changed(t))
+      if (busy.has(t.id) || (b => !!b && !!aiWake.active(b) && aiWake.active(b) !== t.id)(botIdOf(t.id))) return void ((t.queue ??= []).unshift(...next), changed(t)) // its bot at work in another chat (A15): that turn's end sends it
       say(t, 'error', `Not sent (${(e as Error).message}): ${text}`)
       drain(t)
     }),
@@ -1597,21 +1605,32 @@ export const presetOf = (name: string | undefined, agent: AiBackend) => (name ? 
 const sessionKey = (o: Opts) => `${o.backend}:${o.preset?.name ?? ''}`
 
 // an agent's CLI, its JSON lines to `line`; it fails with the last of what it printed to stderr
-function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void, box?: Box) {
+async function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void, box?: Box) {
   const cwd = box?.work ?? (id => (id ? botDir(id) : home))(botIdOf(o.t.id)) // a bot's: its own folder (Ask me, Full: its work folder)
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
+  const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...cliAccount(o, cmd), ...box?.env, MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
+  // a bot's sandboxed claude: its own token, as the sandbox hides your Keychain (claudeSignIn.ts); none: refused before it starts
+  const signIn = box && cmd === 'claude' ? boxSignIn(env, o.preset?.account) : { add: {} }
+  if ('no' in signIn) throw new Error(signIn.no)
+  o.signIn = signInWay(env, !!signIn.add.CLAUDE_CODE_OAUTH_TOKEN)
+  // S19: never the token itself, but a sentinel of this turn's and Laki's sign-in proxy (claudeProxy.ts): its commands
+  // can't take the year-long token away, Full's included. A base URL of the user's own (a gateway): the token as it was
+  const proxy = signIn.add.CLAUDE_CODE_OAUTH_TOKEN && !env.ANTHROPIC_BASE_URL ? await claudeProxyFor(signIn.add.CLAUDE_CODE_OAUTH_TOKEN) : undefined
+  Object.assign(env, signIn.add, proxy?.env)
+  // its commands (the Bash tool) don't get claude's sign-in: Ask me's default mode. Not at Full, where the scrub would
+  // force that mode too (every action asked): its commands there see the sentinel, good for this turn only
+  if (box && cmd === 'claude' && box.level !== 'full') env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
   return new Promise<void>((resolve, reject) => {
-    const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...cliAccount(o, cmd), ...box?.env, MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
-    // a bot's sandboxed claude: its own token, as the sandbox hides your Keychain (claudeSignIn.ts); none: refused before it starts
-    const signIn = box && cmd === 'claude' ? boxSignIn(env, o.preset?.account) : { add: {} }
-    if ('no' in signIn) return reject(new Error(signIn.no))
-    o.signIn = signInWay(env, !!signIn.add.CLAUDE_CODE_OAUTH_TOKEN)
-    Object.assign(env, signIn.add)
-    // its commands (the Bash tool) don't get claude's sign-in: Ask me's default mode. ponytail: not at Full, where the
-    // scrub would force that mode too (every action asked); its commands there can read the token
-    if (box && cmd === 'claude' && box.level !== 'full') env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
-    const run = box ? box.wrap(cmd, args) : { cmd, args }
-    const c = spawn(run.cmd, run.args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let run: { cmd: string; args: string[]; done?: () => void } | undefined
+    const done = () => (run?.done?.(), proxy?.done()) // its sandbox's file (bots.ts botBox), its sentinel
+    let c: ChildProcessByStdio<null, Readable, Readable>
+    try {
+      run = box ? box.wrap(cmd, args) : { cmd, args }
+      c = spawn(run.cmd, run.args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (e) {
+      return void (done(), reject(e))
+    }
+    c.once('close', done).once('error', done)
     o.spawned(c)
     own(c, `Laki AI · ${cmd}`, 'ai')
     let out = ''
@@ -1640,7 +1659,7 @@ function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void, b
 const cliAccount = (o: Opts, cmd: AiBackend) => (cmd === 'claude' || cmd === 'codex' ? accountEnv(o.preset?.account ?? accountUsed(cmd)) : {})
 // 3.9: a bot at Ask me or Full: its CLI's own tools, under its sandbox (bots.ts botBox): read, the call's own files in
 // Laki's data folder (its MCP config, instructions, token); write, its account's folder when that's there too
-type Box = Omit<ReturnType<typeof botBox>, 'wrap'> & { level: 'ask' | 'full'; wrap: (cmd: string, args: string[]) => { cmd: string; args: string[] }; bridge: Bridge }
+type Box = Omit<ReturnType<typeof botBox>, 'wrap'> & { level: 'ask' | 'full'; wrap: (cmd: string, args: string[]) => BoxRun; bridge: Bridge }
 async function boxOf(o: Opts, perm = false, read: () => (string | undefined)[] = () => []): Promise<Box | undefined> {
   const b = botOf(o.t.id)
   if (!b?.level || b.level === 'laki') return undefined

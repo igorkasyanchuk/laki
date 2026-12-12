@@ -8,7 +8,7 @@ import { artHostOk } from '../shared/artHosts.ts'
 import { trailersOk } from '../shared/prTemplate.ts'
 import { noteStates } from '../shared/reviewNotes.ts'
 import type { ReviewNote } from '../shared/reviewNotes.ts'
-import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
+import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { accessSync, chmodSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, release, userInfo } from 'node:os'
@@ -23,9 +23,9 @@ import { fileURLToPath } from 'node:url'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { logSummaryText, summarizeLog } from '../shared/logSummary.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
-import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
+import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
-  type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, type Card, type ClosedTab, flowsOn, type Gate,
+  type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
   type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permInArgs,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
@@ -71,6 +71,8 @@ import { artifacts, canvases, keepPublished, links, type Published, publishedBy 
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { phone, phoneLong, prune, pushed } from './phone.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
+import { slackView } from './slack.ts'
+import { serversView } from './servers.ts'
 import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { stuck, stuckScan } from './stuck.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
@@ -119,6 +121,11 @@ import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storag
 import { peek } from './browse.ts'
 import { run } from './toolStop.ts'
 import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
+import { OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } from './agentScripts.ts'
+import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
+import { cardOf } from './showCards.ts'
+export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
+export { show, showDone } from './showCards.ts'
 export { fileSave, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
 export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
 
@@ -619,36 +626,6 @@ export const LAKI_NOTE = () =>
 - When you name a file in an answer (a screenshot, an image, code), write its path relative to the workspace's root (\`site/og.png\`, not \`og.png\`) or in full: Laki previews pictures and opens files from the paths in your answers.
 - \`laki show "<what to look at>" --open <folder|file|url>\`: a card under your tab in Laki with a button that opens it (a folder in Finder, a file in its app, a page in the browser), instead of asking the user to run \`open …\`; \`--open\` again for more (4 at most).
 - ${STORAGE_NOTE}${widgetTools().length ? TOOLS_NOTE : ''}`
-// laki show: an agent's card under its tab (Card), one a tab (a newer one replaces it), kept in memory until you close
-// it or the tab goes; its buttons only open what they name, and only on your click (App's ShowStrip)
-const cards = new Map<string, Card>()
-export function show(p: { tab?: unknown; title?: unknown; text?: unknown; open?: unknown }) {
-  const tab = findTab(String(p.tab ?? ''))
-  const text = String(p.text ?? '').trim().slice(0, 4000)
-  const title = String(p.title ?? '').trim().slice(0, 120) || undefined
-  const targets = (Array.isArray(p.open) ? p.open : p.open ? [p.open] : []).map(String).slice(0, 4)
-  if (!text && !targets.length) throw new Error('usage: laki show "<what to look at>" [--open <folder|file|url>]')
-  const open = targets.map(t => {
-    if (/^https?:\/\/\S+$/i.test(t)) return { label: `Open ${t.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0]}`, target: t, kind: 'url' as const }
-    if (!isAbsolute(t)) throw new Error(`${t}: an absolute path or an http(s) link`)
-    const st = (() => {
-      try {
-        return statSync(t)
-      } catch {
-        throw new Error(`${t}: not there`)
-      }
-    })()
-    return st.isDirectory() ? { label: 'Show in Finder', target: t, kind: 'folder' as const } : { label: `Open ${basename(t)}`, target: t, kind: 'file' as const }
-  })
-  const c: Card = { id: randomBytes(4).toString('hex'), title, text, open, at: Date.now() }
-  for (const id of cards.keys()) if (!state.tabs.some(t => t.id === id)) cards.delete(id) // ponytail: a closed tab's goes at the next show
-  cards.set(tab.id, c)
-  changed()
-  return c
-}
-export function showDone(tab: string) {
-  if (cards.delete(tab)) changed()
-}
 // the user's extensions give tools (an action's tool): said only while one is on
 const TOOLS_NOTE = `
 - \`laki widget tools\`: tools the user's Laki extensions give you (a deploy, a ticket, a note…) and when to use them; \`laki widget tool <id> <action> '<json>'\` runs one (Laki may ask the user first). MCP: their ext_ tools.`
@@ -677,150 +654,8 @@ export function writeHooks() {
   chmodSync(statusSh, 0o755)
 }
 
-// claude's status line command (meters.ts): runs at every redraw, so sh only, never fails. Its JSON kept for the tab
-// (a rename: never half a file), then your own command with the same input (unset first: one that runs this again ends)
-const STATUS_SH = `#!/bin/sh
-# Laki: keeps claude's status line JSON for its tab, then runs your own status line with the same input
-in=$(cat)
-if [ -n "$LAKI_TAB" ] && [ -n "$LAKI_STATUSLINE_DIR" ]; then
-  t="$LAKI_STATUSLINE_DIR/$LAKI_TAB.$$.tmp"
-  printf '%s' "$in" 2>/dev/null > "$t" && mv -f "$t" "$LAKI_STATUSLINE_DIR/$LAKI_TAB.json" 2>/dev/null
-fi
-c=$LAKI_STATUSLINE_CMD
-unset LAKI_STATUSLINE_CMD
-[ -n "$c" ] && printf '%s' "$in" | /bin/sh -c "$c"
-exit 0
-`
 
-// opencode's events as claude's hooks: a session (not a subagent's) made, busy, asking, idle
-const OPENCODE_PLUGIN = `// Laki's plugin (Laki writes it): tells Laki when this tab's turns start and end
-import { execFile } from 'node:child_process'
-const hook = HOOK
-export const LakiPlugin = async ({ client }) => {
-  if (!process.env.LAKI_TAB || globalThis.__laki) return {}
-  globalThis.__laki = true
-  let last = Promise.resolve() // one report at a time, in order: running then waiting must not arrive swapped
-  const report = (state, payload = {}) =>
-    (last = last.then(async () => {
-      const p = typeof payload === 'function' ? await payload().catch(() => ({})) : payload
-      await new Promise(done => execFile(hook[0], [...hook.slice(1), 'hook', state, JSON.stringify(p)], () => done()))
-    }))
-  // the session's last answer, for the notification
-  const answer = async id => {
-    const { data = [] } = await client.session.messages({ path: { id } })
-    const m = data.findLast(m => m.info?.role === 'assistant')
-    return { last_assistant_message: (m?.parts ?? []).filter(x => x.type === 'text').map(x => x.text).join('\\n') }
-  }
-  const subagents = new Set()
-  let now = 'idle'
-  // a state once: failed or interrupted end the turn, so the idle that follows them says nothing
-  const to = (state, payload) => {
-    const k = state === 'running' || state === 'waiting' ? state : 'idle'
-    return k !== now && ((now = k), report(state, payload))
-  }
-  return {
-    event: async ({ event }) => {
-      const p = event.properties ?? {}
-      const id = p.sessionID ?? p.info?.id
-      if (event.type === 'session.created') return p.info?.parentID ? subagents.add(id) : report('start', { session_id: id })
-      if (!id || subagents.has(id)) return
-      const t = event.type === 'session.status' ? 'session.' + p.status?.type : event.type
-      if (t === 'session.busy') to('running')
-      else if (t === 'session.idle') to('idle', () => answer(id))
-      else if (t === 'session.error' && p.error?.name === 'MessageAbortedError') to('interrupted') // Esc
-      else if (t === 'session.error') to('failed', { error: p.error?.data?.message ?? p.error?.message })
-      else if (t === 'permission.asked' || t === 'question.asked') to('waiting')
-    },
-    'tool.execute.after': async input => now === 'waiting' && !subagents.has(input?.sessionID) && to('running'), // answered
-  }
-}
-`
-
-// Pi's turns as claude's hooks (Laki's extension, loaded with -e: Pi has no hooks of its own): its session as it starts
-// (a new one, a resumed or forked one too), a prompt's run, its end with the last answer and the context it fills (Esc:
-// interrupted; an API error: failed). Never awaited by Pi: laki hook runs beside it, one at a time, 10 s at most each
-const PI_EXTENSION = `// Laki's extension (Laki writes it): tells Laki when this tab's turns start and end
-import { execFile } from 'node:child_process'
-const hook = HOOK
-export default function (pi) {
-  if (!process.env.LAKI_TAB) return
-  let last = Promise.resolve() // one report at a time, in order: running then idle must not arrive swapped
-  const report = (state, payload = {}) =>
-    void (last = last.then(() => new Promise(done => execFile(hook[0], [...hook.slice(1), 'hook', state, JSON.stringify(payload)], { timeout: 10000 }, () => done()))))
-  const fill = ctx => {
-    try {
-      const u = ctx.getContextUsage?.()
-      return u ? { context_window: u.contextWindow, context_tokens: u.tokens ?? undefined } : {}
-    } catch {
-      return {}
-    }
-  }
-  pi.on('session_start', (_e, ctx) => void report('start', { session_id: ctx.sessionManager.getSessionId() }))
-  pi.on('agent_start', () => void report('running'))
-  pi.on('agent_end', (e, ctx) => {
-    const a = [...(e?.messages ?? [])].reverse().find(m => m?.role === 'assistant')
-    const text = (Array.isArray(a?.content) ? a.content : []).filter(x => x?.type === 'text').map(x => x.text).join('\\n')
-    if (a?.stopReason === 'aborted') return void report('interrupted', fill(ctx))
-    if (a?.stopReason === 'error') return void report('failed', { error: a.errorMessage, ...fill(ctx) })
-    report('idle', { last_assistant_message: text, ...fill(ctx) })
-  })
-}
-`
-
-// A Finder-launched app has a bare PATH: take the login shell's (path), so git/gh/claude are found; its
-// XDG_CONFIG_HOME too, unless one is set (where OpenCode, run from that shell, reads its skills: skill.ts homeOf). And
-// always the agents' aliases there (aliasOf), as the daemon starts
 const ARGS_REFUSED = /cannot be used with|cannot be used multiple times|unexpected argument|unknown option|unrecognized (option|argument)|error: unknown/i
-// where PATH came from (the doctor's row): your login shell (ms), the one kept from its last good read (it failed or
-// was too slow this time: why), the bare one (it failed and none was kept), or the environment the daemon was started in
-export let pathFrom: NonNullable<Doctor['path']> = { from: 'start' }
-const keptPath = () => join(dir, 'login-path') // 0600: the last PATH read from the login shell (state.json loads later)
-const LOGIN_MS = () => (inRig() && Number(process.env.LAKI_LOGIN_MS)) || 5000 // tests' knob
-export function adoptLoginPath(path = true) {
-  const t0 = Date.now()
-  try {
-    const out = execFileSync(shell, ['-lic', 'printf "__LAKI__%s__LAKI__%s__LAKI__\\n" "$PATH" "$XDG_CONFIG_HOME"; alias'], { encoding: 'utf8', timeout: LOGIN_MS(), stdio: ['ignore', 'pipe', 'ignore'] })
-    const ms = Date.now() - t0
-    if (ms > 1000) log(`login shell ${shell}: read in ${(ms / 1000).toFixed(1)} s (PATH, aliases)`)
-    const m = out.match(/__LAKI__(.*)__LAKI__(.*)__LAKI__/)
-    if (path && m?.[1]) {
-      process.env.PATH = m[1]
-      pathFrom = { from: 'shell', ms }
-      let had = ''
-      try {
-        had = readFileSync(keptPath(), 'utf8')
-      } catch {}
-      if (had !== m[1])
-        try {
-          writeAtomic(keptPath(), m[1], 0o600)
-        } catch (e) {
-          log(`login shell's PATH not kept: ${(e as Error).message}`)
-        }
-    }
-    if (path && m?.[2] && isAbsolute(m[2]) && !process.env.XDG_CONFIG_HOME) process.env.XDG_CONFIG_HOME = m[2]
-    Object.assign(aliasOf, aliasFlags(m ? out.slice(out.indexOf(m[0]) + m[0].length) : ''))
-  } catch (e) {
-    const ms = Date.now() - t0
-    const x = e as { code?: string; status?: number | null; signal?: string | null }
-    const why = x.code === 'ETIMEDOUT' ? `timed out after ${(ms / 1000).toFixed(1)} s` : `failed after ${ms} ms${x.status != null ? ` (exit ${x.status})` : x.code ? ` (${x.code})` : ''}`
-    let kept = ''
-    try {
-      kept = path ? readFileSync(keptPath(), 'utf8').trim() : ''
-    } catch {}
-    if (kept) (process.env.PATH = kept), (pathFrom = { from: 'kept', why })
-    else if (path) pathFrom = { from: 'bare', why }
-    log(`login shell ${shell} ${why}${!path ? '' : kept ? ': using the PATH kept from its last good read' : ": PATH is the daemon's own (none kept yet)"}`)
-  }
-}
-// the flags your shell's alias for an agent's command adds (adoptLoginPath, types.ts aliasFlags): agents run in an
-// interactive login shell, so an alias's flags go in beside Laki's. Ones that set how freely it acts count as the
-// profile's own (ownArgs): Laki adds no mode beside them (codex refuses --approve-for-me beside an alias's
-// --dangerously-bypass-approvals-and-sandbox) and its never-asks checks see them; such flags (aliasPermOf) are said in its
-// terminal as it starts and as a chip in Reader. ponytail: the default shell's, read as the daemon starts; a tab's own
-// shell (tab.shell) and a host's aren't read
-export const aliasOf: Record<string, string> = {}
-export const ownArgs = (agent?: string, args?: string) => [args?.trim(), aliasOf[agent ?? '']].filter(Boolean).join(' ') || undefined
-export const aliasPermOf = (agent?: string) => (a => (a && (permInArgs(agent, a) || neverAsks(agent, undefined, a)) ? a : undefined))(aliasOf[agent ?? ''])
 
 // ---------- view and events
 
@@ -907,7 +742,7 @@ function tabView(t: Tab, status: Status): TabView {
   const needAt = waiting ? r.waitAt : r.done && idle ? r.idleAt : looping?.since
   const signedOut = signedOutView(r)
   const mcpAuth = (a => a?.names.length ? { names: a.names, ...(a.login && { login: a.login.name }) } : undefined)(r?.mcpAuth) // the servers waiting, the one whose login runs (mcpAuth.ts)
-  const card = cards.get(t.id)
+  const card = cardOf(t.id)
   const share = shareLink(t.id)
   const hookless = deafOf(t.id) // hooks not heard (hookTick)
   return { // its record, less what's the daemon's own
@@ -1097,6 +932,9 @@ export function view(): View {
     ...(newerData && { newerData }),
     ...(askFrosted.on && !state.settings?.frostedAsked && (state.settings?.design ?? 'classic') === 'classic' && { askFrosted: true }),
     ...(t => t && { telegram: t })(tgView()), // Settings › Telegram: no token, no code
+    ...(s => s && { slack: s })(slackView()), // X9: Settings › Telegram › Slack: the same
+    ...(s => s && { servers: s })(serversView()), // X10: other Lakis' snapshots, read only
+    ...(state.settings?.bots === true && state.botRooms?.length && { botRooms: state.botRooms }), // X11
     ...((m => m && { managed: m })(managedView())),
   }
 }
@@ -3603,7 +3441,7 @@ export const queued = new Set<string>()
 export const dormant = new Set<string>() // queued ones nextRestore skips (wsTrash.ts' restored tabs too)
 export function restoreAll() {
   state.tabs = state.tabs.filter(t => t.kind === 'agent' || t.kind === 'shell' || (t.kind === 'dev' && t.again) || sessions.has(t.id)) // sessions: ptyAdopt's, still running
-  for (const f of readdirSync(runDir)) if (/\.(setup|go|err|sb)$/.test(f) || (f.endsWith('.last') && !state.tabs.some(t => `${t.id}.last` === f))) rmSync(join(runDir, f), { force: true }) // hostTab's too; mcpShare's profiles; R7: a gone tab's last answer
+  for (const f of readdirSync(runDir)) if (/\.(setup|go|err|sb|args)$/.test(f) || (f.endsWith('.last') && !state.tabs.some(t => `${t.id}.last` === f))) rmSync(join(runDir, f), { force: true }) // hostTab's too; mcpShare's and bots' sandbox files; R7: a gone tab's last answer
   const after = (Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0) * 60_000
   for (const ws of state.workspaces)
     if (!ws.archived)

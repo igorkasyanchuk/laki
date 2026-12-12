@@ -1,5 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -195,7 +196,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void } = {}
+export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -247,7 +248,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
     delete s.onlyIf
   }
   if (!s.workflow) delete s.workflow, delete s.source // '' clears it: a prompt again
-  if (!s.widget) delete s.widget, delete s.action
+  if (!s.widget) delete s.widget, !(bot && s.action === TIDY_ACTION) && delete s.action // W5: a bot's Tidy memory keeps its own
   if (!s.action) delete s.action // none: a fetch
   if (s.workflow && s.widget) throw new Error('a workflow or an extension, not both')
   const pr = presetNamed(s.preset) // an agent's: a command preset takes no prompt
@@ -588,6 +589,19 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
   const line = String(r.out).trim().split('\n')[0].slice(0, 200)
   if (r.code !== 0) return { skip: `its check said no (${r.code === 'timeout' ? 'over 60 s' : `exit ${r.code}`})${line ? `: ${line}` : ''}`, check: '' }
   return { check: line }
+}
+
+// W3: Schedules' Test now: a run condition (the form's, saved or not) checked as its next run would, nothing more: no
+// agent, no run in the log, its last head and runs as they were. A command's: 60 s at most, as a run's (the user's
+// alone: gates.ts)
+export async function scheduleTestOnlyIf(p: { id?: string; project?: string; onlyIf?: unknown; preset?: string; base?: string }) {
+  const was = p.id ? state.schedules?.find(x => x.id === p.id) : undefined
+  const s = { ...(was ?? {}), project: p.project || was?.project, preset: p.preset || was?.preset, base: p.base ?? was?.base } as Schedule
+  findProject(s.project)
+  s.onlyIf = onlyIfOf(p.onlyIf === undefined ? was?.onlyIf : p.onlyIf, s)
+  if (!s.onlyIf) throw new Error('no run condition to test: pick one under Options')
+  const c = await onlyIfCheck(s, Date.now())
+  return { ok: !c.skip && !c.fail, check: c.check, ...((c.fail || c.skip) && { why: c.fail || c.skip }) }
 }
 
 // ---------- T4: a task on an event instead of a clock: CI failing on a branch, a PR opened or reviewed, an issue opened,
@@ -1065,7 +1079,8 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
   try {
     if (projectArchived(s.project)) throw new Error(`${s.project} is archived: bring it back to run its tasks`)
     if (s.askBot) {
-      const why = state.bots?.some(b => b.id === s.askBot) ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') : 'its bot is gone'
+      const b = state.bots?.find(x => x.id === s.askBot)
+      const why = b ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') ?? (s.action === TIDY_ACTION && b.never ? 'Never ask me is on, and Tidy memory always asks you first' : undefined) : 'its bot is gone'
       if (why) {
         Object.assign(r, { skipped: true, what: `skipped: ${why}` })
         log(`scheduled task ${s.id}: ${r.what}`)
@@ -1137,6 +1152,14 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       Object.assign(r, { bot: b.id, state: 'running' })
       r.what = `asked ${b.name}`
       const id = r.id
+      if (s.action === TIDY_ACTION) {
+        // W5: Tidy memory: one tool-free call over its learned lines, a plan card for your Yes, no turn of its chat
+        r.what = `Tidy memory of ${b.name}`
+        botHooks.tidy!(b.id).then(
+          a => botEnded(id, a),
+          e => botEnded(id, undefined, e),
+        )
+      } else
       // W7: on an event, its turn's origin says so (not the user's message), what came with it fenced as data (fillEvent)
       botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), { origin: o.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: s.id, label: s.name || r.name } }).then(
         a => botEnded(id, a.text),

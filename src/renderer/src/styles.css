@@ -1185,6 +1185,8 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
    Local · folder · branch | worktree): project › group, branch | worktree, name, More */
 .nw-composer { padding: 0; gap: 0; transition: border-color 0.15s; }
 .nw-composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.nw-batch { align-self: flex-start; margin: 0 var(--sp-3) var(--sp-2); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--hover); color: var(--text); font-size: var(--fs-2); }
+.nw-batch:hover:not(:disabled) { border-color: var(--accent); }
 .nw-composer .prompt-input { gap: 0; }
 /* the card is the box: its prompt is see-through and follows its corners (a look's or glass's field rules would give it a
    square box of its own, poking out of the card's top corners) */

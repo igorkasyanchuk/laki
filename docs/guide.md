@@ -72,6 +72,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   size, line height, weight, cursor and zoom, with a live preview.
 - **New workspace prompt**: type, dictate (macOS dictation) or paste/drop screenshots and any other file; the agent
   gets the text and their paths. Prompt templates wrap it (`{{prompt}}`).
+- **Several tasks at once**: a prompt that is only a list (a checklist, bullets or numbered, 2 to 10 items) shows
+  *Create N workspaces*: a workspace for each item, with the same agent and picks. In ⌘K, `new <project> <prompt>`
+  makes one there on ⏎.
 - **Plan limits**: a ring in the status bar fills to the 5-hour limit of your Claude, Codex and Antigravity plans (Grok's week too);
   click it for each one (5-hour, weekly, per model) and when it resets, and what the agents used today.
 - **Context meter**: a line along each Claude Code and Codex tab's bottom edge (or a ring on it, or nothing there:
@@ -678,7 +681,9 @@ selected workspace's PR is in the status bar.
 - *Private* (a workspace's or a project's ⋯): Recording mode (⌘K, the menu bar icon's *Recording Mode*) hides private
   workspaces, and every workspace of a private project, from the sidebar, rail pins, the Board, Bird view, the bubbles,
   ⌘K, the Dock and menu bar counts, notifications and phone pushes, so a screen share or a recording shows none of
-  them; they keep running. Agents, Laki AI and remote access's page don't get them either while it's on (`laki ls`
+  them; they keep running. Settings › Notifications › *While sharing the screen* (macOS) turns Recording mode and Quiet
+  on as a share starts (Zoom, Screen Sharing, ⌘⇧5) and off as it ends; one you turned on yourself stays; the menu bar's
+  *Pause Once* skips this share. Agents, Laki AI and remote access's page don't get them either while it's on (`laki ls`
   from an agent's tab, MCP's state): their names, branches and last answers stay out of other agents' context. The
   status bar says *Recording* while it's on; a click there turns it off.
 - Groups: a project's ⋯ › *Add a group* puts a named head over its workspaces, up to the next group; it shows how
@@ -1071,7 +1076,8 @@ email address only, unless you leave the email out on purpose (below).
   a sideways swipe marks it seen (*Undo* for 4 s), and *Mark all finished as seen* clears them (asking first past 3).
   With two asks or more, *List | Deck* at its top: *Deck* shows the front ask alone at the bottom, over the bar, with
   thumb-sized buttons, *1 of n* and *Open diff*; answer it and the next one comes up. Only a tap on a labeled choice
-  answers (no swipe does); kept as you leave it. A terminal takes the size of the
+  answers (no swipe does); swipe the card sideways or tap *Later* to move that ask to the end (*Undo* in the toast);
+  kept as you leave it. A terminal takes the size of the
   last screen that typed in it or came to the front, so coming back to the Mac gives it the Mac's size again.
 - It stops on its own when the time is up, or when you stop it. Each start makes a new key, so an old link never
   works again.
@@ -1263,7 +1269,8 @@ run fails, saying so.
   last run, a PR with failing checks, one waiting for review or any open PR, new issues (with a label), or a command
   of yours (in the project folder, 60 s: exit 0 runs it). A skipped run is logged (muted; *Hide skipped* folds them)
   and starts no workspace. `{{check}}` in the prompt is what it found: the PRs' numbers, the issues', the command's
-  first line. An agent can set the first ones on its own tasks, never a command. *Enough of the 5-hour (or weekly)
+  first line. *Test now* beside it checks it as the next run would (it runs or it skips, and why), with no agent and
+  nothing logged; the times under *When* show its next five runs. An agent can set the first ones on its own tasks, never a command. *Enough of the 5-hour (or weekly)
   plan limit is left* runs it only when at least that % is left on its profile's account (no limit known: it runs);
   with less, the run waits for the reset (*waiting for the plan limit, until 03:00*) and starts then, once; a reset
   after its next time skips it. `laki schedule add … --only-if limit:5h:50`.
@@ -2323,7 +2330,8 @@ you approve, the build, tests until they pass (at most 3 fixes), a PR, CI until 
 on the right (its prompt, model, where each exit goes). The sidebar on the left has *Blocks* (a click adds one after the
 picked block, else at the end; a drag onto the canvas drops it where you let go) and *Variables*. A block's right
 click: *Add a block after it*, *Duplicate* or *Delete*. ⇧-click (or ⌘-click) picks several, and so does a box dragged
-on the empty canvas; drag one of them to move them all. With the canvas clicked, Delete or ⌫ deletes what's picked,
+on the empty canvas; drag one of them to move them all. Zoom the canvas from 50% to 150% with ⌘ and the wheel (or a
+pinch) or the capsule at its bottom left (−, its %, back to 100%, +, *Fit*). With the canvas clicked, Delete or ⌫ deletes what's picked,
 ⌘A picks every block and Esc none; ⌘Z undoes a change (a deletion too) while you aren't typing in a box. *File* shows the
 same workflow as Markdown, the way agents write one (`laki_workflow_write`).
 
@@ -2813,7 +2821,8 @@ it to remember something and it keeps it there), with *Keep it as yours* and Del
 chat*), an edited one shows its text before on hover, and a deleted one has *Undo* for a few seconds, then *Deleted*
 (restore it there for 30 days). **Settings**, its last tab:
 *General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
-to report and what never to do, after About in its every prompt; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›
+to report and what never to do, after About in its every prompt; *Goal*: one line it works toward, in every prompt
+and over its message box (Edit there), `laki bot set <name> --goal "…"`; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›
 AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it
 acts only there, none: every project; *Spend a day* in dollars: past it, asks wait until tomorrow). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
@@ -2836,18 +2845,26 @@ request, never yours. A bot that sends a task to a workspace it didn't start hea
 no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.
 
 **Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; a waiting one says what it waits on,
-its agent, CI, a review, you or a time, and for how long; tick, edit or delete one, *Show
+its agent, CI, a review, you or a time, and for how long; one that waits on other tasks of its own says *after …*, and
+*blocked* until each is done: if a blocker's workspace fails it's told once, and when the last is done or deleted, once
+again; tick, edit or delete one, *Show
 done*; its flag sets the priority, high ones first: a click goes normal, high, low; ⋯ › *Give to…* another bot its
 talk settings allow, with its priority and workspaces, or *Give to me*: a line in your To-dos linking back), with its check-ins (*in 2h, look at the checks*: Cancel). A bot may also suggest work: a quiet *n suggestions* line over its chat's box (never a notice, never in Needs you, never started by itself), each with why; *Start* makes it a task and asks the bot to start it, *Dismiss* keeps that title away for 30 days (*Undo* for a few seconds). **Routines** are its scheduled tasks (on or off, *Run
 now*, *Skip next*, *New routine* from a starter), at times or on an event in one of its projects (a PR opened or
 labeled, CI failed, a webhook: `laki schedule add --bot Triage --on pr.opened --label bug "Triage it"`; 20 a day at
 most, then it says so once and skips the rest that day; what the event brings is fenced as data, never orders; a
-bot's own PRs and pushes never wake it); a routine it proposes itself is a card you approve. **Artifacts**
+bot's own PRs and pushes never wake it); a routine it proposes itself is a card you approve. The *Tidy memory* starter
+(saved off, weekly when you turn it on) asks a model once, with no tools, which learned lines repeat or are stale; the
+plan is a card over its message box (dropped lines struck through, merged ones and the line they become): *Yes* applies
+all of it, *No* nothing. It never touches your lines, and doesn't run while *Never ask me* is on. **Artifacts**
 lists its files and its workspaces' by day: a text file reads in place, a page opens in the browser, *Show in Finder*,
 Delete (its own). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
 **Folders** gives it folders to read, or *Read & write* (never `/`, your home or Laki's data folder); a delete or move
 there is a card. It can message another bot (Settings › General › *Other bots*: none may message it, or it may message
 only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.
+  *Rooms*: a group's ⋯ › *Open room* is one chat for its bots: name one with @ (or @everyone), or give each bot a
+  few topic words and a message with one bot's word goes to it (a fallback bot takes the rest). The line over the
+  box says who gets it before you send; bots naming each other hand off at most 3 times, @everyone is one round.
 
 **At your word.** Each message says whose it is: yours, or Laki's, a routine's, another bot's, a workspace's,
 Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or
@@ -3577,6 +3594,34 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   says to use a bot made only for Laki; a revoked token turns it off with a notice. A Telegram push set up in *Phone
   pushes* before moved here as Laki updated: its token to the Keychain, a private chat paired at Answer (a group's
   only asks you to pair again).
+- *Slack* (under *Telegram*): your own Slack app in Socket Mode: Laki opens the connection, so no public port or tunnel.
+  Make the app at api.slack.com/apps › *Create New App* › *From a manifest*, paste this, install it to your workspace:
+
+  ```yaml
+  display_information:
+    name: Laki
+  features:
+    bot_user: { display_name: Laki, always_online: true }
+    slash_commands:
+      - { command: /bots, description: Your Laki bots, should_escape: false }
+  oauth_config:
+    scopes:
+      bot: [app_mentions:read, chat:write, commands, files:read, im:history, im:read, im:write, users:read]
+  settings:
+    event_subscriptions:
+      bot_events: [app_mention, message.im]
+    interactivity: { is_enabled: true }
+    socket_mode_enabled: true
+  ```
+
+  Paste its app-level token (*Basic Information › App-Level Tokens*, with `connections:write`: `xapp-…`) and its bot
+  token (*OAuth & Permissions*: `xoxb-…`), *Connect*, then *Pair someone*: that person DMs the app `pair <code>`. Only
+  paired people count; anyone else is told no once (each refusal in the log). It works at Telegram's *Answer*: an
+  agent's ask comes to each paired person's DM as a card with its choices (*Allow*, *Deny*: an always-allow choice or a
+  risky command is answered in Laki); “Reviewer: look at the open PRs” in a DM, or mentioning the app in a channel or a
+  thread, goes to that bot and its answer comes back in the same thread (a file sent with it goes along); `/bots` lists
+  them. *Progress messages* (off by default) adds an “on it” and turns' ends. The tokens are in the Keychain, never in
+  Laki's state, logs or what agents see; *Remove app* deletes them from this Mac.
 - *Pull requests* (after *Git & worktrees*): the *Review tab* (on by default; off: no Review tab), how often Laki checks PRs (every minute by default; a quiet one, open with nothing running, every 5), how many tries in a row *fix CI* and *fix
   conflicts* get (3), the review bots whose comments *review* sends (any app can be a bot: others are skipped), and the
   prompts the PR switches send (above, in
@@ -3626,7 +3671,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   and Homebrew's, or named under *Program* and *Model*; no key, nothing leaves the Mac, the recording's temp file gone
   once it's read. *Language*: `auto`, or a code (`en`, `uk`, `de`…) so it skips guessing. *Server on this Mac*:
   whisper.cpp's `whisper-server` kept running (`http://127.0.0.1:8178/inference`), so no model loads per recording;
-  it's asked first and the program used when it doesn't answer (127.0.0.1 or localhost only). Everything below works as
+  it's asked first and the program used when it doesn't answer (127.0.0.1 or localhost only). None set and whisper.cpp's
+  `whisper-server` installed beside `whisper-cli` (Homebrew's is): Laki starts it on 127.0.0.1 at your first recording
+  and stops it after 15 minutes without one, so only the first waits for the model. Everything below works as
   with *Cloud*. *Hold Fn to talk*
   (on): hold Fn anywhere in Laki (the app's window, the new-workspace and AI windows), talk, let go, and the text is typed where your cursor is; another key while you
   hold it, or Esc, drops it. *Lock by double tap* (on): tap Fn twice and the mic stays on without holding it (the bar
@@ -3756,7 +3803,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   server*: the command that adds Laki to each agent as an MCP server (Copy, then run it in a terminal: it goes in
   the agent's own settings, which Laki never writes); OpenCode's `mcp add` only asks questions, so it gets the
   lines to merge into `~/.config/opencode/opencode.json`.
-- *Remote access*: the email it lets in, how long, start and stop, the QR code and link (above).
+- *Remote access*: the email it lets in, how long, start and stop, the QR code and link (above). *Servers* (a first step)
+  shows another Laki's workspaces and asks in your sidebar, read only: paste its remote access link (and its PIN);
+  each ask's *Open* opens its page in a Browsers tab. It needs that Laki's remote access open without Cloudflare's
+  sign-in in front (anyone with the link, Tailscale), since this Mac signs in as a device, not in a browser.
 - *Extensions*: the extensions in lists, *Yours* (with *New extension*, above) and each repo's, a row each (its name,
   what it shows, its size, how often it fetches, the last fetch; *Fetch now* on hover) with its switch: on or off; the
   folders they're found in (Laki's own, and more of yours, one per line), *Reload extensions* and *Working hours*. A

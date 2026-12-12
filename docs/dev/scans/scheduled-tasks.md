@@ -90,6 +90,9 @@ a draft, `any`), `issues` (`gh issue list`, a `label`: created since the task's 
 (`/bin/sh -c` in the project's folder, 60 s: exit 0 runs; not a project on another machine, nor one whose
 `.laki.json` waits for trust (`cfgWait`): a failed run). A no is a run with `skipped`, `ok`, `what: skipped: …`, no
 workspace; the run's `{{check}}` in its prompt is the command's first line, the PRs' or issues' numbers, the head.
+W3: `scheduleTestOnlyIf { id?, project, onlyIf, preset?, base? }` (Schedules' *Test now*: the form's condition, saved
+or not) runs `onlyIfCheck` on a copy and returns `{ ok, check, why? }`: no run, no agent, the task as it was; the
+user's alone (gates.ts: no agent, no phone).
 main.ts refuses `onlyIf.cmd` from an agent (`agentNo`), and remote access can't `scheduleSet` at all. `limit` (`window`
 `5h` or `week`, `left` 1–99 %): the preset's account's window (`limitWindow`: `5-hour` or a quota source's `Session`; the
 plain `Weekly` before a model's own; past its reset, 0 used) through T6's `usageOf`; an agent not in `LIMIT_AGENTS` or

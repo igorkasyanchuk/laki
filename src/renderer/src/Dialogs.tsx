@@ -32,7 +32,7 @@ import { completeOf, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
-import { clock, nameOf, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
+import { clock, nameOf, said, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
 import { spanText, type Collision } from '../../shared/overlap'
 import { Palette, paletteItems } from './Palette'
@@ -257,6 +257,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
           webhookTest={w => api.call('webhookTest', w)}
           telegram={hasCap(view, 'telegram') ? (view.telegram ?? { token: false }) : undefined}
+          slack={view.slack} servers={view.servers}
           cli={{ state: () => api.call('cliState'), install: () => api.call('cliInstall'), remove: () => api.call('cliRemove') }}
           uninstall={hasCap(view, 'uninstall') ? o => api.call('uninstall', o) : undefined}
           backup={bridge && hasCap(view, 'backup') ? { make: file => api.call('dataBackup', { file }), restore: o => api.call('dataRestore', o) } : undefined}
@@ -620,6 +621,7 @@ export function Pages({ app }: { app: AppCtx }) {
             toast: (text, undo) => toast(text, undo),
             run: id => api.call('scheduleRun', { id }),
             release: run => api.call('scheduleRelease', { run }),
+            testOnlyIf: s => api.call('scheduleTestOnlyIf', s),
             ...(hasCap(view, 'schedule.copy') && { copy: (id: string) => api.call<Schedule>('scheduleCopy', { id }) }),
             ...(hasCap(view, 'schedule.skip') && { skip: (id: string, off?: boolean) => api.call<Schedule>('scheduleSkip', { id, ...(off && { off: true }) }) }),
             settings: o => api.call('settingsSet', o),
@@ -816,7 +818,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
         />
       )}
       {dialog === 'toolbar' && <ToolbarSheet app={app} onClose={() => setDialog(null)} />}
-      {dialog === 'palette' && <Palette items={paletteItems(app)} view={view} forName={ws ? wsName(ws) : undefined} onClose={() => setDialog(null)} />}
+      {dialog === 'palette' && <Palette items={paletteItems(app)} view={view} forName={ws ? wsName(ws) : undefined} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
       <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} />
       {dialog === 'ship' && ws && (
         <ShipSheet

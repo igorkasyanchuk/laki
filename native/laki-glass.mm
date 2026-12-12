@@ -109,7 +109,10 @@ static napi_value attach(napi_env env, napi_callback_info info) {
     @try {
       [glass setValue:@(r >= 0 ? r : kRadius) forKey:@"cornerRadius"];
       [glass setValue:@(strcmp(style, "clear") == 0 ? 1 : 0) forKey:@"style"]; // NSGlassEffectViewStyleRegular 0, Clear 1
-      [glass setValue:(strcmp(style, "tinted") == 0 ? [NSColor.controlAccentColor colorWithAlphaComponent:0.18] : nil) forKey:@"tintColor"];
+      // V18: Tinted's accent lighter in Light (0.09) than in Dark (0.18), by the window's own appearance (main's
+      // nativeTheme 'updated' sets it again as Dark Mode flips)
+      bool dark = [[win.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]] isEqualToString:NSAppearanceNameDarkAqua];
+      [glass setValue:(strcmp(style, "tinted") == 0 ? [NSColor.controlAccentColor colorWithAlphaComponent:(dark ? 0.18 : 0.09)] : nil) forKey:@"tintColor"];
     } @catch (NSException *) {
       if (!fresh) drop(win);
       return answer(env, false, 0); // a macOS whose class has none of these keys

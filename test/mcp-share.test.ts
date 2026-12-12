@@ -215,3 +215,111 @@ test('a shared MCP server: its stats (calls, failed ones, a mean time); stopped 
   await assert.rejects(rig.rpc('mcpShareRestart', { name: 'echo', from }), /restart a shared MCP server/)
   await assert.rejects(rig.rpc('mcpShareStats', { from }), /shared MCP servers' status/)
 })
+
+// a stdio MCP server that takes calls one at a time (as many do): a call with hang waits till it's cancelled, logged by
+// the id Laki gave it; the rest echo
+const SERIAL = `const fs = require('fs'); let buf = '', busy = null; const q = []
+const out = (id, r) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...r }) + '\\n')
+const next = () => { while (!busy && q.length) { const m = q.shift()
+  if (m.method === 'initialize') out(m.id, { result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'serial', version: '1' } } })
+  else if (m.method === 'tools/call' && m.params.arguments.hang) { busy = m.id; fs.appendFileSync(process.argv[2], 'call ' + m.id + '\\n') }
+  else if (m.id !== undefined) out(m.id, { result: { content: [{ type: 'text', text: 'ok ' + JSON.stringify(m.params && m.params.arguments) }] } }) } }
+process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue; const m = JSON.parse(l)
+  if (m.method === 'notifications/cancelled') { fs.appendFileSync(process.argv[2], 'cancelled ' + m.params.requestId + ' ' + (m.params.reason || '') + '\\n'); if (busy === m.params.requestId) busy = null; next() }
+  else if (m.id !== undefined || m.method !== 'notifications/initialized') { q.push(m); next() } } })`
+
+// R23: a call its agent cancels (notifications/cancelled, or its request aborted) is cancelled on the server by Laki's id
+// at once, so the next agent's call doesn't wait 10 minutes behind it; one tab's cancel never reaches another tab's call
+test("R23: a cancelled call reaches the shared server by Laki's id (an abort or notifications/cancelled); another tab's id never", async t => {
+  const rig = await world(t)
+  const server = join(rig.home, 'serial-mcp.cjs')
+  const said = join(rig.home, 'serial.txt')
+  writeFileSync(server, SERIAL)
+  writeFileSync(said, '')
+  await rig.rpc('settingsSet', { mcp: [{ name: 'serial', command: process.execPath, args: [server, said], shared: true }] })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const cfgs = async (n: number) => until(() => (l => l.length >= n && l)(rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--mcp-config')).map(l => JSON.parse(readFileSync(l.args[l.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.serial).filter(Boolean)), 'claude up')
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'ca' })
+  const tabA = (await until(async () => rig.tab(a.id), 'a up')).id
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cb' })
+  const tabB = (await until(async () => rig.tab(b.id), 'b up')).id
+  const all = (await until(async () => (l => l.some((e: any) => e.url.endsWith(`/${tabA}`)) && l.some((e: any) => e.url.endsWith(`/${tabB}`)) && l)((await cfgs(2)) as any[]), 'both configs')) as any[]
+  const A = all.find((e: any) => e.url.endsWith(`/${tabA}`))
+  const B = all.find((e: any) => e.url.endsWith(`/${tabB}`))
+  const post = (e: any, body: object, signal?: AbortSignal) => fetch(e.url, { method: 'POST', signal, headers: { 'content-type': 'application/json', authorization: e.headers.Authorization }, body: JSON.stringify(body) })
+  const lines = () => readFileSync(said, 'utf8').trim().split('\n').filter(Boolean)
+  const lastCall = () => Number(lines().findLast(l => l.startsWith('call '))!.split(' ')[1])
+  // its request aborted: cancelled by Laki's id
+  const ac = new AbortController()
+  const hung = post(A, { jsonrpc: '2.0', id: 'h1', method: 'tools/call', params: { name: 'x', arguments: { hang: 1 } } }, ac.signal).catch(e => e)
+  await until(() => lines().some(l => l.startsWith('call ')), 'the server has it')
+  const first = lastCall()
+  ac.abort()
+  await hung
+  await until(() => lines().includes(`cancelled ${first} the agent went away`), "cancelled by Laki's id")
+  // notifications/cancelled by the agent's own id: B's naming A's id does nothing, A's own cancels it
+  const two = post(A, { jsonrpc: '2.0', id: 'h2', method: 'tools/call', params: { name: 'x', arguments: { hang: 1 } } })
+  await until(() => lastCall() !== first, 'the second call there')
+  const second = lastCall()
+  assert.equal((await post(B, { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'h2' } })).status, 202)
+  await new Promise(r => setTimeout(r, 200))
+  assert.ok(!lines().some(l => l.startsWith(`cancelled ${second}`)), "another tab's cancel never reaches it")
+  assert.equal((await post(A, { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'h2', reason: 'user stop' } })).status, 202)
+  await until(() => lines().includes(`cancelled ${second} user stop`), 'its own cancel')
+  assert.equal((await (await two).json()).error.code, -32800, 'its wait answered at once')
+  // B's next call: answered at once, not behind a call waiting 10 minutes
+  const t0 = Date.now()
+  const r = await (await post(B, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'x', arguments: { n: 1 } } })).json()
+  assert.equal(r.result.content[0].text, 'ok {"n":1}')
+  assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`)
+  await rig.rpc('settingsSet', { mcp: [] })
+})
+
+// A14: a stdio server that says its tools and resources changed as a call asks it to
+const CHANGES = `let buf = ''
+process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue; const m = JSON.parse(l)
+  const say = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\\n')
+  if (m.method === 'initialize') say({ id: m.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: true } }, serverInfo: { name: 'changes', version: '1' } } })
+  else if (m.method === 'tools/call') { say({ method: 'notifications/tools/list_changed' }); say({ method: 'notifications/resources/list_changed' }); say({ id: m.id, result: { content: [{ type: 'text', text: 'changed' }] } }) }
+  else if (m.id !== undefined) say({ id: m.id, error: { code: -32601, message: 'no ' + m.method } }) } })`
+
+test("A14: an agent's GET stream gets the shared server's tools/list_changed and resources/list_changed at once; one closed, the other still told", async t => {
+  const rig = await world(t)
+  const server = join(rig.home, 'changes-mcp.cjs')
+  writeFileSync(server, CHANGES)
+  await rig.rpc('settingsSet', { mcp: [{ name: 'changes', command: process.execPath, args: [server], shared: true }] })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tabs: string[] = []
+  for (const name of ['la', 'lb']) tabs.push((await until(async () => rig.tab((await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })).id), `${name} up`)).id)
+  const cfg = await until(() => (l => tabs.every(t => l.some(e => e.url.endsWith(`/${t}`))) && l)(rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--mcp-config')).flatMap(l => (x => (x ? [x] : []))(JSON.parse(readFileSync(l.args[l.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.changes))), 'both configs')
+  const [A, B] = tabs.map(t => (cfg as { url: string; headers: { Authorization: string } }[]).find(e => e.url.endsWith(`/${t}`))!)
+  assert.equal((await fetch(A.url, { headers: { authorization: A.headers.Authorization } })).status, 405, 'a GET that takes no stream')
+  assert.equal((await fetch(A.url, { headers: { accept: 'text/event-stream' } })).status, 404, 'no key, no stream')
+  const open = async (e: typeof A, signal: AbortSignal) => {
+    const r = await fetch(e.url, { signal, headers: { accept: 'text/event-stream', authorization: e.headers.Authorization } })
+    assert.equal(r.status, 200)
+    assert.match(r.headers.get('content-type')!, /text\/event-stream/)
+    const got = { text: '' }
+    void (async () => {
+      for await (const c of r.body as unknown as AsyncIterable<Uint8Array>) got.text += Buffer.from(c).toString()
+    })().catch(() => {})
+    return got
+  }
+  const acA = new AbortController()
+  const acB = new AbortController()
+  t.after(() => (acA.abort(), acB.abort()))
+  const [gotA, gotB] = [await open(A, acA.signal), await open(B, acB.signal)]
+  const call = (id: number) => fetch(A.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: A.headers.Authorization }, body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'x', arguments: {} } }) }).then(r => r.json())
+  assert.equal((await call(1)).result.content[0].text, 'changed')
+  for (const [g, who] of [[gotA, 'A'], [gotB, 'B']] as const) await until(() => g.text.includes('notifications/tools/list_changed') && g.text.includes('notifications/resources/list_changed'), `${who} told`)
+  assert.match(gotB.text, /event: message\ndata: \{"jsonrpc":"2.0","method":"notifications\/tools\/list_changed"\}\n\n/)
+  const st = (await rig.rpc('mcpShareStats', {})).changes
+  assert.equal(st.inFlight, 0)
+  assert.ok(st.toolsChangedAt > 0)
+  // A's stream closed: B's still told, the daemon fine
+  acA.abort()
+  const before = gotA.text.length
+  await call(2)
+  await until(() => gotB.text.split('tools/list_changed').length === 3, 'B told again')
+  assert.equal(gotA.text.length, before, 'A gone')
+})

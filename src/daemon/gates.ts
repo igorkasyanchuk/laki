@@ -135,6 +135,7 @@ export const GATES: Record<string, Gate> = {
   botTasks: { who: 'from', agent: { no: "a bot's tasks (its own tool)" }, remote: 'answer' },
   botSuggest: { who: 'from', agent: { no: "a bot's suggestion (its own tool)" }, remote: 'answer' }, // A9
   botSuggestion: { who: 'from', agent: { no: "start or dismiss a bot's suggestion (the user's)" }, remote: 'full' },
+  botTidyAnswer: { who: 'from', agent: { no: "answer a bot's Tidy memory plan (its memory: the user's to approve)" }, remote: 'full' }, // W5
   botTell: { who: 'from', agent: 'ok', remote: 'no' }, // laki_tell_bot: an agent tells its workspace's bot (its own tab's, by from)
   botWake: { who: 'from', agent: { no: "a bot's check-ins (its own tool)" }, remote: 'answer' },
   botWorkspaces: { who: 'from', agent: { no: "a bot's workspaces (its own tool)" }, remote: 'answer', read: true },
@@ -411,6 +412,7 @@ export const GATES: Record<string, Gate> = {
   scheduleRm: { who: 'from', agent: 'own', remote: 'full' },
   scheduleRun: { who: 'from', agent: { no: 'run a scheduled task now' }, remote: 'full' },
   scheduleSet: { who: 'from', agent: 'own', remote: 'no' }, // remote no: S11
+  scheduleTestOnlyIf: { who: 'from', agent: { no: "test a scheduled task's run condition (a command runs as the user)" }, remote: 'no' }, // W3
   scheduleSkip: { who: 'from', agent: 'ok', remote: 'answer' }, // its next run only, undone as easily: the phone's too; an agent may, as it may change tasks (scheduleSet), nothing of it to refuse
   saveRetry: { who: 'from', agent: 'ok', remote: 'full' }, // state.json written now (stateSave.ts): changes nothing it says
   screen: { who: 'from', agent: 'ok', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'target' } },
@@ -471,6 +473,12 @@ export const GATES: Record<string, Gate> = {
   telegramLog: { who: 'from', agent: { no: 'read what was done from Telegram' }, remote: 'no' },
   telegramPair: { who: 'from', agent: { no: 'pair a Telegram chat with Laki (its code would let anyone in)' }, remote: 'no' },
   telegramSet: { who: 'from', agent: { no: "set up the user's Telegram bot, its level or pairing (the user does, in Settings › Telegram)" }, remote: 'no' },
+  slackSet: { who: 'from', agent: { no: "set up the user's Slack app or who's paired (the user does, in Settings › Telegram › Slack)" }, remote: 'no' }, // X9
+  botRoomSet: { who: 'from', agent: { no: "set a bot room's topics (the user's)" }, remote: 'full' }, // X11
+  botRoomSay: { who: 'from', agent: { no: "write in a bot room (the user's own words)" }, remote: 'full' },
+  serverAdd: { who: 'from', agent: { no: "add another Laki to read (its remote access link: the user's)" }, remote: 'no' }, // X10
+  serverRm: { who: 'from', agent: { no: 'remove another Laki' }, remote: 'no' },
+  slackPair: { who: 'from', agent: { no: 'pair a Slack user with Laki (its code would let anyone in)' }, remote: 'no' },
   telegramTest: { who: 'from', agent: { no: 'send a push to Telegram (Settings › Telegram)' }, remote: 'no' },
   termAnswer: { who: 'from', agent: { no: "allow a terminal to act as the user (they do, in Laki's window)" }, remote: 'no' },
   termList: { who: 'from', agent: { no: 'list the terminals the user allowed' }, remote: 'no' },
@@ -611,7 +619,7 @@ export const AGENT_SETTINGS_NO = new Set('bots botsPaused buildClean wsTrashDays
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter webhook inHooks continueOnError bgHold coldHint outProxy allowHeadless longTurn costWarn cap dayCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
-keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
+keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
 // remote access's page (a phone): what it needs from there, not what outlives its session or opens Laki wider (M4):
 // outProxy: where Laki's own requests go (a proxy there reads them); allowHeadless: secrets kept plain in the Keychain
 export const REMOTE_KEYS = /^(backup.*|touchId|mcp|remote.*|webhook|inHooks|widgetDirs|widgetDev|presets|env|tunnel|customCss|editorCmd|editors|aiEndpoint|allowOn|allowKey|denyOn|denyKey|talkOn|talkKey|talkCards|talkConvo|talkHold|tgAi|sandboxNew|hideSecrets|hideSecretsAsked|ptyHostAsked|termShell|outProxy|allowHeadless)$/ // settings it may send back unchanged (Settings saves them all), not change; customCss: every window's look (it could hide or fake a button); editorCmd, editors: what Open in editor (⌘E) runs; allowOn, allowKey, denyOn, denyKey, talkOn, talkKey: the global keys that answer the newest ask from any app (one bound to a key you press for something else approves for you); talkCards: the talk key answering the cards on screen; talkHold: holding Right Option opens the mic from any app; tgAi: Laki AI's backend from Telegram (mac: full access); sandboxNew: the default profiles' sandbox; hideSecrets: what agents get of Laki's environment

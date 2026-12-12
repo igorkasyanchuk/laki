@@ -1,0 +1,56 @@
+// B3: Local Whisper's warm whisper-server: started at the first recording beside whisper-cli, on 127.0.0.1, used again,
+// stopped when idle; one that doesn't start: the program, nothing said
+import assert from 'node:assert/strict'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fresh, until } from './helpers.ts'
+
+// a fake whisper.cpp whisper-server: its args and each call in FAKE_LOG, its text with its pid
+const SERVER = `#!/usr/bin/env node
+const fs = require('fs')
+const args = process.argv.slice(2)
+const at = k => args[args.indexOf(k) + 1]
+fs.appendFileSync(process.env.FAKE_LOG, 'whisper-server start ' + JSON.stringify({ pid: process.pid, args }) + '\\n')
+require('http').createServer((req, res) => {
+  let n = 0
+  req.on('data', d => (n += d.length)).on('end', () => {
+    fs.appendFileSync(process.env.FAKE_LOG, 'whisper-server call ' + JSON.stringify({ pid: process.pid, url: req.url, n }) + '\\n')
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ text: 'ship the warm build' }))
+  })
+}).listen(Number(at('--port')), at('--host'))
+`
+
+test('B3: a whisper-server beside whisper-cli: started at the first recording on 127.0.0.1, used again, stopped when idle; one that fails: the program', async t => {
+  const rig = await fresh(t, { env: { LAKI_WHISPER_IDLE_MS: '1500' } })
+  const dir = join(rig.home, 'wbin')
+  mkdirSync(dir)
+  copyFileSync(join(import.meta.dirname, 'fakes', 'whisper-cli'), join(dir, 'whisper-cli'))
+  writeFileSync(join(dir, 'whisper-server'), SERVER, { mode: 0o755 })
+  const model = join(rig.home, 'ggml-base.bin')
+  writeFileSync(model, 'fake model')
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: join(dir, 'whisper-cli'), localModel: model } })
+  const wav = Buffer.from('RIFF fake wav').toString('base64')
+  const lines = (k: string) => readFileSync(join(rig.home, 'fake.log'), 'utf8').split('\n').filter(l => l.startsWith(`${k} `)).map(l => JSON.parse(l.slice(k.length + 1)))
+  const gone = (pid: number) => { try { process.kill(pid, 0); return false } catch { return true } }
+
+  assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'ship the warm build')
+  assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'ship the warm build')
+  const [start] = lines('whisper-server start')
+  assert.equal(lines('whisper-server start').length, 1, 'started once, used again')
+  assert.deepEqual(start.args.slice(0, 4), ['-m', model, '--host', '127.0.0.1'], 'its model, 127.0.0.1 only')
+  assert.deepEqual(lines('whisper-server call').map(c => [c.pid, c.url]), [[start.pid, '/inference'], [start.pid, '/inference']])
+  assert.equal(lines('whisper-cli').length, 0, 'the program not run')
+  await until(() => gone(start.pid), 'stopped when idle', 10000)
+  assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'ship the warm build')
+  assert.equal(lines('whisper-server start').length, 2, 'started again at the next recording')
+
+  // a whisper-server that ends at once (another model: the warm one stopped): the program, nothing said
+  writeFileSync(join(dir, 'whisper-server'), '#!/bin/sh\nexit 3\n', { mode: 0o755 })
+  const other = join(rig.home, 'ggml-small.bin')
+  writeFileSync(other, 'fake model')
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: join(dir, 'whisper-cli'), localModel: other } })
+  assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'deploy the checkout flow to staging')
+  assert.equal(lines('whisper-cli').length, 1, 'the program instead')
+  await until(() => gone(lines('whisper-server start')[1].pid), 'the warm one for the other model stopped')
+})

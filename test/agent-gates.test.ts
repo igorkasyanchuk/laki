@@ -409,7 +409,8 @@ test('S5: every api method is in FROM, CALLER or OPEN', () => {
   assert.deepEqual(keys.filter(k => sets.filter(x => x.has(k)).length !== 1), [], 'each in exactly one of AGENT_OK, AGENT_NO, AGENT_OWN')
   assert.deepEqual(sets.flatMap(x => [...x]).filter(k => !keys.includes(k)), [], 'every name listed is a method')
   assert.deepEqual(Object.keys(AGENT_NO).filter(k => !from.has(k) && !caller.has(k)), [], "a refusal reads a from the daemon filled in")
-  const gate = s.slice(s.indexOf('function boxNo('), s.indexOf('const crossOk'))
+  const g = readFileSync(fileURLToPath(new URL('../src/daemon/rpcGates.ts', import.meta.url)), 'utf8') // E3: agentNo and boxNo moved there
+  const gate = g.slice(g.indexOf('function boxNo(')) + s.slice(s.indexOf('const classed'), s.indexOf('const crossOk'))
   assert.deepEqual([...AGENT_OWN].filter(k => !gate.includes(`'${k}'`) && !/^(file|hunk)/.test(k)), [], 'AGENT_OWN: a branch of its own names it')
 })
 

@@ -3,8 +3,9 @@
 // in Finder, Delete its own), Routines (its scheduled tasks: On, Run now, Skip next, New routine with starters); and two
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
+import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { useEffect, useState } from 'react'
-import { BOT_FOLDERS, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { BOT_FOLDERS, blockersOf, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg } from '../../shared/types'
 import { api, bridge } from './api'
 import { recentGroups } from './fold'
@@ -51,6 +52,13 @@ export function BotTasks({ b, bots }: { b: BotView; bots: BotView[] }) {
       )}
       <input className="bot-task-text" defaultValue={x.text} aria-label="Task" onBlur={e => e.target.value.trim() && e.target.value !== x.text && save(tasks.map(t => (t.id === x.id ? { ...t, text: e.target.value } : t)))} />
       {x.from && <span className="muted small" data-tip={`Given by ${x.from}`}>from {x.from}</span>}
+      {!!x.after?.length && x.state !== 'done' && (
+        // W6: what it waits on; blocked till each is done
+        <span className="muted small bot-task-after">
+          after {x.after.map(id => tasks.find(t => t.id === id)?.text ?? id).map(s => `“${s.length > 30 ? `${s.slice(0, 30)}…` : s}”`).join(', ')}
+          {blockersOf(tasks, x).length > 0 && <span className="bot-task-blocked">blocked</span>}
+        </span>
+      )}
       {x.state === 'waiting' && <WaitLine x={x} />}
       {x.state !== 'done' && <IconButton icon="more" title="Give to…" onClick={e => openMenu(e, [{ label: 'Give to me', icon: 'checkSquare', hint: 'your To-dos', run: () => give(x, 'me') }, ...takers.map(y => ({ label: `Give to ${y.name}`, icon: 'gift' as const, run: () => give(x, y.id) }))], 'right')} />}
       <IconButton icon="x" title="Delete" onClick={() => save(tasks.filter(t => t.id !== x.id))} />
@@ -143,13 +151,15 @@ const STARTERS = [
   { name: 'PR report', when: 'every weekday at 9am', prompt: 'Report on the open PRs: each one, its checks and reviews, one line each.' },
   { name: 'Week summary', when: 'every friday at 4pm', prompt: "Sum up this week's work in a page (laki_bot_artifact week.md): what shipped, what's open." },
   { name: 'Morning check', when: 'every weekday at 8am', prompt: "Look at the workspaces you started and tell me what needs me today." },
+  // W5: no turn of its chat: one tool-free call over its learned lines, a plan for your Yes; saved off
+  { name: 'Tidy memory', when: 'every monday at 9am', prompt: 'Merge the learned memory lines that repeat, drop the stale ones: a plan for my Yes.', action: TIDY_ACTION },
 ]
 export function BotRoutines({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
-  const [draft, setDraft] = useState<{ name: string; when: string; prompt: string }>()
+  const [draft, setDraft] = useState<{ name: string; when: string; prompt: string; action?: string }>()
   const mine = (view.schedules ?? []).filter((s: Schedule) => s.askBot === b.id)
   const run = <T,>(p: Promise<T>) => (setErr(''), p.catch(fail(setErr)))
-  const add = () => draft && void run(api.call('scheduleSet', { askBot: b.id, name: draft.name, when: draft.when, prompt: draft.prompt, ...(b.projects?.[0] && { project: b.projects[0] }) })).then(r => r && setDraft(undefined))
+  const add = () => draft && void run(api.call('scheduleSet', { askBot: b.id, name: draft.name, when: draft.when, prompt: draft.prompt, ...(draft.action && { action: draft.action, on: false }), ...(b.projects?.[0] && { project: b.projects[0] }) })).then(r => r && setDraft(undefined))
   return (
     <div className="bot-tab">
       <ScrollEdge glass />
@@ -163,6 +173,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
               {s.trigger ? `On: ${triggerWords(s.trigger).replace(/^when /, '')} in ${view.projects.find(p => p.id === s.project)?.name ?? s.project}` : s.when}
               {s.next ? ` · next ${dayClock(s.next)}` : ''}
             </div>
+            {s.action === TIDY_ACTION && b.never && <div className="muted small">Not run while Never ask me is on: Tidy memory always asks you first</div>}
           </div>
           <button type="button" className="small" onClick={() => void run(api.call('scheduleRun', { id: s.id }))}>
             Run now
@@ -176,6 +187,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
         <div className="bot-routine-new">
           <input value={draft.name} placeholder="Name" aria-label="Name" onChange={e => setDraft({ ...draft, name: e.target.value })} />
           <input value={draft.when} placeholder="every weekday at 9am" aria-label="When" onChange={e => setDraft({ ...draft, when: e.target.value })} />
+          {draft.action === TIDY_ACTION && <div className="muted small">Saved off: turn it on when you want it. Each run asks your Yes before it changes a line, and never touches yours.</div>}
           <textarea value={draft.prompt} rows={3} placeholder="What it does each time" aria-label="Prompt" onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
           <div className="bot-rt-starters">
             <button type="button" className="primary" disabled={!draft.prompt.trim() || !draft.when.trim()} onClick={add}>
@@ -364,7 +376,7 @@ const LEVELS = [
   ['full', 'Full', 'The same tools in the sandbox, no asks.'],
 ] as const
 export function BotPermissions({ b }: { b: BotView }) {
-  const sandbox = /Mac/.test(navigator.platform) ? undefined : "Ask me and Full run in macOS's sandbox: Laki only here." // the daemon says so too (bots.ts BOX_MISSING)
+  const sandbox = /Mac|Linux/.test(navigator.platform) ? undefined : "Ask me and Full run in Laki's sandbox (macOS, or Linux with bubblewrap): Laki only here." // the daemon says so too (bots.ts BOX_MISSING)
   const [err, setErr] = useState('')
   const level = b.level ?? 'laki'
   const pick = async (l: string) => {

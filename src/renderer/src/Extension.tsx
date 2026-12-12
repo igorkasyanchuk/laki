@@ -28,7 +28,7 @@ import { CELL_W, CellButton, Glyph, inWs, status, type WidgetApi, WidgetBody } f
 import { bindable, Builder, DataTree } from './Builder'
 import './extension.css'
 import './pagetitle.css'
-import { clock } from './text'
+import { clock, said } from './text'
 
 const WHERE: Record<string, string> = { side: 'In the sidebar', top: 'In the top bar', status: 'In the status bar', rail: 'On the rail', foot: "In the sidebar's foot", desk: 'On My Desk', panel: 'In the right panel', row: 'On each workspace’s row', none: 'Nowhere: in the background' }
 const half = (d: number) => (d === 0.5 ? '½' : String(d))
@@ -296,7 +296,7 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
     setImages([])
     void go(sent.text, sent.images.map(i => i.path)).then(ok => ok || (setText(sent.text), setImages(sent.images)))
   }
-  const pick = (id: string, n: number, only?: string[]) => daemon.call('aiAnswer', { id, n, chat, only }).catch(() => {})
+  const pick = (id: string, n: number, only?: string[]) => said(daemon.call('aiAnswer', { id, n, chat, only }), 'Not answered')
   const open = openAsks(d?.chat)
   const groups = d ? turns(d.chat) : []
   const backend = ai.backend ?? 'openrouter'

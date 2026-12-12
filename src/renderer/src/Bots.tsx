@@ -5,7 +5,9 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { askOpen, BOT_FALLBACKS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { routeRoom } from '../../shared/roomRoute'
+import { Modal } from './panels'
+import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP, EFFORTS, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
@@ -56,6 +58,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : (bots.find(x => x.id === kept('laki.botLast', '')) ?? bots[0])))
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
   const [tab, setTab] = useState<Tab>('chat')
+  const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page
   const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
   useEffect(() => setThread(undefined), [b?.id]) // another bot: its chat alone
   const [err, setErr] = useState('')
@@ -213,8 +216,9 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
               ))}
             </div>
           )}
-          <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
         </aside>
+        {room && <BotRoomView group={room} view={view} onClose={() => setRoom(undefined)} />}
         <div
           className="bots-handle"
           role="separator"
@@ -542,7 +546,10 @@ function BotSuggestions({ b }: { b: BotView }) {
           <div key={s.id} className="bot-sug">
             <span className="grow">
               <b>{s.title}</b>
-              <span className="muted small">{s.why}</span>
+              <span className="muted small">
+                {s.why}
+                {fromOutside(s.from) && <span className="bot-sug-from"> · {fromWords(s.from!)}</span>}
+              </span>
             </span>
             <button type="button" className="primary" disabled={busy === s.id} onClick={() => void act(s.id, 'start').catch(fail(setErr))}>
               Start
@@ -561,6 +568,123 @@ function BotSuggestions({ b }: { b: BotView }) {
         </div>
       )}
       {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+// W5: Tidy memory's plan (its routine: botWork.ts botTidy), a card for your Yes: dropped lines struck through, each
+// merge its lines and the one they become; Yes applies it whole, No leaves its memory as it is
+function BotTidy({ b }: { b: BotView }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const t = b.tidy
+  if (!t) return null
+  const text = (id: string) => b.memory?.find(m => m.id === id)?.text ?? id
+  const answer = (yes: boolean) => (setErr(''), setBusy(true), api.call('botTidyAnswer', { id: b.id, yes }).catch(fail(setErr)).finally(() => setBusy(false)))
+  return (
+    <div className="bot-tidy" role="region" aria-label={`${b.name}'s Tidy memory plan`}>
+      <b>Tidy memory: {t.plan.merge.length} merged, {t.plan.drop.length} dropped</b>
+      <ul>
+        {t.plan.merge.map(([from, to]) => (
+          <li key={from.join()}>
+            {from.map(id => <del key={id}>{text(id)}</del>)}
+            <ins>{to}</ins>
+          </li>
+        ))}
+        {t.plan.drop.map(id => (
+          <li key={id}>
+            <del>{text(id)}</del>
+          </li>
+        ))}
+      </ul>
+      <div className="row">
+        <button type="button" className="primary" disabled={busy} onClick={() => void answer(true)}>
+          Yes, tidy it
+        </button>
+        <button type="button" disabled={busy} onClick={() => void answer(false)}>
+          No
+        </button>
+      </div>
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+// X11: a group's Room: its messages (yours, each bot's under its name, Laki's), each member's topics and the fallback,
+// and a composer that shows who a message goes to as you type (shared/roomRoute.ts, as the daemon routes it)
+function BotRoomView({ group, view, onClose }: { group: string; view: View; onClose: () => void }) {
+  const room = view.botRooms?.find(r => r.group === group)
+  const ms = (view.bots ?? []).filter(b => b.group === group && !b.off)
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const route = text.trim() ? routeRoom(text, ms.map(b => ({ id: b.id, name: b.name, topics: room?.topics?.[b.id] })), room?.fallback) : undefined
+  const names = (ids: string[]) => ids.map(id => ms.find(b => b.id === id)?.name ?? id).join(', ')
+  const set = (p: Record<string, unknown>) => void api.call('botRoomSet', { group, ...p }).catch(fail(setErr))
+  const send = () =>
+    route && !('needMention' in route) && (setErr(''), setBusy(true), api.call('botRoomSay', { group, text }).then(() => setText(''), fail(setErr)).finally(() => setBusy(false)))
+  return (
+    <Modal title={`${group}: room`} wide onClose={onClose}>
+      <div className="bot-room">
+        <div className="bot-room-msgs" role="log" aria-label={`${group}'s room`}>
+          {!room?.msgs?.length && <p className="muted small">Write once: @Name or @everyone picks who answers, else each bot's topics below.</p>}
+          {(room?.msgs ?? []).map(m => (
+            <div key={m.id} className={`bot-room-msg ${m.who === 'you' ? 'you' : m.who === 'laki' ? 'laki' : ''}`}>
+              <b>{m.who === 'you' ? 'You' : m.who === 'laki' ? 'Laki' : (m.name ?? m.who)}</b>
+              {m.to && <span className="muted small"> → {names(m.to)}</span>}
+              <div className="bot-room-text">{m.text}</div>
+            </div>
+          ))}
+        </div>
+        <details className="bot-room-topics">
+          <summary className="small">Topics and fallback</summary>
+          {ms.map(b => (
+            <label key={b.id} className="row small">
+              <span className="bot-room-who">{b.name}</span>
+              <input defaultValue={(room?.topics?.[b.id] ?? []).join(', ')} placeholder="pr, review, tests" aria-label={`${b.name}'s topics`} onBlur={e => set({ topics: { ...Object.fromEntries(ms.map(x => [x.id, room?.topics?.[x.id] ?? []])), [b.id]: e.target.value } })} />
+            </label>
+          ))}
+          <label className="row small">
+            <span className="bot-room-who">Fallback</span>
+            <select value={room?.fallback ?? ''} aria-label="Fallback" onChange={e => set({ fallback: e.target.value || null })}>
+              <option value="">None: name a bot</option>
+              {ms.map(b => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </details>
+        <div className="bot-room-to small" role="status">
+          {!route ? '' : 'needMention' in route ? <span className="warn">Name a bot with @{route.why === 'tie' ? ': more than one topic matches' : ''}</span> : `To ${route.everyone ? 'everyone' : names(route.to)}${route.why === 'topic' ? ' (its topic)' : route.why === 'fallback' ? ' (the fallback)' : ''}`}
+        </div>
+        <div className="row">
+          <textarea className="grow" rows={2} value={text} placeholder="Write to the room…" aria-label="Message" onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())} />
+          <button type="button" className="primary" disabled={busy || !route || 'needMention' in route} onClick={send}>
+            Send
+          </button>
+        </div>
+        {err && <div className="ai-err">{err}</div>}
+      </div>
+    </Modal>
+  )
+}
+// A10: its standing goal over the message box (botSystem gives it every turn): Edit in place, ⏎ saves, empty clears it
+function BotGoal({ b, onErr }: { b: BotView; onErr: (e: string) => void }) {
+  const [edit, setEdit] = useState<string>()
+  const save = (goal: string) => api.call('botSet', { id: b.id, goal }).then(() => setEdit(undefined), fail(onErr))
+  return (
+    <div className="bot-goal">
+      <span className="muted">Goal</span>
+      {edit === undefined ? (
+        <>
+          <span className="grow">{b.goal}</span>
+          <button type="button" className="ghost small" onClick={() => setEdit(b.goal ?? '')}>
+            Edit
+          </button>
+        </>
+      ) : (
+        <input className="grow" autoFocus value={edit} maxLength={BOT_GOAL_MAX} aria-label="Its goal" onChange={e => setEdit(e.target.value)} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), void save(edit)) : e.key === 'Escape' && (e.stopPropagation(), (e.currentTarget.dataset.esc = '1'), setEdit(undefined)))} onBlur={e => e.currentTarget.dataset.esc || void save(edit)} />
+      )}
     </div>
   )
 }
@@ -698,7 +822,9 @@ function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; 
           </div>
         )}
         {!thread && <BotSuggestions b={b} />}
+        {!thread && <BotTidy b={b} />}
         {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
+        {b.goal && <BotGoal b={b} onErr={setErr} />}
         <div ref={lift} className={`nw-card nw-composer ai-composer ${b.off ? 'off' : ''}`}>
           {!!named.length && (
             <div className="bot-mentions">
@@ -804,6 +930,10 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             <label>
               <span>About</span>
               <textarea defaultValue={b.about} rows={5} placeholder="Who it is and how it works: what it does, what it leaves to you" onBlur={blur('about', b.about)} />
+            </label>
+            <label>
+              <span>Goal</span>
+              <input defaultValue={b.goal ?? ''} maxLength={BOT_GOAL_MAX} placeholder="What it works toward, in every turn: the v2 API shipped by Friday" onBlur={blur('goal', b.goal)} />
             </label>
             <label>
               <span>Instructions</span>
@@ -969,7 +1099,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const [projects, setProjects] = useState<string[]>([])
   const [cap, setCap] = useState('')
   const pickTeam = (t?: (typeof BOT_TEAMS)[number]) => (setTeam(t), setNames(t?.bots.map(x => x.name) ?? []), setSkip(new Set()), setErr(''))
-  const mac = /Mac/.test(navigator.platform) // Ask me runs in macOS's sandbox (bots.ts BOX_MISSING)
+  const mac = /Mac|Linux/.test(navigator.platform) // Ask me runs in Laki's sandbox: sandbox-exec, bubblewrap on Linux (bots.ts BOX_MISSING)
   const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
   const [making, setMaking] = useState(false) // its call in flight: Create and Make the team off (a double click makes one)
   const make = () =>
@@ -1003,7 +1133,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
             <input type="radio" name="new-level" checked={level === 'ask'} disabled={!mac} onChange={() => setLevel('ask')} />
             <span>
               <b>Ask me</b>
-              <span className="muted small"> Its CLI's own tools (shell, edit, web) in Laki's sandbox: a new kind of action asks you once.{mac ? '' : " macOS's sandbox only."}</span>
+              <span className="muted small"> Its CLI's own tools (shell, edit, web) in Laki's sandbox: a new kind of action asks you once.{mac ? '' : ' macOS and Linux only.'}</span>
             </span>
           </label>
           <span className="muted small">{level === 'ask' && claude ? "In the sandbox claude can't reach your Keychain: its chat asks for a sign-in token of its own first." : 'Full (no asks): in its Settings › Permissions.'}</span>

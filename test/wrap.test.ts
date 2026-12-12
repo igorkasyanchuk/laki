@@ -48,15 +48,16 @@ test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wr
 test('S13: bwrapArgv: the system read-only, the data folder emptied, writes bound back, .git read-only, secrets hidden last', async () => {
   const { bwrapArgv } = await import('../src/shared/wrap.ts')
   const there = new Set(['/d', '/w/.git', '/h/.ssh', '/h/.npmrc', '/h/.codex', '/h/.mozilla', '/tmp/pty.sock'])
-  const a = bwrapArgv({ agent: 'claude', worktree: '/w/', home: '/h', tmp: ['/tmp'], gitDirs: ['/r/.git/worktrees/w'], write: ['/d/hooks-late/t1.jsonl'], data: '/d', allowRead: ['/d/hooks', '/elsewhere'], skills: ['/h/.codex/skills/x', '/h/.ssh/k'], net: 'off', ptySock: '/tmp/pty.sock' }, p => there.has(p))
+  const a = bwrapArgv({ agent: 'claude', worktree: '/w/', home: '/h', tmp: ['/tmp'], gitDirs: ['/r/.git/worktrees/w'], write: ['/d/hooks-late/t1'], data: '/d', allowRead: ['/d/hooks', '/elsewhere'], skills: ['/h/.codex/skills/x', '/h/.ssh/k'], net: 'off', ptySock: '/tmp/pty.sock' }, p => there.has(p))
   const pairs = (flag: string) => a.flatMap((x, i) => (x === flag ? [a[i + 1]] : []))
   assert.deepEqual(a.slice(0, 10), ['--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs'])
   assert.deepEqual(pairs('--ro-bind-try'), ['/d/hooks', '/h/.codex/skills/x'], "the data folder's reads back, a shared skill of another agent's after its folder's hidden; never a secret's")
-  assert.deepEqual(pairs('--bind-try'), ['/w', '/tmp', '/d/hooks-late/t1.jsonl', '/h/.claude', '/h/.claude.json', '/r/.git/worktrees/w'])
+  assert.deepEqual(pairs('--bind-try'), ['/w', '/tmp', '/d/hooks-late/t1', '/h/.claude', '/h/.claude.json', '/r/.git/worktrees/w'])
   assert.deepEqual(pairs('--tmpfs'), ['/d', '/h/.ssh', '/h/.mozilla', '/h/.codex'], "only those there; its own ~/.claude isn't one")
   assert.ok(a.join(' ').includes('--ro-bind /w/.git /w/.git'), 'its .git read-only')
   assert.ok(a.join(' ').includes('--ro-bind /dev/null /h/.npmrc') && a.join(' ').includes('--ro-bind /dev/null /tmp/pty.sock'), 'a secret file and the pty host socket under /dev/null')
   const at = (s: string) => a.indexOf(s)
+  assert.ok(at('/d') < at('/d/hooks-late/t1'), "R22: its hook spool's folder bound back over the emptied data folder (a folder: the daemon's rename of its file never strands the tab)")
   assert.ok(at('/d') < at('/w') && at('/w') < at('/w/.git') && at('/w/.git') < at('/r/.git/worktrees/w') && at('/r/.git/worktrees/w') < at('/h/.ssh'), 'the order: data, writes, .git, git, secrets')
   assert.ok(!a.includes('--unshare-net'), "net off: codex's own flag, never the whole process's network (codex's model)")
   assert.ok(!bwrapArgv({ agent: 'claude', worktree: '/w', home: '/h', tmp: ['/tmp'], net: 'list' }, () => false).includes('--unshare-net'), "list: its proxy by the environment (Laki's proxy and daemon are on the host's loopback)")
@@ -66,4 +67,22 @@ test("S13: a refused write on Linux (Read-only file system) is said like a Mac's
   const { wrapRefused } = await import('../src/shared/wrap.ts')
   assert.equal(wrapRefused('/etc/x: Read-only file system'), '/etc/x')
   assert.equal(wrapRefused("EROFS: read-only file system, open '/usr/lib/y'"), '/usr/lib/y')
+})
+
+// S18: a shared MCP server's bubblewrap arguments (shared/wrap.ts mcpBwrapArgv): writable as it is, every secret there
+// hidden (SECRET_HOME, LINUX_SECRET_HOME, SECRET_FILES, agents' settings), Laki's data folder emptied, the pty host's socket
+test('S18: mcpBwrapArgv: secrets, Laki data and the pty socket hidden; the rest as it is', async () => {
+  const { LINUX_SECRET_HOME, SECRET_FILES, SECRET_HOME, mcpBwrapArgv } = await import('../src/shared/wrap.ts')
+  const a = mcpBwrapArgv({ home: '/h/', data: '/d', ptySock: '/tmp/pty.sock' })
+  const pairs = (flag: string) => a.flatMap((x, i) => (x === flag ? [a[i + 1]] : []))
+  assert.deepEqual(a.slice(0, 9), ['--die-with-parent', '--unshare-pid', '--bind', '/', '/', '--dev', '/dev', '--proc', '/proc'])
+  const tmpfs = pairs('--tmpfs')
+  assert.equal(tmpfs[0], '/d', "Laki's data folder first: its token, tabs' keys, its sockets")
+  for (const rel of [...SECRET_HOME, ...LINUX_SECRET_HOME, '.claude', '.codex']) assert.ok(tmpfs.includes(`/h/${rel}`), rel)
+  const nulled = a.flatMap((x, i) => (x === '--ro-bind' && a[i + 1] === '/dev/null' ? [a[i + 2]] : []))
+  for (const rel of [...SECRET_FILES, '.claude.json']) assert.ok(nulled.includes(`/h/${rel}`), rel)
+  assert.equal(nulled.at(-1), '/tmp/pty.sock', 'the pty host socket last')
+  // only those there; a pty socket in the data folder: its tmpfs hides it
+  const some = mcpBwrapArgv({ home: '/h', data: '/d', ptySock: '/d/pty.sock' }, p => ['/d', '/h/.ssh', '/d/pty.sock'].includes(p))
+  assert.deepEqual(some, ['--die-with-parent', '--unshare-pid', '--bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/d', '--tmpfs', '/h/.ssh'])
 })

@@ -4,11 +4,16 @@
 // LOCAL_BIN, so a setting never runs another program); run by execFile (no shell) on a temp file of its own (0600, in a
 // 0700 folder, gone in finally); its text then cleaned as the cloud's is (ai.ts voiceText: fillers, your words).
 // Its language: voice.localLang (auto unless a code). A whisper-server of your own on this Mac (voice.localUrl, localhost
-// only: shared/whisper.ts) is asked first, kept warm by you, so no model loads per recording; not there: the program
-import { execFile } from 'node:child_process'
+// only: shared/whisper.ts) is asked first, kept warm by you, so no model loads per recording; not there: the program.
+// B3: none of your own: whisper.cpp's whisper-server beside its whisper-cli (Homebrew installs both), started by Laki
+// at the first recording, on 127.0.0.1 and a free port with the model, kept warm till WARM_IDLE_MS with no recording,
+// then stopped (SIGTERM, SIGKILL 3 s on), as the daemon stops too. It doesn't start or answer: the program, as before,
+// with nothing said, and not tried again for WARM_RETRY_MS
+import { type ChildProcess, execFile, spawn } from 'node:child_process'
+import { type AddressInfo, connect, createServer } from 'node:net'
 import { accessSync, constants, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { log, plainEnv, state } from './core.ts'
 import { whisperArgs, whisperLang, whisperUrl } from '../shared/whisper.ts'
 
@@ -66,6 +71,13 @@ export async function voiceLocalText(audio: string, format: string, terms: strin
       log(`voice: local server ${off}: the program instead`)
     }
   const f = voiceLocalFind()
+  const warmAt = url ? undefined : await warmUrl(f)
+  if (warmAt)
+    try {
+      return await serverText(warmAt, Buffer.from(audio, 'base64'), ext, prompt, lang)
+    } catch (e) {
+      log(`voice: whisper-server: ${(e as Error).message.slice(0, 160)}: the program instead`)
+    }
   if (!f.bin || f.need) throw new Error(`Local Whisper: ${off ? `${off}, and ` : ''}${f.need ?? 'none found'} (Settings › Voice)`)
   const dir = mkdtempSync(join(tmpdir(), 'laki-voice-'))
   try {
@@ -102,4 +114,68 @@ async function serverText(url: URL, audio: Buffer, ext: string, prompt: string, 
   const o = (j && typeof j === 'object' ? j : {}) as { text?: unknown; error?: unknown }
   if (typeof o.error === 'string') throw new Error(`answered with an error: ${o.error.slice(0, 120)}`)
   return typeof o.text === 'string' ? o.text.trim() : body.trim()
+}
+
+const WARM_IDLE_MS = Number(process.env.LAKI_WHISPER_IDLE_MS) || 15 * 60_000
+const WARM_READY_MS = 30_000 // its model loaded, its port open
+const WARM_RETRY_MS = 10 * 60_000
+type Warm = { key: string; url?: URL; p?: ChildProcess; ready: Promise<void>; timer?: NodeJS.Timeout }
+let warm: Warm | undefined
+let warmBad: { key: string; at: number } | undefined
+const freePort = () =>
+  new Promise<number>((ok, no) => {
+    const s = createServer()
+    s.once('error', no)
+    s.listen(0, '127.0.0.1', () => (p => s.close(() => ok(p)))((s.address() as AddressInfo).port))
+  })
+const portOpen = (port: number) => new Promise<boolean>(ok => (c => (c.once('connect', () => (c.destroy(), ok(true))), c.once('error', () => ok(false))))(connect(port, '127.0.0.1')))
+// the warm server stopped: idle, another model, a failed start, the daemon's shutdown (main.ts)
+export function voiceWarmStop() {
+  const w = warm
+  warm = undefined
+  if (!w) return
+  clearTimeout(w.timer)
+  const p = w.p
+  if (!p || p.exitCode !== null || p.signalCode) return
+  p.kill('SIGTERM')
+  setTimeout(() => p.exitCode === null && !p.signalCode && p.kill('SIGKILL'), 3000).unref()
+}
+// its /inference address, started now if it isn't; undefined: none to use (not whisper.cpp, no whisper-server, it failed)
+async function warmUrl(f: LocalWhisper): Promise<URL | undefined> {
+  if (f.kind !== 'whisper.cpp' || !f.bin || !f.model || f.need) return undefined
+  const bin = join(dirname(f.bin), 'whisper-server')
+  const key = `${bin}\0${f.model}`
+  if ((warmBad?.key === key && Date.now() - warmBad.at < WARM_RETRY_MS) || !exe(bin)) return undefined
+  if (warm && warm.key !== key) voiceWarmStop()
+  if (!warm) {
+    const w: Warm = { key, ready: Promise.resolve() }
+    warm = w // set now: a second recording meanwhile waits for this one
+    w.ready = (async () => {
+      const port = await freePort()
+      if (warm !== w) throw new Error('stopped before it started') // voiceWarmStop while its port was found: never spawned
+      const p = (w.p = spawn(bin, ['-m', f.model!, '--host', '127.0.0.1', '--port', String(port)], { stdio: 'ignore', env: plainEnv() }))
+      p.once('exit', () => warm === w && (warm = undefined))
+      w.url = new URL(`http://127.0.0.1:${port}/inference`)
+      await new Promise<void>((ok, no) => {
+        const t0 = Date.now()
+        let over = false
+        const end = (e?: Error) => over || ((over = true), e ? no(e) : ok())
+        p.once('error', end).once('exit', c => end(new Error(`ended (code ${c})`)))
+        const look = () => void (over || portOpen(port).then(y => (y ? end() : Date.now() - t0 > WARM_READY_MS ? end(new Error('no answer in 30 s')) : void setTimeout(look, 150))))
+        look()
+      })
+      log(`voice: whisper-server started (pid ${p.pid}, port ${port})`)
+    })()
+  }
+  const w = warm
+  try {
+    await w.ready
+  } catch (e) {
+    if (warm === w) (warmBad = { key, at: Date.now() }), voiceWarmStop() // stopped meanwhile (another model, shutdown): no failure of its own
+    log(`voice: whisper-server: ${(e as Error).message.slice(0, 160)}: the program instead`)
+    return undefined
+  }
+  clearTimeout(w.timer)
+  w.timer = setTimeout(() => warm === w && (log('voice: whisper-server stopped: no recording in a while'), voiceWarmStop()), WARM_IDLE_MS).unref()
+  return w.url
 }

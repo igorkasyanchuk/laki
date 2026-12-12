@@ -556,13 +556,14 @@ export function quotaUsage(sources: QuotaSource[] | undefined, token: (id: strin
 // ---------- each agent's answer, kept for its TTL (AGAIN or BACK_OFF when it says so); callers asking meanwhile share
 // one request; last: its last answer with numbers, shown while the server says to wait
 
-// each account's windows' last readings (FORECAST_KEEP, in memory): their pace, each window's left (shared/forecast.ts)
+// each account's windows' last readings (FORECAST_KEEP, in memory): their pace, each window's left (shared/forecast.ts).
+// Per source: the status line's week and the endpoint's can differ by a point or two, and a switch between them is no pace
 const readings = new Map<string, Reading[]>()
 export const withForecast = (rows: AgentUsage[], now = Date.now()): AgentUsage[] =>
   rows.map(r => ({
     ...r,
     windows: r.windows.map(w => {
-      const k = `${r.agent}:${r.account ?? ''}:${w.label}`
+      const k = `${r.agent}:${r.account ?? ''}:${r.source ?? ''}:${w.label}`
       const rs = keep(readings.get(k) ?? [], { at: r.at, used: w.used, ...(w.resets && { resets: w.resets }) })
       readings.set(k, rs)
       const left = forecast(rs, now)

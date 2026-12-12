@@ -4,6 +4,7 @@ import type { AppCtx } from './appCtx'
 import { desktopGo, desktopNew, desktopNow, desktopsOn } from './desktops'
 import { briefsHere, briefsOf } from './briefs'
 import { desktopsOf } from '../../shared/desktops'
+import { quickNew } from '../../shared/batchPrompt'
 import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, ScrollEdge } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
@@ -21,6 +22,7 @@ import { quietChoices } from '../../shared/tray'
 import { api, bridge, openExternal } from './api'
 import { tabGlyph, prNum, appIcon, SCRIPT_ICONS } from './appCtx'
 
+const QUICK_NEW = 'quick-new' // its label is the prompt: never a recent one
 export type PaletteItem = { id?: string; label: string; hint?: string; glyph?: string; icon?: IconName; mark?: ReactNode; run: () => void; kind?: PalKind; more?: () => MenuItem[]; find?: string[]; ws?: string; tab?: string; on?: string; acts?: Partial<Record<PreviewAct, () => void>> } // ws, tab: what its preview shows (palettePreview.ts), on: the workspace an action acts on, acts: its preview's buttons; mark: before the hint (its project's); kind: its group (text.ts paletteGroups; none: an action); more: ⇥'s actions (its ⋯ menu); find: links a pasted one matches (a workspace's PRs)
 
 export { fuzzy } from './text' // the palette's matching
@@ -80,15 +82,20 @@ function PreviewPane({ pv, id, run, act, more, back }: { pv: Preview | null; id:
     </div>
   )
 }
-export function Palette({ items, onClose, forName, view }: { items: PaletteItem[]; onClose: () => void; forName?: string; view?: View | null }) {
+export function Palette({ items, onClose, forName, view, onNew }: { items: PaletteItem[]; onClose: () => void; forName?: string; view?: View | null; onNew?: (project: string, prompt: string) => void }) {
   const [q, setQ] = useState('')
   const [i, setI] = useState(0)
   const [opening, setOpening] = useState(true) // V19: its first screen's stagger (styles.css), only as it opens
   useEffect(() => (t => () => clearTimeout(t))(setTimeout(() => setOpening(false), 250)), [])
   const [steps, setSteps] = useState<Step[]>([])
   const ran = useMemo(recent, [])
-  const groups = useMemo(() => paletteGroups(items, q, ran, forName), [items, q, ran, forName])
   const step = steps.at(-1)
+  // U6: `new <project> <prompt>`: that workspace made on ⏎, first (shared/batchPrompt.ts quickNew)
+  const quick = step || !view || !onNew ? undefined : quickNew(q, view.projects.filter(x => !x.kind))
+  const groups = useMemo(() => {
+    const g = paletteGroups(items, q, ran, forName)
+    return quick ? [{ head: 'New workspace', items: [{ id: QUICK_NEW, label: `New workspace in ${quick.project.name}: ${quick.prompt}`, icon: 'plus' as const, hint: '⏎', run: () => onNew!(quick.project.id, quick.prompt) }] }, ...g] : g
+  }, [items, q, ran, forName, quick?.project.id, quick?.prompt])
   const shown = step ? acts(step.items).filter(m => fuzzy(q, `${m.label} ${m.sub ?? ''}`) > 0) : []
   const list: (PaletteItem | (typeof shown)[number])[] = step ? shown : groups.flatMap(g => g.items)
   const ref = useRef<HTMLDivElement>(null)
@@ -102,9 +109,10 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
   useEffect(() => void ref.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }), [i, steps.length])
   const pick = (x?: PaletteItem) => {
     if (!x) return
-    try {
-      localStorage.setItem('laki.recent', JSON.stringify([x.label, ...recent().filter(l => l !== x.label)].slice(0, PAL_RECENT)))
-    } catch {}
+    if (x.id !== QUICK_NEW)
+      try {
+        localStorage.setItem('laki.recent', JSON.stringify([x.label, ...recent().filter(l => l !== x.label)].slice(0, PAL_RECENT)))
+      } catch {}
     onClose()
     x.run()
   }

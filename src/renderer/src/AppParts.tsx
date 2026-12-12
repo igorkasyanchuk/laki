@@ -9,7 +9,7 @@ import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnloc
 import { navTried } from './pageNav'
 import { askScope, optLabel } from '../../shared/ask'
 import icon from './icon.svg'
-import { Line, noteCut, noteWhole, saidTo } from './text'
+import { Line, noteCut, noteWhole, said, saidTo } from './text'
 import type { Dialog } from './appCtx'
 
 // #3: a Browsers page's or the Preview's sign-in (HTTP auth) or prompt(), as a card over the page that asked (its
@@ -512,7 +512,7 @@ export function useToasts() {
 export function askTool(m: Msg, view: View | null, settings: Settings) {
   if (toolLine.has(m.req)) return // sent again as the socket came back (widgetAsks)
   type Pick = { label: string; allow: 'once' | 'always' | 'deny' }
-  const answer = (allow: string) => void api.call('widgetToolAnswer', { req: m.req, allow }).catch(() => {})
+  const answer = (allow: string) => void said(api.call('widgetToolAnswer', { req: m.req, allow }), 'Not answered')
   if (m.ev === 'termAsk') {
     // S1: a laki command from a terminal Laki hasn't seen (main.ts' termAsk): yours once you allow it, once per terminal
     const title = 'Allow this terminal to act as you?'

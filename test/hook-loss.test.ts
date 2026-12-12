@@ -17,7 +17,8 @@ const stop = (rig: any, tab: string) =>
     p.on('exit', code => done({ code, ms: Date.now() - t0 }))
     p.stdin.end(JSON.stringify({ hook_event_name: 'Stop', session_id: 's1' }))
   })
-const late = (rig: any) => (existsSync(join(rig.data, 'hooks-late')) ? readdirSync(join(rig.data, 'hooks-late')) : [])
+// the files kept: a tab's folder's (R22: <tab>/events.jsonl) and an older laki hook's flat <tab>.jsonl
+const late = (rig: any) => (existsSync(join(rig.data, 'hooks-late')) ? (readdirSync(join(rig.data, 'hooks-late'), { recursive: true }) as string[]).filter(f => f.endsWith('.jsonl') || f.endsWith('.taken')) : [])
 async function working(rig: any) {
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
@@ -34,8 +35,8 @@ test('R2: a Stop while the daemon is down (stop --keep, its terminals kept) is k
   await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped')
   const h = await stop(rig, tab.id)
   assert.deepEqual([h.code, h.ms < 1500], [0, true], `laki hook exits 0 at once (${h.ms} ms)`)
-  assert.deepEqual(late(rig), [`${tab.id}.jsonl`], 'kept')
-  const row = JSON.parse(readFileSync(join(rig.data, 'hooks-late', `${tab.id}.jsonl`), 'utf8'))
+  assert.deepEqual(late(rig), [`${tab.id}/events.jsonl`], 'kept, in its folder')
+  const row = JSON.parse(readFileSync(join(rig.data, 'hooks-late', tab.id, 'events.jsonl'), 'utf8'))
   assert.equal(row.state, 'idle')
   await rig.start()
   await until(async () => (x => x.status === 'idle' && x.done)(await rig.tab(ws.id)), 'its turn ended: replayed')
@@ -86,8 +87,29 @@ test('R18: a Stop kept while the daemon was down is replayed as it starts, befor
   assert.equal((await rig.cli('stop', '--keep')).code, 0)
   await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped')
   assert.equal((await stop(rig, tab.id)).code, 0)
-  assert.deepEqual(late(rig), [`${tab.id}.jsonl`])
+  assert.deepEqual(late(rig), [`${tab.id}/events.jsonl`])
   await rig.start()
   await until(async () => (x => x.status === 'idle' && x.done)(await rig.tab(ws.id)), 'replayed at its start', 5000)
   assert.deepEqual(late(rig), [])
+})
+
+// R22: a tab's spool folder stays while it does (a Linux sandbox binds the folder: a rename in it never strands the tab's
+// later lines), taken again and again in it; gone with its tab
+test('R22: a tab\'s hook spool folder: taken more than once, the folder kept while the tab is, gone with it', async t => {
+  const rig = await fresh(t)
+  const { ws, tab } = await working(rig)
+  const key = readFileSync(join(rig.data, 'tabkeys', tab.id, 'hook'), 'utf8').trim()
+  const folder = join(rig.data, 'hooks-late', tab.id)
+  for (const n of [1, 2]) {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit' } })
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'events.jsonl'), `${JSON.stringify({ tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop' }, key, at: Date.now() + 50 })}\n`)
+    await until(() => (rig.out.match(/: taken now/g)?.length ?? 0) === n, `cycle ${n}: replayed`)
+    await until(async () => (await rig.tab(ws.id)).status === 'idle', `cycle ${n}: its turn ended`)
+    await until(() => !late(rig).length, `cycle ${n}: its file taken`)
+    assert.ok(existsSync(folder), 'its folder kept: a sandbox may bind it')
+  }
+  await rig.rpc('tabClose', { id: tab.id })
+  writeFileSync(join(folder, 'events.jsonl'), '')
+  await until(() => !existsSync(folder), 'gone with its tab')
 })

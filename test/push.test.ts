@@ -588,3 +588,30 @@ test("a workflow run parked at a breakpoint or a step: one push each time, its v
   await sleep(300)
   assert.equal(pushes().length, 3, 'none for a private project in Recording mode')
 })
+
+// M3: the worker's notificationclick, run against fakes: a window of this page open: focused and told where, never a
+// second one (matchAll first); none open, or another address (D4: remote access moved): a new window
+test('M3: a notification tapped with Laki open focuses that window and posts laki-open; none open or another address: openWindow', async () => {
+  const src = readFileSync(new URL('../src/daemon/pwaServe.ts', import.meta.url), 'utf8')
+  const code = /self\.addEventListener\('notificationclick'[\s\S]*?\n\}\)\n/.exec(src)![0]
+  const run = async (data: object, open: string[]) => {
+    const did: string[] = []
+    let on: (e: unknown) => void = () => {}
+    const clients = {
+      matchAll: async (o: { type: string; includeUncontrolled: boolean }) => (did.push(`matchAll ${o.type} ${o.includeUncontrolled}`), open.map(url => ({ url, focus: async () => (did.push(`focus ${url}`), undefined), postMessage: (m: unknown) => did.push(`post ${JSON.stringify(m)}`) }))),
+      openWindow: async (u: string) => did.push(`open ${u}`),
+    }
+    new Function('self', 'clients', 'fetch', code)({ location: { origin: 'https://laki.example' }, addEventListener: (_: string, f: typeof on) => (on = f) }, clients, () => {})
+    let wait: unknown
+    on({ notification: { close() {}, data }, waitUntil: (p: unknown) => (wait = p) })
+    await wait
+    return did
+  }
+  assert.deepEqual(await run({ ws: 'fix login', tab: 't1' }, ['https://laki.example/']), ['matchAll window true', 'focus https://laki.example/', 'post {"type":"laki-open","url":"https://laki.example/#ws=fix%20login&tab=t1"}'])
+  assert.deepEqual(await run({ ws: 'fix', tab: 't1' }, []), ['matchAll window true', 'open /#ws=fix&tab=t1'], 'none open: a window')
+  assert.deepEqual(await run({ tab: 't1' }, ['https://laki.example/artifact/a.html', 'https://laki.example/#ws=x']), ['matchAll window true', 'focus https://laki.example/#ws=x', 'post {"type":"laki-open","url":"https://laki.example/#tab=t1"}'], "no details: its tab alone; the app's page, not an artifact's")
+  assert.deepEqual(await run({ tab: 't1' }, ['https://laki.example/artifact/a.html']), ['matchAll window true', 'open /#tab=t1'], 'only an artifact page open: a window of the app')
+  assert.deepEqual(await run({ url: 'https://new.example/#t=abc' }, ['https://laki.example/']), ['matchAll window true', 'open https://new.example/#t=abc'], 'another address: its own window')
+  assert.deepEqual(await run({ url: 'javascript:alert(1)' }, []), ['matchAll window true', 'open /'], 'only an https link')
+  assert.deepEqual(webPushPayload({ format: 'webpush' }, p).ws, p.workspace)
+})

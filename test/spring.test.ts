@@ -2,7 +2,7 @@
 // at first, a still one settles in its time, and its velocity at t is what it began with at 0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { SPRING, SPRING_MAX, SPRING_SOFT, springAt, springKeyframes } from '../src/renderer/src/spring.ts'
+import { animateSpring, SPRING, SPRING_MAX, SPRING_SOFT, springAt, springKeyframes } from '../src/renderer/src/spring.ts'
 
 test('springKeyframes: from to to, a start velocity carries it further at first, bounded in time', () => {
   for (const s of [SPRING, SPRING_SOFT, { stiffness: 100, damping: 40, mass: 1 } /* overdamped */]) {
@@ -18,4 +18,24 @@ test('springKeyframes: from to to, a start velocity carries it further at first,
   assert.deepEqual(springKeyframes({ from: 5, to: 5 }).frames, [5, 5], 'nowhere to go: done at once')
   assert.ok(Math.max(...springKeyframes({ ...SPRING, from: 0, to: 100 }).frames) > 100, '--spring overshoots')
   assert.ok(Math.max(...springKeyframes({ ...SPRING_SOFT, from: 0, to: 100 }).frames) <= 100, '--spring-soft never does')
+})
+
+// V17: an interrupted spring goes on from where its animation is by its own clock (currentTime), not the wall's
+test("animateSpring: a retarget starts from the running animation's currentTime, not performance.now()", t => {
+  const g = globalThis as Record<string, unknown>
+  const had = { document: g.document, matchMedia: g.matchMedia }
+  g.document = { documentElement: { dataset: {} } }
+  g.matchMedia = () => ({ matches: false })
+  t.after(() => Object.assign(g, had))
+  let wall = 1000
+  t.mock.method(performance, 'now', () => wall)
+  const made: { frames: Record<string, string>[]; a: { playState: string; currentTime: number; cancel: () => void; onfinish?: unknown; oncancel?: unknown } }[] = []
+  const el = { animate: (frames: Record<string, string>[]) => (a => (made.push({ frames, a }), a))({ playState: 'running', currentTime: 0, cancel() {} }) } as unknown as Element
+  animateSpring(el, 'translate', { from: [0], to: [100] })
+  made[0].a.currentTime = 40 // the animation 40 ms in
+  wall += 500 // the wall clock far ahead (a busy main thread, a late start)
+  animateSpring(el, 'translate', { from: [0], to: [50] })
+  assert.equal(made.length, 2)
+  assert.equal(made[1].frames[0].translate, `${springAt(0, 100, 0, SPRING, 0.04)[0]}px`)
+  assert.notEqual(made[1].frames[0].translate, `${springAt(0, 100, 0, SPRING, 0.5)[0]}px`)
 })
