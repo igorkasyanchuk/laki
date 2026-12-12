@@ -5260,7 +5260,7 @@
             "number",
             "string"
           ],
-          "description": "Labels along the bottom, about this many (default in the full view: bars each its own, a line about 6)"
+          "description": "Labels along the bottom, about this many (default in the full view: bars each its own, a line each point up to 8, else about 6)"
         },
         "values": {
           "type": "boolean",

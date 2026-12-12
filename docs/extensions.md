@@ -502,7 +502,7 @@ palette); a row's own `color` template, or a `tone` map over its `x`, colors a s
 several series, a pie and a donut), `unit`, `min`, `max`, `height`, `label`. Hovering a point, a bar or a slice shows
 its label and exact number. `ticks: 4` draws about that many lines across at round steps, their numbers beside them
 (the full view's default; `ticks: 0`: the top and bottom only); `xticks: 5` that many labels along the bottom (the full
-view: bars each their own, a line about 6). In the full view each bar (each stack) shows its number over it, up to 24
+view: bars each their own, a line each point up to 8, else about 6). In the full view each bar (each stack) shows its number over it, up to 24
 (`values: false`: none); `xlabel` and `ylabel` say what each measures. `threshold: [{ "value":
 400, "label": "SLO", "tone": "bad" }]` draws a dashed line at each (kept in sight). A line or area whose rows each have
 an `at` (ISO or ms; or `at: "{{time}}"`) places them by time, unevenly spaced as they came. `run: "open"` makes a click

@@ -4187,7 +4187,7 @@ laki split [fix-the-login] --dry   # (in a Laki tab: its own workspace) a plan t
 laki split [fix-the-login] --apply # makes it: a stacked workspace per layer (no agent, setup skipped), each branch one commit on the one below, the last one the same as its HEAD (checked first); it must be committed; asks unless --yes; Ship opens each one's PR on the one below
 laki diff fix-the-login [--uncommitted] | run fix-the-login | ship fix-the-login -m "Fix redirect"
 laki artifacts . --kind md                              # a workspace's artifacts and links (. a Laki tab's own; read <ws> <path>: one's text)
-laki guide workflow                                     # a format before you write one: workflow, diagram, brainstorm; browser: laki browser's ops (MCP: laki_guide)
+laki guide workflow                                     # a format before you write one: workflow, diagram, brainstorm; browser: laki browser's ops; ui: a laki-ui block in an answer (MCP: laki_guide)
 cd "$(laki path fix-the-login)"                         # its folder, one line (--storage: its storage folder; . a Laki tab's own)
 laki search rounding error --in chats,diffs             # Search everywhere: a line a hit and its laki:// link (yours: not from an agent's tab)
 laki logs -n 50 -f --grep webhook                       # the daemon's log (--app: the app's), redacted; no daemon needed

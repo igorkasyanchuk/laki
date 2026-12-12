@@ -169,7 +169,7 @@ export const UI = {
       label: p('text', 'Its title, above it with the last value (bars with their numbers: none; a donut: in its middle, with the total)'),
       legend: p('bool', 'A legend: on by default with several series and for pie and donut'),
       ticks: p('number', 'Lines across with their numbers, about this many, at round steps (default: 4 in the full view, else the top and bottom only; 0: those two only)'),
-      xticks: p('number', 'Labels along the bottom, about this many (default in the full view: bars each its own, a line about 6)'),
+      xticks: p('number', 'Labels along the bottom, about this many (default in the full view: bars each its own, a line each point up to 8, else about 6)'),
       values: p('bool', 'Each bar’s number over it: on in the full view (bars and stacked, up to 24 bars); false: none'),
       xlabel: p('text', 'What the bottom measures, under it'),
       ylabel: p('text', 'What the numbers are, over them'),
@@ -644,6 +644,7 @@ function chart(e: El, s: S) {
   if (kind === 'bars' && e.min === undefined) lo = Math.min(0, lo)
   // each bar's number over it (the full view, bars and stacked, up to 24 bars): what a bar is worth at a glance, no hover
   const vals = s.full && !s.line && e.values !== false && (kind === 'bars' || stacked) && rs.length * (stacked ? 1 : series.length) <= 24
+  if (vals && lo < 0 && n(e.min, s) === undefined) lo -= (hi - lo) * 0.12 // room under the lowest bar for its number (over the top one: .k-ch-body.vals' margin)
   // K6: ticks at round steps, the scale widened to them (not past a min or max given)
   const tg = n(e.ticks, s)
   const tn = s.line || tg === 0 ? undefined : (tg ?? (s.full && kind !== 'scatter' ? 4 : undefined)) // the full view: round marks up the side, not only its top and 0; ticks 0: those two only
@@ -654,7 +655,6 @@ function chart(e: El, s: S) {
     if (n(e.max, s) === undefined) hi = Math.max(Math.ceil(hi / step) * step, lo + step)
     for (let v = Math.ceil(lo / step) * step; v <= hi + step / 1e6 && ticks.length < 12; v += step) ticks.push(Number(v.toPrecision(12)))
   }
-  if (vals) [hi, lo] = [n(e.max, s) === undefined && hi > 0 ? hi + (hi - lo) * 0.12 : hi, n(e.min, s) === undefined && lo < 0 ? lo - (hi - lo) * 0.12 : lo] // room for the numbers over (under) the bars
   const yOf = (v: number) => chartPoints([v], lo, hi)[0][1]
   let plot = (ticks.length ? ticks.map(v => f1(yOf(v))) : [2, H / 2, H - 2]).map(y => `<line class="grid" x1="0" x2="100" y1="${y}" y2="${y}" vector-effect="non-scaling-stroke"/>`).join('')
   plot += ths.map(t => (y => `<line class="k-ch-th" x1="0" x2="100" y1="${y}" y2="${y}" stroke="currentColor" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" style="color:${t.c}"/>`)(f1(yOf(t.v)))).join('')
@@ -725,7 +725,7 @@ function chart(e: El, s: S) {
   // K6: x ticks: about xticks labels (evenly in time over time), in the plot's width; else the first and last in the full view
   const named = xs.some(Boolean) || byTime
   const cat = s.full && !s.line && (kind === 'bars' || stacked) && e.xticks === undefined && xs.some(Boolean) // bars: each its own label, under it
-  const xn = s.line || kind === 'scatter' || cat ? undefined : (n(e.xticks, s) ?? (s.full && line && named && rs.length > 2 ? 6 : undefined))
+  const xn = s.line || kind === 'scatter' || cat ? undefined : (n(e.xticks, s) ?? (s.full && line && named && rs.length > 2 ? (rs.length <= 8 ? rs.length : 6) : undefined))
   const xPct = (i: number) => (line ? xAt(i) : (i + 0.5) * slot)
   const xMarks: [number, string][] = []
   const every = Math.ceil(rs.length / 16) // past 16 bars, every 2nd (3rd…): no label over another
@@ -746,7 +746,7 @@ function chart(e: El, s: S) {
   const [yl, xlab] = s.line ? ['', ''] : [txt(e.ylabel, s), txt(e.xlabel, s)]
   const bodyH = s.full || s.line || n(e.height, s) !== undefined ? height : Math.max(24, height - (xTicks ? 13 : 0) - (yl ? 12 : 0) - (xlab ? 12 : 0)) // a cell's height holds its labels too
   return wrap(
-    `${yl ? `<div class="k-ch-yl">${esc(yl)}</div>` : ''}<div class="k-ch-body${xTicks ? ' xt' : ''}" style="height:${bodyH}px">${axis}<div class="k-ch-plot" data-hc="${esc(colorOfSe(series[0], 0))}"><svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label || 'chart')}">${plot}</svg>${dots}${thl}${xTicks}</div></div>${xAxis}${xlab ? `<div class="k-ch-xl">${esc(xlab)}</div>` : ''}`,
+    `${yl ? `<div class="k-ch-yl">${esc(yl)}</div>` : ''}<div class="k-ch-body${xTicks ? ' xt' : ''}${vals ? ' vals' : ''}" style="height:${bodyH}px">${axis}<div class="k-ch-plot" data-hc="${esc(colorOfSe(series[0], 0))}"><svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label || 'chart')}">${plot}</svg>${dots}${thl}${xTicks}</div></div>${xAxis}${xlab ? `<div class="k-ch-xl">${esc(xlab)}</div>` : ''}`,
     kind === 'scatter' || vals ? headOf() : headOf(lastV !== undefined ? fmt(lastV) : undefined),
     legend,
   )

@@ -12,6 +12,7 @@ import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
+import { UI_GUIDE } from './uiBlock.ts'
 
 // max: what Laki AI's model may read of its result (TOOL_TEXT). title, does and world: MCP's annotations in tools/list
 // (mcpHints), so a client runs the read ones unasked and warns before the rest. does: read (Laki's state only, nothing
@@ -242,6 +243,7 @@ export const GUIDES: Record<string, () => string> = {
   diagram: () => `${DIAGRAM_FORMAT}\n\n${DIAGRAM_IN_DOC}`,
   brainstorm: () => BRAINSTORM_OUTPUT,
   browser: () => BROWSER_GUIDE,
+  ui: () => UI_GUIDE,
 }
 export const guideOf = (topic: unknown) => {
   const g = GUIDES[String(topic ?? '').trim().toLowerCase()]
@@ -253,8 +255,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_guide',
     title: 'A guide',
     does: 'read',
-    description: "Laki's manual for one thing, before you write or drive it: workflow (a workflow's file, every block), diagram (a diagram's JSON, in a file or a spec), brainstorm (what a brainstorm leaves in its folder), browser (laki_browser's ops and fields).",
-    inputSchema: obj({ topic: { type: 'string', enum: ['workflow', 'diagram', 'brainstorm', 'browser'] } }, ['topic']),
+    description: "Laki's manual for one thing, before you write or drive it: workflow (a workflow's file, every block), diagram (a diagram's JSON), brainstorm (a brainstorm's folder), browser (laki_browser's ops), ui (a laki-ui block in an answer).",
+    inputSchema: obj({ topic: { type: 'string', enum: ['workflow', 'diagram', 'brainstorm', 'browser', 'ui'] } }, ['topic']),
     max: 60000, // the workflow format is ~17 KB
     run: async a => guideOf(a.topic),
   },

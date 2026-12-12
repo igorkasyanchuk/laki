@@ -10,7 +10,7 @@ import { GUIDES, guideOf, tools } from '../src/shared/tools.ts'
 import { WORKFLOW_FORMAT } from '../src/shared/workflow.ts'
 
 test('A21: laki_guide gives each format, laki guide prints the same, an unknown topic is refused', async t => {
-  assert.deepEqual(Object.keys(GUIDES), ['workflow', 'diagram', 'brainstorm', 'browser'])
+  assert.deepEqual(Object.keys(GUIDES), ['workflow', 'diagram', 'brainstorm', 'browser', 'ui'])
   assert.equal(guideOf('workflow'), WORKFLOW_FORMAT)
   assert.ok(guideOf('diagram').startsWith(DIAGRAM_FORMAT))
   assert.equal(guideOf('Brainstorm'), BRAINSTORM_OUTPUT)
@@ -36,5 +36,5 @@ test('A21: laki_guide gives each format, laki guide prints the same, an unknown 
   assert.equal(existsSync(join(home, '.laki', 'daemon.json')), false, 'no daemon started')
   const bad = cli('guide')
   assert.equal(bad.code, 1)
-  assert.match(bad.out, /usage: laki guide <workflow\|diagram\|brainstorm\|browser>/)
+  assert.match(bad.out, /usage: laki guide <workflow\|diagram\|brainstorm\|browser\|ui>/)
 })

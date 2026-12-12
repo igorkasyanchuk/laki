@@ -45,6 +45,9 @@ test('chart: the full view: bars each named and with its number, round marks up 
   assert.doesNotMatch(many, /k-ch-val/, 'past 24 bars, no numbers over them')
   const line = uiHtml({ type: 'chart', each: 'r', x: '{{x}}', y: '{{n}}' }, ctx({ r: Array.from({ length: 20 }, (_, i) => ({ x: `d${i}`, n: i })) }), { full: true })
   assert.equal(line.match(/<div class="k-ch-xt">[\s\S]*?<\/div>/)?.[0].match(/<span/g)?.length, 6, 'a line: about 6 labels along it')
+  const week = uiHtml({ type: 'chart', each: 'r', x: '{{x}}', y: '{{n}}' }, ctx({ r: rows }), { full: true })
+  assert.equal(week.match(/<div class="k-ch-xt">[\s\S]*?<\/div>/)?.[0].match(/<span/g)?.length, 7, 'up to 8 points: each its label')
+  assert.match(html, /<div class="k-ch-body xt vals"/, 'room over the bars for their numbers, the scale still round')
 })
 
 test('chart: a line over time by its rows’ at, sorted; time labels; the head’s value the latest', () => {

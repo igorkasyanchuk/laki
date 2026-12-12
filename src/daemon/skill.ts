@@ -186,10 +186,13 @@ run \`open …\`. Nothing opens until they click.
 ## Show it as UI in your answer
 
 When the user reads your chat in Laki's Reader, a fenced \`laki-ui\` block in your answer is drawn with Laki's own
-controls (the UI kit: \`laki widget kit\` lists every element): a table, stats, a checklist, choices. Its JSON is an
-element, or \`{ "ui": <element>, "data": {…} }\` for one that reads its rows from data. A button with
-\`"do": "send", "prompt": "…"\` sends that prompt back to you when clicked: offer choices that way. Keep it small;
-your words say the same, for a terminal.
+controls (the UI kit: \`laki widget kit\` lists every element): a chart, a table, stats, a checklist, choices. Its JSON
+is an element, or \`{ "ui": <element>, "data": {…} }\` for one that reads its rows from data. Before your first one,
+\`laki guide ui\` (MCP: \`laki_guide\` ui): which element fits, how to make it clear, checked examples. In short: words
+first with the takeaway, the block is the detail; a chart's \`label\` says what it counts, each row's name as the user
+knows it (never a one-letter code), a \`unit\` on every number that isn't a count, largest first (oldest first over time).
+A button with \`"do": "send", "prompt": "…"\` sends that prompt back to you when clicked: offer choices that way. Keep
+it small; your words say the same, for a terminal.
 
 \`\`\`laki-ui
 { "type": "row", "children": [

@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Charts in a chat, the Reader and an extension's full view name every bar under it, show its number over it, and mark the scale at round steps.
+- Bots, Laki AI and agents read a guide before their first chart or table in a chat (laki guide ui): which one fits, a clear title, real names, units, and checked examples.
 
 ## 0.93.0 · Dec 12, 2026
 
