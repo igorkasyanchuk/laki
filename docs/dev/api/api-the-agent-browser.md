@@ -33,8 +33,9 @@
   holds (docs/dev/scans.md).
 - `machineFree` (OPEN): free memory and disk now (resources.ts), `{ mem, memTotal, disk?, diskTotal? }` in bytes: memory
   as Activity Monitor has it, Physical Memory less Memory Used (`vm_stat`'s App Memory, Wired and Compressed:
-  `vmUsed`), else node's `freemem`; the disk of the data folder's volume. The status bar asks every 30 s while a Terminals workspace is open (StatusBar.tsx `FreeNow`); an
-  older daemon's refusal shows nothing.
+  `vmUsed`), else node's `freemem`; the disk of the data folder's volume (`disk: false`: memory only). While a
+  Terminals workspace is open the status bar asks for memory every 5 s and the disk every 5 min, none while the window
+  is hidden (StatusBar.tsx `FreeNow`); an older daemon's refusal shows nothing.
 - `branchCard` (`ws`, `act`: keep or back; the user's: AGENT_NO): the Branch changed card (pr.ts): keep sets `turnBranch`
   to the branch now, back runs `git checkout <turnBranch>` (git's refusal said) and follows it at once.
 

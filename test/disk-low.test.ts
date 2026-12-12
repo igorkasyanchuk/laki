@@ -50,6 +50,8 @@ test('load: memory pressure and load per core, a level with a lower mark to leav
   // the status bar's free memory and disk (a Terminals workspace's): numbers, each under its total
   const f = await rig.rpc('machineFree')
   assert.ok(f.mem > 0 && f.mem <= f.memTotal && f.disk > 0 && f.disk <= f.diskTotal, JSON.stringify(f))
+  const m = await rig.rpc('machineFree', { disk: false }) // the bar's every 5 s: memory only
+  assert.ok(m.mem > 0 && m.disk === undefined, JSON.stringify(m))
   set(1, 0.4)
   let r = await rig.rpc('load')
   assert.deepEqual([r.level, r.mem, r.perCore, r.why], [0, 0, 0.4, undefined])

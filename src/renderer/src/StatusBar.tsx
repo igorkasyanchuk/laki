@@ -26,8 +26,9 @@ const slotSubs = new Set<() => void>()
 const slotRef = (el: HTMLElement | null) => void (slotEl !== el && ((slotEl = el), slotSubs.forEach(f => f())))
 export const usePageSlot = () => useSyncExternalStore(f => (slotSubs.add(f), () => void slotSubs.delete(f)), () => slotEl)
 
-// a Terminals workspace's: the Mac's free memory and disk (the daemon's machineFree), every 30 s while shown; amber
-// under 10% of RAM or the disk-low mark (settings.diskLow, GB); an older daemon's refusal: nothing
+// a Terminals workspace's: the Mac's free memory and disk (the daemon's machineFree) while shown, memory every 5 s,
+// the disk every 5 min, none while the window is hidden (a look once it's back); amber under 10% of RAM or the
+// disk-low mark (settings.diskLow, GB); an older daemon's refusal: nothing
 type Free = { mem: number; memTotal: number; disk?: number; diskTotal?: number }
 // memory in 1024³ (About This Mac's 24 GB), the disk in 10⁹ (Finder's)
 const gb = (b: number, unit = 1e9) => `${(b / unit).toFixed(b < 10 * unit ? 1 : 0)} GB`
@@ -35,10 +36,17 @@ const GIB = 2 ** 30
 function FreeNow({ low }: { low: number }) {
   const [f, setF] = useState<Free>()
   useEffect(() => {
-    const look = () => void api.call<Free>('machineFree').then(setF, () => setF(undefined))
+    let diskAt = 0
+    const look = () => {
+      if (document.hidden) return
+      const disk = Date.now() - diskAt >= 300_000
+      if (disk) diskAt = Date.now()
+      void api.call<Free>('machineFree', { disk }).then(r => setF(was => ({ ...was, ...r })), () => setF(undefined))
+    }
     look()
-    const t = setInterval(look, 30_000)
-    return () => clearInterval(t)
+    const t = setInterval(look, 5_000)
+    document.addEventListener('visibilitychange', look)
+    return () => (clearInterval(t), document.removeEventListener('visibilitychange', look))
   }, [])
   if (!f) return null
   return (

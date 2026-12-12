@@ -666,12 +666,12 @@ export function vmUsed(text: string) {
 }
 // the status bar's free memory and disk (a Terminals workspace's): memory as Activity Monitor has it, Physical
 // Memory less Memory Used (vmUsed), else node's freemem; the disk of the data folder's volume. Nothing about any tab
-// or file
-export async function machineFree() {
+// or file. disk: false, memory only (the bar asks for the disk far less often)
+export async function machineFree(o: { disk?: boolean } = {}) {
   const memTotal = totalmem()
   const used = process.platform === 'darwin' ? vmUsed((await run('vm_stat', []).catch(() => ({ stdout: '' }))).stdout) : undefined
   const mem = used !== undefined ? Math.max(0, memTotal - used) : freemem()
-  const s = (() => {
+  const s = o.disk === false ? undefined : (() => {
     try {
       return statfsSync(dir)
     } catch {
