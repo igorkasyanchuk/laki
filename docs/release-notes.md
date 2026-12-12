@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The Bots list has a foot like the sidebar's: who's at work, who needs you, today's spend, List | Board and Pause all.
 - Every prompt box is one glass capsule; Side chat's takes pictures, files, the mic and @ files, and the Reader's takes pasted pictures.
 - A diagram's node can point at a workspace, a PR or a checklist step and shows its state; a spec counts how many are done. Mermaid .mmd files are drawn.
 - Laki AI and bots show the pictures, GIFs and short videos they saved right in their answers: thumbnails, a big view with ← →, a video on Play.

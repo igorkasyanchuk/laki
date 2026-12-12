@@ -155,8 +155,14 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
   const listed = bots.filter(x => !x.pinned && !x.under).flatMap(x => [x, ...(unfolded.includes(x.id) || helpersOf(x).some(h => h.id === b?.id) ? helpersOf(x).filter(h => !h.pinned) : [])])
   const leadOf = (x: BotView) => (x.under ? bots.find(l => l.id === x.under) : undefined)
   const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
+  // V19: List | Board and Pause all: the list's foot (the sidebar's look), else the head (Board: no list; a narrow
+  // window hides the list, bots.css shows them there)
+  const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
+  const atWork = bots.filter(x => x.state === 'working').length
+  const asks = bots.filter(x => x.state === 'asks').length
+  const spent = bots.reduce((n, x) => n + (x.spend ?? 0), 0)
   return (
-    <Page title="Bots" head={<><b>Bots</b><div className="seg bots-view" role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className="bots-pause" onClick={() => pause(!paused)}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}</button><IconButton icon="more" title="More" onClick={e => openMenu(e, [{ label: 'About you…', icon: 'user', run: aboutYou }])} /></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
+    <Page title="Bots" head={<><b>Bots</b>{board ? ctls('bots-view') : <span className="bots-head-ctl">{ctls('')}</span>}<IconButton icon="more" title="More" onClick={e => openMenu(e, [{ label: 'About you…', icon: 'user', run: aboutYou }])} /></>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
       {digest && (
         <div className="bots-digest" role="region" aria-label="While you were away">
           <div className="bots-digest-head">
@@ -198,6 +204,7 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
       ) : (
       <div className="ai-page ai-split bots-page">
         <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>
+          <div className="bots-scroll">
           <ScrollEdge glass />
           {paused && (
             <div className="bots-paused" role="status">
@@ -223,6 +230,16 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
             </div>
           )}
           <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          </div>
+          <div className="bots-foot">
+            <div className="bots-foot-stats small" role="status">
+              <span>{atWork ? `${atWork} at work` : `${bots.filter(x => !x.off).length} on`}</span>
+              {asks > 0 && <button type="button" className="link bots-foot-asks" onClick={() => onPick(bots.find(x => x.state === 'asks')!.id)}>{`${asks} need${asks === 1 ? 's' : ''} you`}</button>}
+              <span className="grow" />
+              <button type="button" className="link muted" data-tip="Today's spend of every bot: the Usage page" onClick={() => openExternal('laki://usage')}>{`$${spent.toFixed(2)} today`}</button>
+            </div>
+            <div className="bots-foot-ctl">{ctls('bots-view')}</div>
+          </div>
         </aside>
         {room && <BotRoomView group={room} view={view} onClose={() => setRoom(undefined)} />}
         <div

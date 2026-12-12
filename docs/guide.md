@@ -2938,7 +2938,9 @@ off them isn't followed), with each value scrubbed from the answer. A secret typ
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
 `bot on|off|rm`, `bot pause|resume`; its level, folders, sites, vault and Never ask me are set in the app.
 
-**Pause all** (the Bots page's head, ⌘K, `laki bot pause`): no bot does anything on its own till you Resume. What
+**Pause all** (the foot of the Bots page's list, beside *List* and *Board*; on Board and in a narrow window the page's
+head; ⌘K, `laki bot pause`): no bot does anything on its own till you Resume. The list's foot also says how many bots are
+at work, how many need you (a click opens one) and what they spent today (a click opens Usage). What
 happens in their workspaces, check-ins and reports wait (the banner says how many each), a scheduled task that asks a
 bot is skipped, Telegram and another bot's messages are turned away; your own messages in a bot's chat still go and
 agents at work go on. Resume: each bot hears where its workspaces stand now, once.

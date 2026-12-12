@@ -19,7 +19,22 @@
 @keyframes face-look { 25% { translate: calc(var(--u) * -1) 0; } 50% { translate: 0 0; } 75% { translate: var(--u) 0; } }
 /* the list: rows like the sidebar's workspace rows (a status mark, the icon, name and last words, the time), compact;
    Pinned, then Grouped's groups without its card */
-.bots-list { gap: 0; padding: var(--sp-4) var(--sp-3); }
+/* V19: the list scrolls, its foot stays (the sidebar's .side-foot look): who's at work, who needs you, today's spend;
+   List | Board and Pause all. The head has them on Board (no list) and in a narrow window (the list hidden) */
+.bots-list { gap: 0; padding: 0; overflow: hidden; }
+.bots-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: var(--sp-4) var(--sp-3); }
+.bots-foot { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); border-top: 1px solid var(--line); background: var(--side); }
+.bots-foot-stats { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); min-width: 0; color: var(--muted); }
+.bots-foot-stats > * { white-space: nowrap; }
+.bots-foot-asks { color: var(--waiting); }
+.bots-foot-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.bots-foot-ctl .bots-pause { margin-left: auto; }
+.bots-pause.on { border-color: var(--waiting); color: var(--waiting); }
+.bots-pause .badge { margin-left: var(--sp-1); }
+.bots-head-ctl { display: none; align-items: center; }
+.narrow .bots-head-ctl { display: inline-flex; }
+[data-look='frosted'] .bots-foot { background: color-mix(in srgb, var(--side) 72%, transparent); backdrop-filter: blur(18px) saturate(1.4); }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .bots-foot { background: var(--side); backdrop-filter: none; } }
 .bots-list .sched-list { border: none; border-radius: 0; background: none; overflow: visible; }
 .bots-list .sched-list > * + *, .bots-list .grp > * + * { border-top: none; }
 .bots-list .grp-head { padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); background: none; border-radius: var(--r-s); font-size: var(--fs-2); }

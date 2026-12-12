@@ -197,3 +197,8 @@ own page (no project, or `bot:`). BotArtifacts leaves `docs/` out and shows *Pag
 encoded ref (`bot%3A<id>`) and resolves it with `idOf`, as planGet made its key. `test/bot-page.test.ts`; test:ui's
 `bots-pages`.
 
+V19, the list's foot (Bots.tsx `ctls`, bots.css `.bots-foot`): the list (`.bots-list`) is a column whose `.bots-scroll`
+scrolls (its `ScrollEdge`) over a pinned foot in the sidebar's look: at work / on, *N need you* (opens the first that
+asks), today's spend (`BotView.spend` summed; a click: laki://usage), then List | Board and Pause all (its held count a
+badge). The head keeps only Bots and ⋯, but shows the same controls on Board (no list) and, through `.bots-head-ctl`,
+in a narrow window (`.narrow .ai-chats` hides the list).
