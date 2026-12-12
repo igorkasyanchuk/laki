@@ -73,10 +73,10 @@ const more: Tool = {
   title: 'More tools',
   does: 'read',
   description: `More of Laki's tools, a group at a time: call it before a laki_* tool you don't have yet, and that group's tools are listed from then on. Groups:\n${Object.entries(GROUPS)
-    .filter(([g]) => g !== 'core')
+    .filter(([g]) => g !== 'core' && TOOLS.some(t => toolGroup(t.name) === g)) // L1: a group with none of this caller's (Laki AI's own) not offered
     .map(([g, x]) => `- ${g}: ${x.words}`)
     .join('\n')}`,
-  inputSchema: obj({ group: { type: 'string', enum: Object.keys(GROUPS).filter(g => g !== 'core'), description: 'the group' } }, ['group']),
+  inputSchema: obj({ group: { type: 'string', enum: Object.keys(GROUPS).filter(g => g !== 'core' && TOOLS.some(t => toolGroup(t.name) === g)), description: 'the group' } }, ['group']),
   run: async a => {
     const g = GROUPS[a.group as string]
     if (!g || a.group === 'core') throw new Error(`no group ${a.group}: ${Object.keys(GROUPS).join(', ')}`)

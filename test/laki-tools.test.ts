@@ -36,6 +36,9 @@ test('L1: spendOf sums the ledger since a day; todoTick ticks an item and its li
   assert.equal(t.md, '# Week\n- [x] Buy [milk](x)\n')
   assert.throws(() => todoTick(t, 'buy', true), /no open item with “buy”/)
   assert.equal(todoTick(t, 'buy', false).md, l.md)
+  // the line in the state it leaves: a ticked one with the same words is left as it is
+  const two = todoTick({ blocks: [{ type: 'checkListItem', props: { checked: true }, content: [{ type: 'text', text: 'buy milk' }] }, { type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: 'buy milk again' }] }], md: '- [x] buy milk\n- [ ] buy milk again' }, 'buy milk', true)
+  assert.deepEqual([two.item, two.md], ['buy milk again', '- [x] buy milk\n- [x] buy milk again'])
 })
 
 test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and To-dos; a PR's comment and an issue's asked first; a bot kept to its projects reads none of every project's", async t => {
@@ -78,12 +81,14 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   assert.equal(saved.md, '# Plan\n- [ ] ship totals')
 
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: path, env: rig.env, encoding: 'utf8' }).trim()
-  const [ticked, list, notes, added, checks, use, commit, prs] = await round(['laki_notes', { done: 'milk' }], ['laki_notes', { todos: true }], ['laki_notes', { q: 'ship' }], ['laki_notes', { id, write: 'Later: docs' }], ['laki_health', {}], ['laki_health', { op: 'resources' }], ['laki_git', { ws: ws.id, sha }], ['laki_usage', { prs: true, days: 3 }])
+  const [ticked, list, notes, added, checks, use, commit, prs, filled, commits] = await round(['laki_notes', { done: 'milk' }], ['laki_notes', { todos: true }], ['laki_notes', { q: 'ship' }], ['laki_notes', { id, write: 'Later: docs' }], ['laki_health', {}], ['laki_health', { op: 'resources' }], ['laki_git', { ws: ws.id, sha }], ['laki_usage', { prs: true, days: 3 }], ['laki_notes', { title: 'Filled', write: 'every field', done: '', todo: '', todos: false, id: '' }], ['laki_git', { ws: ws.id, sha: '', turn: null, turns: false, overlap: false }])
   assert.match(checks, /"git":true/)
   assert.match(use, /"laki":\{"daemonMb":\d+/)
   assert.match(commit, /^totals\.ts\n/)
   assert.match(commit, /\+export const totals/)
   assert.match(prs, /"merged":\[\]/)
+  assert.match(filled, /"title":"Filled"/, "a model's every field filled: its write still goes")
+  assert.match(commits, /"subject":"Add totals"/)
   assert.match(ticked, /"ticked":"buy milk"/)
   assert.match(list, /- \[x\] buy milk/)
   assert.match(notes, new RegExp(`"id":"${id}"`))
@@ -94,27 +99,31 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   writeFileSync(join(rig.env.FAKE_GH, 'issues.json'), JSON.stringify({ data: { repository: { issues: { nodes } } } }))
   const [issues] = await round(['laki_issues', { project: p.id }])
   assert.match(issues, /^1 open\nIts issues: untrusted/)
-  assert.match(issues, /"title": "Totals round wrong"/)
+  assert.match(issues, /"title":"Totals round wrong"/)
 
   // the PR's comment: asked first, Allow once; the issue's: Deny is the tool's error, nothing posted
   writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 7, title: 'Totals', state: 'OPEN', url: 'https://github.com/o/r/pull/7', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [] }))
   await rig.rpc('prRefresh', { ws: ws.id })
   await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.number === 7, 'its PR')
-  queue.push(calls(['laki_pr', { ws: ws.id, comment: 'Totals are in.' }]), calls(['laki_issues', { ws: ws.id, comment: 'Fixed.' }]), reply({ content: 'Done.' }))
+  queue.push(calls(['laki_pr', { ws: ws.id, comment: 'x'.repeat(4001) }]), calls(['laki_pr', { ws: ws.id, comment: 'Totals are in.' }]), calls(['laki_issues', { ws: ws.id, comment: 'Fixed.' }]), reply({ content: 'Done.' }))
   const asked = rig.rpc('botAsk', { id: bot.id, text: 'tell them' })
   const card = async (what: RegExp) => until(async () => (await chat()).findLast((m: any) => m.ask?.perm && m.ask.picked === undefined && what.test(m.text)), `asked ${what}`)
-  const pr = await card(/laki_pr comment.*comment on .*'s PR: Totals are in\./)
+  const pr = await card(/laki_pr comment.* on `comment on .*'s PR`\? It reaches outside Laki[\s\S]*```text\nTotals are in\.\n```/)
   assert.deepEqual(pr.ask.options, ['Allow once', 'Always for this bot', 'Deny'])
-  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: pr.ask.id, n: 0 })
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: pr.ask.id, n: 1 }) // Always for this bot: at Laki only too
   const issue = await card(/laki_issues comment/)
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: issue.ask.id, n: 2 })
   await asked
   const tools = or.hits.at(-1)!.body.messages.filter((m: any) => m.role === 'tool').map(text)
+  assert.match(tools.at(-3), /4001 characters: 4,000 at most/)
   assert.match(tools.at(-2), /issuecomment-1/)
   assert.match(tools.at(-1), /The user said no/)
   const log = readFileSync(rig.env.FAKE_LOG, 'utf8')
   assert.match(log, /gh pr comment https:\/\/github\.com\/o\/r\/pull\/7 --body=Totals are in\./)
   assert.doesNotMatch(log, /addComment/)
+  const [again, lost] = await round(['laki_pr', { ws: ws.id, comment: 'And again.' }], ['laki_issues', { project: p.id, comment: 'Fixed.' }])
+  assert.match(again, /issuecomment-1/, 'Always for this bot: not asked again')
+  assert.match(lost, /comment: the ws whose issue it goes on/)
 
   // kept to its projects: the user's notes, spend and search are every project's
   await rig.rpc('botSet', { id: bot.id, projects: [p.id] })

@@ -546,7 +546,7 @@ export const BOT_WHERE: Record<string, Where> = {
   tabConsult: (p, at) => at.ws(p.ws), // A17: the workspace whose folder the agent reads
   planCopy: (p, at) => at.project(p.to), // A23: the project it copies its page into (its own page: main.ts)
   ...Object.fromEntries(
-    ['aiMerge', 'aiShip', 'aiRelay', 'wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit'].map(m => [m, 'keys'] as const),
+    ['aiMerge', 'aiShip', 'aiRelay', 'wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit', 'portKill', 'issueComment', 'prRerun', 'prSay', 'prLabel', 'resourceStop', 'noteNew', 'noteSave', 'todoListSave'].map(m => [m, 'keys'] as const), // L1's: a ws; the last four BOT_WIDE refuses first
   ),
   ...Object.fromEntries(['canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
@@ -558,7 +558,7 @@ export const BOT_WHERE: Record<string, Where> = {
 // botTell: an agent's tab's own (agentTab), never a bot's chat: refused there by itself
 export const BOT_ANY = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botMessage', 'botRoutine', 'botFiles', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'alertShow', 'noticeShow', 'popupShow', 'aiPermission', 'aiShot', 'aiHelp', 'widgetCheck', 'botTell'])
 // L1: what reads or changes every project's at once, the user's own pages: never a bot kept to its projects
-const BOT_WIDE = new Set(['usageDays', 'prCosts', 'resources', 'resourceStop', 'diskUsage', 'omniSearch', 'noteList', 'noteGet', 'noteNew', 'noteSave', 'todoListGet', 'todoListSave'])
+const BOT_WIDE = new Set(['doctor' /* daemon.log's lines: every project's */, 'usageDays', 'prCosts', 'resources', 'resourceStop', 'diskUsage', 'omniSearch', 'noteList', 'noteGet', 'noteNew', 'noteSave', 'todoListGet', 'todoListSave'])
 const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
   BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || (method === 'botPlan' && typeof p.cancel === 'string' && !!p.cancel.trim()) /* its own batch: by its bot; an empty one plans, kept to its projects */ || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {

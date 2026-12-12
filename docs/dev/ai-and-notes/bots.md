@@ -223,9 +223,12 @@ group `laki`): `laki_usage` (`usageDays` summed by `spendOf`, `prCosts`, `wsSpen
 `prLabel`, `prLabels`), `laki_search` (`omniSearch`, `fileSearchAll`) and `laki_notes` (`noteList`/`Get`/`New`/`Save`,
 `todoListGet`/`Save`; Markdown made blocks by `markdown.ts` `noteBlocks`, an item ticked by `todoTick`). No method of
 their own: each is the daemon's API. What reaches GitHub, stops a process, frees a port or writes over a note asks first
-in the tool (`aiPermission`, its tool named with its op: *laki_pr comment*, so Always for this bot is that op's alone).
+in the tool (`aiPermission`, its tool named with its op: *laki_pr comment*, so Always for this bot is that op's alone,
+kept at Laki only too; a comment's body shown whole on the card, 4,000 characters at most).
 Outsiders' text (an issue, a thread, a hit, a diff) comes back fenced as untrusted data. A bot kept to its projects
-can't call `BOT_WIDE`'s (bots.ts `botScope`): the user's notes and To-dos, spend, search, this Mac's processes and disk.
+can't call `BOT_WIDE`'s (bots.ts `botScope`): the user's notes and To-dos, spend, search, `doctor` (its log lines), this
+Mac's processes and disk. laki mcp's `laki_more` offers an agent only the groups with a tool of its own (not `laki`).
+`ponytail:` the To-dos page or a note open meanwhile saves over what a bot wrote there on its next edit.
 The read ones' methods are in `READ_METHODS`; their schemas count toward A21's 76 KB (`test/cli-more.test.ts`).
 
 **From Telegram** (`telegram.ts` `botNamed`): "Name: task" or "@Name task" goes to that bot (`tgHooks.ai` with `bot`),

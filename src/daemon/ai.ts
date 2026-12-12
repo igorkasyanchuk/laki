@@ -2571,13 +2571,15 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   if (t.allowed?.has(tool)) return { allow: true }
   const i = (p.input && typeof p.input === 'object' ? p.input : {}) as Record<string, unknown>
   const b = botOf(t.id)
-  if (b?.level && b.allowTools?.some(x => toolOk(x, tool, i))) return { allow: true } // Always for this bot
+  if (b?.allowTools?.some(x => toolOk(x, tool, i))) return { allow: true } // Always for this bot (Laki only's too: L1's laki_* asks)
   const file = String(i.file_path ?? i.notebook_path ?? '')
   if (b?.level && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool) && !botWritable(b, file)) return { allow: false, message: `${file || 'that file'}: outside your work folder and Read & write folders. Write there, or start a workspace to change a project.` }
   const options: string[] = b ? ['Allow once', 'Always for this bot', 'Deny'] : [...AI_PERM]
   const what = String(i.file_path ?? i.path ?? i.command ?? i.url ?? i.pattern ?? (Object.keys(i).length ? JSON.stringify(i) : '')).slice(0, 300)
   const id = randomBytes(6).toString('hex')
-  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what.replace(/`/g, "'")}\`` : ''}? ${PERM_WHY}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
+  // a body (a comment it would post: L1's laki_pr, laki_issues; an MCP tool's): shown whole, so what's allowed is what's read
+  const body = typeof i.body === 'string' && i.body.trim() ? `\n\n${fenced(i.body.slice(0, BODY_SHOWN))}${i.body.length > BODY_SHOWN ? `\n(${i.body.length - BODY_SHOWN} more characters)` : ''}` : ''
+  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what.replace(/`/g, "'")}\`` : ''}? ${tool.startsWith('laki_') ? LAKI_WHY : PERM_WHY}${body}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
   t.chat.push(m)
   changed(t)
   return new Promise(resolve => {
@@ -2595,6 +2597,8 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   })
 }
 const PERM_WHY = 'It needs your OK: Laki AI may use only its laki tools unasked.'
+const LAKI_WHY = 'It reaches outside Laki or changes something of yours, so it needs your OK.' // L1's asks
+export const BODY_SHOWN = 4000 // a permission card's body, whole up to here (tools.ts allowed refuses a longer one)
 // Always for this bot's entry: a tool's name, or a shell command's first two words in Claude Code's style (Bash(gh pr:*));
 // one that chains or substitutes another (; && | ` $( and a new line) is asked each time
 const CHAINED = /[;&|`\n]|\$\(/

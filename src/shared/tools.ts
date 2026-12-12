@@ -65,10 +65,13 @@ const when = (ms?: number) => (ms ? new Date(ms).toLocaleString('sv-SE').slice(0
 const activeOf = (w: { id: string; created: number }, tabs: View['tabs']) => Math.max(w.created || 0, ...tabs.filter(t => t.workspace === w.id).map(t => Math.max(t.runAt ?? 0, t.needAt ?? 0)))
 // L1's helpers: the user's Allow first (its card in the chat; Deny: the tool's error), an outsider's text fenced as data,
 // a day as the ledger keys it (this Mac's), dollars to the cent
-const allowed = (rpc: Rpc, tool: string, what: string) => rpc<{ allow: boolean; message?: string }>('aiPermission', { tool, input: { command: what } }, 300000).then(r => {
-    if (!r.allow) throw new Error(r.message ?? 'The user said no.')
-  })
-const outside = (whose: string, v: unknown) => `${untrusted(whose)}\n${fenced(typeof v === 'string' ? v : JSON.stringify(v, null, 1))}`
+// body: what it posts, shown whole on the card (ai.ts BODY_SHOWN), so a longer one is refused rather than half read
+const allowed = async (rpc: Rpc, tool: string, what: string, body?: string) => {
+  if (body !== undefined && body.length > 4000) throw new Error(`${body.length} characters: 4,000 at most, so the user reads all of it before it goes`)
+  const r = await rpc<{ allow: boolean; message?: string }>('aiPermission', { tool, input: { command: what, ...(body !== undefined && { body }) } }, 300000)
+  if (!r.allow) throw new Error(r.message ?? 'The user said no.')
+}
+const outside = (whose: string, v: unknown) => `${untrusted(whose)}\n${fenced(typeof v === 'string' ? v : JSON.stringify(v))}`
 const dayKey = (t: number) => new Date(t).toLocaleDateString('sv-SE')
 const usd = (n: number) => Math.round(n * 100) / 100
 type UseRow = { day: string; agent: string; model: string; ws: string; bot?: string; tokens: number; cost: number; priced: boolean }
@@ -104,7 +107,7 @@ export function todoTick(l: { blocks: NoteBlock[]; md: string }, words: string, 
   const blocks = walk(l.blocks)
   if (hit === undefined) throw new Error(`no ${checked ? 'open' : 'ticked'} item with “${words.trim()}” in To-dos`)
   const lines = l.md.split('\n')
-  const at = lines.findIndex(x => /^\s*[-*+]\s+\[[ xX]\]\s/.test(x) && x.toLowerCase().includes(w))
+  const at = lines.findIndex(x => (checked ? /^\s*[-*+]\s+\[ \]\s/ : /^\s*[-*+]\s+\[[xX]\]\s/).test(x) && x.toLowerCase().includes(w)) // the one in the state it leaves
   if (at >= 0) lines[at] = lines[at].replace(/\[[ xX]\]/, checked ? '[x]' : '[ ]')
   return { blocks, md: lines.join('\n'), item: hit }
 }
@@ -640,7 +643,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     max: 6000,
     run: async a => {
       if (a.ws) return rpc('wsSpend', { ws: a.ws })
-      const first = dayKey(Date.now() - (Math.max(1, Math.min(90, Math.floor(Number(a.days)) || 7)) - 1) * 864e5)
+      const d = new Date()
+      d.setDate(d.getDate() - Math.max(1, Math.min(90, Math.floor(Number(a.days)) || 7)) + 1) // calendar days back: a DST night too
+      const first = dayKey(d.getTime())
       if (a.prs === true) return rpc('prCosts', { first, last: dayKey(Date.now()) })
       const [u, v] = await Promise.all([rpc<{ rows: UseRow[]; ai?: AiUse[] }>('usageDays'), rpc<View>('state')])
       return spendOf(u, v, first)
@@ -693,7 +698,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     run: async a => {
       const diff = (d: { files: { path: string }[]; diff: string }) => `${d.files.map(f => f.path).join(', ')}\n${outside('The diff', d.diff.slice(0, 6000))}`
       if (a.sha) return diff(await rpc('commitDiff', { ws: a.ws, sha: String(a.sha) }))
-      if (a.turn !== undefined) return diff(await rpc('turnDiff', { ws: a.ws, n: Number(a.turn) }))
+      if (typeof a.turn === 'number') return diff(await rpc('turnDiff', { ws: a.ws, n: a.turn })) // turn: null (a model's every field): none
       if (a.turns === true) return (await rpc<TurnKept[]>('turnList', { ws: a.ws })).slice(-20).map(t => ({ n: t.n, tab: t.name, ...(t.prompt && { prompt: t.prompt.slice(0, 200) }), ended: when(t.ended), files: t.count, add: t.add, del: t.del, ...(t.cost !== undefined && { cost: usd(t.cost) }) }))
       if (a.overlap === true) return rpc('overlapCheck', { ws: a.ws })
       const r = await rpc<{ base?: string; commits: { short: string; subject: string; author: string; at: number; pushed: boolean }[]; more: boolean }>('commits', { ws: a.ws })
@@ -708,8 +713,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj({ project: { type: 'string' }, ws: { type: 'string' }, comment: { type: 'string' } }),
     max: 6000,
     run: async a => {
-      if (a.ws && typeof a.comment === 'string' && a.comment.trim()) {
-        await allowed(rpc, 'laki_issues comment', `comment on ${a.ws}'s issue: ${a.comment}`)
+      if (typeof a.comment === 'string' && a.comment.trim()) {
+        if (!a.ws) throw new Error("comment: the ws whose issue it goes on (it was started from one)")
+        await allowed(rpc, 'laki_issues comment', `comment on ${a.ws}'s issue`, a.comment)
         return rpc('issueComment', { ws: a.ws, body: a.comment })
       }
       if (a.ws) return outside("The issue's thread", await rpc('issueView', { ws: a.ws }))
@@ -727,7 +733,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     max: 6000,
     run: async a => {
       if (a.rerun === true) return allowed(rpc, 'laki_pr rerun', `rerun ${a.check ? `${a.check} of ` : 'the failed checks of '}${a.ws}'s PR`).then(() => rpc('prRerun', { ws: a.ws, ...(typeof a.check === 'string' && a.check && { check: a.check }) }))
-      if (typeof a.comment === 'string' && a.comment.trim()) return allowed(rpc, 'laki_pr comment', `comment on ${a.ws}'s PR: ${a.comment}`).then(() => rpc('prSay', { ws: a.ws, body: a.comment }))
+      if (typeof a.comment === 'string' && a.comment.trim()) return allowed(rpc, 'laki_pr comment', `comment on ${a.ws}'s PR`, a.comment).then(() => rpc('prSay', { ws: a.ws, body: a.comment }))
       if (typeof a.label === 'string' && a.label.trim()) return allowed(rpc, 'laki_pr label', `${a.on === false ? 'remove' : 'add'} the label ${a.label} on ${a.ws}'s PR`).then(() => rpc('prLabel', { ws: a.ws, label: a.label, on: a.on !== false }))
       if (a.labels === true) return rpc('prLabels', { ws: a.ws })
       return outside('Its review threads', await rpc('prThreads', { ws: a.ws, all: a.all === true }))
@@ -749,13 +755,15 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "The user's Notes and To-dos. Notes, newest first (q: words); id: one's Markdown. write (Markdown): a new note (title), or added to id's (replace: over it, asks first). todos: the list; todo: a line added; done (an item's words): ticked (undo).",
     inputSchema: obj({ q: { type: 'string' }, id: { type: 'string' }, title: { type: 'string' }, write: { type: 'string' }, replace: { type: 'boolean' }, todos: { type: 'boolean' }, todo: { type: 'string' }, done: { type: 'string' }, undo: { type: 'boolean' } }),
     max: 6000,
+    // ponytail: the To-dos page, or a note, open meanwhile keeps what it loaded, and its next edit saves over what this
+    // wrote (notes.ts todoListAdd's limit too); the page reloading on a change (the view's) is the upgrade
     run: async a => {
       if (typeof a.todo === 'string' && a.todo.trim()) {
         const l = await rpc<{ blocks: unknown[]; md: string }>('todoListGet')
         const line = `- [ ] ${a.todo.replace(/\s+/g, ' ').trim()}`
         return rpc('todoListSave', { blocks: [...l.blocks, ...noteBlocks(line)], md: `${l.md.replace(/\s*$/, '')}${l.md.trim() ? '\n' : ''}${line}\n` }).then(() => ({ added: line }))
       }
-      if (typeof a.done === 'string') {
+      if (typeof a.done === 'string' && a.done.trim()) {
         const r = todoTick(await rpc<{ blocks: NoteBlock[]; md: string }>('todoListGet'), a.done, a.undo !== true)
         return rpc('todoListSave', { blocks: r.blocks, md: r.md }).then(() => ({ [a.undo === true ? 'unticked' : 'ticked']: r.item }))
       }
