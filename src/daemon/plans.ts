@@ -6,7 +6,7 @@
 // The app's Specs page and a project's Specs tab; MCP's laki_plans, laki_plan_read, laki_plan_new, laki_plan_write.
 // ponytail: a removed project's plans stay in <data>/plans (they're the user's documents); a project added again with
 // the same id finds them
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts' // SHARED: a spec's folder is the user's (opened, sent, committed outside Laki): 0644
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { PLAN_KINDS, type Plan, type PlanFile, type PlanKind, specsOn } from '../shared/types.ts'
@@ -148,6 +148,57 @@ export function planNew(o: { project: string; kind: PlanKind; title?: string; te
   const folder = folderOf({ ...o, slug: s }, true)
   writeAtomic(join(folder, 'README.md'), `# ${title}\n\n${typeof o.text === 'string' && o.text.trim() ? `${o.text.trim()}\n` : ''}`, SHARED)
   return planOf(idOf(o.project), o.kind, s, folder)
+}
+
+// A23: a page into a project (a bot's page handed to work): README.md, spec.json, files/ and its outputs, under a fresh
+// slug; never its chat, undo or history (hidden ones), never a link; UPLOAD_MAX a file, COPY_MAX in all, checked before
+// a copy. The source stays
+const COPY_MAX = 50 << 20
+export function planCopy(o: { page?: Partial<Ref>; to?: string; kind?: PlanKind }): Plan { // page, not from: from is who calls (GATES)
+  const from = { project: String(o.page?.project ?? ''), kind: o.page?.kind as PlanKind, slug: String(o.page?.slug ?? '') }
+  on(from.project)
+  unveiled(from)
+  const src = folderOf(from)
+  if (typeof o.to !== 'string' || !o.to || botRef(o.to)) throw new Error("to: a project (its id or name)")
+  on(o.to)
+  const kind = o.kind ?? from.kind
+  if (!PLAN_KINDS.includes(kind)) throw new Error(`kind: spec or brainstorm, not ${kind}`)
+  const files: string[] = []
+  let total = 0
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const abs = join(d, e.name)
+      if (e.name.startsWith('.') || e.isSymbolicLink() || e.name.endsWith('.tmp')) continue
+      if (e.isDirectory()) walk(abs)
+      else if (e.isFile()) {
+        const size = statSync(inside(src, relative(src, abs))).size
+        if (size > UPLOAD_MAX) throw new Error(`${relative(src, abs)}: over ${UPLOAD_MAX >> 20} MB`)
+        if ((total += size) > COPY_MAX) throw new Error(`over ${COPY_MAX >> 20} MB in all`)
+        files.push(relative(src, abs))
+      }
+    }
+  }
+  walk(src)
+  const s = freshSlug(join(rootOf(o.to, true).root!, FOLDER[kind]), planOf(idOf(from.project), from.kind, from.slug, src).title, kind)
+  const to = folderOf({ project: o.to, kind, slug: s }, true)
+  for (const f of files) mkdirSync(dirname(join(to, f)), { recursive: true }), copyFileSync(join(src, f), join(to, f))
+  return planOf(idOf(o.to), kind, s, to)
+}
+
+// A23: a task's spec (bots.ts): its title and ticked items, or none when it's gone
+export function planBrief(project: string, slug: string) {
+  try {
+    const p = planOf(findProject(project).id, 'spec', slug, folderOf({ project, kind: 'spec', slug }))
+    return { title: p.title, ...(p.steps && { steps: p.steps }) }
+  } catch {
+    return undefined
+  }
+}
+// a spec's ref as a task names it ({ project, slug } or "project/slug"): there, or refused
+export function specRef(v: unknown) {
+  const [project, slug] = typeof v === 'string' ? v.split('/') : [String((v as Ref | null)?.project ?? ''), String((v as Ref | null)?.slug ?? '')]
+  if (!project || !slug || !planBrief(project, slug)) throw new Error(`spec: no spec ${String(slug)} in ${String(project)}`)
+  return { project: findProject(project).id, slug }
 }
 
 // a new folder's name in parent: its title's slug (fallback: none), made unique with a number (a brief's too)
@@ -307,10 +358,10 @@ export function planRm(o: Ref) {
 // fonts; no requests out: not even an image, which would carry its URL's key, nor a font from the web): it never reaches the app, the daemon or the user's files
 export function planPage(path: string, query: URLSearchParams): { code: number; headers: Record<string, string>; body: string } {
   const bad = (code: number, body: string) => ({ code, headers: { 'content-type': 'text/plain' }, body })
-  const m = /^\/plan\/([\w.-]+)\/(spec|brainstorm)\/([\w-]+)\/(.+\.html?)$/.exec(path)
+  const m = /^\/plan\/([\w.%-]+)\/(spec|brainstorm)\/([\w-]+)\/(.+\.html?)$/.exec(path) // %: a bot's ref, bot%3A<id> (A22)
   const id = (() => {
     try {
-      return m && findProject(decodeURIComponent(m[1])).id
+      return m && idOf(decodeURIComponent(m[1])) // a bot's: bot:<id>, as planGet made its key
     } catch {
       return undefined
     }

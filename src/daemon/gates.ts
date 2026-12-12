@@ -328,6 +328,7 @@ export const GATES: Record<string, Gate> = {
   planGet: { who: 'from', agent: 'own', remote: 'answer', read: true },
   planList: { who: 'from', agent: 'own', remote: 'answer', read: true },
   planNew: { who: 'from', agent: 'own', remote: 'full' },
+  planCopy: { who: 'from', agent: { no: "copy a page into a project (the user's, or a bot's own)" }, remote: 'no' }, // A23
   planRm: { who: 'from', agent: 'own', remote: 'full' },
   planSave: { who: 'from', agent: 'own', remote: 'full' },
   planUndo: { who: 'from', agent: 'own', remote: 'full' },

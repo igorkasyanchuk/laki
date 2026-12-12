@@ -28,6 +28,7 @@ import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { todoListAdd } from './notes.ts'
 import { keepIn } from './pasted.ts'
+import { specRef } from './plans.ts'
 
 // Laki AI's tool calls made in this process (main.ts aiRpcOf: a bot's chat on OpenRouter or an endpoint): their params,
 // which a request's never are
@@ -197,7 +198,7 @@ function notDone(b: Bot, x: BotTask) {
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
-export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown }) {
+export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const was = list.map(t => ({ ...t })) // W6: what this unblocks
@@ -212,13 +213,15 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
   if (on === undefined && o.waitOn !== undefined && o.waitOn !== null && o.waitOn !== '') throw new Error(`waitOn: ${BOT_WAIT_ON.join(', ')}`)
   const note = o.waitNote === undefined ? undefined : line(o.waitNote, 80)
   const ws = o.ws === undefined ? undefined : (Array.isArray(o.ws) ? o.ws : [o.ws]).map(x => findWs(String(x)).id)
+  const spec = o.spec === undefined || o.spec === null || o.spec === '' ? undefined : specRef(o.spec) // A23: a spec copied in (laki_plan_new from)
+  if (spec && b.projects?.length && !b.projects.includes(spec.project)) throw new Error(`spec: not in ${b.name}'s projects`)
   if (op === 'add') {
     const text = line(o.text, 300)
     if (!text) throw new Error('the task (text)')
     if (list.length >= BOT_TASKS) throw new Error(`${BOT_TASKS} tasks at most: mark some done`)
     const id = randomUUID().slice(0, 8)
     const after = o.after === undefined ? undefined : afterOf(list, { id }, o.after) // W6
-    const x: BotTask = { id, text, state: st ?? 'open', ...(pri && pri !== 'normal' && { pri }), ...(after && { after }), at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
+    const x: BotTask = { id, text, state: st ?? 'open', ...(pri && pri !== 'normal' && { pri }), ...(after && { after }), ...(spec && { spec }), at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
     list.push(x)
     return done({ task: x })
   }
@@ -236,6 +239,7 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
   if (op === 'done') Object.assign(x, { state: 'done', doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text
+    if (o.spec !== undefined) x.spec = spec // A23: null takes it off
     if (st && st !== x.state) Object.assign(x, { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }) // R12: its wait starts over
     if (st) Object.assign(x, { state: st, doneAt: st === 'done' ? now() : undefined })
     if (x.state !== 'waiting') Object.assign(x, { waitOn: undefined, waitNote: undefined })

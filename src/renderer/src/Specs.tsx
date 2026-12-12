@@ -36,6 +36,7 @@ export type SpecsApi = {
   toggleFull: () => void
   pinned?: (r: Ref) => boolean // on the rail (the rail on: App passes these)
   pin?: (r: Ref & { title: string }, on: boolean) => void
+  toProject?: (p: Plan, e: MouseEvent) => void // A23: a bot's page's Move to project… (a copy into a project's specs)
 }
 type Ref = { project: string; kind: PlanKind; slug: string }
 // key: its prototypes' pages'; readmeAt: README.md's time; undo: Laki AI's or an agent's change to it can be taken back (since when)
@@ -279,6 +280,10 @@ function Templates({ templates, save }: { templates: PlanTemplate[]; save: (t: P
 }
 
 type PlanWidth = 'normal' | 'wide' | 'full'
+// A22: a bot's page in the real editor (the Bots page's Pages tab, lazy: this chunk loads only when one opens)
+export function BotPlanView({ at, api, botName, onGone }: { at: Ref; api: SpecsApi; botName: string; onGone: () => void }) {
+  return <PlanView at={at} width="normal" api={api} projectName={botName} onTitle={() => {}} onSaved={() => {}} onGone={onGone} />
+}
 const WIDTHS: PlanWidth[] = ['normal', 'wide', 'full']
 
 // a refusal before it asked (off, busy, no key, a full queue): said by the panel; a failure while it worked is in the chat
@@ -298,6 +303,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
   const [chatOn, setChatOn] = useState(() => stored(chatKey, at.kind === 'brainstorm')) // its chat with Laki AI, a side panel: a brainstorm's shows unless hidden
   const [chatErr, setChatErr] = useState('')
   const chat = planChat(at)
+  const ownBot = at.project.startsWith('bot:') // A22: a bot's page: no chat of its own (plans.ts), no Start (Move to project… first)
   type Doc = { blocks: unknown[]; markdown: string; own?: boolean } // own: the page's save of what it just loaded, not the user's edit
   const pending = useRef<Doc | null>(null)
   const latest = useRef<Doc | null>(null) // what the editor holds: a title change saves it too
@@ -450,7 +456,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
           onBlur={() => void flush()}
         />
         <div className="row plan-actions">
-          {p.kind === 'spec' ? (
+          {ownBot ? null : p.kind === 'spec' ? (
             <button className="primary" data-tip="The new-workspace page, its prompt naming this spec's README.md: pick the agent, start" onClick={() => (void flush(), api.start(p))}>
               <Icon name="run" /> Start
             </button>
@@ -459,10 +465,15 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
               <Icon name="ai" /> {asking ? 'Brainstorming…' : 'Brainstorm with Laki AI'}
             </button>
           )}
-          <IconButton icon="ai" title={chatOn ? 'Hide the chat' : brainstorm ? 'Chat with Laki AI about it' : 'Ask Laki AI to change it: its chat'} on={chatOn} onClick={() => showChat(!chatOn)} />
+          {!ownBot && <IconButton icon="ai" title={chatOn ? 'Hide the chat' : brainstorm ? 'Chat with Laki AI about it' : 'Ask Laki AI to change it: its chat'} on={chatOn} onClick={() => showChat(!chatOn)} />}
           <button data-tip={`A line for any agent's prompt, its README.md's path in it: ${shortPath(p.path)}/README.md`} onClick={() => (void flush(), api.copy(planRef(p)))}>
             <Icon name="copy" /> Copy for a prompt
           </button>
+          {api.toProject && p.project.startsWith('bot:') && (
+            <button data-tip="A copy in a project's specs, where Start works; this page stays" onClick={e => (void flush(), api.toProject!(p, e))}>
+              <Icon name="folder" /> Move to project…
+            </button>
+          )}
           <IconButton icon="folder" title="Show in Finder" onClick={() => api.reveal(p.path)} />
           <IconButton icon="trash" title={`Delete this ${p.kind}`} onClick={remove} />
         </div>
@@ -530,7 +541,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
         </div>
       )}
       </div>
-      {<PlanChat hidden={!chatOn} chat={chat} plan={p} api={api} err={chatErr} ask={askAi} onBusy={setAsking} onClose={() => showChat(false)} />}
+      {!ownBot && <PlanChat hidden={!chatOn} chat={chat} plan={p} api={api} err={chatErr} ask={askAi} onBusy={setAsking} onClose={() => showChat(false)} />}
     </div>
   )
 }

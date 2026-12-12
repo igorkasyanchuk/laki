@@ -159,3 +159,20 @@ workspace's folder, by `sizeOf`), then copies them 0600 into `artifacts/inbox/<n
 bot). `pathIn` refuses a write under `inbox/`, `botArtifact` the name `inbox`. `botArtifacts` marks inbox files
 (`inbox`: its folder); `botInboxKeep` moves one to its artifacts; Delete is `botArtifactRm`. `test/bot-inbox.test.ts`.
 
+A23: plans.ts `planCopy({ page, to, kind? })` (`page`, not `from`: from is who calls): a page's folder copied to
+`to`'s specs under a fresh slug, README.md, spec.json, files/ and outputs, never a hidden file (`.chat.json`,
+`.undo.json`, `.history`), a link or a `.tmp`; `UPLOAD_MAX` a file, `COPY_MAX` in all, checked before a copy. GATES: the
+window, your terminal or a bot's own chat (main.ts sets a bot's `page.project` to its own `bot:<id>`; BOT_WHERE checks
+`to` against its Projects); never an agent, a client or remote access. Its result has a spec's `prompt` (specPrompt).
+laki_plan_new's `from` calls it. `BotTask.spec` (laki_bot_tasks `spec: project/slug`, `specRef` checks it's there; the
+window may only take it off) and the view's `specShown` (`planBrief`: title, ticked items). Specs.tsx' SpecsApi
+`toProject` draws *Move to project…* on a bot's page.
+
+A22: the Pages tab (Bots.tsx `pages`, its count from planList): BotTabs.tsx `BotPages` lists planList({ project:
+'bot:<id>' }) and opens one in Specs.tsx' `BotPlanView` (PlanView, lazy: the Specs chunk loads as one opens) with a
+SpecsApi of its own (no AI, no Start, no templates; `toProject`: Move to project…). PlanView hides Start, the brainstorm
+button and its chat for a `bot:` ref (`ownBot`). `PageChips` under a tool group: a laki_plan_new / write / edit of its
+own page (no project, or `bot:`). BotArtifacts leaves `docs/` out and shows *Pages (n)*. plans.ts `planPage` takes the
+encoded ref (`bot%3A<id>`) and resolves it with `idOf`, as planGet made its key. `test/bot-page.test.ts`; test:ui's
+`bots-pages`.
+

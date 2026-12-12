@@ -4,17 +4,17 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
 import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP, EFFORTS, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
-import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, View } from '../../shared/types'
+import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotBatches, BotCost, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotBatches, BotCost, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -42,8 +42,8 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'> &
 
 // a row's status mark, as a workspace row's (Glyph): working, asks you, failed, news since you looked, else idle
 const markOf = (b: BotView) => (b.state === 'working' ? 'running' : b.state === 'asks' ? 'waiting' : b.failed ? 'exited' : b.unread ? 'done' : 'idle')
-type Tab = 'chat' | 'tasks' | 'routines' | 'work' | 'acts' | 'arts' | 'memory' | 'settings'
-const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['routines', 'Routines'], ['work', 'Workspaces'], ['acts', 'Activity'], ['arts', 'Artifacts'], ['memory', 'Memory'], ['settings', 'Settings']]
+type Tab = 'chat' | 'tasks' | 'routines' | 'work' | 'acts' | 'pages' | 'arts' | 'memory' | 'settings'
+const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['routines', 'Routines'], ['work', 'Workspaces'], ['acts', 'Activity'], ['pages', 'Pages'], ['arts', 'Artifacts'], ['memory', 'Memory'], ['settings', 'Settings']]
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
 
@@ -52,7 +52,7 @@ const short = (t: number) => (new Date(t).toDateString() === new Date().toDateSt
 // ← → on it when focused, a double-click back to the default; kept
 const LIST_W = 230 // styles.css .ai-chats
 const listW = (w: number) => Math.round(Math.min(480, Math.max(180, Number(w) || LIST_W)))
-export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View; onClose: () => void; onPick: (id: string) => void }) {
+export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; view: View; onClose: () => void; onPick: (id: string) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
@@ -60,6 +60,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : (bots.find(x => x.id === kept('laki.botLast', '')) ?? bots[0])))
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
   const [tab, setTab] = useState<Tab>('chat')
+  const [pageAt, setPageAt] = useState<string>() // A22: the page open in Pages (its slug, or a chip's title)
   const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page
   const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
   useEffect(() => setThread(undefined), [b?.id]) // another bot: its chat alone
@@ -88,6 +89,8 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
   const work = b ? followed(view, b.id).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
+  const [pageCount, setPageCount] = useState(0) // A22: its pages, for the tab's count
+  useEffect(() => void (b && api.call<unknown[]>('planList', { project: `bot:${b.id}` }).then(l => setPageCount(l.length), () => setPageCount(0))), [b?.id, tab])
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
   // R15: Pause all: what each would do on its own waits (held) till Resume
   const paused = !!view.settings?.botsPaused
@@ -252,7 +255,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                 <div className="seg" role="tablist">
                   {TABS.map(([k, label]) => (
                     <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                      {k === 'work' && work ? `${label} ${work}` : k === 'tasks' && openTasks ? `${label} ${openTasks}` : label}
+                      {k === 'work' && work ? `${label} ${work}` : k === 'tasks' && openTasks ? `${label} ${openTasks}` : k === 'pages' && pageCount ? `${label} ${pageCount}` : label}
                     </button>
                   ))}
                 </div>
@@ -265,13 +268,15 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                 <IconButton icon="more" title="Group, pins, on or off, delete" onClick={e => openMenu(e, botMenu(b))} />
               </div>
               {tab === 'chat' ? (
-                <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} />
+                <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('pages'))} />
               ) : tab === 'tasks' ? (
-                <BotTasks key={b.id} b={b} bots={bots} />
+                <BotTasks key={b.id} b={b} bots={bots} onSpec={onSpec} />
               ) : tab === 'routines' ? (
                 <BotRoutines key={b.id} b={b} view={view} />
               ) : tab === 'arts' ? (
-                <BotArtifacts key={b.id} b={b} />
+                <BotArtifacts key={b.id} b={b} onPages={() => setTab('pages')} />
+              ) : tab === 'pages' ? (
+                <BotPages key={b.id} b={b} view={view} at={pageAt} setAt={setPageAt} onSpec={onSpec} />
               ) : tab === 'work' ? (
                 <BotWork key={b.id} b={b} view={view} />
               ) : tab === 'acts' ? (
@@ -482,12 +487,12 @@ const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|La
 // F9: its chat and, beside it, the thread you opened (a message's Start a thread, its chip, the bar's Threads): a chat of
 // its own under a head (its title: a click renames it; Close thread or Open again; ×); a narrow window: over the chat,
 // ‹ back to it. Its memory, tasks, vault and limits are the bot's; one of its chats at work at a time (the daemon's)
-function BotChats({ b, view, open, setOpen, onVault }: { b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void }) {
+function BotChats({ b, view, open, setOpen, onVault, onPage }: { b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void; onPage?: (p: string) => void }) {
   const th = b.threads?.find(t => t.id === open)
   const [err, setErr] = useState('')
   const op = (o: object) => (setErr(''), api.call<BotThread>('botThread', { id: b.id, thread: th?.id, ...o }).catch(fail(setErr)))
   const start = (m: AiMsg) => api.call<BotThread>('botThread', { id: b.id, op: 'new', from: m.at, title: m.text.split('\n').find(l => l.trim())?.replace(/^[#>*\s-]+/, '').replace(/^(.{40,56}?)[\s,.;:].*$/, '$1…'), quote: m.text }).then(t => setOpen(t.id))
-  const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} />
+  const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} />
   if (!th) return main
   const rename = () => void askText('Rename the thread', { value: th.title, ok: 'Rename' }).then(title => void (title?.trim() && op({ op: 'rename', title })))
   return (
@@ -513,7 +518,7 @@ function BotChats({ b, view, open, setOpen, onVault }: { b: BotView; view: View;
           <IconButton icon="x" title="Hide it (it stays open)" onClick={() => setOpen(undefined)} />
         </div>
         {err && <div className="ai-err">{err}</div>}
-        <BotChat key={th.id} b={b} view={view} onVault={onVault} thread={th} />
+        <BotChat key={th.id} b={b} view={view} onVault={onVault} thread={th} onPage={onPage} />
       </aside>
     </div>
   )
@@ -690,7 +695,7 @@ function BotGoal({ b, onErr }: { b: BotView; onErr: (e: string) => void }) {
     </div>
   )
 }
-function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown> }) {
+function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void }) {
   const chat = `bot:${b.id}${thread ? `:${thread.id}` : ''}`
   const lift = useToastLift()
   const [d, setD] = useState<ChatData>()
@@ -776,7 +781,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; 
               <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            groups.map((g, i) => (Array.isArray(g) ? <Tools key={i} list={g} live={!!d?.busy && i === groups.length - 1} /> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...threadsOf(g)} />))
+            groups.map((g, i) => (Array.isArray(g) ? <Fragment key={i}><Tools list={g} live={!!d?.busy && i === groups.length - 1} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...threadsOf(g)} />))
           )}
           {d?.busy && (
             <div className="ai-working">

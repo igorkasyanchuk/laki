@@ -529,8 +529,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Its tasks (a bot)',
     does: 'write',
     description: `Only in a bot's chat: your own task list (the user's Tasks tab): add, set (text, state, pri: high first), done, give to another bot, list. Waiting: say on what (waitOn) and a note (waitNote: which PR, until when). ${BOT_TASKS} at most; done ones go after 30 days. Done waits while its workspaces' agents work, their PR is open or a check-in names it; force with why (shown to the user) marks it anyway.`,
-    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'give', 'list'] }, after: { type: 'array', items: { type: 'string' }, description: 'add, set: task ids it waits on (5 at most; [] none)' }, pri: { type: 'string', enum: ['high', 'normal', 'low'] }, to: str('give: the bot'), id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, waitOn: { type: 'string', enum: ['agent', 'ci', 'review', 'you', 'time'], description: 'waiting: on what' }, waitNote: str('waiting: a short note, 80 characters'), ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" }, force: { type: 'boolean', description: 'done with its work open' }, why: str('with force: why (20+ characters)') }, ['op']),
-    run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, pri: a.pri, to: a.to, waitOn: a.waitOn, waitNote: a.waitNote, ws: a.ws, force: a.force, why: a.why, after: a.after }),
+    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'give', 'list'] }, after: { type: 'array', items: { type: 'string' }, description: 'add, set: task ids it waits on (5 at most; [] none)' }, spec: str('add, set: its spec, project/slug (one you copied in)'), pri: { type: 'string', enum: ['high', 'normal', 'low'] }, to: str('give: the bot'), id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, waitOn: { type: 'string', enum: ['agent', 'ci', 'review', 'you', 'time'], description: 'waiting: on what' }, waitNote: str('waiting: a short note, 80 characters'), ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" }, force: { type: 'boolean', description: 'done with its work open' }, why: str('with force: why (20+ characters)') }, ['op']),
+    run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, pri: a.pri, to: a.to, waitOn: a.waitOn, waitNote: a.waitNote, ws: a.ws, force: a.force, why: a.why, after: a.after, spec: a.spec }),
   },
   {
     name: 'laki_bot_plan',
@@ -868,8 +868,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'New spec or brainstorm',
     does: 'write',
     description: 'Write a new spec or brainstorm for the user, in a project: its title and its text as Markdown (## Goal, Context, Steps as a - [ ] checklist, How to verify; a brainstorm: the idea, who it is for, constraints). The user edits it in Laki.',
-    inputSchema: obj({ project: str('a project id'), kind: { type: 'string', enum: ['spec', 'brainstorm'] }, title: str('a short title'), text: str('the body, Markdown') }, ['project', 'kind', 'title']),
-    run: a => rpc('planNew', { project: a.project, kind: a.kind, title: a.title, text: a.text }),
+    inputSchema: obj({ project: str('a project id'), kind: { type: 'string', enum: ['spec', 'brainstorm'] }, title: str('a short title'), text: str('the body, Markdown'), from: { type: 'object', properties: { kind: { type: 'string' }, slug: { type: 'string' } }, description: "a bot's: a page of its own, copied in (title and text unused)" } }, ['project', 'kind']),
+    run: a => (a.from && typeof a.from === 'object' ? rpc('planCopy', { page: { kind: a.from.kind ?? a.kind, slug: a.from.slug }, to: a.project, kind: a.kind }) : rpc('planNew', { project: a.project, kind: a.kind, title: a.title, text: a.text })),
   },
   {
     name: 'laki_plan_write',

@@ -91,3 +91,6 @@ rpcGates' OWN_READS (an agent: its own workspace's or a worker's) and checked by
 `artifactList(ws, agent)`; `artFile` resolves a path realpath'd inside the storage folder, never a link. `botKeep({ ws,
 path })` (botWork.ts, BOT_OWN, BOT_WHERE by its ws): a copy to `artifacts/from/<ws>/<day>/`. CLI `laki artifacts`.
 
+A23: `planCopy({ page: { project, kind, slug }, to, kind? })`: a page (a bot's) copied into a project's specs; the
+result is the new Plan with `prompt` for a spec. `botTasks`' `spec` ("project/slug").
+

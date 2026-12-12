@@ -83,3 +83,32 @@ test("X18: an agent's tab and a trusted client never get a bot's page key", asyn
   assert.match(r.error ?? '', /can't call botPage/)
   assert.equal(r.result, undefined)
 })
+
+// A22: a bot's own pages (laki_plan_* with project bot:<id>): listed for the window; refused for an agent's tab and
+// another bot; a brainstorm's prototype served by /plan/<bot ref>/… with its own key (200, the sandbox CSP), 401 without
+test("A22: a bot's page: planList for the window, not for an agent or another bot; /plan/bot%3A<id>/… with its key 200, wrong key 401", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const z = await rig.rpc('botAdd', { name: 'Zed' })
+  const ref = `bot:${a.id}`
+  const page = await rig.rpc('planNew', { project: ref, kind: 'brainstorm', title: 'Map ideas' })
+  writeFileSync(join(page.path, 'prototype-a.html'), '<!doctype html><p>A</p>')
+  assert.deepEqual((await rig.rpc('planList', { project: ref })).map((x: any) => x.slug), [page.slug])
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w' })
+  const tab = (await until(() => rig.tab(ws.id), 'its agent')).id
+  await assert.rejects(rig.rpc('planList', { project: ref, from: { ws: ws.id, tab } }), /a bot's own pages|its own project's specs|no project bot:/)
+  await assert.rejects(rig.rpc('planList', { project: ref, bot: z.id, botKey: 'rig-bot-key' }), /a bot's own pages/)
+  const got = await rig.rpc('planGet', { project: ref, kind: 'brainstorm', slug: page.slug })
+  const { port } = rig.info()
+  const url = (key: string) => `http://127.0.0.1:${port}/plan/${encodeURIComponent(ref)}/brainstorm/${page.slug}/prototype-a.html?key=${key}`
+  const ok = await fetch(url(got.key))
+  assert.equal(ok.status, 200)
+  assert.equal(ok.headers.get('content-security-policy'), CSP)
+  assert.match(await ok.text(), /<p>A<\/p>/)
+  assert.equal((await fetch(url('0'.repeat(64)))).status, 401)
+  const zed = await rig.rpc('planNew', { project: `bot:${z.id}`, kind: 'brainstorm', title: 'Other' })
+  const zkey = (await rig.rpc('planGet', { project: `bot:${z.id}`, kind: 'brainstorm', slug: zed.slug })).key
+  assert.equal((await fetch(url(zkey))).status, 401, "another bot's key")
+})

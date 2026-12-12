@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: a Pages tab opens the pages a bot writes in the real editor, drawings and prototypes too.
+- Bots: Move to project… makes a bot's page a project's spec; its task shows how far along it is.
 - Agents and bots read a workspace's artifacts with laki_artifacts (laki artifacts); a bot keeps a copy to send on.
 - Bots: Inbox: the agents of its workspaces can send it files (laki bot tell --file), when you turn it on.
 - Bots: Entry point sends your message to the task it belongs to (an open thread, a new one, or here), with a chip to move it.

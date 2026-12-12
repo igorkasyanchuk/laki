@@ -12,7 +12,7 @@ import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
 import { aiAllow, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
-import { planChat } from '../shared/plans.ts'
+import { planChat, specPrompt } from '../shared/plans.ts'
 import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
@@ -87,7 +87,7 @@ import { agentCommands, refreshSkills, skillAudit, skills, skillSet } from './sk
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
-import { planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
+import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
 import { checkAgain, checkStop, checkTidy, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
@@ -846,6 +846,7 @@ const api = {
   todoListSave: (p: In<typeof todoListSave>) => todoListSave(p),
   planList: (p: In<typeof planList>) => planList(p), // specs and brainstorms: plans.ts
   planNew: (p: In<typeof planNew>) => planNew(p),
+  planCopy: (p: In<typeof planCopy>) => (r => ({ ...r, ...(r.kind === 'spec' && { prompt: specPrompt(r) }) }))(planCopy(p)), // A23: a page into a project's specs (a bot's own, or the window's)
   planGet: (p: In<typeof planGet>) => planGet(p),
   planSave: async (p: In<typeof planSave> & { from?: unknown }) => (await rmAsk(p, `overwrite the ${p.kind === 'brainstorm' ? 'brainstorm' : 'spec'} ${String(p.slug ?? '').slice(0, 80)}`, "Its README.md is written over with what the agent sends, and laki plan edit's undo goes."), planSave(p)), // the editor's save; an agent's asks you (laki plan write and edit are its own)
   planFile: (p: In<typeof planFile>) => planFile(p),
@@ -1744,7 +1745,8 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     const bot = params && typeof params === 'object' && !client && !core.agentCaller(params.from) ? botWork.botOfCall(params, ai, !remote && !!sock) : undefined
     if (params && typeof params === 'object' && ('bot' in params || 'botKey' in params)) params = (({ bot: _, botKey: _k, ...rest }) => rest)(params)
     // 3.2: a bot's own pages (plans.ts' `bot:<id>`): its own chat's (no project: its own), or the window's; nobody else's
-    if (bot && /^plan/.test(method) && params && typeof params === 'object' && !params.project) params = { ...params, project: `bot:${bot}` }
+    if (bot && /^plan/.test(method) && method !== 'planCopy' && params && typeof params === 'object' && !params.project) params = { ...params, project: `bot:${bot}` }
+    if (bot && method === 'planCopy' && params && typeof params === 'object') params = { ...params, page: { ...(params.page && typeof params.page === 'object' ? params.page : {}), project: `bot:${bot}` } } // A23: a bot copies a page of its own only
     if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app && (remote || !!client || !!core.agentCaller(params.from)))) throw new Error("a bot's own pages: only its own chat, or yours (Laki's window, your terminal)")
     if (bot) botsMod.botScope(method, { ...params, bot })
     if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2

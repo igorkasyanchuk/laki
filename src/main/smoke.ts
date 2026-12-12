@@ -230,6 +230,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bot-art-open', 'demo.html')
     }, () => js<boolean>("!!document.querySelector('.bot-page-modal iframe[sandbox=\"allow-scripts\"]')?.src.includes('/bot-page/')")],
     ['bots-page-close', async () => (await key('Escape')(), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-page-modal'))],
+    // A22: its Pages tab: a page of its own (planNew, project bot:<id>) listed, opened in the Specs editor with its diagram
+    ['bots-pages', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const p = await rpc<{ path: string; slug: string }>('planNew', { project: `bot:${helper.bot}`, kind: 'brainstorm', title: 'Map page', text: 'How the map loads.' })
+      writeFileSync(join(p.path, 'flow.diagram.json'), JSON.stringify({ nodes: [{ id: 'a', label: 'Load' }, { id: 'b', label: 'Draw' }], edges: [{ from: 'a', to: 'b' }] }))
+      await clickText('.bots-page .seg button', 'Pages')
+      await waitFor(() => hasText('.bot-art-open', 'Map page'), 'its page listed')
+      await clickText('.bot-art-open', 'Map page')
+      await waitFor(() => has('.bot-pages-open .plan-title'), 'the editor')
+    }, async () => (await js<boolean>("document.querySelector('.bot-pages-open .plan-title')?.value === 'Map page'")) && (await has('.bot-pages-open .react-flow__node'))],
+    ['bots-pages-back', async () => (await clickText('.bot-pages-open .link', '← Pages'), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-pages-open'))],
     // U9: the Board: its three columns, the bot a card in Waiting; List again after
     ['bots-board', () => clickText('.bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
     ['bots-list', () => clickText('.bots-view button', 'List'), '.bots-list'],

@@ -351,3 +351,5 @@ needs no bump: `settingsSet` keeps any field.
 342: botRouteMove; Bot.router, Bot.routes; AiMsg.route; botAsk target; act kind route (A26)
 343: botInboxKeep; Bot.inbox; botTell files; botArtifacts' inbox (A25)
 344: artifactsFor, artifactRead, botKeep; botWorkspaces' artifacts and links (A24)
+345: planCopy; BotTask.spec and specShown (A23)
+346: planPage takes a bot's ref (bot%3A<id>); the Pages tab relies on planList/planGet of bot:<id> from the window (A22)

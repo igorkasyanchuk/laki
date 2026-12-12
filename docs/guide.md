@@ -2941,6 +2941,14 @@ chat; the arrow keys move between cards.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
+**Pages** (its tab, between Activity and Artifacts): the specs and brainstorms a bot writes for you, opened in the
+Specs editor with their drawings, files and prototypes; you edit them there. A page has no chat or Start of its own:
+*Move to project…* first. Its chat's *Page: <title>* chip opens one; Artifacts shows *Pages (n)* instead of their files.
+
+**Hand a page to work**: a bot's page becomes a project's spec in one step: *Move to project…* on the page, or the
+bot itself (`laki_plan_new` with `from`). It's a copy (its drawings and files, not its chat); the page stays. Start
+works on it as on any spec, and the bot's task names it: the Tasks tab shows *Spec: Map view · 3/7*, its ticked items.
+
 **Its workspaces' artifacts** (`laki_artifacts`): a bot lists what the workspaces of its projects saved (their files
 and links), reads a text one, and keeps a copy among its own artifacts (`from/<workspace>/<day>/`) to send on; an
 agent, its own workspace's and its workers'. Never `.laki-secrets`, `chats/` or `scratch/`. `laki_bot_workspaces`

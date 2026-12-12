@@ -4,9 +4,9 @@
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
 import { TIDY_ACTION } from '../../shared/memoryTidy'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BOT_FOLDERS, blockersOf, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
-import type { AiMsg } from '../../shared/types'
+import type { AiMsg, Plan } from '../../shared/types'
 import { api, bridge, daemonBase } from './api'
 import { recentGroups } from './fold'
 import { BotPageModal, type PageInfo } from './BotPage'
@@ -35,7 +35,7 @@ function WaitLine({ x }: { x: BotTask }) {
 // F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
 // your To-dos (botTaskGive)
 const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
-export function BotTasks({ b, bots }: { b: BotView; bots: BotView[] }) {
+export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -61,6 +61,12 @@ export function BotTasks({ b, bots }: { b: BotView; bots: BotView[] }) {
         </span>
       )}
       {x.state === 'waiting' && <WaitLine x={x} />}
+      {x.specShown && (
+        <button type="button" className="link muted small" disabled={!onSpec} onClick={() => x.spec && onSpec?.(x.spec.project, x.spec.slug)}>
+          Spec: {x.specShown.title}
+          {x.specShown.steps && ` · ${x.specShown.steps[0]}/${x.specShown.steps[1]}`}
+        </button>
+      )}
       {x.state !== 'done' && <IconButton icon="more" title="Give to…" onClick={e => openMenu(e, [{ label: 'Give to me', icon: 'checkSquare', hint: 'your To-dos', run: () => give(x, 'me') }, ...takers.map(y => ({ label: `Give to ${y.name}`, icon: 'gift' as const, run: () => give(x, y.id) }))], 'right')} />}
       <IconButton icon="x" title="Delete" onClick={() => save(tasks.filter(t => t.id !== x.id))} />
     </li>
@@ -104,7 +110,7 @@ export function BotTasks({ b, bots }: { b: BotView; bots: BotView[] }) {
 type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string; inbox?: string }
 const TEXT = /\.(md|txt|json|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
-export function BotArtifacts({ b }: { b: BotView }) {
+export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void }) {
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<{ path: string; text: string }>()
@@ -113,6 +119,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
   useEffect(load, [b.id])
   if (!list) return <p className="muted bot-tab">{err || 'Looking…'}</p>
   if (!list.length) return <p className="muted bot-tab">What it saves (a report, a page) and its workspaces' artifacts show here. None yet.</p>
+  const pages = new Set(list.filter(a => /^docs\/(specs|brainstorms)\/[^/]+\//.test(a.name)).map(a => a.name.split('/').slice(0, 3).join('/'))).size // A22: its pages are the Pages tab's
   const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
   const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
   const read = (a: Art) => void api.call<{ text: string }>('botArtifactRead', { id: b.id, path: a.path }).then(r => setOpen({ path: a.path, text: r.text }), fail(setErr))
@@ -144,7 +151,12 @@ export function BotArtifacts({ b }: { b: BotView }) {
           ))}
         </section>
       )}
-      {recentGroups(list.filter(a => !a.inbox), a => a.at, () => false).map(g => (
+      {pages > 0 && (
+        <button type="button" className="link small" onClick={onPages}>
+          Pages ({pages})
+        </button>
+      )}
+      {recentGroups(list.filter(a => !a.inbox && !a.name.startsWith('docs/')), a => a.at, () => false).map(g => (
         <section key={g.id} aria-label={g.label}>
           <h4 className="muted small">{g.label}</h4>
           {g.ws.map(a => (
@@ -591,6 +603,97 @@ export function RouteChip({ b, m, view, onThread }: { b: BotView; m: AiMsg; view
       )}
       <IconButton icon="more" title="Send elsewhere" onClick={e => openMenu(e, items)} />
       {err && <span className="muted small">{err}</span>}
+    </span>
+  )
+}
+
+// A22: Pages: its specs and brainstorms (laki_plan_* of its own, project bot:<id>), opened in the Specs editor (lazy:
+// that chunk loads as one opens); no Start or chat of its own; Move to project… copies one into a project's specs
+const BotPlanView = lazy(() => import('./Specs').then(m => ({ default: m.BotPlanView })))
+export const PAGE_TOOLS = /^(laki_plan_new|laki_plan_write|laki_plan_edit) (\{.*\})$/s
+export function BotPages({ b, view, at, setAt, onSpec }: { b: BotView; view: View; at?: string; setAt: (slug?: string) => void; onSpec?: (project: string, slug: string) => void }) {
+  const [list, setList] = useState<Plan[]>()
+  const [err, setErr] = useState('')
+  const [menu, openMenu] = useMenu()
+  const ref = `bot:${b.id}`
+  const load = () => void api.call<Plan[]>('planList', { project: ref }).then(setList, fail(setErr))
+  useEffect(load, [b.id, at])
+  const open = list?.find(p => p.slug === at || p.title === at)
+  if (open)
+    return (
+      <div className="bot-tab bot-pages-open">
+        {menu}
+        <button type="button" className="link small" onClick={() => setAt(undefined)}>
+          ← Pages
+        </button>
+        <Suspense fallback={<p className="muted">Opening…</p>}>
+          <BotPlanView
+            key={open.slug}
+            at={{ project: ref, kind: open.kind, slug: open.slug }}
+            botName={b.name}
+            onGone={() => setAt(undefined)}
+            api={{
+              call: api.call,
+              aiOn: false,
+              start: () => {},
+              aiSettings: () => {},
+              templates: [],
+              saveTemplates: () => {},
+              copy: t => void navigator.clipboard.writeText(t).catch(fail(setErr)),
+              reveal: path => void bridge?.openPath?.(path),
+              full: false,
+              toggleFull: () => {},
+              toProject: (p, e) =>
+                openMenu(e, [
+                  { head: 'Move to project…' },
+                  ...view.projects.filter(x => !x.kind && (!b.projects?.length || b.projects.includes(x.id))).map(x => ({ label: x.name, run: () => void api.call<Plan>('planCopy', { page: { project: ref, kind: p.kind, slug: p.slug }, to: x.id }).then(n => onSpec?.(n.project, n.slug), fail(setErr)) })),
+                ]),
+            }}
+          />
+        </Suspense>
+        {err && <div className="ai-err">{err}</div>}
+      </div>
+    )
+  if (!list) return <p className="muted bot-tab">{err || 'Looking…'}</p>
+  if (!list.length) return <p className="muted bot-tab">A page is a spec or a brainstorm {b.name} writes for you: text, checklists, diagrams, prototypes. Ask it in its chat: "write a page about…". None yet.</p>
+  return (
+    <div className="bot-tab bot-arts">
+      {list.map(p => (
+        <div key={p.slug} className="bot-art">
+          <button type="button" className="bot-art-open" onClick={() => setAt(p.slug)}>
+            <Icon name="file" size={13} />
+            <b>{p.title}</b>
+            <span className="muted small">
+              {p.kind}
+              {p.steps && ` · ${p.steps[0]}/${p.steps[1]}`}
+            </span>
+          </button>
+        </div>
+      ))}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+// its chat's laki_plan_new / write / edit of its own page: a chip that opens it in Pages
+export function PageChips({ list, onPage }: { list: AiMsg[]; onPage: (slugOrTitle: string) => void }) {
+  const pages = list.flatMap(m => {
+    const x = m.role === 'tool' ? PAGE_TOOLS.exec(m.text) : null
+    if (!x) return []
+    try {
+      const a = JSON.parse(x[2]) as { project?: string; slug?: string; title?: string }
+      return a.project && !a.project.startsWith('bot:') ? [] : [a.slug ?? a.title ?? ''].filter(Boolean)
+    } catch {
+      return []
+    }
+  })
+  if (!pages.length) return null
+  return (
+    <span className="bot-thread-chips">
+      {[...new Set(pages)].map(p => (
+        <button key={p} type="button" className="bot-thread-chip" onClick={() => onPage(p)}>
+          <Icon name="file" size={11} /> Page: {p}
+        </button>
+      ))}
     </span>
   )
 }
