@@ -550,6 +550,12 @@ async function main() {
       return mcp(rest.includes('--all')) // starts the daemon at its first tool call: stdout is the protocol's; --all: every tool listed
     case 'logs':
       return logs()
+    case 'guide': {
+      // A21: a format an agent reads before writing one (laki_guide's): no daemon, so before ensureDaemon
+      if (!rest[0]) throw new Error(`usage: laki guide <${Object.keys(GUIDES).join('|')}>`)
+      const text = guideOf(rest[0])
+      return out({ topic: rest[0], text }, text)
+    }
     case 'version': {
       // A9: this CLI's (no daemon started); a running daemon's too, and a note when it isn't this one
       const d = (await alive()) ? await rpc<{ version?: string; api?: number }>('ping', { caps: true }).catch(() => undefined) : undefined
@@ -1284,12 +1290,6 @@ async function main() {
     case 'diff': {
       const d = await rpc('diff', { ws: rest[0], uncommitted: !!flags.uncommitted }) // --uncommitted: against HEAD
       return out(d, d.diff)
-    }
-    case 'guide': {
-      // A21: a format an agent reads before writing one (laki_guide's): no daemon
-      if (!rest[0]) throw new Error(`usage: laki guide <${Object.keys(GUIDES).join('|')}>`)
-      const text = guideOf(rest[0])
-      return out({ topic: rest[0], text }, text)
     }
     case 'artifacts': {
       // A24: a workspace's artifacts (. the tab's own): its files and links, or one's text (laki_artifacts' rules)

@@ -1,7 +1,7 @@
 // A21: laki_guide and laki guide <topic>: the formats tool descriptions used to carry, the same text both ways; no daemon
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -33,6 +33,7 @@ test('A21: laki_guide gives each format, laki guide prints the same, an unknown 
     }
   }
   assert.equal(cli('guide', 'diagram').out.trim(), guideOf('diagram').trim())
+  assert.equal(existsSync(join(home, '.laki', 'daemon.json')), false, 'no daemon started')
   const bad = cli('guide')
   assert.equal(bad.code, 1)
   assert.match(bad.out, /usage: laki guide <workflow\|diagram\|brainstorm\|browser>/)
