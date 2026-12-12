@@ -11,7 +11,7 @@ import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '.
 import { Terminal } from '@xterm/xterm'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
-import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
+import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
@@ -23,7 +23,7 @@ import './settings.css'
 import './pagetitle.css'
 import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf } from '../../shared/icons'
 import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
-import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, usePageMark, usePageTitle, useToTop } from './ui'
+import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
 import { PriceForm, QuotaSources, USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'
@@ -31,11 +31,11 @@ import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
-import { Fresh, Group, HelpQ, Says, Scope, Shown } from './SettingsKit'
+import { Fresh, Group, Says, Scope, Shown } from './SettingsKit'
 import { CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
 import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
-import { ActionsField, ARGS_EG, ENV_VARS, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField, VarChips } from './SettingsProject'
+import { ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField } from './SettingsProject'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
 import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, ServersSection, type SimApi, SimSection, SlackSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
@@ -46,6 +46,7 @@ import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
 import { BackupField, CliField, StorageUse, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
 import { QuickAdd } from './QuickAdd'
+import { type ProfileActs, ProfileRow } from './ProfileRow'
 import { placed } from '../../shared/starters'
 import type { BackupApi, CliApi, UninstallApi } from './SettingsSystem'
 import { HotkeyField, KeyField, KeysSection } from './SettingsKeys'
@@ -123,7 +124,7 @@ export type AppSettings = Paint & {
   editors?: Record<string, string> // a project's own editor, by its id (App's editorOf)
   customCss?: string // Appearance › Custom CSS: the user's rules over the app's (App's <style>)
   editorCmd?: string
-  agent?: string // the preset new workspaces start
+  agent?: string | null // the preset new workspaces start (null: none set, claude's)
   branchPrefix?: string
   fontSize?: number
   fontFamily?: string
@@ -719,7 +720,7 @@ export function SettingsPage(p: {
   useEffect(() => void bridge?.touchId?.().then(setTouchCan, () => {}), [])
   const findRef = useRef(findQ)
   findRef.current = findQ
-  const [spot, setSpot] = useState<{ title: string; n: number; group?: boolean }>() // the setting a result goes to; group: a whole card
+  const [spot, setSpot] = useState<{ title: string; n: number; group?: boolean; again?: true }>() // the setting a result goes to; group: a whole card
   useEffect(() => void (p.spot && setSpot({ title: p.spot, n: Date.now(), group: true })), [p.spot])
   const favs = (s.favThemes ?? []).filter(id => THEMES.some(t => t.id === id)) // starred: their own group, first
   const shownThemes = [...THEMES].reverse().filter(t => `${t.name} ${t.aka ?? ''}`.toLowerCase().includes(themeQ.trim().toLowerCase())) // the newest first; by name, or what it's after
@@ -737,6 +738,7 @@ export function SettingsPage(p: {
     // a link's spot: a card by its title, else a setting's (Laki AI's laki_settings_find links to either)
     const card = spot.group ? [...document.querySelectorAll<HTMLElement>('.settings-main .set-head > h3')].find(e => e.textContent?.trim().toLowerCase() === t)?.closest<HTMLElement>('.set-group') : undefined
     const el = card ?? [...document.querySelectorAll<HTMLElement>('.settings-main :is(h2, h3, label, .field, .switch-row, .switch-text, .muted.small)')].find(e => e.textContent?.trim().toLowerCase().startsWith(t))
+    if (!el && !spot.again && sec === 'presets' && keys.current[0] !== undefined) return void (setOpened(o => [...o, keys.current[0]]), setSpot({ ...spot, again: true })) // U27: one in a profile's form (its rows closed): the first one opened
     el?.scrollIntoView({ block: card ? 'start' : 'center' })
     el?.classList.add('spot')
     const off = setTimeout(() => el?.classList.remove('spot'), 2600)
@@ -834,7 +836,13 @@ export function SettingsPage(p: {
     location.reload()
   }
   const freeProfile = (base: string) => (presets.some(x => x.name === base) ? `${base}-${[...Array(99).keys()].find(n => n > 1 && !presets.some(x => x.name === `${base}-${n}`))}` : base)
-  const emptyProfile = (agent: Preset['agent']) => setPresets([...presets, { name: freeProfile(agent === 'command' ? 'command' : agent), agent, ...wrapNew(agent) }])
+  // U27: a profile's row (ProfileRow.tsx): open ones by their key (keys.current), the one just added focused; its menu
+  const [opened, setOpened] = useState<number[]>([])
+  const [justMade, setJustMade] = useState<number>()
+  const [menuSlot, openMenu] = useMenu()
+  const opening = (k: number) => (setOpened(o => [...o, k]), setJustMade(k))
+  const emptyProfile = (agent: Preset['agent']) => (k => ((keys.current[presets.length] = k), opening(k), setPresets([...presets, { name: freeProfile(agent === 'command' ? 'command' : agent), agent, ...wrapNew(agent) }])))(Math.random())
+  const profileGroups = [...new Set<Preset['agent']>([...ACCOUNT_AGENTS, ...presets.map(x => x.agent)])]
   // U28: Quick add's (QuickAdd.tsx) after their agent's profiles; Undo takes out only those (an edit since stays; saved at once, the page closed)
   const [quick, setQuick] = useState<string | null>(null)
   const now = useRef({ on: true, presets })
@@ -885,6 +893,27 @@ export function SettingsPage(p: {
     if (drop !== undefined) keys.current.splice(drop, 1)
     if (!next) keys.current = []
     set({ presets: next })
+  }
+  // the list changed as a whole, its keys with it (a row keeps its state); the default (settings.agent) follows a rename
+  // and goes with its profile turned off or removed (null: none, as the CLI's presetSave), back with Remove's Undo
+  const ins = <T,>(a: T[], i: number, x: T) => [...a.slice(0, i), x, ...a.slice(i)]
+  const listSet = (next: Preset[], k: number[], more?: Partial<AppSettings>) => ((keys.current = k), set({ presets: next, ...more }))
+  const profileActs = (i: number): ProfileActs => {
+    const pr = presets[i]
+    const def = (s.agent || 'claude') === pr.name
+    const same = presets.flatMap((x, j) => (x.agent === pr.agent ? [j] : []))
+    const at = same.indexOf(i)
+    const swap = (j: number) => () => listSet(presets.map((x, n) => (n === i ? presets[j] : n === j ? pr : x)), keys.current.map((x, n) => (n === i ? keys.current[j] : n === j ? keys.current[i] : x)))
+    const undo = (k: number) => () => (back => (now.current.on ? listSet(back, ins(keys.current, i, k), def ? { agent: pr.name } : undefined) : save.current({ presets: back, ...(def && { agent: pr.name }) } as AppSettings)))(ins(now.current.presets, i, pr))
+    return {
+      duplicate: () => (k => (listSet(ins(presets, i + 1, { ...pr, name: freeProfile(pr.name) }), ins(keys.current, i + 1, k)), opening(k)))(Math.random()),
+      ...(!pr.off && !def && { makeDefault: () => set({ agent: pr.name }) }),
+      ...(at > 0 && { up: swap(same[at - 1]) }),
+      ...(at < same.length - 1 && { down: swap(same[at + 1]) }),
+      turn: on => set({ presets: presets.map((x, j) => (j === i ? { ...x, off: on ? undefined : true } : x)), ...(!on && def && { agent: null }) }),
+      ...(presets.length > 1 && { remove: () => (listSet(presets.filter((_, j) => j !== i), keys.current.filter((_, j) => j !== i), def ? { agent: null } : undefined), p.done?.(`Removed ${pr.name}`, undo(keys.current[i]))) }),
+      rename: name => set({ presets: presets.map((x, j) => (j === i ? { ...x, name } : x)), ...(def && { agent: name }) }),
+    }
   }
   const editor = s.editor || 'cursor'
   const fonts = useMemo(installedFonts, [])
@@ -2854,6 +2883,45 @@ export function SettingsPage(p: {
                 that's on is in the new-tab menu, the new-workspace page and scheduled tasks; switch off the ones you don't use (their tabs still start). Flags go
                 after the command, before the prompt, through the shell (so the variables work); env goes on top of the project's.
               </p>
+              {/* U27: each agent's profiles, a click away (not installed: only while the list is the defaults, the one place
+                  the view says which agents are found) */}
+              <div className="pr-pills">
+                {profileGroups.map(a => (n => (
+                  <button key={a} className="pr-pill" onClick={() => document.getElementById(`profiles-${a}`)?.scrollIntoView({ block: 'start' })}>
+                    {a === 'command' ? 'Commands' : AGENT_NAMES[a]} <span className="muted">{n || (!s.presets && !p.presets.some(x => x.agent === a) ? 'not installed' : 0)}</span>
+                  </button>
+                ))(presets.filter(x => x.agent === a).length))}
+              </div>
+              {profileGroups.map(agent => (
+                <Group key={agent} id={`profiles-${agent}`} title={agent === 'command' ? 'Commands' : AGENT_NAMES[agent]} act={hookSays(agent)} hint={isAccountAgent(agent) ? 'Accounts: its sign-ins. New sessions start on the default (a profile can pick one); a tab keeps its own, and its menu restarts it on another' : undefined}>
+                  {(agent === 'claude' || agent === 'codex' || agent === 'pi') && p.typeIn && (
+                    <details className="sees-box">
+                      <summary>What it sees: its rules and MCP servers</summary>
+                      <WhatItSees agent={agent} projects={(p.projects ?? []).map(x => ({ id: x.id, name: x.name }))} onType={p.typeIn} />
+                    </details>
+                  )}
+                  {isAccountAgent(agent) && p.accounts && (
+                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} paused={s.limitFallbackPaused} onPause={ids => set({ limitFallbackPaused: ids })} />
+                  )}
+                  {presets.map((pr, i) =>
+                    pr.agent !== agent ? null : (
+                      <ProfileRow key={keys.current[i]} pr={pr} open={opened.includes(keys.current[i])} focus={justMade === keys.current[i]} def={(s.agent || 'claude') === pr.name} taken={presets.filter((_, j) => j !== i).map(x => x.name)} accts={accts} hideSecrets={s.hideSecrets} labs={s.labs} menu={openMenu} set={v => setPreset(i, v)} onToggle={() => setOpened(o => (o.includes(keys.current[i]) ? o.filter(k => k !== keys.current[i]) : [...o, keys.current[i]]))} acts={profileActs(i)} />
+                    ),
+                  )}
+                  <div className="row">
+                    <button onClick={() => (agent === 'command' ? emptyProfile(agent) : setQuick(agent))}>
+                      <Icon name="plus" /> {agent === 'command' ? 'Add command' : 'Quick add'}
+                    </button>
+                  </div>
+                </Group>
+              ))}
+              <div className="row">
+                {s.presets && (
+                  <button className="link" onClick={() => setPresets(null)}>
+                    Reset to the agents installed
+                  </button>
+                )}
+              </div>
               {p.versions && <Group title="Versions" hint="Each agent's CLI on this Mac: its version and the newest out. Update runs its own update (npm, Homebrew or its installer) in a terminal tab you can watch; tabs already running keep their version until restarted">
                 <AgentVersions openTab={p.openTab} />
                 <Switch className="switch-row" on={s.updateDot === true} onChange={on => set({ updateDot: on })}>
@@ -2872,181 +2940,6 @@ export function SettingsPage(p: {
               <Group title="What agents call" hint="What agents asked of Laki in the last 7 days, through the laki command and its MCP server: each call, the ones Laki refused, the ones that failed. The most failing first; a name with an error shows its last one">
                 <AgentCalls />
               </Group>
-              {[...new Set<Preset['agent']>([...ACCOUNT_AGENTS, ...presets.map(x => x.agent)])].map(agent => (
-                <Group key={agent} title={agent === 'command' ? 'Commands' : AGENT_NAMES[agent]} act={hookSays(agent)} hint={isAccountAgent(agent) ? 'Accounts: its sign-ins. New sessions start on the default (a profile can pick one); a tab keeps its own, and its menu restarts it on another' : undefined}>
-                  {(agent === 'claude' || agent === 'codex' || agent === 'pi') && p.typeIn && (
-                    <details className="sees-box">
-                      <summary>What it sees: its rules and MCP servers</summary>
-                      <WhatItSees agent={agent} projects={(p.projects ?? []).map(x => ({ id: x.id, name: x.name }))} onType={p.typeIn} />
-                    </details>
-                  )}
-                  {isAccountAgent(agent) && p.accounts && (
-                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} paused={s.limitFallbackPaused} onPause={ids => set({ limitFallbackPaused: ids })} />
-                  )}
-                  {presets.map((pr, i) =>
-                    pr.agent !== agent ? null : (
-                      <div key={keys.current[i]} className={`preset ${pr.off ? 'off' : ''}`}>
-                        <div className="row preset-head">
-                          <Switch on={!pr.off} onChange={on => setPreset(i, { off: on ? undefined : true })} tip={pr.off ? `${pr.name}: off, not in the pickers` : `${pr.name}: on`} />
-                          <input className="mono" value={pr.name} placeholder="name" aria-label="Profile name" onChange={e => setPreset(i, { name: e.target.value.replace(/\s+/g, '-') })} />
-                          <select value={pr.agent} aria-label="Agent" onChange={e => setPreset(i, { agent: e.target.value as Preset['agent'], model: undefined, effort: undefined, perm: undefined, fast: undefined, account: undefined })}>
-                            {AGENTS.map(a => (
-                              <option key={a} value={a}>
-                                {AGENT_NAMES[a]}
-                              </option>
-                            ))}
-                            <option value="command">Command</option>
-                          </select>
-                          <IconButton icon="trash" title="Remove profile" onClick={() => setPresets(presets.filter((_, j) => j !== i), i)} />
-                        </div>
-                        {pr.agent !== 'command' && (
-                          <div className="row profile-picks">
-                            <input className="mono" value={pr.model ?? ''} placeholder={`model: ${MODELS[pr.agent]?.join(', ') || "the agent's own"}`} aria-label="Model" list={`models-${pr.agent}`} onChange={e => setPreset(i, { model: e.target.value.trim() || undefined })} />
-                            {MODELS[pr.agent] && (
-                              <datalist id={`models-${pr.agent}`}>
-                                {MODELS[pr.agent]!.map(m => (
-                                  <option key={m} value={m} />
-                                ))}
-                              </datalist>
-                            )}
-                            {EFFORTS[pr.agent] && (
-                              <select value={pr.effort ?? ''} aria-label="Effort" onChange={e => setPreset(i, { effort: e.target.value || undefined })}>
-                                <option value="">effort: its own</option>
-                                {EFFORTS[pr.agent]!.map(x => (
-                                  <option key={x} value={x}>
-                                    {x}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                            {PERMS[pr.agent] && (
-                              <select value={permInArgs(pr.agent, pr.args) ? '' : (pr.perm ?? '')} aria-label="Permission mode" disabled={permInArgs(pr.agent, pr.args)} data-tip={permInArgs(pr.agent, pr.args) ? 'Its flags set it' : 'How freely it acts (a workspace may pick another)'} onChange={e => setPreset(i, { perm: e.target.value || undefined })}>
-                                <option value="">{permInArgs(pr.agent, pr.args) ? 'mode: its flags’' : 'mode: ask first'}</option>
-                                {PERMS[pr.agent]!.map(([id, label]) => (
-                                  <option key={id} value={id} disabled={id === 'bypassPermissions' && !!pr.sandbox} title={id === 'bypassPermissions' && pr.sandbox ? SANDBOX_NO : undefined}>
-                                    {label}
-                                    {id === 'bypassPermissions' && pr.sandbox ? ' (the sandbox is on)' : ''}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                            {PERMS[pr.agent] && (
-                              <HelpQ title="Permission mode" />
-                            )}
-                            {isAccountAgent(pr.agent) && (
-                              <select value={pr.account ?? ''} aria-label="Account" onChange={e => setPreset(i, { account: e.target.value || undefined })}>
-                                <option value="">account: the default</option>
-                                {accts
-                                  .filter(v => v.agent === pr.agent)
-                                  .map(v => (
-                                    <option key={v.id} value={v.id}>
-                                      {v.id === HOME_ACCOUNT ? 'Default sign-in' : v.name}
-                                      {v.email ? ` · ${v.email}` : ''}
-                                    </option>
-                                  ))}
-                              </select>
-                            )}
-                          </div>
-                        )}
-                        {pr.agent === 'command' ? (
-                          <input className="mono" value={pr.cmd ?? ''} placeholder="aider --model sonnet" onChange={e => setPreset(i, { cmd: e.target.value })} />
-                        ) : (
-                          <input className="mono" value={pr.args ?? ''} placeholder={`flags: ${ARGS_EG[pr.agent as Agent]}`} aria-label="Flags" onChange={e => setPreset(i, { args: e.target.value })} />
-                        )}
-                        {pr.agent === 'command' && (s.labs || pr.acp) && (
-                          <Switch className="switch-row" on={!!pr.acp} onChange={on => setPreset(i, { acp: on || undefined })}>
-                            <Says title="Speaks ACP (Labs)" hint="The Agent Client Protocol on its stdio (agy acp, an ACP adapter): its tabs open in the Reader, with no terminal. Laki's permission modes and sandbox aren't applied to it yet: it asks as its own settings say" />
-                          </Switch>
-                        )}
-                        <VarChips vars={ENV_VARS} value={(pr.agent === 'command' ? pr.cmd : pr.args) ?? ''} onChange={v => setPreset(i, pr.agent === 'command' ? { cmd: v } : { args: v })} />
-                        {pr.agent !== 'command' && (
-                          // its standing instructions (core's agentCmd): on blur, as Let through, so a keystroke isn't a save
-                          <label className="switch-row preset-system">
-                            <Says title="System prompt" hint="Applies to new tabs: standing instructions on top of the project's memory, at each start" />
-                            <textarea key={pr.system ?? ''} defaultValue={pr.system ?? ''} rows={2} maxLength={20000} placeholder="Review only: never edit files" aria-label="System prompt" onBlur={e => e.target.value.trim() !== (pr.system ?? '') && setPreset(i, { system: e.target.value.trim() || undefined })} />
-                          </label>
-                        )}
-                        <EnvField value={pr.env} onChange={env => setPreset(i, { env: Object.keys(env).length ? env : undefined })} placeholder="env: KEY=value, one per line" />
-                        {s.hideSecrets && ( // a command profile's tabs are held back too, with no sign-in key of their own (shared/env.ts)
-                          <label className="switch-row">
-                            <Says title="Let through" hint="Secret-looking variables this profile's agent still gets, by name" />
-                            <input key={(pr.envAllow ?? []).join(',')} defaultValue={(pr.envAllow ?? []).join(', ')} placeholder="NPM_TOKEN, GH_TOKEN" aria-label="Variables to let through" onBlur={e => setPreset(i, { envAllow: (v => (v.length ? v : undefined))(e.target.value.split(/[\s,]+/).filter(Boolean)) })} />
-                          </label>
-                        )}
-                        {pr.agent !== 'command' && FAST[pr.agent] && (
-                          <Switch className="switch-row" on={!!pr.fast} onChange={on => setPreset(i, { fast: on || undefined })}>
-                            <Says title="Fast mode" hint="Quicker answers, at a higher price (a workspace may turn it off)" />
-                          </Switch>
-                        )}
-                        {SANDBOX[pr.agent as Agent] && (
-                          (off => (
-                            <Switch className="switch-row" on={!!pr.sandbox && !off} disabled={off && !pr.sandbox} onChange={on => setPreset(i, { sandbox: on || undefined })}>
-                              <Says title="Sandbox" hint={off ? "Not with bypass permissions (its mode or its flags): that turns the agent's sandbox off" : pr.agent === 'codex' ? 'Its commands write only in the worktree and what git commit writes (never git’s hooks or config); the network stays on (laki, npm, git push)' : 'Its commands write only in the worktree and what git commit writes (never git’s hooks or config); laki runs outside it, new websites are asked about'} />
-                            </Switch>
-                          ))(sandboxOff(pr.agent, pr.perm, pr.args))
-                        )}
-                        {pr.agent !== 'command' && /Mac|Linux/.test(navigator.userAgent) && !(SANDBOX[pr.agent as Agent] && pr.sandbox) && (
-                          // the wrapper sandbox (shared/wrap.ts; S13: bubblewrap on Linux): only where its own sandbox is off or none
-                          <Switch className="switch-row" on={pr.wrap === 'macos'} onChange={on => setPreset(i, { wrap: on ? 'macos' : undefined })}>
-                            <Says title={/Linux/.test(navigator.userAgent) ? 'Wrapper sandbox (bubblewrap)' : 'Wrapper sandbox (macOS)'} hint={/Linux/.test(navigator.userAgent) ? "Runs it under bubblewrap (bwrap: sudo apt install bubblewrap, or your distribution's): it writes only in its worktree, git's folder, temp folders and its own settings, and can't read ~/.ssh, ~/.aws, your keyrings, other agents' settings or Laki's own data. Without bwrap the agent doesn't start" : "Runs it under sandbox-exec: it writes only in its worktree, git's folder, temp folders and its own settings, and can't read ~/.ssh, ~/.aws, your keychains, other agents' settings or Laki's own data. Apple marks sandbox-exec deprecated"} />
-                          </Switch>
-                        )}
-                        {pr.wrap === 'macos' && !(SANDBOX[pr.agent as Agent] && pr.sandbox) && (
-                          // the wrapper's network: only this Mac, the listed hosts through Laki's proxy (daemon/netProxy.ts)
-                          <label className="switch-row">
-                            <Says title="Network" hint="Listed hosts: it reaches only this Mac, and through Laki the registries the project uses, GitHub, its model and what you allowed for the project; another host gets a card" />
-                            <select value={pr.net === 'list' ? 'list' : 'all'} onChange={e => setPreset(i, { net: e.target.value === 'list' ? 'list' : undefined })}>
-                              <option value="all">All</option>
-                              <option value="list">Listed hosts</option>
-                            </select>
-                          </label>
-                        )}
-                        {pr.sandbox && NET_OK[pr.agent as Agent] && !sandboxOff(pr.agent, pr.perm, pr.args) && (
-                          // its sandbox's network: what this agent's sandbox can do, the rest shown off with why
-                          <label className="switch-row">
-                            <Says title="Network" hint={pr.agent === 'claude' ? 'Listed hosts: the registries the project uses, GitHub, its model and this Mac, plus what you allowed for the project; others are asked about' : 'All: its commands reach any host. Off: none'} />
-                            <select value={pr.net ?? 'all'} onChange={e => setPreset(i, { net: e.target.value === 'all' ? undefined : (e.target.value as Net) })}>
-                              {(['all', 'list', 'off'] as const).map(n => (
-                                <option key={n} value={n} disabled={!NET_OK[pr.agent as Agent]!.includes(n)} title={NET_NO[pr.agent as Agent]?.[n]}>
-                                  {n === 'all' ? 'All' : n === 'list' ? 'Listed hosts' : 'Off'}
-                                  {NET_NO[pr.agent as Agent]?.[n] ? ` (not in ${pr.agent === 'claude' ? 'Claude Code' : 'Codex'})` : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                        {(pr.agent === 'claude' || pr.agent === 'codex') && (
-                          <Switch className="switch-row" on={pr.steer !== false} onChange={on => setPreset(i, { steer: on ? undefined : false })}>
-                            <Says title="Send into the running turn" hint="What you send while it works goes in at once, not into the queue" />
-                          </Switch>
-                        )}
-                        {pr.agent === 'claude' && (
-                          <Switch className="switch-row" on={pr.mcpOnly === true} onChange={on => setPreset(i, { mcpOnly: on || undefined })}>
-                            <Says title="Only Laki's MCP servers" hint="None from Claude Code's own config (~/.claude.json, a repo's .mcp.json): only the ones in Settings and the project's, and Laki's own" />
-                          </Switch>
-                        )}
-                        {(pr.agent === 'claude' || pr.agent === 'codex') && (
-                          <Switch className="switch-row" on={pr.laki !== false} onChange={on => setPreset(i, { laki: on ? undefined : false })}>
-                            <Says title="Tell it about Laki" hint="A note at each start: it runs in Laki, can name its workspace, attach a PR, start another workspace, and keep files for you in $LAKI_STORAGE_FOLDER" />
-                          </Switch>
-                        )}
-                      </div>
-                    ),
-                  )}
-                  <div className="row">
-                    <button onClick={() => (agent === 'command' ? emptyProfile(agent) : setQuick(agent))}>
-                      <Icon name="plus" /> {agent === 'command' ? 'Add command' : 'Quick add'}
-                    </button>
-                  </div>
-                </Group>
-              ))}
-              <div className="row">
-                {s.presets && (
-                  <button className="link" onClick={() => setPresets(null)}>
-                    Reset to the agents installed
-                  </button>
-                )}
-              </div>
               {quick !== null && <QuickAdd start={quick} presets={presets} accounts={accts} missing={s.presets ? undefined : [...AGENTS, 'cursor', 'copilot'].filter(a => !p.presets.some(x => x.agent === a || (a === 'cursor' && isCursor(x)) || (a === 'copilot' && isCopilot(x))))} sandboxNew={s.sandboxNew} onAdd={quickAdd} onEmpty={emptyProfile} onClose={() => setQuick(null)} />}
               <McpServers
                 title="MCP servers"
@@ -3057,6 +2950,7 @@ export function SettingsPage(p: {
                 onImport={p.call && { find: () => p.call!<{ found: McpFound[] }>('mcpImport', {}).then(r => r.found), copy: pick => p.call!<{ added: string[] }>('mcpImport', { pick }).then(r => r.added) }}
                 share={p.call && mcpShareOf(p.call)}
               />
+              {menuSlot}
             </>
           )}
         </div>

@@ -35,3 +35,4 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Sheets, the Reader's polish](renderer/sheets-the-reader-s-polish.md): The running answer grows softly (`.rd-growing`:
 - [Motion and contrast (Dec 2026)](renderer/motion-and-contrast.md): - **Increase contrast** (macOS's, `prefers-contrast:
 - [Glass, folds and the phone (Dec 2026, second batch)](renderer/glass-folds-and-the-phone.md): - **The pick slides in the tab bar and a project's rows** (slide.ts):
+- [Profile rows (Settings › Agents & profiles)](renderer/profile-rows.md): Each profile is a `ProfileRow` (renderer/ProfileRow.tsx): its switch, its name

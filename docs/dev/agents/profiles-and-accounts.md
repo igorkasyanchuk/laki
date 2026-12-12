@@ -79,5 +79,5 @@ none), `starterPreset` (a free name, the mode and account picked for all where t
 sandbox, wrapNew's wrapper; bypass: never the agent's own sandbox, the wrapper on a Mac, none on Linux, the warning
 says so). A starter never sets args, env, cmd (but Cursor's and Copilot's own), envAllow or net. Saved as any
 Settings edit (settingsSet, the window's only), each after its agent's last profile (`placed`); App's toast's Undo
-puts the list back (through onSave once the page is closed). Not installed: only known while the daemon's own list is in
+takes out only the ones it added (an edit since stays; through onSave once the page is closed). U27's rows: renderer/profile-rows.md. Not installed: only known while the daemon's own list is in
 use (no saved profiles). The old *Add a profile for…* select went: every agent it offered is a tab.

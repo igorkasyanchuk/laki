@@ -3486,6 +3486,13 @@ title large at the top and small in the glass head once you scroll.
   some from the agent's own model list; click the ones you want, pick a permission mode or an account for all of them if
   you like, and *Add 3 profiles*; the toast's Undo takes them back. YOLO (bypass permissions) is red and says what it means
   before it's added; *Empty profile* and *A command* add a blank one. Edit `claude` or `codex` to change how every new one starts; a tab started from a profile uses its current settings when it restarts or resumes.
+  Each profile is one row: its switch, its name and badges for its model, effort, permission mode (bypass in red, on or
+  off), account, fast mode and sandbox, and *default* on the one new workspaces start with. A click opens its form; ⋯
+  has *Duplicate* (⌘D on a row), *Make default*, *Move up* and *Move down* (in its agent's group: the menus' order),
+  *Turn off* and *Remove* (the toast's Undo puts it back where it was; turning off or removing the default leaves none
+  set). ↑ and ↓ go between the rows, Enter or Space opens one. A name another profile has gets a warning (the first one
+  starts); a name is saved as you leave the field or press Enter. The pills on top count each agent's profiles and jump
+  to its group; Versions, the switches and *What agents call* come after the profiles.
 - *What it sees* (Claude Code and Codex, in their group in *Agents & profiles*; a workspace's Info has *What claude
   sees* too): the rule files the agent loads in that project, in order and with their sizes (CLAUDE.md files and what
   they import, AGENTS.md files), how much of Laki's memory it gets, and the MCP servers its own config gives it (env

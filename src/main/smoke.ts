@@ -153,7 +153,42 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => !(await rpc<View>('state')).presets.some(p => ['sonnet-medium-auto', 'opus-high', 'fable-medium'].includes(p.name)), 'the three gone', 5000)
     }, async () => !(await has('.quick-add'))],
     ['quick-add-yolo', async () => (await click('.qa-head button')(), await waitFor(() => has('.quick-add .qa-chip'), 'its chips'), await clickText('.quick-add .qa-chip', 'YOLO')), '.quick-add .qa-warn'],
-    ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await link('laki://board')()), '.board'],
+    // U27: each profile a closed row with badges (yolo's bypass marked); a click opens one; ⋯ Duplicate adds one under it;
+    // Make default moves the mark (General › New workspaces says the same); Remove, then Undo, puts it back as it was
+    ['profiles', async () => (await clickText('.quick-add .qa-foot button', 'Cancel'), await waitFor(async () => !(await has('.quick-add')), 'Quick add closed')), async () => (await js<number>(`(r => r.every(x => !x.classList.contains('open')) && r.some(x => x.querySelector('.pr-badge')) ? r.length : -1)([...document.querySelectorAll('.settings-main .preset')])`)) === (await rpc<View>('state')).presets.length && (await hasText('.settings-main .pr-badge[data-tone=bad]', 'bypass'))],
+    ['profile-open', click('.settings-main .profile-row'), '.settings-main .preset.open input[aria-label="Profile name"]'],
+    ['profile-dup', async () => {
+      const first = (await rpc<View>('state')).presets.find(x => x.agent === 'claude')!.name
+      await click('.settings-main .preset.open .preset-head > .ib')()
+      await waitFor(() => item('Duplicate'), 'Duplicate')
+      await item('Duplicate', true)
+      await waitFor(async () => (l => l.findIndex(x => x.name === `${first}-2`) === l.findIndex(x => x.name === first) + 1)((await rpc<View>('state')).presets), 'the copy under it', 5000)
+    }, async () => (await js<number>("document.querySelectorAll('.settings-main .preset.open').length")) === 2],
+    ['profile-default', async () => {
+      const dup = `${(await rpc<View>('state')).presets.find(x => x.agent === 'claude')!.name}-2`
+      const more = `[...document.querySelectorAll('.settings-main .preset')].find(r => r.querySelector('input[aria-label="Profile name"]')?.value === ${q(dup)})?.querySelector('.preset-head > .ib')`
+      await js(`${more}?.click()`)
+      await waitFor(() => item('Make default'), 'Make default')
+      await item('Make default', true)
+      await waitFor(async () => (await rpc<View>('state')).settings.agent === dup, 'the default saved', 5000)
+      await nap(600) // the window's view gets it a moment after the daemon (General's page starts from that view)
+      await link('laki://settings/general')()
+      await waitFor(() => has('select[aria-label="New workspaces start"]'), 'General')
+    }, async () => (await js<string>(`document.querySelector('select[aria-label="New workspaces start"]').value`)) === `${(await rpc<View>('state')).presets.find(x => x.agent === 'claude')!.name}-2`],
+    ['profile-remove', async () => {
+      const dup = (await rpc<View>('state')).settings.agent!
+      await link('laki://settings/presets')()
+      await waitFor(() => hasText('.settings-main .pr-badge[data-tone=def]', 'default'), 'the default mark')
+      await js(`[...document.querySelectorAll('.settings-main .preset')].find(r => r.querySelector('.pr-badge[data-tone=def]'))?.querySelector('.preset-head > .ib')?.click()`)
+      await waitFor(() => item('Remove'), 'Remove')
+      await item('Remove', true)
+      await waitFor(async () => (v => !v.presets.some(x => x.name === dup) && !v.settings.agent)(await rpc<View>('state')), 'it gone, the default with it', 5000)
+    }, '.toast-undo'],
+    ['profile-undo', async () => {
+      await click('.toast-undo')()
+      await waitFor(async () => (v => !!v.settings.agent && (l => l.findIndex(x => x.name === v.settings.agent) === l.findIndex(x => x.agent === 'claude') + 1)(v.presets))(await rpc<View>('state')), 'it back at its place, the default', 5000)
+    }, () => hasText('.settings-main .pr-badge[data-tone=def]', 'default')],
+    ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)
     ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && s.getBoundingClientRect().height > innerHeight / 2 && Math.abs(s.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],

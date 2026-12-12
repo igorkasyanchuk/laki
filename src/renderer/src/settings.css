@@ -340,3 +340,19 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .qa-warn { display: flex; gap: var(--sp-3); align-items: flex-start; margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--error) 50%, var(--line)); border-radius: var(--r-m); color: var(--error); }
 .qa-warn .icon-svg { flex: none; margin-top: var(--sp-1); }
 .qa-foot { gap: var(--sp-3); align-items: center; }
+/* U27: a profile as one row (ProfileRow.tsx): the switch, its name, badges (tone: bad a bypass, info plan, def the
+   default), ⋯; open, its form under it. The agents' pills on top. On a phone the badges go under the name */
+.set-group .preset:not(.open) { padding: var(--sp-2) var(--sp-3); }
+.preset-head .profile-row { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-1) var(--sp-2); border: none; background: none; color: inherit; text-align: left; }
+.preset-head .profile-row:hover { background: var(--hover); }
+.preset-head .profile-row > .icon-svg { margin-left: auto; color: var(--muted); }
+.pr-name { font-size: var(--fs-2); }
+.pr-badges { display: flex; flex-wrap: wrap; gap: var(--sp-1); min-width: 0; }
+.pr-badge { padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); font-size: var(--fs-1); color: var(--muted); white-space: nowrap; }
+.pr-badge[data-tone='bad'] { color: var(--error); border-color: color-mix(in srgb, var(--error) 50%, var(--line)); }
+.pr-badge[data-tone='info'] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.pr-badge[data-tone='def'] { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
+.pr-warn { margin: 0; color: var(--waiting); }
+.pr-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.pr-pill { display: inline-flex; gap: var(--sp-2); align-items: baseline; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); }
+@media (max-width: 640px) { .preset-head .profile-row .pr-badges { flex-basis: 100%; order: 1; } }

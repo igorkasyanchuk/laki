@@ -21,10 +21,11 @@ import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
 import { codexCost } from '../shared/types.ts'
+import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
 import type { BotFallback, MemoryFrom } from '../shared/types.ts'
-import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
 import { hidden } from './phone.ts'
@@ -2270,8 +2271,7 @@ function profilesOf(text?: string): Preset[] {
 function profilesAsk(a: AiAct) {
   const have = presets()
   const lines = profilesOf(a.text).map(p => {
-    const mode = p.perm && PERMS[p.agent as keyof typeof PERMS]?.find(m => m[0] === p.perm)
-    const says = [p.agent, p.model && `model ${p.model}`, p.effort && `${p.effort} effort`, mode && `${mode[1].toLowerCase()} (${mode[2].toLowerCase()})`, p.fast && 'fast mode'].filter(Boolean).join(', ')
+    const says = [p.agent, ...profileBadges(p).map(b => (b.kind === 'model' ? `model ${b.text}` : b.text))].join(', ') // U27: as its row in Settings says it
     return `- **${p.name}**: ${says}${have.some(h => h.name.toLowerCase() === p.name.toLowerCase()) ? ' · replaces yours' : ''}`
   })
   return `Save ${lines.length === 1 ? 'this agent profile' : 'these agent profiles'}? They show in every agent menu (Settings › Agents & profiles).\n\n${lines.join('\n')}`

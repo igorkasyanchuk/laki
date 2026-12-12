@@ -87,12 +87,13 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     '-': () => zoom(-1),
     '0': () => zoom(0),
     o: openProject,
-    d: () => git && togglePanel('changes'),
+    d: () => git && togglePanel('changes'), // a profile row's own ⌘D (Duplicate) skips it: below
     arrowup: () => moveWs(-1),
     arrowdown: () => moveWs(1),
   }
   if (/^[1-9]$/.test(k)) act[k] = () => (n => (n < 0 ? openReview() : groups[n] && selectGroup(groups[n])))(Number(k) - 1 - (reviewTab ? 1 : 0)) // the review's tab first: ⌘1
   if (!act[k] || (e.shiftKey && k !== 'arrowup' && k !== 'arrowdown' && k !== '+')) return
+  if (k === 'd' && (e.target as HTMLElement | null)?.closest?.('.profile-row')) return // U27: Settings' profile row duplicates it
   const t = e.target as HTMLElement | null // ⌘↑/⌘↓ in a text field move its cursor (xterm's own textarea isn't one)
   if (k.startsWith('arrow') && t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t instanceof HTMLInputElement && !/^(checkbox|radio|button|submit)$/.test(t.type))) && !t.classList.contains('xterm-helper-textarea')) return
   e.preventDefault()
