@@ -25,11 +25,12 @@ export const Markdown = memo(function Markdown({ src, html, chat }: { src: strin
   return chat ? <InChat.Provider value>{md}</InChat.Provider> : md
 })
 const InChat = createContext(false)
-// a ```laki-ui block (an agent's reply in the Reader: UI kit JSON): drawn by whoever provides it (the Reader), else as code
+// a ```laki-ui block (UI kit JSON): drawn by whoever provides it (the Reader, a chat's Message: UiBlock.tsx), else as
+// code; F15: one whose fence isn't closed yet (an answer still being written), a muted line, not half a JSON
 export const UiBlocks = createContext<((json: string) => React.ReactNode) | undefined>(undefined)
-const UiFence = ({ text }: { text: string }) => {
+const UiFence = ({ text, open }: { text: string; open?: boolean }) => {
   const draw = useContext(UiBlocks)
-  return draw ? draw(text) : <Code text={text} lang="json" />
+  return draw ? open ? <p className="muted small">drawing…</p> : draw(text) : <Code text={text} lang="json" />
 }
 
 // X18, V22: a paragraph that is only a link, an image or a path in backticks (markdown.ts loneRef): whoever provides it (a
@@ -410,7 +411,7 @@ function mdBlock(b: Block, k: number): React.ReactNode {
       return <MathBlock key={k} tex={b.tex} />
     case 'code':
       if (b.lang === 'mermaid') return <Mermaid key={k} text={b.text} />
-      if (b.lang === 'laki-ui') return <UiFence key={k} text={b.text} />
+      if (b.lang === 'laki-ui') return <UiFence key={k} text={b.text} open={b.open} />
       if (b.lang === 'diff' || b.lang === 'patch') return <DiffBlock key={k} text={b.text} lang={b.lang} />
       return <Code key={k} text={b.text} lang={b.lang} />
     case 'list': {

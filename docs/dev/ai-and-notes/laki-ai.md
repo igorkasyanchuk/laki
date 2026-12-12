@@ -206,3 +206,14 @@ a model and a `whisper-server` beside it: `warmUrl` starts that at the first rec
 `WARM_IDLE_MS` (15 minutes, `LAKI_WHISPER_IDLE_MS` in tests) with none stops it (`voiceWarmStop`: SIGTERM, SIGKILL 3 s
 on; another model or program, and main.ts' shutdown, too). One that doesn't start or answer: the program, logged only,
 not tried again for 10 minutes (`warmBad`). test/voice-local.test.ts.
+
+F15: laki-ui blocks in the chat. shared/uiBlock.ts: `specOf` (the Reader's too: `UI_MAX` 16 KB of JSON, an element the kit
+has, no uiCheck error; else the code), `uiCap` (a message's first `UI_BLOCKS` 4 drawn, the rest code), `sendOrFill`,
+`uiWords` (each block one line where words only go: tgmd.ts `mdToTg`, so every Telegram message; push.ts `pushText`;
+bots.ts botsView's `last`), `UI_LINES` (Laki AI's SYSTEM and botSystem: when to draw one, an example test/ui-block.test.ts
+checks with uiCheck). Renderer: UiBlock.tsx (from Reader.tsx: a shadow root, WIDGET_CSS, clean(uiHtml), uiBehave);
+Ai.tsx `Message` provides UiBlocks with the page's `ChatAct` (AiPage's aiAsk, a bot chat's botAsk; none: a spec's or an
+extension's chat, its buttons do nothing). A send button: `sendOrFill` by its label, its tooltip says which; copy as the
+Reader; a link https only; every other do nothing. A Laki line (m.laki) draws its blocks inert. MarkdownView's `UiFence`:
+a fence not closed (markdown.ts `open`) is *drawing…*. ai.css: the block scrolls sideways in itself. main's smoke step
+`bots-ui`.

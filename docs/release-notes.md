@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki AI and bots draw charts, numbers and tables in their answers (laki-ui blocks); on Telegram each is a line of words.
 - Bots: with Entry point on, each task gets a thread of its own; its workspaces report there, and the main chat shows one line when it's done or asks you. Tasks work at the same time; Stop in the main chat stops them all.
 - Models: Antigravity, Grok, OpenCode and Pi list their models from their own CLI, with no empty chat left; every model menu answers from the last list at once after a restart.
 - Agents: laki consult (laki_consult) asks another agent once, read only, in a workspace's folder, with no tab left; each answer is in Info's Consultations.

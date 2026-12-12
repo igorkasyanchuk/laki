@@ -10,7 +10,7 @@ export type Align = 'left' | 'center' | 'right' | ''
 export type Block =
   | { t: 'h'; level: number; inl: Inline[] }
   | { t: 'p'; inl: Inline[] }
-  | { t: 'code'; lang: string; text: string }
+  | { t: 'code'; lang: string; text: string; open?: true /* its fence not closed (an answer still being written) */ }
   | { t: 'math'; tex: string } // $$ … $$ on lines of its own: a formula's card
   | { t: 'quote'; blocks: Block[] }
   | { t: 'list'; ordered: boolean; start: number; items: { task?: boolean; blocks: Block[] }[] }
@@ -137,8 +137,9 @@ function parse(lines: string[]): Block[] {
       const pad = indentOf(l)
       const body: string[] = []
       for (i++; i < lines.length && !lines[i].trimStart().startsWith(fence); i++) body.push(lines[i].slice(Math.min(pad, indentOf(lines[i]))))
+      const open = i >= lines.length
       i++
-      out.push({ t: 'code', lang: m[2].toLowerCase(), text: body.join('\n') })
+      out.push({ t: 'code', lang: m[2].toLowerCase(), text: body.join('\n'), ...(open && { open: true as const }) })
     } else if (MATH_OPEN.test(l) && mathBlock(lines, i)) {
       const [, tex, next] = mathBlock(lines, i)!
       out.push({ t: 'math', tex })

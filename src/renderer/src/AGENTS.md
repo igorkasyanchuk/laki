@@ -86,6 +86,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/dock.ts` | Settings › Appearance › Dock icon: the mark and `icons/*.svg`, drawn to a PNG for main's `dock-icon` IPC (`app.dock.setIcon`; kept as userData's `dock-icon.png`, set as the next start begins) |
 | `src/renderer/src/drafts.ts` | The Reader box's unsent text per tab (`keepDraft`, `flushDraft`), and `carryDraft`: New session and Trim and fork take it to the new tab |
 | `src/renderer/src/RemoteServers.tsx` | X10 (a spike): other Lakis, read only: `ServersSide` (the sidebar: projects, workspaces, asks with Open) and `ServersSection` (Settings › Remote access › Servers) |
+| `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
 | `src/renderer/src/Reader.tsx` | Reader view: an agent tab's chat as a conversation, its ask as buttons, a box that sends |
 | `src/renderer/src/Achievements.tsx` | Achievements' page (the status bar's trophy, ⌘K, Settings › Achievements, laki://achievements): the list by group, each with what to do and Show me (App's achGo), unlocked ones dated; a card's ✕ hides it, Hidden shows those again |
 | `src/renderer/src/App.tsx` | the window: the daemon's view (api.ts), the sidebar, the main area (MainArea.tsx), the dialogs (Dialogs.tsx), the keys and the pages; most of what it draws is in the files below |

@@ -164,7 +164,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   *Subagents · n* and *Background · n* over its box list what a Claude Code chat still runs (*Show output*, *Stop*), and a Codex chat's subagents (each a row titled by its task, its steps and report folded under it, *Failed* or *Stopped* when it didn't finish),
   and the status bar's *n running* lists the workspace's, finished ones too;
   an MCP tool's app (MCP Apps) shows under its call, and a `laki-ui` block in an answer is drawn with Laki's own
-  controls (a table, stats, choices you click to answer). A file path in an answer (in backticks, a link, or bare: `src/app.ts:42`) that is in the workspace opens there at its line (⌘-click: your editor); a whole HTML page in a code block has *Preview*, drawn right there with no scripts and nothing loaded.
+  controls (a table, stats, choices you click to answer), in Laki AI's and a bot's chat too (a chart, a row of numbers). A file path in an answer (in backticks, a link, or bare: `src/app.ts:42`) that is in the workspace opens there at its line (⌘-click: your editor); a whole HTML page in a code block has *Preview*, drawn right there with no scripts and nothing loaded.
 - **Prompt templates**: yours, a project's, and a repo's own in `.laki/prompts/` (Markdown files, reviewed in PRs, trusted
   with its `.laki.json`, tagged *repo*); `/` in a prompt box lists them.
 - **Improve my prompt**: ✨ in a prompt box has Laki AI rewrite your draft with what the chat knows; it stays in the box

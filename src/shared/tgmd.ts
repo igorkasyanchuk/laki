@@ -4,6 +4,7 @@
 // don't nest (telegram.ts sends it again as plain text then). Pure: test/telegram.test.ts
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const attr = (s: string) => esc(s).replace(/"/g, '&quot;')
+import { uiWords } from './uiBlock.ts'
 
 // one line's inline marks: code spans, links and bare addresses first (nothing inside them is a mark), then the rest
 // escaped and marked
@@ -28,6 +29,7 @@ function inline(s: string): string {
 }
 
 export function mdToTg(md: string): string {
+  md = uiWords(md) // F15: a laki-ui block is a line of words there
   const out: string[] = []
   let quote: string[] = []
   const flush = () => quote.length && (out.push(`<blockquote>${quote.join('\n')}</blockquote>`), (quote = []))

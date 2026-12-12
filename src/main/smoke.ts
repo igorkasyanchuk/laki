@@ -230,6 +230,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bot-art-open', 'demo.html')
     }, () => js<boolean>("!!document.querySelector('.bot-page-modal iframe[sandbox=\"allow-scripts\"]')?.src.includes('/bot-page/')")],
     ['bots-page-close', async () => (await key('Escape')(), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-page-modal'))],
+    // F15: laki-ui blocks in a bot's answer drawn with the UI kit: a stats row and a bars chart
+    ['bots-ui', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      await botSays(helper.bot, 'This week:\n\n```laki-ui\n{"type":"stats","items":[{"label":"merged","value":"8"},{"label":"open","value":"3","tone":"warn"}]}\n```\n\n```laki-ui\n{"ui":{"type":"chart","kind":"bars","each":"rows","x":"{{day}}","y":"{{n}}","label":"PRs merged"},"data":{"rows":[{"day":"Mon","n":3},{"day":"Tue","n":5},{"day":"Wed","n":2}]}}\n```')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.ai-answer .rd-ui').length >= 2"), 'its two blocks')
+    }, () => js<boolean>("(([a, b]) => !!a?.shadowRoot?.querySelector('.k-stats') && !!b?.shadowRoot?.querySelector('svg'))([...document.querySelectorAll('.ai-answer .rd-ui')].slice(-2))")],
     // A22: its Pages tab: a page of its own (planNew, project bot:<id>) listed, opened in the Specs editor with its diagram
     ['bots-pages', async () => {
       if (!helper) throw new Error('bots-work made no bot')

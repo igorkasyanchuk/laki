@@ -15,6 +15,8 @@
 .ai-answer { display: flex; align-items: flex-start; gap: var(--sp-5); }
 .ai-answer > .ai-body { flex: 1; min-width: 0; padding-top: 1px; }
 .ai-body > .md { padding: 0; } /* beside the mark: no inset of its own */
+/* F15: a laki-ui block (UiBlock) scrolls sideways in itself on a narrow chat, never the chat */
+.ai-msg .rd-ui, .ai-laki .rd-ui { height: auto; max-width: 100%; overflow-x: auto; margin: var(--sp-2) 0; }
 .ai-item:hover:not(.done) { background: var(--hover); }
 .ai-item input { flex: none; align-self: center; width: auto; margin: 0; accent-color: var(--accent); }
 .ai-options.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, max-content)); }

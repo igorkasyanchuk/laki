@@ -6,6 +6,7 @@
 // notifications on, encrypted for each (RFC 8291) through its browser vendor's push service; a tap posts back to /tap.
 import { createCipheriv, createECDH, createHmac, createPrivateKey, type ECDH, generateKeyPairSync, hkdfSync, randomBytes, sign, timingSafeEqual } from 'node:crypto'
 import { type PushDetail, type Webhook, webhookUrl } from '../shared/types.ts'
+import { uiWords } from '../shared/uiBlock.ts'
 
 export type Option = { n: number; label: string }
 export type Push = { event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'remote'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number; diff?: { text: string; file?: string } } // diff: Telegram's, an Edit, MultiEdit or Write ask's change (ask.ts permDiff; file: its path, to number its lines: telegram.ts tgDiff); badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
@@ -16,7 +17,7 @@ export const tapSig = (key: string, nonce: string, n: number) => createHmac('sha
 
 export function pushText(p: Push) {
   const title = p.title ?? (p.event === 'test' ? 'Laki: pushes reach you' : `${p.agent} in ${p.workspace} is ${p.event === 'waiting' ? 'waiting for you' : 'done'}`)
-  const body = [p.question, ...(p.options ?? []).map(o => `${o.n}. ${o.label}`)].filter(Boolean).join('\n')
+  const body = [p.question && uiWords(p.question) /* F15 */, ...(p.options ?? []).map(o => `${o.n}. ${o.label}`)].filter(Boolean).join('\n')
   return { title, body, text: body ? `${title}\n${body}` : title }
 }
 

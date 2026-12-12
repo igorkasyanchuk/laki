@@ -14,11 +14,9 @@ import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, us
 import { still } from './motion'
 import { Modal } from './panels'
 import { FileRefs, GhRepo, linkify, Markdown, RunCode, UiBlocks } from './MarkdownView'
-import { clean } from './Widgets'
 import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
-import { uiBehave, WIDGET_CSS } from '../../shared/widget'
-import { isElement, uiCheck, uiHtml } from '../../shared/widgetUi'
+import { UiBlock } from './UiBlock'
 import { drafts, draftsDue, keepDraft } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
 import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, useComplete, useHiddenPaste, usePromptHistory } from './PromptInput'
@@ -30,7 +28,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, said, saidAt, silentFor, toolSummary, withMentions } from './text'
+import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies } from '../../shared/nextStep'
@@ -656,50 +654,6 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     </RunCode.Provider>
     </UiBlocks.Provider>
   )
-}
-
-// A ```laki-ui block in an agent's answer: UI kit JSON (an element, or { "ui": element, "data": {…} }) drawn with the
-// kit's own controls, as an extension's are (a shadow root, the sanitizer, uiBehave): a table, choices, stats… A
-// button's do send puts its prompt to this agent (your pick); copy copies; a link opens in the browser; the rest
-// (new, terminal, ai, browse, an action) does nothing here. JSON that isn't, or an element the kit hasn't: the code
-function UiBlock({ json, onSend }: { json: string; onSend: (text: string) => void }) {
-  const host = useRef<HTMLDivElement>(null)
-  const spec = useMemo(() => {
-    try {
-      const j = JSON.parse(json)
-      const ui = isElement(j) ? j : j && typeof j === 'object' && isElement(j.ui) ? j.ui : undefined
-      return ui && !uiCheck(ui).some(x => x.level === 'error') ? { ui, data: isElement(j) ? {} : (j.data ?? {}) } : undefined
-    } catch {
-      return undefined
-    }
-  }, [json])
-  const send = useRef(onSend)
-  send.current = onSend
-  useEffect(() => {
-    if (!spec || !host.current) return
-    const root = host.current.shadowRoot ?? host.current.attachShadow({ mode: 'open' })
-    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS }), clean(uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } })))
-    return uiBehave(root, m => {
-      const cmd = m.cmd as { do?: string; prompt?: string } | undefined
-      if (m.laki === 'do' && cmd?.do === 'send' && typeof cmd.prompt === 'string' && cmd.prompt.trim()) return (send.current(cmd.prompt.trim()), true)
-      // a copy of words the block shows: at once; else (a button whose label isn't what it copies, a hidden character)
-      // you see what it would copy first, on a card: an agent's answer can't put a command you didn't read in your clipboard
-      if (m.laki === 'copy' && typeof m.text === 'string') {
-        const text = m.text
-        const seen = !HIDDEN.test(text) && !!text.trim() && (root.textContent ?? '').includes(text.trim())
-        if (!seen && (text.length > 2000 || HIDDEN.test(text))) return
-        void said((seen ? Promise.resolve(true) : ask("Copy this?", { text, ok: "Copy" })).then(ok => (ok ? navigator.clipboard.writeText(text) : undefined)), "Couldn't copy")
-      }
-      if (m.laki === 'open' && typeof m.url === 'string' && /^https?:\/\//i.test(m.url)) openExternal(m.url)
-    })
-  }, [spec])
-  if (!spec)
-    return (
-      <pre>
-        <code>{json}</code>
-      </pre>
-    )
-  return <div ref={host} className="widget-body rd-ui" />
 }
 
 // #10: a search step's results (share.ts foundOf), under the tool line it's on: a web search's pages (a click opens one in

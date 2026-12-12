@@ -11,7 +11,8 @@ import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP,
 import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
-import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
+import { BACKENDS, ChatAct, Message, openAsks, Tools, turns } from './Ai'
+import type { ChatUi } from './UiBlock'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
 import { BotArtifacts, BotBatches, BotCost, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
@@ -732,6 +733,11 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
     })
   }
   const pick = (id: string, n: number, only?: string[]) => (setErr(''), api.call('aiAnswer', { id, n, chat, only }).catch(fail(setErr)))
+  // F15: a laki-ui block's send button: its words as your next message here, or in the box for you to read first
+  const chatUi = useMemo<ChatUi>(() => ({
+    send: text => void api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text, queue: true }).catch(fail(setErr)),
+    fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),
+  }), [b.id, thread?.id])
   const link = useMemo(() => linkWorkspaces(view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: wsName(w) }))), [view.workspaces])
   const open = openAsks(d?.chat)
   const groups = d ? turns(d.chat) : []
@@ -785,6 +791,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
         <ScrollEdge glass />
         <PageRuns>
         <LoneRefs.Provider value={lone}>
+        <ChatAct.Provider value={chatUi}>
         <div className="ai-col">
           {!groups.length ? (
             <div className="ai-hello">
@@ -810,6 +817,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
           )}
           <div ref={end} />
         </div>
+        </ChatAct.Provider>
         </LoneRefs.Provider>
         </PageRuns>
       </div>

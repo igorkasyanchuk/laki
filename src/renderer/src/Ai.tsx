@@ -3,13 +3,15 @@
 // folded into one line, the composer at the bottom; Calls: each ask with its tokens, cost and time; Info: how it runs
 // and pays, what it spent, what it can do. Off, or OpenRouter without a key: a note.
 import { sendKeyName, sendTip } from '../../shared/keys'
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
 import { api, bridge, openExternal } from './api'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
 import { linkWorkspaces, wsLink } from './links'
-import { Markdown } from './MarkdownView'
+import { Markdown, UiBlocks } from './MarkdownView'
+import { type ChatUi, UiBlock } from './UiBlock'
+import { uiCap } from '../../shared/uiBlock'
 import { Modal } from './panels'
 import { type Complete, type Inserts, PromptInput, useDraft } from './PromptInput'
 import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, Page, ScrollEdge, usePageSide, useToastLift } from './ui'
@@ -190,13 +192,18 @@ export function AiPage({
   ) : null
 
   const newChat = () => api.call('aiNew').then(() => (load(), loadPast()), e => setErr(e.message))
+  // F15: a laki-ui block's send button: its words as your next message, or in the box for you to read first
+  const chatUi = useMemo<ChatUi>(() => ({
+    send: text => void api.call('aiAsk', { text, queue: true }).catch(e => setErr(e.message)),
+    fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),
+  }), [])
   // an earlier chat taken up again: the one here goes in the list
   const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => (load(), loadPast()), e => setErr(e.message)))
   const rmPast = (c: AiPast) => void confirm('Delete this chat?', { text: c.title, ok: 'Delete', danger: true }).then(y => y && api.call('aiChatRm', { id: c.id }).then(loadPast, e => setErr(e.message)))
   const firstAsk = d?.chat.find(m => m.role === 'user')
   const groups = d ? turns(d.chat) : []
   const thread = (
-          <>
+          <ChatAct.Provider value={chatUi}>
             <div className="ai-thread" aria-live="polite">
               <ScrollEdge glass />
               <div className="ai-col">
@@ -316,7 +323,7 @@ export function AiPage({
                 </div>
               )}
             </div>
-          </>
+          </ChatAct.Provider>
   )
   useEffect(() => {
     if (!compact) return
@@ -624,13 +631,19 @@ const Stamp = ({ at }: { at: number }) => (
     {new Date(at).toDateString() === new Date().toDateString() ? clock(at) : dayClock(at)}
   </time>
 )
+// F15: a chat's laki-ui blocks (UiBlock): its send buttons' words go through the page's chat (AiPage's, a bot's: ChatAct);
+// none given (a spec's chat, an extension's), they do nothing
+export const ChatAct = createContext<ChatUi | undefined>(undefined)
+const NO_ACT: ChatUi = { send: () => {}, fill: () => {} }
 // act: beside its time over it on hover (F9: a bot's Start a thread); foot: under it (its threads' chips)
 export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void; stamp?: boolean; act?: ReactNode; foot?: ReactNode }) {
   const at = stamp && m.at > 0 ? <Stamp at={m.at} /> : null
   // several in one question (ask.act.items): a box each, all ticked; the text's first paragraph is the question (its
   // list, there for the model and the CLI, is drawn here as the boxes)
   const items = m.ask?.act?.items
-  const src = useMemo(() => link(items ? m.text.split('\n\n')[0] : m.text), [m.text, link, !items])
+  const src = useMemo(() => uiCap(link(items ? m.text.split('\n\n')[0] : m.text)), [m.text, link, !items]) // F15: its first 4 blocks drawn
+  const chatAct = useContext(ChatAct) ?? NO_ACT
+  const draw = useMemo(() => (json: string) => <UiBlock json={json} chat={chatAct} inert={!!m.laki} />, [chatAct, !!m.laki])
   const [off, setOff] = useState<Set<string>>(new Set()) // the ones unticked
   const ticked = items?.filter(i => !off.has(i.id)) ?? []
   const answered = m.ask?.picked !== undefined
@@ -659,7 +672,9 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
           {at}
           <b>Laki</b> {lakiLines(m.text)}
         </summary>
-        <Markdown src={m.text.split('\n').slice(1).join('\n')} chat />
+        <UiBlocks.Provider value={draw}>
+          <Markdown src={uiCap(m.text.split('\n').slice(1).join('\n'))} chat />
+        </UiBlocks.Provider>
         {foot}
       </details>
     )
@@ -681,7 +696,9 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
       <div className="ai-body">
         {at}
         {act}
-        <Markdown src={src} chat />
+        <UiBlocks.Provider value={draw}>
+          <Markdown src={src} chat />
+        </UiBlocks.Provider>
         {!!m.images?.length && <Thumbs paths={m.images} /> /* a screenshot it took (laki_screenshot) */}
         {items && (
           <>

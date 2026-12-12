@@ -5,6 +5,7 @@
 // has a chat of its own (the Specs page's side panel), kept in its folder (.chat.json), which ends after PLAN_CHAT_IDLE
 // unused: the next ask starts a new one, unless aiContinue takes it up again. One ask at a time, in any chat. Its `ai`
 // event says which chat as `of` ('' the AI page's): an `id` would make it a reply.
+import { UI_LINES } from '../shared/uiBlock.ts'
 import { secretsIn } from '../shared/secrets.ts'
 import { vaultSaved } from './botVault.ts'
 import { type ChildProcess, type ChildProcessByStdio, execFile, spawn } from 'node:child_process'
@@ -138,7 +139,8 @@ ask, choice, case (text, numbers, JS), action, wait, save, llm (an AI call; json
 at a time with laki_ask (options to tap): what starts it and what it works on, its steps, where it routes, what it keeps or posts, how it tells them it's done; for a change, ask when what they want isn't clear. The user reads and saves it in Laki before it runs; then laki_workflow_run starts it on a task. A change you make to only a runnable one's settings (budget, turns, at once, when done, Start's inputs and their defaults, a block's timeout, retry, model or effort, names) keeps it running as before; any other change waits for their save. A scheduled task's settings (times, prompt, agent, where, workflow, time limit, what it keeps, when it tells them): laki_schedule_set, only what they asked to change.
 Make a Laki extension (also called a widget or a plugin, the same thing: a small live page in the sidebar, a clock, a count, a chart), or change one you made or the user let you edit (by asking you in its page's chat), yourself (the rest of the user's own you can only read): laki_extension_guide first, an example with laki_extension_read, then laki_extension_write. Before writing a new one, ask the user at least 2 questions about it, one at a time with laki_ask (what it shows and from where, where it sits: sidebar, top bar, status bar, a rail or sidebar foot button, what a click does), even when the ask seems clear. It is saved off (one that was on stays on when only its looks changed: the result's note says which): tell the user what its fetch runs and link its page, [its name](laki://settings/widgets/<its id>), where they look at it, edit it and turn it on.
 Where any of the user's extensions shows (the Desk, the sidebar, a bar, a button), its size, how often it fetches and its settings: laki_extension_set changes them, no file to write; it never turns one on.
-Answer in a few plain sentences: what you did (workspace names) or what you found.`
+Answer in a few plain sentences: what you did (workspace names) or what you found.
+${UI_LINES}`
 
 // Laki's skill for its AI (Settings › AI, unset: on): more tools, and what they're for in its instructions
 const skilled = () => state.settings?.ai?.skill !== false
