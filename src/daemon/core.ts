@@ -31,7 +31,9 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck } from '../shared/types.ts'
+  type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
+import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
+import { promptAdd, promptNoise } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
 import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
@@ -4153,23 +4155,33 @@ const keysAt = new Map<string, number>() // when you last typed into a tab: its 
 
 // your prompts, for the prompt boxes' history (↑ in an empty box, Settings › Keys' Prompt history): what you send through
 // Laki (a send, a new workspace's or tab's, Laki AI's) and type into claude yourself; never an agent's or Laki's own
-// (PR fixes, checks, workflows). <data>/prompts.json, newest last, the same text again moved to the end, PROMPTS_MAX
+// (PR fixes, checks, workflows). <data>/prompts.json, newest last, the same words again (any spacing or case) moved to
+// the end with where they went now, PROMPTS_MAX; a bare ack (ok, yes, так…) or two letters not kept (U18,
+// shared/promptHistory.ts). at: its workspace's id, or where it went (a chat, a bot; its project from its workspace)
 // ponytail: codex's typed in its terminal aren't caught (its notify comes as the turn ends)
 export const PROMPTS_MAX = 500
-let prompts: { text: string; at: number; ws?: string }[] | undefined
+let prompts: PromptRec[] | undefined
 const promptsFile = () => join(dir, 'prompts.json')
-export function promptKeep(text: unknown, ws?: string) {
+export function promptKeep(text: unknown, at?: string | PromptCtx) {
   const t = typeof text === 'string' ? text.trim().slice(0, 4000) : ''
-  if (!t || t.startsWith('/')) return // a /command isn't a prompt to send again
+  if (!t || t.startsWith('/') || promptNoise(t)) return // a /command isn't a prompt to send again
+  const o: PromptCtx = typeof at === 'string' ? { ws: at } : (at ?? {})
+  const project = o.project ?? state.workspaces.find(w => w.id === o.ws)?.project
   prompts ??= (readJson(promptsFile()) as typeof prompts) ?? []
-  prompts = [...prompts.filter(x => x.text !== t), { text: t, at: Date.now(), ...(ws && { ws }) }].slice(-PROMPTS_MAX)
+  prompts = promptAdd(prompts, { text: t, at: Date.now(), ...Object.fromEntries(Object.entries({ ...o, project }).filter(([, v]) => typeof v === 'string' && v)) }, PROMPTS_MAX)
   try {
     writeAtomic(promptsFile(), JSON.stringify(prompts), 0o600) // R7
   } catch {} // unwritable: kept for this run
 }
+// newest first, each with where it went in words (where: its label, else its workspace's or project's name) and an
+// older one's project from its workspace
 export function promptList() {
   prompts ??= (readJson(promptsFile()) as typeof prompts) ?? []
-  return [...prompts].reverse()
+  return [...prompts].reverse().map(x => {
+    const w = x.ws ? state.workspaces.find(y => y.id === x.ws) : undefined
+    const project = x.project ?? w?.project
+    return { ...x, ...(project && { project }), where: x.label ?? (w ? wsShown(w) : state.projects.find(p => p.id === project)?.name) }
+  })
 }
 export const agentCaller = (from?: unknown) => agentTab(from)?.workspace
 // a scheduled task's Start fresh tab or an agent's helper you typed in, messaged or answered (main.ts' input, send,

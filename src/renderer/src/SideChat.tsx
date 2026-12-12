@@ -13,7 +13,7 @@ import { UserMsgActions } from './UserMsg'
 type Said = { who: 'you' | 'agent'; text: string; at: number }
 // V20: its box the compact composer: pictures and files pasted or dropped, the mic, @ files, ↑ your prompts, a draft
 // per tab (kept as Laki AI's are)
-export function SideChat({ tab, onSent, complete }: { tab: TabView; onSent: (text: string) => void; complete?: Complete }) {
+export function SideChat({ tab, project, onSent, complete }: { tab: TabView; project?: string; onSent: (text: string) => void; complete?: Complete }) {
   const [s, setS] = useState<{ said: Said[]; busy: boolean; forks: boolean } | null>(null)
   const [text, setText, images, setImages] = useDraft(`side:${tab.id}`)
   const [saving, setSaving] = useState(false)
@@ -81,6 +81,7 @@ export function SideChat({ tab, onSent, complete }: { tab: TabView; onSent: (tex
       <div className="sc-dock">
         <Composer size="compact" running={!!s?.busy}>
           <PromptInput
+            history={{ chat: `side:${tab.id}`, ws: tab.workspace, project, here: 'This side chat', recent: () => (s?.said ?? []).filter(m => m.who === 'you') }}
             value={text}
             onChange={setText}
             images={images}

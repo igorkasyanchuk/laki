@@ -14,7 +14,7 @@ import { ago } from '../../shared/widget'
 import { widgetPrompt } from '../../shared/widgetGuide'
 import { STARTER_KINDS, STARTERS } from '../../shared/widgetStarters'
 import type { UiProblem } from '../../shared/widgetUi'
-import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
+import { BACKENDS, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
 import { api as daemon, bridge } from './api'
 import type { DeskAsk } from './Desk'
@@ -395,6 +395,7 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
       <div className="ext-ai-dock">
         <Composer size="compact" running={busy} className="ai-composer">
           <PromptInput
+            history={{ chat: chat || 'widget:', here: 'This chat', recent: () => yourMsgs(d?.chat) }}
             value={text}
             onChange={setText}
             images={images}

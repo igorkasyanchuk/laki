@@ -84,7 +84,7 @@ export function readerJump(tab: string, to: { who: string; text: string; at?: nu
   dispatchEvent(new CustomEvent('laki-reader-jump', { detail: tab }))
 }
 
-export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: ReaderApi; active: boolean; look?: ReaderLook }) {
+export function Reader({ tab, project, api, active, look = {} }: { tab: TabView; project?: string; api: ReaderApi; active: boolean; look?: ReaderLook }) {
   const [big, setBig] = useState<{ src: string; alt: string } | null>(null) // a message's picture, large
   // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send;
   // --rd-dock, the box's room at the Reader's foot: Frosted floats it over the chat (looks/frosted.css)
@@ -147,7 +147,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   const scroll = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const hidden = useHiddenPaste(box, text) // #6: a paste's hidden characters
-  const [histMenu, history] = usePromptHistory(box, setText) // ↑ in the empty box: your prompts
+  const [histMenu, history] = usePromptHistory(box, setText, { ws: tab.workspace, project, here: 'This workspace' }) // ↑ in the empty box: your prompts (U18: this workspace's first)
   const at = useComplete(box, api.mentions && { key: tab.id, mentions: () => api.mentions!(tab) }, setText) // @ a workspace or project
   // the mic, as the prompt box's (PromptInput): Voice's cloud records into this box (a click starts, the next writes it
   // down; the phone's page too, voiceText at Answer), else macOS dictation in the app

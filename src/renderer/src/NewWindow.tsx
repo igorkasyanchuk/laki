@@ -328,6 +328,7 @@ export function QuickWindow() {
       </div>
       <Composer size="compact">
         <PromptInput
+          history={t?.kind === 'ai' ? { chat: 'ai', here: 'Laki AI' } : t?.kind === 'send' ? { ws: keepWs, project: view.workspaces.find(w => w.id === keepWs)?.project, here: 'This workspace' } : { project: t?.project }}
           value={text}
           onChange={change}
           images={images}

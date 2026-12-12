@@ -1339,6 +1339,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         <Composer size="hero">
           {prompting ? (
             <PromptInput
+              history={{ project: p.project }}
               value={p.prompt ?? ''}
               onChange={prompt => set({ prompt })}
               images={images}

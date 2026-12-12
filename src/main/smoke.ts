@@ -908,6 +908,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U19: your message's bar: Edit puts its words in the box; Delete, its answer after it, asks first, then both go
     ['msg-edit', click('.ai-user .msg-acts [aria-label^="Edit:"]'), () => js<boolean>("document.querySelector('.ai-composer textarea')?.value === 'Look at the open PRs'")],
     ['msg-delete', async () => (await click('.ai-user .msg-acts [aria-label="Delete"]')(), await answer('Delete')), async () => (await waitFor(async () => !(await has('.ai-user')), 'the message gone'), !(await hasText('.ai-thread', 'On it: one workspace in shop.')))],
+    // U18: the box's prompt history opens on this bot's (the strip's This bot), short, the keys' (no row lit under a
+    // still mouse); All lists every one; Esc closes it
+    ['history-scope', () => js(`document.querySelector('.ai-composer textarea').dispatchEvent(new Event('laki-history'))`), async () => (await hasText('.menu-seg [aria-selected="true"]', 'This bot')) && (await hasText('.menu .menu-item', 'Look at the open PRs')) && (await has('.menu[data-nav="key"]')) && js<boolean>("parseFloat(document.querySelector('.menu').style.maxHeight) <= 360")],
+    ['history-all', () => clickText('.menu-seg button', 'All'), () => hasText('.menu-seg [aria-selected="true"]', 'All')],
+    ['history-close', key('Escape'), async () => !(await has('.menu-seg'))],
     // Bots' list like the sidebar's rows, no × and no room kept past the lights (Page's close, flush); pinned on top and
     // on the rail; its Memory tab; ⋯ › Settings' tabs
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],

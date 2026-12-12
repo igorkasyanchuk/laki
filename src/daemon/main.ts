@@ -11,6 +11,7 @@ import type { Socket } from 'node:net'
 import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
+import { chatCtx } from '../shared/promptHistory.ts'
 import { aiAllow, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
 import { rotateLog, writeAtomic } from '../shared/conn.ts'
@@ -323,7 +324,7 @@ const api = {
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
   botRouteMove: (p: In<typeof botRoute.botRouteMove>) => botRoute.botRouteMove(p), // A26: a routed message's Send elsewhere (the user's)
   botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string; target?: string; byClient?: string }, c) =>
-    (b => (ws => (ws || p?.byClient || botsMod.botHeard(b.id), p?.byClient && clientBots.clientAsked(p.byClient, b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue && !p?.byClient, ...(typeof p?.target === 'string' && { target: p.target }), ...(ws ? { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` } : p?.byClient && { origin: `${clientsMod.clientName(p.byClient)}'s request`, client: p.byClient }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope); X12: a trusted client's, never your word, its answer to its webhook
+    (b => (ws => (ws || p?.byClient || (botsMod.botHeard(b.id), core.promptKeep(p?.text, { chat: botsMod.botAskChat(b, p?.thread).chat, bot: b.id, label: b.name, project: b.projects?.[0] })), p?.byClient && clientBots.clientAsked(p.byClient, b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue && !p?.byClient, ...(typeof p?.target === 'string' && { target: p.target }), ...(ws ? { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` } : p?.byClient && { origin: `${clientsMod.clientName(p.byClient)}'s request`, client: p.byClient }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope); X12: a trusted client's, never your word, its answer to its webhook
   botPlan: (p: Parameters<typeof botBatch.botPlan>[0]) => botBatch.botPlan(p), // W8: laki_bot_plan: a Map-Reduce batch, its card to run it
   botBatchStart: (p: Parameters<typeof botBatch.botBatchStart>[0]) => botBatch.botBatchStart(p), // the card's Run plan (the window's too)
   botBatchCancel: (p: Parameters<typeof botBatch.botBatchCancel>[0]) => botBatch.botBatchCancel(p),
@@ -509,7 +510,7 @@ const api = {
   turnRewind: async (p: In<typeof turnRewind>) => (r => (core.streakReset(p?.ws ?? core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a rewind'), r))(await turnRewind(p)), // its files as before turn n
   turnFork: (p: In<typeof turnFork>) => turnFork(p), // a new workspace on turn n's files
   contextExcise: (p: In<typeof contextExcise>) => contextExcise(p), // a Claude chat's heavy tool outputs; ids: forked without them, in a new tab
-  sideAsk: (p: In<typeof sideAsk>) => sideAsk(p), // Side chat: a question about an agent's work beside it (its chat forked)
+  sideAsk: (p: In<typeof sideAsk>) => (core.promptKeep(p?.text, { chat: `side:${p?.tab}`, ws: core.state.tabs.find(t => t.id === p?.tab)?.workspace }), sideAsk(p)), // Side chat: a question about an agent's work beside it (its chat forked); U18: in your prompts, its own
   sideState: (p: In<typeof sideState>) => sideState(p),
   sideNew: (p: In<typeof sideNew>) => sideNew(p),
   alertShow: (p: In<typeof alertShow>) => alertShow(p), // laki alert: a card on screen; with choices, resolves as you pick (alerts.ts)
@@ -551,7 +552,7 @@ const api = {
   reviewSteps: (p: In<typeof reviewSteps>) => reviewSteps(p), // R13: the Review tab's Walk through, by Laki AI; the user's and their phone's
   artifactHosts: (p: In<typeof artifactHosts>) => artifactHosts(p), // S18: what a report's page loads that its CSP blocks
   artifactAllow: (p: In<typeof artifactAllow>) => artifactAllow(p), // S18: Allow for this report
-  aiAsk: ({ from, laki: _, origin: _o, sender: _s, ...p }: In<typeof aiAsk> & { from?: Who }, c) => (core.agentCaller(from) ? aiAsk(byAgent(from!, p), asAgent(from!)) : (core.promptKeep(p.text), aiAsk(p, aiRpcOf(c)))), // a remote ask's tools: the phone's gates (REMOTE_NO, D7's level), a queued one's too (its own rpc) // Laki's own AI (yours: its text in your prompts' history): its tools call this API here; from: whoCalls'
+  aiAsk: ({ from, laki: _, origin: _o, sender: _s, ...p }: In<typeof aiAsk> & { from?: Who }, c) => (core.agentCaller(from) ? aiAsk(byAgent(from!, p), asAgent(from!)) : (core.promptKeep(p.text, chatCtx(p.chat)), aiAsk(p, aiRpcOf(c)))), // a remote ask's tools: the phone's gates (REMOTE_NO, D7's level), a queued one's too (its own rpc) // Laki's own AI (yours: its text in your prompts' history): its tools call this API here; from: whoCalls'
   aiUnqueue: (p: In<typeof aiUnqueue>) => aiUnqueue(p), // a message sent while it answered, taken back before it goes
   aiRewind: (p: In<typeof aiRewind>) => aiRewind(p), // U19: Edit from here, Delete: the chat cut from one of your messages
   aiState: ({ from, ...p }: In<typeof aiState> & { from?: Who }) => (core.agentCaller(from) ? { ...aiState({ chat: agentChat(String(from?.tab)) }), calls: [], totals: aiTotals([]) } : aiState(p)), // an agent's: its own chat (S2), not yours, your calls or what they cost; chat: a spec's or brainstorm's (planChat), else the AI page's

@@ -1176,7 +1176,8 @@ export type MenuItem =
   | (ItemBase & { run: () => void; cmd?: () => void; items?: never }) // cmd: what a ⌘-click or ⌘⏎ does instead (the + menu's: a tab of its own)
   | (ItemBase & { items: MenuItem[]; run?: never }) // a submenu: hover, a click, → or ⏎ opens it beside
   | { head: string }
-  | { filter: string; typed?: (q: string) => MenuItem } // typed: an item for what's typed itself, first (a Desk tab's emoji); null: none
+  | { filter: string; typed?: (q: string) => MenuItem; cap?: true } // typed: an item for what's typed itself, first (a Desk tab's emoji); null: none; cap: short (360px at most), above its anchor when there's room (U18: prompt history's)
+  | { seg: { label: string; on: boolean; run: () => void }[]; note?: string } // U18: a segmented strip under the filter (prompt history's This chat · Project · All), a note under it
   | { colors: string[]; value?: string; pick: (c: string) => void }
   | { emojis: [string, string][]; value?: string; pick: (e: string) => void } // a grid of them, each with the words a filter matches
   | null
@@ -1212,12 +1213,13 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   const grown = useRef<HTMLElement>(undefined) // the opener it grew out of: once per opener (another opener reuses this menu)
   const box = useRef<HTMLDivElement>(null)
   const filter = all.find(it => !!it && 'filter' in it) as Extract<MenuItem, { filter: string }> | undefined
+  const segs = all.find(it => !!it && 'seg' in it) as Extract<MenuItem, { seg: unknown }> | undefined
   const [q, setQ] = useState('')
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const typed = (q.trim() && filter?.typed?.(q.trim())) || null
   const grid = all.find(it => !!it && 'emojis' in it) as Extract<MenuItem, { emojis: unknown }> | undefined
   const gridShown = grid ? grid.emojis.filter(([, w]) => words.every(x => w.includes(x))) : []
-  const shown = [...(typed ? [typed] : []), ...all.filter(it => it !== filter && (it === grid || !words.length || (isAct(it) && (it.foot || words.every(w => `${it.label} ${it.sub ?? ''}`.toLowerCase().includes(w))))))]
+  const shown = [...(typed ? [typed] : []), ...all.filter(it => it !== filter && it !== segs && (it === grid || !words.length || (isAct(it) && (it.foot || words.every(w => `${it.label} ${it.sub ?? ''}`.toLowerCase().includes(w))))))]
   const items = shown.filter(it => !isAct(it) || !it.foot)
   const foot = shown.filter((it): it is Act => isAct(it) && !!it.foot)
   const main = items.filter(isAct)
@@ -1280,6 +1282,16 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     go?.()
   }
   const elOf = (a: Act) => box.current?.querySelectorAll('.menu-item')[acts.indexOf(a)] ?? null
+  // U18: one highlight, .sel. As it opens, and after ↑↓ or the wheel, the menu is the keys' (data-nav="key": a row
+  // under a still mouse isn't lit, styles.css); the mouse moved 2px or more takes it back (its rows follow it again)
+  const navAt = useRef<[number, number] | undefined>(undefined)
+  const keyNav = () => ((navAt.current = undefined), box.current?.setAttribute('data-nav', 'key'))
+  const pointerNav = (e: { clientX: number; clientY: number; pointerType: string }) => {
+    if (e.pointerType === 'touch' || box.current?.dataset.nav !== 'key') return
+    const a = navAt.current
+    if (!a) navAt.current = [e.clientX, e.clientY]
+    else if (Math.hypot(e.clientX - a[0], e.clientY - a[1]) >= 2) box.current.setAttribute('data-nav', 'pointer')
+  }
   const colors = items.find(it => !!it && 'colors' in it) as Extract<MenuItem, { colors: string[] }> | undefined
   // keys go to the menu while it's open (not to the terminal under it); ⌘ shortcuts still work
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -1291,8 +1303,8 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     e.stopPropagation()
     const k = e.key.toLowerCase()
     if (e.key === 'Escape' || (e.key === 'ArrowLeft' && onBack)) (onBack ?? onClose)()
-    else if (e.key === 'ArrowDown') setSel((sel + 1) % acts.length)
-    else if (e.key === 'ArrowUp') setSel((sel <= 0 ? acts.length : sel) - 1)
+    else if (e.key === 'ArrowDown') keyNav(), setSel((sel + 1) % acts.length)
+    else if (e.key === 'ArrowUp') keyNav(), setSel((sel <= 0 ? acts.length : sel) - 1)
     else if ((e.key === 'Enter' || (e.key === 'ArrowRight' && acts[sel]?.items)) && acts[sel]) pick(acts[sel], elOf(acts[sel]), true, e.metaKey)
     else if (e.key === 'Enter' && grid && gridShown.length) (onClose(), grid.pick(gridShown[0][0])) // the first emoji the filter left
     else if (colors && /^[0-9]$/.test(k) && +k <= colors.colors.length) {
@@ -1322,7 +1334,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     el.style.top = px(anchor.bottom + 4)
     // the window's height, not CSS's 70vh: a workspace's menu scrolled its last items (Delete) out of sight; still too
     // tall, its rows packed and their lines under dropped (data-tight), then it scrolls
-    el.style.maxHeight = px(window.innerHeight - 12)
+    el.style.maxHeight = px(filter?.cap ? Math.min(360, Math.max(180, anchor.top - 16)) : window.innerHeight - 12)
     el.removeAttribute('data-tight')
     const list = el.querySelector<HTMLElement>('.menu-list')
     if (list && list.scrollHeight > list.clientHeight + 1) el.setAttribute('data-tight', '')
@@ -1389,6 +1401,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     el.style.setProperty('--ox', px(x - left))
     el.style.setProperty('--oy', px(y - top))
     if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left, top, w, h })
+    if (filter?.cap && anchor.top >= 196) (el.style.top = 'auto'), (el.style.bottom = px(window.innerHeight - anchor.top + 4)) // docked above its box, its filter shrinking it toward the box
   }, [anchor])
   // its opener dims while it's open: the two read as one object
   useEffect(() => {
@@ -1398,8 +1411,18 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   }, [from])
   const pos = align === 'left' ? { left: anchor.left } : { right: window.innerWidth - anchor.right }
   const menu = (
-      <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" data-align={align} ref={el => ((box.current = el), onBox?.(el))} style={opener && !beside && ANCHORS ? undefined : { top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={track}>
+      <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" data-align={align} ref={el => ((box.current = el), onBox?.(el))} style={opener && !beside && ANCHORS ? undefined : { top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={e => (pointerNav(e), track(e))} onWheel={keyNav} data-nav="key">
         {filter && <input className="menu-filter" value={q} placeholder={filter.filter} aria-label="Filter" spellCheck={false} autoFocus={!matchMedia('(pointer: coarse)').matches /* no keyboard popping up on a phone */} onChange={e => (setQ(e.target.value), setSel(-2))} />}
+        {segs && (
+          <div className="menu-seg" role="tablist" aria-label="Which">
+            {segs.seg.map(x => (
+              <button key={x.label} type="button" role="tab" aria-selected={x.on} className={x.on ? 'on' : ''} onPointerDown={e => e.preventDefault() /* the filter keeps the keys */} onClick={x.run}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {segs?.note && <div className="menu-seg-note">{segs.note}</div>}
         <div className="menu-list">
           {items.map((it, i) =>
             !it ? (
@@ -1471,7 +1494,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
         data-tip={it.tip}
         onClick={e => pick(it, e.currentTarget, e.detail === 0, e.metaKey)}
         onPointerEnter={e => (el => guard(e, () => hover(it, el)))(e.currentTarget)}
-        onPointerMove={e => guard(e, () => setSel(acts.indexOf(it)))} // the one under the mouse is ⏎'s, as in a native menu
+        onPointerMove={e => box.current?.dataset.nav !== 'key' && guard(e, () => setSel(acts.indexOf(it)))} // the one under the mouse is ⏎'s, as in a native menu (once it moves: pointerNav)
       >
         <span className="menu-icon">{it.mark ?? (it.icon && <Icon name={it.icon} />)}</span>
         <span className={`menu-text${long ? ' keep' : ''}`}>

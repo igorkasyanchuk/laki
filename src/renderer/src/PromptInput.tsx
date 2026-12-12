@@ -12,7 +12,9 @@ import { maskSecrets } from '../../shared/secrets'
 import { linesOf, longPaste, pastedFile, plainKey } from './paste'
 import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
-import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, type Trigger, triggerAt, withPaths } from './text'
+import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, said, type Trigger, triggerAt, withPaths } from './text'
+import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHistory'
+import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
 import { useSecretHint } from './secretHint'
 import { cloudVoice, fnOn, historyOpen, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
@@ -262,20 +264,32 @@ export const aiCompleteOf = (view: View | null, project?: string): Complete => (
 
 // your prompts (the daemon's, newest first) for a box: ↑ in an empty one, or Settings › Keys' Prompt history (App sends
 // laki-history to a [data-history] box), a menu to search them; a pick replaces the box's text, for you to edit and
-// send. ponytail: the filter reads a prompt's first 120 characters (the menu's label) and where and when it went
-export function usePromptHistory(box: RefObject<HTMLTextAreaElement | null>, pick: (text: string) => void): [ReactNode, () => void] {
+// send. U18: scope, where the box is: its strip's here (This chat, This bot…: its own, with recent's messages the file
+// doesn't have yet), Project and All (where each went); it opens on the first that has any. Short, above the box.
+// ponytail: the filter reads a prompt's first 120 characters (the menu's label) and where and when it went
+export type HistScope = PromptScope & { here?: string; recent?: () => { text: string; at: number }[] }
+export function usePromptHistory(box: RefObject<HTMLTextAreaElement | null>, pick: (text: string) => void, scope: HistScope = {}): [ReactNode, () => void] {
   const [menu, openMenu] = useMenu()
   const open = () => {
     const el = box.current
     if (!el) return
-    void api.call<{ text: string; at: number; ws?: string }[]>('prompts').then(
-      list =>
-        openMenu(el.getBoundingClientRect(), [
-          { filter: list.length ? `Search your ${list.length} prompts…` : 'No prompts yet' },
-          ...list.slice(0, 300).map(x => ({ label: x.text.replace(/\s+/g, ' ').slice(0, 120), sub: [x.ws, ago(x.at)].filter(Boolean).join(' · '), tip: x.text.length > 120 ? x.text.slice(0, 600) : undefined, run: () => (pick(x.text), requestAnimationFrame(() => (el.focus(), el.setSelectionRange(x.text.length, x.text.length)))) }) as MenuItem),
-        ]),
-      () => {},
-    )
+    void api.call<(PromptRec & { where?: string })[]>('prompts').then(all => {
+      const at = el.getBoundingClientRect() // one anchor: a scope's switch keeps the menu where it is, its filter as typed
+      const here = withRecent(promptsIn(all, scope, 'here'), scope.recent?.() ?? [])
+      const of = (m: PromptMode) => (m === 'here' ? here : promptsIn(all, scope, m))
+      const modes = promptModes(scope)
+      const first = modes.find(m => of(m).length) ?? modes[0]
+      const names: Record<PromptMode, string> = { here: scope.here ?? 'Here', project: 'Project', all: 'All' }
+      const show = (m: PromptMode) => {
+        const list = of(m)
+        openMenu(at, [
+          { filter: list.length ? `Search ${list.length} prompt${list.length === 1 ? '' : 's'}…` : 'No prompts yet', cap: true },
+          ...(modes.length > 1 ? [{ seg: modes.map(x => ({ label: names[x], on: x === m, run: () => show(x) })), ...(m === first && first !== modes[0] && { note: `None from ${names[modes[0]].toLowerCase()} yet` }) }] : []),
+          ...list.slice(0, 300).map(x => ({ label: x.text.replace(/\s+/g, ' ').slice(0, 120), sub: [m !== 'here' && (x as { where?: string }).where, ago(x.at)].filter(Boolean).join(' · '), tip: x.text.length > 120 ? x.text.slice(0, 600) : undefined, run: () => (pick(x.text), requestAnimationFrame(() => (el.focus(), el.setSelectionRange(x.text.length, x.text.length)))) }) as MenuItem),
+        ])
+      }
+      show(first)
+    }, (e: Error) => void said(Promise.reject(e), 'Prompt history'))
   }
   useEffect(() => {
     const el = box.current
@@ -314,6 +328,7 @@ export function PromptInput(p: {
   artifacts?: () => Promise<ArtPick[]> // ＋ › Artifacts… (artifactPick): picked ones attached by their paths (ArtPick.tsx); with local only
   vault?: (value: string) => void // a bot's box: a pasted secret's Save to vault… (secretHint), never sent
   local?: boolean // its agent runs on this Mac (not an SSH host's or a codespace's): a file too big to attach goes as its path (keepFile)
+  history?: HistScope // U18: where its ↑ history looks first (usePromptHistory)
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const hint = useSecretHint(p.value, p.onChange, { ws: p.ws, send: p.onSubmit, vault: p.vault })
@@ -330,7 +345,7 @@ export function PromptInput(p: {
   const cloud = cloudVoice()
   const talk = () => (voice.phase === 'listening' ? voiceStop() : (box.current?.focus(), void voiceStart()))
   const said = useHistory().list.length > 0
-  const [histMenu, history] = usePromptHistory(box, t => p.onChange(t))
+  const [histMenu, history] = usePromptHistory(box, t => p.onChange(t), p.history)
   // an extension's text at the cursor (over what's selected), the box focused after it
   const insertText = (t: string) => {
     const el = box.current

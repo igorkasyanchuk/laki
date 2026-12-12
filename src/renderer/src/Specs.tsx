@@ -11,7 +11,7 @@ import { memo, type MouseEvent, useEffect, useMemo, useRef, useState } from 'rea
 import { BRAINSTORM_OUTPUT, brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planRef } from '../../shared/plans'
 import { type AiMsg, PLAN_KINDS, type Plan, type PlanFile, type PlanKind, type PlanTemplate, type Project } from '../../shared/types'
 import { ago } from '../../shared/widget'
-import { Message, openAsks, Tools, turns } from './Ai'
+import { Message, openAsks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
 import { api as daemon, bridge, daemonBase } from './api'
 import { DiagramEditor, DiagramLinksCtx, DiagramView } from './diagram'
@@ -672,6 +672,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
         )}
         <Composer size="compact" running={!!d?.busy} className={`ai-composer ${api.aiOn ? '' : 'off'}`}>
           <PromptInput
+            history={{ chat, project: plan.project, here: 'This chat', recent: () => yourMsgs(d?.chat) }}
             value={text}
             onChange={setText}
             images={images}

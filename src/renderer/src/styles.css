@@ -969,6 +969,17 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .menu-icon { width: 14px; display: inline-flex; color: var(--muted); }
 .menu-item.danger .menu-icon { color: var(--error); }
 .menu-item.good, .menu-item.good .menu-icon { color: var(--done); } /* an approval: green as a removal is red */
+/* U18: one highlight, .sel: while the menu is the keys' (ui.tsx Menu data-nav: as it opens, after ↑↓ or the wheel) a
+   row under a still mouse stays unlit, over every look's hover; the mouse moved hands it back */
+.menu[data-nav='key'] .menu-item:hover:not(.sel) { background: none; color: inherit; box-shadow: none; text-shadow: none; }
+.menu[data-nav='key'] .menu-item.danger:hover:not(.sel) { color: var(--error); }
+.menu[data-nav='key'] .menu-item.good:hover:not(.sel) { color: var(--done); }
+.menu[data-nav='key'] .menu-item:hover:not(.sel)::before { content: none; }
+.menu-seg { flex: none; display: flex; gap: var(--sp-1); margin: 0 1px var(--sp-3); padding: var(--sp-1); border-radius: var(--r-m); background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.menu-seg > button { flex: 1; min-width: 0; padding: var(--sp-2) var(--sp-4); border: none; border-radius: var(--r-s); background: none; color: var(--muted); font-size: var(--fs-2); }
+.menu-seg > button:hover { color: var(--fg); }
+.menu-seg > button.on { background: var(--panel); color: var(--fg); box-shadow: var(--lift-1); }
+.menu-seg-note { flex: none; margin: 0 var(--sp-4) var(--sp-3); color: var(--muted); font-size: var(--fs-1); }
 /* a label, and a line under it (sub); the picked one in the accent with a check */
 .menu-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .menu-label { display: flex; align-items: center; gap: var(--sp-3); white-space: nowrap; overflow: hidden; }

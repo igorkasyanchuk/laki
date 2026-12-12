@@ -38,6 +38,7 @@ import { OUT_DESK, OUT_MAX, type OutItem, outAdd, outbox, outCall, outDesk, outD
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
+import { chatCtx, type PromptRec, promptAdd, promptModes, promptNoise, promptsIn, withRecent } from '../src/shared/promptHistory.ts'
 
 test('newReview: a new thread or a higher count is new; the same or a lower count (a comment hidden) is not', () => {
   assert.equal(newReview('t1:1'), true, 'nothing sent yet')
@@ -2389,4 +2390,36 @@ test('railPage (U23): a rail page on already stays as it is; Projects leaves; pa
   assert.deepEqual(railPage('board', 'specs'), { specs: '' })
   assert.equal(railPage(null, 'settings'), 'settings')
   assert.equal(Object.keys(PAGES).length, 11)
+})
+
+test("prompt history (U18): the same words once, the newest text and where; acks never; a box's scope; an old file as it was", () => {
+  const old: PromptRec[] = [{ text: 'fix the cart', at: 1, ws: 'w1' }, { text: 'add a test', at: 2 }] // before U18: { text, at, ws? }
+  const a = promptAdd(old, { text: '  Fix  the CART ', at: 3, chat: 'bot:b1', bot: 'b1' }, 500)
+  assert.deepEqual(a, [{ text: 'add a test', at: 2 }, { text: '  Fix  the CART ', at: 3, ws: 'w1', chat: 'bot:b1', bot: 'b1' }])
+  assert.equal(promptAdd(a, { text: 'third', at: 4 }, 2).length, 2)
+  assert.deepEqual(old.map(x => x.text), ['fix the cart', 'add a test'], 'the list it was given untouched')
+  for (const x of ['ok', 'OK!', 'yes.', 'y', 'так', 'Добре!', 'ні', 'да', 'go', '12', ' k ']) assert.equal(promptNoise(x), true, x)
+  for (const x of ['fix it', 'okay then do it', 'continue with the tests', 'yes please add docs', 'так, додай тести']) assert.equal(promptNoise(x), false, x)
+  const all: PromptRec[] = [
+    { text: 'bot ask', at: 5, chat: 'bot:b1', bot: 'b1', project: 'p1' },
+    { text: 'thread ask', at: 4, chat: 'bot:b1:t1', bot: 'b1' },
+    { text: 'side', at: 3, chat: 'side:t9', ws: 'w1', project: 'p1' },
+    { text: 'sent', at: 2, ws: 'w1', project: 'p1' },
+    { text: 'elsewhere', at: 1, ws: 'w2', project: 'p2' },
+  ]
+  const texts = (l: PromptRec[]) => l.map(x => x.text)
+  assert.deepEqual(texts(promptsIn(all, { chat: 'bot:b1', bot: 'b1' }, 'here')), ['bot ask'])
+  assert.deepEqual(texts(promptsIn(all, { bot: 'b1' }, 'here')), ['bot ask', 'thread ask'])
+  assert.deepEqual(texts(promptsIn(all, { ws: 'w1' }, 'here')), ['side', 'sent'])
+  assert.deepEqual(texts(promptsIn(all, { chat: 'side:t9', project: 'p1' }, 'project')), ['bot ask', 'side', 'sent'])
+  assert.deepEqual(texts(promptsIn(all, {}, 'project')), [])
+  assert.equal(promptsIn(all, {}, 'all').length, 5)
+  assert.deepEqual(promptModes({ chat: 'ai' }), ['here', 'all'])
+  assert.deepEqual(promptModes({ ws: 'w1', project: 'p1' }), ['here', 'project', 'all'])
+  assert.deepEqual(promptModes({ project: 'p1' }), ['project', 'all'])
+  // the thread's own messages the file doesn't have yet (sent before U18), newest first, an ack and a copy left out
+  assert.deepEqual(texts(withRecent(promptsIn(all, { chat: 'bot:b1' }, 'here'), [{ text: 'older one', at: 0 }, { text: 'ok', at: 6 }, { text: 'BOT  ask', at: 7 }, { text: 'newer', at: 8 }])), ['newer', 'bot ask', 'older one'])
+  assert.deepEqual(chatCtx(''), { chat: 'ai', label: 'Laki AI' })
+  assert.deepEqual(chatCtx('plan:shop/spec/login'), { chat: 'plan:shop/spec/login', project: 'shop', label: 'Spec' })
+  assert.deepEqual(chatCtx('widget:clock'), { chat: 'widget:clock', label: 'Extension studio' })
 })

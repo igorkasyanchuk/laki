@@ -12,7 +12,7 @@ import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP,
 import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
-import { BACKENDS, ChatAct, Message, openAsks, Tools, turns } from './Ai'
+import { BACKENDS, ChatAct, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
@@ -895,6 +895,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
             </div>
           )}
           <PromptInput
+            history={{ chat, bot: b.id, project: b.projects?.[0], here: thread ? 'This thread' : 'This bot', recent: () => yourMsgs(d?.chat) }}
             complete={{ key: chat, mentions: () => mentions }}
             value={text}
             onChange={setText}

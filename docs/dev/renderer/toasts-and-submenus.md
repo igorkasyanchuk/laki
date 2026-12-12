@@ -22,3 +22,15 @@
   the last position to the submenu's near edge's corners (its side: left where it flipped) waits, run when the pointer
   leaves it or rests 300 ms, dropped as it enters the submenu. Touch and the keys never wait; macOS's own menus aren't
   Laki's. Tested in `test/units-more.test.ts`.
+- **One highlight** (U18, ui.tsx `Menu`): `.sel` is the only lit row. The menu opens as the keys' (`data-nav="key"`),
+  and ↑↓ or the wheel make it so again: a row under a still mouse isn't lit (styles.css: `.menu[data-nav='key']
+  .menu-item:hover:not(.sel)`, over every look's hover) and an item's pointermove doesn't move `.sel`; the mouse moved
+  2px or more (the menu's pointermoves, capture: `pointerNav`) sets `data-nav="pointer"`, and the row under it is
+  `.sel` again. A touch never switches it.
+- **Prompt history** (U18, PromptInput.tsx `usePromptHistory(box, pick, scope)`, `src/shared/promptHistory.ts`): the
+  daemon's `prompts` (core.ts `promptKeep`: each with where it went, the same words once, acks never; `promptList`
+  adds `where` and an older one's project from its workspace), a box's scope (its chat, bot or workspace: `here`, with
+  `recent`, the thread's own messages the file doesn't have yet; its project; all), as a `{ seg }` strip under the
+  filter, opened on the first that has any (a note says so). Its filter's `cap`: 360px at most (180 at least), above
+  the box when there's room. Wired in Laki AI, a bot's chat, a spec's, the studio, Side chat, the Reader, the
+  new-workspace page and the quick window. Tested in `test/units-more.test.ts` and `test/recording.test.ts`.

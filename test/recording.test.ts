@@ -18,10 +18,14 @@ test('prompts: yours through Laki, newest first, the same text moved up, a /comm
   const list = await rig.rpc('prompts')
   assert.deepEqual(list.map((x: any) => x.text), ['fix the cart total', 'now add a test'])
   assert.equal(list[1].ws, ws.id)
+  assert.equal(list[1].project, p.id) // U18: its project, from its workspace
+  await rig.rpc('send', { target: tab.id, text: '  Fix the   CART total ', whenIdle: true })
+  await rig.rpc('send', { target: tab.id, text: 'ok!', whenIdle: true })
+  assert.deepEqual((await rig.rpc('prompts')).map((x: any) => x.text), ['Fix the   CART total', 'now add a test'], 'U18: the same words once (the newest), a bare ack never')
   await rig.rpc('send', { target: tab.id, text: 'an insert, no Enter', enter: false })
   await rig.rpc('send', { target: tab.id, text: 'what Laki AI sends', whenIdle: true, by: 'ai' }) // aiRpc's
   await rig.rpc('send', { target: tab.id, text: 'From a side question: …', whenIdle: true, by: 'side' }) // Side chat's Send to main chat
-  assert.deepEqual((await rig.rpc('prompts')).map((x: any) => x.text), ['fix the cart total', 'now add a test'], "an insert, Laki AI's and a side chat's aren't yours")
+  assert.deepEqual((await rig.rpc('prompts')).map((x: any) => x.text), ['Fix the   CART total', 'now add a test'], "an insert, Laki AI's and a side chat's aren't yours")
 })
 
 test('background image: kept in its folder, read back as a data URL, the one before gone; none clears it', async t => {

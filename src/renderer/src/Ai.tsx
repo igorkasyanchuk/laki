@@ -282,6 +282,7 @@ export function AiPage({
               )}
               <Composer ref={lift} running={!!d?.busy} className={`ai-composer ${ready ? '' : 'off'}`}>
                 <PromptInput
+                  history={{ chat: 'ai', here: 'This chat', recent: () => yourMsgs(d?.chat) }}
                   value={text}
                   onChange={setText}
                   images={images}
@@ -632,6 +633,8 @@ const Stamp = ({ at }: { at: number }) => (
 export const ChatAct = createContext<ChatUi | undefined>(undefined)
 const NO_ACT: ChatUi = { send: () => {}, fill: () => {} }
 // act: beside its time over it on hover (F9: a bot's Start a thread); foot: under it (its threads' chips)
+// U18: your messages in a chat, for its ↑ history (newest last)
+export const yourMsgs = (chat?: AiMsg[]) => (chat ?? []).filter(m => m.role === 'user' && !m.laki && m.at > 0).map(m => ({ text: m.text, at: m.at }))
 export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void; stamp?: boolean; act?: ReactNode; foot?: ReactNode }) {
   const at = stamp && m.at > 0 ? <Stamp at={m.at} /> : null
   // several in one question (ask.act.items): a box each, all ticked; the text's first paragraph is the question (its

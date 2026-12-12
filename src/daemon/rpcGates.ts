@@ -275,7 +275,7 @@ export const takesFrom = (method: string) => FROM.has(method) || (RECORDED.has(m
 // ask. Yours gives it back
 // a new workspace's prompt, yours (no agent's tab asked: byCaller's from; no agent said, as MCP and Laki AI do), into
 // your prompts' history
-export const yours = <T extends { from?: string; agent?: string; prompt?: string; byClient?: string }>(p: T) => (p.from || p.agent || p.byClient || core.promptKeep(p.prompt), p) // T1: a trusted client's isn't yours either
+export const yours = <T extends { from?: string; agent?: string; prompt?: string; byClient?: string; project?: string }>(p: T) => (p.from || p.agent || p.byClient || core.promptKeep(p.prompt, { project: p.project }), p) // T1: a trusted client's isn't yours either
 export function agentSend(p: Params) {
   const tab = core.resolveTarget(String(p.target ?? ''))
   const by = core.agentCaller(p.from)
