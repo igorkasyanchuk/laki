@@ -25,6 +25,8 @@ export const SCOPES = {
   yolo: 'agents that never ask (bypass permissions, approvals off), and messages to them',
   remove: 'archive and delete workspaces',
   ship: 'ship, and act on PRs (merge, approve, close)',
+  bot: "ask a bot (its answers, questions and Done: to the client's webhook)", // X12: off unless named
+  botAnswer: "answer a bot's questions (never its cards: those stay yours)",
 } as const
 export type Scope = keyof typeof SCOPES
 export const SCOPES_ON: Scope[] = ['create', 'send']
@@ -60,7 +62,7 @@ export function expiresOf(v: unknown): number | 'never' {
 // expires: when its token stops (ms), 'never'; one from before T9 counts from its making. lastAt, calls: its last call and
 // how many (clientUsed, saved once a minute at most)
 export type Prog = { path: string; team?: string; script?: string } // a calling program: its executable and Team ID (unsigned, Linux: none); script: a shared interpreter's (scriptFrom), shown only
-export type Client = { bind?: true; bound?: Prog & { name: string }; id: string; label: string; scopes: Scope[]; hash: string; at: number; projects?: string[]; expires?: number | 'never'; limits?: Limits; lastAt?: number; calls?: number; lastScript?: string } // lastScript: a bound one's last call's script (clientSaw) // projects: only these (their ids); none: every one
+export type Client = { bind?: true; bound?: Prog & { name: string }; id: string; label: string; scopes: Scope[]; hash: string; at: number; projects?: string[]; expires?: number | 'never'; limits?: Limits; lastAt?: number; calls?: number; lastScript?: string; webhook?: string } // lastScript: a bound one's last call's script (clientSaw); webhook: X12's, its https URL (clientBots.ts; its secret never here) // projects: only these (their ids); none: every one
 export const expiryOf = (c: Client) => (c.expires === 'never' ? undefined : (c.expires ?? c.at + EXPIRE_DAYS * DAY))
 export const expired = (c: Client, now = Date.now()) => (e => e !== undefined && now >= e)(expiryOf(c))
 export const limitsFor = (c: Client): Limits => ({ ...LIMITS, ...c.limits })
@@ -84,7 +86,8 @@ export function clientOf(token: unknown): Client | undefined {
 }
 export function scopesOf(v: unknown): Scope[] {
   if (v === undefined || v === null || v === '') return [...SCOPES_ON]
-  const said = (Array.isArray(v) ? v : String(v).split(',')).map(s => String(s).trim().toLowerCase()).filter(Boolean)
+  const names = new Map(Object.keys(SCOPES).map(k => [k.toLowerCase(), k])) // any case: botanswer is botAnswer
+  const said = (Array.isArray(v) ? v : String(v).split(',')).map(s => String(s).trim()).filter(Boolean).map(s => names.get(s.toLowerCase()) ?? s)
   const bad = said.filter(s => !Object.hasOwn(SCOPES, s))
   if (bad.length) throw new Error(`no scope ${bad.join(', ')}: ${Object.keys(SCOPES).join(', ')}`)
   return [...new Set(said)] as Scope[]
@@ -119,7 +122,7 @@ export function clientUsed(id: string, now = Date.now()) {
   else saveLater ??= setTimeout(() => ((saveLater = undefined), (savedAt = Date.now()), save()), 60_000 - (now - savedAt)).unref()
 }
 // the calling client's own (laki mcp lists the tools its scopes allow): never its hash
-export const clientWho = (id: unknown) => (c => c && { id: c.id, label: c.label, scopes: c.scopes, ...(c.projects && { projects: c.projects }) })(all().find(x => x.id === id))
+export const clientWho = (id: unknown) => (c => c && { id: c.id, label: c.label, scopes: c.scopes, ...(c.projects && { projects: c.projects }), ...(c.webhook && { webhook: c.webhook }) })(all().find(x => x.id === id))
 // the id a new client of that name gets: its name in lowercase words, made unique (grok-bot, grok-bot-2)
 export function clientIdFor(label: string) {
   const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'client'
@@ -129,7 +132,7 @@ export function clientIdFor(label: string) {
 }
 // a new token, written once to its file (only its hash is kept): a new client's, or an existing one's (id: rotated, its
 // old token dead at once)
-export function clientMint(label: string, scopes: Scope[], id?: string, projects?: string[], o: { expires?: number | 'never'; limits?: Limits; bind?: boolean } = {}) {
+export function clientMint(label: string, scopes: Scope[], id?: string, projects?: string[], o: { expires?: number | 'never'; limits?: Limits; bind?: boolean; webhook?: string | null } = {}) {
   if (!id && all().some(c => c.label.toLowerCase() === label.toLowerCase())) throw new Error(`${label} is a client already: laki client rotate gives it a new token`)
   const cid = id ?? clientIdFor(label)
   const token = TOKEN_PREFIX + randomBytes(32).toString('hex')
@@ -139,7 +142,7 @@ export function clientMint(label: string, scopes: Scope[], id?: string, projects
   const was = all().find(x => x.id === cid)
   const now = Date.now()
   const days = o.expires ?? EXPIRE_DAYS
-  const c: Client = { id: cid, label, scopes, hash: sha(token).toString('hex'), at: now, ...(projects?.length && { projects }), expires: days === 'never' ? 'never' : now + days * DAY, limits: o.limits ?? was?.limits ?? { ...LIMITS }, ...(was?.lastAt && { lastAt: was.lastAt, calls: was.calls }), ...(o.bind ? { bind: true as const } : was?.bound ? { bound: was.bound } : was?.bind && { bind: true as const }) } // a rotate keeps its program, --bind binds it anew
+  const c: Client = { id: cid, label, scopes, hash: sha(token).toString('hex'), at: now, ...(projects?.length && { projects }), expires: days === 'never' ? 'never' : now + days * DAY, limits: o.limits ?? was?.limits ?? { ...LIMITS }, ...(was?.lastAt && { lastAt: was.lastAt, calls: was.calls }), ...((w => w && { webhook: w })(o.webhook === undefined ? was?.webhook : o.webhook)), ...(o.bind ? { bind: true as const } : was?.bound ? { bound: was.bound } : was?.bind && { bind: true as const }) } // a rotate keeps its program, --bind binds it anew
   list = [...all().filter(x => x.id !== cid), c]
   save()
   return shown(c)

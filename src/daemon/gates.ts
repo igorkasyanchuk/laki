@@ -32,7 +32,7 @@ const TICK = "move Laki's clock (its timers and tidies run on their own)"
 //   extensions, answers to asks, remote access, other clients; never an agent's no: test/client-gates.test.ts). ws: the
 //   parameter its handler reads for its workspace, so --projects and Recording mode check the one acted on (a ws beside
 //   an id is no decoy); null: it names none. main.ts clientNo also checks what a call says (an agent, not a command)
-export const CLIENT_SCOPES = ['create', 'send', 'cmd', 'yolo', 'remove', 'ship'] as const // yolo: a mode that never asks, no method of its own
+export const CLIENT_SCOPES = ['create', 'send', 'cmd', 'yolo', 'remove', 'ship', 'bot', 'botAnswer'] as const // yolo: a mode that never asks, no method of its own
 export type Gate = {
   who: 'from' | 'caller' | 'open'
   agent: 'ok' | 'own' | { no: string }
@@ -141,7 +141,8 @@ export const GATES: Record<string, Gate> = {
   botWake: { who: 'from', agent: { no: "a bot's check-ins (its own tool)" }, remote: 'answer' },
   botWorkspaces: { who: 'from', agent: { no: "a bot's workspaces (its own tool)" }, remote: 'answer', read: true },
   botWrite: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },
-  botAsk: { who: 'from', agent: 'ok', remote: 'answer' }, // an agent's: its workspace's request, never the user's word (main.ts)
+  botAnswer: { who: 'from', agent: 'own', remote: 'no', client: { scope: 'botAnswer', ws: null } }, // X12: a trusted client's answer to a bot's plain question (the user's are aiAnswer); never an agent's (agentNo)
+  botAsk: { who: 'from', agent: 'ok', remote: 'answer', client: { scope: 'bot', ws: null } }, // an agent's: its workspace's request, never the user's word (main.ts)
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's
   botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },

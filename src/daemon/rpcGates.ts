@@ -199,6 +199,7 @@ export function agentNo(method: string, p: Params) {
   else if (method === 'projectSet' && p.costWarn !== undefined) notAgent(p, "change a project's cost warning (the user's, in Settings)")
   else if (method === 'projectSet' && p.keepRunning !== undefined) notAgent(p, "change whether a host's tabs keep running (the user's, in Settings)")
   else if (method === 'wsSet' && p.important !== undefined) notAgent(p, 'mark a workspace important (its asks come as cards over every app: the user picks which)')
+  else if (method === 'botAnswer') notAgent(p, "answer a bot's question")
   else if (method === 'projectTrust' && p.hash !== undefined) notAgent(p, "trust a project's .laki.json")
   else if (method === 'memoryAdd' && p.auto === false) notAgent(p, "add to a project's memory as the user's (laki memory add without --mine keeps it as learned)")
   else if (method === 'input' && core.asking(String(p.tab))) notAgent(p, 'type into a tab that asks something')

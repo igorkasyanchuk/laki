@@ -51,6 +51,7 @@
   "botActs",
   "botAdd",
   "botAllow",
+  "botAnswer",
   "botArtifact",
   "botArtifactRead",
   "botArtifactRm",
@@ -784,6 +785,7 @@
   "baseSync",
   "bgSet",
   "botAdd",
+  "botAnswer",
   "botArtifactRm",
   "botChatRm",
   "botFileAct",
@@ -1397,6 +1399,7 @@
   "aiAsk",
   "artifactList",
   "blame",
+  "botAnswer",
   "briefCheck",
   "canvasExport",
   "canvasKeep",
@@ -2237,6 +2240,7 @@
   "aiTick",
   "archiveIdleTick",
   "archivedTidy",
+  "botAnswer",
   "botPage",
   "botTell",
   "botToken",
@@ -2422,9 +2426,17 @@
    "prAct",
    "ship",
    "shipBody"
+  ],
+  "bot": [
+   "botAsk"
+  ],
+  "botAnswer": [
+   "botAnswer"
   ]
  },
  "CLIENT_WS": {
+  "botAnswer": null,
+  "botAsk": null,
   "clientWho": null,
   "diff": "ws",
   "ping": null,

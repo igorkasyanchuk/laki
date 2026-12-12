@@ -115,5 +115,15 @@ such an app with a capability of its own: a token that names it and says what it
   claude with its cursor hidden, as the real one's menu), control keys, `force`, Recording mode by id (every method that
   names a workspace or a tab, a private project), a revoked rotate.
   `test/client-gates.test.ts` (no daemon): `clientMethod` over every method.
+- **Bots (X12, `daemon/clientBots.ts`).** Scopes `bot` (botAsk) and `botAnswer` (aiAnswer's plain question: a card is
+  refused, `origin` set). A client's botAsk passes `origin` (`<name>'s request`: never the user's word) and `client` to
+  aiAsk, which calls `clientBotTurn` when a bot turn ends: the requester gets `answer`, every listener a question (`ask`)
+  and `Done:` (`done`, which drops it). Listeners are memory only (`hears`, ponytail). `--webhook` (clientAsk's `webhook`:
+  `hookUrlOf`, https, no userinfo; `http://127.0.0.1` only in the rig with `LAKI_TEST_WEBHOOK_LOCAL=1`) is kept on the
+  client; its secret (32 random bytes) through keychain.ts (`client-webhook-<id>`) and once in `<id>.webhook` (0600) for
+  the app; never in clients.json. A delivery: the body scrubbed (botVault `scrub`), signed `sha256=hmac(secret, ts + '.'
+  + body)`, through `fetchPublic`, 4 tries (`LAKI_WEBHOOK_BACKOFF_MS` in the rig), daemon.log the status or the error only.
+  `clientGone` (revoke, the bound revoke) drops its listeners, aborts what's in flight and removes the secret.
+  `test/clients-bot-webhook.test.ts`.
 - **Not built.** A Settings page; a per-client rate limit; a client's own asks (a client is you within its scopes,
   so an agent's cross-workspace asks don't apply to it).

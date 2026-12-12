@@ -547,7 +547,7 @@ async function main() {
         const ago = (at?: number) => (at ? `last call ${new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}` : 'no call yet')
         return out(l, l.map(c => `${c.id}  ${c.label}  ${c.scopes.join(',') || 'reads only'}  ${c.projects ? `projects ${c.projects.join(',')}  ` : ''}${c.file}\n    ${ago(c.lastAt)}, ${c.calls ?? 0} calls${c.unused ? ' (unused 30 days)' : ''} · ${c.daysLeft === undefined ? 'never ends' : `${c.daysLeft} days left`} · workspaces ${c.use.wsHour}/${c.limits.wsPerHour} an hour, agents ${c.use.agents}/${c.limits.agentsAtOnce}, messages ${c.use.sendsMinute}/${c.limits.sendsPerMinute} a minute`).join('\n') || 'no trusted clients yet: laki client add "<name>"')
       }
-      if (!name) throw new Error(`usage: laki client ${sub} <name>${sub === 'revoke' || sub === 'log' ? (sub === 'log' ? ' [--refused]' : '') : ' [--scopes create,send] [--projects a,b|all] [--expires 30d|never] [--limits ws=10,agents=3,send=50] [--bind]'}`)
+      if (!name) throw new Error(`usage: laki client ${sub} <name>${sub === 'revoke' || sub === 'log' ? (sub === 'log' ? ' [--refused]' : '') : ' [--scopes create,send] [--projects a,b|all] [--expires 30d|never] [--limits ws=10,agents=3,send=50] [--bind] [--webhook https://…|none]'}`)
       if (sub === 'log') {
         // T12: what it did, newest first: a read's line counts its calls in 5 minutes; ids and names only
         type Did = { at: number; method: string; target?: string; ok: boolean; why?: string; n?: number; last?: number }
@@ -581,8 +581,9 @@ async function main() {
       }
       if (sub !== 'add' && sub !== 'rotate') throw new Error(`laki client ${sub}? ls, add, rotate, revoke, log, show, recipes`)
       process.stderr.write("Allow it in Laki's window…\n")
-      const c = await rpc(sub === 'add' ? 'clientAdd' : 'clientRotate', { ...(sub === 'add' ? { label: name } : { id: name }), scopes: flags.scopes ?? (sub === 'add' ? recipe?.scopes : undefined), projects: flags.projects, expires: flags.expires, limits: flags.limits, ...(flags.bind === true && { bind: true }), from: caller() }, 90000)
-      return out(c, `${c.label} (${c.id}): ${c.scopes.join(', ') || 'reads only'}${c.projects ? `, in ${c.projects.join(', ')} only` : ''}\nits token: ${c.file} (0600: give the app this path, never the token)\n  LAKI_CLIENT_TOKEN_FILE=${c.file} laki ls${told(c)}`)
+      const c = await rpc(sub === 'add' ? 'clientAdd' : 'clientRotate', { ...(sub === 'add' ? { label: name } : { id: name }), scopes: flags.scopes ?? (sub === 'add' ? recipe?.scopes : undefined), projects: flags.projects, expires: flags.expires, limits: flags.limits, ...(flags.bind === true && { bind: true }), ...(flags.webhook !== undefined && { webhook: flags.webhook === true ? (() => { throw new Error('--webhook <https URL> (none: no webhook any more)') })() : flags.webhook }), from: caller() }, 90000)
+      // X12: a bot's answers to its webhook, signed with the secret in webhookSecret's file
+      return out(c, `${c.label} (${c.id}): ${c.scopes.join(', ') || 'reads only'}${c.projects ? `, in ${c.projects.join(', ')} only` : ''}\nits token: ${c.file} (0600: give the app this path, never the token)${c.webhookSecret ? `\nits webhook: ${c.webhook}, signed with the secret in ${c.webhookSecret} (0600; X-Laki-Signature: sha256=HMAC of "<X-Laki-Timestamp>.<body>")` : ''}\n  LAKI_CLIENT_TOKEN_FILE=${c.file} laki ls${told(c)}`)
     }
     case 'spend': {
       // where a workspace's tokens went (shared/spend.ts): input by source, output by kind, the hints; estimates

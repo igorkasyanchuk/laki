@@ -224,7 +224,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki agent log <ws> [--json]                what its agents did through Laki, newest first (refused ones marked); not from an agent's tab
   laki spend <ws> [--time] [--json]           where a workspace's tokens went: file reads, command output, the carried conversation; hints (estimates); --time: its turns' minutes by command
   laki client [ls]                            trusted clients: apps outside Laki (an MCP server, a script) with a token of their own
-  laki client add|rotate <name> [--scopes create,send] [--projects a,b|all] [--expires 30d|never] [--limits ws=10,agents=3,send=50] [--bind] [--for <recipe>] [--write <dir>]   a new one, or a new token (scopes, projects, limits; 90 days unless said) for one: asked in Laki's window; --for: a recipe's scopes, then its config and steps
+  laki client add|rotate <name> [--scopes create,send] [--projects a,b|all] [--expires 30d|never] [--limits ws=10,agents=3,send=50] [--bind] [--webhook <https URL>] [--for <recipe>] [--write <dir>]   a new one, or a new token (scopes, projects, limits; 90 days unless said) for one: asked in Laki's window; --for: a recipe's scopes, then its config and steps
   laki client recipes                         ready-made setups (mcp, raycast, launchd, shortcuts, script), each with its scopes
   laki client show <name> --for <recipe> [--write <dir>]   a recipe's config for an existing client (its token's file, never the token)
   laki client revoke <name>                   its token stops working at once, its file goes
@@ -441,7 +441,8 @@ terminal, never an agent's tab: add and rotate wait for Allow in Laki's window, 
 app passes its path: LAKI_CLIENT_TOKEN_FILE=<file> (or the token in LAKI_CLIENT_TOKEN); in a Laki tab the tab's own
 token wins. A revoked or unknown token fails loudly. Reads (laki ls, agents, wait, screen of an agent) always; scopes:
 create (new workspaces and agent tabs) and send (laki send, laki ask) unless --scopes says; cmd (a command of its own, Run ▾, a terminal's screen or a send into it),
-yolo (an agent that never asks, or a message to one), remove (archive, rm), ship (ship, PR merge) only when named. Never
+yolo (an agent that never asks, or a message to one), remove (archive, rm), ship (ship, PR merge), bot (laki bot ask:
+its answers, later questions and Done: line to --webhook, signed) and botAnswer (a bot's plain question) only when named. Never
 settings, profiles, secrets, schedules, --force, a cloud workspace, or an answer to an agent's question (a send to one
 that asks waits only with --when-idle). Each call it makes that changes something is a line in daemon.log, and what
 it starts says Created by <name>.
@@ -453,6 +454,7 @@ it starts says Created by <name>.
   LAKI_CLIENT_TOKEN_FILE=~/.laki/clients/grok-bot.token laki new myrepo --prompt "fix the flaky test"
   laki client add "Grok Bot" --projects candy       # in candy only
   laki client rotate grok-bot --scopes send
+  laki client add ci-bot --scopes bot,botAnswer --webhook "$HOOK_URL"   # a bot's answers there (https), signed
   laki client revoke grok-bot`,
   secret: `In an agent's tab: ask the user for a secret (an API key, a token, a password) without it going into the chat.
 They type it on a masked card under your tab; you get only the path of a 0600 file in $LAKI_STORAGE_FOLDER that holds

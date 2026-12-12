@@ -4274,6 +4274,9 @@ What it may do:
 - **yolo**: an agent that never asks (bypass permissions, codex's approvals off, by `--perm` or its profile) or outside
   its sandbox, and a message to one running so: a prompt to such an agent is as strong as a command.
 - **remove**: `laki archive` and `laki rm`. **ship**: `laki ship` and a PR's merge, approve or close.
+- **bot**: `laki bot ask` a bot (Bots on). Its turn is the client's request, never your word. With `--webhook
+  https://…` its answer goes there, then the bot's later questions and its `Done:` line (that ends it). **botAnswer**:
+  answers a bot's plain question; a card (one that acts) stays yours, in Laki.
 - **--projects**: in those projects only (the Allow card says which): another project's workspaces, tabs and new
   workspaces are refused, and its `laki ls` shows only its own.
 
@@ -4282,6 +4285,13 @@ clients, `--force` (a held ship, archive, rm or merge stays held), a cloud works
 app first still asks. In Recording mode a private workspace is none to a client, by any id, as to an agent. What it starts says
 *Created by Grok Bot* (the tab bar, Info, `laki ls`), and each call it makes that changes something or is refused is a line
 in daemon.log (`client Grok Bot: wsNew (project myrepo, preset claude, name test)`), with names and ids, never a prompt.
+
+A webhook (`laki client add ci-bot --scopes bot,botAnswer --webhook https://ci.example.com/laki`, https only; `rotate
+--webhook none` drops it) gets a POST of JSON: `type` (`answer`, `ask` or `done`), `bot` (`id`, `name`), `text`, and for
+a question `ask` (`id`, `options`, `card`). The bot's vault values are never in it. Each is signed: `X-Laki-Timestamp`
+and `X-Laki-Signature: sha256=<HMAC-SHA256 of "<timestamp>.<body>">`, with the secret Laki made for it, in
+`~/.laki/clients/<id>.webhook` (0600; `add` and `rotate` print where, and a rotate makes a new one). A failed POST is tried
+3 times more, 2 s, 8 s and 32 s later; revoking the client stops them at once.
 
 `laki mcp` takes the same variables and lists only the tools its scopes allow (`laki_state`, `laki_screen`, `laki_wait`,
 `laki_diff`, `laki_memory`, `laki_schedules`; `laki_new_workspace` and `laki_new_tab` with create; `laki_send` and

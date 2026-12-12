@@ -119,6 +119,7 @@ import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy
 import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
+import * as clientBots from './clientBots.ts'
 import { agentNo, agentSend, ANSWER_SAYS, bangNo, BOUND_PICKS, hiddenNo, notAgent, ownWs, remoteNo, stringOnly, takesFrom, turnsSeen, typed, wsRef, yours } from './rpcGates.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
 // settingsSet and projectSet in the order they came: one waiting on its secrets' wrap (envPreWrap, the app's window: 3 s
@@ -317,8 +318,9 @@ const api = {
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), b.threads?.forEach(x => aiForget(botsMod.botChat(b.id, x.id))), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
-  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string }, c) =>
-    (b => (ws => (ws || botsMod.botHeard(b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue, ...(ws && { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
+  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string; byClient?: string }, c) =>
+    (b => (ws => (ws || p?.byClient || botsMod.botHeard(b.id), p?.byClient && clientBots.clientAsked(p.byClient, b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue && !p?.byClient, ...(ws ? { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` } : p?.byClient && { origin: `${clientsMod.clientName(p.byClient)}'s request`, client: p.byClient }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope); X12: a trusted client's, never your word, its answer to its webhook
+  botAnswer: (p: { id?: string; ask?: string; n?: number; thread?: string; byClient?: string }, c) => (b => aiAnswer({ id: String(p?.ask ?? ''), n: Number(p?.n), chat: botsMod.botAskChat(b, p?.thread).chat, ...(p?.byClient && (clientBots.clientAsked(p.byClient, b.id), { origin: `${clientsMod.clientName(p.byClient)}'s answer`, client: p.byClient })) }, aiRpcOf(c)))(botsMod.findBot(p?.id)), // X12: a client's answer to a bot's plain question (never a card); yours: aiAnswer's
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_remember: a bot's chat's only (call() gives its bot); laki_bot_allow: Never ask, its own chat's, on only from the user's own message
   botThread: (p: In<typeof botsMod.botThread>) => botsMod.botThread(p), // F9: a side thread's new, rename, close, open (the window's)
@@ -944,7 +946,7 @@ const api = {
   termRevoke: (p: { key?: string }) => (r => (log(`a terminal revoked: ${String(p?.key).split(':')[0]}`), termSocks.get(String(p?.key))?.forEach(w => w.close(4403, 'this terminal was revoked')), r))(core.termRevoke(p?.key)), // its next call asks again; its WebSockets closed
   clientAdd: (p: Parameters<typeof clientAsk>[1]) => clientAsk('add', p), // T1: a trusted client, once you say yes in Laki's window
   clientRotate: (p: Parameters<typeof clientAsk>[1]) => clientAsk('rotate', p), // a new token (its scopes too), asked the same way
-  clientRm: (p: { id: string; from?: unknown }) => (c => (log(`trusted client ${c.label}: revoked`), clientLogMod.clientLogDrop(c.id), c))(clientsMod.clientRm(p.id)), // at once: no ask, it only takes away
+  clientRm: (p: { id: string; from?: unknown }) => (c => (log(`trusted client ${c.label}: revoked`), clientLogMod.clientLogDrop(c.id), clientBots.clientGone(c.id), c))(clientsMod.clientRm(p.id)), // at once: no ask, it only takes away
   clientList: () => clientsMod.clientList().map(c => ({ ...c, use: clientUseOf(c), today: clientLogMod.callsToday(c.id) })),
   remoteKeep: (p: { now?: unknown } = {}) => remoteMod.remoteKeep(typeof p?.now === 'number' ? p.now : undefined), // T10: its idle clock starts over (the window's line, the push's Keep)
   clientLog: (p: { id?: string; refused?: boolean }) => ({ lines: p.id ? clientLogMod.clientLogOf(clientsMod.clientFind(p.id).id, p.refused === true).slice(0, 2000) : [], unknown: clientLogMod.unknownTokens() }), // T12: { id, refused? }: what it did, newest first; calls with a token nobody has today // T9, T11: last call, calls, days left, unused; its limits and what it uses of them now
@@ -1077,7 +1079,7 @@ const termAsksTo = (c: core.Conn) => apps.has(c) && (termAsks.forEach(a => c.sen
 // shell tab's typing may be an agent's: #1), a client's token (not a scope: clientNo) or remote access (REMOTE_NO). No
 // window: refused at once. Settings › Trusted clients lists them (SettingsClients.tsx), with rotate and revoke
 const clientAsks = new Map<string, { msg: { ev: 'clientAsk'; req: string }; answer: (allow: boolean, never?: boolean, bind?: boolean) => void }>()
-async function clientAsk(what: 'add' | 'rotate', p: { from?: { tab?: unknown }; id?: unknown; label?: unknown; scopes?: unknown; projects?: unknown; expires?: unknown; limits?: unknown; bind?: unknown }) {
+async function clientAsk(what: 'add' | 'rotate', p: { from?: { tab?: unknown }; id?: unknown; label?: unknown; scopes?: unknown; projects?: unknown; expires?: unknown; limits?: unknown; bind?: unknown; webhook?: unknown }) {
   if (p.from?.tab) throw new Error("a trusted client is added from your own terminal, not from a Laki tab (an agent may be typing there)")
   const was = what === 'rotate' ? clientsMod.clientFind(p.id) : undefined
   const label = was?.label ?? clientsMod.labelOf(p.label)
@@ -1090,9 +1092,11 @@ async function clientAsk(what: 'add' | 'rotate', p: { from?: { tab?: unknown }; 
   // rotate keeps the ones it had unless it names new ones)
   const asked = clientsMod.expiresOf(p.expires)
   const limits = clientsMod.limitsOf(p.limits, was ? clientsMod.limitsFor(was) : clientsMod.LIMITS)
+  const hook = clientBots.hookUrlOf(p.webhook) // X12: its https webhook (null: none any more); a rotate keeps it, with a new secret
+  const webhook = hook === undefined ? was?.webhook : (hook ?? undefined)
   const windows = [...core.clients].filter(c => apps.has(c))
   if (!windows.length) throw new Error(`Laki's window isn't open to allow ${label}: open Laki, then try again`)
-  const msg = { ev: 'clientAsk' as const, req: randomBytes(8).toString('hex'), what, label, scopes: scopes.map(s => `${s}: ${clientsMod.SCOPES[s]}`), ...(projects && { projects: projects.map(id => core.state.projects.find(x => x.id === id)?.name ?? id) }), days: asked === 'never' ? clientsMod.EXPIRE_DAYS : asked, ...(asked === 'never' && { never: true }), limits: `${limits.wsPerHour} workspaces an hour, ${limits.agentsAtOnce} agents at once, ${limits.sendsPerMinute} messages a minute`, file: clientsMod.tokenPath(was?.id ?? clientsMod.clientIdFor(label)), ...(p.bind === true && { bind: true }), ...(was?.bound && { bound: was.bound.name, ...(was.bound.script && { script: was.bound.script }), ...(clientsMod.SHARED.test(basename(was.bound.path)) && { sharedInterpreter: true }) }), ...(was?.lastScript && { lastScript: was.lastScript }) } // a rotate: the program it's bound to, a shared interpreter's script (shown only)
+  const msg = { ev: 'clientAsk' as const, req: randomBytes(8).toString('hex'), what, label, scopes: scopes.map(s => `${s}: ${clientsMod.SCOPES[s]}`), ...(projects && { projects: projects.map(id => core.state.projects.find(x => x.id === id)?.name ?? id) }), days: asked === 'never' ? clientsMod.EXPIRE_DAYS : asked, ...(asked === 'never' && { never: true }), limits: `${limits.wsPerHour} workspaces an hour, ${limits.agentsAtOnce} agents at once, ${limits.sendsPerMinute} messages a minute`, file: clientsMod.tokenPath(was?.id ?? clientsMod.clientIdFor(label)), ...(p.bind === true && { bind: true }), ...(was?.bound && { bound: was.bound.name, ...(was.bound.script && { script: was.bound.script }), ...(clientsMod.SHARED.test(basename(was.bound.path)) && { sharedInterpreter: true }) }), ...(was?.lastScript && { lastScript: was.lastScript }), ...(webhook && { webhook }) } // a rotate: the program it's bound to, a shared interpreter's script (shown only)
   log(`trusted client ${label}: ${what} asked in the window (${scopes.join(', ') || 'reads only'})`)
   let never = false
   let bind = p.bind === true // T13: --bind, or the card's Allow, bound
@@ -1105,9 +1109,10 @@ async function clientAsk(what: 'add' | 'rotate', p: { from?: { tab?: unknown }; 
   for (const c of core.clients) if (apps.has(c)) c.send({ ev: 'clientDone', req: msg.req })
   if (!allow) throw new Error(`${label} wasn't ${what === 'add' ? 'added' : 'given a new token'}: not allowed in Laki's window`)
   if (was && !clientsMod.clientList().some(c => c.id === was.id)) throw new Error(`${label} was revoked while its new token waited for Allow: laki client add makes it again`)
-  const made = clientsMod.clientMint(label, scopes, was?.id, projects, { expires: never ? 'never' : asked === 'never' ? clientsMod.EXPIRE_DAYS : asked, limits, bind })
-  log(`trusted client ${label}: ${what === 'add' ? 'added' : 'rotated'} (${scopes.join(', ') || 'reads only'}${projects ? `; projects ${projects.join(', ')}` : ''})`)
-  return made
+  const made = clientsMod.clientMint(label, scopes, was?.id, projects, { expires: never ? 'never' : asked === 'never' ? clientsMod.EXPIRE_DAYS : asked, limits, bind, webhook: webhook ?? null })
+  clientBots.hookSecretSet(made.id, !!webhook)
+  log(`trusted client ${label}: ${what === 'add' ? 'added' : 'rotated'} (${scopes.join(', ') || 'reads only'}${projects ? `; projects ${projects.join(', ')}` : ''}${webhook ? '; a webhook' : ''})`)
+  return { ...made, ...(webhook && { webhookSecret: clientBots.hookFile(made.id) }) } // X12: the secret's file (0600), never the secret
 }
 // a quick tunnel's new page (remoteMod.quickHeld: no worker pins its code, which comes through the tunnel each load):
 // nothing of Laki's to it and its calls refused until a window of the app allows it, the code on both the same, in
@@ -1193,7 +1198,7 @@ function boundNotice(c: clientsMod.Client, prog: clientsMod.Prog) {
       boundTold.delete(k) // answered or gone: its next refusal tells again
       const choice = (a as { choice?: string }).choice
       if (!clientsMod.clientList().some(x => x.id === c.id)) return
-      if (choice === 'Revoke') clientsMod.clientRm(c.id), clientLogMod.clientLogDrop(c.id), log(`trusted client ${c.label}: revoked (another program used its token)`)
+      if (choice === 'Revoke') clientsMod.clientRm(c.id), clientLogMod.clientLogDrop(c.id), clientBots.clientGone(c.id), log(`trusted client ${c.label}: revoked (another program used its token)`)
       else if (choice === 'Allow this program') clientsMod.clientBindTo(c.id, prog), log(`trusted client ${c.label}: bound to ${name} now`)
     })
     .catch(() => boundTold.delete(k))

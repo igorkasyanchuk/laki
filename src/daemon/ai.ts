@@ -50,6 +50,7 @@ import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
 import { type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
+import { clientBotTurn } from './clientBots.ts'
 import { botAct } from './botActs.ts'
 import { botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -699,7 +700,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */ }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -774,6 +775,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     if (!t.asked && !(from && /^\s*nothing new\b/i.test(r.text))) say(t, 'ai', r.text || '(no answer)')
+    if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
     return { text: r.text }
   } catch (e) {
@@ -2055,12 +2057,13 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
 }
 
 // the user's pick (the AI page's buttons): a removal is done here on Yes; any other pick goes on as the next ask
-export async function aiAnswer(p: { id: string; n: number; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */ }, rpc: Rpc) {
+export async function aiAnswer(p: { id: string; n: number; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */; origin?: string; client?: string /* X12: a trusted client's answer: a plain question only */ }, rpc: Rpc) {
   const t = thread(p.chat)
   const chat = t.chat
   const m = chat.find(m => m.ask?.id === p.id)
   if (!m?.ask) throw new Error('no such question: a new chat started since')
   if (m.ask.picked !== undefined) throw new Error('answered already')
+  if (p.origin && (m.ask.act || m.ask.perm)) throw new Error("a card acts: it's the user's to answer, in Laki")
   if (m.ask.perm) {
     const done = perms.get(m.ask.id)?.done
     if (!done || AI_PERM[Number(p.n)] === undefined) throw new Error(done ? 'no such option' : 'it waits no more: ask again')
@@ -2077,7 +2080,7 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
   if (pick === undefined) throw new Error('no such option')
   const act = m.ask.act
   if (!act) {
-    const r = aiAsk({ text: pick, chat: p.chat, ...(typeof p.context === 'string' && { context: p.context }) }, rpc) // its checks (on, a key) are before its first await: busy once they pass; context: Telegram's
+    const r = aiAsk({ text: pick, chat: p.chat, ...(typeof p.context === 'string' && { context: p.context }), ...(p.origin && { origin: p.origin, client: p.client }) }, rpc) // its checks (on, a key) are before its first await: busy once they pass; context: Telegram's
     if (busy.has(t.id)) (m.ask.picked = pick), changed(t) // refused: the buttons stay, for another try
     return r
   }
