@@ -4,13 +4,13 @@
 // Artifacts tab's botArtifacts). Each tool is its own chat's: call() gives its bot (main.ts), GATES keeps agents out.
 // Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
@@ -374,6 +374,7 @@ function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean } = {}) 
   const roots = [...(b.folders ?? []).filter(f => !o.write || f.write).map(f => f.path), ...(o.own ? [realpathSync(botDir(b.id))] : [])]
   if (!roots.some(r => within(r, real))) throw new Error(`${raw}: not in ${o.write ? 'a Read & write folder' : 'its folders'} of ${b.name}'s (its Settings › Folders)`)
   if (within(realpathSync(botDir(b.id)), real) && relative(realpathSync(botDir(b.id)), real).split(sep)[0].toLowerCase() === '.vault') throw new Error('not its vault') // any case: APFS doesn't mind
+  if (o.write && inInbox(b, real)) throw new Error('not its inbox: only its workspaces send there') // A25: what's there came from one
   return real
 }
 const SKIP = new Set(['node_modules', '.git', '.vault', 'dist', 'out', '.next', 'target'])
@@ -456,6 +457,7 @@ export function botArtifact(o: { bot?: string; name?: string; text?: string; pat
   const b = mine(o.bot)
   const name = safeName(o.name ?? (o.path ? basename(String(o.path)) : ''))
   if (!name) throw new Error('a file name (name)')
+  if (name.toLowerCase() === 'inbox') throw new Error('not its inbox: another name') // A25
   mkdirSync(artDir(b.id), { recursive: true, mode: 0o700 })
   const to = join(artDir(b.id), name)
   if (o.path !== undefined) {
@@ -473,13 +475,13 @@ export function botArtifact(o: { bot?: string; name?: string; text?: string; pat
 // the Artifacts tab: its own files (newest first), then each workspace's it started (artifactList), marked where from
 export async function botArtifacts(o: { id?: string }) {
   const b = findBot(o.id)
-  const own: { path: string; name: string; size: number; at: number; from: string }[] = []
+  const own: { path: string; name: string; size: number; at: number; from: string; inbox?: string }[] = []
   const walk = (d: string, rel = '') => {
     for (const e of existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []) {
       if (e.isSymbolicLink()) continue
       const p = join(d, e.name)
       if (e.isDirectory()) walk(p, join(rel, e.name))
-      else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name }))(statSync(p))
+      else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name, ...(rel.startsWith(`inbox${sep}`) && { inbox: rel.split(sep)[1] }) }))(statSync(p))
     }
   }
   walk(artDir(b.id))
@@ -489,6 +491,68 @@ export async function botArtifacts(o: { id?: string }) {
       .map(async w => (await artifactList(w.id).catch(() => [])).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: wsShown(w), ws: w.id }))),
   )
   return [...own.sort((x, y) => y.at - x.at), ...theirs.flat().sort((x, y) => y.at - x.at)].slice(0, 500)
+}
+// ---------- A25: its inbox (artifacts/inbox/<workspace>-<id>/<day>/): files a workspace's agent sent with laki_tell_bot,
+// copied (never linked) from that workspace's storage folder, only for a bot with Inbox on; INBOX_MAX a workspace. A bot's
+// own tools never write there (pathIn, botArtifact): what's there came from an agent
+const inboxRoot = (id: string) => join(artDir(id), 'inbox')
+const inInbox = (b: Bot, p: string) => (r => within(r, p))(existsSync(inboxRoot(b.id)) ? realpathSync(inboxRoot(b.id)) : inboxRoot(b.id))
+const sizeOf = (d: string): number => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? sizeOf(join(d, e.name)) : e.isFile() ? statSync(join(d, e.name)).size : 0), 0) : 0)
+const NOT_SENT = new Set(['.laki-secrets', 'chats', 'scratch'])
+const mb = (n: number) => `${Math.round(n / (1 << 20))} MB`
+// its files checked, all of them before one is copied: inside its storage folder (no link, no folder, not a secret's,
+// its kept chats or scratch), FILE_MAX each, INBOX_FILES a tell, INBOX_MAX the workspace's inbox
+export function inboxTake(b: Bot, ws: Workspace, files: unknown) {
+  if (!Array.isArray(files) || !files.length) return []
+  if (!b.inbox) throw new Error(`${b.name} doesn't take files: tell it in words`)
+  if (files.length > INBOX_FILES) throw new Error(`${INBOX_FILES} files a tell at most`)
+  if (!ws.storage || !existsSync(ws.storage)) throw new Error('no storage folder to send from ($LAKI_STORAGE_FOLDER)')
+  const root = realpathSync(ws.storage)
+  const from = files.map(f => {
+    const raw = String(f ?? '').trim()
+    if (!raw) throw new Error('a file path')
+    const abs = resolve(root, expand(raw))
+    const st = lstatSync(abs, { throwIfNoEntry: false })
+    if (!st) throw new Error(`${raw}: not there`)
+    if (st.isSymbolicLink()) throw new Error(`${raw}: a link: send the file itself`)
+    const real = realpathSync(abs)
+    if (!within(root, real) || real === root) throw new Error(`${raw}: only a file of your storage folder ($LAKI_STORAGE_FOLDER)`)
+    if (relative(root, real).split(sep).some(s => NOT_SENT.has(s.toLowerCase()))) throw new Error(`${raw}: not from .laki-secrets, chats or scratch`)
+    if (!st.isFile()) throw new Error(`${raw}: not a file`)
+    if (st.size > FILE_MAX) throw new Error(`${raw}: over ${FILE_MAX >> 20} MB`)
+    return { real, size: st.size }
+  })
+  const box = inboxOf(b, ws)
+  const used = sizeOf(box)
+  const adding = from.reduce((n, f) => n + f.size, 0)
+  if (used + adding > INBOX_MAX) throw new Error(`its inbox for this workspace is full: ${mb(used)} of ${mb(INBOX_MAX)}${used < INBOX_MAX ? ` (these are ${mb(adding)})` : ''}`)
+  const day = join(box, new Date(now()).toISOString().slice(0, 10))
+  mkdirSync(day, { recursive: true, mode: 0o700 })
+  return from.map(f => {
+    const name = safeName(basename(f.real)) || 'file'
+    let to = join(day, name)
+    for (let i = 2; existsSync(to); i++) to = join(day, name.replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
+    copyFileSync(f.real, to)
+    chmodSync(to, 0o600)
+    return { name: basename(to), size: f.size, path: relative(artDir(b.id), to), abs: to }
+  })
+}
+// <workspace name>-<id>: the one it has already, by its id (a rename keeps it)
+function inboxOf(b: Bot, ws: Workspace) {
+  const r = inboxRoot(b.id)
+  mkdirSync(r, { recursive: true, mode: 0o700 })
+  const had = readdirSync(r).find(d => d === ws.id || d.endsWith(`-${ws.id}`))
+  return join(r, had ?? (s => (s && s !== ws.id ? `${s}-${ws.id}` : ws.id))(safeName(wsShown(ws)).replace(/\s+/g, '-').toLowerCase().slice(0, 40)))
+}
+// Keep: an inbox file into its own artifacts (a taken name: -2, -3); Delete is botArtifactRm's
+export function botInboxKeep(o: { id?: string; path?: string }) {
+  const b = findBot(o.id)
+  const p = realpathSync(String(o.path ?? ''))
+  if (!inInbox(b, p) || !statSync(p).isFile()) throw new Error('only a file of its inbox')
+  let to = join(artDir(b.id), basename(p))
+  for (let i = 2; existsSync(to); i++) to = join(artDir(b.id), basename(p).replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
+  renameSync(p, to)
+  return done({ kept: to })
 }
 // the Artifacts tab's read in place: a text file of its own or of a workspace it started, READ_MAX at most
 export function botArtifactRead(o: { id?: string; path?: string }) {
@@ -787,4 +851,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botPage, botChats, botChatRm }
+export const botWorkApi = { botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

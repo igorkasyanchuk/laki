@@ -151,3 +151,11 @@ stops the old thread's turn, takes its queued copy back, writes Laki's line ther
 then asks it in the new place (here: the line moved to the end of the main chat). ai.ts' `routeInner` is its way into
 a chat (read at call time: the two import each other). BotTabs.tsx `RouteChip`. `test/bot-route.test.ts`.
 
+A25: Inbox. `Bot.inbox` (the window's alone: main.ts' botSet check with level, folders…). bots.ts `botTell` takes
+`files`: botWork.ts `inboxTake` checks every one before a copy (inside the workspace's storage folder, realpath'd, not a
+link, a file, not under `.laki-secrets`, `chats` or `scratch`, `FILE_MAX`; `INBOX_FILES` a tell; `INBOX_MAX` the
+workspace's folder, by `sizeOf`), then copies them 0600 into `artifacts/inbox/<name>-<id>/<day>/` (0700; a taken name
+-2, -3; `inboxOf` finds the folder by id) and the bot hears one fenced line after the agent's words (`event` to that
+bot). `pathIn` refuses a write under `inbox/`, `botArtifact` the name `inbox`. `botArtifacts` marks inbox files
+(`inbox`: its folder); `botInboxKeep` moves one to its artifacts; Delete is `botArtifactRm`. `test/bot-inbox.test.ts`.
+

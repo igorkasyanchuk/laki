@@ -5,7 +5,7 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { useEffect, useState } from 'react'
-import { BOT_FOLDERS, blockersOf, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { BOT_FOLDERS, blockersOf, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg } from '../../shared/types'
 import { api, bridge, daemonBase } from './api'
 import { recentGroups } from './fold'
@@ -101,7 +101,7 @@ export function BotTasks({ b, bots }: { b: BotView; bots: BotView[] }) {
   )
 }
 
-type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string }
+type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string; inbox?: string }
 const TEXT = /\.(md|txt|json|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
 export function BotArtifacts({ b }: { b: BotView }) {
@@ -113,12 +113,38 @@ export function BotArtifacts({ b }: { b: BotView }) {
   useEffect(load, [b.id])
   if (!list) return <p className="muted bot-tab">{err || 'Looking…'}</p>
   if (!list.length) return <p className="muted bot-tab">What it saves (a report, a page) and its workspaces' artifacts show here. None yet.</p>
+  const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
+  const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
   const read = (a: Art) => void api.call<{ text: string }>('botArtifactRead', { id: b.id, path: a.path }).then(r => setOpen({ path: a.path, text: r.text }), fail(setErr))
   const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void Promise.all([api.call<PageInfo>('botPage', { id: b.id, path: a.path }), daemonBase()]).then(([p, base]) => setBig({ ...p, src: base + p.src }), fail(setErr))
   return (
     <div className="bot-tab bot-arts">
       <ScrollEdge glass />
-      {recentGroups(list, a => a.at, () => false).map(g => (
+      {inboxes.length > 0 && (
+        <section aria-label="Inbox" className="bot-inbox">
+          <h4 className="muted small">Inbox: files its workspaces sent</h4>
+          {inboxes.map(([box, files]) => (
+            <div key={box} className="bot-inbox-ws">
+              <div className="muted small">
+                {box.replace(/-[a-z0-9]+$/, '')} · {mb(files.reduce((n, a) => n + a.size, 0))} of {INBOX_MAX >> 20} MB
+              </div>
+              {files.map(a => (
+                <div key={a.path} className="bot-art">
+                  <button type="button" className="bot-art-open" onClick={() => (TEXT.test(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
+                    <Icon name="file" size={13} />
+                    <b>{a.name.split('/').pop()}</b>
+                  </button>
+                  <button type="button" className="link" onClick={() => void api.call('botInboxKeep', { id: b.id, path: a.path }).then(load, fail(setErr))}>
+                    Keep
+                  </button>
+                  <IconButton icon="trash" title="Delete" onClick={() => void api.call('botArtifactRm', { id: b.id, path: a.path }).then(load, fail(setErr))} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
+      {recentGroups(list.filter(a => !a.inbox), a => a.at, () => false).map(g => (
         <section key={g.id} aria-label={g.label}>
           <h4 className="muted small">{g.label}</h4>
           {g.ws.map(a => (

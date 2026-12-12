@@ -1412,7 +1412,7 @@ export const SUGGEST_DAYS = 30 // a dismissed title refused this long
 export type BotRoute = { to: 'here' | 'thread' | 'new' | 'bot'; thread?: string; bot?: string; projects?: string[]; by: 'you' | 'rule' | 'ai'; why?: string }
 export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number }
 export const BOT_GOAL_MAX = 300 // A10: a bot's standing goal, at most
-export type Bot = { id: string; name: string; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+export type Bot = { id: string; name: string; inbox?: true /* A25: it takes files from its workspaces' agents (laki_tell_bot files), the window's switch */; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
@@ -1635,6 +1635,8 @@ export const REMOTE_TRIES = 2
 export const SLEEP_AFTER = 480 // minutes: an idle agent sleeps after 8 hours unless Settings › Resources says otherwise
 export const STORAGE_DAYS = 0 // Settings › General › Storage's Delete files after (core.ts storageTidy): never unless you pick a time (0.35 had 90)
 export const IMAGE_DAYS = 30 // days a pasted image or an attached file is kept (<data>/images, <data>/files: Laki AI's chats, prompts) unless Settings › AI says otherwise
+export const INBOX_MAX = 50 << 20 // A25: a workspace's files in a bot's inbox at most (botWork.ts inboxTake)
+export const INBOX_FILES = 5 // A25: files a tell
 export const FILE_MAX = 25 << 20 // an attached file's bytes at most (fileSave; PromptInput checks first: past the socket's maxPayload, its connection drops)
 // an earlier chat of the AI page's (New chat keeps the one it ends): its file's name, its first ask, its last message, its messages
 export type AiPast = { id: string; title: string; at: number; n: number }
@@ -2113,7 +2115,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 342
+export const API = 343
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

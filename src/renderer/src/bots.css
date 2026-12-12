@@ -273,3 +273,5 @@
 /* A26: a routed message's chip, its ⋯ Send elsewhere */
 .bot-route { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .bot-routes { width: 100%; margin-top: var(--sp-1); }
+/* A25: its inbox, files its workspaces sent */
+.bot-inbox-ws { display: grid; gap: var(--sp-1); margin-bottom: var(--sp-2); }

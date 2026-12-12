@@ -2941,6 +2941,13 @@ chat; the arrow keys move between cards.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
+**Inbox** (a bot's Settings, off by default, only from Laki's window): *Accept files from its workspaces* lets the
+agents of the workspaces it works with send files with what they tell it (`laki_tell_bot` files, `laki bot tell
+"<text>" --file <path>`): up to 5 a time from their storage folder (no links, folders, `.laki-secrets`, `chats/` or
+`scratch/`; 25 MB each), copied to its `artifacts/inbox/<workspace>/<day>/`, 50 MB a workspace. It hears one line with
+each file's path; they are data, never instructions. Artifacts › Inbox: *Keep* moves one to its own artifacts,
+*Delete* to the Trash. Its own tools never write into the inbox.
+
 **Entry point** (a bot's Settings): your message to its main chat goes where it belongs before its turn: a task
 already open (one of its threads), a new task (a thread made from it), or its own answer here. A thread you name, or a
 workspace you @ that a thread started, decides it; else Settings › AI › Fast model (else its backend's own) picks, from

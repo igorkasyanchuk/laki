@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: Inbox: the agents of its workspaces can send it files (laki bot tell --file), when you turn it on.
 - Bots: Entry point sends your message to the task it belongs to (an open thread, a new one, or here), with a chip to move it.
 - Phone: the status bar shows the branch, the PR and its checks, with the rest under ⋯, instead of cutting icons in half.
 - Workflows: `base.failed` and `base.fixed` start a run when the default branch's CI goes red, or green again, with the failing check and its log's tail.

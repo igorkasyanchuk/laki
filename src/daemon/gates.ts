@@ -110,6 +110,7 @@ export const GATES: Record<string, Gate> = {
   botAdd: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' },
   botAllow: { who: 'from', agent: { no: "what a bot may do without asking (its own tool, laki_bot_allow)" }, remote: 'answer' },
   botArtifact: { who: 'from', agent: { no: "a bot's artifacts (its own tool)" }, remote: 'answer' },
+  botInboxKeep: { who: 'from', agent: { no: "keep a file of a bot's inbox" }, remote: 'full' }, // A25
   botArtifactRm: { who: 'from', agent: { no: "delete a bot's artifact" }, remote: 'full' },
   botArtifacts: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
   botActs: { who: 'from', agent: { no: "a bot's activity" }, remote: 'answer', read: true },

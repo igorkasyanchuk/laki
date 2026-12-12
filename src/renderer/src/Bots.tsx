@@ -977,6 +977,15 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               </div>
             </div>
             <div className="bot-field">
+              <span>Inbox</span>
+              <div className="bot-projects">
+                <Switch className="switch-row" on={!!b.inbox} onChange={on => void set({ inbox: on })}>
+                  <span>Accept files from its workspaces</span>
+                </Switch>
+                <span className="muted small">Their agents may send files with what they tell it (5 a time, 50 MB a workspace): Artifacts › Inbox. Copies; its vault, memory and settings stay out of reach.</span>
+              </div>
+            </div>
+            <div className="bot-field">
               <span>Entry point</span>
               <div className="bot-projects">
                 <Switch className="switch-row" on={!!b.router} onChange={on => void set({ router: on })}>
