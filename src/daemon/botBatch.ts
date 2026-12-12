@@ -7,6 +7,8 @@
 // A map step that fails holds the batch before its reduce: a card offers Retry failed, Reduce with the rest, or Cancel.
 // Kept in <botDir>/batches.json (0600), the reduce marked before it starts: a restart neither loses a worker nor runs
 // the reduce twice. ponytail: a worker's turn cut by a restart isn't typed again (its tab, back, ends it or you do)
+// A worker's workspace deleted or archived, or its tab closed (yours, on purpose): that map step is left out, the rest go
+// on; none left with a result, the batch ends itself (a line in its chat); its reduce's: the batch failed (sweep)
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,9 +19,10 @@ import { scoreDays, scoresOf } from '../shared/scores.ts'
 import { modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
-import { aiCard, aiCardNow } from './ai.ts'
+import { aiCard, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
 import { changed, findProject, log, presets, state, turnEnds, wsNew } from './core.ts'
+import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 
 const PROMPT_MAX = 4000
@@ -64,8 +67,14 @@ const stepOf = (b: BotBatch, id: string) => b.steps.find(x => x.id === id)
 const mapsOf = (b: BotBatch) => b.steps.filter(x => x.phase === 'map')
 const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
 // laki_bot_plan (its own: BOT_OWN): the plan kept as proposed, a card in its chat to run it
-export async function botPlan(p: { bot?: string; botChat?: string; project?: unknown; title?: unknown; steps?: StepIn[] }) {
+// cancel: one of its own stopped (an id or a title; the newest of that title), as the card's Cancel does
+export async function botPlan(p: { bot?: string; botChat?: string; project?: unknown; title?: unknown; steps?: StepIn[]; cancel?: unknown }) {
   const bot = findBot(p.bot)
+  if (typeof p.cancel === 'string' && p.cancel.trim()) {
+    const b = (all.get(bot.id) ?? []).findLast(x => x.id === p.cancel || x.title === p.cancel)
+    if (!b) throw new Error(`no batch ${p.cancel}: yours are ${(all.get(bot.id) ?? []).map(x => `${x.title} (${x.id}, ${x.status})`).join(', ') || 'none'}`)
+    return botBatchCancel({ id: bot.id, batch: b.id })
+  }
   const project = findProject(String(p.project ?? '')).id
   const v = validateBatch(p.steps as StepIn[])
   if (v.problems.length) throw new Error(v.problems.join('; '))
@@ -203,6 +212,11 @@ function pump(b: BotBatch) {
     aiCardNow(botNow(b.bot), `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch'], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:held` })
     return
   }
+  if (!maps.some(x => x.status === 'done')) {
+    Object.assign(b, { status: 'cancelled', end: Date.now() })
+    save(b.bot)
+    return aiWake.note(botNow(b.bot), `${b.title} ended: no map step is left with a result (${maps.map(x => `${x.title}: ${x.why ?? x.status}`).join('; ')}).`)
+  }
   const r = reduceOf(b)
   Object.assign(b, { status: 'reducing' })
   Object.assign(r, { status: 'running', at: Date.now() })
@@ -246,6 +260,28 @@ function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: s
   const left = mapsOf(b).filter(m => m.status !== 'done').length
   botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? (last ?? '').slice(0, 400) : undefined)
 }
+// a worker you took away (its workspace deleted or archived, its tab closed): never a turn end to hear, so looked for
+function goneWhy(x: BotPlanStep) {
+  if (x.status !== 'running' || !x.workspaceId) return // not started yet: start() is on it
+  const ws = state.workspaces.find(w => w.id === x.workspaceId)
+  if (!ws) return 'its workspace was deleted'
+  if (ws.archived) return 'its workspace was archived'
+  if (x.tabId && !state.tabs.some(t => t.id === x.tabId)) return 'its tab was closed'
+}
+function sweep() {
+  for (const list of all.values())
+    for (const b of list) {
+      if (b.status !== 'running' && b.status !== 'reducing') continue
+      let gone = false
+      for (const x of b.steps) {
+        const why = goneWhy(x)
+        if (!why) continue
+        if (x.phase === 'reduce') ended1(b, x, false, why)
+        else (gone = true), Object.assign(x, { status: 'skipped', end: Date.now(), why })
+      }
+      if (gone) pump(b)
+    }
+}
 function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean }) {
   if (o.limit) return // at its usage limit: it goes on once that resets
   for (const list of all.values())
@@ -255,13 +291,14 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
       if (x) return ended1(b, x, !o.failed, o.failed ? `its agent stopped on an error${o.last ? `: ${o.last}` : ''}` : undefined, o.last)
     }
 }
-// the view's: its batches going, and the last one that ended
+// the view's: its batches going, and the last one that ended, done or failed, for an hour (a cancelled one goes at once)
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
   return { id: b.id, title: b.title, status: b.status, ...(b.status === 'proposed' && { steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, preset: x.preset, model: x.model, effort: x.effort, rec: x.rec })) }), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed') }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
-const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || b === l.findLast(ended)))
+const SHOWN = 3600e3
+const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || (b === l.findLast(ended) && b.status !== 'cancelled' && Date.now() - (b.end ?? 0) < SHOWN)))
 
 // main.ts, once every module is loaded: each bot's batches back (the running ones go on), its turn ends heard
 export function batchesWire() {
@@ -275,10 +312,10 @@ export function batchesWire() {
     const list = readJson<BotBatch[]>(fileOf(id))
     if (!Array.isArray(list) || !list.length) continue
     all.set(id, [...list.filter(ended).slice(-KEPT), ...list.filter(b => !ended(b))])
-    for (const b of all.get(id)!) {
-      for (const x of b.steps) if (x.status === 'running' && (!x.tabId || !state.tabs.some(t => t.id === x.tabId))) ended1(b, x, false, 'its worker was gone after a restart')
-      pump(b)
-    }
+    for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && !x.tabId) ended1(b, x, false, 'its worker was gone after a restart') // cut as it started
     log(`bot ${id}: ${all.get(id)!.filter(b => !ended(b)).length} batch(es) back`)
   }
+  sweep() // the workers taken away while it was down
+  for (const list of all.values()) for (const b of list) pump(b) // the running ones go on
+  register('botBatches', Number(process.env.LAKI_BATCH_SWEEP_MS) || 5000, sweep, { unref: true }) // the env: tests'
 }

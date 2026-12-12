@@ -3033,6 +3033,9 @@ thing go one after the other. Then one reduce step gets every result and writes 
 Its card in the chat shows both phases and the write scopes; *Run plan*, *Run sequentially* or *Cancel*. Over the chat's
 box each batch shows its map steps (a dot each), its write scopes (a lock each) and its reduce; a failed map step holds
 it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. A restart keeps it where it was.
+Delete or archive a step's workspace, or close its agent's tab, and that step is left out: the rest go on, and with
+none left that has a result the batch ends itself (a line in the chat says why). A cancelled batch leaves the strip at
+once, a done or failed one after an hour. Ask the bot to stop one and it cancels it itself.
 
 **While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
 (merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the
