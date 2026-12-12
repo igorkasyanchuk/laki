@@ -87,6 +87,8 @@ export const GATES: Record<string, Gate> = {
   aiUnqueue: { who: 'from', agent: { no: "open, delete or change the user's Laki AI chats" }, remote: 'answer' },
   alertAnswer: { who: 'from', agent: { no: "answer the user's alert (they pick on its card)" }, remote: 'answer' },
   alertShow: { who: 'from', agent: 'ok', remote: 'full' },
+  popupShow: { who: 'from', agent: 'ok', remote: 'full' }, // A20: laki_popup (alerts.ts' rates, a bot's Alerts & popups)
+  popupAnswer: { who: 'from', agent: { no: "answer the user's popup (they pick on it)" }, remote: 'answer' },
   answer: { who: 'from', agent: { no: "answer an agent's question" }, remote: 'answer', telegram: 'answer' },
   apps: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   laterAdd: { who: 'from', agent: { no: "send a message later (the user does, with ⌘L)" }, remote: 'answer' }, // later.ts; a phone's as a send's (main.ts ANSWER_SAYS)

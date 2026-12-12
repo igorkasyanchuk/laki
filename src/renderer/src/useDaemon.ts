@@ -235,8 +235,20 @@ export function useDaemon(a: DaemonCtx) {
         const picks: string[] = m.choices ?? []
         if (bridge) notify(String(m.title), String(m.text), m.tab ?? '', () => {}, viewRef.current?.settings.notifySound, picks.map(c => ({ text: c, alert: { id: m.id, choice: c } })), { alert: m.id, origin: m.origin })
         else void choose(String(m.title), `${m.origin ? `${m.origin}\n\n` : ''}${m.text}`, picks.length ? picks.map((c, i) => ({ label: c, primary: i === 0 })) : [{ label: 'OK', primary: true }], undefined, `alert:${m.id}`).then(i => void api.call('alertAnswer', { id: m.id, ...(picks[i] !== undefined && { choice: picks[i] }) }).catch(() => {})) // a browser (remote access): the app's own dialog
-      } else if (m.ev === 'alertDone') bridge ? bridge.cardGone?.(`alert:${m.id}`) : unchoose(`alert:${m.id}`)
-      else if (m.ev === 'reminder') {
+      } else if (m.ev === 'alertDone') {
+        if (bridge) bridge.cardGone?.(`alert:${m.id}`)
+        else unchoose(`alert:${m.id}`)
+        setShown(q => q.filter(x => x.id !== m.id)) // A20: a popup answered elsewhere, or its wait over
+        setPops(q => q.filter(x => x.id !== m.id))
+      } else if (m.ev === 'popup') {
+        // A20: laki_popup, a bot's or an agent's report (Shown.tsx: the same sandboxed window and corner card as a
+        // workflow's Show you); its choices answer it (popupAnswer)
+        const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }) }
+        if (m.mode === 'popover') setPops(q => (q.some(x => x.id === win.id) ? q : [...q, { ...win, key: Date.now() + Math.random() }].slice(-3)))
+        else setShown(q => (q.some(x => x.id === win.id) ? q : [...q, win].slice(-10)))
+        const s = viewRef.current?.settings
+        if (m.notify && s?.notify !== false) notify(String(m.title), noteCut(String(m.text ?? '')), m.tab ?? '', () => {}, s?.notifySound)
+      } else if (m.ev === 'reminder') {
         // the calendar's reminder, due (the daemon rings each once): a notification and a toast, Open its workspace. One
         // due while the app was closed comes right after the first state, before it's drawn: once there's a view
         const ring = (n = 0): unknown => {

@@ -2961,6 +2961,12 @@ agents of the workspaces it works with send files with what they tell it (`laki_
 each file's path; they are data, never instructions. Artifacts › Inbox: *Keep* moves one to its own artifacts,
 *Delete* to the Trash. Its own tools never write into the inbox.
 
+**Alerts & popups** (a bot's Settings, only from Laki's window): what it may show you on its own, on a wake-up or a
+routine. *Off*: nothing; *Notices only* (the default): notices in Laki and popovers; *Alerts & popups*: alerts over every
+app and popup windows too. 3 an hour at most; when you ask in its chat, it may always. A popup (`laki_popup`, agents'
+too) is a report in Laki: Markdown or HTML (tables, pictures, never a script), a window over the page or a card in its
+corner (always a card while quiet), with up to 6 buttons it waits on. Recording mode shows none from a bot or Laki AI.
+
 **Entry point** (a bot's Settings): your message to its main chat goes where it belongs before its turn: a task
 already open (one of its threads), a new task (a thread made from it), or its own answer here. A thread you name, or a
 workspace you @ that a thread started, decides it; else Settings › AI › Fast model (else its backend's own) picks, from

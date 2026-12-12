@@ -904,6 +904,11 @@ export const WHEN_DONE = ['sleep', 'lock', 'shutdown'] as const
 export type WhenDone = (typeof WHEN_DONE)[number] | 'off'
 export const SECRET_WAIT = 15 * 60_000 // laki secret's wait for your answer, then no (daemon/secrets.ts)
 export const ALERT_WAIT = 30 * 60_000 // laki alert's wait for your pick, then timedOut (daemon/alerts.ts)
+// A20: a bot's alerts, notices and popups on its own (a turn not from your own message): off, notice (notices and
+// popovers: the default), all (alerts and modal popups too); POPUP_RATE an hour at most
+export type BotAlerts = 'off' | 'notice' | 'all'
+export const BOT_ALERTS: BotAlerts[] = ['off', 'notice', 'all']
+export const POPUP_RATE = 3
 // what a dialog, a notification or a card wouldn't show you: controls but tab and newline, direction and zero-width
 // characters (Unicode's format ones), line and paragraph separators, spaces but the plain one (no-break, wide,
 // ideographic…) and letters that draw as nothing (Hangul fillers, the braille blank). An agent's command asked in the
@@ -1412,7 +1417,7 @@ export const SUGGEST_DAYS = 30 // a dismissed title refused this long
 export type BotRoute = { to: 'here' | 'thread' | 'new' | 'bot'; thread?: string; bot?: string; projects?: string[]; by: 'you' | 'rule' | 'ai'; why?: string }
 export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number }
 export const BOT_GOAL_MAX = 300 // A10: a bot's standing goal, at most
-export type Bot = { id: string; name: string; inbox?: true /* A25: it takes files from its workspaces' agents (laki_tell_bot files), the window's switch */; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+export type Bot = { id: string; name: string; alerts?: BotAlerts /* A20: what it may put up on its own; none: notice */; inbox?: true /* A25: it takes files from its workspaces' agents (laki_tell_bot files), the window's switch */; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
@@ -2115,7 +2120,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 346
+export const API = 347
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

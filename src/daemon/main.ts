@@ -92,7 +92,7 @@ import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, no
 import { checkAgain, checkStop, checkTidy, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
-import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
+import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupShow } from './alerts.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, keySweep, setHeadless, setWrapper, wrapping } from './keychain.ts'
@@ -495,6 +495,8 @@ const api = {
   alertShow: (p: In<typeof alertShow>) => alertShow(p), // laki alert: a card on screen; with choices, resolves as you pick (alerts.ts)
   noticeShow: (p: In<typeof alertShow>) => alertShow(p, 'notice'), // laki notice: the same card inside Laki's window, kept until answered or closed
   alertAnswer: (p: In<typeof alertAnswer>) => alertAnswer(p),
+  popupShow: (p: In<typeof popupShow>) => popupShow(p), // A20: laki_popup: a report over Laki's window or in its corner; with choices, resolves as you pick
+  popupAnswer: (p: In<typeof alertAnswer>) => alertAnswer(p), // its buttons and ×
   secretAsk: (p: In<typeof secretAsk>) => secretAsk(p), // laki secret: resolves as you answer (secrets.ts)
   secretGive: (p: In<typeof secretGive>) => secretGive(p),
   elicitAnswer: (p: In<typeof elicitAnswer>) => elicitAnswer(p), // #1: an MCP server's card answered
@@ -1732,7 +1734,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
-  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox and Never ask: its Settings")
+  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox', 'alerts'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts and Never ask: its Settings")
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
@@ -1760,7 +1762,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     // alerts.ts: a card that waits goes with its caller (its socket closed: a tool's timeout, a killed CLI); gone is
     // the daemon's alone, never a caller's
     let left: (() => void) | undefined
-    if (method === 'alertShow' || method === 'noticeShow') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
+    if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
     running.push(method)
     begun.add(method)
     try {

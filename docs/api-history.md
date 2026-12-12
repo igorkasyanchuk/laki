@@ -353,3 +353,4 @@ needs no bump: `settingsSet` keeps any field.
 344: artifactsFor, artifactRead, botKeep; botWorkspaces' artifacts and links (A24)
 345: planCopy; BotTask.spec and specShown (A23)
 346: planPage takes a bot's ref (bot%3A<id>); the Pages tab relies on planList/planGet of bot:<id> from the window (A22)
+347: A20: popupShow and popupAnswer (laki_popup: the popup event, a modal or a popover, choices), a bot's alerts (off, notice, all) and its hourly cap

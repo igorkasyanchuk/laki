@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: Alerts & popups in a bot's Settings (Off, Notices only, Alerts & popups); laki_popup shows a rich report or a choice in Laki.
 - Agents: laki_guide (and laki guide <topic>) has the workflow, diagram, brainstorm and browser formats; every tool's description is short now.
 - Bots: a Pages tab opens the pages a bot writes in the real editor, drawings and prototypes too.
 - Bots: Move to project… makes a bot's page a project's spec; its task shows how far along it is.

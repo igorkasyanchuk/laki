@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { BOT_KEY, fresh, until } from './helpers.ts'
 
 test('laki alert: a card for the app (none open: refused); with choices it waits for the pick, a closed one says so', async t => {
   const rig = await fresh(t)
@@ -248,4 +248,54 @@ test("laki mcp's laki_alert cancelled by its client (notifications/cancelled): i
   send({ id: 3, method: 'ping' })
   await until(() => out.includes('"id":3'), 'the next answer')
   assert.deepEqual(out.trim().split('\n').map(l => JSON.parse(l).id), [1, 3], 'no answer to the cancelled call')
+})
+
+test('A20: laki_popup: a modal or a popover, no script in it, its choices answered; a bot on its own only as its Alerts & popups allows, 3 an hour', async t => {
+  const rig = await fresh(t)
+  await assert.rejects(rig.rpc('popupShow', { body: '# hi' }), /app isn't open/)
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  await assert.rejects(rig.rpc('popupShow', { body: '  ' }), /what should it show/)
+  await assert.rejects(rig.rpc('popupShow', { body: 'x'.repeat((512 << 10) + 1) }), /512 KB at most/)
+  // HTML: its script dropped (the renderer's frame runs none either); shown only
+  const one = await rig.rpc('popupShow', { title: 'Report', body: '<h1>Done</h1><script>alert(1)</script><p>3 PRs</p><script src=x>' })
+  assert.deepEqual([one.shown, one.mode], [true, 'modal'])
+  const ev = await until(() => ws.events.find(e => e.ev === 'popup' && e.id === one.id), 'the popup event')
+  assert.equal(ev.body, '<h1>Done</h1><p>3 PRs</p>')
+  assert.doesNotMatch(ev.body + ev.text, /script|alert\(/i)
+  // with choices: it waits for a pick, one of its own
+  const asked = rig.rpc('popupShow', { body: 'Ship it?', mode: 'popover', choices: ['Ship', 'Wait'] })
+  const q = await until(() => ws.events.find(e => e.ev === 'popup' && e.body === 'Ship it?'), 'the question')
+  assert.deepEqual([q.mode, q.choices], ['popover', ['Ship', 'Wait']])
+  await assert.rejects(rig.rpc('popupAnswer', { id: q.id, choice: 'Later' }), /not one of its choices/)
+  await rig.rpc('popupAnswer', { id: q.id, choice: 'Wait' })
+  assert.deepEqual(await asked, { id: q.id, choice: 'Wait' })
+  await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === q.id), 'it goes')
+  // quiet: a popover, whatever was asked
+  await rig.rpc('dndSet', { minutes: 30 })
+  assert.equal((await rig.rpc('popupShow', { body: 'quiet one' })).mode, 'popover')
+  await rig.rpc('dndSet', { off: true })
+
+  // a bot's, on its own (no message of the user's in its chat): notice, the default, takes notices and popovers
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Watcher' })
+  assert.equal(bot.alerts, undefined)
+  const as = { by: 'ai', chat: `bot:${bot.id}`, bot: bot.id, botKey: BOT_KEY }
+  await assert.rejects(rig.rpc('popupShow', { ...as, body: 'A modal' }), /Watcher's Settings › Alerts & popups allows notices and popovers only/)
+  await assert.rejects(rig.rpc('alertShow', { ...as, text: 'Over every app' }), /not sent|allows notices and popovers only/)
+  assert.equal((await rig.rpc('popupShow', { ...as, body: 'A card', mode: 'popover' })).mode, 'popover')
+  // all: modals and alerts too, 3 an hour on its own in all
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, alerts: 'loud' }), /alerts: off, notice, all/)
+  // only the window sets it: the CLI's token, a bot's own tools are refused
+  const { port, token } = rig.info()
+  const plain = (params: object) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'botSet', params }) }).then(x => x.json())
+  for (const by of [{}, { bot: bot.id, botKey: BOT_KEY }]) assert.match(String((await plain({ id: bot.id, alerts: 'all', ...by })).error), /only Laki's window sets a bot's level, folders, sites, inbox, alerts|change one of the user's bots/, JSON.stringify(by))
+  assert.equal((await rig.rpc('botSet', { id: bot.id, alerts: 'all' })).alerts, 'all')
+  assert.equal((await rig.rpc('popupShow', { ...as, body: 'A modal' })).mode, 'modal')
+  assert.equal((await rig.rpc('alertShow', { ...as, text: 'Over every app' })).shown, true)
+  await assert.rejects(rig.rpc('noticeShow', { ...as, text: 'a fourth' }), /3 alerts, notices or popups an hour/)
+  // off: none on its own
+  assert.equal((await rig.rpc('botSet', { id: bot.id, alerts: 'off' })).alerts, 'off')
+  await assert.rejects(rig.rpc('noticeShow', { ...as, text: 'quiet please' }), /is Off on its own/)
+  assert.equal((await rig.rpc('botSet', { id: bot.id, alerts: 'notice' })).alerts, undefined) // the default: kept as none
 })

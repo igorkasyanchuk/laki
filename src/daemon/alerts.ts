@@ -15,10 +15,13 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { secretLabel } from '../shared/env.ts'
-import { ALERT_WAIT, HIDDEN, type Tab } from '../shared/types.ts'
+import { ALERT_WAIT, HIDDEN, POPUP_RATE, type Tab } from '../shared/types.ts'
+import { SHOWN_MAX } from '../shared/workflow.ts'
 import { dir } from './dir.ts'
 import { broadcast, clients, findWs, log, resolveTarget, shown, state, type Conn } from './core.ts'
-import { aiMayAlert } from './ai.ts'
+import { aiMayAlert, aiOwnTurn } from './ai.ts'
+import { botOf } from './bots.ts'
+import { dndOn } from './queue.ts'
 import { hidden } from './phone.ts'
 
 const CHOICES = 6
@@ -79,12 +82,8 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
   if (hides(tab?.workspace)) throw new Error(`Recording mode hides this workspace: no ${kind} from it while that is on`) // its words would show on screen
   if (hides(to?.ws)) throw new Error('Recording mode hides that workspace: no notice about it while that is on')
   const now = Date.now()
-  for (const [k, at] of sent) if (now - at[at.length - 1] >= 60_000) sent.delete(k) // a minute quiet: forgotten (closed tabs')
-  const by = limit ?? tab?.id ?? ''
-  const counts = !own || !!limit // Laki's own count against no one
-  const recent = (sent.get(by) ?? []).filter(at => now - at < 60_000)
-  if (counts && recent.length >= RATE) throw new Error(`${RATE} alerts or notices a minute at most: wait a minute, or say it in one`)
-  if (counts) sent.set(by, [...recent, now])
+  if (!own) botShows(o, kind)
+  if (!own || limit) rate(limit ?? tab?.id ?? '') // Laki's own count against no one
   const id = randomUUID().slice(0, 8)
   const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || (tab ? named(tab) : 'Laki') // S10: a link's words only: no link to click in a title
   const ev: Ev = { ev: kind, id, title, text, choices, origin: own ? `message from ${clean(own.replace(/\s+/g, ' '), 100)}` : originOf(tab, o.by), ...(tab && { tab: tab.id }), ...(to && { to: { ws: to.ws, ...(to.tab && { tab: to.tab.id }), name: to.tab ? named(to.tab) : wsName(to.ws) } }) }
@@ -103,6 +102,10 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
   broadcast(ev)
   log(`${kind} ${id}${tab ? ` from ${tab.id}` : ''}${to ? ` about ${to.tab?.id ?? to.ws}` : ''}: ${text.slice(0, 80)}`)
   if (!choices.length) return keep(), { id, shown: true }
+  return waitOn(id, choices, ev, kind, o.gone, own, mac)
+}
+// a card's or a popup's wait for your pick, ALERT_WAIT at most
+function waitOn(id: string, choices: string[], ev: Ev, kind: string, gone: unknown, own?: string, mac?: string[]) {
   return new Promise<Answer>(ok => {
     const timer = setTimeout(() => finish({ id, timedOut: true }), ALERT_WAIT)
     const finish = (a: Answer) => {
@@ -110,6 +113,7 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
       waits.delete(id)
       notices.delete(id)
       born.delete(id)
+      popups.delete(id)
       broadcast({ ev: 'alertDone', id }) // its card goes, in every window
       keep()
       ok(a)
@@ -117,8 +121,63 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
     waits.set(id, { choices, finish, ev, ...(own && { own: true }), ...(mac?.length && { mac }) })
     keep()
     // its caller gone (main.ts' call: its socket closed): the card with it, its pick going nowhere
-    if (o.gone instanceof Promise) void o.gone.then(() => waits.has(id) && (log(`${kind} ${id}: its caller went`), finish({ id, closed: true })))
+    if (gone instanceof Promise) void gone.then(() => waits.has(id) && (log(`${kind} ${id}: its caller went`), finish({ id, closed: true })))
   })
+}
+// a few a minute from each tab (or from outside one), its own count each
+function rate(by: string) {
+  const now = Date.now()
+  for (const [k, at] of sent) if (now - at[at.length - 1] >= 60_000) sent.delete(k) // a minute quiet: forgotten (closed tabs')
+  const recent = (sent.get(by) ?? []).filter(at => now - at < 60_000)
+  if (recent.length >= RATE) throw new Error(`${RATE} alerts or notices a minute at most: wait a minute, or say it in one`)
+  sent.set(by, [...recent, now])
+}
+
+// A20: a bot's card or popup (by: 'ai', its chat) on a turn not from the user's own message: as its Settings › Alerts &
+// popups says (off: none; notice, the default: notices and popovers; all: alerts and modals too), POPUP_RATE an hour.
+// The user's own message's turn: as Laki AI's (aiMayAlert for an alert). ponytail: in memory, an hour's window
+const hourly = new Map<string, number[]>()
+function botShows(o: { by?: unknown; chat?: unknown }, what: 'alert' | 'notice' | 'modal' | 'popover') {
+  if (o.by !== 'ai' || typeof o.chat !== 'string') return
+  const b = botOf(o.chat)
+  if (!b || aiOwnTurn(o.chat)) return
+  const level = b.alerts ?? 'notice'
+  if (level === 'off' || (level === 'notice' && (what === 'alert' || what === 'modal'))) throw new Error(`not shown: ${b.name}'s Settings › Alerts & popups ${level === 'off' ? 'is Off' : 'allows notices and popovers only'} on its own. Say it in the chat`)
+  const now = Date.now()
+  const recent = (hourly.get(b.id) ?? []).filter(at => now - at < 3_600_000)
+  if (recent.length >= POPUP_RATE) throw new Error(`${POPUP_RATE} alerts, notices or popups an hour on its own at most: say it in the chat`)
+  hourly.set(b.id, [...recent, now])
+}
+
+// A20: laki_popup: a report over Laki's window (modal) or a card in its corner (popover), Markdown or HTML (the
+// renderer's Shown.tsx frame: sandboxed, no script runs, its CSP lets in pictures only; a <script> is dropped here too),
+// SHOWN_MAX at most. choices: its buttons, a wait for your pick as an alert's. Quiet (Do not disturb): a popover, no
+// notification. Recording mode: none from Laki AI or a bot (any project's words), nor from a workspace it hides.
+// ponytail: a popup that only shows isn't kept for a window that connects later; one that waits is (noticesTo)
+const SCRIPT = /<script\b[\s\S]*?(?:<\/script\s*>|$)/gi
+const popups = new Map<string, Ev>()
+export function popupShow(o: { title?: unknown; body?: unknown; mode?: unknown; choices?: unknown; notify?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown }) {
+  const body = String(o.body ?? '').replace(SCRIPT, '').trim()
+  if (!body) throw new Error('what should it show? body: Markdown or HTML')
+  if (Buffer.byteLength(body) > SHOWN_MAX) throw new Error(`its body: ${SHOWN_MAX >> 10} KB at most`)
+  const choices = [...new Set((Array.isArray(o.choices) ? o.choices : []).map(c => clean(c, 60)).filter(Boolean))]
+  if (choices.length > CHOICES) throw new Error(`${CHOICES} choices at most`)
+  if (!clients.size) throw new Error("Laki's app isn't open: a popup shows there (open Laki)")
+  const tab = state.tabs.find(t => t.id === o.from?.tab)
+  if (hides(tab?.workspace)) throw new Error('Recording mode hides this workspace: no popup from it while that is on')
+  if (state.settings?.recording && o.by === 'ai') throw new Error('Recording mode is on: no popup from Laki AI or a bot while it is (its words would show on screen)')
+  const quiet = dndOn()
+  const mode = o.mode === 'popover' || quiet ? 'popover' : 'modal'
+  botShows(o, mode)
+  rate(tab?.id ?? (typeof o.chat === 'string' ? o.chat : ''))
+  const id = randomUUID().slice(0, 8)
+  const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || (tab ? named(tab) : 'Laki')
+  const ev = { ev: 'popup', id, title, text: clean(body.replace(/<[^>]*>/g, ' '), 300), body, mode, choices, name: originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab && { tab: tab.id }) } as Ev
+  broadcast(ev)
+  log(`popup ${id}${tab ? ` from ${tab.id}` : ''}: ${title}`)
+  if (!choices.length) return { id, shown: true, mode }
+  popups.set(id, ev)
+  return waitOn(id, choices, { ...ev, body: undefined }, 'popup', o.gone) // alerts.json keeps its words, not its body
 }
 
 // ---------- alerts.json: what's up now, written a moment after each change
@@ -182,7 +241,7 @@ export function alertsSeen(c: Conn) {
 // the notices up, for a window that connects (main.ts): none from or about a workspace Recording mode hides now
 export function noticesTo(c: Conn) {
   if (!c.remote) lockedSaid.clear() // a window of this Mac's: it unlocks them (keychain.ts); locked again later, said again
-  for (const ev of notices.values()) {
+  for (const ev of [...notices.values(), ...popups.values()]) {
     const from = state.tabs.find(t => t.id === ev.tab)?.workspace
     if (!hides(from) && !hides((ev.to as { ws?: string } | undefined)?.ws)) c.send(ev)
   }

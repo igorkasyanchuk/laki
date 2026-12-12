@@ -1,14 +1,16 @@
 // A workflow's Show you block (daemon/workflow.ts' popup): a window over the app with what the run shows you, read and
 // closed (Esc, Close). HTML goes in a sandboxed frame: no scripts, nothing it loads but pictures, links open in the
 // browser (main's window-open handler); anything else is Markdown.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from './api'
 import type { Digest, DigestRow } from '../../shared/types'
 import { hhmm } from '../../shared/tray'
 import { Folded, Markdown } from './MarkdownView'
 import { Icon, IconButton } from './ui'
 
-export type ShownWin = { run: string; name: string; title: string; body: string }
+// A20: a popup's (laki_popup) too: no run, its id and choices (popupAnswer)
+export type ShownWin = { run: string; name: string; title: string; body: string; id?: string; choices?: string[] }
+const popupAnswer = (id: string, choice?: string) => void api.call('popupAnswer', { id, ...(choice !== undefined && { choice }) }).catch(e => console.warn(`popup ${id}: ${(e as Error).message}`)) // gone already: answered in another window
 
 // the frame's page: the app's colors and fonts as they are now
 function page(body: string) {
@@ -22,7 +24,10 @@ img { max-width: 100%; } table { border-collapse: collapse; } td, th { border: 1
 </style></head><body>${body}</body></html>`
 }
 
-export function ShownDialog({ s, left, onOpenRun, onClose }: { s: ShownWin; left?: number; onOpenRun?: () => void; onClose: () => void }) {
+export function ShownDialog({ s, left, onOpenRun, onClose: closed }: { s: ShownWin; left?: number; onOpenRun?: () => void; onClose: () => void }) {
+  // a popup's: Close answers it (none), a choice with that choice
+  const onClose = useCallback(() => (s.id && popupAnswer(s.id), closed()), [s.id, closed])
+  const pick = (c: string) => (s.id && popupAnswer(s.id, c), closed())
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), onClose())
     window.addEventListener('keydown', f, true) // before the terminal under it
@@ -38,7 +43,7 @@ export function ShownDialog({ s, left, onOpenRun, onClose }: { s: ShownWin; left
           <span className="muted small">{s.name}</span>
           <span className="spacer" />
           {!!left && <span className="muted small">{left} more</span>}
-          {onOpenRun && <IconButton icon="flow" title="Open the run" onClick={onOpenRun} />}
+          {onOpenRun && s.run && <IconButton icon="flow" title="Open the run" onClick={onOpenRun} />}
           <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
         </div>
         {html ? (
@@ -49,9 +54,17 @@ export function ShownDialog({ s, left, onOpenRun, onClose }: { s: ShownWin; left
           </div>
         )}
         <div className="shown-foot">
-          <button className="primary" autoFocus onClick={onClose}>
-            {left ? 'Next' : 'Close'}
-          </button>
+          {s.choices?.length ? (
+            s.choices.map((c, i) => (
+              <button key={c} className={i === 0 ? 'primary' : undefined} autoFocus={i === 0} onClick={() => pick(c)}>
+                {c}
+              </button>
+            ))
+          ) : (
+            <button className="primary" autoFocus onClick={onClose}>
+              {left ? 'Next' : 'Close'}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -70,10 +83,10 @@ export function ShownPops({ pops, notices, onShow, onOpenRun, onClose }: { pops:
       {pops.map(p => (
         <div key={p.key} className="shown-pop">
           <div className="shown-pop-head">
-            <Icon name="flow" />
+            <Icon name={p.run ? 'flow' : 'bell'} />
             <b className="shown-title">{p.title}</b>
             <span className="spacer" />
-            <IconButton icon="x" title="Close" onClick={() => onClose(p.key)} />
+            <IconButton icon="x" title="Close" onClick={() => (p.id && popupAnswer(p.id), onClose(p.key))} />
           </div>
           {p.body && (
             <div className="shown-pop-body">
@@ -88,9 +101,16 @@ export function ShownPops({ pops, notices, onShow, onOpenRun, onClose }: { pops:
                 Show
               </button>
             )}
-            <button className="link" onClick={() => onOpenRun(p)}>
-              Open the run
-            </button>
+            {p.run && (
+              <button className="link" onClick={() => onOpenRun(p)}>
+                Open the run
+              </button>
+            )}
+            {p.choices?.map((c, i) => (
+              <button key={c} className={i === 0 ? 'primary' : undefined} onClick={() => (popupAnswer(p.id!, c), onClose(p.key))}>
+                {c}
+              </button>
+            ))}
           </div>
         </div>
       ))}

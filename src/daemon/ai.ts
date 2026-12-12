@@ -382,7 +382,12 @@ export async function voiceModels(): Promise<{ at: number; models: VoiceModel[] 
 // laki_alert from Laki AI (alerts.ts): only when you asked for one in that chat's last message, Your instructions name
 // alerts, or Settings › AI's Important alerts on its own is on: never a card over every app for news it picked itself
 const ALERT_SAID = /\balert/i
+// A20: this chat's turn is the user's own message (not a wake-up, a routine, another bot's or a workflow's)
+export const aiOwnTurn = (chat?: string) => !!threads.get(chat ?? '')?.own
 export function aiMayAlert(chat?: string) {
+  const b = chat ? botOf(chat) : undefined
+  if (b?.alerts === 'all') return true // A20: on its own too (alerts.ts counts them an hour)
+  if (b?.alerts === 'off' && !aiOwnTurn(chat)) return false
   const s = state.settings?.ai
   if (s?.alerts || ALERT_SAID.test(s?.context ?? '')) return true
   const t = threads.get(chat ?? (busy.size === 1 ? [...busy.keys()][0] : '\0'))

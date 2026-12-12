@@ -87,6 +87,13 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   workspace; not refused with no app connected): `laki notice`'s card in the app's windows (the `notice` event, with
   `to: { ws, tab?, name }`), kept until answered or closed and sent to each window as it connects; `alertAnswer` answers
   or closes it (`{ ok }`, `alertDone` to every window).
+- `popupShow` (A20, laki_popup: `title`, `body` Markdown or HTML, `SHOWN_MAX`, its `<script>`s dropped; `mode` modal or
+  popover, a popover while quiet; `choices` up to 6; `notify`): the `popup` event, drawn by Shown.tsx as a workflow's Show
+  you (a frame with no script, pictures only); with choices it waits as an alert does and `popupAnswer` (alertAnswer's)
+  answers or closes it, `alertDone` to every window; refused with no app, from a workspace Recording mode hides, and from
+  Laki AI or a bot while it's on. A bot's (`by: 'ai'`, its chat) on a turn not from the user's message (alerts.ts
+  `botShows`): its `alerts` (botSet, the window's only): off none, notice (the default, kept as none) notices and
+  popovers, all alerts and modals too; `POPUP_RATE` (3) an hour at most.
 - `alertShow` (`text`, `title`, `choices` up to 6; `from` the caller's tab; refused with no app connected): `laki alert`'s
   card on screen (the `alert` event; App's card, a browser's dialog); with choices it resolves as `alertAnswer` (`id`,
   a `choice` of its own, or none: closed; refused from an agent) comes, else `timedOut` after `ALERT_WAIT`, then the

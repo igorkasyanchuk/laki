@@ -982,6 +982,17 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               </div>
             </div>
             <div className="bot-field">
+              <span>Alerts &amp; popups</span>
+              <div className="bot-projects">
+                <select aria-label="Alerts & popups" value={b.alerts ?? 'notice'} onChange={e => void set({ alerts: e.target.value })}>
+                  <option value="off">Off</option>
+                  <option value="notice">Notices only</option>
+                  <option value="all">Alerts &amp; popups</option>
+                </select>
+                <span className="muted small">What it may show you on its own (a wake-up, a routine), 3 an hour at most. When you ask it in its chat, it may always.</span>
+              </div>
+            </div>
+            <div className="bot-field">
               <span>Inbox</span>
               <div className="bot-projects">
                 <Switch className="switch-row" on={!!b.inbox} onChange={on => void set({ inbox: on })}>
