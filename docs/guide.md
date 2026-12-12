@@ -1707,8 +1707,8 @@ never the last prompt.
   searchable list of this workspace's artifacts, then other workspaces', then deleted ones': the ticked ones go as their
   paths), then the agent in its color (a preset, *Shell*, *Custom command…* or *No agent*;
   the menu marks your default and, for another agent, offers *Make … the default for new workspaces*), the model
-  (*Model*: the agent's default, one of its models or *Another model by name…*; Claude Code and Codex list the models they say they have, a gateway's or custom ones too, asked once a day
-  per account; when the API refuses a model because the installed Claude Code is too old for it, the turn says so
+  (*Model*: the agent's default, one of its models or *Another model by name…*; Claude Code and Codex list the models they say they have, a gateway's or custom ones too, Antigravity, Grok, OpenCode
+  and Pi the ones their own CLI lists, asked once a day per account and kept for the next start; when the API refuses a model because the installed Claude Code is too old for it, the turn says so
   (the version it needs), the model leaves the menus and the page warns on one typed or a profile's, with *Update
   Claude Code* (a terminal running `claude update`), until it's updated; Claude's show how they compare in cost, $ to $$$$; the star at a row's end puts a model in *Favorites* at the top of the menu, with their count, a click on it folding them away), for Claude Code and Codex the effort (each model's
   own when the agent says them; the one you last

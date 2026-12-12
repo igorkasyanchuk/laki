@@ -5,6 +5,12 @@
 // (-c, --conversation) leaves the "Sign in required" report agy sends as it starts standing at its prompt; "signin"
 // works, then asks for a sign-in on its login menu
 // Laki AI over ACP (daemon/aiAcp.ts): `agy acp` speaks ACP as the acp-agent fake does, its args and env logged
+// A16: --help names `models` (FAKE_OLD_CLI: an older agy's doesn't); `agy models` lists its models, logged
+if (process.argv[2] === '--help') return process.stdout.write(`Usage: agy [options] [command]\n\nCommands:\n  acp      speak ACP\n${process.env.FAKE_OLD_CLI ? '' : '  models   list the models\n'}`)
+if (process.argv[2] === 'models') {
+  require('fs').appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'agy', models: true }) + '\n')
+  return process.stdout.write('\x1b[1mAvailable models:\x1b[0m\n* gemini-3-pro  Deep thinking (default)\n  gemini-3-flash  Quick\n')
+}
 if (process.argv[2] === 'acp') {
   const fs = require('fs')
   const prof = (i => (i >= 0 ? process.argv[i + 3] : undefined))(process.argv.slice(2).indexOf('--agent-profile'))

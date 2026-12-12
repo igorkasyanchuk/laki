@@ -36,6 +36,17 @@ every 10 minutes) drops what an update can run; `agentModels` leaves those out, 
 warn on the new-workspace page (panels.tsx `.nw-warn`, its *Update Claude Code*: agentCli.ts' `agentUpdate`, below;
 agent-refused, not remote). Tested in `test/fallback.test.ts`.
 
+**The models menus** (`agentModels`, accounts.ts; A16): claude's initialize handshake, codex's app-server `model/list`
+(`codexPages`: every page by `nextCursor`, 5 at most; an error its initialize or a page says fails at once, not after
+20 s: `asked`'s take may throw), and agy's, grok's, opencode's and pi's own CLI (`agy models`, `grok models`, `opencode
+models`: core's `opencodeModels`, modelKnown's too, `pi --list-models`; shared/modelParse.ts reads each), run only once
+its `--help` names it (an older CLI could take the word for a prompt and start a turn); none: agy's, grok's and
+opencode's ACP `session/new` (`acpRaw`; an error its initialize says fails at once). `kept`: by account or profile env, a
+day (none or a failure: `MODELS_RETRY`), each last good list in `<data>/models-cache.json` (0600, writeAtomic): a cold
+start's menu answers from it, one older than a day answers at once and is asked again behind it; none read and none
+kept: `usedModels` (its profiles', Laki AI's, its chats' in the usage ledger: meters.ts `modelsUsed`, `sub: recently
+used`). `refresh: true` asks now. Tested in `test/presets.test.ts` and `test/model-parse.test.ts`.
+
 **The agents' CLIs** (A9, `src/daemon/agentCli.ts`, Settings › Agents & profiles › *Versions*: SettingsAgents.tsx
 `AgentVersions`, behind the `agent.versions` cap). `CLIS`: claude, codex, gemini, grok, opencode, pi and cursor
 (`cursor-agent`), each with its npm package and its own updater. `agentVersions` finds each on the daemon's PATH, runs

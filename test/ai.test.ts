@@ -1895,8 +1895,8 @@ test("aiBackends: a row per choice, ready or why not, who pays, Telegram's rule,
 
 // A part 2: the models agy (and grok, opencode) says it has, for Laki AI's and a bot's model fields: its initialize and
 // session/new (accounts.ts acpBuiltIn), kept a day as claude's are; a model it hasn't: the turn's error names its ids
-test("ai: agentModels for Antigravity asks agy over ACP and keeps the answer; a model it hasn't fails the turn naming the ones it has", async t => {
-  const rig = await fresh(t)
+test("ai: agentModels for an older Antigravity (no agy models) asks agy over ACP and keeps the answer; a model it hasn't fails the turn naming the ones it has", async t => {
+  const rig = await fresh(t, { env: { FAKE_OLD_CLI: '1' } })
   const starts = () => rig.fakeLog().filter(l => l.bin === 'agy' && l.acp).length
   const l = await rig.rpc('agentModels', { agent: 'gemini' })
   assert.deepEqual(l.map((m: any) => [m.id, m.name, !!m.def]), [['fake-a', 'Fake A', true], ['fake-b', 'Fake B', false]])

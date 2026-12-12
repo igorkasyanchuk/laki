@@ -536,6 +536,7 @@ export const BOT_WHERE: Record<string, Where> = {
   botSuggest: (p, at) => at.project(p.project), // A9: one of its own, or none
   botPlan: (p, at) => at.project(p.project), // W8: its batch's project
   botKeep: (p, at) => at.ws(p.ws), // A24: the workspace it copies from
+  tabConsult: (p, at) => at.ws(p.ws), // A17: the workspace whose folder the agent reads
   planCopy: (p, at) => at.project(p.to), // A23: the project it copies its page into (its own page: main.ts)
   ...Object.fromEntries(
     ['aiMerge', 'aiShip', 'aiRelay', 'wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit'].map(m => [m, 'keys'] as const),

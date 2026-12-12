@@ -238,7 +238,7 @@ test('a model and effort go into the agent\'s flags (a wrong one makes nothing);
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'u', preset: 'codex', effort: 'ultra' }), /effort ultra\?/)
   assert.deepEqual(await rig.rpc('agentModels', { agent: 'codex' }), [{ id: 'gpt-x', name: 'GPT-X', efforts: ['medium', 'ultra'], def: true }])
   assert.equal((await rig.rpc('wsNew', { project: p.id, name: 'u', preset: 'codex', effort: 'ultra' })).id, 'u')
-  assert.deepEqual(await rig.rpc('agentModels', { agent: 'gemini' }), [{ id: 'fake-a', name: 'Fake A', def: true }, { id: 'fake-b', name: 'Fake B' }]) // agy's, over ACP (acpBuiltIn)
+  assert.deepEqual((await rig.rpc('agentModels', { agent: 'gemini' })).map((m: any) => m.id), ['gemini-3-pro', 'gemini-3-flash']) // agy's own list (A16)
 })
 
 test("a permission mode and fast mode go into the agent's flags, kept for restarts and forks", async t => {
@@ -479,6 +479,42 @@ test("an agent's models: none said, or a failure, asked again after a while; a l
   await sleep(1100) // past MODELS_RETRY (1 s here)
   assert.equal((await rig.rpc('agentModels', { agent: 'codex' }))[0].id, 'gpt-x') // a list: a day
   assert.equal(asks(), 3)
+})
+
+test('A16: models: codex fails at once on an error it says and reads every page; agy, grok, opencode and pi from their own CLI; on disk over a restart; refresh asks now', async t => {
+  const rig = await fresh(t, { env: { LAKI_MODELS_RETRY_MS: '1000' } })
+  await rig.rpc('settingsSet', { env: { FAKE_MODELS: 'error' } })
+  const t0 = Date.now()
+  await assert.rejects(rig.rpc('agentModels', { agent: 'codex' }), /codex: not signed in/)
+  assert.ok(Date.now() - t0 < 10_000, 'at once, not after 20 s')
+  await sleep(1100) // past MODELS_RETRY
+  await rig.rpc('settingsSet', { env: { FAKE_MODELS: 'paged' } })
+  assert.deepEqual((await rig.rpc('agentModels', { agent: 'codex' })).map((m: any) => m.id), ['gpt-x', 'gpt-y'])
+  // agy's `agy models`: no ACP session (none in its history)
+  assert.deepEqual(await rig.rpc('agentModels', { agent: 'gemini' }), [{ id: 'gemini-3-pro', name: 'gemini-3-pro', sub: 'Deep thinking', def: true }, { id: 'gemini-3-flash', name: 'gemini-3-flash', sub: 'Quick' }])
+  assert.ok(!rig.fakeLog().some((l: any) => l.bin === 'agy' && l.acp), 'no ACP session')
+  assert.deepEqual((await rig.rpc('agentModels', { agent: 'grok' })).map((m: any) => [m.id, !!m.def]), [['grok-4.20', true], ['grok-code-fast-1', false]])
+  assert.equal((await rig.rpc('agentModels', { agent: 'opencode' }))[0].id, 'opencode/beam-free')
+  assert.deepEqual((await rig.rpc('agentModels', { agent: 'pi' })).map((m: any) => m.id), ['anthropic/claude-sonnet-4-5', 'zai/glm-4.6'])
+  const asked = () => rig.fakeLog().filter((l: any) => l.bin === 'agy' && l.models).length
+  await rig.rpc('agentModels', { agent: 'gemini' })
+  assert.equal(asked(), 1, 'kept')
+  await rig.rpc('agentModels', { agent: 'gemini', refresh: true })
+  assert.equal(asked(), 2, 'refresh: asked now')
+  // on disk (0600): a restart answers from it, agy not asked
+  const file = join(rig.data, 'models-cache.json')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  await rig.stop()
+  await rig.start()
+  assert.equal((await rig.rpc('agentModels', { agent: 'gemini' }))[0].id, 'gemini-3-pro')
+  assert.equal(asked(), 2, 'from the disk')
+  // none it can read, none kept: the models its profiles used, marked
+  await rig.rpc('settingsSet', { presets: [{ name: 'pi', agent: 'pi', model: 'my/model-1' }] })
+  writeFileSync(join(rig.home, 'bin', 'pi'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  writeFileSync(file, '{}')
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual(await rig.rpc('agentModels', { agent: 'pi' }), [{ id: 'my/model-1', name: 'my/model-1', sub: 'recently used' }])
 })
 
 // the macOS wrapper sandbox (shared/wrap.ts): a fake sandbox-exec first on PATH, recording its arguments, then running

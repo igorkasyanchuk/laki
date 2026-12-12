@@ -572,6 +572,12 @@ function keptNow() {
   }
   return kept
 }
+// A16: the models an agent's chats used here, the most recent first (accounts.ts' agentModels when its own list can't be read)
+export function modelsUsed(agent: string) {
+  const last = new Map<string, string>()
+  for (const c of Object.values(keptNow().chats)) if (c.agent === agent) for (const [d, ms] of Object.entries(c.days ?? {})) for (const m of Object.keys(ms)) if (m && (last.get(m) ?? '') < d) last.set(m, d)
+  return [...last].sort((a, b) => b[1].localeCompare(a[1])).map(([m]) => m).slice(0, 20)
+}
 function ownersNow() {
   if (owners) return owners
   owners = new Map()

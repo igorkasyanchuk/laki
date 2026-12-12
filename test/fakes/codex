@@ -36,7 +36,18 @@ if (args[0] === 'app-server') {
       const main = { limitId: 'codex', primary: { usedPercent: 21, windowDurationMins: 300, resetsAt: at + 3600 }, secondary: { usedPercent: 8, windowDurationMins: 10080, resetsAt: at + 5 * 86400 }, planType: 'plus' }
       return void process.stdout.write(JSON.stringify({ id: 2, result: { rateLimits: main, rateLimitsByLimitId: { codex: main, gpt_x: { limitId: 'gpt_x', limitName: 'GPT-X', primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: at + 86400 }, secondary: null } }, ...(process.env.FAKE_CODEX_RESETS && { rateLimitResetCredits: { availableCount: +process.env.FAKE_CODEX_RESETS, credits: [{ id: 'credit-late', resetType: 'full', status: 'available', grantedAt: at, expiresAt: at + 30 * 86400, title: null, description: null }, { id: 'credit-soon', resetType: 'full', status: 'available', grantedAt: at, expiresAt: at + 7 * 86400, title: 'Limit reset', description: null }] } }) } }) + '\n')
     }
-    if (buf.includes('"model/list"')) process.stdout.write(JSON.stringify({ id: 2, result: { data: [{ model: 'gpt-x', displayName: 'GPT-X', isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'medium' }, { reasoningEffort: 'ultra' }] }, { model: 'hidden-1', hidden: true }] } }) + '\n')
+    if (buf.includes('"model/list"') || (process.env.FAKE_MODELS === 'error' && buf.includes('"initialize"'))) {
+      const lines = buf.split('\n')
+      buf = lines.pop()
+      for (const l of lines) {
+        let m
+        try { m = JSON.parse(l) } catch { continue }
+        if (m.method === 'initialize' && process.env.FAKE_MODELS === 'error') process.stdout.write(JSON.stringify({ id: m.id, error: { code: -32603, message: 'not signed in' } }) + '\n')
+        if (m.method !== 'model/list') continue
+        const data = m.params?.cursor === 'p2' ? [{ model: 'gpt-y', displayName: 'GPT-Y' }] : [{ model: 'gpt-x', displayName: 'GPT-X', isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'medium' }, { reasoningEffort: 'ultra' }] }, { model: 'hidden-1', hidden: true }]
+        process.stdout.write(JSON.stringify({ id: m.id, result: { data, ...(process.env.FAKE_MODELS === 'paged' && !m.params?.cursor && { nextCursor: 'p2' }) } }) + '\n')
+      }
+    }
   })
 }
 // mcp login <name> (an MCP server's Sign in): FAKE_MCP_LOGIN=fail fails it

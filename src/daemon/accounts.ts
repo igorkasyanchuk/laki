@@ -6,13 +6,15 @@
 import { execFile } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { readJson } from '../shared/conn.ts'
+import { readJson, writeAtomic } from '../shared/conn.ts'
+import { modelLines, piModels } from '../shared/modelParse.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { type Account, ACCOUNT_AGENTS, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
 import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
-import { changed, log, presetNamed, presetOf, q, rt, save, state, watchLimits } from './core.ts'
+import { changed, log, opencodeEnv, opencodeModels, presetNamed, presetOf, presets, q, rt, save, state, watchLimits } from './core.ts'
+import { modelsUsed } from './meters.ts'
 import { dir } from './dir.ts'
 import { isLive } from './resources.ts'
 import { asked, claudeCred, codexUseReset, keychainService, othersWho, quotaForget, usageFresh, type Who } from './usage.ts'
@@ -212,70 +214,136 @@ export function loginCmd(id: string, agent: AccountAgent) {
 }
 
 // The models an agent says it has, for the model menus (the new-workspace page's, Settings' profiles, Laki AI's and a
-// bot's model; agy, grok and opencode: acpBuiltIn): claude's
-// initialize handshake (stream-json, no prompt: nothing goes to a model, its hooks off, no session kept) and codex's
-// app-server model/list, each with its efforts; a gateway's or custom models come with them. Per account (the
-// profile's, else the one in use), kept a day; none said, or a failure (not installed, an older version, signed out):
-// asked again after MODELS_RETRY, not a day later nor at every menu (each ask starts the agent, 20 s at most). The
-// renderer falls back to its fixed list meanwhile. A model's efforts [] : it takes none. ponytail: codex's first page only
+// bot's model): claude's initialize handshake (stream-json, no prompt: nothing goes to a model, its hooks off, no session
+// kept) and codex's app-server model/list (each page, MODEL_PAGES at most), each with its efforts; a gateway's or custom
+// models come with them. agy, grok, opencode and pi: their own CLI's list (A16: `agy models`, `grok models`, `opencode
+// models`, `pi --list-models`, modelParse.ts), run only once its --help names it (an older one could take the word for
+// a prompt); none: agy's, grok's and opencode's ACP session/new (acpRaw). Per account or profile env (the profile's, else
+// the one in use), kept a day, and on disk (<data>/models-cache.json, 0600: each one's last good list, so a cold start's
+// menu isn't empty): one older than that answers at once and is asked again behind it. None said, or a failure (not
+// installed, an older version, signed out): asked again after MODELS_RETRY, not at every menu (each ask starts the agent,
+// 20 s at most; an error it says fails at once); the last good list meanwhile, else the models its profiles, Laki AI and
+// its chats used (sub: recently used). refresh: asked now, whatever was kept. The renderer's fixed list when none. A
+// model's efforts [] : it takes none
 const MODELS_KEPT = 24 * 3600_000
 const MODELS_RETRY = Number(process.env.LAKI_MODELS_RETRY_MS) || 5 * 60_000 // the env: tests'
-const modelsSeen = new Map<string, { at: number; list: Promise<AgentModel[]>; short?: boolean }>()
+const MODEL_PAGES = 5
+type Seen = { at: number; list: Promise<AgentModel[]>; short?: boolean; good?: AgentModel[] }
+const modelsSeen = new Map<string, Seen>()
+const cacheFile = join(dir, 'models-cache.json')
+let disk: Record<string, { at: number; list: AgentModel[] }> | undefined
+const diskNow = () => (disk ??= (o => (o && typeof o === 'object' && !Array.isArray(o) ? o : {}))(readJson<Record<string, { at: number; list: AgentModel[] }>>(cacheFile)))
+function diskKeep(key: string, list: AgentModel[]) {
+  diskNow()[key] = { at: Date.now(), list }
+  try {
+    writeAtomic(cacheFile, JSON.stringify(disk), 0o600)
+  } catch (e) {
+    log(`models cache: ${(e as Error).message}`)
+  }
+}
+// A16: the models an agent was used with here: its profiles', Laki AI's, its chats' (meters.ts), marked as such
+function usedModels(agent: string): AgentModel[] {
+  const ids = [...presets().filter(p => p.agent === agent).map(p => p.model?.trim()), (state.settings?.ai?.models as Record<string, string> | undefined)?.[agent]?.trim(), ...modelsUsed(agent)]
+  return [...new Set(ids.filter((x): x is string => !!x))].map(id => ({ id, name: id, sub: 'recently used' }))
+}
+function kept(key: string, agent: string, refresh: boolean | undefined, ask: () => Promise<AgentModel[]>): Promise<AgentModel[]> {
+  let had = modelsSeen.get(key)
+  const d = had ? undefined : diskNow()[key]
+  if (d && Array.isArray(d.list) && d.list.length) modelsSeen.set(key, (had = { at: Number(d.at) || 0, list: Promise.resolve(d.list), good: d.list }))
+  if (had && !refresh && Date.now() - had.at < (had.short ? MODELS_RETRY : MODELS_KEPT)) return had.list
+  const good = had?.good
+  const seen: Seen = { at: Date.now(), list: Promise.resolve([]), ...(good && { good }) }
+  const none = (e?: unknown) => (good ? good : (u => (u.length || !e ? u : Promise.reject(e)))(usedModels(agent)))
+  seen.list = ask().then(
+    l => ((seen.at = Date.now()), (seen.short = !l.length), l.length ? ((seen.good = l), diskKeep(key, l), l) : none()),
+    e => ((seen.short = true), (seen.at = Date.now()), none(e)),
+  )
+  modelsSeen.set(key, seen)
+  return good && !refresh ? Promise.resolve(good) : seen.list // a stale list now, the new one next time
+}
 // A19: what agentModels last heard, by agent and account, without asking (botBatch.ts' recommendations): none yet, []
 const known = new Map<string, AgentModel[]>()
 export const modelsKnown = (agent: string, preset?: string) => (isAccountAgent(agent) ? known.get(`${agent}:${presetNamed(preset)?.account ?? accountUsed(agent)}`) : undefined) ?? []
 export const effortsSaid = new Map<string, Set<string>>() // by agent: every effort its models named (core's modelCheck takes them too: codex's max, ultra)
-export function agentModels(o: { agent?: string; preset?: string }): Promise<AgentModel[]> {
+const saidEfforts = (agent: string) => (l: AgentModel[]) => (l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(agent) ?? effortsSaid.set(agent, new Set()).get(agent)!).add(e))), l)
+export function agentModels(o: { agent?: string; preset?: string; refresh?: boolean }): Promise<AgentModel[]> {
   const agent = o.agent
-  if (agent === 'command' || agent === 'acp') return acpAsk(presetNamed(o.preset))
-  if (isAcp(agent)) return acpBuiltIn(agent, presetNamed(o.preset))
+  if (agent === 'command' || agent === 'acp') return acpAsk(presetNamed(o.preset), o.refresh)
+  if (isAcp(agent) || agent === 'pi') return builtIn(agent, presetNamed(o.preset), o.refresh).then(saidEfforts(agent)) // a bot's effort may be one of them (bots.ts)
   if (agent !== 'claude' && agent !== 'codex') return Promise.resolve([])
   const pre = presetNamed(o.preset)
   const acct = pre?.account ?? accountUsed(agent)
   const key = `${agent}:${acct}`
-  const had = modelsSeen.get(key)
-  if (had && Date.now() - had.at < (had.short ? MODELS_RETRY : MODELS_KEPT)) return had.list
   const env = { ...process.env, ...state.settings?.env, ...pre?.env, ...accountEnv(acct) } as NodeJS.ProcessEnv
-  const seen: { at: number; list: Promise<AgentModel[]>; short?: boolean } = { at: Date.now(), list: Promise.resolve([]) }
-  seen.list = (
+  const list = kept(key, agent, o.refresh, () =>
     agent === 'claude'
       ? asked('claude', ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--settings', '{"disableAllHooks":true}'], env, [{ type: 'control_request', request_id: 'laki', request: { subtype: 'initialize' } }], m =>
           m?.type === 'control_response' && Array.isArray(m.response?.response?.models)
             ? (m.response.response.models as { value: string; displayName?: string; description?: string; supportedEffortLevels?: string[] }[]).filter(x => x.value && x.value !== 'default').map(x => ({ id: x.value, name: x.displayName ?? x.value, ...(x.description && { sub: x.description }), ...(Array.isArray(x.supportedEffortLevels) && { efforts: x.supportedEffortLevels }) }))
             : undefined,
         )
-      : asked('codex', ['app-server'], env, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'laki', version: '1' } } }, { jsonrpc: '2.0', method: 'initialized' }, { jsonrpc: '2.0', id: 2, method: 'model/list', params: {} }], m =>
-          m?.id === 2 && Array.isArray(m.result?.data)
-            ? (m.result.data as { model: string; displayName?: string; description?: string; hidden?: boolean; isDefault?: boolean; supportedReasoningEfforts?: { reasoningEffort: string }[] }[]).filter(x => x.model && !x.hidden).map(x => ({ id: x.model, name: x.displayName ?? x.model, ...(x.description && { sub: x.description }), ...(Array.isArray(x.supportedReasoningEfforts) && { efforts: x.supportedReasoningEfforts.map(e => e.reasoningEffort) }), ...(x.isDefault && { def: true }) }))
-            : undefined,
-        )
-  )
-    .then(l => ((seen.short = !l.length) && (seen.at = Date.now()), known.set(key, l), l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(agent) ?? effortsSaid.set(agent, new Set()).get(agent)!).add(e))), l))
-    .catch(e => ((seen.short = true), (seen.at = Date.now()), Promise.reject(e))) // its retry from the answer (an ask takes up to 20 s)
-  modelsSeen.set(key, seen)
-  return agent === 'claude' ? seen.list.then(l => claudeHas().then(() => l.filter(m => !needsNewer(m.id)))) : seen.list // one the installed claude is too old for: out (modelNeeds)
+      : asked('codex', ['app-server'], env, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'laki', title: 'Laki', version: '1' } } }, { jsonrpc: '2.0', method: 'initialized' }, { jsonrpc: '2.0', id: 2, method: 'model/list', params: {} }], codexPages()),
+  ).then(l => (known.set(key, l), saidEfforts(agent)(l)))
+  return agent === 'claude' ? list.then(l => claudeHas().then(() => l.filter(m => !needsNewer(m.id)))) : list // one the installed claude is too old for: out (modelNeeds)
+}
+// codex's model/list, page by page (nextCursor), MODEL_PAGES at most; an error it says (initialize's, a page's) fails at once
+function codexPages() {
+  const all: AgentModel[] = []
+  let page = 2
+  return (raw: unknown, write: (o: object) => void): AgentModel[] | undefined => {
+    const m = raw as { id?: number; error?: { message?: string }; result?: { data?: unknown; nextCursor?: unknown } } | undefined
+    if ((m?.id === 1 || m?.id === page) && m.error) throw new Error(`codex: ${String(m.error.message ?? 'refused').slice(0, 200)}`)
+    if (m?.id !== page || !Array.isArray(m.result?.data)) return undefined
+    all.push(...(m.result.data as { model: string; displayName?: string; description?: string; hidden?: boolean; isDefault?: boolean; supportedReasoningEfforts?: { reasoningEffort: string }[] }[]).filter(x => x.model && !x.hidden).map(x => ({ id: x.model, name: x.displayName ?? x.model, ...(x.description && { sub: x.description }), ...(Array.isArray(x.supportedReasoningEfforts) && { efforts: x.supportedReasoningEfforts.map(e => e.reasoningEffort) }), ...(x.isDefault && { def: true }) })))
+    const next = m.result.nextCursor
+    if (typeof next === 'string' && next && page < MODEL_PAGES + 1) return void write({ jsonrpc: '2.0', id: ++page, method: 'model/list', params: { cursor: next } })
+    return all
+  }
 }
 
 // C6: an ACP profile's models (Cursor's): its initialize and a session/new in the home folder, the models that answer
 // offers (acp.ts acpModels), kept as claude's and codex's are. ponytail: the session it opens stays in the agent's history
-function acpAsk(pre?: Preset): Promise<AgentModel[]> {
+function acpAsk(pre?: Preset, refresh?: boolean): Promise<AgentModel[]> {
   if (!pre?.acp || !pre.cmd) return Promise.resolve([])
-  return acpList(`acp:${pre.cmd}:${JSON.stringify(pre.env ?? {})}`, process.env.SHELL || '/bin/sh', ['-lc', pre.cmd], pre.env)
+  return kept(`acp:${pre.cmd}:${JSON.stringify(pre.env ?? {})}`, 'acp', refresh, () => acpRaw(process.env.SHELL || '/bin/sh', ['-lc', pre.cmd!], pre.env))
 }
-// Laki AI's own ACP backends (aiAcp.ts ACP_CMD: agy, grok, opencode; a profile of one: its env) asked as an ACP profile
-// is, for Laki AI's and a bot's model fields. ponytail: agy's session/new is a conversation in its history, as above
-const acpBuiltIn = (b: AcpBackend, pre?: Preset) =>
-  acpList(`acp:${b}:${JSON.stringify(pre?.env ?? {})}`, ACP_CMD[b], ACP_LIST[b], pre?.env).then(l => (l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(b) ?? effortsSaid.set(b, new Set()).get(b)!).add(e))), l)) // a bot's effort may be one of them (bots.ts)
-function acpList(key: string, cmd: string, args: string[], more?: Record<string, string>): Promise<AgentModel[]> {
-  const had = modelsSeen.get(key)
-  if (had && Date.now() - had.at < (had.short ? MODELS_RETRY : MODELS_KEPT)) return had.list
+// A16: agy, grok, opencode and pi: their own CLI's list, else (agy, grok, opencode) the ACP one Laki AI speaks (aiAcp.ts
+// ACP_CMD). ponytail: agy's ACP session/new is a conversation in its history; only an agy without `agy models` gets one
+const NATIVE = {
+  gemini: { cmd: 'agy', args: ['models'], help: /^\s*models\b/m, parse: modelLines },
+  grok: { cmd: 'grok', args: ['models'], help: /^\s*models\b/m, parse: modelLines },
+  pi: { cmd: 'pi', args: ['--list-models'], help: /--list-models\b/, parse: piModels },
+} as const
+const helps = new Map<string, { at: number; has: Promise<boolean> }>()
+function helpSays(cmd: string, re: RegExp, env: NodeJS.ProcessEnv) {
+  const had = helps.get(cmd)
+  if (had && Date.now() - had.at < MODELS_KEPT) return had.has
+  const has = new Promise<boolean>(ok => execFile(cmd, ['--help'], { env, cwd: homedir(), timeout: 10_000, maxBuffer: 1 << 20 }, (_e, so, se) => ok(re.test(`${so}\n${se}`))))
+  helps.set(cmd, { at: Date.now(), has })
+  return has
+}
+function builtIn(agent: AcpBackend | 'pi', pre: Preset | undefined, refresh?: boolean) {
+  const env = (agent === 'opencode' ? opencodeEnv(pre?.env) : { ...process.env, ...state.settings?.env, ...pre?.env }) as NodeJS.ProcessEnv
+  const own = async (): Promise<AgentModel[]> => {
+    if (agent === 'opencode') return opencodeModels(homedir(), env)
+    const n = NATIVE[agent]
+    if (!(await helpSays(n.cmd, n.help, env))) return []
+    return new Promise((ok, no) => execFile(n.cmd, [...n.args], { env, cwd: homedir(), timeout: 20_000, maxBuffer: 4 << 20 }, (e, so) => (e ? no(new Error(`${n.cmd} ${n.args.join(' ')}: ${e.message.split('\n')[0]}`)) : ok(n.parse(so)))))
+  }
+  return kept(`models:${agent}:${JSON.stringify(pre?.env ?? {})}`, agent, refresh, () =>
+    own().then(
+      l => (l.length || agent === 'pi' ? l : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),
+      e => (agent === 'pi' ? Promise.reject(e) : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),
+    ),
+  )
+}
+// an ACP agent's models: initialize and session/new in the home folder; an error initialize says fails at once
+function acpRaw(cmd: string, args: string[], more?: Record<string, string>): Promise<AgentModel[]> {
   const env = { ...process.env, ...state.settings?.env, ...more } as NodeJS.ProcessEnv
-  const seen: { at: number; list: Promise<AgentModel[]>; short?: boolean } = { at: Date.now(), list: Promise.resolve([]) }
-  seen.list = asked(cmd, args, env, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: ACP_VERSION, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'laki', version: '1' } } }, { jsonrpc: '2.0', id: 2, method: 'session/new', params: { cwd: homedir(), mcpServers: [] } }], m => (m?.id === 2 ? (m.error ? [] : acpModels(m.result)) : undefined))
-    .then(l => ((seen.short = !l.length) && (seen.at = Date.now()), l))
-    .catch(e => ((seen.short = true), (seen.at = Date.now()), Promise.reject(e)))
-  modelsSeen.set(key, seen)
-  return seen.list
+  return asked(cmd, args, env, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: ACP_VERSION, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'laki', title: 'Laki', version: '1' } } }, { jsonrpc: '2.0', id: 2, method: 'session/new', params: { cwd: homedir(), mcpServers: [] } }], m => {
+    if (m?.id === 1 && m.error) throw new Error(`${cmd}: ${String(m.error.message ?? 'refused').slice(0, 200)}`)
+    return m?.id === 2 ? (m.error ? [] : acpModels(m.result)) : undefined
+  })
 }
 
 // ---------- models the installed claude is too old for: the API refuses one (claude_code_version_too_old) and names the

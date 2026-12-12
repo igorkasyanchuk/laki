@@ -188,7 +188,9 @@ async function claudeEndpoint(d?: string): Promise<Got> {
 // take until take says something), killed
 // as take has its answer, as it ends, or after ms; what: what it was asked for, in the errors. No shell. accounts.ts'
 // agentModels (codex's model/list, claude's initialize) and codex's limits here
-export function asked<T>(cmd: string, args: string[], env: NodeJS.ProcessEnv, send: object[], take: (m: any) => T | undefined, what = 'its models', ms = 20_000): Promise<T> {
+// take: a line's message to the answer, or undefined to wait for more; it may write the next request (codex's next page)
+// and throw (an error it said: refused at once, not after ms)
+export function asked<T>(cmd: string, args: string[], env: NodeJS.ProcessEnv, send: object[], take: (m: any, write: (o: object) => void) => T | undefined, what = 'its models', ms = 20_000): Promise<T> {
   return new Promise((ok, no) => {
     const c = spawn(cmd, args, { env, cwd: homedir(), stdio: ['pipe', 'pipe', 'ignore'] })
     const end = (f: () => void) => (clearTimeout(t), c.kill(), f())
@@ -208,7 +210,12 @@ export function asked<T>(cmd: string, args: string[], env: NodeJS.ProcessEnv, se
         } catch {
           continue
         }
-        const r = take(m)
+        let r: T | undefined
+        try {
+          r = take(m, o => c.stdin.write(`${JSON.stringify(o)}\n`))
+        } catch (e) {
+          return end(() => no(e))
+        }
         if (r !== undefined) return end(() => ok(r))
       }
       if (buf.length > 4 << 20) end(() => no(new Error(`${cmd} said too much`)))

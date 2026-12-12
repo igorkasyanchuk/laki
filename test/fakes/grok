@@ -4,6 +4,9 @@
 // the alternate screen as a full-screen TUI (a title row, its chat in the rows under it, an input box at the bottom),
 // where each answer's line is drawn as a new frame, the chat's older rows scrolled off its top (laki screen --reply)
 // Laki AI over ACP (daemon/aiAcp.ts): `grok agent … stdio` speaks ACP as the acp-agent fake does, its args and env logged
+// A16: --help names `models` (FAKE_OLD_CLI: not); `grok models` lists its models
+if (process.argv[2] === '--help') return process.stdout.write(`Usage: grok [options] [prompt]\n\nCommands:\n  agent    run as an agent\n${process.env.FAKE_OLD_CLI ? '' : '  models   list the models\n'}`)
+if (process.argv[2] === 'models') return process.stdout.write('│ grok-4.20 │ the newest (default) │\n│ grok-code-fast-1 │ for code │\n')
 if (process.argv[2] === 'agent' && process.argv.at(-1) === 'stdio') {
   const fs = require('fs')
   const prof = (i => (i >= 0 ? process.argv[i + 3] : undefined))(process.argv.slice(2).indexOf('--agent-profile'))

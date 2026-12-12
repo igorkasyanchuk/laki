@@ -32,6 +32,7 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck } from '../shared/types.ts'
 import { CAPS } from '../shared/caps.ts'
+import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
 import { emojiOf, isIconName, lookOf, setIconLook } from '../shared/icons.ts'
 import { planDone, planFrom, type TabPlan } from '../shared/todos.ts'
@@ -2101,15 +2102,18 @@ export function modelCheck(agent: string, model?: string, effort?: string, perm?
 // it again unless it was just read (a model added meanwhile). None read, as when it isn't installed: let through. Not on
 // a host: its opencode isn't this one
 const ocModels = new Map<string, { at: number; list: Promise<string[] | undefined> }>()
+// A16: `opencode models` in a folder with this env (its tab's: Laki's config dir, a provider of their own), its ids
+export const opencodeEnv = (more?: Record<string, string>) => ({ ...plainEnv(), ...state.settings?.env, ...more, OPENCODE_CONFIG_DIR: join(dir, 'opencode') })
+export const opencodeModels = (cwd: string, env: NodeJS.ProcessEnv) => run('opencode', ['models'], { cwd, env, timeout: 30000, maxBuffer: 16 << 20 }).then(r => opencodeLines(r.stdout))
 export async function modelKnown(agent: string, model: string | undefined, at: { path: string; project: string; host?: string }, preset?: string) {
   if (agent !== 'opencode' || !model || at.host) return
-  const env = { ...plainEnv(), ...state.settings?.env, ...projectConfig({ project: at.project } as Workspace).env, ...presetNamed(preset)?.env, OPENCODE_CONFIG_DIR: join(dir, 'opencode') }
+  const env = opencodeEnv({ ...projectConfig({ project: at.project } as Workspace).env, ...presetNamed(preset)?.env })
   const key = JSON.stringify([at.path, env])
   const read = (fresh: number) => {
     let c = ocModels.get(key)
     if (!c || Date.now() - c.at > fresh) {
       for (const [k, x] of ocModels) if (Date.now() - x.at > 600000) ocModels.delete(k) // each folder's (a workspace's) kept while fresh
-      ocModels.set(key, (c = { at: Date.now(), list: run('opencode', ['models'], { cwd: at.path, env, timeout: 30000, maxBuffer: 16 << 20 }).then(r => r.stdout.split('\n').map(l => l.trim()).filter(l => /^[^\s/]+\/\S+$/.test(l)), () => undefined) }))
+      ocModels.set(key, (c = { at: Date.now(), list: opencodeModels(at.path, env).then(l => l.map(m => m.id), () => undefined) }))
     }
     return c
   }

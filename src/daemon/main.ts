@@ -349,7 +349,7 @@ const api = {
   projectRm: async (p: { id: string; from?: unknown; caller?: unknown }) => (await rmAsk(p, `remove the project ${core.findProject(String(p.id ?? '')).name}`, 'Its workspaces list, notes and settings in Laki go; the folder stays.'), core.projectRm(p.id)),
   projectArchive: (p: { project: string; on?: boolean }) => core.projectArchive({ project: p.project, on: p.on !== false }),
   updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),
-  agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset }),
+  agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset, refresh: p.refresh === true }), // refresh: asked now (A16)
   projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown }) => inTurn(async () => (p?.config && typeof p.id === 'string' && (await envPreWrap({ projects: [{ id: core.findProject(p.id).id, config: p.config }] })), core.projectSet(p.id, p))), // its secret env values wrapped before its save (envKeys.ts)
   memoryAdd: (p: In<typeof core.memoryAdd> & { from?: { tab?: string } }) => core.memoryAdd({ ...p, tab: p.from?.tab ?? p.tab }), // an agent's (auto-memory), or --mine (yours: agentNo); by: the tab found by its process
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only

@@ -17,6 +17,9 @@ for (let i = 0; i < args.length; i++) {
 }
 fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'pi', tab: process.env.LAKI_TAB, args, messages }) + '\n')
 if (args[0] === '--version') process.stdout.write('0.73.1\n'), process.exit(0)
+// A16: --help names --list-models; --list-models: its table
+if (args[0] === '--help') process.stdout.write('Usage: pi [options] [messages...]\n  --list-models [search]  List the models\n'), process.exit(0)
+if (args[0] === '--list-models') process.stdout.write('provider   model              context  max-out  thinking  images\nanthropic  claude-sonnet-4-5  200K     64K      yes       yes\nzai        glm-4.6            200K     128K     yes       no\n'), process.exit(0)
 const asked = flags['--session']?.[0]
 if (asked?.startsWith('gone-')) process.stdout.write(`Error: No session found matching '${asked}'\r\n`), process.exit(1)
 const id = asked ?? randomUUID()
