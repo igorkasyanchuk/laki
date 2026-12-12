@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
@@ -21,6 +21,7 @@ import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
+import { urlKey, urlKeyOk } from './widgets.ts'
 import { botBox, botChat, botNow, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
@@ -509,6 +510,57 @@ export function botArtifactRm(o: { id?: string; path?: string }) {
   return done({ trashed: p })
 }
 
+// ---------- X18: a page a bot saved (an .html of its artifacts), live in the app's sandboxed frame. GET
+// /bot-page/<key>/<bot>/<path>: that bot's key (bot-page:<id>, only botPage gives it: the window's), the file realpath'd
+// inside its artifacts, never under .vault, never a link out, .html or .htm, PAGE_MAX at most; the CSP planPage has
+// (sandbox allow-scripts, no connect-src): the page reaches nothing, not the daemon, the web, nor its own folder
+const PAGE_MAX = 2 << 20
+const PAGE = /\.html?$/i
+function pageFile(b: Bot, rel: string) {
+  const root = realpathSync(artDir(b.id))
+  const p = realpathSync(isAbsolute(rel) ? rel : join(root, rel))
+  const inside = relative(root, p)
+  if (!within(root, p) || p === root || inside.split(sep).some(s => s.toLowerCase() === '.vault')) throw new Error('only its own artifacts')
+  if (!PAGE.test(p) || !statSync(p).isFile()) throw new Error('not a page (.html)')
+  if (statSync(p).size > PAGE_MAX) throw new Error(`over ${PAGE_MAX >> 20} MB`)
+  return { p, inside }
+}
+// a page asked for the web (an http(s) URL in a src or an href): the CSP blocks it silently; the card says so.
+// ponytail: a text check, not a report from the frame
+const WEB = /\b(?:src|href)\s*=\s*["']?\s*https?:/i
+// the window's (GATES: never an agent's, a client's or a phone's): a page's address in the app, its key in it. path: the
+// saved path laki_bot_artifact gave, or one relative to its artifacts (artifacts/x.html too)
+export function botPage(o: { id?: string; path?: string }) {
+  const b = findBot(o.id)
+  if (!botsOn(state.settings)) throw new Error('Bots are off')
+  const raw = String(o.path ?? '').trim().replace(/^artifacts\//, '')
+  const { p, inside } = pageFile(b, raw)
+  return { src: `/bot-page/${urlKey(`bot-page:${b.id}`)}/${encodeURIComponent(b.id)}/${inside.split(sep).map(encodeURIComponent).join('/')}`, name: basename(p), path: p, size: statSync(p).size, web: WEB.test(readFileSync(p, 'utf8')) }
+}
+export function botPageHttp(path: string): { code: number; headers: Record<string, string>; body: string | Buffer } {
+  const bad = (code: number, body: string) => ({ code, headers: { 'content-type': 'text/plain' }, body })
+  const m = /^\/bot-page\/([^/]*)\/([^/]+)\/(.+)$/.exec(path)
+  if (!m || !urlKeyOk(m[1], `bot-page:${decodeURIComponent(m[2])}`)) return bad(401, 'bad key') // that bot's own key
+  try {
+    if (!botsOn(state.settings)) throw new Error('off')
+    const rel = decodeURIComponent(m[3])
+    if (isAbsolute(rel)) throw new Error('relative only')
+    return {
+      code: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:",
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer',
+        'x-content-type-options': 'nosniff',
+      },
+      body: readFileSync(pageFile(findBot(decodeURIComponent(m[2])), rel).p),
+    }
+  } catch {
+    return bad(404, 'no such page')
+  }
+}
+
 // ---------- files with a message: copies, never links (ponytail: a big file is copied each time), from its artifacts, its
 // folders or files sent to it; FILES_MAX a send, each at most FILE_MAX; a page's folder goes whole
 const FILES_MAX = 10
@@ -735,4 +787,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botChats, botChatRm }
+export const botWorkApi = { botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botPage, botChats, botChatRm }

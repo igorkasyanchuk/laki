@@ -248,3 +248,16 @@
 .bot-room-text { white-space: pre-wrap; }
 .bot-room-who { min-width: 90px; }
 .bot-room-topics .row { gap: var(--sp-2); margin-top: var(--sp-1); }
+
+/* X18: a bot's page: the card in its chat (a frame made at Run) and the big view (BotPage.tsx) */
+.bot-page-card { margin: var(--sp-2) 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; background: var(--panel); }
+.bot-page-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.bot-page-head > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-page-web { margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.bot-page-frame { display: block; width: 100%; height: 260px; border: none; background: #fff; }
+.bot-page-run { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; height: 260px; border: none; background: var(--hover); color: var(--muted); font-size: var(--fs-3); }
+.bot-page-run:hover { color: var(--fg); }
+.bot-page-modal { position: fixed; inset: 0; z-index: var(--z-ask); display: flex; flex-direction: column; background: var(--bg); -webkit-app-region: no-drag; }
+.bot-page-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); }
+:root:has(.app.electron:not(.full)) .bot-page-modal > .bot-page-bar { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
+.bot-page-frame.big { flex: 1; height: auto; }

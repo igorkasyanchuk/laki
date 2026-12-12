@@ -1804,6 +1804,7 @@ const server = createServer(async (req, res) => {
     if (u.pathname.startsWith('/mcp-app/')) return void mcpPage(u.pathname, u.searchParams).then(r => (res.writeHead(r.code, r.headers), res.end(r.body))) // an MCP App's page (mcpApps.ts): its own key, its own CSP
     if (u.pathname.startsWith('/artifact/') || u.pathname.startsWith('/worktree/')) return artifactPage(u.pathname, req.headers.origin, req.headers.host, res, u.searchParams.get('pick') === '1', req.headers.host === `127.0.0.1:${port}` || req.headers.host === `localhost:${port}`) // an artifact in the app's viewer: the key in its path
     if (u.pathname === '/img') return imgPage(u.searchParams, res) // an extension's picture for the app window: the view's key
+    if (u.pathname.startsWith('/bot-page/')) return (r => (res.writeHead(r.code, r.headers), res.end(r.body)))(botWork.botPageHttp(u.pathname)) // X18: a bot's page, its key in the path, the CSP of a prototype
     if (PWA.has(u.pathname)) return pwaPage(u.pathname, res) // M4: the page as an app, while remote access runs
     if (!w && !plan) return page(u.pathname, res) // no secrets: any origin
     const r = w ? widgetPage(w[1], u.searchParams) : planPage(u.pathname, u.searchParams)

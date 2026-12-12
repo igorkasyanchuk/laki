@@ -86,7 +86,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   or Full works itself in Laki's sandbox (its work folder; your projects read only). From Telegram or Slack: *Name: task*, `/bots`. A group's *Room*:
   one chat for its bots, @Name or a bot's topic words pick who answers. Usage
   and its Limits show what each costs (its asks and its workspaces'), its Spend a day counts both, and its vault keeps
-  tokens no AI sees, filled in only in requests Laki makes to the sites you list. `laki bot`.
+  tokens no AI sees, filled in only in requests Laki makes to the sites you list. An HTML page a bot makes is a card in
+  its chat, run at a click in a sandboxed frame with no network. `laki bot`.
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
 - **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
   answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes

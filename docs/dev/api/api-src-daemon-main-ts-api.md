@@ -77,3 +77,9 @@ agents call* (SettingsAgents.tsx `AgentCalls`). Tested in `test/tool-days.test.t
   or its `laki mcp`'s with its key; never remote access's, a client's or an agent's), then `bots.ts` `botScope` keeps it to the bot's projects, and
   a workspace its `wsNew` or `wsFan` makes gets `fromBot`. `botRemember { text }` is a bot's own tool's
   (`laki_bot_remember`): call() gives it the calling bot, none refused. Tested in `test/bots.test.ts`.
+- `GET /bot-page/<key>/<bot>/<path>` (X18, `botWork.ts` `botPageHttp`): a bot's HTML page (an `.html` of its artifacts)
+  for the app's sandboxed frame. Like `/plan/` and `/widget/` it is a GET with no Origin check: the key in its path is
+  enough because it opens one thing only (that bot's own pages, realpath'd inside its artifacts, never `.vault`, never a
+  link out, `.html` only, 2 MB), the key is that bot's alone (`urlKey('bot-page:<id>')`: an HMAC of the daemon's secret,
+  never derivable from the URL of another), only `botPage` gives it (the window's: no agent, client or phone), and what
+  it serves can reach nothing (the CSP `sandbox allow-scripts; default-src 'none'`, no connect-src). Bots off: 404.

@@ -181,7 +181,15 @@ line takes its first's place, `was` its lines) or drops it at the No. `Bot.never
 Yes, a delete to the Trash), `laki_bot_read` (256 KB), `laki_bot_write` (Read & write ones only); `pathIn` realpaths
 every path inside its folders or its own artifacts, never its `.vault`. **Artifacts** (`laki_bot_artifact`, into
 `<bot>/artifacts`; `botArtifacts`: its own newest first, then its workspaces' `artifactList`; `botArtifactRead`,
-`botArtifactRm` its own only, to the Trash). **Files** with a message or `laki_send { files }` are copies (`filesTo`;
+`botArtifactRm` its own only, to the Trash). X18: **its pages** (an `.html` of its artifacts) open in the app, never as a
+file:// page: `botPage { id, path }` (the window's alone: GATES no agent, client or phone) gives the page's address with
+its key (`urlKey('bot-page:<id>')`) and `web` (a text check: an http(s) URL in a src or an href; `ponytail:` not a report
+from the frame); `GET /bot-page/<key>/<bot>/<path>` (`botPageHttp`) serves it with planPage's CSP (sandbox
+allow-scripts, `default-src 'none'`, no connect-src), realpath'd inside its artifacts, never under `.vault`, never a link
+out, `.html`/`.htm`, 2 MB at most, nothing while Bots are off. `BotPage.tsx`: the Artifacts tab's modal
+(`BotPageModal`), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
+`shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made only at Run (`PageRuns`: 2 at once, a third stops
+the oldest; `ponytail:` by count); no postMessage bridge. **Files** with a message or `laki_send { files }` are copies (`filesTo`;
 to an agent `keepIn('files', ws)`, their paths after the text; `FILES_MAX`, `FILE_MAX` each). **Its pages** (plans.ts'
 project `bot:<id>`: `<bot>/artifacts/docs`, the same layout and checks, no Specs switch): its own chat's (no project:
 its own), or the window's (call() refuses anyone else's). `ponytail:` its pages show in Artifacts as files; the spec
@@ -266,118 +274,4 @@ so (`sitesOf` refuses a bare one), and never Laki's own (`remote.ts` `daemonPort
 artifacts, workspaces, vault, on, off, rm; `laki plan --bot <name>` (`bot:<id>`: the user's terminal too, never an
 agent's, a client's or remote access). `botSet`'s level, folders, sites and Never ask: the window's alone (call()).
 
-R11, Fresh chat (`Bot.rotate`: `at` HH:MM daily, `turns`, `context` %, `summarize`; bots.ts `rotateOf` checks each): `botWork.ts`
-`botRotate` weighs it with each tick (`botsTick`) and as each of its turns ends (ai.ts' finally), only while the chat is free
-(`aiChatNow`: not busy, nothing queued, no open ask, a user message in it); context is its last ask's input tokens
-(`Thread.lastIn`, cached too) of a 200k window. `summarize`: one `aiOnce` on its backend (its cost: `botSpend`, `onCall`,
-now also for OpenRouter's) of at most 200 words, kept by `botRemember` as one learned line (1,600 characters). Then
-`aiRotate` writes the chat to `<bot>/chats/<ISO>.json` (0600) and starts a fresh one with its line *A fresh chat (why).
-Open tasks: n.*; `rotatedAt` on the bot. Previous chats: `botChats { id, name? }` (the list, or one), `botChatRm`
-(GATES: the user's; a name matches `CHATS_RE`, never a path).
-
-R13: a bot's own done (`botTasks` op `done`, or `set` to `done`) waits while the task's work isn't over (`notDone`: an
-agent of its `ws` at work or asking, their PR `OPEN` as the daemon last read it, a check-in whose note names the task's
-id or text); `force` with a `why` of 20 characters marks it anyway, kept in its Activity (`kind: 'task'`). The Tasks
-tab's tick (`botSet tasks`) is never held.
-
-R14: Workspaces at once (`Bot.wip`, 1 to 10, `BOT_WIP` 3 when unset; Settings › Limits): `botScope` refuses a bot's
-`wsNew` (one more) or `wsFan` (one per preset) once its own workspaces (`fromBot`, not archived) with an agent at work
-or asking (`botWorking`) would pass it: "n of max are working", never queued (a check-in waits for one). The user's own
-workspaces never count. `botsView`'s `working` is the Work tab's "n of max working".
-
-R15: Pause all (`botsPause` in botWork.ts, `settings.botsPaused`; `settingsSet` keeps the value it has, so a settings
-page's old copy never changes it): `botsWake` holds everything (its workspaces' events, check-ins, reports, `botRun`'s
-asks), `botsView`'s `held` counts them (the banner); `botHooks.may` (main.ts) skips a scheduled task's ask with "bots are
-paused", `botMessage` refuses another bot's, Telegram's `aiNo` says so; `botsTick` weighs no Fresh chat. Your own
-messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale), `botsCatchUp` queues
-where each followed workspace stands, then `botsWake` sends each bot one message with the rest (check-ins, reports).
-
-U9: the Board (Bots.tsx `BotsBoard`, `laki.botsBoard` kept; ⌘K's Bots: Board sends `laki-bots-board`): text.ts
-`boardColumn` sorts the view's bots (asks, failed or over: Needs you; working; the rest Waiting; off folded). `botsView`
-gives each card what it needs, so the renderer works out no schedules: `ask` (the newest open question since your last
-message: `openAsk`, its id, text and first four options; a click is `aiAnswer` as the chat's card), `next` (`nextOf`: a
-task it marked waiting, else its soonest check-in or its routine's next run, whichever first), `spend` and `capAt`
-(cap.ts `botSpent`, `botCapToday`).
-
-U7: a page with a composer at the window's foot (a bot's chat, Laki AI) sets `--toast-bottom` on the root while it's
-drawn (ui.tsx `useToastLift`: its top's distance from the foot and `--sp-6`, as it grows or the window resizes), so a
-toast never covers Send; gone with the page (the phone bar's offset still wins when it's higher).
-
-U14: BotChat's `@` (PromptInput's `complete.mentions`): text.ts `botMentionsOf` (other bots, projects, workspaces, by
-exact id; `off` past its Projects), chips over the box (`mentionsIn`), and `withBotMentions` adds a `Mentioned:` block
-as it's sent (each one's kind, name, id, a workspace's branch and project); botSystem says to use those exact ids.
-U10: BotChat docks its open questions over the composer (`asking`: `askOpen` and `openAsks`, newest first, a pager past
-one): the first line, its options (`pick`, as the card's; a vault ask's none, Open only) and Open, which scrolls to the
-card (Ai.tsx Message's `data-ask`). Hidden while the bot works; gone as each is answered.
-
-U12: While you were away. ui.tsx keeps `laki.awayFrom` as the window loses focus or hides (kept across a quit) and, back
-after 4 hours or more, `laki.digestSince`; the Bots page asks `botsDigest({ since })` (botWork.ts; typed, read only,
-gates' `botsDigest`) and draws its card only when a bot did something (Dismiss clears `laki.digestSince`; ⌘K's What
-did my bots do: `laki.digestAsk`, the last 24 hours, said even when empty). No model: botActs.ts `actsSince` (merged,
-shipped, archived, the rest), the chat's `Done:` lines and error turns since (`botMsgs`), ai.ts `botsSpentSince` (the
-call log's dollars, a plan's none), and `botsView`'s Needs you count.
-
-Sign-in in the sandbox (claudeSignIn.ts): at Ask me and Full a bot's CLI runs under sandbox-exec (botBox), whose profile
-denies `~/Library/Keychains` (wrap.ts SECRET_HOME), so `security` there finds no default keychain. Claude Code keeps its
-sign-in in the login Keychain: in the sandbox it read its stale fallback file instead (`~/.claude/.credentials.json`:
-"OAuth token revoked"), and saving a refreshed one opened macOS's "Keychain Not Found". Opening the Keychain to the
-sandbox would let its shell read every item `security` made (gh's token…), so the bot signs in with a token of its own:
-`claude setup-token`'s, pasted in its chat's card, Runs with or Permissions (BotTabs.tsx `BotSignIn`, `botToken`), kept
-per claude account as Laki AI's key is (keychain.ts keyWriteSafe), given only in the env as `CLAUDE_CODE_OAUTH_TOKEN` (it outranks /login's;
-never argv, a log or the view). Its env's own way (`CLAUDE_AUTH_ENV`: an API key, a gateway, a cloud) needs none. None:
-`cli` refuses before it starts (`BOX_SIGN_IN`), the view's `claudeToken: 'needed'` shows the card, and `fallbackWhy`
-skips such a claude. One saved but still wrapped (a Developer ID build, no window yet to unwrap it) counts as set and says
-to open Laki (`BOX_LOCKED`). At Ask me its commands don't get the token (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`). S19: claude itself never gets it either: `claudeProxy.ts` gives the turn a sentinel as `CLAUDE_CODE_OAUTH_TOKEN` and its 127.0.0.1 proxy as `ANTHROPIC_BASE_URL`, which swaps the token in for api.anthropic.com only and forgets the sentinel as claude ends; at Full (no scrub: it would force claude's default mode) its commands see only that sentinel. A base URL of the user's own: the token as before. `signInHelp` says claude's own sign-in errors with what to do
-by how it signed in (`signInWay`: its token, a new one; its env's key, check it; else /login).
-The New bot form picks Runs with (`BackendPick`: ready or why not) and Laki only or Ask me before it's made.
-
-F9, side threads (`Bot.threads`, `BotThread`; bots.ts `botThread`: new, rename, close, open; the window's only, GATES):
-a thread is a chat of its own, `bot:<id>:t<n>` (`BOT_CHAT`, `botThreadOf`), its file `<bot>/threads/t<n>.json`
-(`botChatFile(id, thread)`), loaded and saved by ai.ts like the main one (`botOf` knows it only while it's in
-`b.threads`); `botAsk`'s `thread` picks it (`botAskChat`: an open one, else refused). Its first message carries the main
-chat's message it was started from (`quote`, fenced, the model's only: ai.ts `said`). `n` and `at` follow each save
-(`botThreadSaid`, the chip's count without tool lines). 5 open (`THREADS_OPEN`); 30 kept with the closed ones, the oldest
-closed one's file gone past that; one quiet for 7 days closes as `botsView` is made (`threadsTidy`). One chat of a bot at
-work at once: `aiWake.active(id)` is the busy one, `botNow(id)` is it (else the main chat) for its tools' cards, asks,
-Activity lines and `botOfCall`'s turn check; a message to another of its chats meanwhile waits in that chat's
-queue (A15: the box sends `queue`; `Queued.at`), and as a turn of the bot's ends with none of its own waiting, aiAsk's
-finally drains the bot's other chat whose oldest is oldest (drain puts it back while the bot works elsewhere); one sent
-without `queue` (`laki bot ask`) is refused as before. `botMade` stores the thread a workspace was started from (`fromBot.thread`); `wokenChat` sends
-a wake-up there while it's open, when every event in it is that thread's (a mix: the main chat, whole). `botsWake` and
-scheduled asks wait while any of its chats works. `botRm` forgets each thread's chat; its folder (threads too) goes to
-the Trash. Fresh chat (R11) is the main chat's only.
-
-F10, its memory's trail (`Memory.from`, `MemoryFrom`, `Memory.was`, `Bot.memoryTrash`): `botRemember` takes the source
-of the turn it's in (`aiWake.memo`: ai.ts' `Thread.memo`, set as aiAsk starts: its `memo` param, else the chat: `label`
-whose, `ref` a thread): a workspace's wake-up (botsWake: the first workspace among its events, id and name), a routine
-(schedule.ts askBot: its id and name). An edit keeps the text before (`memoryOf`'s `was`). A line gone from the list
-`botSet` gets goes to `memoryTrash` with where it was (`memorySet`, the newest MEMORY_MAX); `botMemoryRestore` (the
-window's, GATES) puts it back there (refused past MEMORY_MAX of its kind); `botsTick` drops one past MEMORY_TRASH_DAYS.
-The Memory tab (Project.tsx MemoryList with `restore`): find, All | Yours | Learned, the source as a link (a workspace,
-a routine: its Routines tab), `was:` in the time's tip, a delete at once with Undo (8 s) and *Deleted* with Restore.
-
-F11, a task's priority and Give to… (`BotTask.pri`, `from`; `taskOrder`): `botTasks` takes `pri` (high, normal, low)
-on add and set and lists high first; the Tasks tab's flag sets it through `botSet` (`tasksOf` keeps it). `taskGive`
-(botWork.ts): another bot gets the text, priority and workspaces, `from` the giver's name, and one Laki line
-(`botReport`); refused past the giver's `talk.to`, the taker's `talk.closed` or its BOT_TASKS; a bot's own give
-(`laki_bot_tasks` give) counts as a message (BOT_SENDS, BOT_HOPS, paused). *Give to me* (`botTaskGive`, the window's
-only, GATES) is notes.ts `todoListAdd`: a checklist block and its Markdown line at the To-dos' end with a link to the
-bot (ponytail: a To-dos page open meanwhile saves over it). Either way it leaves the giver's list and its Activity says so.
-
-F12, helpers and teams (`Bot.under`, `BOT_TEAMS`): `under` is set through `botSet` (Move under ›, Move out: patch
-checks one level, a lead with helpers never under another, not under itself); `botRm` clears it on a lead's helpers.
-`botTeam` (the window's, GATES) makes a team's lead and the helpers ticked (`names`, `projects`, `cap` split evenly,
-floored to cents, `backend` and its `preset`, `level`), all or none (one refused: the ones made go, their folders too). A helper's Done:
-(ai.ts, as its turn ends, not a question, nor an answer to its lead's own message: laki_bot_message brings that one
-back) goes to its lead through `botDoneUp`: `botRun` with the helper's name as
-origin and a hop (`hops` on a Laki line counts now: aiAsk); its lead off, bots paused or past BOT_HOPS, the helper's
-chat says so. botAsks.ts gives no Done notice for a helper. `botSystem` tells a helper whom it helps and a lead its helpers.
-
-A9, suggestions (`Bot.suggestions`, `dismissedSuggestions`; botWork.ts): `laki_bot_suggest` (`botSuggest`, its own chat's:
-main.ts BOT_OWN gives the bot; BOT_ANY and BOT_WHERE: a kept bot's project its own) adds `{ title ≤80, why ≤200, project? }`,
-SUGGEST_MAX open, the same title (`sugKey`: case and marks aside) once, one dismissed refused SUGGEST_DAYS ("dismissed on
-<date>"). The window's `botSuggestion` (`start`: `botTasks` add, then `botRun` as Laki's line, origin "Laki (the user started your suggestion)":
-"Start: <title>" (A15: "Start (in <name>, project <id>): …" when it named a project), never the user's own message, as the words are the bot's; `botMay` first, so an off bot's Start is
-refused; `dismiss`; `undo`). botsTick drops dismissals past 30 days. Nothing notifies: botAsks.ts reads only
-`last` and `state`. Bots.tsx `BotSuggestions` over the main chat's composer (none in a thread), Dismiss's Undo inline.
-`laki_bot_suggest` is left out of ALWAYS_LOAD (its schema past 24 KB).
+Later additions (R11 on: fresh chats, done, Workspaces at once, Pause all, threads, teams, suggestions…): [bots-more.md](bots-more.md).

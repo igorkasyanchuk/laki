@@ -7,8 +7,9 @@ import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { useEffect, useState } from 'react'
 import { BOT_FOLDERS, blockersOf, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg } from '../../shared/types'
-import { api, bridge } from './api'
+import { api, bridge, daemonBase } from './api'
 import { recentGroups } from './fold'
+import { BotPageModal, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
 import { dayClock } from './text'
 import { ask, askText, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
@@ -107,12 +108,13 @@ export function BotArtifacts({ b }: { b: BotView }) {
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<{ path: string; text: string }>()
+  const [big, setBig] = useState<PageInfo>() // X18: a page in the app's sandboxed frame, never a file:// page
   const load = () => void api.call<Art[]>('botArtifacts', { id: b.id }).then(setList, fail(setErr))
   useEffect(load, [b.id])
   if (!list) return <p className="muted bot-tab">{err || 'Looking…'}</p>
   if (!list.length) return <p className="muted bot-tab">What it saves (a report, a page) and its workspaces' artifacts show here. None yet.</p>
   const read = (a: Art) => void api.call<{ text: string }>('botArtifactRead', { id: b.id, path: a.path }).then(r => setOpen({ path: a.path, text: r.text }), fail(setErr))
-  const page = (a: Art) => void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, ''))
+  const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void Promise.all([api.call<PageInfo>('botPage', { id: b.id, path: a.path }), daemonBase()]).then(([p, base]) => setBig({ ...p, src: base + p.src }), fail(setErr))
   return (
     <div className="bot-tab bot-arts">
       <ScrollEdge glass />
@@ -141,6 +143,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
           <pre>{open.text}</pre>
         </div>
       )}
+      {big && <BotPageModal info={big} onClose={() => setBig(undefined)} />}
       {err && <div className="ai-err">{err}</div>}
     </div>
   )

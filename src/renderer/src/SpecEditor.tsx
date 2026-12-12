@@ -12,20 +12,11 @@ import { createPortal } from 'react-dom'
 import { type Diagram, DiagramEditor, DiagramView, DiagramViewer, KINDS } from './diagram'
 import './plans.css'
 import { type Block, blocksToMarkdown, liftDiagrams, readmeBody, restoreBlocks } from './specmd'
-import { ask } from './ui'
+import { ask, useEscape } from './ui'
 
 export type SpecFiles = { upload: (f: File) => Promise<string>; resolve: (url: string) => Promise<string> }
 
-// Esc in a modal over the Specs page: its own (cancel, close), never the page's (Page closes on one not prevented)
-export function useEscape(f: (() => void) | null) {
-  const last = useRef(f)
-  last.current = f
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.isComposing && (e.preventDefault(), last.current?.())
-    window.addEventListener('keydown', k, true)
-    return () => window.removeEventListener('keydown', k, true)
-  }, [])
-}
+export { useEscape } // moved to ui.tsx (X18: a bot's page modal has it too)
 
 // blocks just inserted from the slash menu open their editor at once (not on later loads): one drawn before its insert
 // returns (BlockNote draws a block as it's made) is opened through openers, one drawn after finds itself in openOnMount

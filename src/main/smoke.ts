@@ -72,6 +72,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let designWas: View['settings']['design'] = 'classic' // schedule-title's: the design before it
   let calWas: boolean | undefined // calendar's: the Calendar page's switch before it, put back by usage
   let helper: { bot: string; ws: string; project: string } | undefined // bots-work's bot and workspace, for bots-acts (the view lists bots only with Laki AI on)
+  // a bot's answer, as said: one turn on a fake endpoint (Your endpoint) that answers text
+  const botSays = async (bot: string, content: string) => {
+    const fake = createServer((q, r) => void q.on('data', () => {}).on('end', () => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 2 } }))))
+    await new Promise<void>(ok => fake.listen(0, '127.0.0.1', ok))
+    try {
+      await rpc('settingsSet', { aiEndpoint: { url: `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1`, model: 'fake' } })
+      await rpc('botSet', { id: bot, backend: 'endpoint' })
+      await rpc('botAsk', { id: bot, text: 'Say it' })
+    } finally {
+      fake.close()
+    }
+  }
   const cart = () => readFileSync(join(ws.cart.path, 'src/cart.js'), 'utf8')
   const checkout = () => join(ws.co.path, 'src/checkout.js')
   const steps: [string, (() => Promise<unknown>) | null, string | (() => Promise<boolean>)][] = [
@@ -201,6 +213,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bots-page .seg button', 'Chat')
       await waitFor(() => has('.ai-composer .ai-send'), 'its Send')
     }, () => js<boolean>("(() => { const t = document.createElement('div'); t.className = 'toasts'; t.innerHTML = '<div class=\"toast\">A toast over the chat, long enough to reach across</div>'; document.body.append(t); const a = t.firstElementChild.getBoundingClientRect(), b = document.querySelector('.ai-composer .ai-send').getBoundingClientRect(); t.remove(); return a.height > 0 && b.height > 0 && (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) })()")],
+    // X18: a page of its own on a line alone: a card with Run (no frame before it), a click makes its sandboxed frame;
+    // the Artifacts tab opens it in the app's modal (never a file:// page in the browser); Esc closes it
+    ['bots-page', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      mkdirSync(join(dataDir(), 'bots', helper.bot, 'artifacts'), { recursive: true })
+      writeFileSync(join(dataDir(), 'bots', helper.bot, 'artifacts', 'demo.html'), '<h1>Demo</h1>')
+      await botSays(helper.bot, 'Saved the page:\n\n`artifacts/demo.html`')
+      await waitFor(() => has('.bot-page-card .bot-page-run'), 'the page card')
+      if (await has('.bot-page-card iframe')) throw new Error('a frame before Run')
+      await click('.bot-page-card .bot-page-run')()
+    }, () => js<boolean>("!!document.querySelector('.bot-page-card iframe[sandbox=\"allow-scripts\"]')?.src.includes('/bot-page/')")],
+    ['bots-page-big', async () => {
+      await clickText('.bots-page .seg button', 'Artifacts')
+      await waitFor(() => hasText('.bot-art-open', 'demo.html'), 'its page in Artifacts')
+      await clickText('.bot-art-open', 'demo.html')
+    }, () => js<boolean>("!!document.querySelector('.bot-page-modal iframe[sandbox=\"allow-scripts\"]')?.src.includes('/bot-page/')")],
+    ['bots-page-close', async () => (await key('Escape')(), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-page-modal'))],
     // U9: the Board: its three columns, the bot a card in Waiting; List again after
     ['bots-board', () => clickText('.bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
     ['bots-list', () => clickText('.bots-view button', 'List'), '.bots-list'],

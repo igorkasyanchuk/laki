@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: an HTML page a bot saves shows in its chat as a card you Run in place or Open big, in a sandboxed frame with no network (never a file in the browser)
 - Plan limits: *~n min left* no longer shows on a weekly limit from one percent's step in a minute; it waits for 5 minutes of readings
 - New workspace: paste a list of 2 to 10 tasks and *Create N workspaces* starts one for each; in ⌘K, type `new <project> <prompt>` to start one at once
 - Bots: Ask me and Full work on Linux too (bubblewrap), and a sandboxed claude bot never sees your sign-in token

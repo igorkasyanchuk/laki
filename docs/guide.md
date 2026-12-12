@@ -2857,8 +2857,9 @@ bot's own PRs and pushes never wake it); a routine it proposes itself is a card 
 (saved off, weekly when you turn it on) asks a model once, with no tools, which learned lines repeat or are stale; the
 plan is a card over its message box (dropped lines struck through, merged ones and the line they become): *Yes* applies
 all of it, *No* nothing. It never touches your lines, and doesn't run while *Never ask me* is on. **Artifacts**
-lists its files and its workspaces' by day: a text file reads in place, a page opens in the browser, *Show in Finder*,
-Delete (its own). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
+lists its files and its workspaces' by day: a text file reads in place, a page of its own opens big in Laki (a sandboxed frame: no requests out, Esc closes), *Show in Finder*,
+Delete (its own). A page it links on a line of its own in an answer is a card in its chat: *Run* starts it in place
+(two at a time: a third stops the oldest), *Open* shows it big; a page runs offline (one that asks for the web says so). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
 **Folders** gives it folders to read, or *Read & write* (never `/`, your home or Laki's data folder); a delete or move
 there is a card. It can message another bot (Settings › General › *Other bots*: none may message it, or it may message
 only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.

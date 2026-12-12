@@ -342,3 +342,4 @@ needs no bump: `settingsSet` keeps any field.
 333: `browserFlowSave` (A7: Record in Take over's flow to the workspace's storage)
 334: `botSuggest`, `botSuggestion`, `Bot.suggestions` (A9: a bot's suggestions, Start or Dismiss)
 335: `ship`'s `hunks` by fingerprint (U15), `botSet`'s and `Bot.goal` (A10), `mcpShareStats`' `inFlight` and `toolsChangedAt` and its GET stream (A14), a bot's message queued while it works in another of its chats (A15), `scheduleTestOnlyIf` (W3), `botTidyAnswer`, `Bot.tidy` and a bot routine's `action: 'tidy-memory'` (W5), `BotTask.after` (W6), `slackSet`, `slackPair` and the view's `slack` (X9), `serverAdd`, `serverRm` and the view's `servers` (X10), `botRoomSet`, `botRoomSay` and the view's `botRooms` (X11)
+336: `botPage` and `GET /bot-page/<key>/<bot>/<path>` (X18: a bot's HTML page in a sandboxed frame, its card in the chat)

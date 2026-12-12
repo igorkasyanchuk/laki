@@ -385,3 +385,15 @@ export function lineBreaks(src: string) {
 }
 // a picture as its link: a page that loads nothing from elsewhere (a shared tab's, a card on screen)
 export const imgsAsLinks = (h: string) => h.replace(/<img src="([^"]*)" alt="([^"]*)"[^>]*>/g, (_, src, alt) => `<a href="${src}" target="_blank" rel="noopener noreferrer nofollow">${alt || src}</a>`)
+
+// X18, V22: a paragraph that is only a link, an image or a path in backticks (a line of its own): what it points at, and
+// which; whoever draws a chat (a bot's) may show it as a card
+export function loneRef(inl: Inline[]): { ref: string; as: 'a' | 'img' | 'code' } | undefined {
+  const parts = inl.filter(x => typeof x !== 'string' || x.trim())
+  const x = parts.length === 1 ? parts[0] : undefined
+  if (!x || typeof x === 'string') return undefined
+  if (x.t === 'a') return { ref: x.href, as: 'a' }
+  if (x.t === 'img') return { ref: x.src, as: 'img' }
+  if (x.t === 'code') return { ref: x.text.trim(), as: 'code' }
+  return undefined
+}

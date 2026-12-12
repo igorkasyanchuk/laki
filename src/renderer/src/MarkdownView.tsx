@@ -7,7 +7,7 @@ import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
 import { Icon, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
-import { type Block, ghRefs, type Inline, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
+import { type Block, ghRefs, type Inline, loneRef, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
 import { LinkPeek } from './LinkPeek'
 import type { Peek } from './LinkPeek'
@@ -30,6 +30,16 @@ export const UiBlocks = createContext<((json: string) => React.ReactNode) | unde
 const UiFence = ({ text }: { text: string }) => {
   const draw = useContext(UiBlocks)
   return draw ? draw(text) : <Code text={text} lang="json" />
+}
+
+// X18, V22: a paragraph that is only a link, an image or a path in backticks (markdown.ts loneRef): whoever provides it (a
+// bot's chat) may draw it as a card (a page, a picture); it gets the paragraph as it would be drawn, to fall back to
+export const LoneRefs = createContext<((r: { ref: string; as: 'a' | 'img' | 'code' }, p: React.ReactNode) => React.ReactNode) | undefined>(undefined)
+function LoneP({ inl }: { inl: Inline[] }) {
+  const draw = useContext(LoneRefs)
+  const p = <p>{inl.map(mdInline)}</p>
+  const r = draw && loneRef(inl)
+  return r ? draw(r, p) : p
 }
 
 // F6: a chat's shell block run in a terminal of the workspace: whoever provides it (the Reader) types it there, no Enter
@@ -384,7 +394,7 @@ function mdBlock(b: Block, k: number): React.ReactNode {
       return <H key={k}>{b.inl.map(mdInline)}</H>
     }
     case 'p':
-      return <p key={k}>{b.inl.map(mdInline)}</p>
+      return <LoneP key={k} inl={b.inl} />
     case 'hr':
       return <hr key={k} />
     case 'quote':

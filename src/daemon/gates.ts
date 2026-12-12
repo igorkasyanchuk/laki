@@ -120,6 +120,7 @@ export const GATES: Record<string, Gate> = {
   botsDigest: { who: 'from', agent: { no: "every bot's digest" }, remote: 'answer', read: true }, // U12: While you were away
   botChats: { who: 'from', agent: { no: "a bot's previous chats" }, remote: 'answer', read: true },
   botChatRm: { who: 'from', agent: { no: "delete a bot's previous chat" }, remote: 'full' },
+  botPage: { who: 'from', agent: { no: "a bot's page (the window's viewer)" }, remote: 'no' }, // X18: its key, the window's alone
   botArtifactRead: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
   botFileAct: { who: 'from', agent: { no: "delete or move a file in a bot's folder (the user's Yes)" }, remote: 'full' },
   botFiles: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },

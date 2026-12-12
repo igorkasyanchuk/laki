@@ -1874,3 +1874,14 @@ export function useKept(on: boolean, ms: number) {
   }, [on])
   return on || kept
 }
+
+// Esc in a modal over a page (Specs, a bot's page): its own (cancel, close), never the page's (Page closes on one not prevented)
+export function useEscape(f: (() => void) | null) {
+  const last = useRef(f)
+  last.current = f
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.isComposing && (e.preventDefault(), last.current?.())
+    window.addEventListener('keydown', k, true)
+    return () => window.removeEventListener('keydown', k, true)
+  }, [])
+}

@@ -23,6 +23,8 @@ import { linkWorkspaces, wsLink } from './links'
 import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, prPill, withBotMentions } from './text'
 import { ago } from '../../shared/widget'
 import { PromptInput, useDraft } from './PromptInput'
+import { LoneRefs } from './MarkdownView'
+import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import './bots.css'
 
@@ -756,10 +758,14 @@ function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; 
       ) : undefined,
     }
   }
+  // X18: a line that is only the path of one of its pages: a card, run at a click
+  const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
     <>
       <div className="ai-thread" aria-live="polite">
         <ScrollEdge glass />
+        <PageRuns>
+        <LoneRefs.Provider value={lone}>
         <div className="ai-col">
           {!groups.length ? (
             <div className="ai-hello">
@@ -785,6 +791,8 @@ function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; 
           )}
           <div ref={end} />
         </div>
+        </LoneRefs.Provider>
+        </PageRuns>
       </div>
       <div className="ai-dock">
         {!!d?.queue?.length && (

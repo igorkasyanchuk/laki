@@ -1,0 +1,85 @@
+// X18: a bot's HTML page (one of its artifacts) served to the app's sandboxed frame: GET /bot-page/<key>/<bot>/<path>
+// with that bot's key (botPage: the window's alone), the CSP of a prototype; never under .vault, a link out, a .js or a
+// page over 2 MB. An agent's tab and a trusted client never get the key
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { GATES } from '../src/daemon/gates.ts'
+import { connect, fresh, seen, until } from './helpers.ts'
+
+const CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
+
+test("X18: a bot's page: 200 with the sandbox CSP for its own key; 401 for another's or none; 404 under .vault, a link out, a .js, 3 MB", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const z = await rig.rpc('botAdd', { name: 'Zed' })
+  const art = join(rig.data, 'bots', a.id, 'artifacts')
+  mkdirSync(join(art, 'sub'), { recursive: true })
+  mkdirSync(join(art, '.vault'), { recursive: true })
+  writeFileSync(join(art, 'report.html'), '<h1>Hi</h1><script>document.title="x"</script>')
+  writeFileSync(join(art, 'sub', 'web.html'), '<img src="https://example.com/a.png">')
+  writeFileSync(join(art, '.vault', 'x.html'), 'secret')
+  writeFileSync(join(art, 'app.js'), 'alert(1)')
+  writeFileSync(join(art, 'big.html'), 'x'.repeat(3 << 20))
+  writeFileSync(join(rig.home, 'outside.html'), 'outside')
+  symlinkSync(join(rig.home, 'outside.html'), join(art, 'out.html'))
+
+  const p = await rig.rpc('botPage', { id: a.id, path: join(art, 'report.html') })
+  assert.equal(p.name, 'report.html')
+  assert.equal(p.web, false)
+  assert.equal((await rig.rpc('botPage', { id: a.id, path: 'artifacts/sub/web.html' })).web, true, 'an https src: the card says it asked for the web')
+  assert.match(p.src, new RegExp(`^/bot-page/[0-9a-f]{32}/${a.id}/report\\.html$`))
+  const at = `http://127.0.0.1:${rig.info().port}`
+  const r = await fetch(at + p.src)
+  assert.equal(r.status, 200)
+  assert.equal(r.headers.get('content-security-policy'), CSP)
+  assert.equal(r.headers.get('cache-control'), 'no-store')
+  assert.equal(r.headers.get('referrer-policy'), 'no-referrer')
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(await r.text(), /<h1>Hi<\/h1>/)
+  const key = p.src.split('/')[2]
+  const zKey = (await rig.rpc('botPage', { id: z.id, path: join(rig.data, 'bots', a.id, 'artifacts', 'report.html') }).catch(() => ({ src: `/bot-page/${'0'.repeat(32)}/` }))).src.split('/')[2]
+  mkdirSync(join(rig.data, 'bots', z.id, 'artifacts'), { recursive: true })
+  writeFileSync(join(rig.data, 'bots', z.id, 'artifacts', 'z.html'), 'z')
+  const zk = (await rig.rpc('botPage', { id: z.id, path: 'z.html' })).src.split('/')[2]
+  assert.notEqual(zk, key)
+  assert.equal((await fetch(`${at}/bot-page/${zk}/${a.id}/report.html`)).status, 401, "another bot's key")
+  assert.equal((await fetch(`${at}/bot-page/${zKey}/${a.id}/report.html`)).status, 401)
+  assert.equal((await fetch(`${at}/bot-page//${a.id}/report.html`)).status, 401, 'no key')
+  assert.equal((await fetch(`${at}/bot-page/x/${a.id}/report.html`)).status, 401)
+  for (const bad of ['.vault/x.html', '.VAULT/x.html', 'out.html', 'app.js', 'big.html', '..%2F..%2F..%2Foutside.html', '%2Fetc%2Fhosts.html', 'none.html'])
+    assert.equal((await fetch(`${at}/bot-page/${key}/${a.id}/${bad}`)).status, 404, bad)
+  await assert.rejects(rig.rpc('botPage', { id: a.id, path: 'out.html' }), /only its own artifacts/)
+  await assert.rejects(rig.rpc('botPage', { id: a.id, path: 'app.js' }), /not a page/)
+  await assert.rejects(rig.rpc('botPage', { id: a.id, path: join(rig.data, 'bots', z.id, 'artifacts', 'z.html') }), /only its own artifacts/, "another bot's page by its path")
+  // Bots off: nothing served
+  await rig.rpc('settingsSet', { bots: false })
+  assert.equal((await fetch(at + p.src)).status, 404)
+})
+
+test("X18: an agent's tab and a trusted client never get a bot's page key", async t => {
+  assert.equal(GATES.botPage.remote, 'no')
+  assert.equal(GATES.botPage.client, undefined, 'no client scope reaches it')
+  assert.ok(typeof GATES.botPage.agent === 'object' && 'no' in GATES.botPage.agent)
+  const rig = await fresh(t)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  mkdirSync(join(rig.data, 'bots', a.id, 'artifacts'), { recursive: true })
+  writeFileSync(join(rig.data, 'bots', a.id, 'artifacts', 'p.html'), 'p')
+  const pr = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: pr.id, preset: 'claude', name: 'one' })
+  const tab = (await until(() => rig.tab(ws.id))).id
+  await assert.rejects(rig.rpc('botPage', { id: a.id, path: 'p.html', from: { ws: ws.id, tab } }), /an agent can't/)
+  // a trusted client, with every scope
+  const app = await connect(rig)
+  const made = rig.rpc('clientAdd', { label: 'Pager', scopes: 'create,send,cmd,yolo,remove,ship' })
+  await app.call('clientAnswer', { req: (await seen(app, (e: any) => e.ev === 'clientAsk' && e.what === 'add')).req, allow: true })
+  const token = readFileSync((await made).file, 'utf8').trim()
+  const r = await (await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'botPage', params: { id: a.id, path: 'p.html' } }) })).json()
+  assert.match(r.error ?? '', /can't call botPage/)
+  assert.equal(r.result, undefined)
+})
