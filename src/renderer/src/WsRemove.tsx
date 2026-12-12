@@ -10,6 +10,7 @@ import { type AppBase, wsName } from './appCtx'
 import { ago, prState } from './Info'
 import { forgeName, prNo, rmVerdict, shortPath } from './text'
 import { ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
+import { wsRiskRow } from './wsRow'
 
 export type WsRemoveIn = Pick<AppBase, 'call' | 'done' | 'isTerm' | 'restore' | 'toast'> & {
   setChecking: Dispatch<SetStateAction<string | undefined>>
@@ -102,6 +103,12 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
     return { facts, verdict }
   }
+  // U29: one of several in the sidebar's bulk Delete or Archive: rmFacts' inputs as a row (wsRow.ts) and its RmState
+  const rmRow = async (w: WorkspaceView, archive: boolean, pk?: Peek) => {
+    pk ??= await peekWs(w)
+    const v = view ?? { tabs: [], workspaces: [], projects: [], settings: undefined, caps: undefined, api: undefined }
+    return wsRiskRow(w, v as Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'caps' | 'api'>, archive, { dirty: pk.dirty, ahead: pk.ahead, unpushed: pk.unpushed, subs: pk.subs?.length, ignored: pk.ignored?.length })
+  }
   const rmWs = async (w: WorkspaceView) => {
     // C5: its artifacts are kept (Settings › Resources › Artifacts of deleted workspaces) unless this is ticked
     const drop = w.artifacts && view?.settings?.keepStorage !== false ? { label: `Also delete its ${w.artifacts === 1 ? 'artifact' : `${w.artifacts} artifacts`}`, on: false } : undefined
@@ -166,5 +173,5 @@ export function wsRemoveOf(r: WsRemoveIn) {
     }
     done(`Archived ${wsName(w)}`, () => restore(w.id))
   }
-  return { archive, behindMenu, busyWith, closeTerm, gated, gatesOn, peekFacts, peekWs, rmFacts, rmItem, rmWs, stopAllAsk, updateWs }
+  return { archive, behindMenu, busyWith, closeTerm, gated, gatesOn, peekFacts, peekWs, rmFacts, rmItem, rmRow, rmWs, stopAllAsk, updateWs }
 }

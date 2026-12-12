@@ -237,3 +237,10 @@ main's smoke step `bots-media`. `test/chat-media.test.ts`.
   `botAsk`). Asked first only when answers follow it. Laki AI, a bot's chat and its threads (Start a thread in the
   same bar), a spec's and the studio's chats (not once ended); the Reader's and Side chat's: Copy, Edit, Send again
   (`send`, `sideAsk`). `test/ai.test.ts` (U19).
+
+U30, a removal card's rows: for `archive` and `delete`, `withLose` (ai.ts) gives each item its workspace (`ws`) and
+`lose`, tools.ts `wsLoseParts` of the daemon's own `wsPeek` (dirty, unpushed, submodules, ignored files: counts), never
+from the model's arguments; `askText`'s list stays as it was. Ai.tsx `Message`, given the view (`AiView`: the AI page's
+`view`, a bot's chat), draws each as the sidebar's bulk ask does (ui.tsx `AskRowView` of wsRow.ts `wsRiskRow`) with
+text.ts `bulkRisk` over them and *Untick risky ones*; answered, each row keeps its `said`. One no longer in the view, or a
+daemon before API 355: its line as before.

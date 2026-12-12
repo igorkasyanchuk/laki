@@ -1119,6 +1119,26 @@ html .tip.tip-card { background: var(--panel); } /* solid (over a look's glass t
 .ask-chip.ask-pr::before { background-color: var(--pr-c); }
 .ask-verdict { display: flex; align-items: flex-start; gap: var(--sp-4); margin-top: 6px; padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-l); font-size: var(--fs-3); line-height: 1.4; }
 .ask-verdict .icon-svg { flex: none; margin-top: 1px; }
+/* U29/U30: a bulk Delete or Archive's rows (ui.tsx AskRowView: the ask's, Laki AI's and a bot's card): a tick box in
+   its row's tone, the name, its project in its color, when it was last touched, branch → base, chips for what it has
+   and would lose; the box wider */
+.ask-box.wide { width: min(560px, calc(100vw - var(--sp-6) * 2)); }
+.ask-rows-head { display: flex; align-items: center; gap: var(--sp-4); margin-top: var(--sp-2); }
+.ask-rows { display: flex; flex-direction: column; max-height: min(360px, 45vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-l); }
+.ask-rows > * + * { border-top: 1px solid var(--line); }
+.ask-row { display: flex; align-items: flex-start; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); cursor: var(--cur-act); }
+.ask-row:hover { background: var(--hover); }
+.ask-row input { flex: none; width: auto; margin: var(--sp-1) 0 0; accent-color: var(--accent); }
+.ask-row[data-tone='warn'] input { accent-color: var(--waiting); }
+.ask-row[data-tone='bad'] input { accent-color: var(--error); }
+.ask-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.ask-row-head { display: flex; align-items: baseline; gap: var(--sp-3); min-width: 0; }
+.ask-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-row-proj { color: var(--tab-c, var(--muted)); font-size: var(--fs-1); white-space: nowrap; }
+.ask-row-ago { margin-left: auto; font-size: var(--fs-1); white-space: nowrap; }
+.ask-row-sub { font-family: var(--mono); font-size: var(--fs-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-row-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.ask-row-chips .ask-chip { margin-right: 0; color: inherit; } /* its tone is its dot and border: .warn alone would color its words red */
 .ask-verdict.ok { border-color: color-mix(in srgb, var(--done) 45%, var(--line)); background: color-mix(in srgb, var(--done) 10%, transparent); }
 .ask-verdict.warn { border-color: color-mix(in srgb, var(--waiting) 45%, var(--line)); background: color-mix(in srgb, var(--waiting) 10%, transparent); }
 .ask-verdict.bad { border-color: color-mix(in srgb, var(--error) 50%, var(--line)); background: color-mix(in srgb, var(--error) 10%, transparent); }

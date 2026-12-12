@@ -28,6 +28,8 @@ import type { menusOf } from './menus'
 import type { layoutOf } from './TabBar'
 import type { sideOf } from './Sidebar'
 import { shownStatus, wsShown } from './text'
+import type { RmState } from './text'
+import type { AskRow } from './ui'
 import type { AgentUsage } from './Usage'
 import type { ReaderApi } from './Reader'
 import type { TunnelApi } from './Tunnel'
@@ -327,6 +329,7 @@ export type AppBase = {
   ring: (id: string) => void
   rmItem: (w: WorkspaceView) => MenuItem
   rmWs: (w: WorkspaceView) => Promise<void>
+  rmRow: (w: WorkspaceView, archive: boolean) => Promise<{ row: AskRow; state: RmState }> // U29: a bulk ask's row (WsRemove.tsx)
   roleTabs: (w: WorkspaceView, gs: Layout[]) => RoleTab[]
   rows: ReturnType<typeof useRowDrag>
   run: () => Promise<void | null>

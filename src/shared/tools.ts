@@ -1156,6 +1156,14 @@ function several(a: { id?: unknown; ids?: unknown }): { id: string; ids?: string
 // the question asked, and that it has only the first AI_ITEMS when more were given
 const askedOf = async (asked: Promise<{ note?: string }>, left: number) => (r => (left ? { ...r, note: `Only the first ${AI_ITEMS} are in this question: ask about the other ${left} once the user has answered. ${r.note ?? ''}` } : r))(await asked)
 // what deleting a workspace would lose, in Laki's words: the question's, and looked at again at the user's Yes (ai.ts)
+// U30: what wsPeek counts, as numbers (none: nothing of that); the Laki AI and bot cards' rows (AiItem.lose)
+export type LoseParts = { dirty?: number; unpushed?: number; subs?: number; ignored?: number }
+export const wsLoseParts = (p: { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[] }): LoseParts => ({
+  ...(p.dirty && { dirty: p.dirty }),
+  ...(p.unpushed && { unpushed: p.unpushed }),
+  ...(p.subs?.length && { subs: p.subs.length }),
+  ...(p.ignored?.length && { ignored: p.ignored.length }),
+})
 export async function wsLose(rpc: Rpc, id: string, v?: View) { // v: the state, when the caller has it (several: read once)
   type Peek = { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[] }
   const p = await rpc<Peek>('wsPeek', { id }).catch(() => ({}) as Peek)

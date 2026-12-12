@@ -77,8 +77,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let mention = { project: '', slug: '' } // spec-mention's spec
   let helper: { bot: string; ws: string; project: string } | undefined // bots-work's bot and workspace, for bots-acts (the view lists bots only with Laki AI on)
   // a bot's answer, as said: one turn on a fake endpoint (Your endpoint) that answers text
-  const botSays = async (bot: string, content: string) => {
-    const fake = createServer((q, r) => void q.on('data', () => {}).on('end', () => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 2 } }))))
+  // call: a tool it calls first (its answer after the tool's result)
+  const botSays = async (bot: string, content: string, call?: { name: string; args: object }) => {
+    const fake = createServer((q, r) => {
+      let body = ''
+      q.on('data', c => (body += c)).on('end', () => {
+        const message = call && !(JSON.parse(body) as { messages: { role: string }[] }).messages.some(m => m.role === 'tool') ? { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }] } : { content }
+        r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message }], usage: { prompt_tokens: 10, completion_tokens: 2 } }))
+      })
+    })
     await new Promise<void>(ok => fake.listen(0, '127.0.0.1', ok))
     try {
       await rpc('settingsSet', { aiEndpoint: { url: `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1`, model: 'fake' } })
@@ -365,6 +372,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await hasText('.status .sb-page .sb-bots-stats', 'today')) && !(await has('.bots-foot'))],
     ['bots-board', () => clickText('.status .sb-bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
     ['bots-list', () => clickText('.status .sb-bots-view button', 'List'), '.bots-list'],
+    // U30: its laki_delete of three of the demo's workspaces: a row each (branch → base, project, PR, what it would lose),
+    // their sum over them; left unanswered (workflows' botRm ends it); after bots-board, whose Helper waits
+    ['ai-bulk-delete', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const ids = (await rpc<View>('state')).workspaces.filter(w => !w.archived && w.kind === 'worktree' && w.project === helper!.project).slice(0, 3).map(w => w.id)
+      await botSays(helper.bot, 'Asked.', { name: 'laki_delete', args: { ids } })
+      await waitFor(() => js<boolean>("document.querySelectorAll('.ai-answer .ask-row').length >= 3"), 'three rows')
+    }, () => js<boolean>("!!document.querySelector('.ai-answer .ask-verdict') && !!document.querySelector('.ai-answer .ask-row .ask-row-sub')")],
     ['workflows', async () => {
       const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
       for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })
@@ -540,6 +555,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['allow-all-answered', () => answer('Allow all (2)'), async () => !(await rpc<View>('state')).tabs.some(t => t.status === 'waiting' && t.ask?.what === 'npm test')],
     // Labs' New Window (main's moreWin): a second app window, both drawn (each its own sidebar's rows), then closed: the
     // first stays
+    // U29: the shop's three picked (⌘-click: fix-cart-total dirty with its open PR, checkout-flow merged by flow-merge,
+    // dark-mode), the pick bar's Delete: a row each, the sum over them; then its Archive; Esc leaves each
+    ['bulk-delete', async () => {
+      const v = await rpc<View>('state')
+      const ids = ['fix-cart-total', 'checkout-flow', 'dark-mode'].flatMap(n => v.workspaces.filter(w => (w.name === n || w.id === n) && !w.archived).map(w => w.id)) // as named() finds them
+      if (ids.length < 2) throw new Error(`only ${ids.length} of the demo's workspaces left`)
+      await click(row(ids[0]))() // the open one: the first ⌘-click picks it too
+      for (const id of ids.slice(1)) await js(`document.querySelector(${JSON.stringify(row(id))})?.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))`)
+      await waitFor(() => has('.pick-bar'), 'the pick bar')
+      await click('.pick-bar button[aria-label^="Delete them"]')()
+      await waitFor(() => js<boolean>("document.querySelectorAll('.ask-box .ask-row').length >= 2"), 'its rows')
+    }, () => js<boolean>("!!document.querySelector('.ask-box.wide .ask-verdict') && /\\d+ of \\d+ ticked/.test(document.querySelector('.ask-rows-head')?.textContent ?? '')")],
+    ['bulk-archive', async () => {
+      await key('Escape')()
+      await waitFor(async () => !(await has('.ask-box')), 'the ask closed')
+      await click('.pick-bar button[aria-label="Archive them"]')()
+      await waitFor(() => js<boolean>("document.querySelectorAll('.ask-box .ask-row').length >= 2"), 'its rows')
+    }, () => hasText('.ask-box .ask-buttons', 'Archive')],
+    ['bulk-done', async () => (await key('Escape')(), await waitFor(async () => !(await has('.ask-box')), 'the ask closed'), await key('Escape')()), async () => !(await has('.pick-bar'))],
     ['new-window', async () => {
       await rpc('settingsSet', { newWindow: true })
       second = moreWin()

@@ -14,7 +14,7 @@ import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP,
 import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
-import { BACKENDS, ChatAct, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
+import { AiView, BACKENDS, ChatAct, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
@@ -846,6 +846,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
         <ScrollEdge glass />
         <PageRuns>
         <LoneRefs.Provider value={lone}>
+        <AiView.Provider value={view}>
         <ChatAct.Provider value={chatUi}>
         <div className="ai-col">
           {!groups.length ? (
@@ -873,6 +874,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
           <div ref={end} />
         </div>
         </ChatAct.Provider>
+        </AiView.Provider>
         </LoneRefs.Provider>
         </PageRuns>
       </div>

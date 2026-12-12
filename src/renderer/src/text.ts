@@ -964,6 +964,29 @@ export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: stri
   return safe ? { tone: 'ok', text: `Safe to ${s.archive ? 'archive' : 'delete'}: ${safe}` } : undefined
 }
 
+// U29/U30: several at once (a bulk Delete or Archive): what they come to together, over their rows (wsRow.ts); risky:
+// the rows (by index) whose own verdict isn't Safe, for Untick risky ones. Lost work first (uncommitted files that go,
+// commits not pushed, submodules, ignored files), then what to mind (open PRs, agents at work, what's kept to undo)
+export function bulkRisk(states: RmState[], archive: boolean): { tone: 'ok' | 'warn' | 'bad'; text: string; risky: number[] } {
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
+  const v = states.map(rmVerdict)
+  const risky = v.flatMap((x, i) => (x && x.tone !== 'ok' ? [i] : []))
+  const sum = (f: (s: RmState) => number | false | undefined) => states.reduce((a, s) => a + (f(s) || 0), 0)
+  const gone = (s: RmState) => s.lost && !s.kept && !s.cs && s.dirty // uncommitted files that go: not kept for Restore or Undo, nor in a stopped codespace
+  const losers = states.filter(s => gone(s) || s.unpushed || s.subs || s.ignored).length
+  const lost = [[sum(gone), 'uncommitted file', ''], [sum(s => s.unpushed), 'commit', ' not pushed'], [sum(s => s.subs), 'submodule', ' with changes'], [sum(s => s.ignored), 'ignored file', '']] as const
+  const kept = sum(s => s.kept && !s.cs && s.dirty)
+  const open = states.filter(s => s.pr && s.pr.state !== 'MERGED' && s.pr.state !== 'CLOSED').length
+  const busy = sum(s => s.busy)
+  const cs = states.filter(s => s.cs && (s.dirty || s.unpushed)).length
+  const mind = [open && `${n(open, 'PR')} still open`, busy && `${n(busy, 'agent')} at work ${busy === 1 ? 'stops' : 'stop'}`, kept && `${n(kept, 'uncommitted file')} kept ${archive ? 'for Restore' : 'in Deleted workspaces'}`, cs && `${n(cs, 'codespace')} keep${cs === 1 ? 's' : ''} its work only until GitHub deletes it`].filter(Boolean)
+  const tone = v.some(x => x?.tone === 'bad') ? 'bad' : v.some(x => x?.tone === 'warn') || losers ? 'warn' : 'ok'
+  const text = losers
+    ? `${losers} of ${states.length} lose work: ${lost.filter(([k]) => k).map(([k, one, end]) => `${n(k, one)}${end}`).join(', ')}${mind.length ? `; ${mind.join('; ')}` : ''}`
+    : mind.length ? `Mind: ${mind.join('; ')}` : `Safe to ${archive ? 'archive' : 'delete'}: nothing of their own is lost`
+  return { tone, text, risky }
+}
+
 // claude waiting out an API error this turn (meters.ts' retry: one from before the turn began is stale), and in words:
 // its try, the wait left, why. The Reader's line under the chat, the tab bar's Retrying…
 // the status bar's Background card: a tab's finished ones since Clear, which kept their count by chat (a /clear's new

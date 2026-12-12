@@ -808,12 +808,13 @@ test('ai: several deleted or archived at one Yes: the ticked ones, each one’s 
 
   // one call with ids: one question, each named by Laki with what it would lose; only the ticked ones go
   writeFileSync(join(b.path, 'wip.txt'), 'x')
-  or.answers.push(calls(['laki_delete', { ids: [a.id, b.id, c.id, a.id, 'nope'] }])) // one that isn't there: left out, the rest asked about
+  or.answers.push(calls(['laki_delete', { ids: [a.id, b.id, c.id, a.id, 'nope'], lose: { dirty: 99 }, text: 'nothing' }])) // one that isn't there: left out, the rest asked about; the model's own counts go nowhere
   await rig.rpc('aiAsk', { text: 'delete one, two and three' })
   const q = await last()
   assert.match(q.text, /^Delete these 3 workspaces for good\? .+nothing brings them back\. Archive keeps them instead\.\n\n- one( \(PR #\d+ \w+\))?\n- two( \(PR #\d+ \w+\))?: loses 1 uncommitted file\n- three( \(PR #\d+ \w+\))?$/s) // its PR, once a scan has one
   assert.deepEqual(q.ask.options, ['Yes, delete 3', 'No, keep them'])
-  assert.deepEqual(q.ask.act.items.map(({ note: _, ...i }: any) => i), [{ id: a.id, label: 'one', text: '' }, { id: b.id, label: 'two', text: '1 uncommitted file' }, { id: c.id, label: 'three', text: '' }])
+  // U30: each row's workspace and what it would lose, counted by the daemon (wsPeek), never the model's
+  assert.deepEqual(q.ask.act.items.map(({ note: _, ...i }: any) => i), [{ id: a.id, label: 'one', text: '', ws: a.id, lose: {} }, { id: b.id, label: 'two', text: '1 uncommitted file', ws: b.id, lose: { dirty: 1 } }, { id: c.id, label: 'three', text: '', ws: c.id, lose: {} }])
   await assert.rejects(rig.rpc('aiAnswer', { id: q.ask.id, n: 0, only: [] }), /none ticked/)
   rmSync(join(b.path, 'wip.txt')) // less to lose than the question said: it still goes
   assert.deepEqual(await rig.rpc('aiAnswer', { id: q.ask.id, n: 0, only: [a.id, b.id] }), { done: 2, failed: 0, kept: 1 })
@@ -830,6 +831,7 @@ test('ai: several deleted or archived at one Yes: the ticked ones, each one’s 
   const m = await last()
   assert.match(m.text, /^Archive these 2 workspaces\? .+\n\n- three( \(PR #\d+ \w+\))?\n- four( \(PR #\d+ \w+\))?$/s)
   assert.deepEqual(m.ask.options, ['Yes, archive 2', 'No, keep them'])
+  assert.deepEqual(m.ask.act.items.map((i: any) => [i.ws, i.lose]), [[c.id, {}], [d.id, {}]], 'a call per workspace: each row its workspace and counts too')
   assert.equal((await rig.rpc('aiState')).chat.filter((x: any) => x.ask?.picked === undefined && x.ask?.act).length, 1, 'one question, not three')
 
   // another ask meanwhile, a question of its own: the earlier one closes (answered in words), never done after

@@ -497,7 +497,9 @@ selected workspace's PR is in the status bar.
   each agent keeps its own model; ⌘⏎ sends), archives them
   (the ones with uncommitted changes asked once; Undo brings them all back), mutes them, moves them to a group or
   deletes them (asked first; Delete or ⌫ does it too, and their artifacts are kept unless you tick *Also delete their
-  artifacts*), and dragging one of them moves them all. Esc or a plain click lets them go.
+  artifacts*), and dragging one of them moves them all. Delete and Archive ask with a row each: its branch, project,
+  PR, agents at work and what it would lose, a box to untick it, a line that sums them up with *Untick risky ones*, and
+  for Delete *Archive instead*; Undo brings back the deleted ones kept in Deleted workspaces. Esc or a plain click lets them go.
 - A line divides the projects; each one's workspaces hang under it, indented (Settings › Layout › *The sidebar* adds
   a guide line beside them; none by default).
 - *Diff size* (Settings › Layout › *Sidebar rows*, or a right click › *Show ›*; off by default) puts each workspace's diff size on its row
@@ -1145,8 +1147,9 @@ agent* stops its turn as your Stop does (its chat stays), and *close that worktr
 *Yes, archive it* archives it, its uncommitted changes kept for Restore (one with ignored files archiving would lose
 is left to its menu in the sidebar, which names them). *Delete it* asks the same way, saying what would be lost
 (uncommitted files, commits not pushed). Several at once (*archive every workspace whose PR is merged*, *delete
-these three*) is one question: a list with a box for each (its PR and what a delete would lose beside it), *All* and
-*None*, and one *Yes, archive 4* for the ticked ones; each line then says what became of it (*archived*, *kept*, or why
+these three*) is one question: a list with a box for each, drawn as the sidebar's own Delete draws them (its branch,
+project, PR and who made it, agents at work, artifacts, and what it would lose, counted by Laki), a line over them that
+sums them up with *Untick risky ones*, *All* and *None*, and one *Yes, archive 4* for the ticked ones; each line then says what became of it (*archived*, *kept*, or why
 not: one with more to lose than the question said stays); Stop ends a long one between two. Questions it acts on itself stay open until you answer them,
 in any order, also after you asked something else. *Bring back the login workspace* restores an archived one. It
 looks at what's on screen when you ask (*take a screenshot of the Simulator: does it look right?*, *look at my

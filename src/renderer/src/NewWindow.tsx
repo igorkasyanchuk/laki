@@ -148,7 +148,7 @@ export function AiWindow() {
   if (!view) return null
   return (
     <>
-      <AiPage compact settings={view.settings.ai ?? {}} workspaces={view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: w.name || w.id }))} onClose={() => window.close()} shot={shot} inserts={windowInserts(view)} />
+      <AiPage compact view={view} settings={view.settings.ai ?? {}} workspaces={view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: w.name || w.id }))} onClose={() => window.close()} shot={shot} inserts={windowInserts(view)} />
       <AskHost />
       <VoiceBar />
       <Tips />

@@ -1550,7 +1550,7 @@ export const AI_ACTS = ['memory', 'schedule', 'tab', 'todo', 'widget', 'run', 'p
 // several in one question (a removal, an archive, a delete of each): a box each on the AI page, the Yes takes the ticked
 // ones; note: a workspace's PR and its state; text: what a delete would lose; said: what became of it after the pick
 // (done, kept, or why not; … while it's being done)
-export type AiItem = { id: string; label: string; note?: string; text?: string; said?: string }
+export type AiItem = { id: string; label: string; note?: string; text?: string; said?: string; ws?: string /* U30: an archive's or a delete's workspace */; lose?: { dirty?: number; unpushed?: number; subs?: number; ignored?: number } /* U30: what it would lose, the daemon's own count (wsPeek), never the model's */ }
 export const AI_ITEMS = 50
 // the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
 // message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a
@@ -2140,7 +2140,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 354
+export const API = 355
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

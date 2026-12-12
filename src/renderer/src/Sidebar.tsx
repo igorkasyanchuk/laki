@@ -8,10 +8,10 @@ import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
-import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
-import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
+import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
+import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
-import { ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said } from './text'
+import { bulkRisk, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { secretLabel } from '../../shared/env'
 import { api, openExternal } from './api'
@@ -56,7 +56,7 @@ const secretWaits = (view: View) =>
     .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, ring, rows, selectTab, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, ring, rmRow, rows, selectTab, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -79,37 +79,68 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     anchor.current = w.id
     setPicked(base.includes(w.id) ? base.filter(x => x !== w.id) : [...base, w.id])
   }
+  // U29: several archived or deleted at once: a row each (WsRemove's rmRow: its peek, 1.5 s at most, all at once),
+  // ticked, what they come to over them (bulkRisk) with Untick risky ones; Delete's Archive instead archives the ticked
+  const several = (ws_: WorkspaceView[]) => (ws_.length === 1 ? wsName(ws_[0]) : `${ws_.length} workspaces`)
+  const rowsOf = async (ws_: WorkspaceView[], archive: boolean) => (rs => ({ rows: rs.map(r => r.row), risk: bulkRisk(rs.map(r => r.state), archive) }))(await Promise.all(ws_.map(w => rmRow(w, archive))))
   const pickedArchive = async () => {
     const ws_ = pickedWs()
-    if (!(await ask(`Archive ${ws_.length === 1 ? wsName(ws_[0]) : `${ws_.length} workspaces`}?`, { text: `${ws_.map(wsName).join(', ')}: their tabs stop, worktrees are removed (the branches stay). Ones with uncommitted changes are asked about again.`, ok: 'Archive' }))) return
+    if (!ws_.length) return
+    const { rows, risk } = await rowsOf(ws_, true)
+    const { i, ids } = await chooseRows(`Archive ${several(ws_)}?`, { text: 'Their tabs stop and the worktrees are removed; the branches stay, and uncommitted files are kept for Restore.', verdict: risk, rows, risky: risk.risky.map(k => ws_[k].id), buttons: [{ label: 'Cancel' }, { label: 'Archive {n}', primary: true }] })
+    if (i === 1) await archiveSome(ws_.filter(w => ids.includes(w.id)))
+  }
+  const archiveSome = async (ws_: WorkspaceView[]) => {
+    if (!ws_.length) return
     setPicked([])
-    const res = await busyWith(ws_.map(w => w.id), 'archiving', () => Promise.all(ws_.map(w => call<{ dirty?: number; held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: true }).then(r => ({ w, r }), () => ({ w, r: undefined })))))
-    const dirty = res.filter(x => x.r?.dirty).map(x => x.w)
+    type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | null
+    const res = await busyWith(ws_.map(w => w.id), 'archiving', () => Promise.all(ws_.map(w => call<Archived>('wsArchive', { id: w.id, ifClean: true }).then(r => ({ w, r }), () => ({ w, r: undefined })))))
+    const dirty = res.flatMap(x => (x.r?.dirty ? [{ w: x.w, r: x.r }] : []))
     const held = res.filter(x => x.r?.held).map(x => x.w)
     let gone = res.filter(x => x.r && !x.r.dirty && !x.r.held).map(x => x.w)
-    if (dirty.length && (await ask(`Archive ${dirty.length === 1 ? wsName(dirty[0]) : `${dirty.length} more`} with uncommitted changes?`, { text: `${dirty.map(wsName).join(', ')}: their changes go with the worktrees (the branches stay).`, ok: 'Archive', danger: true }))) {
-      const more = await busyWith(dirty.map(w => w.id), 'archiving', () => Promise.all(dirty.map(w => call<{ held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: false }).then(r => (r?.held ? (held.push(w), null) : w), () => null))))
+    // R2: wsArchive keeps their uncommitted files for Restore (archiveKeep); what it can't keep is named: a submodule's
+    // own changes, ignored files, and a host's whole worktree
+    const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
+    const lost = dirty.flatMap(({ w, r }) => (r.subs || r.ignored || w.host ? [`${wsName(w)}: ${[r.subs && `${n(r.subs.length, 'submodule')} with changes`, r.ignored && n(r.ignored.length, 'ignored file'), w.host && 'its uncommitted files (on a host)'].filter(Boolean).join(', ')}`] : []))
+    const text = `${dirty.length === 1 ? 'Its' : 'Their'} uncommitted files are kept for Restore; the branches stay.${lost.length ? ` Lost with the worktree: ${lost.join('; ')}.` : ''}`
+    if (dirty.length && (await ask(`Archive ${dirty.length === 1 ? wsName(dirty[0].w) : `${dirty.length} more`} with uncommitted changes?`, { text, ok: 'Archive', danger: lost.length > 0 }))) {
+      const more = await busyWith(dirty.map(x => x.w.id), 'archiving', () => Promise.all(dirty.map(({ w }) => call<{ held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: false }).then(r => (r?.held ? (held.push(w), null) : w), () => null))))
       gone = [...gone, ...more.filter((w): w is WorkspaceView => !!w)]
     }
-    if (gone.length) done(`Archived ${gone.length === 1 ? wsName(gone[0]) : `${gone.length} workspaces`}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => gone.forEach(w => restore(w.id)))
+    if (gone.length) done(`Archived ${several(gone)}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => gone.forEach(w => restore(w.id)))
     else if (held.length) toast(`${held.map(wsName).join(', ')} held by an extension: archive it alone to see why`)
   }
   // several deleted at once (the bar's trash, or Delete with them picked): their artifacts kept (C5, as one's own
-  // delete), unless the box is ticked
+  // delete), unless the box is ticked; kept in Deleted workspaces, Undo brings them back (wsTrashRestore); one git
+  // couldn't keep there (TRASH_FAILED) is asked about once more, as rmWs does, and goes only on that Yes
   const pickedRm = async () => {
     const ws_ = pickedWs()
     if (!ws_.length) return
     const arts = ws_.reduce((n, w) => n + (w.artifacts ?? 0), 0)
     const one = ws_.length === 1
     const drop = arts && settings?.keepStorage !== false ? { label: `Also delete ${one ? 'its' : 'their'} ${arts === 1 ? 'artifact' : `${arts} artifacts`}`, on: false } : undefined
-    const text = one ? `Its tabs stop${ws_[0].kind === 'worktree' ? ', the worktree is removed (the branch stays)' : ''}. Uncommitted changes go with it.` : `${ws_.map(wsName).join(', ')}: their tabs stop, worktrees are removed (the branches stay). Uncommitted changes go with them.`
-    if ((await choose(`Delete ${one ? wsName(ws_[0]) : `${ws_.length} workspaces`}?`, `${text}${drop ? ` ${one ? 'Its' : 'Their'} artifacts are kept unless you tick below.` : ''}`, [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }], drop)) !== 1) return
+    const wts = ws_.some(w => w.kind === 'worktree') // Archive instead: worktrees only
+    const { rows, risk } = await rowsOf(ws_, false)
+    const { i, ids } = await chooseRows(`Delete ${several(ws_)}?`, { text: `${one ? 'Its' : 'Their'} tabs stop and the worktrees are removed (the branches stay).${drop ? ` ${one ? 'Its' : 'Their'} artifacts are kept unless you tick below.` : ''}`, verdict: risk, rows, risky: risk.risky.map(k => ws_[k].id), check: drop, buttons: [{ label: 'Cancel' }, ...(wts ? [{ label: 'Archive instead' }] : []), { label: 'Delete {n}', primary: true, danger: true }] })
+    const go = ws_.filter(w => ids.includes(w.id))
+    const plain = go.filter(w => w.kind !== 'worktree') // only a worktree archives: the rest left as they are, and said
+    if (wts && i === 1) return (plain.length && toast(`${plain.map(wsName).join(', ')} not archived: only a worktree workspace can be`), archiveSome(go.filter(w => w.kind === 'worktree')))
+    if (i !== (wts ? 2 : 1) || !go.length) return
     setPicked([])
-    const ok = await busyWith(ws_.map(w => w.id), 'deleting', () => Promise.all(ws_.map(w => call('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }) }).then(() => true, () => false))))
-    const n = ok.filter(Boolean).length
-    if (!n) return // each failure said by call's toast
-    const wt = ws_.some((w, i) => ok[i] && w.kind === 'worktree')
-    done(`Deleted ${one ? wsName(ws_[0]) : `${n} workspace${n === 1 ? '' : 's'}`}${drop?.on ? ` and ${n === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${n === 1 ? 'its branch stays' : 'their branches stay'}` : ''}`)
+    const rm = (w: WorkspaceView, allowLose?: true) => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined))
+    const res = await busyWith(go.map(w => w.id), 'deleting', () => Promise.all(go.map(w => rm(w))))
+    const failed = go.filter((_, k) => res[k] === 'trash') // nothing of them deleted yet
+    if (failed.length && (await ask(`Delete ${several(failed)} without the trash?`, { text: `${failed.map(wsName).join(', ')} couldn't be kept in Deleted workspaces (the toast says why): deleted now, their uncommitted files and unpushed commits are gone for good.`, ok: 'Delete anyway', danger: true }))) {
+      const again = await busyWith(failed.map(w => w.id), 'deleting', () => Promise.all(failed.map(w => rm(w, true))))
+      failed.forEach((w, k) => (res[go.indexOf(w)] = again[k]))
+    }
+    const gone = go.filter((_, k) => res[k] && res[k] !== 'trash') // each failure said by call's toast
+    if (!gone.length) return
+    const trashed = gone.filter(w => (res[go.indexOf(w)] as { trashed?: boolean }).trashed)
+    const k = gone.length
+    const wt = gone.some(w => w.kind === 'worktree')
+    const undo = () => void Promise.all(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w, () => undefined))).then(b => (back => back.length && done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`))(b.filter((w): w is WorkspaceView => !!w)))
+    done(`Deleted ${several(gone)}${drop?.on ? ` and ${k === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${k === 1 ? 'its branch stays' : 'their branches stay'}` : ''}`, trashed.length ? undo : undefined)
   }
   const pickedMute = () => {
     const ws_ = pickedWs()

@@ -517,7 +517,39 @@ type Field = { value: string; placeholder?: string; multi?: boolean; options?: {
 export type Tone = 'ok' | 'warn' | 'bad'
 export type Fact = { label: string; value: ReactNode; icon?: string; tone?: Tone; chip?: string; pr?: string } // value: words, or a few spans (a size's +/−)
 export type Verdict = { tone: Tone; text: string } // a line over the facts: what it all comes to (Safe to delete…, Check first…)
-type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; buttons: Choice[]; check?: Check; field?: Field; done: (i: number) => void; tag?: string }
+// U29/U30: one of several workspaces a bulk Delete or Archive asks about (wsRow.ts wsRiskRow): its name, branch → base
+// (sub), project (its color's name), how it looks (tone: its tick box's color), chips for what it has and would lose
+// (a PR's in its state's color), when it was last touched
+export type AskChip = { text: string; tone?: Tone; pr?: string }
+export type AskRow = { id: string; name: string; sub?: string; project?: { name: string; color?: string }; tone?: Tone; chips: AskChip[]; ago?: string }
+export function AskRowView({ r, on, onTick, disabled, said }: { r: AskRow; on: boolean; onTick: (on: boolean) => void; disabled?: boolean; said?: ReactNode }) {
+  return (
+    <label className="ask-row" data-tone={r.tone /* its box's color; a class would color its text (.warn) */}>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={e => onTick(e.target.checked)} />
+      <span className="ask-row-main">
+        <span className="ask-row-head">
+          <b className="ask-row-name">{r.name}</b>
+          {r.project && <span className="ask-row-proj" style={colorVar(r.project.color)}>{r.project.name}</span>}
+          {r.ago && <span className="ask-row-ago muted">{r.ago}</span>}
+        </span>
+        {r.sub && <span className="ask-row-sub muted">{r.sub}</span>}
+        {!!r.chips.length && (
+          <span className="ask-row-chips">
+            {r.chips.map((c, i) => (
+              <span key={i} className={`ask-chip ${c.pr ? `ask-pr ${c.pr}` : (c.tone ?? '')}`}>
+                {c.text}
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+      {said}
+    </label>
+  )
+}
+// rows: a tick box each, all ticked at first (ids: the ticked, as left); risky: the ones Untick risky ones unticks; a
+// button's {n}: how many are ticked, the primary one off at none
+type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; rows?: AskRow[]; ids?: string[]; risky?: string[]; buttons: Choice[]; check?: Check; field?: Field; done: (i: number) => void; tag?: string }
 let asker: ((a: Asking) => void) | null = null
 export const ask = (title: string, o: { text?: string; verdict?: Verdict; facts?: Fact[]; ok?: string; danger?: boolean } = {}) =>
   new Promise<boolean>(done =>
@@ -527,6 +559,13 @@ export const ask = (title: string, o: { text?: string; verdict?: Verdict; facts?
 let early: Asking[] = []
 let asked = 0
 export const choose = (title: string, text: string | undefined, buttons: Choice[], check?: Check, tag?: string, facts?: Fact[], verdict?: Verdict) => new Promise<number>(done => (a => (asker ? asker(a) : early.push(a)))({ title, text, verdict, facts, buttons, check, done, tag }))
+// U29: several workspaces, a row each to tick (wsRow.ts): the button picked (-1: none) and the ticked ids
+export const chooseRows = (title: string, o: { text?: string; verdict?: Verdict; rows: AskRow[]; risky?: string[]; buttons: Choice[]; check?: Check }) =>
+  new Promise<{ i: number; ids: string[] }>(done => {
+    const a: Asking = { title, text: o.text, verdict: o.verdict, rows: o.rows, risky: o.risky, ids: o.rows.map(r => r.id), buttons: o.buttons, check: o.check, done: i => done({ i, ids: a.ids ?? [] }) }
+    if (asker) asker(a)
+    else early.push(a)
+  })
 // a line typed in the app's own dialog (an extension action's ask): the text, or null for Cancel, Esc or outside
 export const askText = (title: string, o: { text?: string; ok?: string; placeholder?: string; value?: string; multi?: boolean } = {}) =>
   new Promise<string | null>(done => {
@@ -550,6 +589,7 @@ export const unchoose = (tag: string, i = -1) => ((early = early.filter(x => (x.
 export function AskHost() {
   const [a, setA] = useState<Asking | null>(null)
   const [on, setOn] = useState(false) // check's
+  const [ticked, setTicked] = useState<string[]>([]) // rows'
   const cur = useRef<{ a: Asking; back: Element | null } | null>(null)
   const waiting = useRef<Asking[]>([]) // ones a newer ask covered, the last covered first
   const box = useRef<HTMLDivElement>(null)
@@ -557,6 +597,7 @@ export function AskHost() {
     next.n ??= ++asked // its own dialog: a covered one back gets its own field, not the newer one's typing
     cur.current = { a: next, back }
     setOn(!!next.check?.on)
+    setTicked(next.ids ?? [])
     setA(next)
   }
   const close = (i: number) => {
@@ -578,14 +619,15 @@ export function AskHost() {
     e.stopImmediatePropagation() // the keys are its: not App's, nor the page's under it (its Esc)
     if (document.activeElement?.matches('.ask-field input, .ask-field textarea, .ask-field select') && !['Escape', ...(area ? [] : ['Enter']), 'Tab'].includes(e.key)) return // typing in it (a text box's Enter: a new line), a dropdown's arrows
     e.preventDefault()
-    const btns = [...(box.current?.querySelectorAll('button') ?? [])]
+    const btns = [...(box.current?.querySelectorAll<HTMLButtonElement>('.ask-buttons button') ?? [])] // its answers (a row's Untick risky ones isn't one)
     const at = btns.indexOf(document.activeElement as HTMLButtonElement)
     const n = btns.length
     if (e.key === 'Escape') close(-1)
-    else if (e.key === ' ' && document.activeElement?.matches('.ask-check input')) (document.activeElement as HTMLInputElement).click()
-    else if (e.key === 'Enter') close(at >= 0 ? at : cur.current.a.buttons.findIndex(b => b.primary))
+    else if (e.key === ' ' && document.activeElement?.matches('.ask-check input, .ask-row input')) (document.activeElement as HTMLInputElement).click()
+    else if (e.key === ' ' && document.activeElement?.matches('.ask-rows-head button')) (document.activeElement as HTMLButtonElement).click()
+    else if (e.key === 'Enter') (i => !(i >= 0 && btns[i]?.disabled) && close(i))(at >= 0 ? at : cur.current.a.buttons.findIndex(b => b.primary)) // none ticked: its primary is off
     else if (e.key === 'Tab') {
-      const all = [...(box.current?.querySelectorAll<HTMLElement>('.ask-field input, .ask-field textarea, .ask-field select, .ask-check input, button') ?? [])] // the checkbox too (Space toggles it)
+      const all = [...(box.current?.querySelectorAll<HTMLElement>('.ask-field input, .ask-field textarea, .ask-field select, .ask-check input, .ask-row input, .ask-rows-head button, .ask-buttons button') ?? [])] // the checkbox too (Space toggles it)
       const i = all.indexOf(document.activeElement as HTMLElement)
       all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length]?.focus()
     } else if (['ArrowLeft', 'ArrowRight'].includes(e.key)) btns[(at + (e.key === 'ArrowLeft' ? n - 1 : 1)) % n]?.focus()
@@ -609,10 +651,11 @@ export function AskHost() {
   }, [])
   useEffect(() => void (el => (el?.focus(), el instanceof HTMLInputElement && el.select()))(box.current?.querySelector<HTMLElement>('.ask-field input, .ask-field textarea, .ask-field select, button.primary')), [a]) // a line's value selected: typing replaces it (a rename)
   const root = useLayer() // a dialog open: inside it, over it (layer)
+  const tickTo = (ids: string[]) => (a && (a.ids = a.rows?.filter(r => ids.includes(r.id)).map(r => r.id)), setTicked(ids)) // in the rows' order
   if (!a) return null
   const el = (
     <div className="overlay ask-overlay" onMouseDown={e => e.target === e.currentTarget && close(-1)}>
-      <div key={a.n} className="modal ask-box" role="alertdialog" aria-modal aria-label={a.title} ref={box}>
+      <div key={a.n} className={`modal ask-box${a.rows ? ' wide' : ''}`} role="alertdialog" aria-modal aria-label={a.title} ref={box}>
         <div className="ask-title">{a.title}</div>
         {a.text && <p className="ask-text">{a.text}</p>}
         {a.verdict && (
@@ -620,6 +663,23 @@ export function AskHost() {
             <Icon name={a.verdict.tone === 'ok' ? 'checkCircle' : a.verdict.tone === 'warn' ? 'alertCircle' : 'xCircle'} />
             <span>{a.verdict.text}</span>
           </div>
+        )}
+        {!!a.rows?.length && (
+          <>
+            <div className="ask-rows-head small muted">
+              {ticked.length} of {a.rows.length} ticked
+              {!!a.risky?.some(id => ticked.includes(id)) && (
+                <button type="button" className="link small" onClick={() => tickTo(ticked.filter(id => !a.risky!.includes(id)))}>
+                  Untick risky ones
+                </button>
+              )}
+            </div>
+            <div className="ask-rows" role="group" aria-label="Which ones">
+              {a.rows.map(r => (
+                <AskRowView key={r.id} r={r} on={ticked.includes(r.id)} onTick={y => tickTo(y ? [...ticked, r.id] : ticked.filter(x => x !== r.id))} />
+              ))}
+            </div>
+          </>
         )}
         {!!a.facts?.length && (
           <dl className="ask-facts">
@@ -661,8 +721,8 @@ export function AskHost() {
         )}
         <div className="ask-buttons">
           {a.buttons.map((b, i) => (
-            <button key={i} className={`${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}`} onClick={() => close(i)}>
-              {b.label}
+            <button key={i} className={`${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}`} disabled={!!a.rows && !!b.primary && !ticked.length} onClick={() => close(i)}>
+              {b.label.replace('{n}', String(ticked.length))}
             </button>
           ))}
         </div>

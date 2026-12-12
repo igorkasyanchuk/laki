@@ -1125,7 +1125,7 @@ export function App() {
   // while f runs, the rows of ids say what's happening (archiving, deleting: a worktree takes a moment to go)
   const [checking, setChecking] = useState<string>() // `<step>:<ws>`: its gates run (gated)
   // Delete, Close, Archive and their questions, gates, Stop all, Update (WsRemove.tsx); restore, isTerm: below, called later
-  const { archive, behindMenu, busyWith, gated, rmItem, rmWs, stopAllAsk, updateWs } = wsRemoveOf({
+  const { archive, behindMenu, busyWith, gated, rmItem, rmRow, rmWs, stopAllAsk, updateWs } = wsRemoveOf({
     call, done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setGoing, toast, view, viewNow: () => viewRef.current,
   })
   useEffect(() => {
@@ -2101,7 +2101,7 @@ export function App() {
     panelHost, panelOpen, panelShown, panelKept, panelTab, panelW, peek, peekBox, peekStat, peekTimer, picked, picking, pickKey, pinned,
     pinPlan, placeName, notices, answerNotice, pops, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
     railBar, railKind, railOf, rawKind, readerOn, readSwitch, onePane, refreshPR, reply, replyTo, restart, restore, revealArt, reviewOn,
-    reviewSeen, reviewTab, ring, rmItem, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
+    reviewSeen, reviewTab, ring, rmItem, rmRow, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
     schedulesFor, selectGroup, selectTab, sendLater, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
     setFind, setFinds, setFolded, setGallery, setGroups, setMaking, setNewFor, setNewImages, setNewInit, setOnboard,
     setOverlapsAt, setPanelOpen, setPanelTab, setPanelW, setPeek, setPicked, setPicking, setPops, setRadarHid,
@@ -2144,7 +2144,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
             {aiFloat && (
               <AiFloat>
                 <Suspense fallback={null}>
-                <AiPage compact settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setAiFloat(false)} context={whereNow} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />
+                <AiPage compact view={view ?? undefined} settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setAiFloat(false)} context={whereNow} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />
                 </Suspense>
               </AiFloat>
             )}

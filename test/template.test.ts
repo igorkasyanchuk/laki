@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { browserUrl, devServers, groupNew, menuKeys, leftClock, completeInto, completions, mentionsOf, rmVerdict, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff } from '../src/renderer/src/text.ts'
+import { browserUrl, devServers, groupNew, menuKeys, leftClock, completeInto, completions, mentionsOf, rmVerdict, bulkRisk, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff } from '../src/renderer/src/text.ts'
 
 test('prompt templates: variables, unknown ones kept, a template without {{prompt}} gets it after', () => {
   assert.equal(fillTemplate('Fix {{ prompt }} in {{project}} from {{base}}; {{who}}', { prompt: 'login', project: 'app', base: 'main' }), 'Fix login in app from main; {{who}}')
@@ -569,6 +569,20 @@ test("a group's defaults: where, permission mode and base as set; a model or eff
   assert.deepEqual(groupNew(undefined, 'claude'), {})
 })
 
+// U29/U30: several at once: lost work first, summed, then what to mind; risky: the rows whose own verdict isn't Safe
+test('bulkRisk: a bulk Delete or Archive sums its rows up', () => {
+  const base = { worktree: true, busy: 0, artifacts: 0, keptArts: true, lost: true }
+  const merged = { ...base, dirty: 0, ahead: 0, pr: { number: 7, state: 'MERGED' } }
+  assert.deepEqual(bulkRisk([merged, { ...base, dirty: 0, ahead: 0 }], false), { tone: 'ok', text: 'Safe to delete: nothing of their own is lost', risky: [] })
+  assert.deepEqual(bulkRisk([merged, { ...base, dirty: 0, ahead: 1, pr: { number: 8, state: 'OPEN' } }], false), { tone: 'warn', text: 'Mind: 1 PR still open', risky: [1] })
+  assert.deepEqual(bulkRisk([merged, { ...base, dirty: 3, ahead: 2, unpushed: 1 }, { ...base, dirty: 0, pr: { number: 9, state: 'OPEN' } }, merged, { ...base, dirty: 0, subs: 1 }], false),
+    { tone: 'bad', text: '2 of 5 lose work: 3 uncommitted files, 1 commit not pushed, 1 submodule with changes; 1 PR still open', risky: [1, 2, 4] })
+  // Archive keeps uncommitted files for Restore (R2): minded, not lost
+  assert.deepEqual(bulkRisk([{ ...base, archive: true, kept: true, dirty: 2 }, merged], true), { tone: 'warn', text: 'Mind: 2 uncommitted files kept for Restore', risky: [0] })
+  assert.equal(bulkRisk([{ ...base, kept: true, trash: 7, dirty: 1 }], false).text, 'Mind: 1 uncommitted file kept in Deleted workspaces')
+  // a codespace archived: stopped, its files there only until GitHub deletes it
+  assert.deepEqual(bulkRisk([{ ...base, archive: true, cs: true, lost: false, dirty: 1 }], true), { tone: 'warn', text: 'Mind: 1 codespace keeps its work only until GitHub deletes it', risky: [0] })
+})
 test('rmVerdict: Delete and Archive sum up what goes, worst first', () => {
   const base = { worktree: true, busy: 0, artifacts: 0, keptArts: false, lost: true }
   assert.deepEqual(rmVerdict({ ...base, dirty: 0, pr: { number: 7, state: 'MERGED' } }), { tone: 'ok', text: 'Safe to delete: PR #7 is merged, nothing uncommitted' })

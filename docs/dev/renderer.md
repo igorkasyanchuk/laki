@@ -21,6 +21,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Concentric corners](renderer/concentric-corners.md): styles.css: a container sets `--r-out` (its radius token) and `--pad` (its padding);
 - [Desktops (Labs)](renderer/desktops.md): `settings.desktops`, shared/desktops.ts, daemon/desktops.ts, desktops.tsx: projects grouped into desktops, the sidebar's head switching them;
 - [Sidebar on the right](renderer/sidebar-on-the-right.md): `settings.sideRight` reverses `.app`'s and `.body`'s rows in CSS (nothing remounts), mirrors the handles and edges, keeps the traffic lights' room
+- [Bulk Delete and Archive](renderer/bulk-delete-and-archive.md): the sidebar's picked rows asked about with a row each (`chooseRows`, `AskRowView`, wsRow.ts), `bulkRisk` over them, Archive instead, Undo, one ask for what the trash couldn't keep
 - [The sidebar behind a rail page](renderer/the-sidebar-behind-a-rail-page.md): Sidebar.tsx' `<aside>` is `hidden` only when the sidebar is shut (`!sideOpen`:
 - [A page's head turns to glass](renderer/a-page-s-head-turns-to-glass.md): A list's scroll edge (ui.tsx `ScrollEdge glass`:
 - [Native menus](renderer/native-menus.md): Settings › Layout › Menus (`settings.menus`:

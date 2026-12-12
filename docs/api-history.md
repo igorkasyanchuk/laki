@@ -361,3 +361,4 @@ needs no bump: `settingsSet` keeps any field.
 352: V22: aiMedia, a picture or short video an answer of Laki AI or a bot points at, from the roots its chat may show (images, a bot's artifacts and its workspaces' storage folders, live workspaces' for Laki AI), facts first, its data with load
 353: tabSet takes helper false (Promote: a helper tab becomes a tab of its own, U20); a tab carries helper
 354: aiRewind: a chat cut from one of your messages on (Edit from here, Delete; U19)
+355: a removal card of several workspaces (laki_delete, laki_archive): each item carries ws and lose, the counts of what it would lose from wsPeek (U30)

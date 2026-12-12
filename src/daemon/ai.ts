@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { codexCost } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -27,7 +27,7 @@ import { limitHit, limitReset } from './limits.ts'
 import type { BotFallback, MemoryFrom } from '../shared/types.ts'
 import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
-import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
+import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { hidden } from './phone.ts'
 import { VOCAB_MAX, vocabFix, vocabOf, vocabSuggest, yourWords } from '../shared/vocab.ts'
 import { diff } from './files.ts'
@@ -1912,6 +1912,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
       return []
     })
     if (given.length && !items.length) throw new Error(out.join('; '))
+    await withLose(act, items)
     if (items.length) act.id = items[0].id
     if (items.length > 1) (act.items = items), delete act.text
     else if (items.length && items[0].text !== undefined) act.text = items[0].text
@@ -1946,6 +1947,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     const have = was.items ?? [{ id: was.id, label: itemOf(was, was.id)?.label ?? was.label, ...(was.text !== undefined && { text: was.text }) }]
     const more = (act!.items ?? [itemOf(act!, act!.id, act!.text)!]).filter(x => !have.some(h => h.id === x.id))
     const items = [...have, ...more].slice(0, AI_ITEMS)
+    await withLose(was, items.filter(i => !i.ws))
     const over = have.length + more.length - items.length
     if (over) out.push(`${over} more than the ${AI_ITEMS} one question holds: ask about them once the user has answered`)
     if (items.length > 1) (was.items = items), delete was.text
@@ -2031,6 +2033,12 @@ function typedPick(a: AiAsk, text: string) {
 }
 // Q14: the kinds a question may list several of, a box each on the AI page (act.items)
 const MANY: AiAct['kind'][] = ['memory', 'schedule', 'tab', 'todo', 'archive', 'delete']
+// U30: an archive's or a delete's rows on the card: its workspace and what it would lose, counted here (wsPeek), never
+// the model's words; the question's text (the model's history, the CLI) stays as it was
+async function withLose(a: AiAct, items: AiItem[]) {
+  if (a.kind !== 'archive' && a.kind !== 'delete') return
+  await Promise.all(items.map(async i => Object.assign(i, { ws: i.id, lose: wsLoseParts(await wsPeek(i.id).catch(() => ({}))) })))
+}
 // what a delete would lose, as the question says it: Laki's words only (digits, letters, commas)
 const loseText = (s: unknown) => String(s ?? '').replace(/[^\w ,]/g, '').slice(0, 120)
 // one of several: its name alone (whatOf's, out of its quotes), what a delete of it would lose

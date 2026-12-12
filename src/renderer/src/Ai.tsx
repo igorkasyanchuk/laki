@@ -5,6 +5,8 @@
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
+import type { AiItem, View } from '../../shared/types'
+import { wsRiskRow } from './wsRow'
 import { api, bridge, openExternal } from './api'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
@@ -15,11 +17,11 @@ import { type ChatUi, UiBlock } from './UiBlock'
 import { uiCap } from '../../shared/uiBlock'
 import type { Complete, Inserts } from './PromptInput'
 import { Composer, PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, closeTo, escapes, Icon, IconButton, openFrom, Page, ScrollEdge, usePageSide, useToastLift } from './ui'
+import { ask as confirm, AskRowView, closeTo, escapes, Icon, IconButton, openFrom, Page, ScrollEdge, usePageSide, useToastLift } from './ui'
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
-import { clock, dayClock, withBotMentions } from './text'
+import { bulkRisk, clock, dayClock, withBotMentions } from './text'
 import { chatActs } from './UserMsg'
 
 type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
@@ -77,7 +79,9 @@ export function AiPage({
   shot,
   inserts,
   complete,
+  view,
 }: {
+  view?: View // U30: a removal card's rows
   settings: AiSettings
   workspaces?: { id: string; name: string }[]
   onClose: () => void
@@ -207,6 +211,7 @@ export function AiPage({
   const firstAsk = d?.chat.find(m => m.role === 'user')
   const groups = d ? turns(d.chat) : []
   const thread = (
+          <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
             <div className="ai-thread" aria-live="polite">
               <ScrollEdge glass />
@@ -330,6 +335,7 @@ export function AiPage({
               )}
             </div>
           </ChatAct.Provider>
+          </AiView.Provider>
   )
   useEffect(() => {
     if (!compact) return
@@ -631,6 +637,14 @@ const Stamp = ({ at }: { at: number }) => (
 // F15: a chat's laki-ui blocks (UiBlock): its send buttons' words go through the page's chat (AiPage's, a bot's: ChatAct);
 // none given (a spec's chat, an extension's), they do nothing
 export const ChatAct = createContext<ChatUi | undefined>(undefined)
+// U30: the window's view, for a removal card's rows (wsRow.ts): the AI page's and a bot's chat give it
+export const AiView = createContext<View | undefined>(undefined)
+const saidOf = (i: AiItem) =>
+  i.said && (
+    <span className={`ai-item-said small ${i.said.startsWith('not ') ? 'warn' : i.said === 'kept' || i.said === '…' ? 'muted' : 'ok'}`} role={i.said.startsWith('not ') ? 'alert' : undefined}>
+      {i.said === '…' ? 'working…' : i.said}
+    </span>
+  )
 const NO_ACT: ChatUi = { send: () => {}, fill: () => {} }
 // act: beside its time over it on hover (F9: a bot's Start a thread); foot: under it (its threads' chips)
 // U18: your messages in a chat, for its ↑ history (newest last)
@@ -649,6 +663,12 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   const ticked = items?.filter(i => !off.has(i.id)) ?? []
   const answered = m.ask?.picked !== undefined
   const tick = (id: string, on: boolean) => setOff(s => (x => (on ? x.delete(id) : x.add(id), x))(new Set(s)))
+  // U30: an archive's or a delete's rows as the sidebar's bulk ask draws them (its workspace from the view, what it would
+  // lose from the daemon's count) and their sum over them; one no longer in the view, or an older daemon: its line
+  const view = useContext(AiView)
+  const kind = m.ask?.act?.kind
+  const rows = useMemo(() => (items && view && (view.api ?? 0) >= 355 && (kind === 'archive' || kind === 'delete') ? items.map(i => (w => (w && i.ws ? wsRiskRow(w, view, kind === 'archive', i.lose) : undefined))(view.workspaces.find(x => x.id === i.ws))) : undefined), [items, view, kind])
+  const risk = useMemo(() => (r => (r.length > 1 ? { ...bulkRisk(r.map(x => x.state), kind === 'archive'), ids: r.map(x => x.row.id) } : undefined))(rows?.filter(x => !!x) ?? []), [rows, kind])
   // a bot's laki_bot_vault_ask: its value typed here, masked, straight to botVaultSet (the window's); then Save answers
   const vault = m.ask?.act?.kind === 'vault' ? m.ask.act : undefined
   const [secret, setSecret] = useState('')
@@ -716,21 +736,30 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
                 </button>
               </div>
             )}
+            {risk && !answered && (
+              <div className={`ask-verdict ${risk.tone}`} role="status">
+                <Icon name={risk.tone === 'ok' ? 'checkCircle' : risk.tone === 'warn' ? 'alertCircle' : 'xCircle'} />
+                <span className="grow">{risk.text}</span>
+                {risk.risky.some(k => !off.has(risk.ids[k])) && (
+                  <button type="button" className="link small" disabled={busy} onClick={() => setOff(s => new Set([...s, ...risk.risky.map(k => risk.ids[k])]))}>
+                    Untick risky ones
+                  </button>
+                )}
+              </div>
+            )}
             <div className="ai-items" role="group" aria-label="Which ones">
-              {items.map(i => (
+              {items.map((i, k) => (r => r ? (
+                <AskRowView key={i.id} r={r.row} on={answered ? i.said !== 'kept' : !off.has(i.id)} disabled={busy || answered} onTick={y => tick(i.id, y)} said={saidOf(i)} />
+              ) : (
                 <label key={i.id} className={`ai-item ${answered ? 'done' : ''}`}>
                   <input type="checkbox" checked={answered ? i.said !== 'kept' : !off.has(i.id)} disabled={busy || answered} onChange={e => tick(i.id, e.target.checked)} />
                   <span className="ai-item-name">
                     {i.label}
                     {(i.note || i.text) && <span className="muted small"> {[i.note, i.text && `loses ${i.text}`].filter(Boolean).join(' · ')}</span>}
                   </span>
-                  {i.said && (
-                    <span className={`ai-item-said small ${i.said.startsWith('not ') ? 'warn' : i.said === 'kept' || i.said === '…' ? 'muted' : 'ok'}`} role={i.said.startsWith('not ') ? 'alert' : undefined}>
-                      {i.said === '…' ? 'working…' : i.said}
-                    </span>
-                  )}
+                  {saidOf(i)}
                 </label>
-              ))}
+              ))(rows?.[k]))}
             </div>
           </>
         )}
