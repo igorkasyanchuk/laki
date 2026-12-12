@@ -112,7 +112,7 @@ export function TabList({ app }: { app: AppCtx }) {
   const { accountsOf, byId, call, closeTabs, costsOn, toast, ctxLook, ctxOn, group, groups, kt, narrow, newTabActions, openMenu, openReview, quickNew, reviewOn, reviewSeen, reviewTab, selectGroup, settings, statKey, ws } = app
   const reviewDot = reviewTab && !reviewOn && reviewSeen[ws!.id] !== undefined && reviewSeen[ws!.id] !== statKey
   const keyOff = reviewTab ? 1 : 0 // the review's tab takes ⌘1
-  // over the terminals or under them: as many tabs as fit at --tab-min each, the rest behind +N ▾ (fitTabs); the
+  // over the terminals or under them: as many tabs as fit (each at its least: mins), the rest behind +N ▾ (fitTabs); the
   // selected one always shows. One ResizeObserver, its width read as it changes. A strip beside them scrolls instead
   const fit = app.tabsAt === 'top' || app.tabsAt === 'bottom'
   const box = useRef<HTMLDivElement>(null)
@@ -133,12 +133,21 @@ export function TabList({ app }: { app: AppCtx }) {
     return () => ro.disconnect()
   }, [fit])
   useLayoutEffect(() => void (fit && measure()), [fit, !!reviewTab, ws?.id]) // the Review tab come or gone: the list's own size the same
+  // each tab as fitTabs counts it: the least it shrinks to (its CSS min-width: its name's width up to --tab-min), read
+  // off the drawn tabs after each draw (min(drawn, --tab-min) is that whether it shrank or not), plus its share of the
+  // list's gap and margins; one never drawn (behind +N): --tab-min. Short names: more tabs before +N; settles in a draw or two
+  const [mins, setMins] = useState<Record<string, number>>({})
+  useLayoutEffect(() => {
+    if (!fit || !box.current) return
+    const seen = [...box.current.querySelectorAll<HTMLElement>(':scope > .tab[data-flip]')].map(el => [el.dataset.flip!, Math.min(el.offsetWidth, room.min) + 4] as const)
+    setMins(m => (seen.some(([id, w]) => m[id] !== w) ? { ...m, ...Object.fromEntries(seen) } : m))
+  })
   const sel = groups.indexOf(group!)
   // U20: an agent's idle, asleep or ended helpers behind +N beside its tab (foldHelpers); the rest fit as tabs
   const gtabs = groups.map(g => tabsOf(g).map(byId).filter((t): t is TabView => !!t))
   const { folded, under } = foldHelpers(gtabs, sel)
   const open = groups.map((_, i) => i).filter(i => !folded.has(i))
-  const fitted = fit && room.w ? fitTabs(open.map(i => room.min + (under.has(i) ? 44 : 0)), room.w, open.indexOf(sel), room.min, room.more) : { shown: open.map((_, k) => k), hidden: [] as number[] }
+  const fitted = fit && room.w ? fitTabs(open.map(i => (mins[gtabs[i][0]?.id ?? ''] ?? room.min) + (under.has(i) ? 44 : 0)), room.w, open.indexOf(sel), 0, room.more) : { shown: open.map((_, k) => k), hidden: [] as number[] }
   const shown = fitted.shown.map(k => open[k])
   const hidden = fitted.hidden.map(k => open[k])
   const out = hidden.map(i => groups[i])

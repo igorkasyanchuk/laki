@@ -15,7 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - @ in a bot's chat and in Laki AI puts in readable handles (@dashcraft-maintainer, Cyrillic too), stays open across a space in a two-word name and groups bots, projects and workspaces.
 - Previews read as plain words: a bot's last message, the Board's cards, workspace cards and notifications drop Markdown marks and show a link's name, not its laki:// address.
 - A page's rail button clicked again keeps you where you are on it (the bot, the spec, the Settings section) instead of going back to Projects.
-- Tabs share the bar's width, up to a max each, and never shrink into slivers: past the bar's room they go behind +N ▾, which lists every tab with its state and an × to close it, on top or bottom.
+- Tabs never shrink into slivers: past the bar's room they go behind +N ▾, which lists every tab with its state and an × to close it, on top or bottom.
 - Specs: type @ to mention a workspace, a PR, another spec or a bot; it stays a link in README.md, so an agent gets the exact id. A spec has a laki:// link of its own.
 - Artifacts: chips for a kind (Screenshots, Recordings, Reports, Links, Data) with counts, a filter by name from 12 up, Laki's own files under From Laki; Larger groups them by day and draws a CSV as a table.
 - Settings › Agents & profiles: each profile is one row with badges (model, effort, mode, account), its form a click away; ⋯ duplicates it, makes it the default, moves it and removes it with Undo. [Try it](laki://settings/presets)

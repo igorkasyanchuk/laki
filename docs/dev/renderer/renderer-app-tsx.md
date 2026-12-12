@@ -10,7 +10,7 @@
     ResizeObserver); a hidden or folded button's `BTN[id].item` is in ⋯. ⋯ and Run are fixed, never items.
     `ToolbarSheet.tsx` (Dialog `toolbar`, `laki://toolbar`, main's View › Customize Toolbar…, the bar's right click,
     Settings › Appearance) saves each change. The tabs over the terminals are in `.tab-list` (flex 1, `overflow: clip`; empty, with no workspace open: hidden, its room kept):
-    `fitTabs` (each `--tab-min`, 152px, its CSS min-width too, the shown ones sharing the room up to `.tab`'s 240px max-width; the Review tab its icon's width; the selected one always shown, the rest behind `.tab-more`'s
+    `fitTabs` (each `--tab-min`, 152px, its CSS min-width too, each its name's width up to `.tab`'s 240px max-width, a short one never stretched to `--tab-min` (`calc-size`); the Review tab its icon's width; the selected one always shown, the rest behind `.tab-more`'s
     +N ▾, which reserves its own measured width, 58px at least, U24; its mark the hidden ones' `rollup`, `data-tone`
     waiting or done; its menu every tab, Hidden (n) then Shown, `tabSays`, MenuItem's `close`: an × that runs and closes
     the menu); a strip under the terminals fits the same way, one beside them scrolls as before. Tested in `test/units-more.test.ts`; `npm run

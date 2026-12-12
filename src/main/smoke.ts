@@ -708,10 +708,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (let i = 0; i < 8; i++) await rpc('tabNew', { ws: w.id, preset: 'shell' })
       await link(`laki://ws/${w.id}`)()
       await size(1000, 800)
-    }, async () => (await has('.tab-list > .tab-more')) && (await has('.tab-list > .tab.sel')) && (await js<boolean>("[...document.querySelectorAll('.tab-list > .tab:not(.review-tab)')].every(t => t.offsetWidth >= 140 && t.offsetWidth <= 240) && document.querySelector('.tab-list > .review-tab').offsetWidth < 80"))], // the Review tab: its icon's width
+    }, async () => (await has('.tab-list > .tab-more')) && (await has('.tab-list > .tab.sel')) && (await js<boolean>("[...document.querySelectorAll('.tab-list > .tab:not(.review-tab)')].every(t => (t.offsetWidth >= 140 || t.scrollWidth <= t.clientWidth) && t.offsetWidth <= 240) && document.querySelector('.tab-list > .review-tab').offsetWidth < 80"))], // the Review tab: its icon's width
     // U24: +N ▾ lists every tab, the hidden ones first, each with its state and an × to close it
     ['tab-overflow-menu', () => click('.tab-list > .tab-more')(), async () => (await hasText('.menu', 'Hidden (')) && (await hasText('.menu', 'Shown')) && (await js<boolean>("document.querySelectorAll('.menu .menu-x').length > 2"))],
     ['tab-overflow-off', async () => (await key('Escape')(), await size(1440, 900)), '.tab-list'],
+    // with room, a short name keeps its own width (never stretched to --tab-min, the × right after it), and short tabs
+    // fill the bar before +N (each counted at its own width): what's left is less than another tab's
+    ['tab-short', async () => link(`laki://ws/${(await named('checkout-flow')).id}`)(), () => js<boolean>("(t => !!t && t.offsetWidth < 140)([...document.querySelectorAll('.tab-list > .tab')].find(t => t.textContent.includes('shell'))) && (l => !l.querySelector('.tab-more') || l.clientWidth - [...l.children].reduce((s, c) => s + c.offsetWidth, 0) < 170)(document.querySelector('.tab-list'))")],
     // a Terminals workspace: the Mac's free memory and disk in the status bar (FreeNow)
     ['terminal-free', async () => {
       const t = await rpc<{ id: string }>('quickNew', { kind: 'shells' })
