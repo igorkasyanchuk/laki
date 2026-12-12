@@ -300,6 +300,13 @@
    all, as small as the bar's own */
 .status .sb-page .sb-bots-stats { display: inline-flex; align-items: center; gap: var(--sp-3); white-space: nowrap; }
 .status .sb-page .sb-bots-stats .link { font-size: inherit; }
+/* not often used: quiet, as the bar's own text; the spend muted, List | Board picked by a faint fill, not the accent */
+.status .sb-page .sb-bots-stats .link.muted { color: var(--muted); }
+.status .sb-page .sb-bots-stats .link.muted:hover { color: var(--fg); }
+.status .sb-page .sb-bots-view { gap: 0; }
+.status .sb-page .sb-bots-view button { border: 0; background: none; color: var(--muted); box-shadow: none; text-shadow: none; border-radius: var(--r-xs); }
+.status .sb-page .sb-bots-view button:hover { color: var(--fg); background: var(--hover); }
+.status .sb-page .sb-bots-view button.on { color: var(--fg); background: var(--hover); box-shadow: none; text-shadow: none; }
 .status .sb-page :is(.sb-bots-view button, .bots-pause) { height: 20px; min-height: 0; padding: 0 var(--sp-3); font-size: inherit; }
 .status .sb-page .bots-pause { margin-left: 0; padding: 0 var(--sp-2); border: 0; background: none; color: var(--muted); }
 .status .sb-page .bots-pause:hover { color: var(--fg); background: var(--hover); }
