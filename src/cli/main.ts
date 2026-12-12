@@ -23,7 +23,7 @@ import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
 import { askAgent, browseSteps, groupDefaults, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
-import { blockName, check, filesFinder, FLOW_ENDED, parse, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
+import { blockName, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { COMMON, UI, UI_SAMPLES, type UiProblem, type UiType } from '../shared/widgetUi.ts'
@@ -106,6 +106,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
   else if (!textOnly && args[0] === 'logs' && ['-n', '-f', '--app', '--grep'].includes(a)) flags[k] = a === '-n' || a === '--grep' ? (argv[++i] ?? '') : true // laki logs' only
   else if (!textOnly && args[0] === 'path' && a === '--storage') flags.storage = true // laki path's only
+  else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && args[1] === 'check' && a === '--fixtures') flags.fixtures = true // W4: laki flow check's
   else if (!textOnly && args[0] === 'search' && a === '--in') flags.in = argv[++i] ?? '' // laki search's kinds
   else if (!textOnly && args[0] !== 'hook' && a.startsWith('-') && (VALUED.has(k) || BOOL.has(k))) flags[k] = VALUED.has(k) ? (argv[++i] ?? '') : true
   else args.push(!args.length && (a === 'ext' || a === 'exts') ? 'widget' : a) // U9: laki ext is laki widget
@@ -230,6 +231,46 @@ function flowCheck(paths: string[]) {
   })
   out(r, r.map(x => [`${x.problems.length ? '✗' : '✓'} ${x.name}  ${x.file}`, ...x.problems.map(p => `  ${p}`)].join('\n')).join('\n'))
   if (r.some(x => x.problems.length)) process.exitCode = 1
+}
+
+// W4: laki flow check --fixtures [folder]: each fixture (<folder>/fixtures/*.json, ./.laki/workflows's by default) with
+// an expect ({ workflow, path }, Simulate's Save as expected) through its workflow as shared simPath works it out: no
+// daemon, command, request or model. A changed way (a model's pick where there was none too) fails it, exit 1, with
+// where they part; one with no expect is skipped and counted. ponytail: Settings' workflow vars aren't known here
+async function fixturesCheck(paths: string[]) {
+  const d = paths[0] ?? '.laki/workflows'
+  const fxd = basename(d) === 'fixtures' ? d : join(d, 'fixtures')
+  const wd = dirname(fxd)
+  if (!existsSync(fxd)) throw new Error(`no ${fxd}: fixtures are <workflows>/fixtures/*.json`)
+  const files = readdirSync(fxd).filter(f => f.endsWith('.json')).sort()
+  const wfs = readdirSync(wd).filter(f => f.endsWith('.md')).map(f => parse(readFileSync(join(wd, f), 'utf8'), f.slice(0, -3)).workflow)
+  const r: { fixture: string; workflow?: string; ok?: boolean; skipped?: true; why?: string; path?: string[] }[] = []
+  for (const f of files) {
+    const fixture = f.slice(0, -5)
+    let fx: Record<string, unknown>
+    try {
+      fx = JSON.parse(readFileSync(join(fxd, f), 'utf8'))
+    } catch (e) {
+      r.push({ fixture, ok: false, why: `not JSON (${(e as Error).message})` })
+      continue
+    }
+    const x = fx?.expect as FixtureExpect | undefined
+    if (!x) {
+      r.push({ fixture, skipped: true })
+      continue
+    }
+    const wf = wfs.find(w => w.id === x.workflow || w.name === x.workflow)
+    if (!wf || !Array.isArray(x.path)) {
+      r.push({ fixture, workflow: String(x.workflow), ok: false, why: wf ? 'its expect: { workflow, path: [block ids] }' : `no workflow ${x.workflow} in ${wd}` })
+      continue
+    }
+    const got = (await simPath(wf, fixtureVars(wf, fx))).path
+    const why = pathDiff(x.path.map(String), got)
+    r.push({ fixture, workflow: wf.id, ok: !why, path: got, ...(why && { why }) })
+  }
+  const skipped = r.filter(x => x.skipped).length
+  out(r, [...r.filter(x => !x.skipped).map(x => `${x.ok ? '✓' : '✗'} ${x.fixture}  ${x.workflow ?? ''}${x.ok ? `  ${x.path!.join(' → ')}` : `\n  ${x.why}`}`), `${r.length - skipped} checked, ${skipped} without expect skipped`].join('\n'))
+  if (r.some(x => x.ok === false)) process.exitCode = 1
 }
 
 // laki widget dev [folder]: your extension's folder (this one by default) linked, on and watched; then its fetches and
@@ -513,7 +554,7 @@ async function main() {
       return out(v, [`laki ${VERSION} (API ${API})`, d ? `daemon ${d.version ?? 'older than 0.48'} (API ${d.api ?? '?'})${d.version !== VERSION || d.api !== API ? ': not this CLI\'s; restart it from the app\'s status bar (tabs resume)' : ''}` : 'no daemon running'].join('\n'))
     }
   }
-  if (['flow', 'flows', 'workflow'].includes(cmd) && rest[0] === 'check') return flowCheck(rest.slice(1))
+  if (['flow', 'flows', 'workflow'].includes(cmd) && rest[0] === 'check') return flags.fixtures ? fixturesCheck(rest.slice(1)) : flowCheck(rest.slice(1))
   // A6: no daemon started for a typo, a command's or one of its subcommands' (laki plan <project> is one word)
   if (!Object.hasOwn(FLAGS, cmd) && !Object.hasOwn(ALIAS, cmd)) unknown('', cmd)
   const base = ALIAS[cmd] ?? cmd

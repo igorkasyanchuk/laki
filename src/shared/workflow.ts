@@ -957,6 +957,90 @@ export function holds(v: string, test: string | undefined, want: string) {
   }
   return test === 'matches' ? new RegExp(want, 'i').test(v) : test === 'equals' ? bare(v) === bare(want) : v.toLowerCase().includes(want.toLowerCase())
 }
+// W4: Simulate's way at a choice or a case (daemon simDecide, laki flow check --fixtures), worked out as a run would
+// when every value it tests is known: a Start's input, the task, an event's field, a variable a block before set. A js:
+// branch (only a real run runs it), or a value nothing set: not known here (undefined). test: holds, or the daemon's
+// (a matches test in its worker)
+export type WayTest = (v: string, test: string | undefined, want: string) => boolean | Promise<boolean>
+export async function simWay(b: Block, vars: Record<string, string>, test: WayTest = holds): Promise<{ exit: string; why: string } | undefined> {
+  const val = (of: string) => vars[of] ?? vars[`steps.${of}.answer`] ?? vars[`steps.${of}.output`] ?? ''
+  const known = (of = '') => !!of && [of, `steps.${of}.answer`, `steps.${of}.output`].some(k => !!vars[k]?.trim())
+  const is = (of: string, v: string) => `${of} is ${clip(v.replace(/\s+/g, ' ').trim() || 'empty', 60)}`
+  if (b.kind === 'choice') {
+    const [yes, no] = b.options ?? []
+    if (!known(b.of) || !yes || !no) return
+    const v = val(b.of!)
+    const ok = await test(v, b.test, b.value ?? '')
+    return { exit: (ok ? yes : no).label, why: `evaluated: ${is(b.of!, v)}: ${ok ? '' : 'not '}${b.test ?? 'contains'} "${b.value ?? ''}"` }
+  }
+  if (b.kind !== 'case') return
+  for (const o of b.options ?? []) {
+    const br = branchOf(o.label)
+    if (!br) return
+    if (br === 'else') return { exit: o.label, why: 'evaluated: nothing above matched: else' }
+    if (br.test === 'js') return
+    const of = br.of ?? b.of ?? ''
+    if (!known(of)) return
+    const v = val(of)
+    if (await test(v, br.test, br.value)) return { exit: o.label, why: `evaluated: ${is(of, v)}: ${br.test} ${NUM_TESTS.includes(br.test) ? br.value : `"${br.value}"`}` }
+  }
+}
+// W4: a workflow's way through for an event, worked out with nothing run (no daemon, command, request or model): the
+// blocks it enters, in order. A block whose way a model or you would pick (an AI decision's routes, an ask, a js:
+// branch, a value only a block before sets) is marked <id>? and the way ends there; every other one takes its one way,
+// or its one good one (an agent's next, a command's ok: never its error). Visits and max: as a run counts them
+export const SIM_STEPS = 500
+export async function simPath(wf: Workflow, vars: Record<string, string>, test: WayTest = holds): Promise<{ path: string[]; end: string }> {
+  const visits: Record<string, number> = {}
+  const path: string[] = []
+  const at = (id?: string) => wf.blocks.find(x => x.id === id)
+  let b = wf.blocks.find(x => x.kind === 'start')
+  while (b) {
+    if (path.length >= SIM_STEPS) return { path, end: `${SIM_STEPS} blocks: it goes round a loop` }
+    const n = (visits[b.id] = (visits[b.id] ?? 0) + 1)
+    if (b.max && n > b.max.n) {
+      if (!b.max.to) return { path, end: `stuck: ${b.id} ran ${b.max.n} times` }
+      b = at(b.max.to)
+      continue
+    }
+    path.push(b.id)
+    const ways = exitsOf(b).filter(e => !e.max)
+    if (b.kind === 'end' || !ways.length) return { path, end: 'end' }
+    const good = ways.filter(e => !e.bad)
+    const way = good.length === 1 ? good[0] : b.kind === 'choice' || b.kind === 'case' ? (w => w && ways.find(e => e.name === w.exit))(await simWay(b, vars, test)) : undefined
+    if (!way) return (path[path.length - 1] = `${b.id}?`), { path, end: `${b.id}: a model's or your pick` }
+    if (!way.to) return { path, end: 'end' }
+    b = at(way.to)
+  }
+  return { path, end: 'end' }
+}
+// an event's fields as {{event.<path>}}: each leaf by its path, an object or list also whole (JSON), 2000 keys at most
+export function eventVars(ev: unknown) {
+  const out: Record<string, string> = {}
+  let n = 0
+  const walk = (v: unknown, k: string) => {
+    if (n >= 2000) return
+    if (v && typeof v === 'object') {
+      out[k] = JSON.stringify(v)
+      n++
+      for (const [kk, vv] of Object.entries(v)) walk(vv, `${k}.${kk}`)
+    } else if (v !== undefined && v !== null) (out[k] = String(v)), n++
+  }
+  walk(ev, 'event')
+  return out
+}
+// W4: a fixture's check (laki flow check --fixtures, the Simulate panel's Save as expected): its event (the fixture
+// less its expect) through the workflow; the vars a run would start with
+export const FIXTURE_DIR = '.laki/workflows/fixtures'
+export type FixtureExpect = { workflow: string; path: string[] }
+export const fixtureVars = (wf: Workflow, fx: Record<string, unknown>, global?: Record<string, string>): Record<string, string> => (({ expect: _, ...ev }) => ({ task: '', ...varsFill(wf.vars, global), ...eventVars(ev) }))(fx)
+// where two ways part: the expected and the actual from their first difference, for a readable diff
+export function pathDiff(want: string[], got: string[]) {
+  const i = want.findIndex((x, k) => x !== got[k])
+  const at = i < 0 ? want.length : i
+  if (at === want.length && got.length === want.length) return
+  return `from step ${at + 1}: expected ${want.slice(at).join(' → ') || '(the end)'}, got ${got.slice(at).join(' → ') || '(the end)'}`
+}
 function caseProblems(b: Block): string[] {
   const out: string[] = []
   const opts = b.options ?? []
@@ -1386,7 +1470,7 @@ export function barsOf(r: Pick<FlowRun, 'spans' | 'started' | 'ended' | 'cost'>,
 }
 // W7: a simulation's: the answers given (a block's exit, or one per visit, the last for the rest), the run it replays,
 // each block's visits so far, what each would have been sent (the newest SIM_SENT), its steps (SIM_STEPS at most)
-export type FlowSim = { from?: string; answers?: Record<string, string | string[]>; n: Record<string, number>; sent: { block: string; n: number; what: string }[]; steps?: number }
+export type FlowSim = { fixture?: string /* W4: the fixture it started from (Save as expected) */; from?: string; answers?: Record<string, string | string[]>; n: Record<string, number>; sent: { block: string; n: number; what: string }[]; steps?: number }
 // a simulation's trace (a dry run's path, the canvas's overlay, flowGet's trace): each block it came to, in order, with
 // what it would have been sent (resolvedInputs: its prompt, command or request filled in) and the way it went and why
 // (branchReason: its one way, your answer, a run's, evaluated); skipped: the top-level blocks it never came to (so far)

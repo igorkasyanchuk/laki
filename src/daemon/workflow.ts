@@ -19,7 +19,7 @@ import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact } from './share.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
-import { type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -491,22 +491,6 @@ const scopeBlocks = (r: FlowRun) => {
   return p ? all.filter(b => scopeOf(b.id) === p).map(b => ({ ...b, id: b.id.slice(p.length + 1) })) : all.filter(b => !b.id.includes('/'))
 }
 
-// an event's fields as {{event.<path>}}: each leaf by its path, an object or list also whole (JSON), 2000 keys at most
-function eventVars(ev: unknown) {
-  const out: Record<string, string> = {}
-  let n = 0
-  const walk = (v: unknown, k: string) => {
-    if (n >= 2000) return
-    if (v && typeof v === 'object') {
-      out[k] = JSON.stringify(v)
-      n++
-      for (const [kk, vv] of Object.entries(v)) walk(vv, `${k}.${kk}`)
-    } else if (v !== undefined && v !== null) (out[k] = String(v)), n++
-  }
-  walk(ev, 'event')
-  return out
-}
-
 // a workspace a run is given (flowStart's ws: its id or name, the project's first): live, a project's that keeps
 // workflows, no other run going or queued there (self: the run begin checks it for)
 function picked(ref: string, project?: string, self?: FlowRun): Workspace {
@@ -523,7 +507,7 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   return ws
 }
 
-type Start = { fromBot?: string /* W9: main.ts' call sets it, a bot's only */; workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]> }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
+type Start = { fromBot?: string /* W9: main.ts' call sets it, a bot's only */; workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]>; fixture?: string }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
 
 // the tab you picked in Run: an agent tab of the run's workspace, alive (picked() refuses a workspace a live run has);
 // its agent's blocks that run in the run's session (session: run) go to it, as `run:<preset>` keys. Never an agent's
@@ -683,7 +667,7 @@ function simStart(o: Start) {
   const start = wf.blocks.find(b => b.kind === 'start')!
   const inputs = inputVals(start.inputs, Object.fromEntries(Object.entries(o.inputs ?? {}).map(([k, v]) => [k, String(v ?? '')])))
   const { source, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, budget: _b, ...flow } = wf
-  const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, where: wf.where, session: wf.session, sim: { ...(old && { from: old.id }), ...(answers && { answers }), n: {}, sent: [] }, task, trigger: 'simulate', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), status: 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
+  const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, where: wf.where, session: wf.session, sim: { ...(old && { from: old.id }), ...(answers && { answers }), ...(o.simulate!.fixture && { fixture: String(o.simulate!.fixture) }), n: {}, sent: [] }, task, trigger: 'simulate', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), status: 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (lined.inner.length) Object.assign(r, { inner: lined.inner, calls: lined.calls })
   runs().push(r)
   say(r, `${wf.name} (simulated): ${task || 'started'}`)
@@ -757,28 +741,7 @@ async function simWork(r: FlowRun, b: Block, vars: Record<string, string>) {
 // is known: a Start's input, the task, an event's field (a fixture's too), a variable a block before set. A js: branch
 // (it runs only in a real run), a value nothing simulated set, or an empty one (Simulate's task not given), is yours to
 // pick: undefined
-async function simDecide(r: FlowRun, b: Block, vars: Record<string, string>): Promise<{ exit: string; why: string } | undefined> {
-  const known = (of = '') => !!of && [of, `steps.${of}.answer`, `steps.${of}.output`].some(k => !!vars[k]?.trim())
-  const is = (of: string, v: string) => `${of} is ${clip(v.replace(/\s+/g, ' ').trim() || 'empty', 60)}`
-  if (b.kind === 'choice') {
-    const [yes, no] = b.options ?? []
-    if (!known(b.of) || !yes || !no) return
-    const v = valueOf(r, vars, b.of)
-    const ok = await held(v, b.test, b.value ?? '')
-    return { exit: (ok ? yes : no).label, why: `evaluated: ${is(b.of!, v)}: ${ok ? '' : 'not '}${b.test ?? 'contains'} "${b.value ?? ''}"` }
-  }
-  if (b.kind !== 'case') return
-  for (const o of b.options ?? []) {
-    const br = branchOf(o.label)
-    if (!br) return
-    if (br === 'else') return { exit: o.label, why: 'evaluated: nothing above matched: else' }
-    if (br.test === 'js') return
-    const of = br.of ?? b.of ?? ''
-    if (!known(of)) return
-    const v = valueOf(r, vars, of)
-    if (await held(v, br.test, br.value)) return { exit: o.label, why: `evaluated: ${is(of, v)}: ${br.test} ${NUM_TESTS.includes(br.test) ? br.value : `"${br.value}"`}` }
-  }
-}
+const simDecide = (_r: FlowRun, b: Block, vars: Record<string, string>) => simWay(b, vars, held)
 
 // a run gets its workspace (the one it was given, checked again: a queued one waited; else a new worktree or the
 // folder's own) and enters its start
@@ -2821,7 +2784,7 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
   if (o.payload && JSON.stringify(o.payload).length > 64 << 10) throw new Error('the event: 64 KB at most')
   const last = [...heard.entries()].filter(([k]) => (project ? k === `${project}:${name}` : k.endsWith(`:${name}`))).map(([, v]) => v).sort((a, b) => b.at - a.at)[0]
   // an agent's try: never the last real one (another workspace's answer or question, which screen and send ask for)
-  const fixed = fx && (({ ws: _w, ...f }) => ({ ...f, event: name, at: Date.now(), project: { id: project!, name: findProject(project!).name } }))(fx)
+  const fixed = fx && (({ ws: _w, expect: _x, ...f }) => ({ ...f, event: name, at: Date.now(), project: { id: project!, name: findProject(project!).name } }))(fx)
   const from = o.payload ? 'given' : fixed ? 'fixture' : o.use !== 'sample' && last && o.by !== 'agent' ? 'last' : 'sample'
   let payload: Record<string, unknown> = from === 'given' ? { event: name, at: Date.now(), ...o.payload } : fixed ? fixed : from === 'last' ? last!.payload : sampleOf(name)
   if (pick && from !== 'last') payload = { ...payload, ws: eventWs(pick) } // the workspace you picked is the event's
@@ -2844,7 +2807,7 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
   }
   if (!o.go) return res
   if (!h || 'why' in h) throw new Error(res.why)
-  if (o.simulate) return { ...res, run: (await flowStart({ ...h.start, simulate: { ...(typeof o.simulate === 'object' && o.simulate.from && { from: String(o.simulate.from) }) }, ...(o.inputs && { inputs: o.inputs }) })).id } // a dry run's trace: nothing runs, its ways worked out from the event where they can be
+  if (o.simulate) return { ...res, run: (await flowStart({ ...h.start, simulate: { ...(typeof o.simulate === 'object' && o.simulate.from && { from: String(o.simulate.from) }), ...(fixed && { fixture: fixtureName(o.fixture) }) }, ...(o.inputs && { inputs: o.inputs }) })).id } // a dry run's trace: nothing runs, its ways worked out from the event where they can be
   const run = await flowStart({ ...h.start, dry: !!o.dry, ...(o.by && { by: o.by }), ...(o.budget !== undefined && { budget: o.budget }), ...(o.inputs && { inputs: o.inputs }) }) // its Start's inputs, as Run's sheet has them
   return { ...res, run: run.id }
 }
@@ -2852,7 +2815,7 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
 // checkout at .laki/workflows/fixtures/<name>.json, shared through git as its workflows are. Read and written only as
 // plain files in plain folders (projectMemory.ts repoRead, repoWrite: no link on the way followed, nothing outside the
 // repo), FIXTURE_MAX each; the names they may have: FIX_NAME. A repo's fixture is data: what a run would be told, never run
-const FIXTURES = '.laki/workflows/fixtures'
+const FIXTURES = FIXTURE_DIR
 const FIXTURE_MAX = 64 << 10
 const FIXTURES_LISTED = 100
 const FIX_NAME = /^[\w][\w.-]{0,79}$/
@@ -2905,7 +2868,21 @@ const flowFixtureSave = (o: { project?: string; name?: unknown; event?: unknown 
   repoWrite(p.path, `${FIXTURES}/${name}.json`, text)
   return { name, path: join(p.path, FIXTURES, `${name}.json`) }
 }
-export const fixtureApi = { flowFixtures, flowFixtureSave }
+// W4: Save as expected (the Simulate panel's, a run from a fixture): its way through the workflow, worked out as laki
+// flow check --fixtures does (shared simPath: nothing run), into the fixture's expect; the check then fails when it changes
+const flowFixtureExpect = async (o: { project?: string; name?: unknown; workflow?: string; source?: WorkflowSource }) => {
+  const p = fixtureRoot(o?.project)
+  const name = fixtureName(o.name)
+  const wf = flowFind({ id: String(o.workflow ?? ''), source: o.source, project: p.id })
+  if (wf.problems.length) throw new Error(`${wf.name} can't run: ${wf.problems[0]}`)
+  const fx = fixtureRead(p.id, name)
+  const { path, end } = await simPath(wf, fixtureVars(wf, fx, state.settings?.flowVars), held)
+  const text = `${JSON.stringify({ ...fx, expect: { workflow: wf.id, path } }, null, 2)}\n`
+  if (text.length > FIXTURE_MAX) throw new Error(`${name}.json would be over ${FIXTURE_MAX >> 10} KB: not saved`)
+  repoWrite(p.path, `${FIXTURES}/${name}.json`, text)
+  return { name, path, end }
+}
+export const fixtureApi = { flowFixtures, flowFixtureSave, flowFixtureExpect }
 flowHooks.find = o => flowFind(o)
 // Answer from the phone (core's phoneTick): what a run waits on now (its block, question and choices: a push for an
 // earlier question with the same choices never answers this one), and a tap's answer

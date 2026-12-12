@@ -1994,6 +1994,11 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
             <Icon name={w.kind === 'worktree' ? 'fork' : 'folder'} size={12} /> {w.name ?? w.id}
           </button>
         )}
+        {r.sim?.fixture && (
+          <button className="btn" data-tip={`Its way into ${r.sim.fixture}.json's expect: laki flow check --fixtures fails when it changes`} onClick={() => void api.call<{ path: string[] }>('flowFixtureExpect', { project: r.project, name: r.sim!.fixture, workflow: r.workflow, source: r.source }).then(x => api.toast(`Saved as expected: ${x.path.join(' → ')}`), e => api.toast((e as Error).message))}>
+            Save as expected
+          </button>
+        )}
         <div className="seg">
           <button className={mode === 'blocks' ? 'on' : ''} onClick={() => setMode('blocks')}>Blocks</button>
           <button className={mode === 'log' ? 'on' : ''} onClick={() => setMode('log')}>Log {r.log.length}</button>

@@ -225,6 +225,7 @@ export const GATES: Record<string, Gate> = {
   flowEvent: { who: 'caller', agent: 'ok', remote: 'full' },
   flowExport: { who: 'from', agent: { no: "export the user's workflow (the user shares it: its ⋯ › Share…)" }, remote: 'full' },
   flowFixtures: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  flowFixtureExpect: { who: 'from', agent: { no: "save a workflow fixture's expected way into the user's repo (the user does, from Simulate)" }, remote: 'full' },
   flowFixtureSave: { who: 'from', agent: { no: "save an event into the user's repo as a workflow fixture (the user does, from Run's sheet)" }, remote: 'full' },
   flowFirst: { who: 'from', agent: { no: 'move a workflow run ahead of the queue' }, remote: 'full' },
   flowForget: { who: 'from', agent: 'ok', remote: 'full' },

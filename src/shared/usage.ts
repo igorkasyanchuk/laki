@@ -155,6 +155,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki flow export <workflow> [project]       a clean file to share (stdout): this Mac's projects, profiles, paths and secrets as inputs
   laki flow import <file.md|-> [--set name=value…]  read one: what it does and its inputs; with every input set, saved as yours, off
   laki flow check [file.md… | folder]        check workflow files, no daemon (none given: ./.laki/workflows); exit 1 on a problem
+  laki flow check --fixtures [folder]        each fixture with an expect (Simulate's Save as expected) through its workflow, nothing run; exit 1 when its way changed
   laki widget [ls] | reload                   the sidebar's extensions | read their folders again and fetch (laki ext: the same, every widget command)
   laki widget on|off|run <id> [--ws <ws>]     show or hide one | run its fetch now (--ws: a per-workspace one's); only you turn one on
   laki widget what <id> [--full <file>]       what turning it on runs, and its files' hash; --full: a file it cut, whole

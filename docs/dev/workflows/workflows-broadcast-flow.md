@@ -111,6 +111,14 @@ event (`redactDeep`: every string `redact`ed; `repoWrite`). Run's sheet: *A fixt
 as a fixture* (named `<event>-<date>-<time>`), and in Simulate the event too (`flowEvent` `go` with `simulate`). RunView's
 *Compare with…* (the workflow's other ended runs): `RunDiff`, status, time, cost, turns and blocks side by side, then
 each block whose ways differ. `test/workflow.test.ts` (dry-run trace).
+W4: fixtures as regression tests. shared/workflow.ts `simPath` (pure: a workflow and the vars a fixture gives,
+`fixtureVars`: its fields less `expect`, the workflow's vars) walks it as a run would (visits, max) with nothing run:
+a block's one way or its one good way (an agent's next, a command's ok); a choice or a case by `simWay` (Simulate's
+own, daemon `simDecide` passes `held` for a matches test in the worker); anything else marked `<id>?` and ended there.
+`flowFixtureExpect` (Simulate's *Save as expected*, on a run whose `sim.fixture` says where it came from) writes
+`expect: { workflow, path }` into the fixture; `flowEvent` strips `expect` from the event. CLI `fixturesCheck`
+(`laki flow check --fixtures [folder]`, no daemon): each fixture with an `expect`, `pathDiff` on a change, exit 1; ones
+without are skipped and counted. `test/workflow-fixtures.test.ts`.
 An SSH host's workspace runs a run block there (`onHost`: ssh on the host's connection, `sh -s` with hosts.ts
 `hostScript` on its stdin: its folder, the project's env and the run's values exported, quoted as data; not this Mac's
 env). A host whose connection went is connected first (`hostFirst`: `hostUp` once, the log's *connecting to <host>*);
