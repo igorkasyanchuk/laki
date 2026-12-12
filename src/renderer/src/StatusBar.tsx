@@ -17,7 +17,14 @@ import { clock, csWord, shortPath } from './text'
 import { hasCap } from '../../shared/caps'
 import { hhmm } from '../../shared/tray'
 import { settingsOf, wsName } from './appCtx'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+
+// a page's own items in the wide bar (the Bots page's counts, List | Board, Pause all): a capsule at its start it
+// portals into while open; none (the bar off, a phone's): the page keeps them itself
+let slotEl: HTMLElement | null = null
+const slotSubs = new Set<() => void>()
+const slotRef = (el: HTMLElement | null) => void (slotEl !== el && ((slotEl = el), slotSubs.forEach(f => f())))
+export const usePageSlot = () => useSyncExternalStore(f => (slotSubs.add(f), () => void slotSubs.delete(f)), () => slotEl)
 
 // a word for two seconds in the status bar (Body's clipCopy: Copied N lines), from anywhere in the window
 export const sbSay = (text: string) => window.dispatchEvent(new CustomEvent('laki-sb-say', { detail: text }))
@@ -115,6 +122,8 @@ export function statusBarOf(app: AppCtx) {
         <div className={`status ${wideBar ? 'wide' : ''}`}>
           {wideBar && <span className="sb-foot">{footButtons(labels, true)}</span>}
           <SbSay />
+          {/* a page's own (usePageSlot): empty, not drawn */}
+          <span className="sb-group capsule sb-page" ref={slotRef}></span>
           {/* V11: two groups, each a capsule over the bar (empty: none drawn) */}
           <span className="sb-group capsule">
           {ws && ws.browser === undefined && !pageBar && ( // a Browsers page: no port, branch or folder of its own

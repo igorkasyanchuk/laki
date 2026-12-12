@@ -295,3 +295,11 @@
 .bot-routes { width: 100%; margin-top: var(--sp-1); }
 /* A25: its inbox, files its workspaces sent */
 .bot-inbox-ws { display: grid; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+/* the status bar's start while the Bots page is open (StatusBar.tsx usePageSlot): the counts, List | Board and Pause
+   all, as small as the bar's own */
+.status .sb-page .sb-bots-stats { display: inline-flex; align-items: center; gap: var(--sp-3); white-space: nowrap; }
+.status .sb-page .sb-bots-stats .link { font-size: inherit; }
+.status .sb-page :is(.sb-bots-view button, .bots-pause) { height: 20px; min-height: 0; padding: 0 var(--sp-3); font-size: inherit; }
+.status .sb-page .bots-pause { margin-left: 0; padding: 0 var(--sp-2); border: 0; background: none; color: var(--muted); }
+.status .sb-page .bots-pause:hover { color: var(--fg); background: var(--hover); }
+.status .sb-page .bots-pause.on { color: var(--waiting); }

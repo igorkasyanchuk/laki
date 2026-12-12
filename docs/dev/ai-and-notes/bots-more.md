@@ -208,7 +208,10 @@ V19, the list's foot (Bots.tsx `ctls`, bots.css `.bots-foot`): the list (`.bots-
 scrolls (its `ScrollEdge`) over a pinned foot in the sidebar's look: at work / on, *N need you* (opens the first that
 asks), today's spend (`BotView.spend` summed; a click: laki://usage), then List | Board and Pause all (its held count a
 badge). The head keeps only Bots and ⋯, but shows the same controls on Board (no list) and, through `.bots-head-ctl`,
-in a narrow window (`.narrow .ai-chats` hides the list).
+in a narrow window (`.narrow .ai-chats` hides the list). With the wide status bar all of it is there instead, at the
+bar's start, on List and Board alike: StatusBar.tsx's `usePageSlot` (an empty `.sb-group.sb-page` capsule the page
+portals into while open, `:empty` not drawn; bots.css' `.status .sb-page` sizes it to the bar), no foot and nothing in
+the head; the bar off or a phone's: as above.
 
 ## Previews in plain words (U22)
 

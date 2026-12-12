@@ -359,8 +359,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => (await js<boolean>("document.querySelector('.bot-pages-open .plan-title')?.value === 'Map page'")) && (await has('.bot-pages-open .react-flow__node')) && (await has('.bot-pages-open .sd-state')) && (await has('.bot-pages-open .out-file .mermaid'))],
     ['bots-pages-back', async () => (await clickText('.bot-pages-open .link', '← Pages'), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-pages-open'))],
     // U9: the Board: its three columns, the bot a card in Waiting; List again after
-    ['bots-board', () => clickText('.bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
-    ['bots-list', () => clickText('.bots-view button', 'List'), '.bots-list'],
+    // List | Board, the counts and Pause all: in the status bar, not the list's foot (usePageSlot)
+    ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await hasText('.status .sb-page .sb-bots-stats', 'today')) && !(await has('.bots-foot'))],
+    ['bots-board', () => clickText('.status .sb-bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
+    ['bots-list', () => clickText('.status .sb-bots-view button', 'List'), '.bots-list'],
     ['workflows', async () => {
       const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
       for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })
