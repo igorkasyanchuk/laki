@@ -29,7 +29,9 @@ export const usePageSlot = () => useSyncExternalStore(f => (slotSubs.add(f), () 
 // a Terminals workspace's: the Mac's free memory and disk (the daemon's machineFree), every 30 s while shown; amber
 // under 10% of RAM or the disk-low mark (settings.diskLow, GB); an older daemon's refusal: nothing
 type Free = { mem: number; memTotal: number; disk?: number; diskTotal?: number }
-const gb = (b: number) => `${(b / 1e9).toFixed(b < 10e9 ? 1 : 0)} GB`
+// memory in 1024³ (About This Mac's 24 GB), the disk in 10⁹ (Finder's)
+const gb = (b: number, unit = 1e9) => `${(b / unit).toFixed(b < 10 * unit ? 1 : 0)} GB`
+const GIB = 2 ** 30
 function FreeNow({ low }: { low: number }) {
   const [f, setF] = useState<Free>()
   useEffect(() => {
@@ -41,9 +43,9 @@ function FreeNow({ low }: { low: number }) {
   if (!f) return null
   return (
     <>
-      <span className={`sb-free ${f.mem < f.memTotal / 10 ? 'warn' : ''}`} data-tip={`Memory: ${gb(f.mem)} free of ${gb(f.memTotal)}`}>
+      <span className={`sb-free ${f.mem < f.memTotal / 10 ? 'warn' : ''}`} data-tip={`Memory: ${gb(f.mem, GIB)} free of ${gb(f.memTotal, GIB)}`}>
         <Icon name="memory" size={11} />
-        {gb(f.mem)}
+        {gb(f.mem, GIB)}
       </span>
       {f.disk !== undefined && (
         <span className={`sb-free ${low > 0 && f.disk < low * 1e9 ? 'warn' : ''}`} data-tip={`Disk: ${gb(f.disk)} free${f.diskTotal ? ` of ${gb(f.diskTotal)}` : ''}`}>
