@@ -304,7 +304,7 @@
 .status .sb-page .sb-bots-stats .link.muted { color: var(--muted); }
 .status .sb-page .sb-bots-stats .link.muted:hover { color: var(--fg); }
 .status .sb-page .sb-bots-view { gap: 0; }
-.status .sb-page .sb-bots-view button { border: 0; background: none; color: var(--muted); box-shadow: none; text-shadow: none; border-radius: var(--r-xs); }
+.status .sb-page .sb-bots-view button { margin-left: 0; border: 0; background: none; color: var(--muted); box-shadow: none; text-shadow: none; border-radius: var(--r-xs); }
 .status .sb-page .sb-bots-view button:hover { color: var(--fg); background: var(--hover); }
 .status .sb-page .sb-bots-view button.on { color: var(--fg); background: var(--hover); box-shadow: none; text-shadow: none; }
 .status .sb-page :is(.sb-bots-view button, .bots-pause) { height: 20px; min-height: 0; padding: 0 var(--sp-3); font-size: inherit; }

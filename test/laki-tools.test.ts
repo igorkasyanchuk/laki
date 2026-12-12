@@ -83,7 +83,9 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   assert.equal(saved.md, '# Plan\n- [ ] ship totals')
 
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: path, env: rig.env, encoding: 'utf8' }).trim()
-  const [ticked, list, notes, added, checks, use, commit, prs, filled, commits] = await round(['laki_notes', { done: 'milk' }], ['laki_notes', { todos: true }], ['laki_notes', { q: 'ship' }], ['laki_notes', { id, write: 'Later: docs' }], ['laki_health', {}], ['laki_health', { op: 'resources' }], ['laki_git', { ws: ws.id, sha }], ['laki_usage', { prs: true, days: 3 }], ['laki_notes', { title: 'Filled', write: 'every field', done: '', todo: '', todos: false, id: '' }], ['laki_git', { ws: ws.id, sha: '', turn: null, turns: false, overlap: false }])
+  const [ticked, list, notes, added, checks, use, commit, prs, filled, commits, found, titled] = await round(['laki_notes', { done: 'milk' }], ['laki_notes', { todos: true }], ['laki_notes', { q: 'ship' }], ['laki_notes', { id, write: 'Later: docs' }], ['laki_health', {}], ['laki_health', { op: 'resources' }], ['laki_git', { ws: ws.id, sha }], ['laki_usage', { prs: true, days: 3 }], ['laki_notes', { title: 'Filled', write: 'every field', done: '', todo: '', todos: false, id: '' }], ['laki_git', { ws: ws.id, sha: '', turn: null, turns: false, overlap: false }], ['laki_search', { q: 'ship', kinds: [], project: '' }], ['laki_notes', { title: '', write: '# Release\nsoon' }])
+  assert.match(found, /Plan/, 'kinds: [] (every field filled): every kind')
+  assert.match(titled, /"title":"Release"/, "title: '': its first line's")
   assert.match(checks, /"git":true/)
   assert.match(use, /"laki":\{"daemonMb":\d+/)
   assert.match(commit, /^totals\.ts\n/)

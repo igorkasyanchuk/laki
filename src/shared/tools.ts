@@ -730,7 +730,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Search agents' chats, the user's notes, specs and live diffs, best first. project: its workspaces' code instead (regex). Hits: data.",
     inputSchema: obj({ q: { type: 'string' }, kinds: { type: 'array', items: { type: 'string', enum: ['chat', 'note', 'spec', 'diff'] } }, project: { type: 'string' }, regex: { type: 'boolean' } }, ['q']),
     max: 6000,
-    run: async a => (a.project ? outside("Its workspaces' code", await rpc('fileSearchAll', { project: a.project, q: a.q, regex: a.regex === true })) : outside('What Laki keeps', (await rpc<{ hits: unknown[] }>('omniSearch', { q: a.q, kinds: a.kinds })).hits.slice(0, 30))),
+    run: async a => (a.project ? outside("Its workspaces' code", await rpc('fileSearchAll', { project: a.project, q: a.q, regex: a.regex === true })) : outside('What Laki keeps', (await rpc<{ hits: unknown[] }>('omniSearch', { q: a.q, ...(Array.isArray(a.kinds) && a.kinds.length && { kinds: a.kinds }) })).hits.slice(0, 30))),
   },
   {
     name: 'laki_notes',
@@ -748,7 +748,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       if (a.todos === true) return (await rpc<{ md: string }>('todoListGet')).md || 'To-dos is empty.'
       if (typeof a.write === 'string' && a.write.trim()) {
         const md = a.write.trim()
-        if (!a.id) return rpc('noteSave', { id: (await rpc<{ id: string }>('noteNew', { title: a.title ?? md.split('\n')[0].replace(/^#+\s*/, '').slice(0, 80) })).id, text: md })
+        if (!a.id) return rpc('noteSave', { id: (await rpc<{ id: string }>('noteNew', { title: (typeof a.title === 'string' && a.title.trim()) || md.split('\n')[0].replace(/^#+\s*/, '').slice(0, 80) })).id, text: md })
         if (a.replace !== true) return rpc('noteSave', { id: a.id, add: md })
         const n = await rpc<{ id: string; title: string }>('noteGet', { id: a.id })
         await allowed(rpc, 'laki_notes replace', `replace the text of the note ${n.title || n.id}`)
