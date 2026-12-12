@@ -156,6 +156,7 @@ export const GATES: Record<string, Gate> = {
   botTeam: { who: 'from', agent: { no: 'make a bot' }, remote: 'full' }, // F12: Start from a team
   botTaskGive: { who: 'from', agent: { no: "give away one of the user's bots' tasks" }, remote: 'full' }, // F11
   botMemoryRestore: { who: 'from', agent: { no: "restore a line of one of the user's bots' memory" }, remote: 'full' }, // F10
+  botRouteMove: { who: 'from', agent: { no: "move the user's message to another of a bot's threads" }, remote: 'full' }, // A26
   botThread: { who: 'from', agent: { no: "open or change a thread of one of the user's bots" }, remote: 'full' }, // F9
   browse: { who: 'open', agent: 'ok', remote: 'full' },
   browseDone: { who: 'open', agent: 'ok', remote: 'full' },

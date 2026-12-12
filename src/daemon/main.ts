@@ -121,6 +121,7 @@ import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_REA
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
+import * as botRoute from './botRoute.ts'
 import { agentNo, agentSend, ANSWER_SAYS, bangNo, BOUND_PICKS, hiddenNo, notAgent, ownWs, remoteNo, stringOnly, takesFrom, turnsSeen, typed, wsRef, yours } from './rpcGates.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
 // settingsSet and projectSet in the order they came: one waiting on its secrets' wrap (envPreWrap, the app's window: 3 s
@@ -319,8 +320,9 @@ const api = {
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), b.threads?.forEach(x => aiForget(botsMod.botChat(b.id, x.id))), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
-  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string; byClient?: string }, c) =>
-    (b => (ws => (ws || p?.byClient || botsMod.botHeard(b.id), p?.byClient && clientBots.clientAsked(p.byClient, b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue && !p?.byClient, ...(ws ? { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` } : p?.byClient && { origin: `${clientsMod.clientName(p.byClient)}'s request`, client: p.byClient }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope); X12: a trusted client's, never your word, its answer to its webhook
+  botRouteMove: (p: In<typeof botRoute.botRouteMove>) => botRoute.botRouteMove(p), // A26: a routed message's Send elsewhere (the user's)
+  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string; target?: string; byClient?: string }, c) =>
+    (b => (ws => (ws || p?.byClient || botsMod.botHeard(b.id), p?.byClient && clientBots.clientAsked(p.byClient, b.id), aiAsk({ ...botsMod.botAskChat(b, p?.thread), text: p?.text, images: p?.images, queue: p?.queue && !p?.byClient, ...(typeof p?.target === 'string' && { target: p.target }), ...(ws ? { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` } : p?.byClient && { origin: `${clientsMod.clientName(p.byClient)}'s request`, client: p.byClient }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope); X12: a trusted client's, never your word, its answer to its webhook
   botPlan: (p: Parameters<typeof botBatch.botPlan>[0]) => botBatch.botPlan(p), // W8: laki_bot_plan: a Map-Reduce batch, its card to run it
   botBatchStart: (p: Parameters<typeof botBatch.botBatchStart>[0]) => botBatch.botBatchStart(p), // the card's Run plan (the window's too)
   botBatchCancel: (p: Parameters<typeof botBatch.botBatchCancel>[0]) => botBatch.botBatchCancel(p),

@@ -14,7 +14,7 @@ import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotBatches, BotCost, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotBatches, BotCost, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -746,7 +746,9 @@ function BotChat({ b, view, onVault, thread, onThread, onStart }: { b: BotView; 
           Start a thread
         </button>
       ),
-      foot: ts.length ? (
+      foot: m.route && m.route.to !== 'here' ? (
+        <RouteChip b={b} m={m} view={view} onThread={onThread} />
+      ) : ts.length ? (
         <span className="bot-thread-chips">
           {ts.map(t => (
             <button key={t.id} type="button" className={`bot-thread-chip${t.archived ? ' off' : ''}`} onClick={() => onThread(t.id)}>
@@ -972,6 +974,26 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
                     ? 'It decides by its instructions and memory and says what it chose. A delete, a failing PR and a secret stay yours.'
                     : 'It ships, merges a green PR and archives on its own, and asks you about the rest. "Never ask me" in its chat turns this on.'}
                 </span>
+              </div>
+            </div>
+            <div className="bot-field">
+              <span>Entry point</span>
+              <div className="bot-projects">
+                <Switch className="switch-row" on={!!b.router} onChange={on => void set({ router: on })}>
+                  <span>Send each message where it belongs</span>
+                </Switch>
+                <span className="muted small">Before its turn, your message goes to a task already open, a new task, or its answer here. Decided by Settings › AI › Fast model, else its backend's own.</span>
+                {b.router && (
+                  <textarea
+                    className="bot-routes"
+                    rows={3}
+                    aria-label="Dispatch rules"
+                    placeholder={'Dispatch rules, your words. For example:\nAnything about payments is a new task in shop.\nQuestions about a PR go to the task that made it.'}
+                    defaultValue={b.routes ?? ''}
+                    maxLength={2000}
+                    onBlur={e => e.target.value !== (b.routes ?? '') && void set({ routes: e.target.value })}
+                  />
+                )}
               </div>
             </div>
             {others.length > 0 && (

@@ -532,3 +532,39 @@ export function BotBatches({ b }: { b: BotView }) {
     </div>
   )
 }
+
+// A26: where Dispatch sent the user's message (its route): a chip under it (a click opens its thread; its tip the why),
+// its ⋯ Send elsewhere (the open threads, New task, Answer here); a better bot's offer: Send to <bot>, a click
+export function RouteChip({ b, m, view, onThread }: { b: BotView; m: AiMsg; view: View; onThread?: (id: string) => void }) {
+  const [menu, openMenu] = useMenu()
+  const [err, setErr] = useState('')
+  const r = m.route
+  if (!r || r.to === 'here') return null
+  const pname = (id: string) => view.projects.find(p => p.id === id)?.name ?? id
+  const title = b.threads?.find(t => t.id === r.thread)?.title ?? r.thread ?? ''
+  const other = r.to === 'bot' ? view.bots?.find(x => x.id === r.bot) : undefined
+  const words = r.to === 'bot' ? `Better for ${other?.name ?? r.bot}` : r.to === 'new' ? `New task · ${r.projects?.length ? r.projects.map(pname).join(' + ') : title}` : `Sent to ${title}`
+  const move = (o: object) => void (setErr(''), api.call('botRouteMove', { id: b.id, at: m.at, ...o }).catch((e: Error) => setErr(e.message)))
+  const items = [
+    { head: 'Send elsewhere' },
+    ...(b.threads ?? []).filter(t => !t.archived && t.id !== r.thread).map(t => ({ label: t.title, icon: 'messages' as const, run: () => move({ to: 'thread', thread: t.id }) })),
+    { label: 'New task', icon: 'plus' as const, run: () => move({ to: 'new' }) },
+    { label: 'Answer here', icon: 'reply' as const, run: () => move({ to: 'here' }) },
+  ]
+  return (
+    <span className="bot-route">
+      {menu}
+      <button type="button" className="bot-thread-chip bot-route-chip" data-tip={r.why ?? (r.by === 'you' ? 'You sent it there' : 'By a rule')} onClick={() => r.thread && onThread?.(r.thread)}>
+        <Icon name={r.to === 'bot' ? 'agent' : 'messages'} size={11} />
+        {words}
+      </button>
+      {other && (
+        <button type="button" className="link" onClick={() => void api.call('botAsk', { id: other.id, text: m.text, queue: true }).then(() => setErr(`Sent to ${other.name}`), (e: Error) => setErr(e.message))}>
+          Send to {other.name}
+        </button>
+      )}
+      <IconButton icon="more" title="Send elsewhere" onClick={e => openMenu(e, items)} />
+      {err && <span className="muted small">{err}</span>}
+    </span>
+  )
+}

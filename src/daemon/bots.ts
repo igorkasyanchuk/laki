@@ -7,6 +7,7 @@
 // It follows the work (botsWire): what happens in a workspace it started wakes it, as one message from Laki; one it
 // messaged and didn't start (botSent: ws.botWith), its agent's next turn end or question, once; that agent may tell it
 // something itself (botTell: laki_tell_bot, laki bot tell)
+import { ROUTES_MAX } from './botRoute.ts'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -213,6 +214,12 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.net = list.length ? list : undefined
   }
   if (o.seen !== undefined) b.seen = Number(o.seen) || now()
+  if (o.router !== undefined) b.router = o.router === true || undefined // A26: Entry point
+  if (o.routes !== undefined) {
+    const r = String(o.routes ?? '').trim()
+    if (r.length > ROUTES_MAX) throw new Error(`Dispatch rules: ${ROUTES_MAX} characters at most`)
+    b.routes = r || undefined
+  }
   if (o.rotate !== undefined) b.rotate = rotateOf(o.rotate)
   if (o.wip !== undefined) {
     const n = o.wip === null || o.wip === '' ? undefined : Number(o.wip)
@@ -425,7 +432,7 @@ export function botAdd(o: { name: string; about?: string; instructions?: string;
   ;(state.bots ??= []).push(b)
   return done(b)
 }
-export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null }): Bot {
+export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []

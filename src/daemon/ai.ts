@@ -48,10 +48,11 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
+import { botChat, findBot, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
+import { dispatch, routePick, type RouteInner } from './botRoute.ts'
 import { botAct } from './botActs.ts'
 import { botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -701,7 +702,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */ }, rpc: Rpc): Promise<{ text?: string; queued?: number; cost?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */ }, rpc: Rpc): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -728,11 +729,18 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const tg = tgRpcs.has(rpc)
   const from = p.origin ?? (p.laki ? 'Laki' : tg && !aiHooks.tgControl?.() ? 'Telegram, below its Control level' : undefined)
   // typed instead of tapped: a short yes or no (or an option's words) answers the open question; anything else closes it
+  const answering = !from && t.chat.some(x => askOpen(x) && !x.ask!.perm) // A26: an answer to its open question is never routed
   if (!from && !images.length) {
     const m = t.chat.findLast(x => askOpen(x) && !x.ask!.perm)
     const n = m && !(tg && m.ask!.act) ? typedPick(m.ask!, ask) : -1 // from Telegram, words close a card it shows no buttons for
     if (m && n >= 0 && m.ask!.act) return aiAnswer({ id: m.ask!.id, n, chat: p.chat }, rpc) as Promise<{ text?: string }>
     for (const x of t.chat) if (askOpen(x) && !x.ask!.perm) x === m && n >= 0 ? (x.ask!.picked = x.ask!.options[n]) : Object.assign(x.ask!, { picked: 'Answered in words', words: true })
+  }
+  // A26: Dispatch: a router's main chat, the user's own message (no other bot's, routine's, Laki's or client's): where it
+  // goes first; there, no turn here
+  if (bot?.router && t.id === botChat(bot.id) && !from && !p.sender && !p.laki && !answering) {
+    const r = await dispatch(bot, t.id, ask, images, p.target, o => aiAsk(o, rpc), usd => botSpend(t.id, usd))
+    if (r) return (setImmediate(() => drain(t)), r)
   }
   // 3.7: a bot from Telegram keeps its own backend: a CLI's (its tools call Laki as you) only with From Telegram's full access
   const own = bot?.backend ?? s.backend ?? 'openrouter'
@@ -808,6 +816,18 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
 }
 // Bots' wake-ups (bots.ts botsWire, main.ts: after every module's load): one turn of its chat with Laki's message, on the
 // Mac's rpc (its tools kept to its projects)
+// A26: botRoute.ts' way into a chat (a not-sure card's 10 minutes: asked on the Mac's rpc)
+export const routeInner: RouteInner = {
+  ask: o => (aiHooks.local ? aiAsk(o, aiHooks.local) : Promise.reject(new Error("the Mac's rpc isn't set yet"))),
+  say: (chat, role, text, images, laki) => (say(thread(chat), role, text, images, laki), thread(chat).chat.at(-1)!),
+  msgs: chat => thread(chat).chat,
+  changed: chat => changed(thread(chat)),
+  hold: (chat, stop) => void busy.set(chat, stop ?? (() => {})),
+  free: chat => void busy.delete(chat),
+  busy: chat => busy.has(chat),
+  stop: chat => void aiStop({ chat }),
+  unqueue: (chat, text) => (t => t.queue && ((t.queue = t.queue.filter(q => q.text !== text)), changed(t)))(thread(chat)),
+}
 export const aiWake: BotWake = {
   ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
   busy: chat => busy.has(chat),
@@ -822,7 +842,7 @@ export const aiWake: BotWake = {
 function drain(t: Thread) {
   if (quitting) return
   const q = t.queue ?? []
-  const n = q.findIndex(x => x.rpc !== q[0].rpc || x.origin !== q[0].origin || !!x.laki !== !!q[0].laki) // one sender's in a row: never the user's word for another's
+  const n = (b => !!b?.router && t.id === botChat(b.id))(botOf(t.id)) ? 1 : q.findIndex(x => x.rpc !== q[0].rpc || x.origin !== q[0].origin || !!x.laki !== !!q[0].laki) // one sender's in a row: never the user's word for another's; a router's main chat (A26): one at a time, each routed
   const next = q.splice(0, n < 0 ? q.length : n)
   changed(t)
   if (!next.length) return
@@ -2092,6 +2112,7 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
   if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
   m.ask.picked = pick
   if (!p.auto) say(t, 'user', pick)
+  if (act.kind === 'route') return { said: (say(t, 'ai', routePick(findBot(act.id), t.id, act, Number(p.n), o => aiAsk(o, rpc))), true) } // A26: a not-sure message's place
   if (act.kind === 'batch') return { said: (say(t, 'ai', batchPick(act.id, act.text ?? '', Number(p.n))), true) } // W8: its three picks
   const on = act.kind === 'widget'
   const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.' }

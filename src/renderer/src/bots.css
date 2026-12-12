@@ -270,3 +270,6 @@
 .bot-batch-pills i.run { background: var(--accent); }
 .bot-batch-pills i.fail { background: var(--error); }
 .bot-batch-lock { display: inline-flex; align-items: center; gap: 3px; padding: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--hover); }
+/* A26: a routed message's chip, its ⋯ Send elsewhere */
+.bot-route { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.bot-routes { width: 100%; margin-top: var(--sp-1); }

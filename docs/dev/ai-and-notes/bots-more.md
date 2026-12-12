@@ -137,3 +137,17 @@ a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce
 the chat's box. RPCs: `botPlan`, `botBatchStart`, `botBatchCancel`, `botBatchRetry` (agents no, remote no).
 `test/bot-batch.test.ts`.
 
+A26: Dispatch (`daemon/botRoute.ts`). `Bot.router` (Entry point) and `Bot.routes` (Dispatch rules, `ROUTES_MAX`):
+ai.ts `aiAsk`, for a router's main chat and the user's own message only (no origin, sender, laki, nor an answer to
+its open question), calls `dispatch` before its turn. `routeSure` (no model): the box's `target` thread, a Mentioned:
+workspace (`mentionedWs`) whose `fromBot.thread` is open, or no thread open (here). Else `aiOnce` (`fast`, `json`, the
+bot's backend), `ROUTE_MS` at most (the chat held busy meanwhile: what's sent waits, `drain` one at a time for a
+router's main chat), its cost the bot's spend; `routePrompt` fences the threads (their workspaces' states and last
+lines), projects and bots it may offer (`mayOffer`) as data; `routeParse` keeps to those ids. Here: the turn as
+before, no chip. Else `go`: `AiMsg.route` on the user's line, and (thread, new: `botThread` from it) the text asked in
+that thread as the user's own, queued; a bot: an offer only. Not sure: `waitFor`'s card (act `route`, `ids` its rank;
+`WAIT_MS` then here), `routePick` from `aiAnswer`. `botRouteMove` (the chip's Send elsewhere, the user's): `place`
+stops the old thread's turn, takes its queued copy back, writes Laki's line there, names workspaces it started since,
+then asks it in the new place (here: the line moved to the end of the main chat). ai.ts' `routeInner` is its way into
+a chat (read at call time: the two import each other). BotTabs.tsx `RouteChip`. `test/bot-route.test.ts`.
+

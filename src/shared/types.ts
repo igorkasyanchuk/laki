@@ -1407,6 +1407,9 @@ export const fromOutside = (f?: MemoryFrom) => !!f && f.kind !== 'you' && !(f.ki
 export const fromWords = (f: MemoryFrom) => (f.kind === 'workspace' ? `after ${f.label ?? 'a workspace'}` : f.kind === 'routine' ? `from ${f.label ? `routine ${f.label}` : 'a routine'}` : `from ${f.label ?? 'a chat'}`)
 export const SUGGEST_MAX = 10 // open at once
 export const SUGGEST_DAYS = 30 // a dismissed title refused this long
+// A26: where Dispatch sent the user's message (botRoute.ts): here, an open thread, a new one, or (offered, never sent)
+// another bot; by you (the box, Send elsewhere, a pick), a rule (no model) or the fast model (ai: why its one line)
+export type BotRoute = { to: 'here' | 'thread' | 'new' | 'bot'; thread?: string; bot?: string; projects?: string[]; by: 'you' | 'rule' | 'ai'; why?: string }
 export type BotThread = { id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number }
 export const BOT_GOAL_MAX = 300 // A10: a bot's standing goal, at most
 export type Bot = { id: string; name: string; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
@@ -1419,6 +1422,8 @@ export type Bot = { id: string; name: string; goal?: string /* A10: the user's s
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
   tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most
+  router?: true // A26: Entry point: Dispatch decides where the user's message to its main chat goes first (botRoute.ts)
+  routes?: string // A26: Dispatch rules, the user's words for the router (ROUTES_MAX)
   talk?: { closed?: true; to?: string[] } // closed: other bots may not message it; to: the bots it may message (none: every one)
   sent?: { day: string; n: number } // its messages to other bots today (BOT_SENDS a day)
   level?: BotLevel // what it may do itself (Laki only unless set): its CLI's own tools, asked or not, in Laki's sandbox
@@ -1509,7 +1514,7 @@ export type AskExplained = { does: string; outside: boolean; undo: 'yes' | 'no' 
 export const AI_STEPS = 20
 export const AI_CONTEXT_MAX = 8000 // Your instructions' characters
 // the AI page's conversation: what you asked (images: their paths), its answers, each tool it ran, a failure
-export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */ }
+export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */; route?: BotRoute /* A26: where Dispatch sent it (a router bot's main chat) */ }
 // a question Laki AI asked (laki_ask, or before a removal): its options as buttons, picked: the answer given. act: what a
 // Yes removes: only the user's click does it (the daemon's aiAnswer), never the AI itself. perm: its agent asks to use a
 // tool (claude's permission prompt, ai.ts' aiPermission), answered while it works: AI_PERM's options
@@ -1526,7 +1531,7 @@ export const AI_ITEMS = 50
 // the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
 // message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a
 // bot's routine (text: the schedule as JSON), a file deleted or moved in a bot's folder (text: JSON { op, to })
-export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file', 'vault', 'batch'] as const
+export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file', 'vault', 'batch', 'route'] as const
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
@@ -2108,7 +2113,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 341
+export const API = 342
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

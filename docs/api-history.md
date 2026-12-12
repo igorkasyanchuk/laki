@@ -348,3 +348,4 @@ needs no bump: `settingsSet` keeps any field.
 339: botPlan, botBatchStart, botBatchCancel, botBatchRetry; BotView.batches; act kind batch (W8)
 340: flowFixtureExpect; FlowSim.fixture (W4)
 341: events base.failed, base.fixed (W2)
+342: botRouteMove; Bot.router, Bot.routes; AiMsg.route; botAsk target; act kind route (A26)

@@ -2941,6 +2941,15 @@ chat; the arrow keys move between cards.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
+**Entry point** (a bot's Settings): your message to its main chat goes where it belongs before its turn: a task
+already open (one of its threads), a new task (a thread made from it), or its own answer here. A thread you name, or a
+workspace you @ that a thread started, decides it; else Settings › AI › Fast model (else its backend's own) picks, from
+the open threads, its projects and its **Dispatch rules** (your words, under the switch). A chip under the message says
+where it went (*Sent to Map*, *New task · shop*, *Better for Docs* with *Send to Docs*); a click opens the thread, ⋯
+*Send elsewhere* moves it (the old thread is told and stops; workspaces it started are named for you to archive). Not
+sure, it asks with a card: the likeliest threads, *New task*, *Answer here* (10 minutes unanswered: here). Another
+bot's, a routine's or Laki's message is never routed; from Telegram the reply says where it went (→ Map).
+
 **Batches** (`laki_bot_plan`): given 3 or more tasks, or tasks on one file or target, a bot plans a batch: its map
 steps run at once (its Workspaces at once, one at a time with *Run sequentially*), each in a worktree of its own and
 writing its result to a file of its own; a step is read only unless it names what it writes, and two that write one
