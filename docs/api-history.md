@@ -356,3 +356,4 @@ needs no bump: `settingsSet` keeps any field.
 347: A20: popupShow and popupAnswer (laki_popup: the popup event, a modal or a popover, choices), a bot's alerts (off, notice, all) and its hourly cap
 348: A19: modelStats (laki_model_stats), botBatchStep (a proposed batch's step: profile, model, effort), a proposed batch's steps in the view with Laki's pick and its reason
 349: A18: tabNew reuse (an idle or asleep agent tab that fits gets the prompt: reused), a tab's parentTab (its helper), tabSleep from an agent for its own helpers, helperTidy past 3 idle
+350: A17: tabConsult and consultList: laki consult, one question to another agent in a workspace folder, read only, no tab; its answers kept for Info's Consultations (the consults cap), a consult event

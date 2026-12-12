@@ -1,0 +1,59 @@
+// A17: laki consult (laki_consult, tabConsult): one question to another agent, its one answer back, no tab and no chat
+// kept. aiOnce on that agent's profile (claude -p, codex exec, an ACP agent's one turn) in the workspace's folder, read
+// only (claude's Read, Grep and Glob; codex's read-only sandbox with its shell; an ACP agent with no MCP server), its
+// process group gone as it answers, fails or is stopped (the caller gone: main.ts' gone). Each one kept in
+// <data>/consults/<ws>.json (0600, the newest CONSULTS) for Info's Consultations, a consult event to the windows.
+// main.ts asks the user first for another workspace's (crossAsk), as a send
+import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { readJson, writeAtomic } from '../shared/conn.ts'
+import type { ConsultRecord, Preset } from '../shared/types.ts'
+import { aiOnce } from './ai.ts'
+import { broadcast, findWs, log, presetNamed, presets } from './core.ts'
+import { dir } from './dir.ts'
+
+const CONSULTS = 50
+const AGENTS = ['claude', 'codex', 'grok', 'gemini', 'opencode'] as const
+const ANSWER_MAX = 20_000
+const SYSTEM = "Another coding agent in Laki asks you one question about the code in this folder. Answer it in full, plainly, in one reply: what you found, where (file:line), what you'd do. You may read files; change nothing. There is no follow-up."
+const fileOf = (ws: string) => join(dir, 'consults', `${ws.replace(/[^\w.-]/g, '_')}.json`)
+export const consultList = (p: { ws?: unknown }) => (readJson<ConsultRecord[]>(fileOf(findWs(String(p.ws ?? '')).id)) ?? []).slice().reverse()
+
+export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; parentTab?: string; signal?: AbortSignal }) {
+  const ws = findWs(String(p.ws ?? ''))
+  if (ws.archived) throw new Error(`${ws.name ?? ws.id} is archived: restore it first`)
+  if (ws.host) throw new Error(`${ws.name ?? ws.id} runs on an SSH host: consult an agent there with laki ask`)
+  const prompt = typeof p.prompt === 'string' ? p.prompt.trim() : ''
+  if (!prompt) throw new Error('what to ask (prompt)')
+  const name = typeof p.preset === 'string' && p.preset.trim() ? p.preset.trim() : 'claude'
+  const pre: Preset | undefined = presetNamed(name) ?? presets().find(x => x.agent === name)
+  const agent = (pre?.agent ?? name) as (typeof AGENTS)[number]
+  if (!AGENTS.includes(agent)) throw new Error(`consult: ${AGENTS.join(', ')} or a profile of theirs`)
+  const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
+  const model = str(p.model, 100) ?? pre?.model?.trim() ?? undefined
+  const effort = str(p.effort, 20) ?? pre?.effort
+  const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
+  try {
+    rec.answer = (
+      await aiOnce({ prompt, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal: p.signal, onCall: c => Object.assign(rec, { model: c.model, ms: c.ms, ...(c.cost !== undefined && { cost: c.cost }) }) })
+    ).slice(0, ANSWER_MAX)
+    rec.ok = true
+    return { id: rec.id, answer: rec.answer, model: rec.model, ms: rec.ms, ...(rec.cost !== undefined && { cost: rec.cost }) }
+  } catch (e) {
+    rec.error = (e as Error).message.slice(0, 300)
+    throw e
+  } finally {
+    keep(rec)
+  }
+}
+function keep(rec: ConsultRecord) {
+  try {
+    mkdirSync(join(dir, 'consults'), { recursive: true, mode: 0o700 })
+    const list = [...(readJson<ConsultRecord[]>(fileOf(rec.ws)) ?? []), rec].slice(-CONSULTS)
+    writeAtomic(fileOf(rec.ws), JSON.stringify(list), 0o600)
+    broadcast({ ev: 'consult', ws: rec.ws, id: rec.id })
+  } catch (e) {
+    log(`consult ${rec.id}: not kept: ${(e as Error).message}`)
+  }
+}

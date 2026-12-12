@@ -25,7 +25,7 @@ export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title:
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, model stats, notices, popups', tools: ['laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_popup', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, popups', tools: ['laki_consult', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_popup', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -464,6 +464,16 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "How much of each agent's plan is used and when each limit resets: Claude's and Codex's per signed-in account, Grok's and Antigravity's (gemini). Read only, from what Laki keeps (no extra requests); one that can't be read says why. Before long work: pick the agent with room left, or wait for a reset.",
     inputSchema: obj({ agent: { type: 'string', enum: ['claude', 'codex', 'grok', 'gemini'], description: 'only this agent' } }),
     run: a => rpc('limits', { agent: a.agent, from: { ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }),
+  },
+  {
+    name: 'laki_consult',
+    title: 'Consult an agent',
+    does: 'write', // reads only, but runs an agent: it spends
+    world: true,
+    description: "One question to another agent (claude, codex, grok, gemini, opencode) in a workspace's folder: it reads files there, changes nothing, and answers once; no tab is left. For a second opinion or a quick review. Another workspace's asks the user first.",
+    inputSchema: obj({ ws: str('a workspace id (yours: $LAKI_WORKSPACE)'), prompt: str('the question, with what it needs'), preset: str('the agent or a profile of its (default claude)'), model: str('its model (default: its own)'), effort: str('its effort') }, ['ws', 'prompt']),
+    max: 20000,
+    run: a => rpc('tabConsult', { ws: a.ws, prompt: a.prompt, preset: a.preset, model: a.model, effort: a.effort, ...(from && { from }) }, 620_000),
   },
   {
     name: 'laki_model_stats',

@@ -905,6 +905,9 @@ export const WHEN_DONE = ['sleep', 'lock', 'shutdown'] as const
 export type WhenDone = (typeof WHEN_DONE)[number] | 'off'
 export const SECRET_WAIT = 15 * 60_000 // laki secret's wait for your answer, then no (daemon/secrets.ts)
 export const ALERT_WAIT = 30 * 60_000 // laki alert's wait for your pick, then timedOut (daemon/alerts.ts)
+// A17: one laki consult (daemon/consult.ts): who asked (parentTab), which agent and model, its prompt (300 characters) and
+// answer, how long and what it cost; ok, or why not
+export type ConsultRecord = { id: string; ws: string; parentTab?: string; preset: string; model: string; prompt: string; answer: string; ms: number; cost?: number; at: number; ok: boolean; error?: string }
 // A20: a bot's alerts, notices and popups on its own (a turn not from your own message): off, notice (notices and
 // popovers: the default), all (alerts and modal popups too); POPUP_RATE an hour at most
 export type BotAlerts = 'off' | 'notice' | 'all'
@@ -2121,7 +2124,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 349
+export const API = 350
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

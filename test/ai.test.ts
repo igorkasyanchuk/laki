@@ -127,6 +127,45 @@ test('ai: OpenRouter runs the laki tools until it answers; the key stays in its 
   assert.equal((await rig.rpc('aiState')).key, false)
 })
 
+test('A17: laki consult: one answer from another agent in the workspace folder, read only, no tab left; kept for Info, 0600; another workspace asks first', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
+  const two = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'two' })
+  const lead = (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id
+  const before = (await rig.rpc('state')).tabs.length
+  const r = await rig.rpc('tabConsult', { ws: ws.id, preset: 'claude', prompt: 'side: what does it do?', from: { ws: ws.id, tab: lead } })
+  assert.match(r.answer, /^Answer from p-session in /) // claude -p, its chat not kept
+  assert.ok(r.answer.endsWith(realpathSync(ws.path)) || r.answer.endsWith(ws.path), r.answer) // in the workspace's folder
+  assert.equal(r.cost, 0.002)
+  assert.equal((await rig.rpc('state')).tabs.length, before, 'no tab')
+  // read only: claude gets Read, Grep and Glob, no MCP server of the user's
+  const args = (await rig.rpc('tabConsult', { ws: ws.id, prompt: 'what tools?' })).answer
+  assert.match(args, /"text":"what tools\?","tools":"Read,Grep,Glob"/)
+  const file = join(rig.data, 'consults', `${ws.id}.json`)
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  const list = await rig.rpc('consultList', { ws: ws.id })
+  assert.equal(list.length, 2)
+  assert.equal(list[1].parentTab, lead) // newest first: the agent's is the older one
+  assert.equal(list[1].preset, 'claude')
+  assert.ok(list[1].ms >= 0 && list[1].ok)
+  // a failed one is kept, why with it
+  await assert.rejects(rig.rpc('tabConsult', { ws: ws.id, prompt: 'fail now' }), /it broke/)
+  assert.equal((await rig.rpc('consultList', { ws: ws.id }))[0].ok, false)
+  // its caller gone (a killed CLI, a tool's timeout): the agent's process with it, the consult kept as failed
+  const { port } = rig.info()
+  const stop = new AbortController()
+  const going = fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.app}` }, body: JSON.stringify({ method: 'tabConsult', params: { ws: ws.id, prompt: 'slow down' } }), signal: stop.signal }).catch(() => undefined)
+  await sleep(1000)
+  stop.abort()
+  await going
+  await until(async () => (await rig.rpc('consultList', { ws: ws.id })).find((c: any) => c.prompt === 'slow down' && !c.ok), 'the stopped consult kept, failed, long before its 60 s')
+  // another workspace's: asked in the window, none open here
+  await assert.rejects(rig.rpc('tabConsult', { ws: two.id, prompt: 'side: x', from: { ws: ws.id, tab: lead } }), /another workspace: the user allows that in Laki's window/)
+  await assert.rejects(rig.rpc('tabConsult', { ws: ws.id, preset: 'pi', prompt: 'x' }), /consult: claude, codex/)
+  await assert.rejects(rig.rpc('tabConsult', { ws: ws.id, prompt: ' ' }), /what to ask/)
+})
+
 test("voice: Local runs a Whisper here (whisper-cli by execFile) on a 0600 temp file, gone after, its text cleaned as the cloud's", async t => {
   const rig = await fresh(t)
   const wav = Buffer.from('RIFF fake wav').toString('base64')

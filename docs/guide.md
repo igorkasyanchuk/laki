@@ -3857,7 +3857,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   "<question>"` asks it and prints its reply, `laki send @<name>` tells it something; MCP's `laki_name` and
   `laki_ask_agent` do the same. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
   agent may do it only to the helper tabs it opened (`laki tab --reuse` sends a new task to an idle or asleep one of them
-  instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a
+  instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). `laki consult <ws> [--preset
+  claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
+  in that workspace's folder, read only, and prints its answer: no tab is left and no chat kept; another workspace's asks
+  you first; each one is under Info's *Consultations*. `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a
   workspace's menu and ⌘K, tells you once when it next finishes, asks, fails or hits a plan limit: a notification and
   a phone push as an important workspace's, even with finish notifications off (Quiet holds it). An agent
   can't set one. A tab keeps its name until it closes or its workspace is archived; the tab bar shows it.

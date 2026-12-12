@@ -14,6 +14,8 @@ Each tool of `ALWAYS_LOAD` (core, `laki_new_tab`, `laki_stop`, `laki_find`, `lak
 `_meta: { "antigravity/alwaysLoad": true }` in `tools/list`: agy loads those up front, the rest lazily by its
 `call_mcp_tool` (aiAcp.ts `lakiName`); together under 24 KB (cli-more's test), each one context in every turn (the bot
 group but `laki_bot_plan`).
+A17: `laki_consult` (sessions group) asks another agent once, read only, no tab left.
+
 A21: every tool's schema (name, description, inputSchema) is 2 KB at most and all of them under 76 KB (cli-more's
 test). A format a tool needs is `laki_guide({ topic })`'s (core, `does: 'read'`, no daemon call: `GUIDES` in tools.ts:
 workflow `WORKFLOW_FORMAT`, diagram `DIAGRAM_FORMAT` + `DIAGRAM_IN_DOC`, brainstorm `BRAINSTORM_OUTPUT`, browser

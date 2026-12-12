@@ -121,6 +121,7 @@ import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_REA
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
+import * as consultMod from './consult.ts'
 import * as botRoute from './botRoute.ts'
 import { agentNo, agentSend, ANSWER_SAYS, bangNo, BOUND_PICKS, hiddenNo, notAgent, ownWs, remoteNo, stringOnly, takesFrom, turnsSeen, typed, wsRef, yours } from './rpcGates.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
@@ -428,6 +429,15 @@ const api = {
     if (t.parentTab) resourcesMod.helperTidy(t.parentTab)
     return t
   },
+  // A17: laki consult: one question to another agent, its answer back, no tab (consult.ts); another workspace's asks you first
+  tabConsult: async ({ caller, from, gone, ...p }: In<typeof consultMod.tabConsult> & { caller?: Who; from?: unknown; gone?: Promise<void> }) => {
+    const parent = core.agentTab(caller) ?? core.agentTab(from)
+    await crossAsk({ ws: String(p.ws ?? ''), from: caller ?? from }, 'send', null, String(p.prompt ?? ''), `a consult of ${String(p.preset || 'claude')}`)
+    const stop = new AbortController()
+    void gone?.then(() => stop.abort()) // its caller gone: the agent's process with it
+    return consultMod.tabConsult({ ...p, ...(parent && { parentTab: parent.id }), signal: stop.signal })
+  },
+  consultList: (p: In<typeof consultMod.consultList>) => consultMod.consultList(p), // Info's Consultations, newest first
   layoutSet: (p: In<typeof core.layoutSet>) => core.layoutSet(p),
   layoutMove: (p: In<typeof core.layoutMove>) => core.layoutMove(p),
   tabFocus: (p: In<typeof core.tabFocus>) => core.tabFocus(p),
@@ -1562,7 +1572,7 @@ async function restoreAsk(p: Params) {
   if (ws.from === me || !ws.archived) return
   await rmAsk(p, `restore the workspace ${ws.name ?? ws.id}`, 'Its tabs start again as they were archived: its agents in their own modes, its terminals too.')
 }
-async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unknown = p.target, text: unknown = p.text) {
+async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unknown = p.target, text: unknown = p.text, label?: string) {
   const by = core.agentCaller(p.from)
   if (!by) return
   const name = (id: string) => core.state.workspaces.find(w => w.id === id)?.name ?? id
@@ -1573,7 +1583,7 @@ async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unk
   if (kind !== 'emit' && to) hiddenNo(by, core.state.workspaces.find(w => w.id === to), String(target ?? p.ws ?? '').split('/')[0])
   // its own, or one it started (a worker: laki new from its tab, from), whose prompt it wrote anyway: no question
   if (!to || to === by || (kind !== 'emit' && core.state.workspaces.find(w => w.id === to)?.from === by) || crossOk.has(`${kind}:${by}>${to}`)) return
-  const what = tab ? tab.name : kind === 'emit' ? `custom.${String(p.name ?? '').replace(/^custom\./, '')}` : 'a new agent tab'
+  const what = label ?? (tab ? tab.name : kind === 'emit' ? `custom.${String(p.name ?? '').replace(/^custom\./, '')}` : 'a new agent tab')
   if (!core.clients.size) throw new Error(`${name(to)} is another workspace: the user allows that in Laki's window, and it isn't open`)
   const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
   const said = kind === 'send' ? String(text ?? '') : kind === 'emit' ? JSON.stringify(p.data ?? {}) : undefined
@@ -1773,7 +1783,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     // alerts.ts: a card that waits goes with its caller (its socket closed: a tool's timeout, a killed CLI); gone is
     // the daemon's alone, never a caller's
     let left: (() => void) | undefined
-    if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
+    if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow' || method === 'tabConsult') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
     running.push(method)
     begun.add(method)
     try {

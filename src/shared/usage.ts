@@ -74,6 +74,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki name <name>                            in an agent's tab: its @name, for other agents' send and ask
   laki bell <ws|tab> [--off]                  told once when it next finishes, asks, fails or hits a limit
   laki sleep <tab>                            its agent stops, its chat kept; a message wakes it (an agent: its own helpers)
+  laki consult <ws> [--preset p] [--model m] [--effort e] "<question>"   one answer from another agent there, read only, no tab
   laki quiet [30m|1h|on|off]                  no notifications, sounds, cards or pushes for a while; on: until off; off: a summary
   laki agents [--json]                        the named agents, wherever they run
   laki ask <@name|ws[/tab]> <question> [--wait min]   ask another agent; prints its reply (15 minutes at most)

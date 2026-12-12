@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Agents: laki consult (laki_consult) asks another agent once, read only, in a workspace's folder, with no tab left; each answer is in Info's Consultations.
 - Agents: laki tab --reuse hands a task to an idle helper instead of a new tab; an agent may put its own helpers to sleep (laki sleep), and past 3 idle ones the oldest sleeps; Info shows Agents & helpers.
 - Bots: a batch's steps get an agent, model and effort picked by size, plan limits and past results, each changeable before Run plan; laki_model_stats and laki_limits cover Grok and Antigravity.
 - Bots: Alerts & popups in a bot's Settings (Off, Notices only, Alerts & popups); laki_popup shows a rich report or a choice in Laki.

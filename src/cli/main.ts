@@ -50,7 +50,7 @@ const BOOL = new Set(['reuse', 'update-body', 'replace', 'bind', 'apply', 'any',
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
 const ALIAS: Record<string, string> = { ext: 'widget', exts: 'widget', widgets: 'widget', flows: 'flow', workflow: 'flow', presets: 'preset', plans: 'plan' }
-const TEXT_AFTER: Record<string, number> = { suggest: 0, send: 1, ask: 1, alert: 0, notice: 0, remind: 1, ai: 0, show: 0, secret: 0, progress: 1, 'memory add': 1, 'widget log': 1 }
+const TEXT_AFTER: Record<string, number> = { suggest: 0, send: 1, ask: 1, consult: 1, alert: 0, notice: 0, remind: 1, ai: 0, show: 0, secret: 0, progress: 1, 'memory add': 1, 'widget log': 1 }
 const EXTRA: Record<string, string[]> = { progress: ['--tab'], name: ['--tab'], diff: ['--message'], ship: ['--message'] } // not in USAGE: a tab's own by its id (tests, scripts), -m's long name
 function optNo(a: string) {
   const cmd = ALIAS[args[0]] ?? args[0]
@@ -1106,6 +1106,15 @@ async function main() {
       }
       const r = await sendTo(target) // another workspace's from an agent: the user is asked first; --queue said: a terminal refuses it (no turns)
       return out(r, sentLine(r))
+    }
+    case 'consult': {
+      // A17: laki consult <ws> [--preset p] [--model m] [--effort e] "<question>": one answer from another agent, no tab
+      const [ws, ...words] = rest
+      const prompt = words.length === 1 && words[0] === '-' ? await dashText('laki consult …', 'nothing to ask') : words.join(' ')
+      if (!ws || !prompt) throw new Error('usage: laki consult <ws> [--preset claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"')
+      const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
+      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort') }, 620_000)
+      return out(r, r.answer)
     }
     case 'sleep': {
       // A18: laki sleep <tab>: its agent stops, its chat kept, woken by a message (an agent: the helper tabs it opened only)

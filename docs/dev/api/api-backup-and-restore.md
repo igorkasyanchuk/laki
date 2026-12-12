@@ -82,6 +82,13 @@
   you typed in, messaged or answered; none that can't resume). `tabSleep` (`laki sleep`) from an agent: only a helper it
   opened that you never touched (rpcGates). Info's *Agents & helpers*: each agent with its helpers, Sleep idle helpers,
   Close finished helpers.
+- A17, laki consult: `tabConsult` (`laki consult`, laki_consult; consult.ts) runs aiOnce on that agent's profile (claude,
+  codex, grok, agy, opencode; its model and effort when given) with `cwd` the workspace's folder and `read` (claude's
+  `--tools Read,Grep,Glob`; codex's read-only sandbox with its shell; an ACP agent with no MCP server), one prompt, one
+  answer, its process group gone as it ends or as its caller goes (`gone`). Another workspace's: `crossAsk` first; an
+  archived or SSH one refused. Each kept (`ConsultRecord`: who asked, agent, model, prompt, answer, ms, cost, ok or why) in
+  `<data>/consults/<ws>.json` (0600, the newest 50), a `consult` event; `consultList` reads them, newest first (Info's
+  *Consultations*, the `consults` cap).
 - tabs and agents: `tabNew`/`tabClose` (a terminal's workspace, `term` or a Terminals one, goes with its last tab, closed or exited: core.ts `termGone`; a tab's name: `addTab`, `freeName` numbers it; an agent tab after the
   workspace's first, with a prompt, is `<agent>: <taskTitle(prompt)>` (`shared/types.ts`: its first words, no URLs, paths,
   flags or please), `titled`; one without takes its first prompt's words, `titleFrom`: claude's UserPromptSubmit `prompt`,

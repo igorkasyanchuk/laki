@@ -480,6 +480,8 @@ export const GATES: Record<string, Gate> = {
   tabHandover: { who: 'from', agent: { no: 'hand its chat to another agent (the user does, from the tab)' }, remote: 'full' },
   tabMode: { who: 'from', agent: 'own', remote: 'full' },
   tabNew: { who: 'caller', agent: 'own', remote: 'answer', client: { scope: 'create', ws: 'ws' } },
+  tabConsult: { who: 'caller', agent: 'ok', remote: 'answer' }, // A17: laki consult (another workspace's: crossAsk)
+  consultList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   tabPath: { who: 'from', agent: { no: "find a file by a terminal's folder (the user's ⌘-click)" }, remote: 'no' },
   tabReopen: { who: 'from', agent: 'own', remote: 'full' },
   tabSet: { who: 'from', agent: 'own', remote: 'full' },

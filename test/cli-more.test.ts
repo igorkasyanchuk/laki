@@ -736,3 +736,18 @@ test('laki send <ws> - and laki new --prompt -: the text from stdin; nothing on 
   assert.equal(r.code, 1)
   assert.match(r.err, /laki send … -: 1,025 KB on stdin, 1 MB \(1,024 KB\) at most/)
 })
+
+test('A17: laki consult <ws> "<question>": the answer printed, no tab made; a flag it lacks refused', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
+  const before = (await rig.rpc('state')).tabs.length
+  let r = await rig.cli('consult', ws.id, '--preset', 'claude', 'side:', 'what', 'is', 'here?')
+  assert.equal(r.code, 0, r.err)
+  assert.match(r.out, /^Answer from p-session in /)
+  assert.equal((await rig.rpc('state')).tabs.length, before)
+  assert.equal((await rig.rpc('consultList', { ws: ws.id }))[0].prompt, 'side: what is here?')
+  r = await rig.cli('consult', ws.id, '--promt', 'x', 'y')
+  assert.equal(r.code, 1)
+  assert.match(r.err, /--prompt|--preset/)
+})

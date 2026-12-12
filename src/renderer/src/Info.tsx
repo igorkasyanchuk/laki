@@ -2,6 +2,8 @@
 // switches that send failing CI or new review comments to the agent. App.tsx maps a
 // workspace to WsInfo.
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import type { ConsultRecord } from '../../shared/types'
+import { api } from './api'
 import { type AgentDid, jobOf, runOf, tallyOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
 import { Folded } from './MarkdownView'
 import { ciBreak, ciShort, prName, prNo, shortPath } from './text'
@@ -621,6 +623,7 @@ export function InfoTab(p: {
   tabName?: (id: string) => string
   copied?: CopiedApi // copied files the checkout changed: Update, an .env's keys (none: an older daemon)
   helpers?: HelpersApi // A18: its agents and the helper tabs each opened
+  consults?: () => Promise<ConsultRecord[]> // A17: laki consult's answers here, newest first
 }) {
   const { w } = p
   return (
@@ -739,7 +742,44 @@ export function InfoTab(p: {
         {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} trim={p.trim} />}
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
         {p.helpers && <Helpers h={p.helpers} />}
+        {p.consults && <Consults key={`consults:${w.id}`} ws={w.id} load={p.consults} tabName={p.tabName} onCopy={p.onCopy} />}
       </div>
+  )
+}
+
+// A17: Consultations (n): each laki consult here, folded: the agent, its model, how long, what it cost, who asked; open:
+// its question and answer, Copy. A consult event for this workspace loads them again
+function Consults({ ws, load, tabName, onCopy }: { ws: string; load: () => Promise<ConsultRecord[]>; tabName?: (id: string) => string; onCopy: (text: string) => void }) {
+  const [list, setList] = useState<ConsultRecord[]>([])
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => {
+    const get = () => void loadRef.current().then(setList, (e: Error) => console.warn(`consults: ${e.message}`))
+    get()
+    return api.on(m => {
+      if (m.ev === 'consult' && m.ws === ws) get()
+    })
+  }, [ws])
+  if (!list.length) return null
+  return (
+    <details className="info-consults">
+      <summary>Consultations ({list.length})</summary>
+      {list.map(c => (
+        <details key={c.id} className="info-consult">
+          <summary>
+            <b>Consulted {c.preset}</b>{' '}
+            <span className="muted small">{[c.model, `${Math.round(c.ms / 100) / 10} s`, c.cost !== undefined && `$${c.cost.toFixed(3)}`, c.parentTab && `by ${tabName?.(c.parentTab) ?? c.parentTab}`, !c.ok && 'failed'].filter(Boolean).join(' · ')}</span>
+          </summary>
+          <p className="muted small">{c.prompt}</p>
+          {c.ok ? <pre className="info-consult-answer">{c.answer}</pre> : <p className="small">{c.error}</p>}
+          {c.ok && (
+            <button type="button" className="btn ghost" onClick={() => onCopy(c.answer)}>
+              Copy
+            </button>
+          )}
+        </details>
+      ))}
+    </details>
   )
 }
 
