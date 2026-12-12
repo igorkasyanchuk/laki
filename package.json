@@ -168,8 +168,8 @@
     "window": 2098
   },
   "lakiMem": {
-    "daemon": 114,
-    "renderer": 197,
-    "ptyhost": 66
+    "daemon": 124,
+    "renderer": 218,
+    "ptyhost": 71
   }
 }
