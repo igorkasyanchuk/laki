@@ -230,6 +230,12 @@
 open PRs' heads (`gh api -i repos/…/pulls`, with its ETag: `p.prHeads`), a changed head held in `quiet` until it stayed
 put `PR_QUIET` (5 minutes). A PR with a workspace here (`prs`' number) sends its event as that workspace's. A workflow's
 `except:` (lower-case logins) refuses an event whose `by` is one (`workflow.ts` `whenFails`).
+W2 `base.failed` / `base.fixed` (`inbound.ts` `baseOf`, in `issueTick`, only for a project one listens in: `listened(e,
+project)`): `gh run list --branch <main>` (core `branches`' main); the newest commit with an ended run (a fork's
+`pull_request` one left out), fail when its latest run of a workflow failed. `baseSeen` (memory) notes the first read
+since start; pass to fail sends `base.failed` with `gh run view --log-failed`'s tail (`LOG_TAIL`, `redact`ed) and the PR
+its title's `(#n)` names, fail to pass `base.fixed`; from `{ agent: 'github' }`, and in `GH_EVENTS`, so its fields are
+fenced in a prompt. `test/workflow.test.ts` (W2).
 
 PR checks counted: `PR.list`'s states (`types.ts tallyOf`) are the words in the app, not the one-word `checks`:
 text.ts `ciShort` (*1 failing · 5 running*: Info.tsx `ciText`, Merge's why) and `ciBreak` (*3 passed · 1 failed ·

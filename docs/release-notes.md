@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Workflows: `base.failed` and `base.fixed` start a run when the default branch's CI goes red, or green again, with the failing check and its log's tail.
 - Workflows: *Save as expected* on a simulation from a fixture, and `laki flow check --fixtures` fails when a workflow's way for it changes.
 - Bots: a batch of 3 or more tasks runs as one plan: its steps at once, each into a file of its own, then one step that brings them together. *Run plan* on its card.
 - Workflows: a *Bot* block asks one of your bots and uses its answer; a run a bot starts tells it when it asks you or ends, and the bot can stop, pause or resume it.

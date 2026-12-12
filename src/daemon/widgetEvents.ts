@@ -66,9 +66,10 @@ export async function eventsWait(o: { after?: number; ws?: string[]; type?: stri
 }
 const draining = new Set<string>()
 const sent: EventSent[] = []
-export const eventHooks: { flows?: (name: string, payload: Record<string, unknown>, ws: string | undefined, agent: string | undefined, hops: number) => { flows: string[]; refused: string[] }; listens?: (name: string) => boolean } = {}
+export const eventHooks: { flows?: (name: string, payload: Record<string, unknown>, ws: string | undefined, agent: string | undefined, hops: number) => { flows: string[]; refused: string[] }; listens?: (name: string, project?: string) => boolean } = {}
 // some extension that's on, or a workflow (workflow.ts' listens), answers that event: inbound.ts reads GitHub for it only then
-export const listened = (name: string) => [...widgets.values()].some(w => onOf(w) && handlerOf(w, name)) || !!eventHooks.listens?.(name)
+// project: one that hears it there (a repo's extension or workflow its own project's, a global one any)
+export const listened = (name: string, project?: string) => [...widgets.values()].some(w => onOf(w) && handlerOf(w, name) && (!project || !w.project || w.project === project)) || !!eventHooks.listens?.(name, project)
 // its handler of that event: on[name], or on["custom.*"] for a custom one
 function handlerOf(w: Entry, name: string) {
   const on = w.m.on

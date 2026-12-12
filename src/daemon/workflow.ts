@@ -2690,7 +2690,7 @@ function note(wf: WorkflowItem, e: FlowHeard, again = false) { // again: one alr
   changed()
   return e
 }
-eventHooks.listens = name => flowsOn(state.settings) && flowList().some(w => w.on && w.source !== 'builtin' && onIt(w.on, name))
+eventHooks.listens = (name, project) => flowsOn(state.settings) && flowList().some(w => w.on && w.source !== 'builtin' && onIt(w.on, name) && (!project || !w.project || w.project === project))
 eventHooks.flows = (name, payload, wsId, agent, hops = 0) => {
   const out = { flows: [] as string[], refused: [] as string[] }
   if (!flowsOn(state.settings)) return out
@@ -2754,6 +2754,8 @@ const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
   'pr.labeled': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', label: 'laki-review', by: 'octocat' },
   'pr.unlabeled': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', label: 'laki-review', by: 'octocat' },
   'pr.review_requested': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', reviewer: 'you', me: true, by: 'octocat' },
+  'base.failed': { project: { id: 'web', name: 'web' }, base: { branch: 'main', sha: '9b1e0c4', check: 'CI', title: 'Faster cart (#64)', url: 'https://github.com/acme/web/actions/runs/7', pr: 64, log: 'test/cart.test.ts: expected 10.00, got 9.99' } },
+  'base.fixed': { project: { id: 'web', name: 'web' }, base: { branch: 'main', sha: '4d2a7f1', check: 'CI', title: 'Round the cart total (#65)', url: 'https://github.com/acme/web/actions/runs/8', pr: 65 } },
   'pr.new_commits': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', branch: 'faster-cart', sha: '3f2c1a9', by: 'octocat' },
   webhook: { name: 'deploys', event: 'deployment_status', body: { deployment_status: { state: 'failure' } } },
 }

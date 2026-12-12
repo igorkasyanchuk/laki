@@ -2198,7 +2198,11 @@ issue events once a minute while a workflow or an extension listens; a restart d
 `event.project`, `event.number`, `.title`, `.url`, `.label`, `.by`, `.body`. The same read gives any open PR's
 **`pr.labeled`** and **`pr.unlabeled`** (`.label`) and **`pr.review_requested`** (`event.reviewer` or `event.team`;
 `event.me` is true when it's you who's asked); **`pr.new_commits`** comes once a PR's head has stayed put for 5
-minutes after a push (`event.branch`, `event.sha`). A PR that has a workspace here sends its event as that workspace's,
+minutes after a push (`event.branch`, `event.sha`). **`base.failed`** comes once when the default branch's CI goes
+from passing to failing (its newest commit's latest run of a workflow failed), **`base.fixed`** once when it passes
+again: `event.base.branch`, `.sha`, `.check` (the workflow that failed), `.title`, `.url`, `.pr` (the PR its title
+names) and, on `base.failed`, `.log` (its failed log's last 4,000 characters, secrets masked); `only when:
+event.base.check equals "CI"` picks one. The first read after a start only notes where it stands. A PR that has a workspace here sends its event as that workspace's,
 so a workflow that runs `here` uses it. `except: @dependabot, @release-bot` on a workflow's head line skips events those
 GitHub accounts made (`event.by`). **`webhook`**: a POST to one of Settings ›
 Tunnels › *Webhooks* (a name and a secret each: GitHub's signature, Linear's, or for anything else

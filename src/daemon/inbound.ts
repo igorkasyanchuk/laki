@@ -11,7 +11,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { InHook, Project } from '../shared/types.ts'
 import * as cs from './codespace.ts'
-import { changed, findProject, firstLine, ghCount, git, log, onGitHub, prs, run, save, state } from './core.ts'
+import { branches, changed, findProject, firstLine, ghCount, git, log, onGitHub, prs, run, save, state } from './core.ts'
+import { redact } from './share.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { dir } from './dir.ts'
 import { ghLogin, quotaLow } from './pr.ts'
@@ -33,15 +34,52 @@ export const BODY_CUT = 8000 // an issue's body in the event, cut there
 // you were asked); and pr.new_commits from the open PRs' heads (prHeadsOf), once a PR's head stays put PR_QUIET
 const ISSUE_EVENTS = ['issue.labeled', 'pr.labeled', 'pr.unlabeled', 'pr.review_requested']
 export async function issueTick(now = Date.now()) {
-  const feed = ISSUE_EVENTS.some(listened)
+  const feed = ISSUE_EVENTS.some(e => listened(e))
   const heads = listened('pr.new_commits')
-  if ((!feed && !heads) || (await quotaLow(now))) return
+  const base = BASE_EVENTS.some(e => listened(e))
+  if ((!feed && !heads && !base) || (await quotaLow(now))) return
   for (const p of state.projects) {
     if (p.archived || p.kind || p.git === false || (!p.host && !onGitHub(p.path))) continue
     if (feed) await issuesOf(p, now).catch(e => log(`issue.labeled ${p.name}: ${firstLine(e)}`))
     if (heads) await prHeadsOf(p, now).catch(e => log(`pr.new_commits ${p.name}: ${firstLine(e)}`))
+    if (base && BASE_EVENTS.some(e => listened(e, p.id))) await baseOf(p, now).catch(e => log(`base CI ${p.name}: ${firstLine(e)}`))
   }
   quietOut(now)
+}
+// W2: base.failed / base.fixed: the default branch's CI (gh run list on it), each GitHub project's while one of its
+// workflows or extensions (or a global one) listens: no gh call otherwise. Its state: the newest commit with a run ended
+// on it, fail when its latest run of a workflow failed, else pass; in memory (baseSeen), the first read since start only
+// noted, so a restart fires nothing and an unknown one going red neither. pass → fail: base.failed once (its failing
+// check, the commit, the PR its title names, its failed log's tail redacted), fail → pass: base.fixed. From GitHub as
+// issue.labeled is: anyone's words, fenced in a prompt (GH_EVENTS) and a run refused what an agent's event is. A
+// fork's pull_request run on the branch isn't the branch's. ponytail: the newest 20 runs; the PR from its title's (#n)
+const BASE_EVENTS = ['base.failed', 'base.fixed']
+const LOG_TAIL = 4000
+const FAILED = /^(failure|timed_out|startup_failure)$/
+export const baseSeen = new Map<string, { state: 'pass' | 'fail'; sha: string }>()
+async function baseOf(p: Project, now: number) {
+  const repo = await repoOf(p, now)
+  if (!repo) return
+  const branch = (await branches(p.id)).main || 'main'
+  const gh = (args: string[]) => (ghCount(args), run('gh', args, { cwd: p.host ? homedir() : p.path, timeout: 30000, maxBuffer: 16 << 20 }).then(r => String(r.stdout)))
+  type R = { databaseId?: number; status?: string; conclusion?: string; headSha?: string; workflowName?: string; displayTitle?: string; url?: string; event?: string }
+  const runs = (JSON.parse((await gh(['run', 'list', '--repo', repo, '--branch', branch, '--limit', '20', '--json', 'databaseId,status,conclusion,headSha,workflowName,displayTitle,url,event'])) || '[]') ?? []) as R[]
+  const ended = runs.filter(r => r?.status === 'completed' && !/^pull_request/.test(r.event ?? ''))
+  const sha = ended[0]?.headSha
+  if (!sha) return
+  const latest = new Map<string, R>() // each workflow's newest run on that commit (a re-run's after a failure counts)
+  for (const r of ended) if (r.headSha === sha && !latest.has(r.workflowName ?? '')) latest.set(r.workflowName ?? '', r)
+  const failed = [...latest.values()].find(r => FAILED.test(r.conclusion ?? ''))
+  const was = baseSeen.get(p.id)
+  baseSeen.set(p.id, { state: failed ? 'fail' : 'pass', sha })
+  if (!was || was.state === (failed ? 'fail' : 'pass')) return
+  const one = failed ?? ended[0]
+  const pr = Number(/\(#(\d+)\)\s*$/.exec(one.displayTitle ?? '')?.[1]) || undefined
+  const from = { from: { agent: 'github' } }
+  const head = { project: { id: p.id, name: p.name }, base: { branch, sha, check: one.workflowName ?? '', title: String(one.displayTitle ?? ''), url: one.url, ...(pr && { pr }) } }
+  if (!failed) return void widgetEvent('base.fixed', head, undefined, undefined, from)
+  const log = await gh(['run', 'view', String(failed.databaseId), '--repo', repo, '--log-failed']).catch(() => '')
+  widgetEvent('base.failed', { ...head, base: { ...head.base, log: redact(log.slice(-LOG_TAIL)) } }, undefined, undefined, from)
 }
 // a PR's workspace here (its PR scan found it): the event goes to it, so a run that runs here uses it, and a second
 // event while one of its runs is live starts none (workflow.ts fromEvent)

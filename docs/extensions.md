@@ -253,6 +253,8 @@ when it has them) and its own fields, 64 KB at most:
 | `pr.labeled`, `pr.unlabeled` | someone labels or unlabels a PR of a GitHub project here (read with `issue.labeled`) | `project`, `number`, `title`, `url`, `label`, `by` |
 | `pr.review_requested` | someone asks for a review on a PR | `project`, `number`, `title`, `url`, `reviewer` or `team`, `me` (you were asked), `by` |
 | `pr.new_commits` | a PR's head changed and then stayed put 5 minutes | `project`, `number`, `title`, `url`, `branch`, `sha`, `by` (the PR's author) |
+| `base.failed` | the default branch's CI went from passing to failing | `project`, `base` (`branch`, `sha`, `check`, `title`, `url`, `pr`, `log`: its failed log's tail) |
+| `base.fixed` | the default branch's CI passes again after failing | `project`, `base` (`branch`, `sha`, `check`, `title`, `url`, `pr`) |
 | `webhook` | a POST to one of Settings › Webhooks, its signature checked | `name`, `event` (X-GitHub-Event, else the body's type), `body` (its JSON), `project` when the hook names one |
 
 PR events come from Laki's PR scans: the first scan after the daemon starts only notes where each PR is, so a restart
