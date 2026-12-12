@@ -8,6 +8,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
+import { noteBlocks, todoTick } from '../shared/markdown.ts'
 import { basename, extname, join } from 'node:path'
 import { state } from './core.ts'
 import { dir } from './dir.ts'
@@ -78,10 +79,13 @@ export function noteNew(p: { title?: string; color?: string } = {}) {
   return n
 }
 
-// what changed: a title or its text moves it up the list (at); a color or a pin doesn't
-export function noteSave(p: { id: string; title?: string; color?: string | null; pinned?: boolean; blocks?: unknown[]; md?: string }) {
+// what changed: a title or its text moves it up the list (at); a color or a pin doesn't. L1 (laki_notes): add, Markdown
+// at its end, or text, Markdown in its place, made blocks here, in one write (never a copy read earlier saved over)
+export function noteSave(p: { id: string; title?: string; color?: string | null; pinned?: boolean; blocks?: unknown[]; md?: string; add?: string; text?: string }) {
   on()
   const n = read(p.id)
+  if (typeof p.add === 'string' && p.add.trim()) Object.assign(p, { blocks: [...n.blocks, ...noteBlocks(p.add)], md: `${(n.md ?? '').replace(/\s*$/, '')}${n.md?.trim() ? '\n\n' : ''}${p.add.trim()}` })
+  else if (typeof p.text === 'string') Object.assign(p, { blocks: noteBlocks(p.text), md: p.text.trim() })
   if (p.blocks !== undefined) {
     if (!Array.isArray(p.blocks)) throw new Error('blocks: a list')
     if (JSON.stringify(p.blocks).length > MAX_NOTE) throw new Error('too long for a note')
@@ -172,8 +176,14 @@ export function todoListGet(): TodoList {
   if (!l || !Array.isArray(l.blocks)) throw new Error(`To-dos: ${listFile} doesn't read as JSON; fix or move it (it isn't written over meanwhile)`)
   return { blocks: l.blocks, md: String(l.md ?? ''), at: Number(l.at) || 0 }
 }
-export function todoListSave(p: { blocks?: unknown[]; md?: string }) {
+// L1 (laki_notes): add, a line at its end, or tick (undo: unticked), an item by its words: read and saved in one step
+export function todoListSave(p: { blocks?: unknown[]; md?: string; add?: string; tick?: string; undo?: boolean }): { at: number; added?: string; ticked?: string; unticked?: string } {
   listOn()
+  if (typeof p.add === 'string' && p.add.trim()) return { ...todoListAdd(p.add.replace(/\s+/g, ' ').trim()), added: p.add.replace(/\s+/g, ' ').trim() }
+  if (typeof p.tick === 'string') {
+    const r = todoTick(todoListGet() as { blocks: Parameters<typeof todoTick>[0]['blocks']; md: string }, p.tick, p.undo !== true)
+    return { ...todoListSave({ blocks: r.blocks, md: r.md }), [p.undo === true ? 'unticked' : 'ticked']: r.item }
+  }
   if (!Array.isArray(p.blocks)) throw new Error('blocks: a list')
   if (JSON.stringify(p.blocks).length + String(p.md ?? '').length > MAX_NOTE) throw new Error('too long for the list')
   const l: TodoList = { blocks: p.blocks, md: String(p.md ?? ''), at: Date.now() }
@@ -182,7 +192,7 @@ export function todoListSave(p: { blocks?: unknown[]; md?: string }) {
 }
 // F11: a line at its end (a bot task's Give to… me), unticked, with a link (its bot); the page loads it as it opens.
 // ponytail: a To-dos page open meanwhile keeps the list it loaded, and its next edit saves over this line
-export function todoListAdd(text: string, link?: { label: string; href: string }) {
+export function todoListAdd(text: string, link?: { label: string; href: string }): { at: number } {
   const l = todoListGet()
   const content = [{ type: 'text', text, styles: {} }, ...(link ? [{ type: 'text', text: ' ', styles: {} }, { type: 'link', href: link.href, content: [{ type: 'text', text: link.label, styles: {} }] }] : [])]
   const block = { id: randomUUID(), type: 'checkListItem', props: { textColor: 'default', backgroundColor: 'default', textAlignment: 'left', checked: false }, content, children: [] }

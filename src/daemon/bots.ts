@@ -565,8 +565,8 @@ export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
   if (method === 'botOwnerSet' || method === 'botOwnerKeep') throw new Error("About you is the user's to write (Bots › About you): tell them the line, they keep it for every bot") // A11: never a bot's, kept to its projects or not
   if (method === 'wsNew' || method === 'wsFan') botWip(b, method === 'wsFan' && Array.isArray(p.presets) ? new Set(p.presets.map(x => String(x).trim()).filter(Boolean)).size : 1) // wsFan's own count (core.ts)
+  if (b.projects?.length && BOT_WIDE.has(method)) throw new Error(`${b.name} is kept to ${b.projects.map(x => state.projects.find(q => q.id === x)?.name ?? x).join(', ')}: ${method} is every project's (the user's notes, To-dos, spend, search, this Mac's processes and disk)`) // L1: whatever else it names
   if (!b.projects?.length || p.project === botChat(b.id)) return // its own pages (plans.ts)
-  if (BOT_WIDE.has(method)) throw new Error(`${b.name} is kept to ${b.projects.map(x => state.projects.find(q => q.id === x)?.name ?? x).join(', ')}: ${method} is every project's (the user's notes, To-dos, spend, search, this Mac's processes and disk)`) // L1
   const got = new Set<string>()
   const ws = (ref: unknown) => {
     try {

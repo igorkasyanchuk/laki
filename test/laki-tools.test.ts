@@ -6,8 +6,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { noteBlocks } from '../src/shared/markdown.ts'
-import { spendOf, todoTick } from '../src/shared/tools.ts'
+import { noteBlocks, todoTick } from '../src/shared/markdown.ts'
+import { spendOf } from '../src/shared/tools.ts'
 import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 const calls = (...xs: [string, object][]) => reply({ content: '', tool_calls: xs.map(([name, args], i) => ({ id: `c${i}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) })
@@ -30,12 +30,12 @@ test('L1: spendOf sums the ledger since a day; todoTick ticks an item and its li
   const blocks = noteBlocks('# Plan\n\n- [ ] buy milk\n- [x] call Ann\n- eggs\n2. two\nplain words')
   assert.deepEqual(blocks.map(b => [b.type, b.content[0]?.text, (b.props as any).level ?? (b.props as any).checked]), [['heading', 'Plan', 1], ['checkListItem', 'buy milk', false], ['checkListItem', 'call Ann', true], ['bulletListItem', 'eggs', undefined], ['numberedListItem', 'two', undefined], ['paragraph', 'plain words', undefined]])
   const l = { blocks: [{ type: 'heading', content: [{ type: 'text', text: 'Week' }], children: [] }, { type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: 'Buy ' }, { type: 'link', content: [{ type: 'text', text: 'milk' }] }], children: [] }], md: '# Week\n- [ ] Buy [milk](x)\n' }
-  const t = todoTick(l, 'buy', true)
+  const t = todoTick(l, 'buy milk', true)
   assert.equal(t.item, 'Buy milk')
   assert.equal((t.blocks[1].props as any).checked, true)
-  assert.equal(t.md, '# Week\n- [x] Buy [milk](x)\n')
+  assert.equal(t.md, '# Week\n- [x] Buy [milk](x)\n', "its words across a link's: its line found")
   assert.throws(() => todoTick(t, 'buy', true), /no open item with “buy”/)
-  assert.equal(todoTick(t, 'buy', false).md, l.md)
+  assert.equal(todoTick(t, 'buy milk', false).md, l.md)
   // the line in the state it leaves: a ticked one with the same words is left as it is
   const two = todoTick({ blocks: [{ type: 'checkListItem', props: { checked: true }, content: [{ type: 'text', text: 'buy milk' }] }, { type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: 'buy milk again' }] }], md: '- [x] buy milk\n- [ ] buy milk again' }, 'buy milk', true)
   assert.deepEqual([two.item, two.md], ['buy milk again', '- [x] buy milk\n- [x] buy milk again'])
@@ -75,7 +75,9 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   assert.match(code, /totals\.ts/)
   const id = JSON.parse(note).id
   assert.match(note, /"title":"Plan"/)
-  assert.match(todo, /"added":"- \[ \] buy milk"/)
+  assert.match(todo, /"added":"buy milk"/)
+  await Promise.all(['two at once', 'both kept'].map(add => rig.rpc('todoListSave', { add })))
+  assert.match((await rig.rpc('todoListGet')).md, /- \[ \] buy milk\n- \[ \] (two at once|both kept)\n- \[ \] (two at once|both kept)\n$/)
   const saved = await rig.rpc('noteGet', { id })
   assert.deepEqual(saved.blocks.map((b: any) => b.type), ['heading', 'checkListItem'])
   assert.equal(saved.md, '# Plan\n- [ ] ship totals')
@@ -93,7 +95,7 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   assert.match(list, /- \[x\] buy milk/)
   assert.match(notes, new RegExp(`"id":"${id}"`))
   assert.match(added, /"preview":"Plan ship totals Later: docs"/)
-  assert.equal((await rig.rpc('todoListGet')).blocks.at(-1).props.checked, true)
+  assert.equal((await rig.rpc('todoListGet')).blocks.find((b: any) => b.content[0].text === 'buy milk').props.checked, true)
 
   const nodes = [{ number: 7, title: 'Totals round wrong', url: 'https://github.com/o/r/issues/7', assignees: { nodes: [{ login: 'ann' }] }, closedByPullRequestsReferences: { nodes: [] } }]
   writeFileSync(join(rig.env.FAKE_GH, 'issues.json'), JSON.stringify({ data: { repository: { issues: { nodes } } } }))

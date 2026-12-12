@@ -221,7 +221,9 @@ group `laki`): `laki_usage` (`usageDays` summed by `spendOf`, `prCosts`, `wsSpen
 `resources`, `diskUsage`, `resourceStop`, `portKill`), `laki_git` (`commits`, `commitDiff`, `turnList`, `turnDiff`,
 `overlapCheck`), `laki_issues` (`issueList`, `issueView`, `issueComment`), `laki_pr` (`prThreads`, `prRerun`, `prSay`,
 `prLabel`, `prLabels`), `laki_search` (`omniSearch`, `fileSearchAll`) and `laki_notes` (`noteList`/`Get`/`New`/`Save`,
-`todoListGet`/`Save`; Markdown made blocks by `markdown.ts` `noteBlocks`, an item ticked by `todoTick`). No method of
+`todoListGet`/`Save`; a line added, an item ticked (`markdown.ts` `todoTick`) and a note's Markdown added or put in place
+(`noteBlocks`) by the daemon in one step: `todoListSave`'s `add` and `tick`, `noteSave`'s `add` and `text`, so two at once
+never save over each other). No method of
 their own: each is the daemon's API. What reaches GitHub, stops a process, frees a port or writes over a note asks first
 in the tool (`aiPermission`, its tool named with its op: *laki_pr comment*, so Always for this bot is that op's alone,
 kept at Laki only too; a comment's body shown whole on the card, 4,000 characters at most).

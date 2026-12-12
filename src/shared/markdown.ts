@@ -427,3 +427,20 @@ export function noteBlocks(md: string) {
       return block('paragraph', l.trim())
     })
 }
+
+// L1: To-dos' items (laki_notes' done, notes.ts todoListSave's tick): a checklist item whose text has the words gets checked; its line in the Markdown too
+type NoteBlock = { type?: string; props?: Record<string, unknown>; content?: unknown; children?: NoteBlock[] }
+const blockText = (c: unknown): string => (Array.isArray(c) ? c.map(x => (x && typeof x === 'object' ? (String((x as { text?: unknown }).text ?? '') || blockText((x as { content?: unknown }).content)) : '')).join('') : '')
+export function todoTick(l: { blocks: NoteBlock[]; md: string }, words: string, checked: boolean) {
+  const w = words.trim().toLowerCase()
+  if (!w) throw new Error('done: words of the line to tick')
+  let hit: string | undefined
+  const walk = (bs: NoteBlock[]): NoteBlock[] => bs.map(b => (hit === undefined && b.type === 'checkListItem' && !!b.props?.checked !== checked && blockText(b.content).toLowerCase().includes(w) ? ((hit = blockText(b.content)), { ...b, props: { ...b.props, checked } }) : { ...b, children: walk(b.children ?? []) }))
+  const blocks = walk(l.blocks)
+  if (hit === undefined) throw new Error(`no ${checked ? 'open' : 'ticked'} item with “${words.trim()}” in To-dos`)
+  const lines = l.md.split('\n')
+  const plain = (x: string) => x.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').toLowerCase() // a link's words, its URL out
+  const at = lines.findIndex(x => (checked ? /^\s*[-*+]\s+\[ \]\s/ : /^\s*[-*+]\s+\[[xX]\]\s/).test(x) && plain(x).includes(w)) // the one in the state it leaves
+  if (at >= 0) lines[at] = lines[at].replace(/\[[ xX]\]/, checked ? '[x]' : '[ ]')
+  return { blocks, md: lines.join('\n'), item: hit }
+}

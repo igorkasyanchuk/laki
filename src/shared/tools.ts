@@ -14,7 +14,6 @@ import { WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
 import { UI_GUIDE } from './uiBlock.ts'
 import { fenced, untrusted } from './fence.ts'
-import { noteBlocks } from './markdown.ts'
 import type { DiskUsage, Resources, TurnKept } from './types.ts'
 
 // max: what Laki AI's model may read of its result (TOOL_TEXT). title, does and world: MCP's annotations in tools/list
@@ -95,21 +94,6 @@ export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'work
   for (const r of calls) add(ai, r.bot ? `bot ${v.bots?.find(b => b.id === r.bot)?.name ?? r.bot}` : 'Laki AI', r)
   const sum = (xs: { cost: number }[]) => usd(xs.reduce((n, r) => n + r.cost, 0))
   return { from: first, agents: sum(rows), lakiAi: sum(calls), ...(rows.some(r => !r.priced) && { unpriced: "a model with no price counts $0: its tokens are there" }), byDay: [...day].sort().map(([d, x]) => ({ day: d, cost: usd(x.cost) })), byProject: top(project), byAgent: top(agent), byModel: top(model), costliest: top(ws), ai: top(ai) }
-}
-// To-dos' items (laki_notes' done): a checklist item whose text has the words gets checked; its line in the Markdown too
-type NoteBlock = { type?: string; props?: Record<string, unknown>; content?: unknown; children?: NoteBlock[] }
-const blockText = (c: unknown): string => (Array.isArray(c) ? c.map(x => (x && typeof x === 'object' ? (String((x as { text?: unknown }).text ?? '') || blockText((x as { content?: unknown }).content)) : '')).join('') : '')
-export function todoTick(l: { blocks: NoteBlock[]; md: string }, words: string, checked: boolean) {
-  const w = words.trim().toLowerCase()
-  if (!w) throw new Error('done: words of the line to tick')
-  let hit: string | undefined
-  const walk = (bs: NoteBlock[]): NoteBlock[] => bs.map(b => (hit === undefined && b.type === 'checkListItem' && !!b.props?.checked !== checked && blockText(b.content).toLowerCase().includes(w) ? ((hit = blockText(b.content)), { ...b, props: { ...b.props, checked } }) : { ...b, children: walk(b.children ?? []) }))
-  const blocks = walk(l.blocks)
-  if (hit === undefined) throw new Error(`no ${checked ? 'open' : 'ticked'} item with “${words.trim()}” in To-dos`)
-  const lines = l.md.split('\n')
-  const at = lines.findIndex(x => (checked ? /^\s*[-*+]\s+\[ \]\s/ : /^\s*[-*+]\s+\[[xX]\]\s/).test(x) && x.toLowerCase().includes(w)) // the one in the state it leaves
-  if (at >= 0) lines[at] = lines[at].replace(/\[[ xX]\]/, checked ? '[x]' : '[ ]')
-  return { blocks, md: lines.join('\n'), item: hit }
 }
 // #4: what a send did, in words (laki send, laki_send)
 export function sentLine(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean }) {
@@ -758,25 +742,17 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     // ponytail: the To-dos page, or a note, open meanwhile keeps what it loaded, and its next edit saves over what this
     // wrote (notes.ts todoListAdd's limit too); the page reloading on a change (the view's) is the upgrade
     run: async a => {
-      if (typeof a.todo === 'string' && a.todo.trim()) {
-        const l = await rpc<{ blocks: unknown[]; md: string }>('todoListGet')
-        const line = `- [ ] ${a.todo.replace(/\s+/g, ' ').trim()}`
-        return rpc('todoListSave', { blocks: [...l.blocks, ...noteBlocks(line)], md: `${l.md.replace(/\s*$/, '')}${l.md.trim() ? '\n' : ''}${line}\n` }).then(() => ({ added: line }))
-      }
-      if (typeof a.done === 'string' && a.done.trim()) {
-        const r = todoTick(await rpc<{ blocks: NoteBlock[]; md: string }>('todoListGet'), a.done, a.undo !== true)
-        return rpc('todoListSave', { blocks: r.blocks, md: r.md }).then(() => ({ [a.undo === true ? 'unticked' : 'ticked']: r.item }))
-      }
+      // each change the daemon's, in one step (notes.ts): two at once never save over each other
+      if (typeof a.todo === 'string' && a.todo.trim()) return rpc('todoListSave', { add: a.todo })
+      if (typeof a.done === 'string' && a.done.trim()) return rpc('todoListSave', { tick: a.done, undo: a.undo === true })
       if (a.todos === true) return (await rpc<{ md: string }>('todoListGet')).md || 'To-dos is empty.'
       if (typeof a.write === 'string' && a.write.trim()) {
         const md = a.write.trim()
-        if (!a.id) {
-          const n = await rpc<{ id: string }>('noteNew', { title: a.title ?? md.split('\n')[0].replace(/^#+\s*/, '').slice(0, 80) })
-          return rpc('noteSave', { id: n.id, blocks: noteBlocks(md), md })
-        }
-        const n = await rpc<{ id: string; title: string; blocks: unknown[]; md: string }>('noteGet', { id: a.id })
-        if (a.replace === true) await allowed(rpc, 'laki_notes replace', `replace the text of the note ${n.title || n.id}`)
-        return rpc('noteSave', { id: n.id, ...(a.replace === true ? { blocks: noteBlocks(md), md } : { blocks: [...n.blocks, ...noteBlocks(md)], md: `${n.md.replace(/\s*$/, '')}\n\n${md}` }) })
+        if (!a.id) return rpc('noteSave', { id: (await rpc<{ id: string }>('noteNew', { title: a.title ?? md.split('\n')[0].replace(/^#+\s*/, '').slice(0, 80) })).id, text: md })
+        if (a.replace !== true) return rpc('noteSave', { id: a.id, add: md })
+        const n = await rpc<{ id: string; title: string }>('noteGet', { id: a.id })
+        await allowed(rpc, 'laki_notes replace', `replace the text of the note ${n.title || n.id}`)
+        return rpc('noteSave', { id: n.id, text: md })
       }
       if (a.id) return (n => `# ${n.title || 'Untitled'}\n\n${n.md}`)(await rpc<{ title: string; md: string }>('noteGet', { id: a.id }))
       return (await rpc<{ id: string; title: string; preview: string; at: number; pinned?: boolean }[]>('noteList', { q: a.q })).slice(0, 30).map(n => ({ id: n.id, title: n.title || 'Untitled', preview: n.preview.slice(0, 120), at: when(n.at), ...(n.pinned && { pinned: true }) }))

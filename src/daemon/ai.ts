@@ -2579,7 +2579,7 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   const id = randomBytes(6).toString('hex')
   // a body (a comment it would post: L1's laki_pr, laki_issues; an MCP tool's): shown whole, so what's allowed is what's read
   const body = typeof i.body === 'string' && i.body.trim() ? `\n\n${fenced(i.body.slice(0, BODY_SHOWN))}${i.body.length > BODY_SHOWN ? `\n(${i.body.length - BODY_SHOWN} more characters)` : ''}` : ''
-  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what.replace(/`/g, "'")}\`` : ''}? ${tool.startsWith('laki_') ? LAKI_WHY : PERM_WHY}${body}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
+  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what.replace(/`/g, "'")}\`` : ''}? ${/^laki_[a-z]+ [a-z]+$/.test(tool) ? LAKI_WHY : PERM_WHY}${body}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
   t.chat.push(m)
   changed(t)
   return new Promise(resolve => {
