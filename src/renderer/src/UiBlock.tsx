@@ -14,7 +14,7 @@ import { uiHtml } from '../../shared/widgetUi'
 import { sendOrFill, specOf } from '../../shared/uiBlock'
 import { HIDDEN } from '../../shared/types'
 
-export type ChatUi = { send: (text: string) => void; fill: (text: string) => void }
+export type ChatUi = { send: (text: string) => void; fill: (text: string) => void; chat?: string /* V22: whose media it may show (aiMedia) */ }
 
 export function UiBlock({ json, onSend, chat, inert }: { json: string; onSend?: (text: string) => void; chat?: ChatUi; inert?: boolean }) {
   const host = useRef<HTMLDivElement>(null)

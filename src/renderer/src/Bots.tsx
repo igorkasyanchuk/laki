@@ -737,7 +737,8 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text, queue: true }).catch(fail(setErr)),
     fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),
-  }), [b.id, thread?.id])
+    chat,
+  }), [b.id, thread?.id, chat])
   const link = useMemo(() => linkWorkspaces(view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: wsName(w) }))), [view.workspaces])
   const open = openAsks(d?.chat)
   const groups = d ? turns(d.chat) : []

@@ -230,9 +230,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bot-art-open', 'demo.html')
     }, () => js<boolean>("!!document.querySelector('.bot-page-modal iframe[sandbox=\"allow-scripts\"]')?.src.includes('/bot-page/')")],
     ['bots-page-close', async () => (await key('Escape')(), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-page-modal'))],
+    // V22: two pictures and a video of its artifacts in a bot's answer: two thumbnails and a video card; a click, big
+    ['bots-media', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const art = join(dataDir(), 'bots', helper.bot, 'artifacts')
+      mkdirSync(art, { recursive: true })
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+      for (const f of ['before.png', 'after.png']) writeFileSync(join(art, f), png)
+      writeFileSync(join(art, 'demo.mp4'), Buffer.alloc(64))
+      await botSays(helper.bot, 'Before and after:\n\n![before](before.png)\n![after](after.png)\n\n![the flow](demo.mp4)')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.ai-answer .ai-media-pic img').length >= 2 && !!document.querySelector('.ai-answer .ai-media-video')"), 'two thumbnails and a video card')
+      await click('.ai-answer .ai-media-pic')()
+    }, () => js<boolean>("!!document.querySelector('.modal .art-big img') && !document.querySelector('.ai-answer .ai-media-video video')")],
     // F15: laki-ui blocks in a bot's answer drawn with the UI kit: a stats row and a bars chart
     ['bots-ui', async () => {
       if (!helper) throw new Error('bots-work made no bot')
+      await key('Escape')() // bots-media's big picture
       await botSays(helper.bot, 'This week:\n\n```laki-ui\n{"type":"stats","items":[{"label":"merged","value":"8"},{"label":"open","value":"3","tone":"warn"}]}\n```\n\n```laki-ui\n{"ui":{"type":"chart","kind":"bars","each":"rows","x":"{{day}}","y":"{{n}}","label":"PRs merged"},"data":{"rows":[{"day":"Mon","n":3},{"day":"Tue","n":5},{"day":"Wed","n":2}]}}\n```')
       await waitFor(() => js<boolean>("document.querySelectorAll('.ai-answer .rd-ui').length >= 2"), 'its two blocks')
     }, () => js<boolean>("(([a, b]) => !!a?.shadowRoot?.querySelector('.k-stats') && !!b?.shadowRoot?.querySelector('svg'))([...document.querySelectorAll('.ai-answer .rd-ui')].slice(-2))")],

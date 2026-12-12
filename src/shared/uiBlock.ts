@@ -41,16 +41,18 @@ export function uiCap(text: string, max = UI_BLOCKS) {
 // a chat's button (do send): a prompt that is its label (trimmed, case aside) goes as your message; any other goes to the
 // box for you to read and send: an answer can't make you say words you didn't read
 export const sendOrFill = (label: string, prompt: string): 'send' | 'fill' => (!!label.trim() && label.trim().toLowerCase() === prompt.trim().toLowerCase() ? 'send' : 'fill')
-// where words only go: each block one line
+// where words only go: each block one line; V22: a picture on a line of its own (![what it shows](its path)), its words
 export const UI_WORDS = '(a chart: open Laki to see it)'
+const PIC_LINE = /^\s*!\[([^\]]*)\]\([^)\s]+\)\s*$/
 export function uiWords(text: string) {
-  if (!text.includes('laki-ui')) return text
+  if (!text.includes('laki-ui') && !text.includes('![')) return text
   const lines = text.split('\n')
   for (const f of fences(lines).reverse()) lines.splice(f.at, f.end - f.at + 1, UI_WORDS)
-  return lines.join('\n')
+  return lines.map(l => (m => (m ? `(${m[1].trim() || 'a picture'})` : l))(PIC_LINE.exec(l))).join('\n')
 }
 
 // the model's side (Laki AI's system text, a bot's): short, as every word is in every turn; test/ui-block checks it
 export const UI_EXAMPLE = '{"ui":{"type":"chart","kind":"bars","each":"rows","x":"{{day}}","y":"{{n}}","label":"PRs merged"},"data":{"rows":[{"day":"Mon","n":3},{"day":"Tue","n":5}]}}'
 export const UI_LINES = `For numbers over time, a comparison or a table of more than a few rows, add a fenced laki-ui block (the UI kit's JSON: an element, or {"ui", "data"}; the catalog is laki_extension_guide), drawn in the chat: \`\`\`laki-ui\n${UI_EXAMPLE}\n\`\`\`
-Say the same in words too: Telegram and a notification show words only.`
+Say the same in words too: Telegram and a notification show words only.
+To show a picture or a video you saved, put it as a Markdown image on a line of its own (![what it shows](its path)); only your artifacts and your workspaces' storage folders are shown.`

@@ -565,6 +565,7 @@ const api = {
   aiOpen: (p: In<typeof aiOpen>) => aiOpen(p),
   aiChatRm: (p: In<typeof aiChatRm>) => aiChatRm(p),
   aiImage: (p: In<typeof aiImage>) => aiImage(p), // a message's pasted image as a data URL
+  aiMedia: (p: In<typeof botWork.aiMedia>) => botWork.aiMedia(p), // V22: a picture or video an answer points at, its chat's roots only
   aiStop: ({ from, ...p }: In<typeof aiStop> & { from?: Who }) => aiStop(core.agentCaller(from) ? { chat: agentChat(String(from?.tab)) } : { chat: p.chat }), // quit: shutdown's alone
   aiContinue: (p: In<typeof aiContinue>) => aiContinue(p), // an ended chat (a spec's, unused 12 hours) taken up again
   aiTick: (p: { now?: number }) => aiTick(p.now), // tests move the clock

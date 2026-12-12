@@ -217,3 +217,15 @@ extension's chat, its buttons do nothing). A send button: `sendOrFill` by its la
 Reader; a link https only; every other do nothing. A Laki line (m.laki) draws its blocks inert. MarkdownView's `UiFence`:
 a fence not closed (markdown.ts `open`) is *drawing…*. ai.css: the block scrolls sideways in itself. main's smoke step
 `bots-ui`.
+
+V22: pictures and videos in the chat. markdown.ts `mediaRefs` (a paragraph of Markdown images, links or backticked paths
+alone, each by its extension, never a URL; test/ui-block.test.ts); MarkdownView's `ChatMedia` context, which Ai.tsx
+`Message` provides from `ChatAct.chat` (AiPage: `''`, a bot's chat: its id; a spec's or an extension's: none, the
+links as before; a Laki line: none). ChatMedia.tsx `MediaRow` asks botWork.ts `aiMedia` (gates: never an agent's;
+read) for each: refused or gone, the paragraph as it was (ponytail: one refused, all of them). The daemon decides:
+<data>/images for every chat, a bot's artifacts and its workspaces' storage folders, Laki AI's live workspaces' (a
+hidden one in Recording mode none), realpath'd, `artNo`, the extension the same after it, an image 10 MB, a video
+`MEDIA_MAX`; `src` only with `load` (a picture at once, a video on Play). `MediaBig` (Thumbs' too): ← →, Copy image
+(ui.tsx `copyImage`), Show in Finder (bridge.reveal). A GIF under reduced motion: its first frame on a canvas, Play.
+uiBlock.ts `uiWords`: a picture line is its words on Telegram, a push, the Bots list. `UI_LINES` says how to show one.
+main's smoke step `bots-media`. `test/chat-media.test.ts`.

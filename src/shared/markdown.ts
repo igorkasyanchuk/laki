@@ -389,6 +389,14 @@ export const imgsAsLinks = (h: string) => h.replace(/<img src="([^"]*)" alt="([^
 
 // X18, V22: a paragraph that is only a link, an image or a path in backticks (a line of its own): what it points at, and
 // which; whoever draws a chat (a bot's) may show it as a card
+// V22: a paragraph that is only pictures or videos (Markdown images, links or backticked paths, each a file by its
+// extension, never a URL): their refs, in order; a path inside a sentence isn't one (undefined)
+export const MEDIA_REF = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov)$/i
+export function mediaRefs(inl: Inline[]): string[] | undefined {
+  const parts = inl.filter(x => (typeof x === 'string' ? x.trim() : x.t !== 'br'))
+  const refs = parts.map(x => (typeof x === 'string' ? '' : x.t === 'img' ? x.src : x.t === 'a' ? x.href : x.t === 'code' ? x.text.trim() : ''))
+  return refs.length && refs.every(r => MEDIA_REF.test(r) && !/^[a-z][\w+.-]*:(?!\/\/\/)/i.test(r)) ? refs : undefined
+}
 export function loneRef(inl: Inline[]): { ref: string; as: 'a' | 'img' | 'code' } | undefined {
   const parts = inl.filter(x => typeof x !== 'string' || x.trim())
   const x = parts.length === 1 ? parts[0] : undefined

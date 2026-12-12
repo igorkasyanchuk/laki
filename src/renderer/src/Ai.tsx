@@ -9,12 +9,12 @@ import { api, bridge, openExternal } from './api'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
 import { linkWorkspaces, wsLink } from './links'
-import { Markdown, UiBlocks } from './MarkdownView'
+import { ChatMedia, Markdown, UiBlocks } from './MarkdownView'
+import { MediaBig, MediaRow } from './ChatMedia'
 import { type ChatUi, UiBlock } from './UiBlock'
 import { uiCap } from '../../shared/uiBlock'
-import { Modal } from './panels'
 import { type Complete, type Inserts, PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, Page, ScrollEdge, usePageSide, useToastLift } from './ui'
+import { ask as confirm, closeTo, escapes, Icon, IconButton, openFrom, Page, ScrollEdge, usePageSide, useToastLift } from './ui'
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
@@ -196,6 +196,7 @@ export function AiPage({
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('aiAsk', { text, queue: true }).catch(e => setErr(e.message)),
     fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),
+    chat: '', // Laki AI's own
   }), [])
   // an earlier chat taken up again: the one here goes in the list
   const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => (load(), loadPast()), e => setErr(e.message)))
@@ -600,16 +601,7 @@ export function Thumbs({ paths }: { paths: string[] }) {
         </span>
       )}
       {big && (
-        <Modal title="Image" onClose={() => closeTo(() => setBig(null))} wide loose>
-          <div className="art-big" data-zoom>
-            <BigPic src={big} alt="" />
-          </div>
-          <div className="buttons">
-            <button className="primary" onClick={() => closeTo(() => setBig(null))}>
-              Close
-            </button>
-          </div>
-        </Modal>
+        <MediaBig items={urls.flatMap((u, i) => (u ? [{ src: u, name: paths[i].split('/').pop() ?? 'image', path: paths[i] }] : []))} at={urls.filter(Boolean).indexOf(big)} onClose={() => closeTo(() => setBig(null))} />
       )}
     </span>
   )
@@ -644,6 +636,8 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   const src = useMemo(() => uiCap(link(items ? m.text.split('\n\n')[0] : m.text)), [m.text, link, !items]) // F15: its first 4 blocks drawn
   const chatAct = useContext(ChatAct) ?? NO_ACT
   const draw = useMemo(() => (json: string) => <UiBlock json={json} chat={chatAct} inert={!!m.laki} />, [chatAct, !!m.laki])
+  // V22: its pictures and videos, from what its chat may show (the daemon's aiMedia); none for a chat that gives no chat
+  const media = useMemo(() => (chatAct.chat === undefined ? undefined : (refs: string[], p: ReactNode) => <MediaRow chat={chatAct.chat!} refs={refs} fallback={p} />), [chatAct.chat])
   const [off, setOff] = useState<Set<string>>(new Set()) // the ones unticked
   const ticked = items?.filter(i => !off.has(i.id)) ?? []
   const answered = m.ask?.picked !== undefined
@@ -697,7 +691,9 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         {at}
         {act}
         <UiBlocks.Provider value={draw}>
-          <Markdown src={src} chat />
+          <ChatMedia.Provider value={media}>
+            <Markdown src={src} chat />
+          </ChatMedia.Provider>
         </UiBlocks.Provider>
         {!!m.images?.length && <Thumbs paths={m.images} /> /* a screenshot it took (laki_screenshot) */}
         {items && (

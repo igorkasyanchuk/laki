@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki AI and bots show the pictures, GIFs and short videos they saved right in their answers: thumbnails, a big view with ← →, a video on Play.
 - Agents keep the storage folder one way (screenshots, recordings, reports, data); scratch/ is cleared after 7 days, Laki's own folders never.
 - Laki AI and bots draw charts, numbers and tables in their answers (laki-ui blocks); on Telegram each is a line of words.
 - Bots: with Entry point on, each task gets a thread of its own; its workspaces report there, and the main chat shows one line when it's done or asks you. Tasks work at the same time; Stop in the main chat stops them all.

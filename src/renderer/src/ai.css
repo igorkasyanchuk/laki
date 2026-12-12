@@ -69,3 +69,14 @@ html.panel-glass .ai-window { background: color-mix(in srgb, var(--panel) 66%, t
 .ai-laki > summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-laki > summary > b { color: var(--fg); font-weight: 600; }
 .ai-laki[open] { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); }
+/* V22: pictures and videos an answer points at (ChatMedia.tsx): thumbnails in a row, 220px high at most; a video's card */
+.ai-media { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0; min-height: var(--h-m); }
+.ai-media-pic { position: relative; display: inline-flex; padding: 0; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); overflow: hidden; cursor: zoom-in; }
+.ai-media-pic img, .ai-media-pic canvas { display: block; max-height: 220px; max-width: min(100%, 360px); object-fit: contain; }
+.ai-media-play { position: absolute; left: var(--sp-2); bottom: var(--sp-2); display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ai-media-video { display: flex; flex-direction: column; gap: var(--sp-1); width: min(100%, 360px); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
+.ai-media-video video { width: 100%; max-height: 220px; border-radius: var(--r-s); background: var(--bg); }
+.ai-media-start { display: grid; place-items: center; height: 120px; border-radius: var(--r-s); background: var(--bg); }
+.ai-media-meta { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.ai-media-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-media-big { display: block; width: 100%; max-height: 70vh; }

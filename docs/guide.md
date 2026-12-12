@@ -2653,7 +2653,11 @@ choices. A button with `"do": "send"` sends its prompt back to the agent as your
 Elsewhere (the terminal, a shared page) it's the JSON as code. Laki AI and a bot draw one in their chat too (a chart, a
 row of numbers, a table, in the first four blocks of an answer): a button whose words are its own label sends them as
 your message, any other puts its words in the box for you to read and send. On Telegram, in a push and on the Bots
-list, a block is one line: *(a chart: open Laki to see it)*.
+list, a block is one line: *(a chart: open Laki to see it)*. A picture, a GIF or a short video it saved, on a line of
+its own (`![what it shows](its path)`), shows in the message: thumbnails in a row (a click shows one big: ← →, *Copy
+image*, *Show in Finder*), a GIF that plays (reduced motion: Play), a video card that loads only when you press Play.
+Only what that chat may show: a bot's own artifacts and its workspaces' storage folders, Laki AI's live workspaces';
+anything else, or a picture on the web, stays a link.
 
 ### One next step
 

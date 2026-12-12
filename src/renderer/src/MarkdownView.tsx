@@ -7,7 +7,7 @@ import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
 import { Icon, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
-import { type Block, ghRefs, type Inline, loneRef, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
+import { type Block, ghRefs, type Inline, loneRef, mediaRefs, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
 import { LinkPeek } from './LinkPeek'
 import type { Peek } from './LinkPeek'
@@ -36,9 +36,15 @@ const UiFence = ({ text, open }: { text: string; open?: boolean }) => {
 // X18, V22: a paragraph that is only a link, an image or a path in backticks (markdown.ts loneRef): whoever provides it (a
 // bot's chat) may draw it as a card (a page, a picture); it gets the paragraph as it would be drawn, to fall back to
 export const LoneRefs = createContext<((r: { ref: string; as: 'a' | 'img' | 'code' }, p: React.ReactNode) => React.ReactNode) | undefined>(undefined)
+// V22: a paragraph of pictures or videos alone (markdown.ts mediaRefs): whoever provides it (a chat: ChatMedia.tsx) draws
+// them; it gets the paragraph as it would be drawn, for what it may not show
+export const ChatMedia = createContext<((refs: string[], p: React.ReactNode) => React.ReactNode) | undefined>(undefined)
 function LoneP({ inl }: { inl: Inline[] }) {
   const draw = useContext(LoneRefs)
+  const media = useContext(ChatMedia)
   const p = <p>{inl.map(mdInline)}</p>
+  const refs = media && mediaRefs(inl)
+  if (refs) return media(refs, p)
   const r = draw && loneRef(inl)
   return r ? draw(r, p) : p
 }

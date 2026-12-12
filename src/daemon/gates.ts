@@ -69,6 +69,7 @@ export const GATES: Record<string, Gate> = {
   aiBackendTest: { who: 'from', agent: { no: "ask a backend with the user's plan or key" }, remote: 'no' },
   aiHelp: { who: 'open', agent: 'ok', remote: 'full' },
   aiImage: { who: 'from', agent: { no: "read a picture from the user's Laki AI chats" }, remote: 'answer', read: true },
+  aiMedia: { who: 'from', agent: { no: "read a picture or video from the user's Laki AI and bot chats" }, remote: 'answer', read: true },
   aiKey: { who: 'from', agent: { no: "read or set Laki AI's key" }, remote: 'no' },
   botToken: { who: 'from', agent: { no: "set a bot's claude sign-in token (the user's)" }, remote: 'no' },
   aiNew: { who: 'from', agent: 'ok', remote: 'answer' },
@@ -617,7 +618,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats'.split(' '))
+export const READ_METHODS = new Set('state aiMedia botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats'.split(' '))
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method

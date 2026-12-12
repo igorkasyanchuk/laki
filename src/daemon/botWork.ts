@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
@@ -17,13 +17,13 @@ import { DONE_ASK } from '../shared/botDone.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
 import { execGroup } from './resources.ts'
-import { MAX_TEXT } from './files.ts'
+import { MAX_TEXT, MEDIA_MAX } from './files.ts'
 import { realOf } from './wrapBox.ts'
-import { artFile, artifactList, artifacts, links } from './artifacts.ts'
+import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
-import { inRig } from './dir.ts'
+import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { todoListAdd } from './notes.ts'
@@ -585,6 +585,42 @@ export function botArtifactRead(o: { id?: string; path?: string }) {
   if (!roots.some(r => within(r, p) && p !== r) || !statSync(p).isFile()) throw new Error('only its artifacts')
   if (statSync(p).size > READ_MAX) throw new Error(`over ${READ_MAX >> 10} KB: Show in Finder`)
   return { text: readFileSync(p, 'utf8') }
+}
+// V22: a picture or a short video an answer points at, for its chat to draw (Ai.tsx ChatMedia). The daemon decides,
+// never the window: the roots a chat may show (<data>/images: every chat's; a bot's: its artifacts and the storage
+// folders of the workspaces it started; Laki AI's own: live workspaces' storage folders), each realpath'd, nothing that
+// leaves one (a link out), nothing hidden there (.vault, .laki-secrets) nor kept chats or scratch/ (artNo), a workspace
+// hidden in Recording mode none; by extension only; an image IMAGE_MAX, a video MEDIA_MAX. A relative path: tried in
+// those roots in that order. Refused and gone say the same. src (a data URL) only with load: the first call is the card's
+export const MEDIA_TYPES: Record<string, readonly ['image' | 'video', string]> = { png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], webp: ['image', 'image/webp'], gif: ['image', 'image/gif'], svg: ['image', 'image/svg+xml'], mp4: ['video', 'video/mp4'], webm: ['video', 'video/webm'], mov: ['video', 'video/quicktime'] }
+const IMAGE_MAX = 10 << 20
+export function aiMedia(o: { chat?: unknown; path?: unknown; load?: unknown }) {
+  const chat = typeof o.chat === 'string' ? o.chat : ''
+  const raw = String(o.path ?? '').trim().replace(/^file:\/\//i, '')
+  const type = MEDIA_TYPES[extname(raw).slice(1).toLowerCase()]
+  const no = new Error('not a picture or video it may show')
+  if (!raw || !type || /^[a-z][\w+.-]*:/i.test(raw)) throw no // a link (https, data…): never fetched, the window's link
+  const id = botIdOf(chat)
+  if (id) findBot(id)
+  const veiled = (w: Workspace) => !!state.settings?.recording && (!!w.private || !!state.projects.find(x => x.id === w.project)?.private)
+  const storages = state.workspaces.filter(w => w.storage && !w.host && !w.archived && !veiled(w) && (id ? w.fromBot?.id === id : chat === ''))
+  const roots = [join(dir, 'images'), ...(id ? [artDir(id)] : []), ...storages.map(w => w.storage!)].filter(r => existsSync(r)).map(r => realpathSync(r))
+  for (const at of isAbsolute(raw) ? [raw] : roots.map(r => join(r, raw))) {
+    let real: string
+    try {
+      real = realpathSync(at)
+    } catch {
+      continue
+    }
+    const r = roots.find(r => within(r, real) && real !== r)
+    if (!r || artNo(relative(r, real)) || extname(real).toLowerCase() !== extname(raw).toLowerCase()) continue
+    const st = statSync(real)
+    if (!st.isFile()) continue
+    const max = type[0] === 'image' ? IMAGE_MAX : MEDIA_MAX
+    if (st.size > max) throw new Error(`over ${max >> 20} MB`)
+    return { kind: type[0], name: basename(real), size: st.size, path: real, ...(o.load === true && { src: `data:${type[1]};base64,${readFileSync(real).toString('base64')}` }) }
+  }
+  throw no
 }
 export function botArtifactRm(o: { id?: string; path?: string }) {
   const b = findBot(o.id)
