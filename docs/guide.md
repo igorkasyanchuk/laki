@@ -859,8 +859,11 @@ the next. When the bar is narrow, whole groups
 fold into ⋯ from the right. *Customize toolbar…* (a right click on the bar's empty room, View › Customize Toolbar…, or
 Settings › Theme & type) picks which show and their order (Space shows or hides one, ⌥↑ ⌥↓ move it); a hidden one is in
 ⋯, its key and ⌘K still work. Full screen, Layout and Share live view can be added; ⋯ and Run always stay.
-Tabs that don't fit go behind a *+n* button (its mark is the most urgent of them: waiting, then stopped, then
-working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach them all, and a tab dropped on *+n* goes last.
+Tabs keep a readable width (never thinner than about 150 px); those that don't fit go behind a *+N ▾* button, on top
+or bottom (its mark is the most urgent of them: waiting, then stopped, then working; amber when one waits for you, the
+accent when one is done): a click lists every tab of the workspace, the hidden ones first, each with its color, its
+state (waiting, running, done, idle, asleep) and its profile; a click shows it, its × closes it. The selected tab always
+shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
 - info (⌘I): the side panel on *Info* (below);
 - editor: opens the workspace in Cursor (its app by either name: its shell command is `grok-build` now, `cursor` still works), Zed, VS Code, Windsurf, Antigravity, Sublime Text, JetBrains IDEs, Xcode, Finder,
   Terminal, iTerm, Warp or Ghostty (the ones installed). ⌘E opens the project's editor: the last one you picked in

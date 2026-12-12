@@ -1555,6 +1555,16 @@ test('fitTabs: all fit; the selected one kept when it would be hidden; no room: 
   assert.deepEqual(fitTabs([], 500, -1, 96), { shown: [], hidden: [] })
 })
 
+test('fitTabs (U24): +N ▾ takes its own width, not a tab\'s; the last tab kept when picked; too narrow: only the selected', async () => {
+  const { fitTabs } = await import('../src/renderer/src/toolbar.ts')
+  // 4 tabs at 152 in 600: 608 doesn't fit; the button's 58 leaves 542, room for 3 (a tab's 152 would leave 2)
+  assert.deepEqual(fitTabs(Array(4).fill(152), 600, 0, 152), { shown: [0, 1, 2], hidden: [3] })
+  assert.deepEqual(fitTabs(Array(4).fill(152), 600, 0, 152, 152), { shown: [0, 1], hidden: [2, 3] })
+  assert.deepEqual(fitTabs(Array(6).fill(152), 600, 5, 152), { shown: [0, 1, 5], hidden: [2, 3, 4] }) // the selected one at the end
+  assert.deepEqual(fitTabs(Array(6).fill(152), 100, 3, 152), { shown: [3], hidden: [0, 1, 2, 4, 5] }) // narrower than one tab
+  assert.deepEqual(fitTabs(Array(3).fill(152), -40, 2, 152), { shown: [2], hidden: [0, 1] }) // no counts below zero
+})
+
 test('toolbarOf: the default when unset; hidden ones for ⋯; an unknown id dropped; a new one added once, at its place', async () => {
   const { toolbarOf, TOOLBAR_ITEMS, collapseOf } = await import('../src/renderer/src/toolbar.ts')
   const items = [{ id: 'a' }, { id: 'b' }, { id: 'c', off: true }, { id: 'd' }]

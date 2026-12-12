@@ -57,7 +57,7 @@
   --lift-3: 0 20px 60px rgba(0, 0, 0, 0.5);
   --h-s-base: 22px; --h-m-base: 28px; --h-l-base: 34px;
   --h-s: round(nearest, calc(var(--h-s-base) * var(--density)), 1px); --h-m: round(nearest, calc(var(--h-m-base) * var(--density)), 1px); --h-l: round(nearest, calc(var(--h-l-base) * var(--density)), 1px);
-  --tab-min: 120px;
+  --tab-min: 152px;
   /* the main panel's left edge: where the terminal's text starts (--pane-x, a look's or Settings' padding sets it on
      .app) and where text after a strip's leading icon does (--pane-x2); --pane-r the strips' right */
   --pane-x: 10px; --pane-icon: 14px; --pane-x2: calc(var(--pane-x) + var(--pane-icon) + var(--sp-3)); --pane-r: var(--sp-3); /* a tab's least width over the terminals: its mark and about 8 characters (TabList's fitTabs) */
@@ -854,10 +854,16 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 /* the tabs over the terminals (TabList): the room they have, as many as fit at --tab-min, the rest behind +n */
 .tab-list { display: flex; align-items: inherit; gap: 1px; flex: 1 1 0; min-width: 0; align-self: stretch; overflow: clip; } /* the bar's: its bottom line (flex-end), or the middle where a design or look centers its tabs */
 .tab-list:empty { visibility: hidden; } /* no workspace: no pill with nothing in it (its room kept) */
-.tabbar .tab-list > .tab { flex: 0 1 auto; min-width: 0; } /* a short name keeps its own width: fitTabs' count leaves each about --tab-min when they shrink */
-.tab-list > .tab.review-tab { flex: none; }
+:is(.tabbar, .tabstrip.bottom) .tab-list > .tab { flex: 0 1 auto; min-width: min(var(--tab-min), 100%); } /* U24: never thinner than --tab-min (fitTabs puts the rest behind +N); a short name keeps its own width */
+.tab-list > .tab.review-tab { flex: none; min-width: 0; }
+.tabstrip.bottom > .tab-list { align-self: stretch; }
 .tab-more { align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-s); padding: 0 var(--sp-3); margin-left: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .tab-more:hover { color: var(--fg); background: var(--hover); }
+.tab-more[data-tone='waiting'] { border-color: color-mix(in srgb, var(--waiting) 60%, transparent); color: var(--waiting); } /* U24: a hidden tab asks you */
+.tab-more[data-tone='done'] { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent-ink); } /* one finished */
+.menu-x:hover { color: var(--error); }
+.tab-sw { display: inline-flex; align-items: center; gap: var(--sp-1); } /* the switcher's row: the tab's color as a dot, its state */
+.tab-sw::before { content: ''; width: var(--sp-2); height: var(--sp-2); border-radius: var(--r-pill); background: var(--tab-c, var(--muted)); }
 /* the toolbar's groups (TabBar: toolbar.ts' view, open elsewhere, workspace, extensions), a capsule each, then ⋯ and
    Run; the sidebar's top row the same way. A look's capsule (glass or flat) is the .capsule rule's */
 .tabbar > .tool-group, .tabbar > .tool-end { margin: 0 0 0 var(--sp-2); }

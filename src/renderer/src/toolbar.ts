@@ -74,13 +74,14 @@ export function collapseOf(groups: { id: string; n: number }[], room: number, bu
   return out
 }
 
-// which tabs show in available px, each at least min wide, the rest behind a +n button (a tab's min wide): in order,
-// the selected one always shown (it takes the last slot when it would be hidden); no room: only the selected
-export function fitTabs(widths: number[], available: number, selected: number, min: number): { shown: number[]; hidden: number[] } {
+// which tabs show in available px, each at least min wide, the rest behind a +N ▾ button (more px, its own width, not
+// a tab's: U24): in order, the selected one always shown (it takes the last slot when it would be hidden); no room:
+// only the selected
+export function fitTabs(widths: number[], available: number, selected: number, min: number, more = 58): { shown: number[]; hidden: number[] } {
   const w = widths.map(x => Math.max(x, min))
   const all = w.map((_, i) => i)
   if (w.reduce((s, x) => s + x, 0) <= available) return { shown: all, hidden: [] }
-  const room = available - min
+  const room = available - more
   const shown: number[] = []
   let used = 0
   for (const i of all) {

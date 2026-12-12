@@ -106,22 +106,25 @@ export function tabTip(ts: TabView[], o: TabTipOf) {
   ].join('\n')
 }
 
+// U24: a tab's state in words (the +N ▾ switcher's line under its name)
+const tabSays = (t: TabView) => (t.asleep ? 'asleep' : t.status === 'waiting' ? 'waiting' : t.status === 'running' ? 'running' : t.status === 'exited' ? 'ended' : t.done ? 'done' : 'idle')
 export function TabList({ app }: { app: AppCtx }) {
-  const { accountsOf, byId, call, costsOn, toast, ctxLook, ctxOn, group, groups, kt, narrow, newTabActions, openMenu, openReview, quickNew, reviewOn, reviewSeen, reviewTab, selectGroup, settings, statKey, ws } = app
+  const { accountsOf, byId, call, closeTabs, costsOn, toast, ctxLook, ctxOn, group, groups, kt, narrow, newTabActions, openMenu, openReview, quickNew, reviewOn, reviewSeen, reviewTab, selectGroup, settings, statKey, ws } = app
   const reviewDot = reviewTab && !reviewOn && reviewSeen[ws!.id] !== undefined && reviewSeen[ws!.id] !== statKey
   const keyOff = reviewTab ? 1 : 0 // the review's tab takes ⌘1
-  // over the terminals: as many tabs as fit at --tab-min each, the rest behind +n (fitTabs); the selected one always
-  // shows. One ResizeObserver, its width read as it changes. A strip beside them scrolls instead
-  const fit = app.tabsAt === 'top'
+  // over the terminals or under them: as many tabs as fit at --tab-min each, the rest behind +N ▾ (fitTabs); the
+  // selected one always shows. One ResizeObserver, its width read as it changes. A strip beside them scrolls instead
+  const fit = app.tabsAt === 'top' || app.tabsAt === 'bottom'
   const box = useRef<HTMLDivElement>(null)
   useFlip(box, '.tab-list', { axis: 'x', soft: true }) // V12: a tab dropped in a new place, the others slide aside (ui.tsx; a strip's: TabStrip)
-  const [room, setRoom] = useState({ w: 0, min: 120 })
+  const [room, setRoom] = useState({ w: 0, min: 152, more: 58 })
   const measure = () => {
     const el = box.current
     if (!el) return
-    const min = parseFloat(getComputedStyle(el).getPropertyValue('--tab-min')) || 120
+    const min = parseFloat(getComputedStyle(el).getPropertyValue('--tab-min')) || 152
     const w = el.clientWidth - [...el.querySelectorAll<HTMLElement>(':scope > .review-tab, :scope > .newtab-btn')].reduce((s, x) => s + x.offsetWidth, 0)
-    setRoom(r => (r.w === w && r.min === min ? r : { w, min }))
+    const more = Math.max(58, el.querySelector<HTMLElement>(':scope > .tab-more')?.offsetWidth ?? 0) // +N ▾ as drawn (+12 is wider than +2)
+    setRoom(r => (r.w === w && r.min === min && r.more === more ? r : { w, min, more }))
   }
   useLayoutEffect(() => {
     if (!fit || !box.current) return
@@ -131,20 +134,36 @@ export function TabList({ app }: { app: AppCtx }) {
   }, [fit])
   useLayoutEffect(() => void (fit && measure()), [fit, !!reviewTab, ws?.id]) // the Review tab come or gone: the list's own size the same
   const sel = groups.indexOf(group!)
-  const { shown, hidden } = fit && room.w ? fitTabs(groups.map(() => room.min), room.w, sel, room.min) : { shown: groups.map((_, i) => i), hidden: [] as number[] }
+  const { shown, hidden } = fit && room.w ? fitTabs(groups.map(() => room.min), room.w, sel, room.min, room.more) : { shown: groups.map((_, i) => i), hidden: [] as number[] }
   const out = hidden.map(i => groups[i])
   const outTabs = out.flatMap(g => tabsOf(g).map(byId).filter((t): t is TabView => !!t))
   const waits = outTabs.filter(t => t.status === 'waiting').length
+  const dones = outTabs.filter(t => t.done && t.status !== 'waiting').length
+  // U24: every tab of the workspace, the hidden ones first: its color and state, its name, what it's doing; a click
+  // shows it (in the bar), its × closes it
+  const switcher = (): MenuItem[] => {
+    const row = (g: (typeof groups)[number]) => (ts => ({
+      label: ts.map(t => t.name).join(' · '),
+      mark: <span className="tab-sw" style={colorVar(colorOf(ts[0]))}><Glyph s={ts.length > 1 ? rollup(ts) : ts[0] ? tabGlyph(ts[0]) : 'idle'} /></span>,
+      sub: [...new Set(ts.map(tabSays))].join(' · ') + (ts[0]?.kind === 'agent' && ts[0].preset ? ` · ${ts[0].preset}` : ''),
+      ...(g === group && !reviewOn && { hint: ON }),
+      close: { label: 'Close tab', run: () => closeTabs(ts) },
+      run: () => selectGroup(g),
+    }) as MenuItem)(tabsOf(g).map(byId).filter((t): t is TabView => !!t))
+    return [{ head: `Hidden (${out.length})` }, ...out.map(row), { head: 'Shown' }, ...shown.map(i => row(groups[i]))]
+  }
   const more = out.length > 0 && (
     <button
       type="button"
       className="tab-more nodrag"
       data-gi={groups.length}
-      aria-label={`${out.length} more tab${out.length === 1 ? '' : 's'}${waits ? `, ${waits} waiting` : outTabs.some(t => t.failed) ? `, ${outTabs.filter(t => t.failed).length} stopped` : outTabs.some(t => t.status === 'running') ? ', working' : ''}`}
+      data-tone={waits ? 'waiting' : dones ? 'done' : undefined}
+      aria-label={`${out.length} more tab${out.length === 1 ? '' : 's'}${waits ? `, ${waits} waiting` : outTabs.some(t => t.failed) ? `, ${outTabs.filter(t => t.failed).length} stopped` : dones ? `, ${dones} done` : outTabs.some(t => t.status === 'running') ? ', working' : ''}`}
       aria-haspopup="menu"
-      onClick={e => openMenu(e, out.map(g => (ts => ({ label: ts.map(t => t.name).join(' · '), sub: ts[0]?.kind === 'agent' ? ts[0].preset : undefined, mark: <Glyph s={ts.length > 1 ? rollup(ts) : ts[0] ? tabGlyph(ts[0]) : 'idle'} />, run: () => selectGroup(g) }) as MenuItem)(tabsOf(g).map(byId).filter((t): t is TabView => !!t))), 'right')}
+      onClick={e => openMenu(e, switcher(), 'right')}
     >
       <Glyph s={rollup(outTabs)} />+{out.length}
+      <Icon name="chevron" size={10} />
     </button>
   )
   const body = (

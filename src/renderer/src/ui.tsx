@@ -1171,7 +1171,7 @@ export async function copyImage(img: HTMLImageElement) {
   const png = new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error("couldn't copy it"))), 'image/png'))
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
 }
-type ItemBase = { toggle?: boolean /* on or off: a switch at its end (a menuitemcheckbox) */; off?: boolean; label: string; icon?: IconName; mark?: ReactNode; hint?: string; key?: string; danger?: boolean; good?: boolean; indent?: boolean; sub?: string; pill?: string; tone?: 'good' | 'warn'; note?: string /* after its label, muted: New workspace's plan left */; noteTone?: 'warn'; star?: { on: boolean; set: (on: boolean) => void } /* a star at its end: a favorite, set without closing the menu */; mono?: boolean; foot?: boolean; tip?: string; font?: string } // font: its label drawn in it (a CSS font-family: the font pickers')
+type ItemBase = { toggle?: boolean /* on or off: a switch at its end (a menuitemcheckbox) */; off?: boolean; label: string; icon?: IconName; mark?: ReactNode; hint?: string; key?: string; danger?: boolean; good?: boolean; indent?: boolean; sub?: string; pill?: string; tone?: 'good' | 'warn'; note?: string /* after its label, muted: New workspace's plan left */; noteTone?: 'warn'; star?: { on: boolean; set: (on: boolean) => void } /* a star at its end: a favorite, set without closing the menu */; close?: { label: string; run: () => void } /* U24: an × at its end on hover (the tab switcher's Close tab): it runs and the menu closes */; mono?: boolean; foot?: boolean; tip?: string; font?: string } // font: its label drawn in it (a CSS font-family: the font pickers')
 export type MenuItem =
   | (ItemBase & { run: () => void; cmd?: () => void; items?: never }) // cmd: what a ⌘-click or ⌘⏎ does instead (the + menu's: a tab of its own)
   | (ItemBase & { items: MenuItem[]; run?: never }) // a submenu: hover, a click, → or ⏎ opens it beside
@@ -1494,6 +1494,11 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
             onClick={e => (e.stopPropagation(), setStars(s => ({ ...s, [it.label]: !starred })), it.star!.set(!starred))}
           >
             <Icon name="star" size={12} />
+          </span>
+        )}
+        {it.close && (
+          <span role="button" className="menu-star menu-x" aria-label={it.close.label} data-tip={it.close.label} onClick={e => (e.stopPropagation(), onClose(), it.close!.run())}>
+            <Icon name="x" size={12} />
           </span>
         )}
         {it.toggle !== undefined && (
