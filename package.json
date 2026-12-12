@@ -61,10 +61,10 @@
     "@lydell/node-pty-darwin-x64": "1.2.0-beta.18"
   },
   "devDependencies": {
-    "@blocknote/core": "^0.57.0",
-    "@blocknote/mantine": "^0.57.0",
+    "@blocknote/core": "^0.57.1",
+    "@blocknote/mantine": "^0.57.1",
     "@blocknote/react": "^0.57.0",
-    "@mantine/core": "^9.8.3",
+    "@mantine/core": "^9.9.0",
     "@mantine/hooks": "^9.8.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
