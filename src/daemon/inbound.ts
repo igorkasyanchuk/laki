@@ -66,7 +66,7 @@ async function baseOf(p: Project, now: number) {
   const runs = (JSON.parse((await gh(['run', 'list', '--repo', repo, '--branch', branch, '--limit', '20', '--json', 'databaseId,status,conclusion,headSha,workflowName,displayTitle,url,event'])) || '[]') ?? []) as R[]
   const ended = runs.filter(r => r?.status === 'completed' && !/^pull_request/.test(r.event ?? ''))
   const sha = ended[0]?.headSha
-  if (!sha) return
+  if (!sha || runs.some(r => r?.headSha === sha && r.status !== 'completed' && !/^pull_request/.test(r.event ?? ''))) return // still running there: the state stands
   const latest = new Map<string, R>() // each workflow's newest run on that commit (a re-run's after a failure counts)
   for (const r of ended) if (r.headSha === sha && !latest.has(r.workflowName ?? '')) latest.set(r.workflowName ?? '', r)
   const failed = [...latest.values()].find(r => FAILED.test(r.conclusion ?? ''))
@@ -79,7 +79,7 @@ async function baseOf(p: Project, now: number) {
   const head = { project: { id: p.id, name: p.name }, base: { branch, sha, check: one.workflowName ?? '', title: String(one.displayTitle ?? ''), url: one.url, ...(pr && { pr }) } }
   if (!failed) return void widgetEvent('base.fixed', head, undefined, undefined, from)
   const log = await gh(['run', 'view', String(failed.databaseId), '--repo', repo, '--log-failed']).catch(() => '')
-  widgetEvent('base.failed', { ...head, base: { ...head.base, log: redact(log.slice(-LOG_TAIL)) } }, undefined, undefined, from)
+  widgetEvent('base.failed', { ...head, base: { ...head.base, log: redact(log).slice(-LOG_TAIL) } }, undefined, undefined, from)
 }
 // a PR's workspace here (its PR scan found it): the event goes to it, so a run that runs here uses it, and a second
 // event while one of its runs is live starts none (workflow.ts fromEvent)

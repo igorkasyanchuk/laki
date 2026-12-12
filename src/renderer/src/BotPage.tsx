@@ -80,7 +80,7 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
       {on ? (
         <iframe className="bot-page-frame" title={info.name} src={info.src} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy" />
       ) : (
-        <button type="button" className="bot-page-run" tabIndex={-1} onClick={() => runs?.run(k)} aria-label={`Run ${info.name}`}>
+        <button type="button" className="bot-page-run" onClick={() => runs?.run(k)} aria-label={`Run ${info.name}`}>
           <Icon name="run" size={14} /> Run
         </button>
       )}

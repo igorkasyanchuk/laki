@@ -401,7 +401,7 @@ const threads = new Map<string, Thread>()
 // it waited behind. The Mac's (aiHooks.local's) are kept in the chat's file too (`queued`) and go as it loads again after a
 // restart (aiResume: the AI page's chat as the daemon starts; another chat as it's opened). ponytail: a phone's or
 // Telegram's aren't kept: their sender's gates don't outlive its socket, and a restart never runs them with the Mac's
-type Queued = { text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean; at?: number } // origin, laki: whose it is when not the user's, kept to its turn; at (A15): when it was queued, a bot's other chats drained oldest first
+type Queued = { text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean; at?: number; target?: string /* A26: the box's thread, or here */ } // origin, laki: whose it is when not the user's, kept to its turn; at (A15): when it was queued, a bot's other chats drained oldest first
 export const aiHooks: { local?: Rpc; tgControl?: () => boolean } = {} // main.ts: the Mac's own rpc (a window's, the CLI's); Telegram at its Control level
 const QUEUE_MAX = 10
 // the chats whose ask is at work, each its stop: one ask per chat, AI_AT_ONCE chats at a time (a new extension starts
@@ -721,7 +721,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
   if (p.queue && (busy.has(t.id) || elsewhere)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
-    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), at: Date.now() })
+    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
     changed(t)
     return { queued: t.queue.length }
   }
@@ -738,7 +738,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   }
   // A26: Dispatch: a router's main chat, the user's own message (no other bot's, routine's, Laki's or client's): where it
   // goes first; there, no turn here
-  if (bot?.router && t.id === botChat(bot.id) && !from && !p.sender && !p.laki && !answering) {
+  if (bot?.router && t.id === botChat(bot.id) && !from && !p.sender && !p.laki && !answering && p.target !== 'here') { // here: the user's Answer here (botRoute.ts place)
     const r = await dispatch(bot, t.id, ask, images, p.target, o => aiAsk(o, rpc), usd => botSpend(t.id, usd))
     if (r) return (setImmediate(() => drain(t)), r)
   }
@@ -848,7 +848,7 @@ function drain(t: Thread) {
   if (!next.length) return
   const text = next.map(q => q.text).filter(Boolean).join('\n\n')
   setImmediate(() =>
-    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki }, next[0].rpc).catch(e => {
+    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).catch(e => {
       if (t.chat.findLast(m => m.role === 'user')?.text === text) return // it asked: its end went on to the rest
       if (busy.has(t.id) || (b => !!b && !!aiWake.active(b) && aiWake.active(b) !== t.id)(botIdOf(t.id))) return void ((t.queue ??= []).unshift(...next), changed(t)) // its bot at work in another chat (A15): that turn's end sends it
       say(t, 'error', `Not sent (${(e as Error).message}): ${text}`)

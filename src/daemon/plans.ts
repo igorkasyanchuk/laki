@@ -185,8 +185,20 @@ export function planCopy(o: { page?: Partial<Ref>; to?: string; kind?: PlanKind 
   return planOf(idOf(o.to), kind, s, to)
 }
 
-// A23: a task's spec (bots.ts): its title and ticked items, or none when it's gone
+// A23: a task's spec (bots.ts botsView, each view): its title and ticked items, or none when it's gone. ponytail: read
+// again after BRIEF_MS, not on each view (a change shows up to 2 s late)
+const BRIEF_MS = 2000
+const briefs = new Map<string, { at: number; v: ReturnType<typeof briefOf> }>()
 export function planBrief(project: string, slug: string) {
+  const k = `${project}/${slug}`
+  const had = briefs.get(k)
+  if (had && Date.now() - had.at < BRIEF_MS) return had.v
+  const v = briefOf(project, slug)
+  if (briefs.size > 500) briefs.clear()
+  briefs.set(k, { at: Date.now(), v })
+  return v
+}
+function briefOf(project: string, slug: string) {
   try {
     const p = planOf(findProject(project).id, 'spec', slug, folderOf({ project, kind: 'spec', slug }))
     return { title: p.title, ...(p.steps && { steps: p.steps }) }

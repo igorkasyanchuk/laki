@@ -50,6 +50,7 @@ test("X18: a bot's page: 200 with the sandbox CSP for its own key; 401 for anoth
   assert.equal((await fetch(`${at}/bot-page/${zKey}/${a.id}/report.html`)).status, 401)
   assert.equal((await fetch(`${at}/bot-page//${a.id}/report.html`)).status, 401, 'no key')
   assert.equal((await fetch(`${at}/bot-page/x/${a.id}/report.html`)).status, 401)
+  assert.equal((await fetch(`${at}/bot-page/x/%E0/report.html`)).status, 401, 'a bad escape: refused, never a throw')
   for (const bad of ['.vault/x.html', '.VAULT/x.html', 'out.html', 'app.js', 'big.html', '..%2F..%2F..%2Foutside.html', '%2Fetc%2Fhosts.html', 'none.html'])
     assert.equal((await fetch(`${at}/bot-page/${key}/${a.id}/${bad}`)).status, 404, bad)
   await assert.rejects(rig.rpc('botPage', { id: a.id, path: 'out.html' }), /only its own artifacts/)

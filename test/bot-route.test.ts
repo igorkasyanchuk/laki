@@ -88,6 +88,16 @@ test('A26: a router bot: its message to the named thread (no turn here), bad JSO
   await until(async () => (await chat('t1')).some((m: any) => m.role === 'user' && m.text === 'fix the docs typo'), 'asked in Map')
   assert.equal((await chat()).find((m: any) => m.at === msg.at).route.by, 'you')
 
+  // Answer here: asked here, never routed again (the router would send it to Docs)
+  await idle('t1')
+  route = { to: 'thread', thread: 't2', sure: true }
+  const n = routed
+  const back = await rig.rpc('botRouteMove', { id: bot.id, at: msg.at, to: 'here' })
+  assert.match(back.said, /Answering here/)
+  await until(async () => (await chat()).some((m: any) => m.role === 'user' && m.text === 'fix the docs typo' && !m.route), 'asked here')
+  await idle()
+  assert.equal(routed, n, 'not routed again')
+
   // three in a row: three routes, one at a time (never joined as one)
   await idle('t1')
   route = { to: 'thread', thread: 't2', sure: true }

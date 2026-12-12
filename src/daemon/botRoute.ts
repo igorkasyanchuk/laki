@@ -78,7 +78,7 @@ export function routeParse(b: Bot, out: string): (BotRoute & { sure: boolean; ra
 // ---------- the dispatch itself (ai.ts aiAsk calls dispatch; a chat's insides through ai.ts' routeInner, read as it runs:
 // the two import each other)
 export type RouteInner = { ask: Ask; say: (chat: string, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => AiMsg; msgs: (chat: string) => AiMsg[]; changed: (chat: string) => void; hold: (chat: string, stop?: () => void) => void; free: (chat: string) => void; busy: (chat: string) => boolean; stop: (chat: string) => void; unqueue: (chat: string, text: string) => void }
-type Ask = (o: { chat: string; text: string; images?: string[]; queue?: boolean }) => Promise<unknown>
+type Ask = (o: { chat: string; text: string; images?: string[]; queue?: boolean; target?: string }) => Promise<unknown>
 const WAIT_MS = 10 * 60_000 // a not-sure message's card, then here
 const waits = new Map<string, NodeJS.Timeout>() // its card's id → its timer
 const title = (b: Bot, id?: string) => b.threads?.find(t => t.id === id)?.title ?? id ?? ''
@@ -155,7 +155,7 @@ export function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = r
     const msgs = routeInner.msgs(chat)
     msgs.splice(msgs.indexOf(m), 1)
     routeInner.changed(chat)
-    void ask({ chat, text: m.text, images: m.images, queue: true }).catch(e => routeInner.say(chat, 'error', `Not sent: ${(e as Error).message}`))
+    void ask({ chat, text: m.text, images: m.images, queue: true, target: 'here' }).catch(e => routeInner.say(chat, 'error', `Not sent: ${(e as Error).message}`)) // here: not routed again
     return started.length ? `Answering here. Started there meanwhile: ${started.join(', ')} (archive them if they're not wanted)` : 'Answering here.'
   }
   const said = go(b, chat, m, { ...to, by: 'you' }, ask).text

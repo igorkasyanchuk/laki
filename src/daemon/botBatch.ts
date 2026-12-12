@@ -131,7 +131,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
 function pump(b: BotBatch) {
   if (b.status !== 'running') return
   const bot = state.bots?.find(x => x.id === b.bot)
-  if (!bot) return void Object.assign(b, { status: 'cancelled', end: Date.now() })
+  if (!bot) return void (Object.assign(b, { status: 'cancelled', end: Date.now() }), save(b.bot))
   const maps = mapsOf(b)
   const room = b.sequential ? 1 : Math.max(1, bot.wip ?? BOT_WIP)
   let busy = maps.filter(x => x.status === 'running').length

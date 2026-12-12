@@ -107,7 +107,7 @@ export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onS
   )
 }
 
-type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string; inbox?: string }
+type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string; inbox?: string; inboxName?: string }
 const TEXT = /\.(md|txt|json|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
 export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void }) {
@@ -133,7 +133,7 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
           {inboxes.map(([box, files]) => (
             <div key={box} className="bot-inbox-ws">
               <div className="muted small">
-                {box.replace(/-[a-z0-9]+$/, '')} · {mb(files.reduce((n, a) => n + a.size, 0))} of {INBOX_MAX >> 20} MB
+                {files[0].inboxName ?? box} · {mb(files.reduce((n, a) => n + a.size, 0))} of {INBOX_MAX >> 20} MB
               </div>
               {files.map(a => (
                 <div key={a.path} className="bot-art">

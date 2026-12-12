@@ -479,13 +479,13 @@ export function botArtifact(o: { bot?: string; name?: string; text?: string; pat
 // the Artifacts tab: its own files (newest first), then each workspace's it started (artifactList), marked where from
 export async function botArtifacts(o: { id?: string }) {
   const b = findBot(o.id)
-  const own: { path: string; name: string; size: number; at: number; from: string; inbox?: string }[] = []
+  const own: { path: string; name: string; size: number; at: number; from: string; inbox?: string; inboxName?: string }[] = []
   const walk = (d: string, rel = '') => {
     for (const e of existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []) {
       if (e.isSymbolicLink()) continue
       const p = join(d, e.name)
       if (e.isDirectory()) walk(p, join(rel, e.name))
-      else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name, ...(rel.startsWith(`inbox${sep}`) && { inbox: rel.split(sep)[1] }) }))(statSync(p))
+      else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name, ...(rel.startsWith(`inbox${sep}`) && { inbox: rel.split(sep)[1], inboxName: (d => (w => (w ? wsShown(w) : d))(state.workspaces.find(w => d === w.id || d.endsWith(`-${w.id}`))))(rel.split(sep)[1]) }) }))(statSync(p))
     }
   }
   walk(artDir(b.id))
@@ -623,7 +623,14 @@ export function botPage(o: { id?: string; path?: string }) {
 export function botPageHttp(path: string): { code: number; headers: Record<string, string>; body: string | Buffer } {
   const bad = (code: number, body: string) => ({ code, headers: { 'content-type': 'text/plain' }, body })
   const m = /^\/bot-page\/([^/]*)\/([^/]+)\/(.+)$/.exec(path)
-  if (!m || !urlKeyOk(m[1], `bot-page:${decodeURIComponent(m[2])}`)) return bad(401, 'bad key') // that bot's own key
+  const id = (() => {
+    try {
+      return m && decodeURIComponent(m[2])
+    } catch {
+      return undefined // a bad escape: no bot's
+    }
+  })()
+  if (!m || !id || !urlKeyOk(m[1], `bot-page:${id}`)) return bad(401, 'bad key') // that bot's own key
   try {
     if (!botsOn(state.settings)) throw new Error('off')
     const rel = decodeURIComponent(m[3])
@@ -637,7 +644,7 @@ export function botPageHttp(path: string): { code: number; headers: Record<strin
         'referrer-policy': 'no-referrer',
         'x-content-type-options': 'nosniff',
       },
-      body: readFileSync(pageFile(findBot(decodeURIComponent(m[2])), rel).p),
+      body: readFileSync(pageFile(findBot(id), rel).p),
     }
   } catch {
     return bad(404, 'no such page')
