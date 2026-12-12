@@ -911,7 +911,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
     ['bot-settings', () => clickText('.bot-bar [role=tab]', 'Settings'), () => hasText('.bot-parts [role=tab]', 'Runs with')], // a tab of its own
     ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
-    ['bots-off', async () => (await click('[data-rail="bots"]')(), await rpc('settingsSet', { bots: false })), async () => !(await has('[data-rail="bots"]')) && !(await has('.bots-page'))],
+    // U23: Bots' rail button again keeps Bots (its aria-current page); Projects' leaves it
+    ['bots-again', click('[data-rail="bots"]'), async () => (await has('.bots-page')) && (await has('[data-rail="bots"][aria-current="page"]'))],
+    ['bots-off', async () => (await click('[data-rail="projects"]')(), await rpc('settingsSet', { bots: false })), async () => !(await has('[data-rail="bots"]')) && !(await has('.bots-page'))],
     // several questions at once on Needs you's card: where you are and the count, Skip (the first passed: 1 skipped,
     // its Change), Change back to it; its tab closed after
     ['ask-steps', async () => {

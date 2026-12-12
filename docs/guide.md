@@ -1893,7 +1893,9 @@ handles too; a hidden rail comes out from the right edge), at once: agents, term
 were. The traffic lights stay at the top left (a phone's drawer stays on the left). Settings ›
 Appearance › Rail › *Its buttons* picks which show (the others go into ⋯ *More*) and, dragged, their order; a right
 click on a rail button gives its icon a color (a row of swatches; the first takes it off) or puts it into *More*, and *More*'s *Show them all on the rail* brings them back. Board and Schedule are pages
-over the list (only the rail stays); Video, Meme and Timer stay at the list's bottom, under its ⋯ (a video playing or a
+over the list (only the rail stays); a page's rail button clicked again keeps you on it, where you were in it (the bot,
+the spec, the Settings section), and Projects, Esc or Close leave it (without the rail, the status bar's buttons and
+⌘, still open and close their page); Video, Meme and Timer stay at the list's bottom, under its ⋯ (a video playing or a
 timer running shows its own button there). The
 list shows the kind you pick, and its rail button goes back to the last workspace you had there.
 A workspace you go to some other way (⌘J, ⌘K, a notification, a link) shows its kind; ⌘↑/⌘↓ stay in the list, and the

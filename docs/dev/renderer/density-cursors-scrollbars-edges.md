@@ -101,3 +101,12 @@
   the list on the glass take ui.tsx' pointer light (`LIT`: the same one listener as the capsules', `--mx`/`--my` on the
   panel, never a row) as their own `background-image` (`--glass-light`; not with Reduce motion). The selected rail icon
   (Chrome.tsx `railButton`, `bolder`) is drawn at the next of `ICON_WIDTHS` past Settings › Icons' width, the same pack.
+
+## A rail page's button (U23)
+
+A rail page's button (Chrome.tsx `go`: the rail's, its More menu's, a phone's bottom bar's) goes through text.ts
+`railPage`: its page, or, on it already, the dialog as it is (`{ bots: 'b1' }`, `{ section: 'voice' }` kept), never
+null; Projects (`railTo`), Terminals, Browsers, Back, Esc and Close leave it. The foot buttons with the rail off, the
+status bar's AI and Settings and ⌘, have no Projects beside them, so they still toggle (`pageToggle`). `PAGES` holds
+each page's test and its dialog, one place for both. The buttons say `aria-current="page"` (Pick, a real toggle, keeps
+`aria-pressed`). Tested in `test/units-more.test.ts` (`railPage`); `npm run test:ui`'s `bots-again`.

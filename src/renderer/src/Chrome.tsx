@@ -16,7 +16,7 @@ import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { counted, nextStep, stackAbove, type Step } from '../../shared/nextStep'
 import { api, bridge, openExternal, pageNow } from './api'
-import { hc, autoColor, initials, spins } from './text'
+import { hc, autoColor, initials, type PageKey, pageToggle, railPage, spins } from './text'
 import { ICON_WIDTHS, iconLook, isIconName } from '../../shared/icons'
 import { isKeyId, type KeyId } from '../../shared/keys'
 import { onDesk } from './Desk'
@@ -185,32 +185,30 @@ export function chromeOf(r: ChromeIn) {
   const ctxOn = !!ctxLook
   const costsOn = settings.costs !== false // and what agents used
   const schedTip = nextTask ? `Scheduled tasks · next: ${nextTask.name ? stamp(nextTask.name, nextTask.next!) : nextTask.prompt.slice(0, 40)}, ${new Date(nextTask.next!).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })}` : 'Scheduled tasks'
-  const toSchedules = () => setDialog(d => (schedulesOf(d) === undefined ? 'schedules' : null))
-  const toBoard = () => setDialog(d => (d === 'board' ? null : 'board'))
-  const toSpecs = () => setDialog(d => (specsOf(d) ? null : { specs: '' }))
+  const toggle = (k: PageKey) => () => setDialog(d => pageToggle(d, k)) // the foot buttons' and ⌘,'s: no Projects beside them
+  const go = (k: PageKey) => () => setDialog(d => railPage(d, k)) // U23: the rail's, its More's and a phone's bar's
+  const toSchedules = toggle('schedules')
+  const toBoard = toggle('board')
+  const toSpecs = toggle('specs')
   const SPECS_TIP = 'Specs & Brainstorms: requirements to implement, ideas to explore with Laki AI'
-  const toFlows = () => setDialog(d => (flowsOf(d) ? null : { workflows: '' }))
+  const toFlows = toggle('workflows')
   const flowsAsk = (view?.flows ?? []).filter(r => r.status === 'waiting' && r.wait?.kind !== 'timer' && r.wait?.kind !== 'slot').length // W9: a wait for a time asks nothing, nor one for a slot
   const FLOWS_TIP = `Workflows: blocks Laki runs for a task${flowsAsk ? ` · ${flowsAsk} ask${flowsAsk > 1 ? '' : 's'} you` : ''}`
   const calOn = settings.calendar !== false // Settings › General › Pages
-  const toCal = () => setDialog(d => (d === 'calendar' ? null : 'calendar'))
   const calSoon = (view?.reminders ?? []).filter(r => !r.done && r.fired).length // rung, not ticked off
   const deskOn = settings.desk !== false // Settings › General › Pages
   const notesOn = settings.notes !== false // Settings › General › Pages
   const todosOn = settings.todoList !== false // Settings › General › Pages
-  const toTodos = () => setDialog(d => (d === 'todos' ? null : 'todos'))
-  const toDesk = () => setDialog(d => (d === 'desk' ? null : 'desk'))
-  const toNotes = () => setDialog(d => (notesOf(d) ? null : { note: '' }))
-  const toAi = () => setDialog(d => (d === 'ai' ? null : 'ai'))
+  const toAi = toggle('ai')
   const AI_TIP = 'AI: ask Laki to start, check and steer your agents'
   // Bots (Labs, with Laki AI on): after AI; its dot: one asks you or said something you haven't read
   const botsHere = botsOn(settings)
-  const toBots = () => setDialog(d => (botsOf(d) ? null : { bots: '' }))
+  const toBots = toggle('bots')
   const botsAsk = (view?.bots ?? []).filter(b => b.state === 'asks').length
   const botsPaused = !!view?.settings?.botsPaused // R15: Pause all
   const botsMark = botsHere && botsPaused ? <span className="rail-dot rail-paused" /> : botsHere && (botsAsk || view?.bots?.some(b => b.unread)) ? <span className={`rail-dot${botsAsk ? ' bad' : ''}`} /> : undefined
   const BOTS_TIP = `Bots: your assistants${botsPaused ? ' · paused' : ''}${botsAsk ? ` · ${botsAsk} ${botsAsk === 1 ? 'asks' : 'ask'} you` : ''}`
-  const toSettings = () => setDialog(d => (settingsOf(d) ? null : 'settings'))
+  const toSettings = toggle('settings')
   const BOARD_TIP = 'Board: every workspace by where it is, and to-dos'
   const achHidden = achKept.hidden ?? []
   const achAll = ACHIEVEMENTS.filter(a => !achHidden.includes(a.id))
@@ -232,7 +230,7 @@ export function chromeOf(r: ChromeIn) {
   const bolder = settings.design === 'frosted' ? (l => ({ ...l, width: ICON_WIDTHS.find(w => w > l.width) ?? l.width }))(iconLook()) : undefined
   // a rail button: its icon, words (Labels), and a count or a dot on the icon
   const railButton = (key: string, icon: IconName, label: string, on: boolean, tip: string, run: () => void, mark?: ReactNode, menu?: (e: React.MouseEvent) => void) => (
-    <button key={key} type="button" data-rail={key} data-key={isKeyId(key) ? key : undefined} className={`rail-kind nodrag ${on ? 'on' : ''}`} aria-pressed={on} aria-label={tip} data-tip={tip} aria-haspopup={menu ? 'menu' : undefined} onClick={menu ?? run} onPointerEnter={() => key in PRELOAD && void PRELOAD[key as keyof typeof PRELOAD]().catch(() => {}) /* E8: its page's code, before the click */}>
+    <button key={key} type="button" data-rail={key} data-key={isKeyId(key) ? key : undefined} className={`rail-kind nodrag ${on ? 'on' : ''}`} aria-pressed={key === 'picker' ? on : undefined} aria-current={on && key !== 'picker' && key !== 'more' ? 'page' : undefined} aria-label={tip} data-tip={tip} aria-haspopup={menu ? 'menu' : undefined} onClick={menu ?? run} onPointerEnter={() => key in PRELOAD && void PRELOAD[key as keyof typeof PRELOAD]().catch(() => {}) /* E8: its page's code, before the click */}>
       <span {...tinted(key)}>
         <Icon name={icon} size={18} look={on ? bolder : undefined} />
         {mark}
@@ -383,16 +381,16 @@ export function chromeOf(r: ChromeIn) {
   // the least used ones (RAIL_MORE's order) go into ⋯ More, a menu, its count their counts', lit while one is open
   type RailPage = { key: string; icon: IconName; label: string; on: boolean; tip: string; run: () => void; mark?: ReactNode; n?: number } | { key: string; kind: (typeof RAIL)[number] }
   const railPages: RailPage[] = [
-    { key: 'board', icon: 'board', label: 'Board', on: dialog === 'board', tip: BOARD_TIP, run: toBoard },
-    { key: 'schedules', icon: 'clock', label: 'Schedule', on: schedulesFor !== undefined, tip: `${schedTip}${runFailed ? ' · a run failed' : ''}`, run: toSchedules, mark: runFailed && <span className="rail-dot bad" /> },
-    ...(specsOn ? [{ key: 'specs', icon: 'spec' as const, label: 'Specs', on: !!specsOf(dialog), tip: SPECS_TIP, run: toSpecs }] : []),
-    ...(flowsOn ? [{ key: 'workflows', icon: 'flow' as const, label: 'Workflows', on: !!flowsOf(dialog), tip: FLOWS_TIP, run: toFlows, n: flowsAsk }] : []),
-    ...(deskOn ? [{ key: 'desk', icon: 'desk' as const, label: 'My Desk', on: dialog === 'desk', tip: 'My Desk: your extensions as tiles', run: toDesk }] : []),
-    ...(notesOn ? [{ key: 'notes', icon: 'note' as const, label: 'Notes', on: !!notesOf(dialog), tip: 'Notes: yours, for any project', run: toNotes }] : []),
-    ...(todosOn ? [{ key: 'todos', icon: 'listChecks' as const, label: 'To-dos', on: dialog === 'todos', tip: 'To-dos: your checklist', run: toTodos }] : []),
-    ...(calOn ? [{ key: 'calendar', icon: 'calendar' as const, label: 'Calendar', on: dialog === 'calendar', tip: `Calendar: scheduled tasks and reminders${calSoon ? ` · ${calSoon} rang` : ''}`, run: toCal, n: calSoon }] : []),
+    { key: 'board', icon: 'board', label: 'Board', on: dialog === 'board', tip: BOARD_TIP, run: go('board') },
+    { key: 'schedules', icon: 'clock', label: 'Schedule', on: schedulesFor !== undefined, tip: `${schedTip}${runFailed ? ' · a run failed' : ''}`, run: go('schedules'), mark: runFailed && <span className="rail-dot bad" /> },
+    ...(specsOn ? [{ key: 'specs', icon: 'spec' as const, label: 'Specs', on: !!specsOf(dialog), tip: SPECS_TIP, run: go('specs') }] : []),
+    ...(flowsOn ? [{ key: 'workflows', icon: 'flow' as const, label: 'Workflows', on: !!flowsOf(dialog), tip: FLOWS_TIP, run: go('workflows'), n: flowsAsk }] : []),
+    ...(deskOn ? [{ key: 'desk', icon: 'desk' as const, label: 'My Desk', on: dialog === 'desk', tip: 'My Desk: your extensions as tiles', run: go('desk') }] : []),
+    ...(notesOn ? [{ key: 'notes', icon: 'note' as const, label: 'Notes', on: !!notesOf(dialog), tip: 'Notes: yours, for any project', run: go('notes') }] : []),
+    ...(todosOn ? [{ key: 'todos', icon: 'listChecks' as const, label: 'To-dos', on: dialog === 'todos', tip: 'To-dos: your checklist', run: go('todos') }] : []),
+    ...(calOn ? [{ key: 'calendar', icon: 'calendar' as const, label: 'Calendar', on: dialog === 'calendar', tip: `Calendar: scheduled tasks and reminders${calSoon ? ` · ${calSoon} rang` : ''}`, run: go('calendar'), n: calSoon }] : []),
     ...RAIL.slice(1).filter(([k]) => railOf(k) === k).map(kind => ({ key: kind[0], kind })),
-    ...(botsHere ? [{ key: 'bots', icon: 'robot' as const, label: 'Bots', on: !!botsOf(dialog), tip: BOTS_TIP, run: toBots, mark: botsMark, n: botsAsk }] : []),
+    ...(botsHere ? [{ key: 'bots', icon: 'robot' as const, label: 'Bots', on: !!botsOf(dialog), tip: BOTS_TIP, run: go('bots'), mark: botsMark, n: botsAsk }] : []),
   ]
   // the user's order and the ones they put into More (Settings › Appearance › Rail), then the ones that don't fit
   const railHide = settings.railHide ?? []
@@ -403,7 +401,7 @@ export function chromeOf(r: ChromeIn) {
   const railKept = railShown.filter(x => !over.includes(x.key))
   type RailRun = Extract<RailPage, { run: () => void }>
   const kindPage = ([k, label, icon]: (typeof RAIL)[number]): RailRun => (({ n, busy }) => ({ key: k, icon, label, on: railKind === k && !onPage, tip: `${label}${busy ? ' · at work' : ''}`, run: () => railTo(k), n }))(railSays(k))
-  const aiPage: RailRun = { key: 'ai', icon: 'ai', label: 'AI', on: dialog === 'ai', tip: AI_TIP, run: toAi }
+  const aiPage: RailRun = { key: 'ai', icon: 'ai', label: 'AI', on: dialog === 'ai', tip: AI_TIP, run: go('ai') }
   const railMore = [...railSorted(railPages.filter(railOk), settings.railOrder).filter(x => railHide.includes(x.key) || over.includes(x.key)), ...(aiOn(settings) && railHide.includes('ai') ? [aiPage] : [])].map(x => ('kind' in x ? kindPage(x.kind) : x))
   // a phone's bottom bar (Phone.tsx): Projects (the drawer; a page over it gives way), the rail's pages in its order
   // (the ones put into More last), AI, Settings; its first four, the rest in More
@@ -413,7 +411,7 @@ export function chromeOf(r: ChromeIn) {
         { key: 'projects', icon: RAIL[0][2], label: RAIL[0][1], on: !dialog, n: needing.filter(t => counted(t)).length, run: () => (dialog ? (setDialog(null), setSideOpen(true)) : setSideOpen(o => !o)) },
         ...[...railShown, ...railSorted(railPages.filter(railOk), settings.railOrder).filter(x => railHide.includes(x.key))].flatMap(x => ('kind' in x ? [] : [x])),
         ...(aiOn(settings) ? [aiPage] : []),
-        { key: 'settings', icon: 'gear', label: 'Settings', on: settingsOf(dialog), run: toSettings },
+        { key: 'settings', icon: 'gear', label: 'Settings', on: settingsOf(dialog), run: go('settings') },
       ]
   // a right click on the rail: put that button into More (or back), or the whole list in Settings
   const railMenu = (e: React.MouseEvent) => {
@@ -457,8 +455,8 @@ export function chromeOf(r: ChromeIn) {
         <WidgetButtons widgets={ownWidgets} api={widgetApi} places={['rail']} look="rail" words={railWords} colors={railColors} />
         <span className="spacer" />
         {settings.devMode === true && railButton('picker', 'target', 'Pick', picking, `Pick an element: what it is, to copy into a prompt (development mode)${pickKey ? ` · ${pickKey}` : ''}`, () => setPicking(p => !p))}
-        {aiOn(settings) && !railHide.includes('ai') && railButton('ai', 'ai', 'AI', dialog === 'ai', AI_TIP, toAi)}
-        {railButton('settings', 'gear', 'Settings', settingsOf(dialog), `${kt('Settings', 'settings')}${view?.agentUpdates?.length ? ` · an update is out: ${view.agentUpdates.join(', ')} (Agents & profiles)` : ''}`, toSettings, settings.updateDot === true && view?.agentUpdates?.length ? <span className="rail-dot" /> : undefined)}
+        {aiOn(settings) && !railHide.includes('ai') && railButton('ai', 'ai', 'AI', dialog === 'ai', AI_TIP, go('ai'))}
+        {railButton('settings', 'gear', 'Settings', settingsOf(dialog), `${kt('Settings', 'settings')}${view?.agentUpdates?.length ? ` · an update is out: ${view.agentUpdates.join(', ')} (Agents & profiles)` : ''}`, go('settings'), settings.updateDot === true && view?.agentUpdates?.length ? <span className="rail-dot" /> : undefined)}
       </div>
     </nav>
   )

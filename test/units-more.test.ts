@@ -2353,3 +2353,18 @@ test('codexCost: tokens priced by its model or gpt-5.5, no tokens: its words est
   assert.deepEqual([Math.round(est.cost! * 1e4) / 1e4, est.est], [0.8, true], '100k in, 10k out')
   assert.deepEqual(codexCost({ in: 0, out: 0 }, 0, 0), {})
 })
+
+test('railPage (U23): a rail page on already stays as it is; Projects leaves; pageToggle (the foot, ⌘,) still closes', async () => {
+  const { railPage, pageToggle, PAGES } = await import('../src/renderer/src/text.ts')
+  const on = [['bots', { bots: 'b1' }], ['board', 'board'], ['specs', { specs: 'p1', kind: 'spec', slug: 's' }], ['workflows', { workflows: 'w' }], ['ai', 'ai'], ['settings', { section: 'voice' }], ['settings', 'settings'], ['schedules', { schedules: 'p' }], ['notes', { note: 'n1' }]] as const
+  for (const [k, d] of on) {
+    assert.equal(railPage(railPage(d, k), k), d, `${k}: the same dialog, twice`) // the bot, the spec, the section kept
+    assert.equal(pageToggle(d, k), null, `${k}: a toggle closes it`)
+    assert.equal(railPage(d, 'projects'), null)
+  }
+  assert.deepEqual(railPage(null, 'bots'), { bots: '' })
+  assert.equal(railPage({ bots: 'b1' }, 'board'), 'board') // another page: that one
+  assert.deepEqual(railPage('board', 'specs'), { specs: '' })
+  assert.equal(railPage(null, 'settings'), 'settings')
+  assert.equal(Object.keys(PAGES).length, 11)
+})
