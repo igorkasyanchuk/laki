@@ -460,6 +460,32 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 // chat has those), by day, newest first (botActs); a click opens the workspace, a merge's its PR; an archive's Restore
 // while the workspace is still archived
 const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:' }
+// its commands in the background (laki_bot_run background): at work first, each with its pid and Stop; the last ended
+function BotProcs({ b }: { b: BotView }) {
+  const [err, setErr] = useState('')
+  if (!b.procs?.length) return null
+  const list = [...b.procs].sort((x, y) => Number(x.exit !== undefined) - Number(y.exit !== undefined) || y.at - x.at)
+  return (
+    <section className="bot-procs" aria-label="Commands">
+      <h4 className="muted small">Commands</h4>
+      {list.map(p => (
+        <div key={p.pid} className="bot-work-row">
+          <span className="muted small">{clock(p.at)}</span>
+          <code className="bot-proc-cmd" data-tip={p.cmd}>{p.cmd}</code>
+          <span className="muted small">pid {p.pid}</span>
+          {p.exit === undefined ? (
+            <button className="small" onClick={() => (setErr(''), api.call('botProcStop', { id: b.id, pid: p.pid }).catch(fail(setErr)))}>
+              Stop
+            </button>
+          ) : (
+            <span className="muted small">{p.exit === 'stopped' ? 'stopped' : `exit ${p.exit}`}</span>
+          )}
+        </div>
+      ))}
+      {err && <div className="ai-err">{err}</div>}
+    </section>
+  )
+}
 function BotActivity({ b, view }: { b: BotView; view: View }) {
   const [acts, setActs] = useState<BotAct[]>()
   const [more, setMore] = useState(false)
@@ -467,13 +493,20 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
   const load = (before?: number) =>
     api.call<{ acts: BotAct[]; more: boolean }>('botActs', { id: b.id, ...(before && { before }) }).then(r => (setActs(a => (before ? [...(a ?? []), ...r.acts] : r.acts)), setMore(r.more)), fail(setErr))
   useEffect(() => void load(), [b.id, b.actsToday])
-  if (!acts) return err ? <div className="ai-err">{err}</div> : null
-  if (!acts.length) return <p className="muted bot-work-none">Nothing done on its own yet.</p>
+  if (!acts) return err ? <div className="ai-err">{err}</div> : <BotProcs b={b} />
+  if (!acts.length)
+    return (
+      <div className="bot-work bot-acts">
+        <BotProcs b={b} />
+        <p className="muted bot-work-none">Nothing done on its own yet.</p>
+      </div>
+    )
   const day = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? 'Today' : new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))
   const days = [...new Set(acts.map(a => day(a.at)))]
   const restore = (id: string) => (setErr(''), api.call('wsRestore', { id }).catch(fail(setErr)))
   return (
     <div className="bot-work bot-acts">
+      <BotProcs b={b} />
       {days.map(d => (
         <section key={d} aria-label={d}>
           <h4 className="muted small">{d}</h4>

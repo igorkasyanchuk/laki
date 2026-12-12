@@ -33,7 +33,7 @@ import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
 import { GATES } from './gates.ts'
 import { actsToday } from './botActs.ts'
-import { inboxTake } from './botWork.ts'
+import { inboxTake, procsView } from './botWork.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
 import { effortsSaid } from './accounts.ts'
@@ -752,7 +752,8 @@ export function botsView(): BotView[] | undefined {
     const tasks = (b.tasks?.some(x => x.state === 'waiting' && !x.waitOn) ? b.tasks.map(waitGuess) : b.tasks)?.map(x => (x.spec ? { ...x, specShown: planBrief(x.spec.project, x.spec.slug) } : x)) // U13; A23: its spec's progress
     const claudeToken = signInOf(b)
     const batches = batchesOf(b.id) // W8
-    return { ...b, tasks, ...(batches && { batches }), ...(claudeToken && { claudeToken }),
+    const procs = procsView(b.id)
+    return { ...b, tasks, ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: plainLine(m.text, 200), ...(m.ask!.act?.kind === 'vault' ? { options: [], vault: true as const } : { options: m.ask!.options.slice(0, 4) }) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
 }

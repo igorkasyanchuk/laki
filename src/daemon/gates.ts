@@ -136,6 +136,7 @@ export const GATES: Record<string, Gate> = {
   botRead: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer', read: true },
   botRoutine: { who: 'from', agent: { no: "a bot's routines (its own tool)" }, remote: 'answer' },
   botShell: { who: 'from', agent: { no: "a bot's shell (its own tool, laki_bot_run)" }, remote: 'answer' },
+  botProcStop: { who: 'from', agent: { no: "stop a bot's command (the user's Stop in its Activity)" }, remote: 'answer' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
   botVaultSet: { who: 'from', agent: { no: "write a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
   botVaultRm: { who: 'from', agent: { no: "change a bot's vault (the user does, in Laki's window)" }, remote: 'no' },

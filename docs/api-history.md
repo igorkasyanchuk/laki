@@ -362,3 +362,4 @@ needs no bump: `settingsSet` keeps any field.
 353: tabSet takes helper false (Promote: a helper tab becomes a tab of its own, U20); a tab carries helper
 354: aiRewind: a chat cut from one of your messages on (Edit from here, Delete; U19)
 355: a removal card of several workspaces (laki_delete, laki_archive): each item carries ws and lose, the counts of what it would lose from wsPeek (U30)
+356: botProcStop, a bot's background command stopped (its Activity's Stop); BotView carries procs (laki_bot_run background, ps, stop)

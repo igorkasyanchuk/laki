@@ -2931,8 +2931,10 @@ words to an agent go verbatim, once, marked as yours.
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
 new kind of action asked once: *Allow once*, *Always for this bot*, *Deny*) or *Full* (type FULL to turn it on). At Ask
 me and Full it runs in Laki's sandbox (macOS): it writes only its work folder and its Read & write folders, reads your
-projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`. A write
-outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
+projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`: a
+command it waits for (5 minutes at most), or one in the background (a server, a long job), its pid back at once, so
+several run at the same time; it lists and stops its own by pid. Its Activity shows them under *Commands*, each with
+its pid and *Stop*; quitting Laki stops them. A write outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
 bot on claude at Ask me or Full signs in with a token of its own: run `claude setup-token` in a terminal (a year, on
 your plan) and paste what it prints where its chat, Runs with or Permissions asks for it (kept as Laki AI's key is; a
 key in its profile's env works too). Without one it says so and doesn't start, rather than fail to sign in.

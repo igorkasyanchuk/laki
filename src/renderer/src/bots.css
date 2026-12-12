@@ -62,6 +62,7 @@
 .bot-work h4 { margin: 0; font-weight: 600; }
 .bot-work-none { padding: var(--sp-6); }
 .bot-work-row { display: flex; align-items: center; gap: var(--sp-3); }
+.bot-proc-cmd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-work-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: none; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; }
 .bot-work-open:hover { background: var(--hover); }
 .bot-work-open > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

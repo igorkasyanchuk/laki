@@ -3,6 +3,7 @@
 // it may read or write (laki_bot_files, laki_bot_read, laki_bot_write) and the files it keeps (laki_bot_artifact; the
 // Artifacts tab's botArtifacts). Each tool is its own chat's: call() gives its bot (main.ts), GATES keeps agents out.
 // Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
+import { type ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -11,13 +12,13 @@ import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { plainLine } from '../shared/island.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, type BotProc, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
-import { execGroup } from './resources.ts'
+import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
@@ -754,8 +755,29 @@ export function botRoutine(o: { bot?: string; botChat?: string; op?: string; id?
 // group), its output's last RUN_OUT back. Never the daemon's env: a plain one, its proxy's when its sites are a list
 const RUN_OUT = 64 << 10
 const ENV_KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM']
-export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string }) {
+// background: started and back at once with its pid (a few at once: each its own call), its output's last RUN_OUT kept;
+// ps: its commands, each one's pid, state and output's end; stop: one by its pid (its group), the user's Stop in its
+// Activity too (botProcStop). PROCS_AT at work a bot at most, the last PROCS_KEPT ended kept to read.
+// ponytail: in memory: the daemon's exit ends them (exitAll), a restart forgets them
+const PROCS_AT = 8
+const PROCS_KEPT = 10
+type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c: ChildProcess }
+const procs = new Map<string, Proc[]>() // bot id → its background commands, oldest first
+const procOut = (x: Proc, n = 2048) => x.out.slice(-n)
+export const procsView = (bot: string): BotProc[] | undefined => (l => (l?.length ? l.map(x => ({ pid: x.pid, cmd: x.cmd.slice(0, 200), at: x.at, ...(x.exit !== undefined && { exit: x.exit, end: x.end }) })) : undefined))(procs.get(bot))
+function procStop(bot: string, pid: unknown) {
+  const x = procs.get(bot)?.find(p => p.pid === Number(pid))
+  if (!x) throw new Error(`no command of its with pid ${String(pid)}: ${(procs.get(bot) ?? []).map(p => p.pid).join(', ') || 'none'}`)
+  if (x.exit === undefined) (x.exit = 'stopped'), killGroup(x.c)
+  return { pid: x.pid, exit: x.exit }
+}
+// its Activity's Stop (the user's)
+export const botProcStop = (o: { id?: string; pid?: unknown }) => (procStop(findBot(o.id).id, o.pid), changed(), { ok: true })
+process.once('exit', () => procs.forEach(l => l.forEach(x => x.exit === undefined && killGroup(x.c))))
+export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string; background?: unknown; ps?: unknown; stop?: unknown }) {
   const b = mine(o.bot)
+  if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: procOut(x) })) }
+  if (o.stop !== undefined) return (r => (changed(), r))(procStop(b.id, o.stop))
   if (!b.level) throw new Error("it's set to Laki only: the user can let it run commands in its Settings › Permissions (Ask me or Full)")
   const cmd = String(o.cmd ?? '').trim()
   if (!cmd) throw new Error('a command (cmd)')
@@ -767,8 +789,22 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
     const r = await aiPermission({ tool: 'Bash', input: { command: cmd }, chat: turnChat(b.id, o.botChat) })
     if (!r.allow) throw new Error(r.message ?? 'The user said no.')
   }
+  const mineNow = procs.get(b.id) ?? []
+  if (o.background && mineNow.filter(x => x.exit === undefined).length >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`)
   const run = box.wrap('/bin/sh', ['-c', cmd])
   const env = { ...Object.fromEntries(ENV_KEEP.filter(k => process.env[k]).map(k => [k, process.env[k]!])), ...box.env }
+  if (o.background) {
+    const c = spawn(run.cmd, run.args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
+    const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c }
+    const take = (d: Buffer) => void (x.out = (x.out + d.toString()).slice(-RUN_OUT))
+    c.stdout!.on('data', take), c.stderr!.on('data', take)
+    c.once('close', code => ((x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), changed()))
+    own(c, `${b.name}: ${cmd.slice(0, 60)}`)
+    procs.set(b.id, [...mineNow.filter(p => p.exit === undefined), ...mineNow.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])
+    changed()
+    return { pid: x.pid, running: true, note: 'laki_bot_run ps: its output so far; stop with its pid' }
+  }
   return new Promise(resolve =>
     execGroup(run.cmd, run.args, { cwd, env, timeout: 300e3, maxBuffer: MAX_TEXT, signal: turn.signal }, (e, out, err) => (
       run.done(),
@@ -918,4 +954,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botProcStop, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

@@ -389,6 +389,23 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   assert.match(text(or.hits.at(-1)!.body.messages.at(-3)), /\/etc: its work folder, one of its folders or a project's/)
   assert.deepEqual(JSON.parse(lastMsg(or.hits.at(-1))), { exit: 0, out: 'full\n' })
   assert.ok(!(await chat()).some((m: any) => m.ask?.perm && m.ask.picked === undefined), 'nothing asked at Full')
+
+  // background: its pid back at once (three at work together), ps, stop: its own and the user's (its Activity's Stop)
+  or.answers.push(...['a', 'b', 'c'].map(x => call('laki_bot_run', { cmd: `echo ${x}; sleep 30`, background: true })), reply({ content: 'Started.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'start three' })
+  const procs = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === b.id).procs ?? []
+  const three = await until(async () => (l => l.length === 3 && l)(await procs()), 'three at work')
+  assert.ok(three.every((x: any) => x.pid > 0 && x.exit === undefined))
+  assert.deepEqual(JSON.parse(lastMsg(or.hits.at(-1))).pid, three[2].pid)
+  or.answers.push(call('laki_bot_run', { ps: true }), call('laki_bot_run', { stop: three[0].pid }), reply({ content: 'Stopped one.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'list and stop one' })
+  const ps = JSON.parse(text(or.hits.at(-1)!.body.messages.at(-3)))
+  assert.deepEqual(ps.procs.map((x: any) => [x.pid, x.running, x.out]), three.map((x: any, i: number) => [x.pid, true, `${'abc'[i]}\n`]))
+  assert.deepEqual(JSON.parse(lastMsg(or.hits.at(-1))), { pid: three[0].pid, exit: 'stopped' })
+  await rig.rpc('botProcStop', { id: b.id, pid: three[1].pid })
+  await rig.rpc('botProcStop', { id: b.id, pid: three[2].pid })
+  await until(async () => (await procs()).every((x: any) => x.exit === 'stopped' && x.end), 'all three stopped')
+  await assert.rejects(rig.rpc('botProcStop', { id: b.id, pid: 1 }), /no command of its with pid 1/)
 })
 
 // 3.2: a bot's own pages (plans.ts' bot:<id>): with the Specs page off, from its own chat (no project: its own); in its
