@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.93.0 · Dec 12, 2026
 
 - Deleting or archiving several picked workspaces shows a row each with what it would lose, a box to untick it, and Untick risky ones; Delete has Archive instead and Undo.
 - Laki AI's and a bot's Delete or Archive of several workspaces shows a row each, as the sidebar does: branch, PR, agents at work and what it would lose, with Untick risky ones.
