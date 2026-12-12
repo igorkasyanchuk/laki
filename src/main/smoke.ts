@@ -351,6 +351,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await botSays(helper.bot, 'This week:\n\n```laki-ui\n{"type":"stats","items":[{"label":"merged","value":"8"},{"label":"open","value":"3","tone":"warn"}]}\n```\n\n```laki-ui\n{"ui":{"type":"chart","kind":"bars","each":"rows","x":"{{day}}","y":"{{n}}","label":"PRs merged"},"data":{"rows":[{"day":"Mon","n":3},{"day":"Tue","n":5},{"day":"Wed","n":2}]}}\n```')
       await waitFor(() => js<boolean>("document.querySelectorAll('.ai-answer .rd-ui').length >= 2"), 'its two blocks')
     }, () => js<boolean>("(([a, b]) => !!a?.shadowRoot?.querySelector('.k-stats') && !!b?.shadowRoot?.querySelector('svg'))([...document.querySelectorAll('.ai-answer .rd-ui')].slice(-2))")],
+    // its chart reads without a hover: each bar's day under it, its number over it, the scale at round steps
+    ['bots-ui-chart', async () => {}, () => js<boolean>(`(r => r && [...r.querySelectorAll('.k-ch-xt > .c')].map(e => e.textContent).join() === 'Mon,Tue,Wed' && [...r.querySelectorAll('.k-ch-val')].map(e => e.textContent).join() === '3,5,2' && r.querySelectorAll('.k-ch-axis.ticks > span:not(.k-ch-w)').length >= 3 && [...r.querySelectorAll('.k-ch-xt > .c, .k-ch-val')].every(e => e.getBoundingClientRect().width > 0 && e.scrollWidth <= e.clientWidth + 1))([...document.querySelectorAll('.ai-answer .rd-ui')].at(-1)?.shadowRoot)`)],
     // A22: its Pages tab: a page of its own (planNew, project bot:<id>) listed, opened in the Specs editor with its diagram
     ['bots-pages', async () => {
       if (!helper) throw new Error('bots-work made no bot')

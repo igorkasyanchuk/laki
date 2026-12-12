@@ -268,7 +268,7 @@ test('UI kit: each, if, unless, tone maps, limits and +N more, groups, sort, for
 
 test('UI kit: charts in SVG, an empty series draws nothing', () => {
   assert.deepEqual(chartPoints([3, 5, 4], 3, 5), [[0, 38], [50, 2], [100, 20]])
-  const html = uiHtml({ type: 'chart', each: 'd', x: '{{x}}', y: '{{y}}', unit: 'ms', label: 'p95' }, { data: { d: [{ x: 'a', y: 3 }, { x: 'b', y: 5 }, { x: 'c', y: 4 }] } }, { full: true })
+  const html = uiHtml({ type: 'chart', each: 'd', x: '{{x}}', y: '{{y}}', unit: 'ms', label: 'p95', ticks: 0 }, { data: { d: [{ x: 'a', y: 3 }, { x: 'b', y: 5 }, { x: 'c', y: 4 }] } }, { full: true })
   assert.match(html, /<polyline points="0.0,38.0 50.0,2.0 100.0,20.0"[^>]*style="color:var\(--tc-blue, #7aa2f7\)"/)
   assert.match(html, /data-tip="b\n5ms"/)
   assert.match(html, /k-ch-dot" style="left:100.0%;top:50.0%;background:var\(--tc-blue/, 'the last point marked')
@@ -366,7 +366,8 @@ test('UI kit: colors, every chart kind, the examples', () => {
   assert.match(pie, /class="k-legend"><span><i style="background:var\(--tc-green[^>]*><\/i>a<b>30%<\/b>/)
   const stacked = uiHtml({ type: 'chart', kind: 'stacked', each: 'd', x: '{{x}}', series: [{ label: 'y', y: '{{y}}', color: 'blue' }, { label: 'z', y: '{{z}}', color: 'orange' }] }, { data: d }, { full: true })
   assert.equal(stacked.match(/<rect x=[^>]*fill="currentColor"/g)?.length, 6)
-  assert.match(stacked, /<b>6<\/b>/, "the last row's total")
+  assert.match(stacked, /class="k-ch-val" style="left:83.3%;top:[\d.]+%">6<\/span>/, "the last stack's total over it")
+  assert.doesNotMatch(stacked, /k-ch-head"><span><\/span><b>/, 'no last value in the head: each stack says its own')
   assert.match(stacked, /class="k-legend"><span><i style="background:var\(--tc-blue[^>]*><\/i>y<\/span><span><i style="background:var\(--tc-orange/)
   const hbars = uiHtml({ type: 'chart', kind: 'hbars', each: 'd', x: '{{x}}', y: '{{y}}', unit: '%' }, { data: d }, { full: true })
   assert.match(hbars, /<span class="k-hb-l">b<\/span><span class="k-hb-t"><i style="width:100.0%;background:var\(--tc-orange[^"]*"><\/i><\/span><b>5%<\/b>/)

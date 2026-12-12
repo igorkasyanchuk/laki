@@ -166,10 +166,11 @@ export const UI = {
       min: p('number', 'The bottom of the scale'),
       max: p('number', 'The top of the scale'),
       unit: p('text', 'After each number: ms, %, $'),
-      label: p('text', 'Its title, above it with the last value (a donut: in its middle, with the total)'),
+      label: p('text', 'Its title, above it with the last value (bars with their numbers: none; a donut: in its middle, with the total)'),
       legend: p('bool', 'A legend: on by default with several series and for pie and donut'),
-      ticks: p('number', 'Lines across with their numbers, about this many, at round steps (default: the top and bottom only)'),
-      xticks: p('number', 'Labels along the bottom, about this many (default: the first and last in the full view)'),
+      ticks: p('number', 'Lines across with their numbers, about this many, at round steps (default: 4 in the full view, else the top and bottom only; 0: those two only)'),
+      xticks: p('number', 'Labels along the bottom, about this many (default in the full view: bars each its own, a line about 6)'),
+      values: p('bool', 'Each bar’s number over it: on in the full view (bars and stacked, up to 24 bars); false: none'),
       xlabel: p('text', 'What the bottom measures, under it'),
       ylabel: p('text', 'What the numbers are, over them'),
       threshold: p('items', 'Dashed lines across: [{ "value", "label", "tone" }]: a target, a budget, a limit'),
@@ -641,8 +642,11 @@ function chart(e: El, s: S) {
   let lo = n(e.min, s) ?? (stacked ? 0 : Math.min(...all, ...thv))
   let hi = n(e.max, s) ?? Math.max(...(stacked ? sums : all), ...thv)
   if (kind === 'bars' && e.min === undefined) lo = Math.min(0, lo)
+  // each bar's number over it (the full view, bars and stacked, up to 24 bars): what a bar is worth at a glance, no hover
+  const vals = s.full && !s.line && e.values !== false && (kind === 'bars' || stacked) && rs.length * (stacked ? 1 : series.length) <= 24
   // K6: ticks at round steps, the scale widened to them (not past a min or max given)
-  const tn = s.line ? undefined : n(e.ticks, s)
+  const tg = n(e.ticks, s)
+  const tn = s.line || tg === 0 ? undefined : (tg ?? (s.full && kind !== 'scatter' ? 4 : undefined)) // the full view: round marks up the side, not only its top and 0; ticks 0: those two only
   const ticks: number[] = []
   if (tn !== undefined) {
     const step = stepOf(hi - lo, Math.min(10, Math.max(2, Math.round(tn))))
@@ -650,6 +654,7 @@ function chart(e: El, s: S) {
     if (n(e.max, s) === undefined) hi = Math.max(Math.ceil(hi / step) * step, lo + step)
     for (let v = Math.ceil(lo / step) * step; v <= hi + step / 1e6 && ticks.length < 12; v += step) ticks.push(Number(v.toPrecision(12)))
   }
+  if (vals) [hi, lo] = [n(e.max, s) === undefined && hi > 0 ? hi + (hi - lo) * 0.12 : hi, n(e.min, s) === undefined && lo < 0 ? lo - (hi - lo) * 0.12 : lo] // room for the numbers over (under) the bars
   const yOf = (v: number) => chartPoints([v], lo, hi)[0][1]
   let plot = (ticks.length ? ticks.map(v => f1(yOf(v))) : [2, H / 2, H - 2]).map(y => `<line class="grid" x1="0" x2="100" y1="${y}" y2="${y}" vector-effect="non-scaling-stroke"/>`).join('')
   plot += ths.map(t => (y => `<line class="k-ch-th" x1="0" x2="100" y1="${y}" y2="${y}" stroke="currentColor" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" style="color:${t.c}"/>`)(f1(yOf(t.v)))).join('')
@@ -689,8 +694,10 @@ function chart(e: El, s: S) {
         const [y0, y1] = stacked ? [yOf(acc[i]), yOf((acc[i] += Math.max(0, v)))] : [base, yOf(v)]
         const col = series.length === 1 && !stacked ? rowColorOr(i, c) : c
         plot += `<rect x="${f1(x + w * 0.15)}" y="${f1(Math.min(y0, y1))}" width="${f1(w * 0.7)}" height="${f1(Math.max(0.5, Math.abs(y0 - y1)))}" fill="currentColor" style="color:${col}"/>`
+        if (vals && !stacked) dots += `<span class="k-ch-val${v < 0 ? ' neg' : ''}" style="left:${f1(x + w / 2)}%;top:${f1((y1 / H) * 100)}%">${esc(fmt(v))}</span>`
       })
     })
+    if (vals && stacked) rs.forEach((_, i) => sums[i] > 0 && (dots += `<span class="k-ch-val" style="left:${f1((i + 0.5) * slot)}%;top:${f1((yOf(sums[i]) / H) * 100)}%">${esc(fmt(sums[i]))}</span>`)) // a stack's total over it
   } else
     series.forEach((se, k) => {
       const c = colorOfSe(se, k)
@@ -716,25 +723,31 @@ function chart(e: El, s: S) {
   const lastV = lastI === undefined ? undefined : stacked ? sums[lastI] : ys[0][lastI]
   const legend = (e.legend ?? series.length > 1) === true ? legendOf(series.map((se, k) => [txt(se.label, s) || txt(e.y, s), colorOfSe(se, k)])) : ''
   // K6: x ticks: about xticks labels (evenly in time over time), in the plot's width; else the first and last in the full view
-  const xn = s.line || kind === 'scatter' ? undefined : n(e.xticks, s)
+  const named = xs.some(Boolean) || byTime
+  const cat = s.full && !s.line && (kind === 'bars' || stacked) && e.xticks === undefined && xs.some(Boolean) // bars: each its own label, under it
+  const xn = s.line || kind === 'scatter' || cat ? undefined : (n(e.xticks, s) ?? (s.full && line && named && rs.length > 2 ? 6 : undefined))
   const xPct = (i: number) => (line ? xAt(i) : (i + 0.5) * slot)
   const xMarks: [number, string][] = []
-  if (xn !== undefined && rs.length) {
+  const every = Math.ceil(rs.length / 16) // past 16 bars, every 2nd (3rd…): no label over another
+  if (cat) rs.forEach((_, i) => i % every === 0 && xMarks.push([xPct(i), xl(i)]))
+  else if (xn !== undefined && rs.length) {
     const c = Math.min(12, Math.max(2, Math.round(xn)))
     const m = Math.min(c, rs.length)
     if (byTime) for (let k = 0; k < c; k++) xMarks.push([(k / (c - 1)) * 100, whenOf(t0 + ((t1 - t0) * k) / (c - 1), t1 - t0)])
     else for (const i of new Set(Array.from({ length: m }, (_, k) => order[Math.round((k * (rs.length - 1)) / Math.max(1, m - 1))]))) xMarks.push([xPct(i), xl(i)])
   }
-  const xTicks = xMarks.length ? `<div class="k-ch-xt">${xMarks.map(([x, l], k) => `<span${k === 0 ? ' class="first"' : k === xMarks.length - 1 ? ' class="last"' : ''} style="left:${f1(x)}%">${esc(l)}</span>`).join('')}</div>` : ''
+  const xTicks = xMarks.length
+    ? `<div class="k-ch-xt">${xMarks.map(([x, l], k) => (cat ? `<span class="c" style="left:${f1(x)}%;max-width:${f1(slot * every)}%"${tipOf(l)}>${esc(l)}</span>` : `<span${k === 0 ? ' class="first"' : k === xMarks.length - 1 ? ' class="last"' : ''} style="left:${f1(x)}%">${esc(l)}</span>`)).join('')}</div>`
+    : ''
   const ends = [order[0], order.at(-1)!]
-  const xAxis = !xMarks.length && s.full && (xs.some(Boolean) || byTime) && kind !== 'scatter' ? `<div class="k-ch-x"><span>${esc(xl(ends[0]))}</span><span>${esc(xl(ends[1]))}</span></div>` : ''
+  const xAxis = !xMarks.length && s.full && named && kind !== 'scatter' ? `<div class="k-ch-x"><span>${esc(xl(ends[0]))}</span><span>${esc(xl(ends[1]))}</span></div>` : ''
   const axis = s.line ? '' : ticks.length ? `<div class="k-ch-axis ticks"><span class="k-ch-w">${esc(ticks.map(fmt).reduce((a, b) => (b.length > a.length ? b : a)))}</span>${ticks.map(v => `<span style="top:${f1((yOf(v) / H) * 100)}%">${esc(fmt(v))}</span>`).join('')}</div>` : `<div class="k-ch-axis"><span>${esc(fmt(hi))}</span><span>${esc(fmt(lo))}</span></div>`
   const thl = ths.filter(t => t.label).map(t => `<span class="k-ch-thl" style="top:${f1((yOf(t.v) / H) * 100)}%;color:${t.c}">${esc(t.label)}</span>`).join('')
   const [yl, xlab] = s.line ? ['', ''] : [txt(e.ylabel, s), txt(e.xlabel, s)]
   const bodyH = s.full || s.line || n(e.height, s) !== undefined ? height : Math.max(24, height - (xTicks ? 13 : 0) - (yl ? 12 : 0) - (xlab ? 12 : 0)) // a cell's height holds its labels too
   return wrap(
     `${yl ? `<div class="k-ch-yl">${esc(yl)}</div>` : ''}<div class="k-ch-body${xTicks ? ' xt' : ''}" style="height:${bodyH}px">${axis}<div class="k-ch-plot" data-hc="${esc(colorOfSe(series[0], 0))}"><svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label || 'chart')}">${plot}</svg>${dots}${thl}${xTicks}</div></div>${xAxis}${xlab ? `<div class="k-ch-xl">${esc(xlab)}</div>` : ''}`,
-    kind === 'scatter' ? headOf() : headOf(lastV !== undefined ? fmt(lastV) : undefined),
+    kind === 'scatter' || vals ? headOf() : headOf(lastV !== undefined ? fmt(lastV) : undefined),
     legend,
   )
 

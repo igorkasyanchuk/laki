@@ -5242,7 +5242,7 @@
             "number",
             "boolean"
           ],
-          "description": "Its title, above it with the last value (a donut: in its middle, with the total)"
+          "description": "Its title, above it with the last value (bars with their numbers: none; a donut: in its middle, with the total)"
         },
         "legend": {
           "type": "boolean",
@@ -5253,14 +5253,18 @@
             "number",
             "string"
           ],
-          "description": "Lines across with their numbers, about this many, at round steps (default: the top and bottom only)"
+          "description": "Lines across with their numbers, about this many, at round steps (default: 4 in the full view, else the top and bottom only; 0: those two only)"
         },
         "xticks": {
           "type": [
             "number",
             "string"
           ],
-          "description": "Labels along the bottom, about this many (default: the first and last in the full view)"
+          "description": "Labels along the bottom, about this many (default in the full view: bars each its own, a line about 6)"
+        },
+        "values": {
+          "type": "boolean",
+          "description": "Each bar’s number over it: on in the full view (bars and stacked, up to 24 bars); false: none"
         },
         "xlabel": {
           "type": [

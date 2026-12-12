@@ -20,13 +20,31 @@ test('chart: ticks at round steps, the scale widened to them; a min stays', () =
 })
 
 test('chart: thresholds as dashed lines in their tone, in sight, labeled', () => {
-  const html = uiHtml({ type: 'chart', each: 'd', y: '{{v}}', threshold: [{ value: 150, label: 'SLO', tone: 'bad' }, { value: 50 }] }, ctx({ d }), { full: true })
+  const html = uiHtml({ type: 'chart', each: 'd', y: '{{v}}', threshold: [{ value: 150, label: 'SLO', tone: 'bad' }, { value: 50 }], ticks: 0 }, ctx({ d }), { full: true })
   assert.equal((html.match(/class="k-ch-th"/g) ?? []).length, 2)
   assert.match(html, /<line class="k-ch-th" x1="0" x2="100" y1="2.0" y2="2.0"[^>]*style="color:var\(--error/, '150 is the top now')
   assert.match(html, /<span class="k-ch-thl" style="top:5.0%;color:var\(--error[^"]*">SLO<\/span>/)
   assert.match(html, /<div class="k-ch-axis"><span>150<\/span>/)
   assert.match(JSON.stringify(uiCheck({ type: 'chart', each: 'd', y: '{{v}}', threshold: [{ label: 'x' }, true] }, { d })), /threshold\[0\].*its value.*threshold\[1\]/)
   assert.deepEqual(uiCheck({ type: 'chart', each: 'd', y: '{{v}}', threshold: ['{{limit}}', 80] }, { d, limit: 60 }), [], 'a template or a number')
+})
+
+test('chart: the full view: bars each named and with its number, round marks up the side, a line about 6 labels', () => {
+  const rows = ['R', 'C', 'P', 'M', 'K', 'U', 'X'].map((x, i) => ({ x, n: [3, 2, 8, 5, 2, 3, 14][i] }))
+  const html = uiHtml({ type: 'chart', kind: 'bars', each: 'r', x: '{{x}}', y: '{{n}}', label: 'Open cards by section' }, ctx({ r: rows }), { full: true })
+  assert.deepEqual([...html.matchAll(/<span class="c" style="left:([\d.]+)%;max-width:14.3%" data-tip="(\w)">\w<\/span>/g)].map(m => m[2]), ['R', 'C', 'P', 'M', 'K', 'U', 'X'], 'every bar its own label, under it')
+  assert.deepEqual([...html.matchAll(/class="k-ch-val" style="[^"]*">(\d+)<\/span>/g)].map(m => Number(m[1])), [3, 2, 8, 5, 2, 3, 14], 'each bar its number')
+  assert.match(html, /<div class="k-ch-head"><span>Open cards by section<\/span><\/div>/, 'no last bar’s number as the chart’s')
+  assert.deepEqual([...html.matchAll(/<span style="top:[\d.]+%">(\d+)<\/span>/g)].map(m => Number(m[1])), [0, 5, 10, 15], 'round marks, not only its top and 0')
+  const quiet = uiHtml({ type: 'chart', kind: 'bars', each: 'r', x: '{{x}}', y: '{{n}}', values: false, ticks: 0, xticks: 2 }, ctx({ r: rows }), { full: true })
+  assert.doesNotMatch(quiet, /k-ch-val/, 'values: false, none')
+  assert.match(quiet, /<div class="k-ch-axis"><span>14<\/span><span>0<\/span>/, 'ticks 0: the top and bottom only')
+  assert.doesNotMatch(uiHtml({ type: 'chart', kind: 'bars', each: 'r', x: '{{x}}', y: '{{n}}' }, ctx({ r: rows }), { cells: [2, 2] }), /k-ch-val|class="c"/, 'a tile as it was')
+  const many = uiHtml({ type: 'chart', kind: 'bars', each: 'r', x: '{{x}}', y: '{{n}}' }, ctx({ r: Array.from({ length: 30 }, (_, i) => ({ x: `d${i}`, n: i })) }), { full: true })
+  assert.equal(many.match(/<span class="c"/g)?.length, 15, 'past 16 bars every 2nd named')
+  assert.doesNotMatch(many, /k-ch-val/, 'past 24 bars, no numbers over them')
+  const line = uiHtml({ type: 'chart', each: 'r', x: '{{x}}', y: '{{n}}' }, ctx({ r: Array.from({ length: 20 }, (_, i) => ({ x: `d${i}`, n: i })) }), { full: true })
+  assert.equal(line.match(/<div class="k-ch-xt">[\s\S]*?<\/div>/)?.[0].match(/<span/g)?.length, 6, 'a line: about 6 labels along it')
 })
 
 test('chart: a line over time by its rows’ at, sorted; time labels; the head’s value the latest', () => {

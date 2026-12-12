@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Charts in a chat, the Reader and an extension's full view name every bar under it, show its number over it, and mark the scale at round steps.
+
 ## 0.93.0 · Dec 12, 2026
 
 - Deleting or archiving several picked workspaces shows a row each with what it would lose, a box to untick it, and Untick risky ones; Delete has Archive instead and Undo.
