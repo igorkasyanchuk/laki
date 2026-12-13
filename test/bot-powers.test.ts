@@ -737,6 +737,7 @@ test("bot fallbacks: at its plan's limit a turn goes on the next one that can, s
   const or = await openrouter(t, [])
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n', { mode: 0o755 })
+  writeFileSync(join(rig.home, 'bin', 'bwrap'), '#!/bin/sh\n[ "$1" = --args ] && shift 2\nexec "$@"\n', { mode: 0o755 }) // Linux's: bwrap --args 3 <its command> (wrapBox.ts bwrapRun), its mounts on fd 3 left out
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true })
   const b = await rig.rpc('botAdd', { name: 'Worker' })
