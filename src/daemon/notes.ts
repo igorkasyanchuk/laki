@@ -62,6 +62,8 @@ export const STALE = 'Updated elsewhere — reload to see the latest changes'
 const fresh = (at: number, expectedAt: unknown) => {
   if (typeof expectedAt === 'number' && at > expectedAt) throw new Error(STALE)
 }
+// a change's at: past the one before, even in the same millisecond (a page at that at would pass fresh over it)
+const later = (at: number) => Math.max(Date.now(), at + 1)
 export function noteList(p: { q?: string } = {}) {
   on()
   let names: string[] = []
@@ -100,9 +102,9 @@ export function noteSave(p: { id: string; title?: string; color?: string | null;
     if (JSON.stringify(p.blocks).length > MAX_NOTE) throw new Error('too long for a note')
     n.blocks = p.blocks
     n.md = String(p.md ?? '')
-    n.at = Date.now()
+    n.at = later(n.at)
   }
-  if (p.title !== undefined && titleOk(p.title) !== n.title) (n.title = titleOk(p.title)), (n.at = Date.now())
+  if (p.title !== undefined && titleOk(p.title) !== n.title) (n.title = titleOk(p.title)), (n.at = later(n.at))
   if (p.color !== undefined) n.color = colorOk(p.color)
   if (p.pinned !== undefined) n.pinned = !!p.pinned || undefined
   write(n)
@@ -198,8 +200,9 @@ export function todoListSave(p: { blocks?: unknown[]; md?: string; add?: string;
   }
   if (!Array.isArray(p.blocks)) throw new Error('blocks: a list')
   if (JSON.stringify(p.blocks).length + String(p.md ?? '').length > MAX_NOTE) throw new Error('too long for the list')
-  if (p.expectedAt !== undefined) fresh(todoListGet().at, p.expectedAt)
-  const l: TodoList = { blocks: p.blocks, md: String(p.md ?? ''), at: Date.now() }
+  const was = todoListGet().at
+  fresh(was, p.expectedAt)
+  const l: TodoList = { blocks: p.blocks, md: String(p.md ?? ''), at: later(was) }
   writeAtomic(listFile, JSON.stringify(l), 0o600)
   broadcast({ ev: 'todos', at: l.at })
   return { at: l.at }

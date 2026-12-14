@@ -4,7 +4,7 @@
 // loads (test/load-order.test.ts).
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
@@ -361,13 +361,20 @@ export const hooksOf = (ws: Workspace, tree: string) => hookChanges(ws, tree, (.
 // user said run the branch's). Husky 9's .husky/_ (its hooks run ../<name>): .husky copied, so they still find theirs.
 // Changed since the check: throws. The folder git then runs hooks from. ponytail: a hook that runs a worktree file by
 // its path (not one of its own folder's) runs that from the worktree; the runners' config is checkSums'
-// a tree's files under pathspecs (magic too: ls-tree takes none), each with its blob: a diff from the empty tree
-async function treeFiles(ws: Workspace, tree: string, specs: string[]): Promise<[string, string][]> {
+// a tree's files under pathspecs (magic too: ls-tree takes none), each with its blob and mode: a diff from the empty tree
+async function treeFiles(ws: Workspace, tree: string, specs: string[]): Promise<[string, string, string][]> {
   const empty = (await git(ws, 'hash-object', '-t', 'tree', '/dev/null')).trim()
   const f = (await git(ws, 'diff-tree', '-r', '-z', '--no-renames', empty, tree, '--', ...specs)).split('\0')
-  const out: [string, string][] = []
-  for (let i = 0; i + 1 < f.length; i += 2) if (f[i].startsWith(':')) out.push([f[i + 1], f[i].split(' ')[3]])
+  const out: [string, string, string][] = []
+  for (let i = 0; i + 1 < f.length; i += 2) if (f[i].startsWith(':')) (m => out.push([f[i + 1], m[3], m[1]]))(f[i].split(' '))
   return out
+}
+const linkText = (p: string) => {
+  try {
+    return readlinkSync(p, { encoding: 'buffer' })
+  } catch {
+    return Buffer.alloc(0) // no longer a link: not the one checked
+  }
 }
 const blobId = (buf: Buffer, id: string) => createHash(id.length === 64 ? 'sha256' : 'sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex')
 export async function hooksSnap(ws: Workspace, tree: string, dest: string, allowed = false): Promise<string> {
@@ -379,13 +386,15 @@ export async function hooksSnap(ws: Workspace, tree: string, dest: string, allow
   if (existsSync(root)) cpSync(root, dest, { recursive: true, dereference: true })
   const rel = relative(ws.path, root)
   if (rel.startsWith('..') || isAbsolute(rel)) return join(dest, relative(root, at)) // git's own folder: no agent's to write
-  const blobs = new Map(await treeFiles(ws, tree, [`:(literal)${rel || '.'}`]))
+  const blobs = new Map((await treeFiles(ws, tree, [`:(literal)${rel || '.'}`])).map(([p, id, mode]) => [p, { id, mode }]))
   const checkout = findProject(ws.project).path
   for (const f of readdirSync(dest, { recursive: true, encoding: 'utf8' })) {
     if (!statSync(join(dest, f)).isFile()) continue
     const p = rel ? join(rel, f) : f
-    const buf = readFileSync(join(dest, f))
-    const id = blobs.get(p)
+    const b = blobs.get(p)
+    // a link the tree has (copied as what it points at): its own text checked, the file it names is the worktree's
+    const buf = b?.mode === '120000' ? linkText(join(ws.path, p)) : readFileSync(join(dest, f))
+    const id = b?.id
     const same = () => {
       try {
         return readFileSync(join(checkout, p)).equals(buf)

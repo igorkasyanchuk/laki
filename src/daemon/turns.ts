@@ -506,11 +506,15 @@ export async function turnUndo(o: { tab?: string }) {
 export function turnsTidy() {
   const live = new Set(state.workspaces.filter(w => !w.archived).map(w => `${w.id}.index`))
   const here = new Set(state.workspaces.map(w => `${w.id}.json`)) // F1: kept turns stay while the workspace does, archived too
+  // S22: a running ship's files (its index, hooks copy, sums: the script reads them to its end); a restack's hooks copy
+  // (its push, pre-push running) changed in the last hour
+  const shipping = state.tabs.filter(t => t.kind === 'ship' && sessions.get(t.id)?.exited === false).map(t => `${t.workspace}.ship`)
+  const busy = (f: string) => shipping.some(s => f === s || f.startsWith(`${s}.`)) || (f.endsWith('.hooks') && (statSync(join(turnDir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) > Date.now() - 3600e3)
   for (const f of existsSync(turnDir) ? readdirSync(turnDir) : []) {
     if (f === 'inflight.json') fly(m => { for (const id of Object.keys(m)) if (!state.tabs.some(t => t.id === id)) delete m[id] }) // R3: closed tabs'
     else if (f.endsWith('.json')) {
       if (!here.has(f)) turnsGone(f.slice(0, -5))
-    } else if (!live.has(f) && !(f.endsWith('.hooks') && (statSync(join(turnDir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) > Date.now() - 600e3)) rmSync(join(turnDir, f), { recursive: true, force: true }) // S22: a ship's hooks copy (a folder), not one still shipping
+    } else if (!live.has(f) && !busy(f)) rmSync(join(turnDir, f), { recursive: true, force: true }) // a hooks copy: a folder
   }
   for (const id of cuts.keys()) if (!state.tabs.some(t => t.id === id)) cuts.delete(id)
   for (const id of sides.keys()) if (!state.tabs.some(t => t.id === id)) sides.delete(id) // closed tabs' side chats

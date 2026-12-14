@@ -175,29 +175,32 @@ function NoteEdit({ id, meta, api, onSaved, onLoaded, colorItems, onRemove, open
   const pending = useRef<Change | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const loadedAt = useRef(0) // the note's at as this page has it
-  const saving = useRef(false) // its own save's event comes before the answer: not another's change
+  const saving = useRef(0) // its own saves in flight: each one's event comes before its answer, not another's change
+  const heard = useRef(0) // the newest at heard meanwhile: past what its answers brought, another's
   const get = (again = false) =>
     api.call('note.get', { id }).then(
       x => ((loadedAt.current = x.at), (pending.current = null), setN(x), setStale(false), again && (setGen(g => g + 1), onLoaded())),
       e => setErr((e as Error).message),
     )
+  const theirs = () => (pending.current ? setStale(true) : void get(true)) // another's change: loaded, or with yours waiting, asked
   const send = (p: Change, keep = false) => {
-    saving.current = true
+    saving.current++
     const full = p.blocks !== undefined || p.title !== undefined // a color or a pin moves no at: never refused
     return api
       .call('note.save', { id, ...p, ...(full && !keep && { expectedAt: loadedAt.current }) })
       .then(
-        it => ((loadedAt.current = Math.max(loadedAt.current, it.at)), setStale(false), onSaved(it)),
+        // only a full save's at is this page's: a pin's answer may carry another's change it never loaded
+        it => (full && (loadedAt.current = Math.max(loadedAt.current, it.at)), setStale(false), onSaved(it)),
         e => (isStale(e) ? ((pending.current = { ...p, ...pending.current }), setStale(true)) : setErr((e as Error).message)),
       )
-      .finally(() => (saving.current = false))
+      .finally(() => --saving.current || (heard.current > loadedAt.current && theirs(), (heard.current = 0)))
   }
   useEffect(() => {
     void get()
     return api.on?.(m => {
-      if (m.ev !== 'notes' || m.id !== id || m.gone || !(Number(m.at) > loadedAt.current) || saving.current) return
-      if (pending.current) setStale(true)
-      else void get(true)
+      if (m.ev !== 'notes' || m.id !== id || m.gone || !(Number(m.at) > loadedAt.current)) return
+      if (saving.current) heard.current = Math.max(heard.current, Number(m.at))
+      else theirs()
     })
   }, [])
   const flush = () => {

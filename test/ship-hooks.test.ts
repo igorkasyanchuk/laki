@@ -2,7 +2,7 @@
 // outside the agent's sandbox: Ship stops and names it until you say Run them (or Skip them); an agent never can
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -115,6 +115,14 @@ test("S22: a partial Ship sees a changed hook on disk; hooks run from Laki's che
   assert.equal((await done(t3.id)).code, 1)
   assert.match(await rig.screen(t3.id), /hook config changed while shipping \(\.lintstagedrc\.json\)/)
   assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim(), head, 'nothing committed')
+  // a hook that's a link to a script of the repo's: its link checked (not what it names), so it ships and runs
+  writeFileSync(join(ws.path, '.lintstagedrc.json'), '{"*.ts":"eslint"}\n')
+  mkdirSync(join(ws.path, 'scripts'))
+  writeFileSync(join(ws.path, 'scripts', 'msg.sh'), '#!/bin/sh\necho linked > linked.txt\n', { mode: 0o755 })
+  symlinkSync('../scripts/msg.sh', join(ws.path, '.husky', 'commit-msg'))
+  const t4 = await rig.rpc('ship', { ws: ws.id, message: 'Add c', mode: 'commit', allowHooks: true })
+  assert.equal((await done(t4.id)).code, 0, await rig.screen(t4.id))
+  assert.ok(existsSync(join(ws.path, 'linked.txt')), 'the linked hook ran')
 })
 
 // S22: Move onto with a pre-push hook on disk the branch hasn't committed: held, not pushed, the hook never run

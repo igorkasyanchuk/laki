@@ -177,8 +177,8 @@ export class Session {
       clearTimeout(this.settle)
       this.output(this.note || `\r\n\x1b[90m[process exited${exitCode ? ` with code ${exitCode}` : ''}]\x1b[0m\r\n`)
       for (const c of this.clients.keys()) c.send({ ev: 'exit', tab: this.tab, code: exitCode })
-      if (this.killed) this.disposeTerm()
       this.onExit(exitCode)
+      if (this.killed) this.term.write('', () => this.disposeTerm()) // after what onExit queued (a setup tab's log reads it)
     })
   }
 

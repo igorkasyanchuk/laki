@@ -42,14 +42,16 @@ export default function TodoListPage({ api, onClose }: { api: TodoListApi; onClo
   const pending = useRef<{ blocks: unknown[]; md: string } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const loadedAt = useRef(0) // the list's at as this page has it
-  const saving = useRef(false) // its own save's event comes before the answer: not another's change
+  const saving = useRef(0) // its own saves in flight: each one's event comes before its answer, not another's change
+  const heard = useRef(0) // the newest at heard meanwhile: past what its answers brought, another's
   const load = () =>
     api.call('todoListGet').then(
       l => ((loadedAt.current = l.at), (pending.current = null), setList(l), setMd(l.md), setGen(g => g + 1), setStale(false), setErr('')),
       e => setErr((e as Error).message),
     )
+  const theirs = () => (pending.current ? setStale(true) : void load()) // another's change: loaded, or with yours waiting, asked
   const send = (p: { blocks: unknown[]; md: string }, keep = false) => {
-    saving.current = true
+    saving.current++
     return api
       .call('todoListSave', keep ? p : { ...p, expectedAt: loadedAt.current })
       .then(
@@ -57,7 +59,7 @@ export default function TodoListPage({ api, onClose }: { api: TodoListApi; onClo
         // a failed one stays pending (unless a newer edit came meanwhile): the next change or the close sends it again
         e => ((pending.current ??= p), isStale(e) ? setStale(true) : setErr((e as Error).message)),
       )
-      .finally(() => (saving.current = false))
+      .finally(() => --saving.current || (heard.current > loadedAt.current && theirs(), (heard.current = 0)))
   }
   const flush = () => {
     clearTimeout(timer.current)
@@ -68,9 +70,9 @@ export default function TodoListPage({ api, onClose }: { api: TodoListApi; onClo
   useEffect(() => {
     void load()
     const off = api.on?.(m => {
-      if (m.ev !== 'todos' || !(Number(m.at) > loadedAt.current) || saving.current) return
-      if (pending.current) setStale(true)
-      else void load()
+      if (m.ev !== 'todos' || !(Number(m.at) > loadedAt.current)) return
+      if (saving.current) heard.current = Math.max(heard.current, Number(m.at))
+      else theirs()
     })
     return () => (off?.(), flush()) // what's typed in its last 600 ms too
   }, [])

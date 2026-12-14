@@ -1233,7 +1233,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
     const out = await new Promise<string>((ok, no) => {
       // a group of its own: a stop or a timeout ends its MCP servers and tools too
       const r = box ? box(backend, args, [cfg, sys?.file].filter((f): f is string => !!f)) : { cmd: backend, args, done: () => {} }
-      const c = execGroup(r.cmd, r.args, { cwd: o.cwd ?? home, env, maxBuffer: 16 << 20, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? 'printed more than 16 MB' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
+      const c = execGroup(r.cmd, r.args, { cwd: o.cwd ?? home, env, maxBuffer: 16 << 20, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' || (box && /execvp.*No such file/.test(se)) ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? 'printed more than 16 MB' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
       c.once('close', r.done).once('error', r.done)
       own(c, o.name ?? `Laki AI · ${backend}`, agent ? o.stop : 'ai') // an extension's: agent:<id>, its runs (widgets.ts stopAgents)
     })

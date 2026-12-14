@@ -172,8 +172,9 @@ export function bwrapArgv(o: WrapIn, there: (path: string) => boolean = () => tr
     ...['--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'],
     ...(data && there(data) ? ['--tmpfs', data] : []),
     ...(data ? (o.allowRead ?? []).map(trim).filter(p => within(p, data)) : []).flatMap(p => ['--ro-bind-try', p, p]),
-    ...(h => [...h.hide.filter(there).flatMap(p => ['--tmpfs', p]), ...h.open.flatMap(p => ['--ro-bind-try', p, p]), ...h.nested.filter(there).flatMap(p => ['--tmpfs', p])])(hidden(o)), // S27
     ...[o.worktree, ...o.tmp, ...(o.write ?? []), ...mine.map(h)].map(trim).flatMap(p => ['--bind-try', p, p]),
+    // S27: after the binds, so one in /tmp isn't mounted back over its tmpfs
+    ...(h => [...h.hide.filter(there).flatMap(p => ['--tmpfs', p]), ...h.open.flatMap(p => ['--ro-bind-try', p, p]), ...h.nested.filter(there).flatMap(p => ['--tmpfs', p])])(hidden(o)),
     ...(there(git) ? ['--ro-bind', git, git] : []),
     ...(o.gitDirs ?? []).map(trim).flatMap(p => ['--bind-try', p, p]),
     ...[...secrets, ...others].filter(rel => there(h(rel))).flatMap(rel => (kindOf(rel) === 'literal' ? ['--ro-bind', '/dev/null', h(rel)] : ['--tmpfs', h(rel)])),
