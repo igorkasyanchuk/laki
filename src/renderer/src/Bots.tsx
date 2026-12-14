@@ -10,8 +10,9 @@ import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
-import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
-import type { AiBackend, AiMsg, BotAct, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
+import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { hasCap } from '../../shared/caps'
+import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
 import { AiView, BACKENDS, ChatAct, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
@@ -19,7 +20,7 @@ import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotBatches, BotCost, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -58,6 +59,26 @@ const short = (t: number) => (new Date(t).toDateString() === new Date().toDateSt
 // ← → on it when focused, a double-click back to the default; kept
 const LIST_W = 230 // styles.css .ai-chats
 const listW = (w: number) => Math.round(Math.min(480, Math.max(180, Number(w) || LIST_W)))
+// K1, K2: what an import or a Duplicate left out (a profile or project not here, a routine refused), said
+type Imported = { id: string; missed?: string[]; skipped?: string[] }
+const leftOut = (r: Imported) =>
+  void ((r.missed?.length || r.skipped?.length) && confirm('Made, with a few things left out', { text: [...(r.missed ?? []).map(m => `Not on this Mac: ${m}`), ...(r.skipped ?? []).map(s => `Routine ${s}`)].join('\n'), ok: 'OK' }))
+// L5: a chat as Markdown: each of your messages and its answers under who and when
+const chatMd = (name: string, chat: AiMsg[]) =>
+  [`# ${name}`, ...chat.filter(m => (m.role === 'user' || m.role === 'ai') && m.text?.trim()).map(m => `## ${m.role === 'ai' ? name : m.laki ? 'Laki' : (m.from?.name ?? 'You')}${m.at ? ` · ${new Date(m.at).toLocaleString()}` : ''}\n\n${m.text.trim()}`)].join('\n\n') + '\n'
+// L7: snoozed now (its quietTill is the snooze's), else quiet hours'; tomorrow 9:00 local
+const snoozed = (b: BotView) => !!b.snooze && b.snooze > Date.now()
+const restWord = (b: BotView) => (snoozed(b) ? 'Snoozed' : 'Quiet')
+const tomorrow9 = () => (d => (d.setDate(d.getDate() + 1), d.setHours(9, 0, 0, 0)))(new Date())
+// K1: a bot's file (Export…), downloaded; New bot › Import a file… reads one back
+const saveBot = (name: string, f: unknown, md?: true) => {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([md ? String(f) : JSON.stringify(f, null, 2)], { type: md ? 'text/markdown' : 'application/json' }))
+  a.download = `${name.replace(/[\\/:*?"<>|\s]+/g, '-')}${md ? '-chat.md' : '.laki-bot.json'}` // its name as it is, only what a file name can't hold changed
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
+
 export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; view: View; onClose: () => void; onPick: (id: string) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
@@ -69,6 +90,7 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
   const [pageAt, setPageAt] = useState<string>() // A22: the page open in Pages (its slug, or a chip's title)
   const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page
   const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
+  const [find, setFind] = useState(false) // K8: Search its chats, under its bar
   useEffect(() => setThread(undefined), [b?.id]) // another bot: its chat alone
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
@@ -129,6 +151,22 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
     { label: x.pinned ? 'Unpin from the top' : 'Pin to the top', icon: 'pin', run: () => void set(x.id, { pinned: !x.pinned || null }) },
     { label: x.railPin ? 'Unpin from the rail' : 'Pin to the rail', icon: 'pin', run: () => void set(x.id, { railPin: !x.railPin || null }) },
     { label: x.off ? 'Turn on' : 'Turn off', icon: x.off ? 'run' : 'pause', run: () => void set(x.id, { off: !x.off }) },
+    // L7: Snooze: its own turns wait (as in quiet hours) for an hour, three, or till tomorrow 9:00; snoozed: wake it
+    ...(hasCap(view, 'bot.files')
+      ? ([
+          snoozed(x)
+            ? { label: `Wake it (snoozed till ${x.quietTill})`, icon: 'bell', run: () => void set(x.id, { snooze: null }) }
+            : { label: 'Snooze', icon: 'moon', items: [['For 1 hour', 3600e3], ['For 3 hours', 3 * 3600e3], ['Till tomorrow 9:00', 0]].map(([label, ms]) => ({ label, icon: 'clock', run: () => void set(x.id, { snooze: ms ? Date.now() + Number(ms) : tomorrow9() }) })) },
+        ] as MenuItem[])
+      : []),
+    ...(hasCap(view, 'bot.kit')
+      ? ([
+          { label: 'Duplicate', icon: 'copy', run: () => void api.call<Imported>('botCopy', { id: x.id }).then(r => (onPick(r.id), leftOut(r)), fail(setErr)) }, // K2
+          { label: 'Export…', icon: 'download', run: () => void api.call('botExport', { id: x.id }).then(f => saveBot(x.name, f), fail(setErr)) }, // K1
+          // L5: Save chat as Markdown: its chat (yours and its answers, with times), a file to keep or share
+          { label: 'Save chat as Markdown', icon: 'fileText', run: () => void api.call<{ chat: AiMsg[] }>('aiState', { chat: `bot:${x.id}` }).then(r => saveBot(x.name, chatMd(x.name, r.chat), true), fail(setErr)) },
+        ] as MenuItem[])
+      : []),
     null,
     { label: 'Delete…', icon: 'trash', danger: true, run: () => rm(x) },
   ]
@@ -139,7 +177,7 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
       <BotIcon b={x} size={12} />
       <span className="bot-text">
         <b>{x.name}</b>
-        <span className="muted small">{x.off ? 'off' : x.over ? 'over its spend a day' : plainLine(x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
+        <span className="muted small">{x.off ? 'off' : x.over ? 'over its spend a day' : x.quietTill ? `☾ ${restWord(x)} till ${x.quietTill}` : plainLine(x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
       </span>
       <span className="bot-end">
         {x.at && <span className="muted small">{short(x.at)}</span>}
@@ -229,8 +267,8 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
               <button className="primary" onClick={() => pause(false)}>Resume</button>
             </div>
           )}
-          <button className="ai-new primary" onClick={() => onPick('new')}>
-            <Icon name="plus" size={12} /> New bot
+          <button className={`ai-new bots-new${at === 'new' ? ' on' : ''}`} aria-current={at === 'new' || undefined} onClick={() => onPick('new')}>
+            <Icon name="pencil" size={13} /> New bot
           </button>
           {pinned.length > 0 && (
             <div className="bots-pinned" aria-label="Pinned">
@@ -296,8 +334,25 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
                     Threads {b.threads.filter(t => !t.archived).length || ''}
                   </button>
                 )}
-                <IconButton icon="more" title="Group, pins, on or off, delete" onClick={e => openMenu(e, botMenu(b))} />
+                {b.quietTill && (
+                  <button type="button" className="bot-rest" data-tip={snoozed(b) ? 'Its own turns wait till then: click to wake it now' : 'Its quiet hours: its own turns wait till then (its Settings)'} onClick={() => (snoozed(b) ? void set(b.id, { snooze: null }) : setTab('settings'))}>
+                    ☾ {restWord(b)} till {b.quietTill}
+                  </button>
+                )}
+                {(!!b.spentDay || b.capDay !== undefined) && (
+                  <button type="button" className={`bot-spend${b.over ? ' over' : ''}`} data-tip={`Spent today: its asks and its workspaces' agents${b.capDay !== undefined ? `, of its $${b.capDay} a day` : ''}. A click opens its Settings`} onClick={() => setTab('settings')}>
+                    ${(b.spentDay ?? 0).toFixed(2)}
+                    {b.capDay !== undefined && (
+                      <span className="bot-spend-bar" aria-hidden="true">
+                        <i style={{ width: `${Math.min(100, ((b.spentDay ?? 0) / Math.max(b.capDay, 0.01)) * 100)}%` }} />
+                      </span>
+                    )}
+                  </button>
+                )}
+                {hasCap(view, 'bot.kit') && <IconButton icon="search" title="Search its chats" aria-pressed={find} onClick={() => setFind(f => !f)} />}
+                <IconButton icon="more" title="Group, pins, duplicate, export, delete" onClick={e => openMenu(e, botMenu(b))} />
               </div>
+              {find && <BotFind key={b.id} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
               {tab === 'chat' ? (
                 <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('pages'))} />
               ) : tab === 'tasks' ? (
@@ -835,7 +890,21 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
   // F9: the main chat's: a message's Start a thread (over it on hover) and its threads' chips (under it)
   // U19: your message's bar (Copy, Edit, Edit from here, Send again, Delete), Start a thread in it
   const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
-  const mine = (m: AiMsg) => (x => ({ ...x, act: chatActs({ m, chat, all: d?.chat ?? [], busy: !!d?.busy, edit, send: (t, imgs) => api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: t, images: imgs, queue: true }), fail: fail(setErr), extra: x.act }) }))(threadsOf(m))
+  // K9: Remember this: a line of its memory, yours, from a message (its words, to edit first)
+  const remember = (m: AiMsg) =>
+    (m.role === 'ai' || m.role === 'user') && !m.laki && m.text?.trim() ? (
+      <button type="button" className="link bot-thread-act" onClick={() => void askText(`${b.name} remembers`, { text: 'A line of its memory, yours: it reads it in every turn.', value: plainLine(m.text, 300), multi: true, ok: 'Remember' }).then(t => void (t?.trim() && api.call('botSet', { id: b.id, memoryAdd: t.trim() }).then(() => setErr(''), fail(setErr))))}>
+        Remember this
+      </button>
+    ) : undefined
+  // L6: Save as quick prompt: your message as a chip over the box (its words, to edit first)
+  const savePrompt = (m: AiMsg) =>
+    m.role === 'user' && !m.laki && !m.from && m.text?.trim() && (b.prompts?.length ?? 0) < BOT_PROMPTS ? (
+      <button type="button" className="link bot-thread-act" onClick={() => void askText('Save as quick prompt', { text: 'A chip over its box sends it. Start with a label and a colon (Status: …) to name the chip.', value: m.text.trim().slice(0, 4000), multi: true, ok: 'Save' }).then(t => void (t?.trim() && api.call('botSet', { id: b.id, promptAdd: promptOf(t) }).then(() => setErr(''), fail(setErr))))}>
+        Save as quick prompt
+      </button>
+    ) : undefined
+  const mine = (m: AiMsg) => (x => (r => ({ ...x, act: chatActs({ m, chat, all: d?.chat ?? [], busy: !!d?.busy, edit, send: (t, imgs) => api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: t, images: imgs, queue: true }), fail: fail(setErr), extra: x.act || r ? <>{x.act}{r}{savePrompt(m)}</> : undefined }) }))(remember(m)))(threadsOf(m))
   const threadsOf = (m: AiMsg): { act?: ReactNode; foot?: ReactNode } => {
     const lane = m.laki && m.lane ? b.threads?.find(t => t.id === m.lane) : undefined // F16: a lane's line: its thread a click away
     if (lane && onThread)
@@ -961,6 +1030,15 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
               ))}
             </div>
           )}
+          {!!b.prompts?.length && !b.off && (
+            <div className="bot-prompts" aria-label="Quick prompts">
+              {b.prompts.map((p, i) => (
+                <button key={i} type="button" data-tip={`${p.text}\n⌥-click: into the box first`} onClick={e => (e.altKey ? (setText(p.text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()) : void api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: p.text, queue: true }).catch(fail(setErr)))}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          )}
           <PromptInput
             history={{ chat, bot: b.id, project: b.projects?.[0], here: thread ? 'This thread' : 'This bot', recent: () => yourMsgs(d?.chat) }}
             complete={{ key: chat, mentions: () => mentions }}
@@ -1069,6 +1147,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               <span>Instructions</span>
               <textarea defaultValue={b.instructions ?? ''} rows={5} placeholder="Its rules: how to report, what never to do, when to ask you first" onBlur={blur('instructions', b.instructions)} />
             </label>
+            <BotPromptsEdit b={b} />
             <div className="bot-field">
               <span>Scheduled tasks</span>
               <div className="bot-projects">
@@ -1106,6 +1185,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
                 <span className="muted small">What it may show you on its own (a wake-up, a routine), 3 an hour at most. When you ask it in its chat, it may always.</span>
               </div>
             </div>
+            <BotQuietEdit b={b} />
             <div className="bot-field">
               <span>Inbox</span>
               <div className="bot-projects">
@@ -1180,6 +1260,15 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             </div>
           </div>
         )}
+        {part === 'runs' && (
+          <div className="bot-field">
+            <span>Wake-up model</span>
+            <div className="bot-projects">
+              <ModelPicker agent={backend} preset={b.preset} value={b.wakeModel} placeholder="the one above" onChange={m => void set({ wakeModel: m ?? '' })} />
+              <span className="muted small">Its own turns (its workspaces' news, check-ins, routines, other bots') run on it; yours on the one above. A cheaper one saves its spend.</span>
+            </div>
+          </div>
+        )}
         {part === 'runs' && <BotSignIn b={b} />}
         {part === 'runs' && <BotFallbacks b={b} set={set} />}
         {part === 'limits' && (
@@ -1206,6 +1295,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               <input type="number" min={1} max={10} step={1} defaultValue={b.wip ?? BOT_WIP} title="Its own workspaces with an agent at work or asking: one more waits (yours never count)" onBlur={e => e.currentTarget.value !== String(b.wip ?? BOT_WIP) && void set({ wip: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
             </label>
             <BotCost b={b} />
+            {hasCap(view, 'bot.files') && <BotStorage b={b} />}
           </>
         )}
         {part === 'folders' && <BotFolders b={b} />}
@@ -1259,6 +1349,13 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const [face, setFace] = useState(false)
   const [about, setAbout] = useState('')
   const [rules, setRules] = useState('')
+  const [prompts, setPrompts] = useState<BotPrompt[]>() // K3: a starter's quick prompts
+  const file = useRef<HTMLInputElement>(null)
+  // K1: Import a file…: a bot Export… made, here at Laki only, its routines off
+  const importBot = (f?: File) =>
+    void f?.text()
+      .then(t => api.call<Imported>('botImport', { file: t }))
+      .then(r => (onMade(r.id), leftOut(r)), fail(setErr))
   const [via, setVia] = useState<{ backend?: AiBackend; preset?: string }>({})
   const [level, setLevel] = useState<'laki' | 'ask'>('laki')
   const [err, setErr] = useState('')
@@ -1274,7 +1371,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const [making, setMaking] = useState(false) // its call in flight: Create and Make the team off (a double click makes one)
   const make = () =>
     (setMaking(true), api)
-      .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) }) // one call: refused whole, never half made
+      .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }), ...(prompts && { prompts }) }) // one call: refused whole, never half made
       .then(b => onMade(b.id), fail(setErr))
       .finally(() => setMaking(false))
   const kept = team?.bots.flatMap((x, i) => (skip.has(x.name) ? [] : [i])) ?? []
@@ -1366,7 +1463,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
         <p className="muted">{first ? 'A bot is an assistant you give tasks to by name: it starts workspaces, messages their agents and follows the work. ' : ''}Start from one of these, or from nothing.</p>
         <div className="bot-starters">
           {BOT_STARTERS.map(s => (
-            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about), setRules(s.rules ?? ''))}>
+            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about), setRules(s.rules ?? ''), setPrompts(s.prompts))}>
               <span className="bot-icon">{s.icon}</span>
               <b>{s.name}</b>
               <span className="muted small">{s.about.split('. ')[0]}.</span>
@@ -1408,10 +1505,16 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
         </label>
         {runs}
         {err && <div className="ai-err">{err}</div>}
-        <div>
+        <div className="row">
           <button type="button" className="primary" disabled={making || !name.trim()} onClick={() => void make()}>
             Make the bot
           </button>
+          {hasCap(view, 'bot.kit') && (
+            <button type="button" onClick={() => file.current?.click()}>
+              Import a file…
+            </button>
+          )}
+          <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => (importBot(e.target.files?.[0]), (e.target.value = ''))} />
         </div>
       </div>
     </div>

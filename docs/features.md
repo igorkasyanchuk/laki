@@ -41,9 +41,24 @@ short version.
 - **Suggested tasks**: an agent that notices work outside its task (a flaky test, a bug next door) suggests it
   (`laki suggest`) instead of starting it: a card under its tab with the why and the prompt, *Start*, *Edit first* or
   *Dismiss*, and a bulb on its row. Nothing starts without you.
-- **Orchestrate**: a workspace an agent started says *Created by @lead* (a click goes to that tab), and the tab that started it has a workers dock: each worker's state, progress and question (answered there), failed ones until cleared, what they spent, and Allow N safe, Archive N done and Stop all, each asking first. The orchestrator skill (`/laki:orchestrate` in Claude Code, `/laki-orchestrate` in OpenCode) has one agent split work across several,
+- **Orchestrate**: a workspace an agent started says *Created by @lead* (a click goes to that tab), and the tab that started it has a workers dock: each worker's state, progress and question (answered there), failed ones until cleared, what they spent, and Allow N safe, Archive N done and Stop all, each asking first. A workspace you started by hand joins a lead later (its ⋯ › *Make it a worker of…*, `laki worker attach`) or leaves it (*Detach from its lead*). The orchestrator skill (`/laki:orchestrate` in Claude Code, `/laki-orchestrate` in OpenCode) has one agent split work across several,
   a workspace each, follow them up and bring their reports together. Agents also talk by name: `laki name backend`
   makes one `@backend` for the rest, `laki ask @backend "…"` asks it and prints its reply; `laki consult <ws> "<question>"` asks another agent (claude, codex, grok, agy, opencode) once, read only, with no tab left (Info's *Consultations* keeps each answer). A worker started without `--perm` starts in its lead's mode (never one that never asks). A worker that can't go on (its plan limit, a failed turn, its process gone mid-turn, silent or retrying for 10 minutes, a background task 20 minutes past its turn) tells its lead once, in the lead's chat, with the next step; `laki wait` says *stuck* and the workers dock shows why.
+- **Settings sync**: Settings › General › *Sync* keeps settings, profiles, prompt templates, workflows and extensions the
+  same on two Macs through a private git repo of yours, only when you ask (*Sync now*, *Only bring in*, *Only send*);
+  a conflict waits for you or an agent, a secret-looking value stops it (`laki sync`).
+- **JSON and JSONL**: a `.json` file opens as a tree to fold, a `.jsonl` log as a table to sort (its rows' shared keys),
+  a summary strip, a double click for one record as pretty JSON with *Copy JSON*; *Load all* past 512 KB, up to 32 MB.
+- **PowerPoint**: a `.pptx` opens as its slides (text, shapes, pictures, tables); click a box, write a note, and the
+  agent gets it with the slide and the box's words.
+- **Drafts**: ⌘K › *Drafts* lists the text left unsent in every tab's box, this workspace's or all: edit it in its
+  tab, send it (queued behind a running turn) or delete it, one or the ticked ones (`laki drafts`).
+- **Pinned links**: pin a link from an agent's answer (the pin beside it), from *Info*, or paste one in the workspace's
+  ⋯ (a localhost dashboard, a preview deploy, a design file): it stays first in its Links, one click to open, one to
+  unpin, through a restart and an archive.
+- **Show a file at a line**: `laki open src/app.ts:42` (an agent's, or yours) shows that file of the workspace in
+  the preview beside its tabs, scrolled to the line, the keyboard staying where it was; a `laki://ws/<id>/file?path=…&line=…`
+  link pasted in a note, a spec or a chat does the same, for a file of that workspace only.
 - **Branch changed**: a card above an agent's prompt when its workspace's branch moved since its first turn ended
   (its agent's `git checkout`, or yours), with *Switch back* and *Keep*.
 - **Paused rebase or merge**: when git stops in the middle of a rebase, merge, cherry-pick or revert in a workspace
@@ -82,13 +97,17 @@ $5`). *History…* shows what putting a version back would change, its commands,
   web's open PRs*); each starts workspaces, messages their agents and follows the work, kept to the projects you tick,
   with its own About, Instructions, model or profile, memory and spend a day; a list like the workspaces' (groups,
   pins to the top and the rail). The rail's Bots: a chat each; its questions show in Needs you. A bot keeps its own
-  task list and check-ins, routines (at your Yes), artifacts and pages (specs and brainstorms of its own), folders you
+  task list and check-ins, routines (at your Yes), new bots it proposes (at your Yes in the window: its rules, model, projects, folders, routines and first task), artifacts and pages (specs and brainstorms of its own), folders you
   give it (Read, or Read & write), messages other bots, ships, merges a green PR and archives on its own (only the workspaces it started; its Activity tab lists what it did; Never ask me: no questions at all), and at Ask me
   or Full works itself in Laki's sandbox (its work folder; your projects read only). From Telegram or Slack: *Name: task*, `/bots`. A group's *Room*:
   one chat for its bots, @Name or a bot's topic words pick who answers. Usage
   and its Limits show what each costs (its asks and its workspaces'), its Spend a day counts both, and its vault keeps
   tokens no AI sees, filled in only in requests Laki makes to the sites you list. An HTML page a bot makes is a card in
-  its chat, run at a click in a sandboxed frame with no network. `laki bot`.
+  its chat, run at a click in a sandboxed frame with no network. Quick prompts (chips over its box), a search of its
+  chats, *Remember this* on a message, ⌘K's *Ask a bot…*, quiet hours, notifications per bot, a cheaper model for its
+  own turns, Duplicate, Export and Import (a file of its setup, never its permissions or vault), eight starters. Snooze,
+  today's spend in its bar, Save as quick prompt, Save chat as Markdown, Add files… to its artifacts, its storage by
+  part. `laki bot` (memory, chat, search, cost, quiet hours, snooze).
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
 - **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
   answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes
@@ -145,7 +164,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   for a model with none; `npm run usage:check` recounts it), beside each plan's limits (Claude's from Claude Code itself;
   any other provider's from a quota source) and Laki AI's OpenRouter credits and spend (*running low* when low). *Cost per merged PR*: what a merged PR cost and took, by agent, and what the unmerged ones cost. *Models*: by project, agent and model, the Done checks passed on the first try, the retries, the merges and what a merged PR cost. *Where it went*: a workspace's tokens by file read, command output and the carried chat, with hints (`laki spend`); its time by command on a Reader turn's card (`laki spend --time`); *Cache went cold* under a big chat idle past its prompt cache, with Trim and fork or a new session; *Trim and fork* cuts a Claude chat's biggest tool outputs from a copy of it, resumed in a new tab.
 - **MCP servers**: one list for every project's agents (Settings › Agents & profiles), a project's own on top; *Import*
-  copies what Claude Code, Codex, Antigravity and OpenCode already have, never changing their configs. Claude Code,
+  copies what Claude Code, Codex, Antigravity and OpenCode already have, never changing their configs; *Playwright
+  browser* adds a browser of the agents' own, signed in once for every workspace. Claude Code,
   Codex and OpenCode get them as they start (Pi has no MCP). *One process for every agent* on a server: Laki starts it once and every
   agent talks to it, instead of ten agents starting ten copies (a browser, a database connection), on a Mac in macOS's sandbox unless you turn it off; its status, calls and errors on its row, *Logs* and *Restart*, stopped after 30 minutes with no call.
 
@@ -275,7 +295,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   selector, text, styles, a screenshot and its likely source file go to the agent. Drag a file's row (Changes, Files,
   Artifacts, a turn's files) straight to Finder or any app. Agents can drive a browser of their own on it (`laki browser`: click, fill, hover, keys, scroll, select, check, drag, back, tabs, upload a workspace's files into a file input; `laki browser batch`: a flow's steps in one call). The Simulator (Settings › Simulators turns it on and checks what
   this Mac has, and starts and stops its iPhones, iPads and Android emulators): one live in the panel, a click to tap,
-  a drag to swipe, your keyboard to type, a screenshot into the agent's prompt; a device nobody used for 15 minutes asleep until you look again, the running ones kept within half the memory; a device per workspace, or floated over
+  a drag to swipe, your keyboard to type, a screenshot into the agent's prompt; an Android phone paired over Wi-Fi by a QR code (no cable); a device nobody used for 15 minutes asleep until you look again, the running ones kept within half the memory; a device per workspace, or floated over
   every app; an emulator it starts has no window but Laki's. A *Review* tab puts every changed file's diff in one page, with comments gathered and
   posted as one PR review; its *Walk through* (Laki AI) puts the changes in 3 to 7 steps to read in order, marking
   what to read with care. Diffs come *Filled* or *Quiet* (the code's own colors on a light tint; Settings › Appearance). One-click layouts put the agent beside the preview, the diff or a shell. Files' *Show ignored files* (the eye, ⌘K) lists what git ignores, dimmed; a folder like `node_modules` lists its files as you open it. In a window of its own too (its head's window button, ⌘K): it follows Laki's workspace, its comments go to that agent, and closing it puts it back.

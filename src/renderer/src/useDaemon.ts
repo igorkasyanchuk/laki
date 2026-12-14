@@ -289,7 +289,7 @@ export function useDaemon(a: DaemonCtx) {
       } else if (m.ev === 'focus') {
         selectTab(m.tab) // Laki AI's "show me": that tab, in its workspace
       } else if (m.ev === 'ui') {
-        uiRef.current?.(m as unknown as { do?: string }) // Q13: Laki AI's laki_ui
+        uiRef.current?.(m as unknown as { do?: string }) // Q13: Laki AI's laki_ui; laki open's file
       } else if (m.ev === 'archived') {
         // several at once (the setting just turned on): one message, whose Undo brings them all back
         const all = (archived.current = [...archived.current, m.ws])

@@ -18,7 +18,7 @@ import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, API, stripHidden, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, API, restTill, stripHidden, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -31,6 +31,7 @@ import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
 import * as backupMod from './dataBackup.ts'
+import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
 import * as baseSyncMod from './baseSync.ts'
@@ -40,10 +41,12 @@ import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
 import { mcpRelay } from './mcpRelay.ts'
 import { mcpShareEnvAgain, mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
+import * as draftsMod from './drafts.ts'
+import * as leadMod from './lead.ts'
 import * as archiveMod from './archive.ts'
 import * as laterMod from './later.ts'
 import { dir, inRig } from './dir.ts'
-import { clockSet } from '../shared/clock.ts'
+import { clockSet, now as clockNow } from '../shared/clock.ts'
 import { CRASH_N, safeCrash, safeLeave, safeOn, safeStart, safeStop, stopGrace } from './safe.ts'
 import * as scheduleMod from './schedule.ts'
 import * as hostsMod from './hosts.ts'
@@ -77,9 +80,10 @@ import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
+import * as botKit from './botKit.ts'
 import * as vaultMod from './botVault.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
-const BOT_OWN = new Set(['botKeep', 'botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
+const BOT_OWN = new Set(['botKeep', 'botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp'])
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -318,7 +322,7 @@ const api = {
   briefFile: (p: In<typeof briefsMod.briefFile>) => briefsMod.briefFile({ ws: p?.ws, id: p?.id, path: p?.path }),
   briefRm: (p: In<typeof briefsMod.briefRm>) => briefsMod.briefRm({ ws: p?.ws, id: p?.id }),
   devCapture: (p: { target?: unknown; state?: unknown; from?: unknown }) => devCapture(p), // laki dev capture: a screen fixture (from source only; devCapture.ts)
-  botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, instructions: p?.instructions, group: p?.group, icon: p?.icon, color: p?.color, face: p?.face, projects: p?.projects, backend: p?.backend, preset: p?.preset, model: p?.model, level: p?.level }), // Bots (Labs; bots.ts)
+  botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, instructions: p?.instructions, group: p?.group, icon: p?.icon, color: p?.color, face: p?.face, projects: p?.projects, backend: p?.backend, preset: p?.preset, model: p?.model, level: p?.level, prompts: p?.prompts }), // Bots (Labs; bots.ts)
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), b.threads?.forEach(x => aiForget(botsMod.botChat(b.id, x.id))), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
@@ -335,7 +339,14 @@ const api = {
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_remember: a bot's chat's only (call() gives its bot); laki_bot_allow: Never ask, its own chat's, on only from the user's own message
   botThread: (p: In<typeof botsMod.botThread>) => botsMod.botThread(p), // F9: a side thread's new, rename, close, open (the window's)
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run; call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
-  ...botWork.botWorkApi, ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  ...botWork.botWorkApi,
+  botExport: (p: In<typeof botKit.botExport>) => botKit.botExport(p), // K1, K2, K8: botKit.ts
+  botImport: (p: In<typeof botKit.botImport>) => botKit.botImport(p),
+  botCopy: (p: In<typeof botKit.botCopy>) => botKit.botCopy(p),
+  botSearch: (p: In<typeof botKit.botSearch>) => botKit.botSearch(p),
+  botFileAdd: (p: In<typeof botKit.botFileAdd>) => botKit.botFileAdd(p), // L9, L10: botKit.ts
+  botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
+  ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
   botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
@@ -442,6 +453,7 @@ const api = {
   layoutSet: (p: In<typeof core.layoutSet>) => core.layoutSet(p),
   layoutMove: (p: In<typeof core.layoutMove>) => core.layoutMove(p),
   tabFocus: (p: In<typeof core.tabFocus>) => core.tabFocus(p),
+  fileShow: (p: In<typeof core.fileShow> & { from?: Who }) => core.fileShow(p), // laki open <file>[:line], laki://ws/<id>/file: a workspace's file in the app's preview (an agent's: its own)
   uiDo: (p: In<typeof core.uiDo>) => core.uiDo(p), // Q13: Laki AI's laki_ui: the app's window shows a tab, a page, full screen, a panel, or closes a page
   todoAdd: (p: In<typeof scheduleMod.todoAdd>) => scheduleMod.todoAdd(p),
   todoRm: (p: In<typeof scheduleMod.todoRm>) => scheduleMod.todoRm(p),
@@ -466,6 +478,10 @@ const api = {
   tabReopen: (p: In<typeof core.tabReopen>) => core.tabReopen(p),
   reviewNotesGet: (p: In<typeof core.reviewNotesGet>) => core.reviewNotesGet(p), // R10: the Review tab's unsent comments, per workspace
   reviewNotesSet: (p: In<typeof core.reviewNotesSet>) => core.reviewNotesSet(p),
+  wsLead: (p: In<typeof leadMod.wsLead>) => leadMod.wsLead(p), // a workspace handed to an agent tab as its worker ({ ws, lead }), or let go (lead: null)
+  draftList: (p: In<typeof draftsMod.draftList>) => draftsMod.draftList(p), // every unsent draft (⌘K's Drafts, laki drafts): its live workspaces' tabs, or one workspace's
+  draftSend: (p: In<typeof draftsMod.draftSend>) => draftsMod.draftSend(p), // those tabs' drafts sent (queued behind a running turn), each said
+  draftRm: (p: In<typeof draftsMod.draftRm>) => draftsMod.draftRm(p), // those tabs' drafts deleted
   tabDraft: (p: In<typeof core.tabDraft>) => core.tabDraft(p), // { tab, text? }: the Reader's unsent text
   failDismiss: (p: In<typeof core.failDismiss>) => core.failDismiss(p), // { tab }: the Reader's and Needs you's Dismiss
   tabSnooze: (p: In<typeof core.tabSnooze>) => core.tabSnooze(p), // { tab, until? }: Needs you's ✕ (none: until it asks something new) and Snooze (a time); null: back now
@@ -626,6 +642,7 @@ const api = {
   artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
   artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
   botKeep: (p: In<typeof botWork.botKeep>) => botWork.botKeep(p), // A24: a bot's copy of a workspace's artifact
+  linkPin: (p: In<typeof artifactsMod.linkPin>) => artifactsMod.linkPin(p), // a link pinned to a workspace's Links (the Reader's pin, its ⋯'s Pin a link…), or unpinned
   linkRm: (p: { ws: string; url?: string; from?: unknown }) => (notAgent(p, "take a kept link off (the user's, in the gallery)"), artifactsMod.linkRm(p.ws, String(p.url ?? ''))), // a kept link taken off (the gallery's right click)
   fileWrite: (p: In<typeof filesMod.fileWrite>) => filesMod.fileWrite(p),
   hunkUndo: async (p: In<typeof filesMod.hunkUndo>) => (r => (core.streakReset(p?.ws, 'a revert'), r))(await filesMod.hunkUndo(p)), // Changes' Revert: a hunk or lines of it, a whole file; hunkRedo is its Undo
@@ -707,6 +724,12 @@ const api = {
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
   dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
+  // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
+  syncStatus: (p: In<typeof syncMod.syncStatus>) => syncMod.syncStatus(p),
+  syncSetup: (p: In<typeof syncMod.syncSetup>) => syncMod.syncSetup(p),
+  syncRun: (p: In<typeof syncMod.syncRun>) => syncMod.syncRun(p),
+  syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
+  syncStop: () => syncMod.syncStop(),
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
   tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p),
@@ -1501,7 +1524,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
 Object.assign(scheduleMod.botHooks, {
-  may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { botsMod.botMay(botsMod.findBot(id)) } catch (e) { return (e as Error).message } },
+  may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; botsMod.botMay(b) } catch (e) { return (e as Error).message } }, // K5
   ask: botsMod.botRun,
   stop: (id: string) => void aiStop({ chat: botsMod.botChat(id) }),
   report: botsMod.botReport, say: botsMod.botSay, // W7: say: a line of its own (its routine's events past their most)
@@ -1760,6 +1783,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
   if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox', 'alerts'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts and Never ask: its Settings")
+  if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)

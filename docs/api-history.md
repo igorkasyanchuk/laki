@@ -363,3 +363,11 @@ needs no bump: `settingsSet` keeps any field.
 354: aiRewind: a chat cut from one of your messages on (Edit from here, Delete; U19)
 355: a removal card of several workspaces (laki_delete, laki_archive): each item carries ws and lose, the counts of what it would lose from wsPeek (U30)
 356: botProcStop, a bot's background command stopped (its Activity's Stop); BotView carries procs (laki_bot_run background, ps, stop)
+357: fileShow: a live workspace's file shown in the window's preview at a line (laki open <file>[:line], laki://ws/<id>/file?path=&line=); the window's ui event carries do: 'file'
+358: linkPin, a link pinned to a workspace's Links or unpinned (the Reader's pin, its ⋯'s Pin a link…, Info's pin); a Link carries pin
+359: draftList, draftSend, draftRm: every unsent draft in one list (⌘K's Drafts, laki drafts)
+360: wsLead: a workspace handed to an agent tab as its worker, or let go (its ⋯, laki worker attach/detach)
+361: sim's pair, paired, unpair: an Android phone paired over Wi-Fi by a QR code; a phone on USB and Wi-Fi listed once
+362: syncStatus, syncSetup, syncRun, syncResolve, syncStop: settings, workflows and extensions through a private git repo (Settings › General › Sync, laki sync)
+363: botExport, botImport, botCopy, botSearch: a bot as a file, Duplicate, a search of its chats; a bot's prompts, quiet, notify and wakeModel (botSet)
+364: botFileAdd (your files into a bot's artifacts), botDisk (its folder by part); a bot's snooze (botSet); the view's spentDay, capDay

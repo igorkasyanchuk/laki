@@ -1643,6 +1643,15 @@ test("inAim: a submenu's safe triangle: toward it inside, straight down outside,
   assert.equal(inAim([100, 50], [130, 55], { left: 200, right: 360, top: 10, bottom: 10 }, 'right'), false, 'no height')
 })
 
+test('shared/mcp: ~/ in an argument is the home folder (no shell expands it); the Playwright preset keeps one profile there', async () => {
+  const { mcpHomed, MCP_PLAYWRIGHT, mcpOk } = await import('../src/shared/mcp.ts')
+  assert.deepEqual(mcpHomed({ name: 'a', command: 'x', args: ['~/p', '-y', 'a~/b', '~'] }, '/h').args, ['/h/p', '-y', 'a~/b', '~'])
+  const plain = { name: 'b', command: 'x', args: ['/abs'] }
+  assert.equal(mcpHomed(plain, '/h'), plain, 'none to expand: the same server')
+  assert.deepEqual(mcpHomed(MCP_PLAYWRIGHT, '/h').args?.slice(-2), ['--user-data-dir', '/h/.laki-playwright'])
+  assert.deepEqual(mcpOk([MCP_PLAYWRIGHT], undefined, '•••', /^[A-Z_][A-Z0-9_]*$/), [MCP_PLAYWRIGHT], 'a server Settings saves as it is')
+})
+
 test("shared/mcp: TOML strings, codex's -c lines, a profile's servers, what projectSet keeps", async () => {
   const { tomlString, codexMcpArgs, mcpFor, mcpOk, claudeMcpConfig } = await import('../src/shared/mcp.ts')
   assert.equal(tomlString('a "b" \\ c\nd\te'), '"a \\"b\\" \\\\ c\\nd\\te"')

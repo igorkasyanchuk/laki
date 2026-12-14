@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -231,6 +232,45 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   assert.ok(!(await rig.rpc('state')).schedules.some((s: any) => s.askBot === a.id), 'nothing until the Yes')
   await rig.rpc('aiAnswer', { chat: `bot:${a.id}`, id: card.ask.id, n: 0 })
   assert.equal((await rig.rpc('state')).schedules.find((s: any) => s.askBot === a.id).name, 'PR report')
+
+  // laki_bot_new: a bot kept to its projects proposes one; another project refused; one card, nothing made before the
+  // Yes; a Yes not from the window refused; the window's makes it (its folders, effort, a routine, Laki only) and the
+  // maker's first task goes to it as another bot's message, its answer back to the maker; Never ask still waits on it
+  const other = join(rig.home, 'other')
+  execFileSync('git', ['init', '-q', '-b', 'main', other], { env: rig.env })
+  writeFileSync(join(other, 'x.txt'), 'x\n')
+  execFileSync('git', ['add', '-A'], { cwd: other, env: rig.env })
+  execFileSync('git', ['commit', '-qm', 'x'], { cwd: other, env: rig.env })
+  const p2 = await rig.rpc('projectAdd', { path: other })
+  const maker = await rig.rpc('botAdd', { name: 'Maker', projects: [p.id] })
+  await assert.rejects(tool(maker.id)('botNew', { name: 'Promoter', about: 'x', projects: [p2.id] }), /not one of your projects/)
+  const promo = join(rig.home, 'promo')
+  mkdirSync(promo)
+  or.answers.push(call('laki_bot_new', { name: 'Promoter', about: 'I promote the projects.', instructions: 'Plan first; post nothing until told.', icon: '📣', effort: 'medium', folders: [{ path: promo }], routines: [{ name: 'Daily', when: 'every day at 10am', prompt: 'post the day' }], task: 'Study the projects and write a 14-day plan.' }))
+  await rig.rpc('botAsk', { id: maker.id, text: 'make me a bot that promotes my projects' })
+  const made = (await chatOf(maker.id)).at(-1)
+  assert.match(made.text, /^Make a bot “Promoter”\?\n\n- About: I promote the projects\.\n- Instructions: Plan first; post nothing until told\.\n/)
+  assert.ok(made.text.includes(`- Folders: ${realpathSync(promo)} (Read)\n- Routine “Daily”: every day at 10am\n- First task, from Maker: “Study the projects`), made.text)
+  assert.ok(!(await rig.rpc('state')).bots.some((x: any) => x.name === 'Promoter'), 'nothing before the Yes')
+  const { port, token } = rig.info()
+  const notApp = await fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'aiAnswer', params: { chat: `bot:${maker.id}`, id: made.ask.id, n: 0, window: true } }) }).then(x => x.json())
+  assert.match(String(notApp.error), /only from Laki's window|couldn't tell who's calling/) // the CLI's token: not the window (who's calling: no tty here)
+  assert.ok(!(await chatOf(maker.id)).find((m: any) => m.ask?.id === made.ask.id).ask.picked, 'still open')
+  or.answers.push(reply({ content: 'Plan: day 1, the READMEs.' }), reply({ content: 'Noted.' }))
+  await rig.rpc('aiAnswer', { chat: `bot:${maker.id}`, id: made.ask.id, n: 0 })
+  const nb = (await rig.rpc('state')).bots.find((x: any) => x.name === 'Promoter')
+  assert.deepEqual([nb.icon, nb.effort, nb.projects, nb.folders, nb.level], ['📣', 'medium', [p.id], [{ path: realpathSync(promo) }], undefined])
+  assert.equal((await rig.rpc('state')).schedules.find((s: any) => s.askBot === nb.id).name, 'Daily')
+  assert.ok((await chatOf(maker.id)).some((m: any) => m.role === 'ai' && m.text === "Made Promoter with 1 routine; it has Maker's first task."), 'said in its chat')
+  await until(async () => (await chatOf(maker.id)).some((m: any) => m.text.includes('From Promoter:')), "its answer back to Maker")
+  assert.ok(or.hits.some(h => /from Maker \(another bot\)/.test(lastUser(h)) && lastUser(h).includes('write a 14-day plan')), 'the task as Maker’s, not the user’s')
+  await rig.rpc('botSet', { id: maker.id, never: true })
+  or.answers.push(call('laki_bot_new', { name: 'Second', about: 'y' }))
+  await rig.rpc('botAsk', { id: maker.id, text: 'one more' })
+  await until(async () => !(await rig.rpc('state')).bots.find((x: any) => x.id === maker.id && x.state === 'working'), 'its turn over')
+  assert.ok((await chatOf(maker.id)).some((m: any) => m.ask?.act?.kind === 'bot' && m.ask.picked === undefined && m.text.startsWith('Make a bot “Second”')), 'the card waits')
+  assert.ok(!(await rig.rpc('state')).bots.some((x: any) => x.name === 'Second'), 'Never ask makes no bot')
+  await rig.rpc('botSet', { id: maker.id, never: null })
 
   // folders: checked as they're set; reads, searches and writes inside; a symlink out and a Read folder's write refused
   const docs = join(rig.home, 'docs')

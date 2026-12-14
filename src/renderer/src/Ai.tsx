@@ -11,7 +11,8 @@ import { api, bridge, openExternal } from './api'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
 import { linkWorkspaces, wsLink } from './links'
-import { ChatMedia, Markdown, UiBlocks } from './MarkdownView'
+import { ChatMedia, FileRefs, Markdown, UiBlocks } from './MarkdownView'
+import { markdown, mediaNamed } from '../../shared/markdown'
 import { MediaBig, MediaRow } from './ChatMedia'
 import { type ChatUi, UiBlock } from './UiBlock'
 import { uiCap } from '../../shared/uiBlock'
@@ -21,7 +22,7 @@ import { ask as confirm, AskRowView, closeTo, escapes, Icon, IconButton, openFro
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
-import { bulkRisk, clock, dayClock, withBotMentions } from './text'
+import { bulkRisk, clock, dayClock, said, withBotMentions } from './text'
 import { chatActs } from './UserMsg'
 
 type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
@@ -646,6 +647,16 @@ const saidOf = (i: AiItem) =>
     </span>
   )
 const NO_ACT: ChatUi = { send: () => {}, fill: () => {} }
+// a file's full path in an answer (backticked, a link, bare): a link where this Mac's files are (the app, not remote
+// access); a click opens it (main's open-path: a document in its app, a folder in Finder, anything that runs only shown
+// there), ⌘-click shows it in Finder
+const PATHS = bridge?.openPath
+  ? {
+      has: (p: string) => (p.startsWith('/') ? p : undefined),
+      open: (path: string, _line?: number, finder?: boolean) => void said((finder && bridge!.reveal ? bridge!.reveal(path).then(ok => ok || 'missing') : bridge!.openPath!(path)).then(r => { if (r === 'missing') throw new Error(`not on this Mac: ${path}`) }), "Couldn't open it"),
+      tip: 'click: open it · ⌘-click: show in Finder',
+    }
+  : undefined
 // act: beside its time over it on hover (F9: a bot's Start a thread); foot: under it (its threads' chips)
 // U18: your messages in a chat, for its ↑ history (newest last)
 export const yourMsgs = (chat?: AiMsg[]) => (chat ?? []).filter(m => m.role === 'user' && !m.laki && m.at > 0).map(m => ({ text: m.text, at: m.at }))
@@ -659,6 +670,8 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   const draw = useMemo(() => (json: string) => <UiBlock json={json} chat={chatAct} inert={!!m.laki} />, [chatAct, !!m.laki])
   // V22: its pictures and videos, from what its chat may show (the daemon's aiMedia); none for a chat that gives no chat
   const media = useMemo(() => (chatAct.chat === undefined ? undefined : (refs: string[], p: ReactNode) => <MediaRow chat={chatAct.chat!} refs={refs} fallback={p} />), [chatAct.chat])
+  // the pictures and videos it names among its words (a list's line, a sentence): a row under it, those its chat may show
+  const named = useMemo(() => (chatAct.chat === undefined ? [] : mediaNamed(markdown(src))), [src, chatAct.chat])
   const [off, setOff] = useState<Set<string>>(new Set()) // the ones unticked
   const ticked = items?.filter(i => !off.has(i.id)) ?? []
   const answered = m.ask?.picked !== undefined
@@ -719,9 +732,12 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         {act}
         <UiBlocks.Provider value={draw}>
           <ChatMedia.Provider value={media}>
-            <Markdown src={src} chat />
+            <FileRefs.Provider value={PATHS}>
+              <Markdown src={src} chat />
+            </FileRefs.Provider>
           </ChatMedia.Provider>
         </UiBlocks.Provider>
+        {named.length > 0 && <MediaRow chat={chatAct.chat!} refs={named} fallback={null} some />}
         {!!m.images?.length && <Thumbs paths={m.images} /> /* a screenshot it took (laki_screenshot) */}
         {items && (
           <>
@@ -766,7 +782,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         {vault && !answered && (
           <div className="ai-vault">
             <input type="password" autoComplete="off" value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
-            <label className="small">
+            <label className="check-row small">
               <input type="checkbox" checked={inBody} onChange={e => setInBody(e.target.checked)} /> May go in the body
             </label>
             {vaultErr && <span className="warn small">{vaultErr}</span>}

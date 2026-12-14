@@ -152,7 +152,12 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   runtimes and each AVD (`avdsOf`, `avd:<name>`, `on` when an `emulator-*`'s `emu avd name` is it), running first, then
   the newest iOS), `start`/`stop` (`power`: `simctl boot`/`shutdown` (an already-so error is none); an AVD's `emulator
   -avd` spawned detached, `adb emu kill`; the page asks `devices` again 2 s after each answer until it says so,
-  `GOING_MAX`);
+  `GOING_MAX`); `pair`/`paired`/`unpair` (#9, `PairWifi.tsx`; agents refused, rpcGates: one pairing at a time, a
+  `laki-<6>` name and a 6-digit code in `WIFI:T:ADB;S:<name>;P:<code>;;`, `adb mdns check` first (off: failed at once),
+  then `pairStep` every 2 s: `adb mdns services` (`mdnsOf`) for its `_adb-tls-pairing._tcp`, `adb pair`, the
+  `_adb-tls-connect._tcp` on that address, `adb connect`; `LAN_NO` in adb's words: failed with `LAN_FIX`; nothing on
+  the network for 20 s: a `hint`; `PAIR_MS` 10 min: expired); `list` drops a Wi-Fi serial (`onWifi`) whose
+  `ro.serialno` (an mDNS name's, else asked once: `netSerial`) is a USB one's; `test/pair-wifi.test.ts`, a fake adb;
   `check` (Settings › Simulators, `SimSection`: `SimCheck`s, each `ok`, `says`, a `fix` command (a `›` menu path: no
   Copy) and `warn` (works without it, or none running): iOS `xcode` (`xcode-select -p` an app's, not the Command Line
   Tools), `simctl` (`list runtimes`: the license), `runtime`, `booted`, `idb` (and `idb_companion`); Android `adb`,

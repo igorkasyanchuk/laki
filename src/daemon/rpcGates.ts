@@ -251,7 +251,8 @@ export function agentNo(method: string, p: Params) {
   else if (method === 'tunnelStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can stop its own workspace's tunnels only")
   else if (method === 'widgetGrantRm' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can take back an extension's Always in its own workspace only")
   else if (method === 'openIn' && p.file && fileApp(p.app)) notAgent(p, `open a file ${p.app === 'default' ? 'with its default app' : 'in a browser'} (a page it wrote would run outside Laki; laki show opens it in the viewer)`) // S7: a browser too
-  else if (method === 'sim' && /^android:(?!emulator-\d+$)/.test(String(p.device ?? ''))) notAgent(p, 'drive a phone on USB (an emulator is fine)')
+  else if (method === 'sim' && /^android:(?!emulator-\d+$)/.test(String(p.device ?? ''))) notAgent(p, 'drive a phone on USB or Wi-Fi (an emulator is fine)')
+  else if (method === 'sim' && /pair/.test(String(p.op ?? ''))) notAgent(p, 'pair a phone over Wi-Fi')
   else if (AGENT_NO[method]) notAgent(p, AGENT_NO[method])
 }
 // S7: what Recording mode keeps from an agent in another workspace: the state's private rows, a private workspace's

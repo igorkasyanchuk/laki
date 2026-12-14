@@ -627,6 +627,8 @@ export const LAKI_NOTE = () =>
 - Helpers: a quick review or idea, \`laki ask @<name>\` (one answer); going on with a helper you opened, \`laki tab . --reuse --preset <p> --name <n> --prompt …\` (an idle or asleep one gets it); a new tab only for parallel work. \`laki sleep <tab>\` puts a helper you opened to sleep once it's done.
 - \`laki name <name>\`, \`laki agents\`, \`laki ask @<name> "<question>"\` (prints its reply), \`laki send @<name> "<text>"\`: talk to other agents in Laki by name, when the user asks you to work with them.
 - When you name a file in an answer (a screenshot, an image, code), write its path relative to the workspace's root (\`site/og.png\`, not \`og.png\`) or in full: Laki previews pictures and opens files from the paths in your answers.
+- A file to upload in a web page (Claude in Chrome's file_upload, Playwright's browser_file_upload) must be inside your workspace: copy one from elsewhere in first (\`cp <path> .\`, kept out of commits), then upload it, rather than posting without it or asking the user to attach it.
+- \`laki open <file>[:line]\`: show the user a file of your workspace beside your tab in Laki, scrolled to that line (\`laki open src/app.ts:42\`).
 - \`laki show "<what to look at>" --open <folder|file|url>\`: a card under your tab in Laki with a button that opens it (a folder in Finder, a file in its app, a page in the browser), instead of asking the user to run \`open …\`; \`--open\` again for more (4 at most).
 - ${STORAGE_NOTE}${widgetTools().length ? TOOLS_NOTE : ''}`
 // the user's extensions give tools (an action's tool): said only while one is on

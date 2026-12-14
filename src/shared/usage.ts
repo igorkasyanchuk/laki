@@ -9,6 +9,10 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki doctor --bundle [--out <file>]         diagnostics for a bug report: versions, the doctor, counts, the logs' ends (redacted)
   laki doctor --disk [--json]                 what each workspace takes on disk (worktree, dependencies, kept turns, storage, archives), the free space, and the build output of idle workspaces that could go
   laki open                                   open the app
+  laki open <file>[:line]                     show a file of this workspace beside your tab in Laki, at that line
+  laki worker attach <ws> --lead <tab> | detach <ws>   hand a workspace to an agent tab as its worker, or let it go
+  laki drafts [--all] | send|delete <tab>…    what's typed in tabs' boxes and not sent: list, send (queued behind a turn) or delete
+  laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop    settings, workflows and extensions through a private git repo, between your Macs
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki limits --use-reset [account]           spend one of a Codex account's plan-limit resets, after your yes on Laki's card
@@ -192,6 +196,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot new <name> [--about t] [--instructions t] [--backend id] [--profile name] [--icon i] [--group g]
   laki bot set <name> [--about t] [--instructions t] [--goal t] [--backend id] [--profile name] [--group g] [--pin|--unpin] [--rail|--no-rail]
                 [--fresh daily@04:00|turns:40|context:70|never] [--summarize]
+                [--quiet 22:00-08:00|off] [--notify all|asks|off] [--wake-model id|off] [--cap usd|off] [--snooze 2h|30m|off]
                                               --fresh: start a fresh chat then (the old one under Previous chats);
                                               --summarize: its memory gets a summary of it first
                                               its level, folders, sites and Never ask: in the app (its Settings)
@@ -203,6 +208,13 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)
   laki bot on|off|rm <name>                   turn it on or off | delete it (yours only)
+  laki bot export <name> [file]               its setup as a file (printed without one): no permissions, folders or vault
+  laki bot import <file>                      a bot from that file, at Laki only, its routines off
+  laki bot copy <name>                        a copy of it, with your memory lines (Duplicate)
+  laki bot memory <name> [add <line>]         its memory (yours: -, learned: ·), or a line added as yours
+  laki bot chat <name> [--last n]             its chat's last messages (20)
+  laki bot search <name> <words>              its chat, threads and previous chats, for those words
+  laki bot cost <name>                        today and this month: its asks and its workspaces', its spend a day
   laki bot owner                              About you's file: what every bot knows of you (Bots › ⋯ › About you)
   laki bot pause|resume                       pause every bot (what it would do on its own waits; your messages still
                                               go) | resume them: each hears where its workspaces stand

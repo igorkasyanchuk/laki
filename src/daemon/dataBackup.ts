@@ -21,7 +21,7 @@ import { alertShow } from './alerts.ts'
 import { BACKUP_KEEP as KEEP, dir } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 
-const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast'] as const // this Mac's remote access and tunnels: their keys stay here
+const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync'] as const // this Mac's remote access and tunnels: their keys stay here
 const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env)
 export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots', number>
 // secrets: the names whose values stay in this Mac's Keychain (envKeys.ts; a bot's vault: bot:<id>:<NAME>), never in the archive

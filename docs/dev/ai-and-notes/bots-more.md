@@ -224,3 +224,67 @@ is its words (an empty one its host and path), a bare `laki://` link goes; a fen
 around it (only code: its first line); whitespace collapses and the line is cut with `…`. What's stored is never
 touched: chat.json, the Reader and the chats keep the Markdown. Tested in `test/island.test.ts` (U22) and
 `test/bots.test.ts`.
+
+K1–K10, the bot kit (API 363, cap `bot.kit`):
+
+- K1, K2: `daemon/botKit.ts`. `botExport { id, memory? }` gives a `BotFile` (`{ laki: 'bot', v: 1, bot, projects?,
+  routines?, memory? }`, types.ts): its `KEYS` (name, look, about, instructions, goal, group, backend, profile, model,
+  effort, wake-up model, spend, workspaces at once, Fresh chat, entry point, inbox, alerts, quick prompts, quiet hours,
+  notifications), its projects and routines' projects by name (a routine's trigger and action too), your memory lines
+  only with `memory`. Never its level, Never ask me, folders, sites, vault, fallbacks (accounts), talk or team; a file's
+  projects, routines and memory each a list, or refused. `botImport { file, name? }` (an object or its
+  JSON) builds the bot with bots.ts `botFrom` (patch: every field checked as botSet checks it, all or nothing; a name
+  taken: *Name 2*), drops a profile this Mac lacks and projects it doesn't have (`missed`), and makes its routines
+  (20 at most) with scheduleSet `on: false` (`skipped`: each refused one and why; `routines`: how many were made).
+  `botCopy { id }`: export with memory, then import (Duplicate); the window says what either left out (`leftOut`). The window: ⋯ › Duplicate, Export… (a `.laki-bot.json` download), New bot › Import
+  a file…; `laki bot export|import|copy`. Gates: the user's alone (agent no).
+- K3: five more `BOT_STARTERS`, each starter with two `prompts`; botAdd takes `prompts`.
+- K4: `Bot.prompts` (BOT_PROMPTS, 8; a label of 40, a text of 4,000; no label: its first words). BotChat's
+  `.bot-prompts` chips over the box: a click is botAsk `queue: true` (its thread's in a thread), ⌥-click fills the box.
+  Settings › General: BotTabs.tsx `BotPromptsEdit` (askText; *Label: text* splits).
+- K5: `Bot.quiet { from, to }` (HH:MM, local; from > to wraps midnight; the same refused). types.ts `quietTill(q, t)`
+  (pure): its end while quiet. bots.ts `botsWake` holds its `pending` events (workspace news, check-ins, reports) while
+  quiet; its `asks` (botRun: other bots, workflows, a room, a suggestion's Start) go. main.ts `botHooks.may` skips a
+  routine with *its quiet hours, till HH:MM*. botWork.ts `botsTick` calls botsWake each tick while any bot has quiet
+  hours, so what waited goes as they end. The view's `quietTill` says *Quiet now*.
+- K6: `Bot.notify`: unset (questions and Done), `'asks'`, `'off'`; botAsks.ts reads it (the window's notifications
+  only; the chat and Board are the same).
+- K7: `Bot.wakeModel`: ai.ts aiAsk's model is it on a turn with `origin` or `laki` (not the user's, not a
+  Telegram/Slack message of yours); a fallback (`on`) keeps its own.
+- K8: `botSearch { id, q }` (2 letters at least, any case): chat.json, threads/*.json and chats/*.json (Previous
+  chats, read async a file at a time), your messages and its answers, the newest 50, 60 characters before and 100
+  after (a case-blind regex on the text itself). BotTabs.tsx `BotFind`
+  under the bar (the search button): a thread's hit opens it, the chat's scrolls to the k-th message with the words
+  from the end and marks it (`.bot-hit`, 2 s).
+- K9: *Remember this* under a message (Bots.tsx `remember`): askText prefilled, then botSet `memoryAdd`: the line
+  added as yours to the list as the daemon has it (a line learned while the box was open stays).
+- K10: ⌘K *Ask a bot…* (Palette.tsx `askBot`): askPick (one bot on: that one), askText, botAsk `queue: true`, a toast
+  with Open; in a workspace *Ask a bot about <it>…* prefixes its name and id.
+
+`test/bot-kit.test.ts`.
+
+L1–L10, bot files (API 364, cap `bot.files`):
+
+- L1–L3: the CLI (cli/main.ts `case 'bot'`): `memory <name> [add <line>]` (`b.memory`, botSet `memoryAdd`), `chat
+  <name> [--last n]` (aiState of `bot:<id>`, yours and its answers), `search <name> <words>` (botSearch), `cost <name>`
+  (botCost), and `set`'s `--quiet a-b|off`, `--notify`, `--wake-model id|off` ('' clears), `--cap usd|off`, `--snooze
+  2h|30m|off` (now + that). The flags are bot's only (the parser's `args[0] === 'bot'` line).
+- L4: the view's `spentDay` (cap.ts `botSpent`, over 0) and `capDay` (`botCapToday`); Bots.tsx' `.bot-spend` in its
+  bar, a bar of spentDay/capDay, `.over` red.
+- L5: ⋯ *Save chat as Markdown* (Bots.tsx `chatMd`, `saveBot(…, md)`): aiState's chat, yours and its answers.
+- L6: *Save as quick prompt* under your message: askText, then botSet `promptAdd`, appended to the list the daemon
+  has, then `patch`'s prompts checks (8 at most). BotTabs.tsx `promptOf` splits `Label: text` for both.
+- L7: Snooze (`Bot.snooze`, epoch ms, a week at most; null or 0 ends it, and botSet runs botsWake as it ends): types.ts `restTill` is quiet hours' `quietTill`
+  or the snooze's time (another day: its weekday too); everywhere quiet hours hold (botsWake's pending,
+  `botHooks.may`: "snoozed, till …", the view's `quietTill`), and botsTick drops a past one (the flip wakes it). ⋯
+  Snooze / Wake it; the list's row and the bar's `.bot-rest` chip (snoozed: a click wakes it, quiet: its Settings).
+- L8, L9: `botFileAdd { id, name, data }` (botKit.ts): base64, FILE_MAX, into `artifacts/from/you/<day>/<name>`
+  (a taken name -2, -3; the name's unsafe characters to -), 0600. The Artifacts tab's *Add files…* and a drop on it
+  (one at a time, `b64`); `laki bot artifacts <name> add <file>…`.
+  botSystem names the folder; botRead (laki_bot_read) of a folder in its own artifacts lists its files. botKeep
+  never names a workspace's folder `you` (its id instead).
+- L10: `botDisk { id }` (botKit.ts, async: a work folder may be a clone): bytes of its chat, threads, previous chats, artifacts (less the inbox), inbox,
+  work folder and the rest, links not followed. BotTabs.tsx `BotStorage` in Settings › Limits: a bar, the rows,
+  *Delete previous chats* (botChats, botChatRm each), *Show in Finder*.
+
+`test/bot-kit.test.ts` (bot files).

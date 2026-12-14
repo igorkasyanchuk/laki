@@ -30,6 +30,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import type { McpServer } from '../shared/mcp.ts'
+import { mcpHomed } from '../shared/mcp.ts'
 import { envSplit } from '../shared/env.ts'
 import { mcpBwrapArgv, mcpProfile } from '../shared/wrap.ts'
 import { ptySock } from '../ptyhost/proto.ts'
@@ -84,7 +85,8 @@ const statOf = (id: string) => stats.get(id) ?? stats.set(id, { calls: 0, errors
 // folder it denies, so the server can't read it either; wrapBox.ts sbFile, argsFile), never in argv where ps shows every
 // process its text and your secrets' paths; removed as the process ends (bwrap's at once: it reads them on fd 3), and at
 // the daemon's start (restoreAll's sweep of run/)
-function spawnOf(s: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
+function spawnOf(raw: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
+  const s = mcpHomed(raw, homedir())
   if (!s.sandbox) return spawn(s.command!, s.args ?? [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
   const linux = process.platform === 'linux'
   const bin = linux ? wrapBin() : process.platform === 'darwin' ? sandboxBin() : undefined

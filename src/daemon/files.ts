@@ -19,6 +19,7 @@ import { dir } from './dir.ts'
 import { away, broken, hostUp, live, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
 import { type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
+import { type Deck, SLIDES_MAX } from './slides.ts'
 import { type DbAsk, DB_MAX, isDb } from './db.ts'
 import { projectRoots } from './folderMove.ts'
 
@@ -992,18 +993,20 @@ function sheetWorker() {
   for (const p of [join(here, 'sheetWorker.js'), join(here, '../sheetWorker.js'), join(here, 'sheetWorker.ts')]) if (existsSync(p)) return p
   throw new Error('sheet worker not found')
 }
-let sheetLine: Promise<unknown> = Promise.resolve() // one workbook at a time: never several 256 MB workers at once
-export function sheetsOf(path: string) {
-  const p = sheetLine.then(() => sheetRead(path))
+let sheetLine: Promise<unknown> = Promise.resolve() // one workbook (or deck) at a time: never several 256 MB workers at once
+export function sheetsOf(path: string): Promise<Sheet[]>
+export function sheetsOf(path: string, kind: 'slides'): Promise<Deck>
+export function sheetsOf(path: string, kind?: 'slides') {
+  const p = sheetLine.then(() => sheetRead(path, kind))
   sheetLine = p.catch(() => {})
   return p
 }
-function sheetRead(path: string) {
-  return new Promise<Sheet[]>((res, rej) => {
-    const w = new Worker(sheetWorker(), { workerData: { path }, resourceLimits: { maxOldGenerationSizeMb: 256 } })
+function sheetRead(path: string, kind?: 'slides') {
+  return new Promise<Sheet[] | Deck>((res, rej) => {
+    const w = new Worker(sheetWorker(), { workerData: { path, kind }, resourceLimits: { maxOldGenerationSizeMb: 256 } })
     const big = () => rej(new Error(TOO_BIG))
     const t = setTimeout(() => (big(), void w.terminate()), SHEET_MS)
-    w.once('message', (m: { sheets?: Sheet[]; err?: string }) => (m.sheets ? res(m.sheets) : rej(new Error(m.err))))
+    w.once('message', (m: { sheets?: Sheet[]; slides?: Deck; err?: string }) => (m.sheets ? res(m.sheets) : m.slides ? res(m.slides) : rej(new Error(m.err))))
     w.once('error', (e: NodeJS.ErrnoException) => (e.code === 'ERR_WORKER_OUT_OF_MEMORY' ? big() : rej(e)))
     w.once('exit', () => (clearTimeout(t), big())) // a settled promise ignores it
   })
@@ -1113,7 +1116,7 @@ export async function sourceGuess(o: { ws: string; words?: unknown }) {
   return []
 }
 
-export async function fileRead(o: { ws: string; path: string; base?: boolean; storage?: boolean; uncommitted?: boolean; media?: boolean; stat?: boolean }) { // stat: its size and time only (an open artifact's look for a change)
+export async function fileRead(o: { ws: string; path: string; base?: boolean; storage?: boolean; uncommitted?: boolean; media?: boolean; stat?: boolean; all?: boolean }) { // stat: its size and time only (an open artifact's look for a change)
   let ws = findWs(o.ws)
   if (o.storage) {
     // a file in its storage folder (the status bar's Artifacts), never on a host: read as one of its own; never a
@@ -1173,7 +1176,18 @@ export async function fileRead(o: { ws: string; path: string; base?: boolean; st
       return { size: st.size, ...((e as Error).message === TOO_BIG && { why: TOO_BIG }) }
     }
   }
-  let buf = Buffer.alloc(Math.min(st.size, MAX_TEXT))
+  // #7: a JSON or JSONL file's Load all: up to JSON_ALL, not MAX_TEXT (a 500 MB log: its start, never all of it)
+  const max = o.all && JSONISH.test(abs) ? JSON_ALL : MAX_TEXT
+  // #8: a PowerPoint deck as slides (slides.ts, in the workbook's worker); a .ppt, an encrypted one or one past its
+  // limits: a file card that says why
+  if (/\.ppt$/i.test(abs)) return { size: st.size, why: 'A .ppt of old: save it as .pptx to see it here' }
+  if (/\.pptx$/i.test(abs) && st.size <= SLIDES_MAX)
+    try {
+      return { size: st.size, slides: await sheetsOf(abs, 'slides') }
+    } catch (e) {
+      return { size: st.size, why: (e as Error).message }
+    }
+  let buf = Buffer.alloc(Math.min(st.size, max))
   const fd = openSync(abs, 'r')
   try {
     buf = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)) // less when it shrank since statSync
@@ -1181,13 +1195,15 @@ export async function fileRead(o: { ws: string; path: string; base?: boolean; st
     closeSync(fd)
   }
   if (buf.subarray(0, 8000).includes(0)) return { size: st.size } // binary
-  return textOf(buf, st.size)
+  return textOf(buf, st.size, max)
 }
+export const JSONISH = /\.(json|jsonl|ndjson)$/i
+export const JSON_ALL = 32 << 20
 
 // a text file's answer; lossy: not UTF-8 (the text isn't its bytes: saving it would change them)
-export function textOf(buf: Buffer, size: number) {
+export function textOf(buf: Buffer, size: number, max = MAX_TEXT) {
   const text = buf.toString('utf8')
-  return { size, text, cut: size > MAX_TEXT || undefined, lossy: (size <= MAX_TEXT && !Buffer.from(text).equals(buf)) || undefined }
+  return { size, text, cut: size > max || undefined, lossy: (size <= max && !Buffer.from(text).equals(buf)) || undefined }
 }
 
 // a file on an SSH host inside its workspace: inside() only read the path, so the shell checks where it leads, as

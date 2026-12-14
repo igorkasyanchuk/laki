@@ -135,6 +135,10 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SettingsNotify.tsx` | Settings › Notifications, out of Settings.tsx (test/docs.test.ts SETTINGS_MAX): Quiet, macOS notifications and their sounds, the per-event table (macOS, card, phone, sound), the window's edge glow and the Dock's bounce |
 | `src/renderer/src/SettingsKeys.tsx` | Settings › Keys' fields, out of Settings.tsx (test/docs.test.ts SETTINGS_MAX): `KeyField` (Record, then the keys), `KeysSection` (each shortcut, its clash), `HotkeyField` (the global hotkeys) |
 | `src/renderer/src/SettingsSystem.tsx` | Settings › General's system parts, out of Settings.tsx (SETTINGS_MAX): `StorageUse`, `UpdatesField` and `GoBack`, `CliField` (the laki command), `UninstallField`, `BackupField`, `wrapNew` |
+| `src/renderer/src/DraftsSheet.tsx` | ⌘K › Drafts (lazy, `drafts.css`): every tab's unsent text, this workspace's or all, to edit, send or delete, one or the ticked ones |
+| `src/renderer/src/JsonView.tsx` | a `.json` file's tree and a `.jsonl` log's sortable table in the file preview (lazy, `json.css`), a double click: one record as pretty JSON |
+| `src/renderer/src/PairWifi.tsx` | the Simulator's Pair a phone over Wi-Fi (lazy): the QR code for Android's Wireless debugging, its steps and state (`sim` pair, paired, unpair) |
+| `src/renderer/src/SlidesView.tsx` | a `.pptx`'s slides (lazy, `slides.css`) in the file preview and Artifacts: a click picks an element, its note goes to the agent |
 | `src/renderer/src/SettingsProject.tsx` | a project's settings (its scripts, env, folders, templates, actions), and the fields Settings' global sections share with it. Settings.tsx re-exports it. |
 | `src/renderer/src/SettingsResources.tsx` | Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep. Settings.tsx re-exports it. |
 | `src/renderer/src/Shown.tsx` | A workflow's Show you block (daemon/workflow.ts' popup): a window over the app with what the run shows you, read and closed (Esc, Close). HTML goes in a sandboxed frame: no scripts, nothing it loads but pictures |

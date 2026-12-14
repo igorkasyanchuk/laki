@@ -52,7 +52,7 @@ export type WsInfo = {
   path: string
   storage?: string // $LAKI_STORAGE_FOLDER: made with its first tab
   reviewed?: { at: number } // R11: Since I reviewed's mark
-  links?: { path: string; url: string; title: string }[] // its .url files there: what its agents published
+  links?: { path: string; url: string; title: string; pin?: true }[] // its .url files there: what its agents published; pin: pinned, first
   port: number
   ports?: number[] // listening
   kind: string
@@ -609,6 +609,7 @@ export function InfoTab(p: {
   onAttach?: () => void // a git workspace on a branch, with no PR: Attach a PR…
   onCopy: (text: string) => void
   onStorage?: () => void // its storage folder in Finder (the app's only)
+  onPin?: (url: string, pin: boolean) => void // a link pinned first in its Links, or unpinned (linkPin)
   onWs?: (id: string) => void // another workspace (from, started)
   onTab?: (ws: string, tab: string) => void // the tab that started it (from's)
   onPrimary?: (url: string) => void // a related PR as its PR
@@ -673,7 +674,7 @@ export function InfoTab(p: {
             </Row>
           )}
           {w.links?.map((l, i) => ( // what its agents published (the storage folder's .url files), newest first
-            <Row key={l.path} k={i ? '' : 'links'} tip={l.url} copy={() => p.onCopy(l.url)}>
+            <Row key={l.path} k={i ? '' : 'links'} tip={l.url} copy={() => p.onCopy(l.url)} acts={p.onPin && <IconButton icon="pin" className={l.pin ? 'on' : undefined} title={l.pin ? 'Unpin' : 'Pin: first under links'} aria-pressed={!!l.pin} onClick={() => p.onPin!(l.url, !l.pin)} />}>
               <a href={l.url} onClick={e => (e.preventDefault(), p.onOpen(l.url))}>
                 {l.title}
               </a>

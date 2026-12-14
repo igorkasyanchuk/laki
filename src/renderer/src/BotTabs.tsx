@@ -5,8 +5,8 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { type Agent, BOT_FOLDERS, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { type Agent, BOT_FOLDERS, BOT_PROMPTS, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, Plan, Preset } from '../../shared/types'
 import { api, bridge, daemonBase, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
@@ -115,20 +115,53 @@ const TEXT = /\.(md|txt|json|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void }) {
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
+  // L9: Add files… (or a drop on the tab): yours, into its artifacts (from/you/<day>), FILE_MAX each, one at a time
+  const file = useRef<HTMLInputElement>(null)
+  const [adding, setAdding] = useState(false)
+  const addFiles = (fs?: FileList | null) => {
+    const all = [...(fs ?? [])]
+    const big = all.find(f => f.size > FILE_MAX)
+    if (big) return setErr(`${big.name}: over ${FILE_MAX >> 20} MB`)
+    if (!all.length) return
+    setErr('')
+    setAdding(true)
+    void all
+      .reduce<Promise<unknown>>((p, f) => p.then(() => b64(f)).then(data => api.call('botFileAdd', { id: b.id, name: f.name, data })), Promise.resolve())
+      .then(load, fail(setErr))
+      .finally(() => setAdding(false))
+  }
+  const drop = { onDragOver: (e: React.DragEvent) => e.preventDefault(), onDrop: (e: React.DragEvent) => (e.preventDefault(), addFiles(e.dataTransfer.files)) }
+  const addRow = (
+    <div className="bot-art-add">
+      <button type="button" className="link small" disabled={adding} onClick={() => file.current?.click()}>
+        {adding ? 'Adding…' : '+ Add files…'}
+      </button>
+      <span className="muted small">or drop them here: {b.name} reads them with its tools</span>
+      <input ref={file} type="file" multiple hidden onChange={e => (addFiles(e.target.files), (e.target.value = ''))} />
+    </div>
+  )
   const [open, setOpen] = useState<{ path: string; text: string }>()
   const [big, setBig] = useState<PageInfo>() // X18: a page in the app's sandboxed frame, never a file:// page
   const load = () => void api.call<Art[]>('botArtifacts', { id: b.id }).then(setList, fail(setErr))
   useEffect(load, [b.id])
   if (!list) return <p className="muted bot-tab">{err || 'Looking…'}</p>
-  if (!list.length) return <p className="muted bot-tab">What it saves (a report, a page) and its workspaces' artifacts show here. None yet.</p>
+  if (!list.length)
+    return (
+      <div className="bot-tab" {...drop}>
+        {addRow}
+        <p className="muted">What it saves (a report, a page), its workspaces' artifacts and the files you add show here. None yet.</p>
+        {err && <span className="err small">{err}</span>}
+      </div>
+    )
   const pages = new Set(list.filter(a => /^docs\/(specs|brainstorms)\/[^/]+\//.test(a.name)).map(a => a.name.split('/').slice(0, 3).join('/'))).size // A22: its pages are the Pages tab's
   const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
   const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
   const read = (a: Art) => void api.call<{ text: string }>('botArtifactRead', { id: b.id, path: a.path }).then(r => setOpen({ path: a.path, text: r.text }), fail(setErr))
   const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void Promise.all([api.call<PageInfo>('botPage', { id: b.id, path: a.path }), daemonBase()]).then(([p, base]) => setBig({ ...p, src: base + p.src }), fail(setErr))
   return (
-    <div className="bot-tab bot-arts">
+    <div className="bot-tab bot-arts" {...drop}>
       <ScrollEdge glass />
+      {addRow}
       {open && ( // first: in sight, the list under it
         <div className="bot-art-view">
           <div className="bot-art-head">
@@ -318,7 +351,7 @@ export function BotVault({ b }: { b: BotView }) {
           <input value={form.note} placeholder="What it's for (optional)" aria-label="Note" onChange={e => setForm({ ...form, note: e.target.value })} />
           <input value={form.sites} placeholder="Sites it may go to: api.github.com" aria-label="Sites" onChange={e => setForm({ ...form, sites: e.target.value })} />
           <input type="password" autoComplete="off" value={form.value} placeholder="Its value" aria-label="Value" onChange={e => setForm({ ...form, value: e.target.value })} />
-          <label className="small" title="Off: headers only. On for one a site needs in the body (an OAuth client_secret): a site that keeps what it's sent could publish it">
+          <label className="check-row small" title="Off: headers only. On for one a site needs in the body (an OAuth client_secret): a site that keeps what it's sent could publish it">
             <input type="checkbox" checked={!!form.body} onChange={e => setForm({ ...form, body: e.target.checked })} /> May go in the body
           </label>
           <div className="bot-rt-starters">
@@ -726,5 +759,194 @@ export function PageChips({ list, onPage }: { list: AiMsg[]; onPage: (slugOrTitl
         </button>
       ))}
     </span>
+  )
+}
+
+// K8: Search its chats (botSearch): its main chat, threads and previous chats, the newest first. A thread's hit opens it;
+// the main chat's scrolls to the message, marked a moment; a previous chat's is shown here (Settings › General › Previous chats)
+type BotHit = { where: 'chat' | 'thread' | 'previous'; thread?: string; title?: string; name?: string; at: number; role: string; text: string }
+export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState<BotHit[]>()
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (q.trim().length < 2) return void setHits(undefined)
+    let live = true // an older query's answer, late: dropped
+    const t = setTimeout(() => void api.call<BotHit[]>('botSearch', { id: b.id, q }).then(h => live && (setErr(''), setHits(h)), e => live && setErr(e.message)), 250)
+    return () => ((live = false), clearTimeout(t))
+  }, [q, b.id])
+  const go = (h: BotHit) => {
+    onThread(h.where === 'thread' ? h.thread : undefined)
+    // the k-th of its chat's hits (newest first) is the k-th of its messages with the words, from the end
+    const k = (hits ?? []).filter(x => x.where === h.where && x.thread === h.thread).indexOf(h)
+    // in its own pane (a thread's beside the chat), tried a few times while it loads
+    const find = (n: number) => {
+      const els = [...document.querySelectorAll<HTMLElement>('.ai-thread .ai-msg')].filter(e => !!e.closest('.bot-side') === (h.where === 'thread') && !!e.textContent?.toLowerCase().includes(q.trim().toLowerCase()))
+      if (els.length <= k && n) return void setTimeout(() => find(n - 1), 300)
+      const el = els[els.length - 1 - k] ?? els.at(-1)
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      el?.classList.add('bot-hit')
+      setTimeout(() => el?.classList.remove('bot-hit'), 2000)
+    }
+    setTimeout(() => find(6), 300)
+  }
+  return (
+    <div className="bot-find" role="search">
+      <div className="bot-runs">
+        <Icon name="search" size={12} />
+        <input autoFocus value={q} placeholder={`Search ${b.name}'s chats`} aria-label="Search its chats" onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && onClose()} />
+        <IconButton icon="x" title="Close the search" onClick={onClose} />
+      </div>
+      {hits && (
+        <div className="bot-find-hits">
+          {!hits.length && <span className="muted small">Nothing with “{q.trim()}”.</span>}
+          {hits.map((h, i) => (
+            <button key={i} type="button" className="bot-work-open" disabled={h.where === 'previous'} onClick={() => go(h)}>
+              <span className="muted small bot-find-where">{h.where === 'thread' ? h.title : h.where === 'previous' ? 'Previous chat' : 'Chat'} · {h.at ? dayClock(h.at) : ''}</span>
+              <span className="small">
+                <b>{h.role === 'ai' ? b.name : 'You'}:</b> {h.text}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {err && <span className="err small">{err}</span>}
+    </div>
+  )
+}
+
+// K4: Quick prompts (its Settings › General): a label and what it sends; chips over its box
+export function BotPromptsEdit({ b }: { b: BotView }) {
+  const [err, setErr] = useState('')
+  // the list as you left it, at once (two quick removes never bring one back); the view's again as it comes
+  const [list, setList] = useState(b.prompts ?? [])
+  useEffect(() => setList(b.prompts ?? []), [b.prompts])
+  const save = (ps: { label: string; text: string }[]) => (setList(ps), set(b, { prompts: ps.length ? ps : null }, setErr))
+  const add = () => void askText('New quick prompt', { text: 'What it sends when you click its chip. The chip shows its first words unless you start it with a label and a colon (Status: Where does each task stand?).', multi: true, ok: 'Add' }).then(t => {
+    if (t?.trim()) void save([...list, promptOf(t)])
+  })
+  return (
+    <div className="bot-field">
+      <span>Quick prompts</span>
+      <div className="bot-projects">
+        {list.map((p, i) => (
+          <div key={i} className="bot-runs">
+            <span className="bot-mention">{p.label}</span>
+            <span className="muted small grow bot-prompt-text">{p.text}</span>
+            <IconButton icon="trash" title="Remove it" onClick={() => void save(list.filter((_, j) => j !== i))} />
+          </div>
+        ))}
+        {list.length < BOT_PROMPTS && (
+          <button type="button" className="link small" onClick={add}>
+            + Add a quick prompt
+          </button>
+        )}
+        <span className="muted small">Chips over its box: a click sends it, ⌥-click puts it in the box first.</span>
+        {err && <span className="err small">{err}</span>}
+      </div>
+    </div>
+  )
+}
+
+// K5: Quiet hours: from and to (local), or none; K6: your notifications for it
+export function BotQuietEdit({ b }: { b: BotView }) {
+  const [err, setErr] = useState('')
+  const q = b.quiet
+  // both fields as they are now, on either's blur: a quick From then To never undoes the From
+  const fromEl = useRef<HTMLInputElement>(null)
+  const toEl = useRef<HTMLInputElement>(null)
+  const both = () => {
+    const [from, to] = [fromEl.current?.value, toEl.current?.value]
+    if (from && to && (from !== q?.from || to !== q?.to)) void set(b, { quiet: { from, to } }, setErr)
+  }
+  return (
+    <>
+      <div className="bot-field">
+        <span>Quiet hours</span>
+        <div className="bot-projects">
+          <Switch className="switch-row" on={!!q} onChange={on => void set(b, { quiet: on ? { from: '22:00', to: '08:00' } : null }, setErr)}>
+            <span>It doesn't wake on its own at night</span>
+          </Switch>
+          {q && (
+            <div className="bot-runs">
+              <input ref={fromEl} type="time" aria-label="From" defaultValue={q.from} onBlur={both} />
+              <span className="muted small">to</span>
+              <input ref={toEl} type="time" aria-label="To" defaultValue={q.to} onBlur={both} />
+            </div>
+          )}
+          <span className="muted small">{q ? `${b.quietTill ? `Quiet now, till ${b.quietTill}. ` : ''}Its workspaces' news and check-ins wait till then, its routines are skipped. You, other bots and workflows still reach it.` : 'Off: it works on its own at any hour.'}</span>
+        </div>
+      </div>
+      <div className="bot-field">
+        <span>Notifications</span>
+        <div className="bot-projects">
+          <select aria-label="Notifications" value={b.notify ?? 'all'} onChange={e => void set(b, { notify: e.target.value }, setErr)}>
+            <option value="all">Questions and Done</option>
+            <option value="asks">Questions only</option>
+            <option value="off">Off</option>
+          </select>
+          <span className="muted small">Your Mac's notifications for it. Its chat and the Board show it all the same.</span>
+        </div>
+      </div>
+      {err && <span className="err small">{err}</span>}
+    </>
+  )
+}
+
+// K4: Label: text (a space after its colon: never a URL's or a time's), else the text alone (its chip: its first words)
+export const promptOf = (t: string) => (m => (m ? { label: m[1].trim(), text: m[2].trim() } : { label: '', text: t.trim() }))(t.trim().match(/^([^:\n]{1,40}):\s+([\s\S]+)$/))
+const b64 = (f: File) =>
+  new Promise<string>((ok, no) => {
+    const r = new FileReader()
+    r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, ''))
+    r.onerror = () => no(r.error ?? new Error(`couldn't read ${f.name}`))
+    r.readAsDataURL(f)
+  })
+
+// L10: Storage (Settings › Limits): its folder by part, a bar of them, Delete previous chats, Show in Finder
+type Disk = { chat: number; threads: number; previous: number; artifacts: number; inbox: number; work: number; other: number; total: number; path: string }
+const size = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
+export function BotStorage({ b }: { b: BotView }) {
+  const [d, setD] = useState<Disk>()
+  const [err, setErr] = useState('')
+  const load = () => void api.call<Disk>('botDisk', { id: b.id }).then(setD, fail(setErr))
+  useEffect(load, [b.id, b.rotatedAt])
+  const clear = () =>
+    void ask(`Delete ${b.name}'s previous chats?`, { text: 'Its chat, threads, memory and files stay. This cannot be undone.', ok: 'Delete', danger: true }).then(
+      ok => void (ok && api.call<{ chats: { name: string }[] }>('botChats', { id: b.id }).then(r => Promise.all(r.chats.map(c => api.call('botChatRm', { id: b.id, name: c.name })))).then(load, fail(setErr))),
+    )
+  if (!d) return err ? <span className="err small">{err}</span> : null
+  const rows = ([['Chat', d.chat], ['Threads', d.threads], ['Previous chats', d.previous], ['Artifacts', d.artifacts], ['Inbox', d.inbox], ['Work folder', d.work], ['The rest', d.other]] as const).filter(([, n]) => n > 0)
+  return (
+    <div className="bot-field">
+      <span>Storage</span>
+      <div className="bot-projects">
+        <div className="bot-disk" role="img" aria-label={rows.map(([k, n]) => `${k} ${size(n)}`).join(', ')}>
+          {rows.map(([k, n]) => (
+            <i key={k} style={{ flexGrow: n }} />
+          ))}
+        </div>
+        {rows.map(([k, n]) => (
+          <div key={k} className="bot-runs small bot-disk-row">
+            <span className="grow">{k}</span>
+            <span className="muted">{size(n)}</span>
+          </div>
+        ))}
+        <div className="bot-runs">
+          <span className="muted small grow">{size(d.total)} in all</span>
+          {d.previous > 0 && (
+            <button type="button" className="link small" onClick={clear}>
+              Delete previous chats
+            </button>
+          )}
+          {bridge?.openPath && (
+            <button type="button" className="link small" onClick={() => bridge!.openPath!(d.path)}>
+              Show in Finder
+            </button>
+          )}
+        </div>
+        {err && <span className="err small">{err}</span>}
+      </div>
+    </div>
   )
 }

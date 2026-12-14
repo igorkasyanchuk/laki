@@ -397,6 +397,27 @@ export function mediaRefs(inl: Inline[]): string[] | undefined {
   const refs = parts.map(x => (typeof x === 'string' ? '' : x.t === 'img' ? x.src : x.t === 'a' ? x.href : x.t === 'code' ? x.text.trim() : ''))
   return refs.length && refs.every(r => MEDIA_REF.test(r) && !/^[a-z][\w+.-]*:(?!\/\/\/)/i.test(r)) ? refs : undefined
 }
+// pictures and videos a chat's answer names among its words (an absolute path or file:///: backticked, a link, bare), each
+// once, MEDIA_NAMED at most: a row of them under it (Ai.tsx). Not a paragraph of them alone that MarkdownView draws in
+// place (LoneP: mediaRefs), but a list item's first one, drawn as its line
+const MEDIA_NAMED = 6
+const MEDIA_PATH = /(?<![\w/.:@-])(?:file:\/\/)?\/(?:[\w@.+-]+\/)*[\w@.+-]+\.(?:png|jpe?g|webp|gif|svg|mp4|webm|mov)(?![\w/])/gi
+export function mediaNamed(tree: Block[]): string[] {
+  const out = new Set<string>()
+  const add = (r: string) => void (/^(file:\/\/)?\//i.test(r) && MEDIA_REF.test(r) && out.add(r.replace(/^file:\/\//i, '')))
+  const inline = (xs: Inline[]): void =>
+    xs.forEach(x => (typeof x === 'string' ? [...x.matchAll(MEDIA_PATH)].forEach(m => add(m[0])) : x.t === 'code' ? add(x.text.trim()) : x.t === 'img' ? add(x.src) : x.t === 'a' ? (add(x.href), inline(x.kids)) : 'kids' in x ? inline(x.kids) : undefined))
+  const blocks = (bs: Block[]): void =>
+    bs.forEach(b => {
+      if (b.t === 'p') return void (mediaRefs(b.inl) || inline(b.inl))
+      if (b.t === 'h') inline(b.inl)
+      if (b.t === 'quote' || b.t === 'details') blocks(b.blocks)
+      if (b.t === 'table') [b.head, ...b.rows].flat().forEach(inline)
+      if (b.t === 'list') b.items.forEach(({ blocks: [first, ...more] }) => (first?.t === 'p' ? (inline(first.inl), blocks(more)) : blocks([first, ...more].filter(Boolean))))
+    })
+  blocks(tree)
+  return [...out].slice(0, MEDIA_NAMED)
+}
 export function loneRef(inl: Inline[]): { ref: string; as: 'a' | 'img' | 'code' } | undefined {
   const parts = inl.filter(x => typeof x !== 'string' || x.trim())
   const x = parts.length === 1 ? parts[0] : undefined

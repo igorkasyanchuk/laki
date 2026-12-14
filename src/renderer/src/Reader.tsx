@@ -15,7 +15,7 @@ import { typedOf } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
 import { Modal } from './panels'
-import { FileRefs, GhRepo, linkify, Markdown, RunCode, UiBlocks } from './MarkdownView'
+import { FileRefs, GhRepo, linkify, Markdown, PinLink, RunCode, UiBlocks } from './MarkdownView'
 import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { UiBlock } from './UiBlock'
@@ -51,7 +51,7 @@ type BgTask = { id: string; kind: 'agent' | 'shell'; name: string; out?: string 
 type BgOut = { text: string; size: number; cut?: boolean }
 // an MCP App (the daemon's mcpApps.ts): a tool call's app, under the said line it's in (at); src: its page on the daemon
 type App = { id: string; at: number; server: string; tool: string; src: string; input: unknown; result?: unknown; error?: boolean }
-export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
+export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; pinLink?: (t: TabView, url: string, title: string) => void /* a link of an answer pinned to its workspace's Links (linkPin) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
@@ -392,6 +392,7 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
   }, [tab.id, said?.length])
   const repo = api.repo?.(tab.workspace)
   const ghRepo = useMemo(() => ({ repo }), [repo])
+  const pinLink = useMemo(() => api.pinLink && ((url: string, title: string) => api.pinLink!(tab, url, title)), [tab.id, !!api.pinLink])
   const fileRefs = useMemo(() => {
     if (!known || !api.openAt) return undefined
     const has = (p: string) => (q => (known.files.has(q) ? q : undefined))(known.root && p.startsWith(`${known.root}/`) ? p.slice(known.root.length + 1) : p.replace(/^\.\//, ''))
@@ -467,6 +468,7 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
     <UiBlocks.Provider value={uiDraw}>
     <RunCode.Provider value={runCode}>
     <FileRefs.Provider value={fileRefs}>
+    <PinLink.Provider value={pinLink}>
     <GhRepo.Provider value={ghRepo}>
     <div className={fading ? 'reader rd-live' : 'reader'}>
       {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
@@ -678,6 +680,7 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
       )}
     </div>
     </GhRepo.Provider>
+    </PinLink.Provider>
     </FileRefs.Provider>
     </RunCode.Provider>
     </UiBlocks.Provider>

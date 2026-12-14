@@ -103,6 +103,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
+  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last'].includes(a)) flags[k] = argv[++i] ?? '' // L2, L3: laki bot set's and laki bot chat's
   else if (!textOnly && args[0] === 'show' && (a === '--open' || a === '--title')) a === '--open' ? opens.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki show's only
   else if (!textOnly && ['preset', 'presets'].includes(args[0]) && ['--agent', '--args', '--account', '--env', '--system'].includes(a)) a === '--env' ? envs.push(argv[++i] ?? '') : (flags[k] = argv[++i] ?? '') // laki preset's only
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
@@ -448,6 +449,13 @@ async function main() {
       if (inTab()) throw new Error(NO_START) // S4
       return import(pathToFileURL(daemonScript()).href)
     case 'open': {
+      // laki open <file>[:line]: a workspace's file in Laki's preview beside its tabs, at that line (in a tab: its own
+      // workspace's; a path from here)
+      if (rest[0]) {
+        const m = /^(.*?)(?::(\d+))?(?::\d+)?$/.exec(rest[0])!
+        const r = await rpc('fileShow', { path: resolve(m[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~')), line: m[2] ? Number(m[2]) : undefined, ...(typeof flags.ws === 'string' && { ws: flags.ws }) })
+        return out(r, `shown in Laki: ${r.path}${r.line ? `:${r.line}` : ''}`)
+      }
       // the app this CLI ships in, else this checkout's build (dist/mac-arm64: Apple silicon, dist/mac: Intel), else
       // whatever LaunchServices knows as laki
       const here = dirname(fileURLToPath(import.meta.url))
@@ -1045,6 +1053,54 @@ async function main() {
       const open = opens.map(o => (/^https?:\/\//i.test(o) ? o : resolve(o.replace(/^~(?=\/|$)/, process.env.HOME ?? '~'))))
       const c = await rpc('show', { tab, text: rest.join(' '), title: flags.title, open })
       return out(c, `shown in Laki${c.open.length ? `: ${c.open.map((o: { label: string }) => o.label).join(', ')}` : ''}`)
+    }
+    case 'worker': {
+      // laki worker attach <ws> --lead <tab|@name|ws> | detach <ws>: a workspace made by hand handed to a lead (its
+      // workers dock, Created by), or let go
+      const [sub, ws] = rest
+      if (sub !== 'attach' && sub !== 'detach') unknown('worker', sub ?? '')
+      if (!ws || (sub === 'attach' && typeof flags.lead !== 'string')) throw new Error('usage: laki worker attach <ws> --lead <tab|@name|ws> | laki worker detach <ws>')
+      const r: { ws: string; lead?: string } = await rpc('wsLead', { ws, lead: sub === 'attach' && typeof flags.lead === 'string' ? flags.lead : null })
+      return out(r, sub === 'attach' ? `${r.ws}: a worker of ${r.lead} now` : `${r.ws}: detached from its lead`)
+    }
+    case 'drafts': {
+      // laki drafts [list] [--all] | send <tab>… | delete <tab>…: what's typed in tabs' boxes and not sent (in a tab:
+      // its workspace's; --all or outside one: every live workspace's); send queues behind a running turn
+      const [sub = 'list', ...ids] = rest
+      type D = { tab: string; name: string; wsName: string; status?: string; text: string }
+      if (sub === 'list' || sub === 'ls') {
+        const ws = !flags.all && (typeof flags.ws === 'string' ? flags.ws : process.env.LAKI_WORKSPACE)
+        const l: D[] = await rpc('draftList', ws ? { ws } : {})
+        return out(l, l.length ? l.map(d => `${d.tab.padEnd(10)}  ${`${d.wsName} · ${d.name}`.padEnd(32)}  ${(d.status ?? '').padEnd(8)}  "${d.text.trim().split('\n')[0].slice(0, 80)}"`).join('\n') : 'no drafts')
+      }
+      if (!['send', 'delete', 'rm'].includes(sub)) unknown('drafts', sub)
+      if (!ids.length) throw new Error(`usage: laki drafts ${sub} <tab>… (laki drafts lists them)`)
+      const r: { tab: string; error?: string; queued?: boolean }[] = await rpc(sub === 'send' ? 'draftSend' : 'draftRm', { tabs: ids })
+      return out(r, r.map(d => `${d.tab}: ${d.error ?? (sub === 'send' ? (d.queued ? 'queued behind its turn' : 'sent') : 'deleted')}`).join('\n'))
+    }
+    case 'sync': {
+      // laki sync [status] | now|pull|push [--send] | connect <owner/name|git URL> [--first merge|theirs] | create <name>
+      // | finish | undo | stop: settings, workflows and extensions through a private git repo (Settings › General › Sync)
+      const [sub = 'status', arg] = rest
+      type S = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
+      const said = (r: S) =>
+        !r.repo ? 'not syncing: laki sync connect <owner/name> (a private repo) or laki sync create <name>'
+        : r.conflicts?.length ? `a conflict in ${r.conflicts.join(', ')} (in ${r.dir}): fix them, then laki sync finish; or laki sync undo`
+        : r.secrets?.length ? `stopped: ${r.secrets.map(x => `${x.kind} in ${x.file}`).join(', ')} looks like a secret. Change it, or laki sync now --send`
+        : r.ask ? 'both sides have settings: laki sync connect <repo> --first merge (both) or --first theirs (the repo\'s)'
+        : `${r.repo} (${r.branch})${r.at ? `, last synced ${new Date(r.at).toLocaleString()}` : ''}${r.theirs ? '; the repo has new changes' : ''}${r.mine ? '; changes here not sent' : ''}`
+      const go = async (p: Promise<unknown>) => (r => out(r, said(r)))((await p) as S)
+      if (sub === 'status') return go(rpc('syncStatus', { fetch: true }))
+      if (sub === 'now' || sub === 'pull' || sub === 'push') return go(rpc('syncRun', { mode: sub === 'now' ? 'both' : sub, ...(flags.send && { send: true }) }))
+      if (sub === 'connect' || sub === 'create') {
+        if (!arg) throw new Error(`usage: laki sync ${sub} <${sub === 'connect' ? 'owner/name or git URL' : 'name'}>`)
+        const first = typeof flags.first === 'string' ? flags.first : undefined
+        if (first && first !== 'merge' && first !== 'theirs') throw new Error('--first: merge or theirs')
+        return go(rpc('syncSetup', sub === 'connect' ? { repo: arg, ...(first && { first: first as 'merge' | 'theirs' }), ...(flags.send && { send: true }) } : { create: arg }))
+      }
+      if (sub === 'finish' || sub === 'undo') return go(rpc('syncResolve', sub === 'undo' ? { undo: true } : {}))
+      if (sub === 'stop') return go(rpc('syncStop', {}))
+      unknown('sync', sub)
     }
     case 'preset':
     case 'presets': {
@@ -1755,6 +1811,12 @@ async function main() {
         const b = await rpc<BotView>('botAdd', { name: [name, ...words].join(' '), ...opts })
         return out(b, `made ${b.name}`)
       }
+      // K1: a bot from a file (laki bot export makes one): at Laki only, its routines off
+      if (sub === 'import') {
+        if (!name) throw new Error('which file? laki bot import <file.json>')
+        const r = await rpc<{ id: string; name: string; missed?: string[]; skipped?: string[]; routines: number }>('botImport', { file: readFileSync(resolve(name), 'utf8') })
+        return out(r, [`made ${r.name}${r.routines ? ` with ${r.routines} routine(s), off` : ''}`, ...(r.missed ?? []).map(m => `  not on this Mac: ${m}`), ...(r.skipped ?? []).map(m => `  skipped ${m}`)].join('\n'))
+      }
       const { b, v } = await named()
       if (sub === 'set') {
         // R11: --fresh daily@04:00 | turns:40 | context:70 | never (several: comma between), --summarize with it
@@ -1762,10 +1824,54 @@ async function main() {
         const bad = fresh?.find(x => !/^(daily@\d\d:\d\d|turns:\d+|context:\d+|never)$/.test(x))
         if (fresh && (!fresh.length || bad)) throw new Error(`--fresh: daily@04:00, turns:40, context:70 or never (not ${bad ?? 'nothing'})`)
         const rotate = fresh && (fresh.includes('never') ? null : Object.assign({}, ...fresh.map(x => (([k, v]) => (k.startsWith('daily') ? { at: x.slice(6) } : { [k]: Number(v) }))(x.split(':'))), flags.summarize ? { summarize: true } : {}))
-        const r = await rpc('botSet', { id: b.id, ...opts, ...(rotate !== undefined && { rotate }), ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
+        // L3: --quiet 22:00-08:00|off, --notify all|asks|off, --wake-model <id>|off, --cap <usd>|off, --snooze 2h|off
+        const q = str('quiet')
+        if (q && q !== 'off' && !/^\d\d:\d\d-\d\d:\d\d$/.test(q)) throw new Error('--quiet 22:00-08:00, or off')
+        const cap = str('cap')
+        const snooze = str('snooze')
+        const snoozeMs = snooze && snooze !== 'off' ? (m => (m ? Number(m[1]) * (m[2] === 'h' ? 3600e3 : 60e3) : NaN))(/^(\d+)(h|m)$/.exec(snooze)) : 0
+        if (snooze && snooze !== 'off' && !(snoozeMs > 0)) throw new Error('--snooze 2h, 30m, or off')
+        const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap && { cap: cap === 'off' ? null : Number(cap) }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
+        const r = await rpc('botSet', { id: b.id, ...opts, ...more, ...(rotate !== undefined && { rotate }), ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
         return out(r, `${b.name} changed`)
       }
       if (sub === 'on' || sub === 'off') return out(await rpc('botSet', { id: b.id, off: sub === 'off' }), `${b.name} ${sub}`)
+      // K1, K2: its file (to a file, else printed), a copy of it
+      if (sub === 'export') {
+        const f = await rpc('botExport', { id: b.id })
+        if (!words[0]) return console.log(JSON.stringify(f, null, 2))
+        writeFileSync(resolve(words[0]), JSON.stringify(f, null, 2))
+        return out(f, `wrote ${resolve(words[0])}`)
+      }
+      if (sub === 'copy') return (r => out(r, `made ${r.name}`))(await rpc<{ name: string }>('botCopy', { id: b.id }))
+      // L1: its memory (yours: -, what it learned: ·), or a line added as yours
+      if (sub === 'memory') {
+        if (words[0] === 'add') {
+          const text = words.slice(1).join(' ')
+          if (!text) throw new Error(`what? laki bot memory ${b.name} add "<line>"`)
+          return out(await rpc('botSet', { id: b.id, memoryAdd: text }), `${b.name} remembers it`)
+        }
+        const m = b.memory ?? []
+        return out(m, m.map(x => `${x.auto ? '·' : '-'} ${x.text}`).join('\n') || `nothing yet: laki bot memory ${b.name} add "<line>"`)
+      }
+      // L2: its chat's last messages (--last n, 20), a search of its chats
+      if (sub === 'chat') {
+        const n = Math.max(1, Number(str('last') ?? 20) || 20)
+        const msgs = (await rpc<{ chat: AiMsg[] }>('aiState', { chat: `bot:${b.id}` })).chat.filter(m => m.role === 'user' || m.role === 'ai').slice(-n)
+        return out(msgs, msgs.map(m => `${m.role === 'ai' ? `${b.name}:` : m.laki ? 'Laki:' : m.from ? `${m.from.name}:` : 'You:'} ${m.text}`).join('\n\n') || 'no messages yet')
+      }
+      if (sub === 'search') {
+        const q = words.join(' ')
+        const r = await rpc<{ where: string; title?: string; at: number; role: string; text: string }[]>('botSearch', { id: b.id, q })
+        return out(r, r.map(h => `${h.at ? new Date(h.at).toLocaleString() : ''}  ${h.where === 'thread' ? `thread “${h.title}”` : h.where === 'previous' ? 'a previous chat' : 'chat'}  ${h.role === 'ai' ? b.name : 'you'}: ${h.text}`).join('\n') || `nothing with “${q}”`)
+      }
+      // L3: what it spent today and this month (its asks, its workspaces' agents), against its Spend a day
+      if (sub === 'cost') {
+        type Sum = { usd: number; tokens: number }
+        const r = await rpc<{ today: { own: Sum; ws: Sum }; month: { own: Sum; ws: Sum }; spent: number; at?: number; plan?: true }>('botCost', { id: b.id })
+        const row = (k: 'today' | 'month') => `${k}: $${(r[k].own.usd + r[k].ws.usd).toFixed(2)} (its asks $${r[k].own.usd.toFixed(2)}, its workspaces $${r[k].ws.usd.toFixed(2)})`
+        return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
+      }
       if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name} (its folder in Laki's Trash)`)
       if (sub === 'ask') {
         const text = words.join(' ')
@@ -1781,6 +1887,13 @@ async function main() {
       if (sub === 'routines') {
         const rs = (v.schedules ?? []).filter(x => x.askBot === b.id)
         return out(rs, rs.map(x => `${x.on === false ? '○' : '●'} ${x.name || x.prompt}  ${x.when ?? ''}`).join('\n') || 'no routines')
+      }
+      // L8: laki bot artifacts <name> add <file>…: yours, into its artifacts (from/you/<day>), 25 MB each
+      if (sub === 'artifacts' && words[0] === 'add') {
+        if (!words[1]) throw new Error(`which file? laki bot artifacts ${b.name} add <file>…`)
+        const saved: string[] = []
+        for (const f of words.slice(1)) saved.push((await rpc<{ saved: string }>('botFileAdd', { id: b.id, name: basename(f), data: readFileSync(f).toString('base64') }, 120000)).saved)
+        return out(saved, saved.map(s => `added ${s}`).join('\n'))
       }
       if (sub === 'artifacts') {
         const r = await rpc<{ path: string; from: string }[]>('botArtifacts', { id: b.id })

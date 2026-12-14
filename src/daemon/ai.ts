@@ -56,7 +56,7 @@ import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
 import { dispatch, routePick, type RouteInner } from './botRoute.ts'
 import { botAct } from './botActs.ts'
-import { botRotate } from './botWork.ts'
+import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -778,7 +778,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   t.signal = ctl.signal
   t.shots = undefined
   const t0 = Date.now()
-  const model = (on ? on.model : bot?.model) || pre?.model?.trim() || (backend === 'endpoint' ? undefined : s.models?.[backend]) || undefined // the model order: the bot's, its profile's, Settings › AI's, the CLI's own
+  const itsOwn = !!(p.origin || p.laki) && !/\bthe user\b/.test(p.origin ?? '') // K7: a turn of its own (a wake-up, a check-in, a routine, another bot's): its Wake-up model; your Room message or a suggestion's Start is yours (botRooms, botWork)
+  const model = (on ? on.model : (itsOwn && bot?.wakeModel) || bot?.model) || pre?.model?.trim() || (backend === 'endpoint' ? undefined : s.models?.[backend]) || undefined // the model order: the bot's, its profile's, Settings › AI's, the CLI's own
   const r: Run = { text: '', model: model || (backend === 'endpoint' ? state.settings?.aiEndpoint?.model || backend : backend === 'openrouter' ? AI_MODEL : backend), calls: 0, in: 0, out: 0 }
   const where = typeof p.context === 'string' ? p.context.trim().slice(0, CONTEXT_MAX) : ''
   // a bot hears whose message it is: only the user's own is their word (the daemon's to say, never the text's)
@@ -1992,7 +1993,7 @@ const NEVER_DEL = "never ask is on, and a delete needs the user's Yes: it isn't 
 const NEVER_YES = 'Never ask is on: no card for the user; Laki does it as soon as your turn ends. Go on, then say in one line what you did.'
 // a card Laki puts up itself (a merge, a ship, the user's words to an agent): its question and buttons, one open a chat
 function card(t: Thread, text: string, options: string[], act: AiAct, refuse?: string /* never ask's No: another's workspace (notMine) */) {
-  const auto = neverAsks(t) && act.kind !== 'vault' // a secret is the user's to type, never ask or not
+  const auto = neverAsks(t) && act.kind !== 'vault' && act.kind !== 'bot' // a secret is the user's to type, a new bot the user's to make, never ask or not
   if (auto && refuse) throw new Error(refuse)
   if (auto && act.kind === 'relay') throw new Error("never ask is on, so no Send card: words go as the user's only from their own message. Message the agent as yourself (laki_send)")
   const shut = auto ? undefined : oneQuestion(t, text, options)
@@ -2117,7 +2118,7 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
 }
 
 // the user's pick (the AI page's buttons): a removal is done here on Yes; any other pick goes on as the next ask
-export async function aiAnswer(p: { id: string; n: number; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */; origin?: string; client?: string /* X12: a trusted client's answer: a plain question only */ }, rpc: Rpc) {
+export async function aiAnswer(p: { id: string; n: number; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */; origin?: string; client?: string /* X12: a trusted client's answer: a plain question only */; window?: boolean /* main.ts call(): Laki's window's answer */ }, rpc: Rpc) {
   const t = thread(p.chat)
   const chat = t.chat
   const m = chat.find(m => m.ask?.id === p.id)
@@ -2146,6 +2147,7 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
   }
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)
   if (act.kind === 'vault' && Number(p.n) === 0 && !vaultSaved(act.id, act.label, m.at)) throw new Error("type it on the card in Laki's window (or the bot's Settings › Vault): only there does it go to the vault")
+  if (act.kind === 'bot' && Number(p.n) === 0 && p.window !== true) throw new Error("a new bot is made only from Laki's window: answer its card there") // its folders and projects: the user's own Yes
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
@@ -2154,7 +2156,7 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
   if (act.kind === 'route') return { said: (say(t, 'ai', routePick(findBot(act.id), t.id, act, Number(p.n), o => aiAsk(o, rpc))), true) } // A26: a not-sure message's place
   if (act.kind === 'batch') return { said: (say(t, 'ai', batchPick(act.id, act.text ?? '', Number(p.n))), true) } // W8: its three picks
   const on = act.kind === 'widget'
-  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.' }
+  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }
   // only what they were shown: its files may have changed since (an agent's write, a save, a source set). Then the
   // question again, as it reads now
@@ -2183,6 +2185,10 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
       if (p.auto) botDid(t, { kind: 'routine', label: `${r.rm ? 'Removed' : 'Saved'} ${bare(act.label)}`, auto: true })
       say(t, 'ai', `${r.rm ? 'Removed' : 'Saved'} the routine ${act.label}.`)
       return { done: true }
+    }
+    if (act.kind === 'bot') {
+      say(t, 'ai', await botNewMade(act, rpc))
+      return { made: true }
     }
     if (act.kind === 'vault') {
       say(t, 'ai', `Saved ${act.label} to the vault.`)

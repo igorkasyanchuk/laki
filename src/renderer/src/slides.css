@@ -1,0 +1,20 @@
+/* #8: a PowerPoint deck's slides (SlidesView.tsx, its own chunk) */
+.slides { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
+.sl-sent { color: var(--done); }
+.sl-wrap { display: flex; flex-direction: column; gap: var(--sp-1); }
+.sl-slide { position: relative; width: 100%; container-type: inline-size; font-family: var(--ui-font); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--lift-1); }
+.sl-el { position: absolute; box-sizing: border-box; overflow: hidden; border: 1px solid transparent; }
+.sl-el.pickable { cursor: var(--cur-act); }
+.sl-el.pickable:hover { outline: 1px dashed var(--accent); }
+.sl-el.on { outline: 2px solid var(--accent); z-index: 1; }
+.sl-ellipse { border-radius: 50%; }
+.sl-el img { width: 100%; height: 100%; object-fit: fill; display: block; }
+.sl-text { padding: 1cqw 1.5cqw; line-height: 1.2; }
+.sl-text p { margin: 0; }
+.sl-bullet::before { content: '• '; }
+.sl-el table { width: 100%; height: 100%; border-collapse: collapse; }
+.sl-el td { border: 1px solid var(--line); padding: 0.3cqw 0.6cqw; color: inherit; }
+.sl-boxed { border: 1px dashed var(--muted); display: flex; align-items: center; justify-content: center; }
+.sl-label { font-size: 1.6cqw; color: var(--muted); text-align: center; padding: 1cqw; }
+.sl-note { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--accent); border-radius: var(--r-s); }
+.sl-note textarea { width: 100%; }

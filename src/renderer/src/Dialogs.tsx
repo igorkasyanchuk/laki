@@ -5,6 +5,7 @@
 import { linkOptions, nodeState, specMentions } from './nodeState'
 import { BRIEF } from '../../shared/brief'
 import { ToolbarSheet } from './ToolbarSheet'
+import { DraftsSheet } from './DraftsSheet'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
 import { type AppCtx, backWord, botsOf, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
@@ -262,6 +263,7 @@ export function Pages({ app }: { app: AppCtx }) {
           slack={view.slack} servers={view.servers}
           cli={{ state: () => api.call('cliState'), install: () => api.call('cliInstall'), remove: () => api.call('cliRemove') }}
           uninstall={hasCap(view, 'uninstall') ? o => api.call('uninstall', o) : undefined}
+          sync={hasCap(view, 'sync')}
           backup={bridge && hasCap(view, 'backup') ? { make: file => api.call('dataBackup', { file }), restore: o => api.call('dataRestore', o) } : undefined}
           storage={() => api.call('storageInfo')}
           uiReset={() => api.call('uiReset')}
@@ -825,6 +827,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
         />
       )}
       {dialog === 'toolbar' && <ToolbarSheet app={app} onClose={() => setDialog(null)} />}
+      {dialog === 'drafts' && <DraftsSheet app={app} onClose={() => setDialog(null)} />}
       {dialog === 'palette' && <Palette items={paletteItems(app)} view={view} forName={ws ? wsName(ws) : undefined} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
       <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} />
       {dialog === 'ship' && ws && (

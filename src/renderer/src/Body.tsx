@@ -300,7 +300,7 @@ export function bodyOf(app: AppCtx) {
               key={previewed.n}
               path={previewed.path}
               line={previewed.line}
-              load={() => api.call<FileContent>('fileRead', { ws: ws.id, path: previewed.path, storage: previewed.storage, media: true })}
+              load={o => api.call<FileContent>('fileRead', { ws: ws.id, path: previewed.path, storage: previewed.storage, media: true, ...o })}
               db={hasCap(view, 'file.db') ? q => api.call<DbRows>('dbRead', { ws: ws.id, path: previewed.path, storage: previewed.storage, ...q }) : undefined}
               onOpen={() => (previewed.storage ? panelApi(ws).artifacts?.open(previewed.path) : panelApi(ws).openFile(previewed.path))}
               onDefault={() => openIn('default', { ws: ws.id, file: previewed.path, storage: previewed.storage })}
@@ -381,6 +381,7 @@ export function bodyOf(app: AppCtx) {
                 consults={hasCap(view, 'consults') && !ws.host ? () => call<ConsultRecord[]>('consultList', { ws: ws.id }) : undefined}
                 helpers={{ tabs: view.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent'), open: id => selectTab({ id, workspace: ws.id }), sleep: ids => void Promise.all(ids.map(tab => call('tabSleep', { tab }))).catch(fail), close: ids => void Promise.all(ids.map(id => call('tabClose', { id }))).catch(fail) }}
                 copied={hasCap(view, 'copied') ? { update: files => call('copiedUpdate', { ws: ws.id, ...(files && { files }) }), keys: file => call<KeyDiff>('copiedKeys', { ws: ws.id, file }) } : undefined}
+                onPin={hasCap(view, 'link.pin') && !ws.host ? (url, pin) => void call('linkPin', { ws: ws.id, url, pin }).catch((e: Error) => toast(e.message)) : undefined}
                 onStorage={bridge?.openPath && ws.storage ? () => void bridge!.openPath!(ws.storage!).then(r => r === 'missing' && toast('Nothing kept yet: its folder is made with its first tab')) : undefined}
                 />
               }

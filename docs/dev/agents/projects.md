@@ -21,6 +21,12 @@ Settings' MCP servers (#6, `settings.mcp`: every project's; `mcpAll` puts a proj
 project's; `settingsSet` keeps them through `mcpOk` too, `maskSettings` masks their env, `envKeys.ts` keeps a secret's
 value out of state.json, and an agent or remote access can't change them: `AGENT_SETTINGS_NO`, `REMOTE_KEYS`). OpenCode
 gets them in `OPENCODE_CONFIG_CONTENT`'s `mcp` (`openCodeMcp`; env as `environment`, in its environment, never argv).
+An argument that starts with `~/` is the home folder's (`mcpHomed`: agentCmd's `mcpOf`, mcpShare's `spawnOf`; no shell
+expands it). *Playwright browser* (beside *Add a server*, while none is named playwright) adds `MCP_PLAYWRIGHT`:
+`npx -y @playwright/mcp@latest --user-data-dir ~/.laki-playwright`, one profile for every workspace (Playwright's own
+default is one per workspace: a sign-in each); one browser at a time. Its uploads, as Claude in Chrome's, take only the
+agent's workspace's files: `LAKI_NOTE` (core.ts) tells every agent to copy a file in first, `botSystem` a bot to give
+its full path.
 `mcpImport` (sees.ts, the user's: AGENT_NO, REMOTE_NO) lists the agents' own (claude's `~/.claude.json` user servers,
 codex's `config.toml`, agy's `~/.gemini/settings.json`, opencode's `opencode.json`; `mcpFrom` in Laki's shape) masked,
 then copies the picked ones (`pick`: `agent:name`) whole, daemon side; theirs are never written. A claude profile's

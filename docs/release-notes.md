@@ -3,6 +3,25 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Bots are easier to use: quick prompts over a bot's box, a search of its chats, *Remember this* on a message, and ⌘K's *Ask a bot…* from anywhere.
+- Bots: Snooze, today's spend in a bot's bar, your files added to its artifacts (or dropped on them), its storage by part, and `laki bot memory`, `chat`, `search` and `cost`.
+- Keep your settings, profiles, prompt templates, workflows and extensions the same on two Macs: Settings › General › Sync, through a private git repo of yours, only when you ask (`laki sync`).
+- A PowerPoint deck (`.pptx`) opens as its slides in Files and Artifacts: click a text box or shape, write a note, and the agent gets it with the slide and that box's words.
+- A workspace you started by hand can join an orchestrator's workers later (its ⋯ › Make it a worker of…, `laki worker attach`), or leave (Detach from its lead).
+- Pair an Android phone over Wi-Fi: the Simulator's Pair a phone over Wi-Fi… shows a QR code for its Wireless debugging; no cable.
+- JSON files open as a tree you can fold, and JSONL logs as a table you can sort; a double click shows one record with Copy JSON.
+- A bot can keep quiet hours, notify you only when it asks (or never), run its own turns on a cheaper model, and be duplicated, exported to a file and imported on another Mac. Five more bot starters: Triage, CI fixer, Docs writer, Test writer and Dependency watcher.
+- ⌘K › Drafts: every message typed and left unsent, in one list, to edit, send or delete (`laki drafts`).
+- Pin a link to a workspace: the pin beside a link in an agent's answer, Info's pin, or ⋯ › *Pin a link…* to paste one; pinned links come first in its Links and stay through a restart and an archive.
+- `laki open src/app.ts:42` shows a workspace's file beside its tab at that line; agents use it to show you a file, and a `laki://ws/<id>/file?path=…&line=…` link opens the same.
+- A bot makes another bot when you ask it: one card with its name, rules, model, projects, folders, routines and first task; your Yes in Laki's window makes it, and its answer comes back to the bot that made it.
+- Settings › MCP servers › *Playwright browser*: a Chrome window of the agents' own, where they click, type and upload files; sign in to a site there once for every workspace.
+- Agents upload a file to a web page themselves (a post's picture): they copy it into their workspace first, as Claude in Chrome and Playwright need, instead of posting without it.
+- A file's full path in a Laki AI or bot answer is a link: a click opens it, ⌘-click shows it in Finder. A picture it names in its words (a list's line, a sentence) shows under the answer, a click shows it big; one from your projects or the bot's folders too.
+- A bot's page opens over the whole window again, its × in sight; the vault's *May go in the body* box sits beside its words.
+
 ## 0.94.0 · Dec 13, 2026
 
 - Laki AI and bots use Laki itself: spend by day, project, agent and model; Laki's health, processes and disk; a workspace's commits, turns and their diffs; issues; a PR's threads, labels and a re-run of its checks; search across everything; your Notes and To-dos. What reaches GitHub or stops something asks you first.

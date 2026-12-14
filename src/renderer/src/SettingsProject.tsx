@@ -9,7 +9,7 @@ import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
-import { MCP_AGENTS, MCP_NAME, type McpServer } from '../../shared/mcp'
+import { MCP_AGENTS, MCP_NAME, MCP_PLAYWRIGHT, type McpServer } from '../../shared/mcp'
 import { ago } from '../../shared/widget'
 import type { SkillAuditView } from '../../shared/skillAudit'
 import type { SkillProfile } from '../../shared/types'
@@ -235,6 +235,11 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
         <button type="button" onClick={() => setRows(l => [...l, { name: `server${l.length + 1}`, command: '' }])}>
           <Icon name="plus" size={12} /> Add a server
         </button>
+        {!rows.some(s => s.name === MCP_PLAYWRIGHT.name) && (
+          <button type="button" data-tip="Microsoft's Playwright: a Chrome window of its own that agents open, click, type and upload files in. Sign in to a site there once: it stays signed in for every workspace (~/.laki-playwright). Needs Node's npx" onClick={() => put([...rows, MCP_PLAYWRIGHT])}>
+            <Icon name="plus" size={12} /> Playwright browser
+          </button>
+        )}
         {onImport && (
           <button type="button" data-tip="Lists the servers Claude Code, Codex, Antigravity and OpenCode have in their own configs: the ones you pick are copied here, their configs left as they are" onClick={() => void onImport.find().then(f => (setFound(f), setPick([]), setSaid(f.length ? '' : 'None of your agents has a server of its own')), e => setSaid(String(e?.message ?? e)))}>
             <Icon name="download" size={12} /> Import from your agents…

@@ -14,8 +14,9 @@ import { Markdown, outlineItems } from './MarkdownView'
 import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
+import type { Deck } from '../../daemon/slides'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
-import { type actionsFor, csvSep, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
+import { type actionsFor, csvSep, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
@@ -24,6 +25,9 @@ export type { IssueView } from './Issue'
 // #1, #8: the Issue and Canvas tabs, loaded as one opens (their CSS with them: out of the first load)
 const IssueTab = lazy(() => import('./Issue').then(m => ({ default: m.IssueTab })))
 const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTab })))
+const PairWifi = lazy(() => import('./PairWifi')) // #9: a phone over Wi-Fi
+const JsonView = lazy(() => import('./JsonView'))
+const SlidesView = lazy(() => import('./SlidesView')) // #8: a PowerPoint deck's slides // #7: a JSON file's tree, a JSONL log's table
 // #1: the GitHub issue or PR a workspace was started from (the Issue tab's; a GitLab one has none: pr.ts reads GitHub's)
 export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
 export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'issue' | 'canvas' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
@@ -34,7 +38,7 @@ export type Commits = { base?: string; commits: Commit[]; more?: boolean } // ba
 // at: an older daemon gives none; startLine: a range's first; side: its lines' (LEFT: the old file's); hunk: the diff the review saw
 export type Thread = { id?: string /* GitHub's node id: Reply and Resolve's */; path: string; line?: number; startLine?: number; side?: 'LEFT' | 'RIGHT'; hunk?: string; resolved: boolean; outdated: boolean; comments: { author: string; body: string; at?: string }[] }
 // a file to show: text (up to a size), an image as a data: URL, or neither (binary)
-export type FileContent = { size: number; text?: string; image?: string; cut?: boolean; lossy?: boolean; media?: string; src?: string; sheets?: { name: string; rows: string[][]; cut?: boolean }[]; why?: string; db?: { tables: DbTable[] } } // db: a SQLite database's tables (#1: the daemon's db.ts); lossy: not UTF-8; media: audio or video, src its data URL (asked for with media: true); sheets: an Excel workbook's (the daemon's sheet.ts)
+export type FileContent = { size: number; text?: string; image?: string; cut?: boolean; lossy?: boolean; media?: string; src?: string; sheets?: { name: string; rows: string[][]; cut?: boolean }[]; slides?: Deck /* #8 */; why?: string; db?: { tables: DbTable[] } } // db: a SQLite database's tables (#1: the daemon's db.ts); lossy: not UTF-8; media: audio or video, src its data URL (asked for with media: true); sheets: an Excel workbook's (the daemon's sheet.ts)
 // an edit in the file preview: the text as typed (a textarea's \n line ends) and the file's text it started from (App
 // keeps it: a workspace switch doesn't lose it)
 export type Edit = { text: string; was: string }
@@ -834,6 +838,12 @@ export function DeviceTab({ api, ws, only }: { api: SimTabApi; ws?: string; only
   const [busy, setBusy] = useState(false) // input on its way
   const [keys, setKeys] = useState(false) // the screen has the focus: the keyboard types into the device
   const [sent, setSent] = useState(false) // the floating window's camera: in the agent's prompt (the app's own says so with a toast)
+  const [pairing, setPairing] = useState(false) // #9: Pair a phone over Wi-Fi's QR
+  const pairBox = pairing && (
+    <Suspense fallback={null}>
+      <PairWifi sim={api.sim} onClose={() => setPairing(false)} onPaired={() => void look()} />
+    </Suspense>
+  )
   useEffect(() => {
     if (!sent) return
     const t = setTimeout(() => setSent(false), 3000)
@@ -983,7 +993,13 @@ export function DeviceTab({ api, ws, only }: { api: SimTabApi; ws?: string; only
               Start a device…
             </button>
           )}
+          {!only && (
+            <button type="button" onClick={() => setPairing(true)} data-tip="A phone's Wireless debugging: scan Laki's QR code, no cable">
+              <Icon name="wifi" size={12} /> Pair a phone over Wi-Fi…
+            </button>
+          )}
         </div>
+        {pairBox}
       </div>
     )
   return (
@@ -1011,6 +1027,8 @@ export function DeviceTab({ api, ws, only }: { api: SimTabApi; ws?: string; only
         <IconButton icon="refresh" title="Look for devices again" onClick={() => void look()} />
         {api.float && !away && <IconButton icon="popOut" title="Float it in its own window, over every app" onClick={() => api.float!(dev.id)} />}
         {api.setup && <IconButton icon="tablet" title="Start another device: an iPhone, an iPad or an Android emulator…" onClick={api.setup} />}
+        {!only && <IconButton icon="wifi" title="Pair a phone over Wi-Fi: scan a QR code from its Wireless debugging" onClick={() => setPairing(true)} />}
+        {pairBox}
       </div>
       {away ? (
         <div className="sim-none">
@@ -1741,12 +1759,12 @@ function DbView({ tables, read, onCopy }: { tables: DbTable[]; read: (q: object)
 
 // a file in the app, next to the panel: text with line numbers, an image, or what it is
 // Comment on code in Files (FilePreview's comment): the file, its lines and the exact words picked
-export type FileNote = { path: string; line: number; startLine?: number; quote: string; body: string }
-export const fileNoteText = (c: FileNote) => `About ${c.path}, ${c.startLine ? `lines ${c.startLine}-${c.line}` : `line ${c.line}`}: \`${c.quote.replace(/\s+/g, ' ').replace(/`/g, "'").slice(0, 300)}\`\n\n${c.body}`
+export type FileNote = { path: string; line: number; startLine?: number; quote: string; body: string; where?: string /* #8: a slide's element, not a line */ }
+export const fileNoteText = (c: FileNote) => `About ${c.path}, ${c.where ? c.where : c.startLine ? `lines ${c.startLine}-${c.line}` : `line ${c.line}`}: \`${c.quote.replace(/\s+/g, ' ').replace(/`/g, "'").slice(0, 300)}\`\n\n${c.body}`
 export function FilePreview(p: {
   path: string
   line?: number
-  load: () => Promise<FileContent>
+  load: (o?: { all?: boolean }) => Promise<FileContent> // all: a JSON or JSONL file's Load all (32 MB, not 512 KB)
   onOpen: () => void
   onClose: () => void
   edit?: Edit // being edited (the pencil): a textarea instead of the lines
@@ -1799,9 +1817,17 @@ export function FilePreview(p: {
   useEffect(() => {
     let alive = true
     setErr('')
+    setFull(null)
     load.current().then(x => alive && setF(x), e => alive && (setF(null), setErr(String(e?.message ?? e))))
     return () => void (alive = false)
   }, [p.path, n])
+  // #7: JSON as a tree, JSONL as a table; Load all reads up to 32 MB for them alone (Raw and edit keep the 512 KB start)
+  const [full, setFull] = useState<FileContent | null>(null)
+  const json = /\.json$/i.test(p.path)
+  const jsonl = /\.(jsonl|ndjson)$/i.test(p.path)
+  const jf = full ?? f
+  const jshown = useMemo(() => ((json || jsonl) && jf?.text !== undefined ? jsonOf(jf.text, jsonl, jf.cut, !!full) : undefined), [jf, json, jsonl])
+  const loadAll = () => void load.current({ all: true }).then(setFull, e => setErr(String(e?.message ?? e)))
   useLayoutEffect(() => {
     if (p.line && !top.current) body.current?.querySelector('.pv-line.at')?.scrollIntoView({ block: 'center' })
     else body.current?.scrollTo(0, top.current)
@@ -1849,9 +1875,10 @@ export function FilePreview(p: {
   // Markdown: Rendered or Raw (the last one picked; a jump to a line: Raw); CSV: Table or Raw, the same way (laki.csv)
   const md = /\.(md|markdown|mdx)$/i.test(p.path)
   const csv = /\.(csv|tsv)$/i.test(p.path)
-  const modeKey = csv ? 'laki.csv' : 'laki.md'
+  const modeKey = csv ? 'laki.csv' : json || jsonl ? 'laki.json' : 'laki.md'
   const [mode, setMode] = useState<'raw' | 'rendered'>(() => (p.line ? 'raw' : (localStore(modeKey) as 'raw') || 'rendered'))
-  const rendered = (md || csv) && mode === 'rendered' && f?.text !== undefined && !(csv && f.cut) // a cut CSV: Raw only
+  const jsonView = !!jshown && !jshown.why
+  const rendered = (md || csv || jsonView) && mode === 'rendered' && f?.text !== undefined && !(csv && f.cut) // a cut CSV: Raw only; JSON its tree or table when it has one
   const table = csv && rendered
   useEffect(() => void (p.edit && table && body.current?.focus({ preventScroll: true })), [!!p.edit, table]) // ⌘S and Esc from the start
   const pickMode = (m: typeof mode) => (setMode(m), localStore(modeKey, m))
@@ -1882,12 +1909,17 @@ export function FilePreview(p: {
           </>
         ) : (
           <>
-        {(md || csv) && f?.text !== undefined && !(csv && f.cut) && (
+        {(json || jsonl) && f?.cut && !full && (
+          <button className="small" data-tip="Read it whole, up to 32 MB, for its tree or table (Raw keeps its start)" onClick={loadAll}>
+            Load all
+          </button>
+        )}
+        {(md || csv || jshown) && f?.text !== undefined && !(csv && f.cut) && (
           <div className="seg small">
-            <button className={mode === 'rendered' ? 'on' : ''} onClick={() => pickMode('rendered')}>
-              {csv ? 'Table' : 'Rendered'}
+            <button className={rendered ? 'on' : ''} disabled={!!jshown?.why} data-tip={jshown?.why} onClick={() => pickMode('rendered')}>
+              {csv || jsonl ? 'Table' : json ? 'Tree' : 'Rendered'}
             </button>
-            <button className={mode === 'raw' ? 'on' : ''} onClick={() => pickMode('raw')}>
+            <button className={!rendered ? 'on' : ''} onClick={() => pickMode('raw')}>
               Raw
             </button>
           </div>
@@ -1951,8 +1983,13 @@ export function FilePreview(p: {
             <img src={f.image} alt={p.path} />
           </div>
         )}
-        {rendered && (table ? <CsvTable path={p.path} text={f.text!} edit={false} onText={() => {}} /> : <Markdown src={f.text!} html />)}
+        {rendered && (table ? <CsvTable path={p.path} text={f.text!} edit={false} onText={() => {}} /> : jsonView ? <Suspense fallback={null}><JsonView shown={jshown!} size={jf!.size} cut={jf!.cut} /></Suspense> : <Markdown src={f.text!} html />)}
         {page && (page.rows.length ? <CsvTable path={p.path} text="" grid={page.rows} edit={false} onText={() => {}} /> : <div className="muted small pad">{page.name} is empty.</div>)}
+        {f?.slides && (
+          <Suspense fallback={null}>
+            <SlidesView deck={f.slides} onNote={p.comment && ((n, el, body) => import('./SlidesView').then(m => p.comment!.send({ path: p.path, line: n, where: `slide ${n}, ${m.elLabel(el)}`, quote: m.elText(el) || m.elLabel(el), body })))} />
+          </Suspense>
+        )}
         {f?.db && p.db && <DbView key={p.path} tables={f.db.tables} read={p.db} onCopy={t => void navigator.clipboard.writeText(t)} />}
         {page?.cut && <div className="muted small pad">Showing the start of this sheet ({page.rows.length - 1} rows). Open it in its app for the rest.</div>}
         {f?.text !== undefined &&
@@ -1991,7 +2028,7 @@ export function FilePreview(p: {
             </Fragment>
           ))}
         {f?.cut && <div className="muted small pad">Showing the start of the file. Open it in the editor for the rest.</div>}
-        {f && f.text === undefined && !f.image && !book && !(f.db && p.db) && (
+        {f && f.text === undefined && !f.image && !book && !f.slides && !(f.db && p.db) && (
           <FileCard
             path={p.path}
             meta={f.why ? `${sizeText(f.size)} · ${f.why}` : sizeText(f.size)}

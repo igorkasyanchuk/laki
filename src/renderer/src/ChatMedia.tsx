@@ -13,15 +13,18 @@ type Media = { kind: 'image' | 'video'; name: string; size: number; path: string
 const sizeOf = (n: number) => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function MediaRow({ chat, refs, fallback }: { chat: string; refs: string[]; fallback: React.ReactNode }) {
+// some: the ones it may show, the rest left out (the pictures an answer names among its words: Ai.tsx); none: fallback
+export function MediaRow({ chat, refs, fallback, some }: { chat: string; refs: string[]; fallback: React.ReactNode; some?: boolean }) {
   const [got, setGot] = useState<Media[] | null>()
   useEffect(() => {
     let on = true
     // the card's facts first; a picture's data next (a video's only on its Play)
-    void Promise.all(refs.map(path => api.call<Media>('aiMedia', { chat, path, load: /\.(png|jpe?g|webp|gif|svg)$/i.test(path) })))
-      .then(m => on && setGot(m), () => on && setGot(null)) // ponytail: one refused, the paragraph as it was (its links)
+    void Promise.allSettled(refs.map(path => api.call<Media>('aiMedia', { chat, path, load: /\.(png|jpe?g|webp|gif|svg)$/i.test(path) }))).then(rs => {
+      const ok = rs.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []))
+      if (on) setGot(ok.length && (some || ok.length === rs.length) ? ok : null) // ponytail: one refused, the paragraph as it was (its links)
+    })
     return () => void (on = false)
-  }, [chat, refs.join('\n')])
+  }, [chat, refs.join('\n'), some])
   const [big, setBig] = useState<number>()
   if (got === null) return <>{fallback}</>
   if (!got) return <div className="ai-media" aria-busy="true" />

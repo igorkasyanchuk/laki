@@ -180,3 +180,25 @@
   `copyIncludes` still, the creation log's `setup: skipped`; untrusted, `setupWait` as before (`projectTrust` copies
   only); the workspace's `noSetup` until `run` `script: 'setup'` (worktrees only, trusted only: Run ▾'s *Run the setup
   script*, `laki run <ws> setup`) runs it and clears it;
+- Settings sync (settingsSync.ts; Settings › General › Sync's `SyncField`, `laki sync`): a clone in `<data>/sync` (not
+  in a backup: `BACKUP_KEEP` is an allowlist; `state.sync`, the repo, branch, last sync and a conflict's mode, is this
+  Mac's: dataBackup's `MACHINE`). `writeOut` puts `settings.json` (the settings without `LOCAL`/`LOCAL_KEYS`: paths,
+  keys and env, accounts, remote access, tunnels, the outbound proxy, dev mode's folders, the webhook, where windows sit, what was asked; sorted, 2-space, so two
+  Macs' changes to different settings merge line by line), `workflows/` and `widgets/` (no `node_modules`, `.git`)
+  there; `readIn` takes them back (`settingsSet` with a synced key the repo lacks as undefined, the folders replaced:
+  `prune` removes what the clone lacks inside them too, as cpSync only adds; `scanWidgets`). `syncSetup` (`repo`: owner/name or a git URL; `create`: `gh repo create --private`; GitHub's visibility
+  through `gh repo view`, PUBLIC refused; off GitHub a URL is taken as yours) clones it (`gh repo clone`, the user's
+  protocol); an empty repo gets this Mac's (`syncRun` push); one with `settings.json` and no `first` answers `ask`
+  (Merge both or Use the repository's) and leaves nothing behind; `theirs` reads it in; `merge` commits this Mac's on an
+  orphan branch (`laki-here`, through the secret check: a hit stops and throws unless `send`) and merges it with
+  `--allow-unrelated-histories`, as a sync's merge. `syncRun` (`mode`:
+  both, pull, push; `send`): `commit` (writeOut, `add -A`, then the staged diff's added lines through `secretsIn` and a
+  secret-named JSON field's value (`SECRET_ENV`): any, without `send`: unstaged, `secrets: [{file, kind}]`, nothing
+  committed or sent), then unless push `fetch` and `merge origin/<branch>`: a conflict sets `state.sync.mode` and
+  answers `conflicts` (the files), left in the clone; else `readIn` and, unless pull, `push` (a rejected one: *Sync now
+  or Only bring in first*). `syncResolve` (`undo`: `merge --abort`; the first connect's merge undone stops syncing: no common base, so a Sync
+  now would put this Mac's over the repo's own; else no `<<<<<<<`/`>>>>>>>` left, settings.json
+  parses, commit, readIn, push unless the mode was pull). `syncStatus` (`fetch`) says `theirs` (origin ahead) and `mine`
+  (uncommitted or ahead). The five run one at a time (`one`: a status's writeOut mid-way through a sync's commit would
+  send its folders half copied); `readIn` leaves a managed policy's settings out (`policySettings` refuses them). Git runs with `GIT_TERMINAL_PROMPT=0` (ssh as the user set it up), 2 minutes at most; a Mac with no
+  git identity commits as Laki. The user's alone (gates.ts, agent no, remote no). `test/settings-sync.test.ts`.

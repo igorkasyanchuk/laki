@@ -224,11 +224,18 @@ alone, each by its extension, never a URL; test/ui-block.test.ts); MarkdownView'
 links as before; a Laki line: none). ChatMedia.tsx `MediaRow` asks botWork.ts `aiMedia` (gates: never an agent's;
 read) for each: refused or gone, the paragraph as it was (ponytail: one refused, all of them). The daemon decides:
 <data>/images for every chat, a bot's artifacts and its workspaces' storage folders, Laki AI's live workspaces' (a
-hidden one in Recording mode none), realpath'd, `artNo`, the extension the same after it, an image 10 MB, a video
+hidden one in Recording mode none); the projects (Laki AI's every local one, a bot's own: none ticked, every one; a
+private one in Recording mode none), their live workspaces' folders and a bot's folders, realpath'd, `artNo`, the extension the same after it, an image 10 MB, a video
 `MEDIA_MAX`; `src` only with `load` (a picture at once, a video on Play). `MediaBig` (Thumbs' too): ← →, Copy image
 (ui.tsx `copyImage`), Show in Finder (bridge.reveal). A GIF under reduced motion: its first frame on a canvas, Play.
 uiBlock.ts `uiWords`: a picture line is its words on Telegram, a push, the Bots list. `UI_LINES` says how to show one.
 main's smoke step `bots-media`. `test/chat-media.test.ts`.
+A picture or video an answer names among its words (a list's line, a sentence: markdown.ts `mediaNamed`, full paths only,
+6 at most; not a paragraph of them alone, drawn in place): Ai.tsx `Message`'s row under it, `MediaRow`'s `some` (the
+ones its chat may show, the rest left out). Every full path in a Laki AI, bot, spec or extension chat's answer is a
+link in the app (`PATHS`, MarkdownView's `FileRefs` with its own `tip`): a click opens it through main's open-path (a
+document in its app, a folder in Finder, anything that runs only shown there), ⌘-click shows it in Finder (`reveal`);
+none on remote access (no bridge). `test/ui-block.test.ts`.
 - U19, your message's bar (`src/renderer/src/UserMsg.tsx`: `UserMsgActions`, `chatActs`): Copy, Edit (its words and
   pictures into the box, the caret at its end), Edit from here and Delete (`aiRewind { chat, at, text }`: the chat cut
   from that message of yours on; `at` and `text` are the message you saw, so a stale click cuts nothing; refused while

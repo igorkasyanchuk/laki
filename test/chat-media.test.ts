@@ -39,6 +39,22 @@ test("V22 aiMedia: a bot's chat shows its own artifacts and its workspaces' pict
   // Laki AI's own chat: live workspaces' storage folders; another bot's chat: not this one's
   assert.equal((await rig.rpc('aiMedia', { chat: '', path: join(storage, 'shot.png') })).name, 'shot.png')
   await assert.rejects(rig.rpc('aiMedia', { chat: `bot:${other.id}`, path: join(storage, 'shot.png') }), /may show/)
+  // a picture its words name in a project (a repo's screenshot): a bot's projects (none ticked: every one) and its
+  // folders; one kept to another project's, or a dot folder's: refused
+  mkdirSync(join(rig.repo, 'docs'), { recursive: true })
+  writeFileSync(join(rig.repo, 'docs', 'agent.png'), PNG)
+  mkdirSync(join(rig.repo, '.hidden'), { recursive: true })
+  writeFileSync(join(rig.repo, '.hidden', 'k.png'), PNG)
+  assert.equal((await media(join(rig.repo, 'docs', 'agent.png'))).name, 'agent.png')
+  assert.equal((await rig.rpc('aiMedia', { chat: '', path: join(rig.repo, 'docs', 'agent.png') })).name, 'agent.png', "Laki AI's: every local project")
+  await assert.rejects(media(join(rig.repo, '.hidden', 'k.png')), /may show/)
+  const kept = await rig.rpc('botAdd', { name: 'Kept', projects: [p.id] })
+  const shots = join(rig.home, 'shots')
+  mkdirSync(shots)
+  writeFileSync(join(shots, 's.png'), PNG)
+  await assert.rejects(rig.rpc('aiMedia', { chat: `bot:${kept.id}`, path: join(shots, 's.png') }), /may show/)
+  await rig.rpc('botSet', { id: kept.id, folders: [{ path: shots }] })
+  assert.equal((await rig.rpc('aiMedia', { chat: `bot:${kept.id}`, path: join(shots, 's.png') })).name, 's.png', 'its folders')
   // an agent's tab: never
   const agent = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'ag' })
   const tab = (await until(() => rig.tab(agent.id), 'its agent')).id

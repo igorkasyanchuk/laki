@@ -29,3 +29,10 @@ export function carryDraft(from: string, to: string, save: Save) {
   globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from, to, text } })) // both boxes, if drawn already
   return true
 }
+// gone from the daemon (⌘K's Drafts sent or deleted it): this window's copy too, and its box if drawn (as carryDraft's from)
+export function dropDraft(id: string) {
+  clearTimeout(draftsDue.get(id)?.at)
+  draftsDue.delete(id)
+  drafts.delete(id)
+  globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from: id, to: '', text: '' } }))
+}

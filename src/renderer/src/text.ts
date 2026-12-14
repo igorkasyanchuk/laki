@@ -192,6 +192,43 @@ export function csvSep(path: string, text: string) {
   const line = text.slice(0, text.search(/\r?\n|$/)).replace(/"[^"]*"/g, '')
   return [',', ';', '\t'].map(c => [c, line.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0]
 }
+// #7: a .json file's value (a tree), or a .jsonl/.ndjson log's rows and columns (a table: when every line is an object
+// and they share a key; columns: every key, first seen first, 60 at most). why: no tree or table, and why. cut: the
+// file's start only (its last line partial); all: that start is Load all's (32 MB) already
+export type JsonShown = { root?: unknown; rows?: Record<string, unknown>[]; cols?: string[]; bad?: number; why?: string }
+export function jsonOf(text: string, lines: boolean, cut?: boolean, all?: boolean): JsonShown {
+  if (!lines) {
+    if (cut) return { why: all ? 'Too big to read whole here: open it in its app' : 'Only its start is read: Load all to see it as a tree' }
+    try {
+      return { root: JSON.parse(text) }
+    } catch (e) {
+      return { why: `Not valid JSON: ${(e as Error).message}` }
+    }
+  }
+  const ls = text.split('\n')
+  if (cut) ls.pop()
+  const rows: unknown[] = []
+  let bad = 0
+  for (const l of ls)
+    if (l.trim())
+      try {
+        rows.push(JSON.parse(l))
+      } catch {
+        bad++
+      }
+  if (!rows.length) return { why: bad ? 'No line is JSON' : 'No lines' }
+  if (!rows.every(r => r !== null && typeof r === 'object' && !Array.isArray(r))) return { why: 'Not every line is an object, so no table' }
+  const objs = rows as Record<string, unknown>[]
+  const cols = new Set<string>()
+  let shared = new Set(Object.keys(objs[0]))
+  for (const r of objs) {
+    const ks = Object.keys(r)
+    for (const k of ks) cols.add(k)
+    if (shared.size) shared = new Set(ks.filter(k => shared.has(k)))
+  }
+  if (!shared.size) return { why: 'The lines share no key, so no table' }
+  return { rows: objs, cols: [...cols].slice(0, 60), ...(bad && { bad }) }
+}
 export function parseCsv(text: string, sep = ','): { rows: string[][]; quoted: boolean[][] } {
   const rows: string[][] = []
   const quoted: boolean[][] = []

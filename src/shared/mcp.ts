@@ -6,6 +6,13 @@
 // (OPENCODE_CONFIG_CONTENT, openCodeMcp); the others take none yet. Pure: test/units-more.test.ts
 export type McpServer = { name: string; command?: string; args?: string[]; url?: string; env?: Record<string, string>; presets?: string[]; shared?: boolean /* #5: a command's, one process for every agent (daemon/mcpShare.ts) */; sandbox?: boolean /* a shared one's process under the macOS sandbox (shared/wrap.ts mcpProfile): it reads no keys, tokens or Laki's data. On for one made shared on a Mac with sandbox-exec (mcpOk's boxNew); false: turned off; unset: shared before that default, off (Settings says so) */; bearer?: string /* #5: a shared one's key for its tab, sent as Authorization: Bearer (never saved, never on argv) */ }
 export const MCP_NAME = /^[\w-]{1,40}$/
+// an argument that starts with ~/ is in the home folder, for every agent (no shell expands it): agentCmd's mcpOf, mcpShare's spawn
+export const mcpHomed = (s: McpServer, home: string): McpServer => (s.args?.some(a => a.startsWith('~/')) ? { ...s, args: s.args.map(a => (a.startsWith('~/') ? home + a.slice(1) : a)) } : s)
+// Settings' Add Playwright: Microsoft's browser server, a Chrome window of its own; one profile for every workspace (its
+// default is one per workspace: a sign-in each), so a site signed in once stays signed in. Its uploads take the agent's
+// workspace's files (its roots): core.ts' LAKI_NOTE says to copy one in first.
+// ponytail: one profile, one browser at a time (a second agent's open fails: in use); --isolated with --storage-state if parallel matters
+export const MCP_PLAYWRIGHT: McpServer = { name: 'playwright', command: 'npx', args: ['-y', '@playwright/mcp@latest', '--user-data-dir', '~/.laki-playwright'] }
 export const MCP_AGENTS = ['claude', 'codex', 'opencode'] // the ones that take them
 // every project's, then the project's own: one of the same name is the project's
 export const mcpAll = (all?: McpServer[], own?: McpServer[]) => [...(all ?? []).filter(s => !own?.some(o => o.name === s.name)), ...(own ?? [])]

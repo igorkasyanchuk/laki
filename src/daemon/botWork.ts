@@ -14,6 +14,7 @@ import { now } from '../shared/clock.ts'
 import { plainLine } from '../shared/island.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc } from '../shared/types.ts'
+import { AI_BACKENDS, restTill } from '../shared/types.ts'
 import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
@@ -26,7 +27,7 @@ import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { botsWake, botAdd, botDraft, botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -89,6 +90,7 @@ export function botWake(o: { bot?: string; in?: string; at?: string; note?: stri
 // schedule.ts' tick (botHooks.tick): each check-in due goes to its chat; done tasks past 30 days drop off; a task waiting
 // 3 days with nothing to bring it back: one check-back (R12)
 const WAIT_CHECK = 3 * 86400e3
+const quietWas = new Set<string>() // K5: the bots quiet at the last tick
 export function botsTick(t = now()) {
   let moved = false
   for (const b of state.bots ?? []) {
@@ -114,7 +116,11 @@ export function botsTick(t = now()) {
     if (b.dismissedSuggestions && sugTidy(b, t)) moved = true // A9: past SUGGEST_DAYS, a title it may suggest again
     if (b.rotate && !botsPaused()) void botRotate(b.id, t)
   }
+  // K5: a bot's quiet hours begun or ended: the view says so; ended, what waited goes
+  for (const b of state.bots ?? []) if (b.snooze && b.snooze <= t) delete b.snooze, (moved = true) // L7: a snooze past: gone (the flip below wakes it)
+  for (const b of state.bots ?? []) if (!!restTill(b, t) !== quietWas.has(b.id)) (quietWas.has(b.id) ? quietWas.delete(b.id) : quietWas.add(b.id)), (moved = true)
   if (moved) save(), changed()
+  if (state.bots?.some(b => b.quiet) || moved) botsWake()
 }
 
 // ---------- R11: Fresh chat (Bot.rotate): daily at its time, after its turns, at its % of its model's context
@@ -431,7 +437,12 @@ export function botFiles(o: { bot?: string; botChat?: string; folder?: string; p
 export function botRead(o: { bot?: string; path?: string }) {
   const b = mine(o.bot)
   const p = pathIn(b, o.path, { own: true })
-  if (lstatSync(p).isDirectory()) throw new Error(`${o.path} is a folder: laki_bot_files`)
+  if (lstatSync(p).isDirectory()) {
+    // L9: a folder of its own artifacts (the files you added: from/you/<day>): its names, newest first
+    const own = (() => { try { return realpathSync(artDir(b.id)) } catch { return '' } })()
+    if (own && (p === own || p.startsWith(own + sep))) return { path: p, files: readdirSync(p).sort().reverse().slice(0, 200) }
+    throw new Error(`${o.path} is a folder: laki_bot_files`)
+  }
   const size = statSync(p).size
   return { path: p, size, text: readFileSync(p, 'utf8').slice(0, READ_MAX), ...(size > READ_MAX && { cut: `the first ${READ_MAX >> 10} KB of ${size >> 10} KB` }) }
 }
@@ -573,7 +584,7 @@ export function botKeep(o: { bot?: string; ws?: string; path?: string }) {
   const ws = findWs(String(o.ws ?? ''))
   const from = artFile(ws.storage, o.path)
   if (statSync(from).size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
-  const day = join(artDir(b.id), 'from', safeName(wsShown(ws)) || ws.id, new Date(now()).toISOString().slice(0, 10))
+  const day = join(artDir(b.id), 'from', (n => (n && n.toLowerCase() !== 'you' ? n : ws.id))(safeName(wsShown(ws))), new Date(now()).toISOString().slice(0, 10)) // from/you: the files you added (L9)
   mkdirSync(day, { recursive: true, mode: 0o700 })
   const name = safeName(basename(from)) || 'file'
   let to = join(day, name)
@@ -605,10 +616,14 @@ export function aiMedia(o: { chat?: unknown; path?: unknown; load?: unknown }) {
   const no = new Error('not a picture or video it may show')
   if (!raw || !type || /^[a-z][\w+.-]*:/i.test(raw)) throw no // a link (https, data…): never fetched, the window's link
   const id = botIdOf(chat)
-  if (id) findBot(id)
+  const b = id ? findBot(id) : undefined
   const veiled = (w: Workspace) => !!state.settings?.recording && (!!w.private || !!state.projects.find(x => x.id === w.project)?.private)
   const storages = state.workspaces.filter(w => w.storage && !w.host && !w.archived && !veiled(w) && (id ? w.fromBot?.id === id : chat === ''))
-  const roots = [join(dir, 'images'), ...(id ? [artDir(id)] : []), ...storages.map(w => w.storage!)].filter(r => existsSync(r)).map(r => realpathSync(r))
+  // a picture its words name in a project (a repo's screenshot): Laki AI's every local project, a bot's its own (none
+  // ticked: every one) and their live workspaces' folders, a bot's folders too; Recording mode's private ones none
+  const projects = id || chat === '' ? state.projects.filter(p => !p.host && !p.kind && !(state.settings?.recording && p.private) && (!b?.projects?.length || b.projects.includes(p.id))) : []
+  const trees = state.workspaces.filter(w => w.path && !w.host && !w.archived && !veiled(w) && projects.some(p => p.id === w.project))
+  const roots = [join(dir, 'images'), ...(id ? [artDir(id)] : []), ...storages.map(w => w.storage!), ...projects.map(p => p.path), ...trees.map(w => w.path), ...(b?.folders ?? []).map(f => f.path)].filter(r => existsSync(r)).map(r => realpathSync(r))
   for (const at of isAbsolute(raw) ? [raw] : roots.map(r => join(r, raw))) {
     let real: string
     try {
@@ -749,6 +764,70 @@ export function botRoutine(o: { bot?: string; botChat?: string; op?: string; id?
   const r = { ...(old && { id: old.id }), name, prompt, when, ...(on ? { trigger: on } : old?.trigger && { trigger: null }), ...(project && { project }) }
   const at = on ? `on ${String(on.event)}${on.label ? ` (labeled ${line(on.label, 40)})` : ''}${on.hook ? ` (webhook ${line(on.hook, 40)})` : ''}${project ? ` in ${state.projects.find(p => p.id === project)?.name ?? project}` : ''}` : when
   return aiCard(turnChat(b.id, o.botChat), `${old ? 'Change' : 'Add'} ${b.name}'s routine “${name}”: ${at}, “${line(prompt, 200)}”?`, [old ? 'Yes, change it' : 'Yes, add it', "No, don't"], { kind: 'routine', id: b.id, label: `“${name}”`, text: JSON.stringify(r) })
+}
+
+// ---------- laki_bot_new: a bot proposes a new bot (its words, how it runs, projects, folders, routines, a first task):
+// a card whose Yes in Laki's window makes it (ai.ts aiAnswer, botNewMade); Never ask never says Yes for it (ai.ts card).
+// Kept to the maker's projects; Laki only (its level, sites and Never ask: the user's, its Settings)
+const NEW_ROUTINES = 5
+type NewRoutine = { name: string; prompt: string; when: string; project?: string }
+export function botNew(o: { bot?: string; botChat?: string; name?: unknown; about?: unknown; instructions?: unknown; icon?: unknown; projects?: unknown; backend?: unknown; preset?: unknown; model?: unknown; effort?: unknown; cap?: unknown; folders?: unknown; routines?: unknown; task?: unknown }) {
+  const b = mine(o.bot)
+  const asked = o.projects === undefined || o.projects === null || (Array.isArray(o.projects) && !o.projects.length) ? undefined : (Array.isArray(o.projects) ? o.projects : [o.projects]).map(x => findProject(String(x)).id)
+  const projects = asked ?? b.projects
+  const pname = (id: string) => state.projects.find(x => x.id === id)?.name ?? id
+  const outside = b.projects?.length ? (projects ?? []).filter(x => !b.projects!.includes(x)) : []
+  if (outside.length) throw new Error(`${outside.map(pname).join(', ')}: not one of your projects (${b.projects!.map(pname).join(', ')}): a bot you make works in yours only`)
+  const given = Object.fromEntries(Object.entries({ name: o.name, about: o.about ?? '', instructions: o.instructions, icon: o.icon, projects, backend: o.backend, preset: o.preset, model: o.model, effort: o.effort, cap: o.cap, folders: o.folders }).filter(([, v]) => v !== undefined && v !== null && v !== ''))
+  const d = botDraft(given) // each checked as botAdd will: a name, a backend, its profile, an effort, the projects, the spend, the folders
+  const list = o.routines === undefined || o.routines === null ? [] : Array.isArray(o.routines) ? o.routines : [o.routines]
+  if (list.length > NEW_ROUTINES) throw new Error(`${NEW_ROUTINES} routines at most`)
+  const routines: NewRoutine[] = list.map(x => {
+    const r = (x ?? {}) as Record<string, unknown>
+    const when = line(r.when, 120)
+    const prompt = String(r.prompt ?? '').trim().slice(0, 4000)
+    if (!when || !prompt) throw new Error('a routine: { name, when: every weekday at 9am, prompt }')
+    const rule = parseWhen(when)
+    if ('error' in rule) throw new Error(rule.error)
+    const project = r.project ? findProject(String(r.project)).id : d.projects?.[0]
+    if (project && d.projects?.length && !d.projects.includes(project)) throw new Error(`a routine in ${pname(project)}: not one of its projects`)
+    return { name: line(r.name, 80) || line(prompt, 40), prompt, when, ...(project && { project }) }
+  })
+  const task = String(o.task ?? '').trim().slice(0, 4000)
+  const runs = [d.backend && AI_BACKENDS[d.backend], d.preset && `profile ${d.preset}`, d.model, d.effort && `effort ${d.effort}`].filter(Boolean).join(', ')
+  const text = [
+    `Make a bot “${d.name}”?`,
+    [
+      d.about && `- About: ${line(d.about, 300)}`,
+      d.instructions && `- Instructions: ${line(d.instructions, 300)}${d.instructions.length > 300 ? '…' : ''}`,
+      `- Runs on: ${runs || "Settings › AI's"}`,
+      `- Projects: ${d.projects?.map(pname).join(', ') ?? 'all'}`,
+      d.folders && `- Folders: ${d.folders.map(f => `${f.path} (${f.write ? 'Read & write' : 'Read'})`).join(', ')}`,
+      d.cap && `- Spend a day: $${d.cap}`,
+      ...routines.map(r => `- Routine “${r.name}”: ${r.when}`),
+      task && `- First task, from ${b.name}: “${line(task, 300)}${task.length > 300 ? '…' : ''}”`,
+      '- Laki only: its permissions are yours to set, in its Settings',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  ].join('\n\n')
+  return aiCard(turnChat(b.id, o.botChat), text, ['Yes, make it', "No, don't"], { kind: 'bot', id: b.id, label: `“${d.name}”`, text: JSON.stringify({ bot: given, routines, ...(task && { task }) }) })
+}
+// the Yes (ai.ts aiAnswer, Laki's window's): the bot made, all checked again; its routines (scheduleSet as the routine
+// act does); its first task as the maker's message (another bot's, never the user's word), its answer back to the maker
+export async function botNewMade(act: { id: string; text?: string }, rpc: (method: string, params: unknown) => Promise<unknown>) {
+  const from = findBot(act.id)
+  const o = JSON.parse(act.text ?? '{}') as { bot: Parameters<typeof botAdd>[0]; routines?: NewRoutine[]; task?: string }
+  const nb = botAdd(o.bot)
+  const missed: string[] = []
+  for (const r of o.routines ?? []) await rpc('scheduleSet', { ...r, askBot: nb.id }).catch((e: Error) => missed.push(`“${r.name}” (${e.message})`))
+  if (o.task)
+    void botRun(nb.id, o.task, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: 1 }).then(
+      r => botReport(from.id, `From ${nb.name}:`, r.text?.trim() || '(no answer)'),
+      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`),
+    )
+  const n = (o.routines?.length ?? 0) - missed.length
+  return `Made ${nb.name}${n ? ` with ${n} routine${n > 1 ? 's' : ''}` : ''}${o.task ? `; it has ${from.name}'s first task` : ''}.${missed.length ? ` Not saved: ${missed.join(', ')}.` : ''}`
 }
 
 // ---------- 3.9 laki_bot_run: a shell command of a bot at Ask me or Full (OpenRouter's and Your endpoint's only shell),
@@ -958,4 +1037,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botProcStop, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botProcStop, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

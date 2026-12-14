@@ -8,6 +8,8 @@ import { groupsOf, move, tabsOf as paneTabs } from '../shared/layout.ts'
 import type { Conn } from './core.ts'
 import { broadcast, changed, clients, findTab, findWs, state, tabsOf } from './core.ts'
 import { save } from './stateSave.ts'
+import { realpathSync, statSync } from 'node:fs'
+import { isAbsolute, join, relative, sep } from 'node:path'
 // a workspace's tabs: the stored ones less ended sessions, then one per session in none
 export const layoutOf = (ws: string) => groupsOf(state.layouts?.[ws], tabsOf(ws).map(t => t.id))
 
@@ -94,4 +96,42 @@ export function uiDo(p: { do?: unknown; ws?: unknown; tab?: unknown; link?: unkn
   }
   if (p.do === 'close') return broadcast({ ev: 'ui', do: 'close' }), { closed: true }
   throw new Error('do: show, link, full_screen, panel or close')
+}
+
+// laki open <file>[:line] and laki://ws/<id>/file?path=…&line=…: a workspace's file in the app's preview beside its tabs,
+// at that line (App's 'ui' file: openFile; a second open of it moves the same view, and the caller's tab keeps the
+// keyboard). Its realpath must sit in a live workspace on this Mac (an agent's or a link's: that one), never elsewhere;
+// it opens nothing else and adds no project
+export function fileShow(p: { ws?: unknown; path?: unknown; line?: unknown; from?: { ws?: string } }) {
+  const raw = String(p.path ?? '').trim()
+  if (!raw) throw new Error('usage: laki open <file>[:line]')
+  const named = p.from?.ws ?? (typeof p.ws === 'string' && p.ws ? p.ws : undefined)
+  const own = named ? findWs(named) : undefined
+  if (!isAbsolute(raw) && !own) throw new Error(`${raw}: a full path, or one in a workspace`)
+  const real = (() => {
+    try {
+      return realpathSync(isAbsolute(raw) ? raw : join(own!.path, raw))
+    } catch {
+      throw new Error(`${raw}: not there`)
+    }
+  })()
+  if (statSync(real).isDirectory()) throw new Error(`${raw}: a folder, not a file`)
+  const rootOf = (path: string) => {
+    try {
+      return realpathSync(path)
+    } catch {
+      return ''
+    }
+  }
+  // the deepest root that holds it (a project's own folder may hold another's)
+  const w = state.workspaces
+    .filter(x => !x.archived && !x.host && x.path && (!own || x.id === own.id))
+    .map(x => ({ x, root: rootOf(x.path) }))
+    .filter(({ root }) => root && real.startsWith(root + sep))
+    .sort((a, b) => b.root.length - a.root.length)[0]
+  if (!w) throw new Error(`${raw}: not a file of ${own ? own.name || own.id : 'a live workspace'}`)
+  const path = relative(w.root, real)
+  const line = Number(p.line) >= 1 ? Math.floor(Number(p.line)) : undefined
+  broadcast({ ev: 'ui', do: 'file', ws: w.x.id, path, ...(line && { line }) })
+  return { ws: w.x.id, path, ...(line && { line }) }
 }

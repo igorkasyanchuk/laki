@@ -259,7 +259,14 @@
   runs in a worker (`files.ts` `sheetsOf`, the entry `sheetWorker.ts`, `out/main/sheetWorker.js`): 256 MB of heap, 3 s,
   past either or a limit a file card with *Too big to show as a table* (`why`), so a crafted workbook never stalls the
   daemon, shown read only by
-  `CsvTable`'s `grid`, a `.seg` tab per sheet (`.pv-sheets`). A SQLite database (#1: `.sqlite`, `.sqlite3`, `.db`,
+  `CsvTable`'s `grid`, a `.seg` tab per sheet (`.pv-sheets`). A PowerPoint deck (`.pptx`, `SLIDES_MAX` 50 MB): fileRead's
+  `slides` (`daemon/slides.ts` `readSlides`, in the same worker with `kind: 'slides'`, on `sheet.ts`' `unzip`/`walk`): each
+  slide's elements in EMU (groups flattened through their transforms; placeholders placed from the layout, then the master;
+  theme colors through the master's theme), text runs, pictures as data URLs (`PICS_MAX` 24 MB in all; a linked one, a
+  part outside the deck (`partOf`) or an unknown type: a label), tables, a label for a chart, SmartArt or object; `SLIDES`
+  100, `ELS` 400 a slide, `NODES` 200k (`cut`). A `.ppt` or an OLE file (an encrypted `.pptx`): `why`. `SlidesView.tsx`
+  (lazy, `slides.css`) draws them in `cqw` units; a click picks an element and its note goes out as a file comment
+  (`FileNote.where`: *slide n, its label*). The Artifacts gallery's big view draws them too. A SQLite database (#1: `.sqlite`, `.sqlite3`, `.db`,
   `.db3` with SQLite's header, 2 GB at most; `daemon/db.ts`) comes with its tables (`fileRead`'s `db`; each count stops
   past `DB_COUNT_MAX`, 10,000: `more`, *10,000+ rows*), and `DbView`
   asks `dbRead` (FilePreview's `db`, the `file.db` cap) for a table's rows (`DB_ROWS`, sorted by a column's head,

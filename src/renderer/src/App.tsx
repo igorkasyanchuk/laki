@@ -48,7 +48,7 @@ import { type ShownPop, type ShownWin, useNotices } from './Shown'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
+import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
 import { type Action, type AppBase, type AppCtx, appIcon, botsOf, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
@@ -249,7 +249,7 @@ export function App() {
   // window full screen too (main's, so Esc stays the terminal's)
   const [full, setFull] = useState(false)
   const toggleFull = (on = !full) => (setFull(on), bridge?.fullScreen?.(on))
-  const uiRef = useRef<(m: { do?: string; tab?: string; link?: string; on?: boolean; panel?: string }) => void>(undefined) // Q13: laki_ui's moves, with this render's state
+  const uiRef = useRef<(m: { do?: string; tab?: string; link?: string; on?: boolean; panel?: string; ws?: string; path?: string; line?: number }) => void>(undefined) // Q13: laki_ui's moves, with this render's state
   const [apps, setApps] = useState<AppInfo[]>([])
   const viewRef = useRef<View | null>(null)
   viewRef.current = view
@@ -1200,6 +1200,7 @@ export function App() {
   uiRef.current = m => {
     if (m.do === 'show' && m.tab) return void (setDialog(null), selectTab(m.tab))
     if (m.do === 'link' && m.link) return void setLink(m.link)
+    if (m.do === 'file' && m.ws && m.path) return void openFile({ ws: m.ws, path: m.path, ...(m.line && { line: m.line }) }) // laki open: beside its tabs, the keyboard where it was
     if (m.do === 'full_screen') return void (m.on !== false && setDialog(null), toggleFull(m.on !== false))
     if (m.do === 'panel') return void (m.panel === 'none' ? setPanelOpen(false) : showPanel(m.panel as PanelTab))
     if (m.do === 'close') return void (full ? toggleFull(false) : setDialog(null))
@@ -1728,6 +1729,7 @@ export function App() {
     next: sent => nextNeed(sent), // Send and next (nextNeed is made further down)
     nextKey: kh('sendNext'),
     repo: ws => projOf(view?.workspaces.find(w => w.id === ws))?.ghRepo, // #10: an answer's #812 links to it
+    ...(hasCap(view, 'link.pin') && { pinLink: (t: TabView, url: string, title: string) => void call('linkPin', { ws: t.workspace, url, title }).then(() => toast('Pinned to its Links (Info)'), (e: Error) => toast(e.message)) }),
     dismiss: tab => call('failDismiss', { tab }),
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
     setMode: (tab, mode) => call('tabMode', { tab, mode }),
@@ -2028,6 +2030,18 @@ export function App() {
         ...(phoneAt(ws.id) ? [{ label: 'Continue on phone…', icon: 'phone', tip: 'A QR code that opens this workspace, its tab and panel on your phone, through remote access', run: () => setDialog({ phoneAt: phoneAt(ws.id)!, name: wsName(ws) }) } as Action] : []),
         { label: 'Rename workspace…', icon: 'pencil', key: 'r', tip: 'Its name in Laki; the branch and folder stay', run: () => setDialog({ renameWs: ws.id }) },
         ...(ws.browser === undefined ? [{ label: 'Copy path', icon: 'copy', key: 'c', hint: (ws.host ? `${ws.host}:` : '') + shortPath(ws.path), tip: (ws.host ? `${ws.host}:` : '') + ws.path, run: () => copy((ws.host ? `${ws.host}:` : '') + ws.path) } as Action] : []),
+        ...(hasCap(view, 'link.pin') && !ws.host ? [{ label: 'Pin a link…', icon: 'pin', tip: 'A link kept first in its Links (Info): a dashboard, a preview deploy, a design', run: () => void askText('Pin a link', { text: 'An http(s) address: first in its Links, one click to open.', placeholder: 'https://…', ok: 'Pin' }).then(u => void (u?.trim() && call('linkPin', { ws: ws.id, url: u.trim() }).catch((e: Error) => toast(e.message)))) } as Action] : []),
+        // a workspace made by hand joins an orchestrator's workers (wsLead), or leaves them: its lead's dock, Created by
+        ...(hasCap(view, 'ws.lead') && !ws.archived
+          ? ws.fromTab && view?.tabs.some(t => t.id === ws.fromTab)
+            ? [{ label: 'Detach from its lead', icon: 'unlink', tip: 'Out of its lead\'s workers: your own workspace again', run: () => void call('wsLead', { ws: ws.id, lead: null }).then(() => toast('Detached from its lead'), (e: Error) => toast(e.message)) } as Action]
+            : (leads => (leads.length ? [{ label: 'Make it a worker of…', icon: 'link', tip: "One of an agent tab's workers: in its dock, its asks there, Created by", run: () => void askPick('Make it a worker of…', { text: `${wsName(ws)} joins that agent's workers; its agent is told.`, ok: 'Make it a worker', options: leads }).then(lead => void (lead && call('wsLead', { ws: ws.id, lead }).then(() => toast('A worker now'), (e: Error) => toast(e.message)))) } as Action] : []))(
+                (view?.tabs ?? [])
+                  .filter(t => t.kind === 'agent' && t.workspace !== ws.id && live.some(w => w.id === t.workspace))
+                  .sort((a, b) => +workerParentIds.has(b.id) - +workerParentIds.has(a.id))
+                  .map(t => ({ value: t.id, label: `${t.alias ? `@${t.alias}` : t.name} · ${(w => (w ? wsName(w) : t.workspace))(live.find(w => w.id === t.workspace))}${(n => (n ? ` · ${n} worker${n > 1 ? 's' : ''}` : ''))(live.filter(w => w.fromTab === t.id).length)}` })),
+              )
+          : []),
         { label: ws.pinned ? 'Unpin workspace' : 'Pin workspace to top', icon: 'pin', tip: ws.pinned ? 'Back under its project' : 'In the sidebar\'s Pinned, above every project', run: () => call('wsSet', { id: ws.id, pinned: !ws.pinned }) },
         rmItem(ws) as Action,
       ]

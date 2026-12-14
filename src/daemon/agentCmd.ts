@@ -3,9 +3,10 @@
 // cycle: nothing here reads another module's binding as it loads (test/load-order.test.ts).
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
-import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
+import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpHomed, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
 import { type Agent, EFFORTS, FAST, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
 import * as agentCliMod from './agentCli.ts'
 import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state } from './core.ts'
@@ -179,7 +180,7 @@ function codexBox(perm: string | undefined, args: string | undefined, gitDirs: s
 // S13: a claude tab's project MCP servers (their env too) in a 0600 file of its own, the path in argv
 // Laki's own MCP server (skill.ts' mcpArgv, which core can't import): a profile with Only Laki's MCP servers keeps it (#6)
 // #6: a tab's MCP servers: every project's, then its project's own, those on for its profile
-export const mcpOf = (tab: Tab) => (w => mcpFor(mcpAll(state.settings?.mcp, state.projects.find(p => p.id === w?.project)?.config?.mcp), tab.profile ?? tab.preset ?? '', w?.mcp))(state.workspaces.find(w => w.id === tab.workspace))
+export const mcpOf = (tab: Tab) => (w => mcpFor(mcpAll(state.settings?.mcp, state.projects.find(p => p.id === w?.project)?.config?.mcp), tab.profile ?? tab.preset ?? '', w?.mcp).map(s => mcpHomed(s, homedir())))(state.workspaces.find(w => w.id === tab.workspace))
 const lakiMcp = (): McpServer => ({ name: 'laki', command: '/usr/bin/env', args: [...cliEnv, `LAKI_HOME=${dir}`, ...cliArgv, 'mcp'] })
 function mcpFile(tab: Tab, list: McpServer[]): string {
   const file = join(dir, 'mcp', `${tab.id}.json`)

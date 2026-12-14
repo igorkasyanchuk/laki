@@ -99,6 +99,9 @@ label.switch-row select { flex: none; width: auto; }
 .remote-tip .tunnel-code { max-width: 320px; }
 .remote-on { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .remote-on .tunnel-qr { width: 180px; height: 180px; flex: none; }
+.pair-wifi { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); max-width: 420px; } /* #9: PairWifi.tsx */
+.pair-wifi .tunnel-qr { width: 200px; height: 200px; }
+.pair-wifi ol { align-self: stretch; margin: 0; padding-left: var(--sp-5); }
 .remote-side { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 10px; }
 .remote-side p { margin: 0; }
 .status .remote-badge { display: inline-flex; align-items: center; gap: 5px; flex: none; background: none; border: none; padding: 0; color: var(--done); font: inherit; cursor: var(--cur-act); }

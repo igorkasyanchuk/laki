@@ -164,6 +164,15 @@ closed unmerged: `blockerFailed`) tells each bot with a task on it that another 
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day
 (`Bot.sent`), `Bot.talk` (`closed`: none may message it; `to`: the ones it may message), an off one refuses; without
 `wait` the answer comes back as Laki's line "From <name>:", with it the call returns it (10 minutes at most).
+**A new bot** (`laki_bot_new`, `botNew`; BOT_OWN, BOT_ANY): a card (`AI_LAKI_ACTS` `bot`) with its name, About, Instructions,
+backend, model, effort, projects, folders, spend a day, routines (`when` only, 5 at most, `parseWhen`) and a first task,
+each checked as botAdd will (`bots.ts` `botDraft`, patch on a scratch bot); its projects the maker's at most (none
+given: the maker's). Never ask doesn't say Yes for it (`card()`: as the vault's), and only Laki's window's Yes makes it
+(main.ts call() sets `aiAnswer`'s `window`; a phone, Telegram, the CLI: refused): `botNewMade` (botWork.ts) runs
+`botAdd` (its effort, cap and folders too: never main.ts' api) all or nothing, each routine through `scheduleSet` with
+`askBot`, then the task as the maker's message (`botRun`, origin "<maker> (another bot)", a hop), its answer back to
+the maker as Laki's line. Laki only: its level, sites and Never ask stay the user's. `laki_bot_new` is out of
+ALWAYS_LOAD (24 KB). Tested in `test/bot-powers.test.ts`.
 **Routines** (`laki_bot_routine`): add, set and rm are a card (`AI_LAKI_ACTS` `routine`), `aiAnswer` saves it at the Yes
 (`scheduleSet` with `askBot`). W7: a routine on an event (`on`: a `TaskTrigger`, schedule.ts' events, no new kind)
 instead of `when`, in a project of its Projects only (`botRoutine`, and `scheduleSet` for any caller); its ask's
@@ -187,7 +196,7 @@ its key (`urlKey('bot-page:<id>')`) and `web` (a text check: an http(s) URL in a
 from the frame); `GET /bot-page/<key>/<bot>/<path>` (`botPageHttp`) serves it with planPage's CSP (sandbox
 allow-scripts, `default-src 'none'`, no connect-src), realpath'd inside its artifacts, never under `.vault`, never a link
 out, `.html`/`.htm`, 2 MB at most, nothing while Bots are off. `BotPage.tsx`: the Artifacts tab's modal
-(`BotPageModal`), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
+(`BotPageModal`, portaled into `.app`: inside the Bots page its fixed box sat under the page's head and the rail), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
 `shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made only at Run (`PageRuns`: 2 at once, a third stops
 the oldest; `ponytail:` by count); no postMessage bridge. **Files** with a message or `laki_send { files }` are copies (`filesTo`;
 to an agent `keepIn('files', ws)`, their paths after the text; `FILES_MAX`, `FILE_MAX` each). **Its pages** (plans.ts'

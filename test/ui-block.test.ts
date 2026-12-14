@@ -38,6 +38,13 @@ test("F15 sendOrFill: a button's prompt that is its label is sent; any other goe
   assert.equal(sendOrFill('', 'Ship it'), 'fill')
 })
 
+test('mediaNamed: the pictures an answer names among its words (full paths, each once, 6 at most); not a paragraph of them alone, a relative path or a URL', async () => {
+  const { markdown, mediaNamed } = await import('../src/shared/markdown.ts')
+  const md = 'One for today:\n\n- post: https://x.com/a/status/1\n- picture: `/Users/me/prunto/docs/agent.png` (its PR)\n\nAlso /tmp/x.png and file:///tmp/y.gif, /tmp/x.png again; not docs/rel.png nor https://a.b/c.png\n\n`/only/one.png`\n\n| a |\n|---|\n| /t/z.jpg |'
+  assert.deepEqual(mediaNamed(markdown(md)), ['/Users/me/prunto/docs/agent.png', '/tmp/x.png', '/tmp/y.gif', '/t/z.jpg'])
+  assert.equal(mediaNamed(markdown(Array.from({ length: 9 }, (_, i) => `- /p/${i}.png`).join('\n'))).length, 6)
+})
+
 test('V22 mediaRefs: a paragraph of pictures or videos alone (an image, a lone link, a lone backticked path); one in a sentence or a URL is not', async () => {
   const { markdown, mediaRefs } = await import('../src/shared/markdown.ts')
   const refs = (md: string) => (b => (b?.t === 'p' ? mediaRefs(b.inl) : undefined))(markdown(md)[0])

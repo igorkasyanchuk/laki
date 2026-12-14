@@ -14,7 +14,9 @@ SSH host the generated `/bin/sh` script exports them. A preset's `args` stay as 
   main.ts' `hookWho` takes a tab's state with its key only, else from a process of that tab or of none (`peerOf`: tests'
   direct `hook` calls), never another tab's; never from remote access, `REMOTE_NO`);
 - `LAKI_STORAGE_FOLDER` (storage.ts `storageOf`; `STORAGE_NOTE`, the start note's and the laki skill's words: files, and a
-  link for each thing an agent publishes, kept in its `LINKS`, `.laki-links.json`; a `.url` file it saves is moved in, read by `urlOf`): the workspace's own folder for what its agents keep for you, `<settings.storageDir
+  link for each thing an agent publishes, kept in its `LINKS`, `.laki-links.json`; `linkPin` pins one first (`pin`, viewOf sorts them first; `you`: one pasted,
+  gone as it's unpinned; http(s), no user or password, `PIN_MAX` 8; the Reader's `PinLink` beside an answer's web link,
+  Info's pin, the ⋯'s *Pin a link…*; `test/link-pin.test.ts`); a `.url` file it saves is moved in, read by `urlOf`): the workspace's own folder for what its agents keep for you, `<settings.storageDir
   or <data>/storage>/<name>-<id>`, named and made at its first tab, kept as `ws.storage` (a rename doesn't move it); none
   for Terminals, Browsers and hosts. `wsRm` and `projectRm` (and `archivedTidy`) move it to `<storage>/.kept/<name>-<id>`
   (C5, `rmStorage`: only a `…<id>` folder; its `chats/` and `.laki-secrets/` dropped; `.laki-kept.json` its id, name, project, branch and

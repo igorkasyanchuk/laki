@@ -17,8 +17,9 @@ const ALL_MAX = 96 << 20 // every part inflated, together
 export const TOO_BIG = 'Too big to show as a table'
 export let inflates = 0 // tests': how many parts were inflated
 
-// the zip's parts by name, from its central directory (no ZIP64: a workbook under 4 GB)
-function unzip(buf: Buffer): Map<string, () => Buffer> {
+// the zip's parts by name, from its central directory (no ZIP64: a workbook under 4 GB); an encrypted part refused
+// (slides.ts' too)
+export function unzip(buf: Buffer): Map<string, () => Buffer> {
   let total = 0
   let end = -1
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i--)
@@ -31,6 +32,7 @@ function unzip(buf: Buffer): Map<string, () => Buffer> {
   let at = buf.readUInt32LE(end + 16)
   for (let n = buf.readUInt16LE(end + 10); n > 0; n--) {
     if (buf.readUInt32LE(at) !== 0x02014b50) throw new Error('a broken zip')
+    if (buf.readUInt16LE(at + 8) & 1) throw new Error('An encrypted part: open it in its app')
     const method = buf.readUInt16LE(at + 10)
     const size = buf.readUInt32LE(at + 20)
     const nameLen = buf.readUInt16LE(at + 28)
@@ -60,10 +62,10 @@ function unzip(buf: Buffer): Map<string, () => Buffer> {
 
 const ENT: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }
 const code = (n: number, m: string) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m)
-const unxml = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => (e[0] !== '#' ? (ENT[e] ?? m) : code(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1)), m)))
+export const unxml = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => (e[0] !== '#' ? (ENT[e] ?? m) : code(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1)), m)))
 // a tag's attribute (an odd, huge tag: none); each name's pattern made once
 const ATTR = new Map<string, RegExp>()
-const attr = (attrs: string, name: string) => {
+export const attr = (attrs: string, name: string) => {
   if (attrs.length > 4096) return ''
   const re = ATTR.get(name) ?? (ATTR.set(name, new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`)), ATTR.get(name)!)
   const m = re.exec(attrs)
@@ -74,8 +76,8 @@ const colOf = (ref: string) => [...(/^[A-Z]{1,4}/.exec(ref)?.[0] ?? '')].reduce(
 
 // each tag in order (its name without a prefix, its attributes, open, close or both), with the text before it; f's
 // false stops. Declarations and comments are skipped
-type Kind = 'open' | 'close' | 'self'
-function walk(xml: string, f: (name: string, attrs: string, kind: Kind, text: string) => boolean | void) {
+export type Kind = 'open' | 'close' | 'self'
+export function walk(xml: string, f: (name: string, attrs: string, kind: Kind, text: string) => boolean | void) {
   let i = 0
   for (let lt = xml.indexOf('<'); lt >= 0; lt = xml.indexOf('<', i)) {
     const gt = xml.indexOf('>', lt)

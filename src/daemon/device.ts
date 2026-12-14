@@ -5,6 +5,7 @@
 // open. A screenshot goes to images/ (imageSave) and comes back as its path, as the agent browser's does.
 // ponytail: the first booted simulator only (no --udid); an app's frontmost window only
 import { execFile, spawn } from 'node:child_process'
+import { randomInt } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, totalmem } from 'node:os'
 import { basename, join } from 'node:path'
@@ -175,14 +176,23 @@ const adb = (serial: string | null, args: string[], timeout = 30000) =>
   run(sdkTool('platform-tools/adb') ?? 'adb', [...(serial ? ['-s', serial] : []), ...args], { timeout, encoding: 'buffer', maxBuffer: 64 << 20 }).catch(e =>
     Promise.reject(new Error((e as { code?: string }).code === 'ENOENT' ? NO_ADB : `adb: ${said({ stderr: String((e as { stderr?: Buffer }).stderr ?? ''), message: (e as Error).message })}`)),
   )
-// adb's devices: the ready ones, and the ones that wait for you (USB debugging not allowed yet on the phone)
+// adb's devices: the ready ones, and the ones that wait for you (USB debugging not allowed yet on the phone). #9: a
+// phone on USB and Wi-Fi at once is one device, its USB one (keyed by its serial: ro.serialno, in an mDNS name's or asked)
+const netSerial = new Map<string, string>()
+export const onWifi = (serial: string) => /^[\d.]+:\d+$|^\[?[\da-f:]+\]?:\d+$|\._adb-tls-connect\._tcp\.?$/i.test(serial)
 async function droidDevices() {
-  const ready: { serial: string; name: string }[] = []
+  let ready: { serial: string; name: string }[] = []
   const asks: string[] = []
   for (const l of String((await adb(null, ['devices', '-l'])).stdout).split('\n').slice(1)) {
     const m = /^(\S+)\s+(device|unauthorized)\b(.*)$/.exec(l.trim())
     if (m?.[2] === 'unauthorized') asks.push(m[1])
     else if (m) ready.push({ serial: m[1], name: /model:(\S+)/.exec(m[3])?.[1]?.replace(/_/g, ' ') ?? m[1] })
+  }
+  const usb = new Set(ready.filter(d => !onWifi(d.serial)).map(d => d.serial))
+  if (usb.size) {
+    for (const d of ready.filter(d => onWifi(d.serial) && !netSerial.has(d.serial)))
+      netSerial.set(d.serial, /^adb-(\w+)-/.exec(d.serial)?.[1] ?? String((await adb(d.serial, ['shell', 'getprop', 'ro.serialno'], 5000).catch(() => ({ stdout: '' }))).stdout).trim())
+    ready = ready.filter(d => !(onWifi(d.serial) && usb.has(netSerial.get(d.serial) ?? '')))
   }
   // an emulator by its virtual device (Pixel 10 API 37), not its model (sdk gphone64 arm64): the console's answer is
   // the name, then OK; anything else (KO, a console that wants its auth token) keeps the model. 5 s: a wedged console
@@ -198,6 +208,70 @@ async function droidDevices() {
   return { ready, asks }
 }
 const asking = (serial: string) => `${serial} waits for you to allow USB debugging on it`
+
+// #9: a phone paired over Wi-Fi (its Developer options › Wireless debugging › Pair device with QR code): Laki's QR names
+// a pairing service and its code; adb's mDNS finds the phone offering it, then adb pair, then adb connect to its
+// connect service on the same address. One pairing at a time, a step every 2 s: waiting, pairing, connecting,
+// connected, failed (why), expired (10 min). Nothing on the network after a while: hint names macOS' Local Network
+type PairState = 'waiting' | 'pairing' | 'connecting' | 'connected' | 'failed' | 'expired'
+type Pair = { name: string; code: string; state: PairState; at: number; why?: string; hint?: string; host?: string; serial?: string; timer?: ReturnType<typeof setTimeout> }
+let pairing: Pair | undefined
+export const PAIR_MS = 10 * 60_000
+const LAN_NO = /No route to host|Operation not permitted|EHOSTUNREACH|EPERM|Network is unreachable/i
+const LAN_FIX = 'macOS keeps adb off the local network: System Settings › Privacy & Security › Local Network, turn on Laki (and your terminal, if adb was started there), then pair again'
+const pairView = (p?: Pair) => (p ? { qr: `WIFI:T:ADB;S:${p.name};P:${p.code};;`, name: p.name, code: p.code, state: p.state, at: p.at, ...(p.why && { why: p.why }), ...(p.hint && { hint: p.hint }), ...(p.serial && { serial: p.serial }) } : { state: 'none' as const })
+// adb mdns services: a line each, "<instance>\t<_adb-tls-pairing._tcp|_adb-tls-connect._tcp>\t<ip:port>"
+export const mdnsOf = (out: string) =>
+  out
+    .split('\n')
+    .map(l => l.trim().split(/\s+/))
+    .filter(x => x.length >= 3 && /^_adb-tls-(pairing|connect)\._tcp\.?$/.test(x[1]))
+    .map(([name, svc, addr]) => ({ name, kind: svc.includes('pairing') ? ('pairing' as const) : ('connect' as const), addr }))
+async function pairStep(p: Pair) {
+  if (pairing !== p || !['waiting', 'pairing', 'connecting'].includes(p.state)) return
+  if (Date.now() - p.at > PAIR_MS) return void ((p.state = 'expired'), changed())
+  try {
+    const found = mdnsOf(String((await adb(null, ['mdns', 'services'], 10000)).stdout))
+    if (p.state === 'waiting') {
+      const svc = found.find(s => s.kind === 'pairing' && s.name === p.name)
+      if (!svc && !found.length && Date.now() - p.at > 20_000) p.hint = `Nothing on the network answers yet. Is the phone on this Wi-Fi? If it is, ${LAN_FIX.replace(/^macOS/, 'macOS may keep')}`
+      if (svc) {
+        p.state = 'pairing'
+        const out = String((await adb(null, ['pair', svc.addr, p.code], 30000)).stdout)
+        if (!/Successfully paired/i.test(out)) throw new Error(out.trim() || 'adb pair said nothing')
+        p.host = svc.addr.replace(/:\d+$/, '')
+        p.state = 'connecting'
+      }
+    } else if (p.state === 'connecting') {
+      const svc = found.find(s => s.kind === 'connect' && s.addr.replace(/:\d+$/, '') === p.host)
+      if (svc) {
+        const out = String((await adb(null, ['connect', svc.addr], 30000)).stdout)
+        if (!/connected to/i.test(out)) throw new Error(out.trim() || 'adb connect said nothing')
+        p.serial = svc.addr
+        p.state = 'connected'
+        p.hint = undefined
+      }
+    }
+  } catch (e) {
+    const m = (e as Error).message
+    p.state = 'failed'
+    p.why = LAN_NO.test(m) ? LAN_FIX : m
+  }
+  if (pairing === p && ['waiting', 'pairing', 'connecting'].includes(p.state)) p.timer = setTimeout(() => void pairStep(p), 2000)
+}
+async function pair(op: 'pair' | 'paired' | 'unpair') {
+  if (op === 'paired') return pairView(pairing)
+  if (pairing) clearTimeout(pairing.timer)
+  pairing = undefined
+  if (op === 'unpair') return pairView()
+  // adb's mDNS first: off (an old adb, a server started without it), said at once, not after 10 minutes
+  const check = await adb(null, ['mdns', 'check'], 10000).then(r => String(r.stdout), e => `ERROR: ${(e as Error).message}`)
+  const p: Pair = { name: `laki-${randomInt(36 ** 6).toString(36).padStart(6, '0')}`, code: String(randomInt(1e6)).padStart(6, '0'), state: 'waiting', at: Date.now() }
+  if (/error|unavailable|not (available|supported)/i.test(check)) Object.assign(p, { state: 'failed', why: LAN_NO.test(check) ? LAN_FIX : `adb can't look on the network (mDNS): ${check.trim().replace(/^ERROR:\s*/, '')}. Update Android's platform tools (brew upgrade android-platform-tools), then pair again` })
+  pairing = p
+  if (p.state === 'waiting') void pairStep(p)
+  return pairView(p)
+}
 
 // Settings › Simulators: what each needs, checked on this Mac, with the fix for what's missing
 const check = (os: SimCheck['os'], id: string, label: string, ok: boolean, says: string, fix?: string, warn?: boolean): SimCheck => ({ os, id, label, ok, says, ...(!ok && fix && { fix }), ...(!ok && warn && { warn }) })
@@ -434,6 +508,7 @@ export async function sim(p: { op: string; device?: string; x?: unknown; y?: unk
   if (op === 'check') return { checks: (await Promise.all([iosChecks(), droidChecks()])).flat() }
   if (op === 'devices') return simDevices().then(r => ({ ...r, devices: r.devices.map(d => (asleep.has(d.id) || [...asleep.values()].some(a => !!a.avd && `avd:${a.avd}` === d.id) ? { ...d, asleep: true as const } : d)) }))
   if (op === 'start' || op === 'stop') return power(op, String(p.device ?? ''), true)
+  if (op === 'pair' || op === 'paired' || op === 'unpair') return pair(op)
   if (op === 'list') {
     const devices: { id: string; name: string; os: 'ios' | 'android' }[] = []
     const why: string[] = [] // what keeps one kind (or one phone) from being listed

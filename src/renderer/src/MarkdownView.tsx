@@ -55,7 +55,7 @@ export const RunCode = createContext<((text: string, same?: boolean) => void) | 
 // #8: a path in a chat's answer (in backticks, a relative link, or bare in prose) that is a file of the workspace: a link
 // with the file's icon; a click opens it in the app at its line, ⌘-click in the editor. Whoever provides it (the Reader)
 // knows the files: has gives the path in the workspace, or nothing
-export const FileRefs = createContext<{ has: (p: string) => string | undefined; open: (path: string, line?: number, editor?: boolean) => void } | undefined>(undefined)
+export const FileRefs = createContext<{ has: (p: string) => string | undefined; open: (path: string, line?: number, editor?: boolean) => void; tip?: string /* what a click and ⌘-click do there */ } | undefined>(undefined)
 function FileRef({ text, kids, code }: { text: string; kids?: React.ReactNode; code?: boolean }) {
   const refs = useContext(FileRefs)
   const at = pathAt(text)
@@ -63,7 +63,7 @@ function FileRef({ text, kids, code }: { text: string; kids?: React.ReactNode; c
   const shown = kids ?? (code ? <code>{text}</code> : text)
   if (!path) return kids ? <a data-tip={text} onClick={e => e.preventDefault()}>{kids}</a> : <>{shown}</> // a relative link: shown, not followed
   return (
-    <a className="md-file" href="#" data-tip={`${path}${at.line ? `:${at.line}` : ''} · click: open it here · ⌘-click: in your editor`} onClick={e => (e.preventDefault(), refs!.open(path, at.line, e.metaKey))}>
+    <a className="md-file" href="#" data-tip={`${path}${at.line ? `:${at.line}` : ''} · ${refs!.tip ?? 'click: open it here · ⌘-click: in your editor'}`} onClick={e => (e.preventDefault(), refs!.open(path, at.line, e.metaKey))}>
       <Icon name="file" size={11} />
       {shown}
     </a>
@@ -261,11 +261,28 @@ export function linkify(s: string): React.ReactNode[] {
   out.push(s.slice(at))
   return out
 }
-const webLink = (href: string, k: number, kids: React.ReactNode) => (
-  <a key={k} href={href} data-tip={href} onClick={e => (e.preventDefault(), openExternal(href))}>
-    {kids}
-  </a>
-)
+// a web link; where the chat pins links (the Reader: PinLink), a pin beside it on hover keeps it first in its
+// workspace's Links (linkPin)
+export const PinLink = createContext<((url: string, title: string) => void) | undefined>(undefined)
+function WebLink({ href, kids, title }: { href: string; kids: React.ReactNode; title?: string }) {
+  const pin = useContext(PinLink)
+  const a = (
+    <a href={href} data-tip={href} onClick={e => (e.preventDefault(), openExternal(href))}>
+      {kids}
+    </a>
+  )
+  if (!pin || !/^https?:\/\//i.test(href)) return a
+  return (
+    <span className="md-web">
+      {a}
+      <button type="button" className="md-pin" aria-label="Pin to this workspace's Links" data-tip="Pin to this workspace's Links: first there, one click to open" onClick={() => pin(href, title ?? '')}>
+        <Icon name="pin" size={11} />
+      </button>
+    </span>
+  )
+}
+const webLink = (href: string, k: number, kids: React.ReactNode, title?: string) => <WebLink key={k} href={href} kids={kids} title={title} />
+const plain = (xs: Inline[]): string => xs.map(x => (typeof x === 'string' ? x : x.t === 'code' ? x.text : 'kids' in x ? plain(x.kids) : '')).join('')
 
 // Markdown in a few lines (a PR's description, a review comment), Show more for the rest
 export function Folded({ text, lines, html }: { text: string; lines: number; html?: boolean }) {
@@ -519,6 +536,7 @@ function mdInline(x: Inline, k: number): React.ReactNode {
       // a link's own words: no file links in them (a click would open the file, then follow this link too)
       const kids = x.t === 'a' ? <FileRefs.Provider value={undefined}><GhRepo.Provider value={undefined}>{x.kids.map(mdInline)}</GhRepo.Provider></FileRefs.Provider> : `🖼 ${x.alt || 'image'}`
       if (!web && x.t === 'a' && pathAt(href)) return <FileRef key={k} text={href} kids={kids} />
+      if (web) return webLink(href, k, kids, x.t === 'a' ? plain(x.kids) : x.alt)
       return (
         <a key={k} href={web ? href : undefined} data-tip={href} onClick={e => (e.preventDefault(), web && openExternal(href))}>
           {kids}

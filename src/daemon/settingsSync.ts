@@ -1,0 +1,238 @@
+// Settings › General › Sync, laki sync: your settings (profiles, prompt templates and the rest), workflows and extensions
+// kept the same on two Macs through a private git repo of yours. A clone in <data>/sync holds settings.json (the
+// settings without this Mac's own: LOCAL), workflows/ and widgets/. A sync, only when you ask: what's here written
+// into the clone and committed, then (unless Only send) the repo's merged in and read back here, then (unless Only bring
+// in) pushed. A conflict is never resolved on its own: it waits in the clone (its files) for Finish (after you or an
+// agent fix them) or Undo the pull. A value that looks like a secret stops it before the commit, unless sent anyway.
+// The user's alone: gates.ts
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { join } from 'node:path'
+import { secretsIn } from '../shared/secrets.ts'
+import { SECRET_ENV } from '../shared/env.ts'
+import type { Settings } from '../shared/types.ts'
+import { exec, git, log, save, settingsSet, state } from './core.ts'
+import { dir } from './dir.ts'
+import { policy } from './policy.ts'
+import { scanWidgets, widgetHome } from './widgets.ts'
+
+export const syncDir = () => join(dir, 'sync')
+// this Mac's own: paths, its remote access and tunnels, keys and secrets' stores, where windows sit, what it was asked
+const LOCAL = /^(remote|tunnel|backup|push|ptyHost|hotkey|floaterAt|panelAt|notch)|(Asked|Seen|Offered)$/
+const LOCAL_KEYS = new Set(['storageDir', 'widgetDirs', 'worktrees', 'accounts', 'accountUse', 'quotaSources', 'seenVersion', 'env', 'keys', 'webhook', 'aiEndpoint', 'termShell', 'tmExclude', 'spotlightExclude', 'botsPaused', 'widgetDev', 'widgetDevAgent', 'outProxy'])
+const synced = (k: string) => !LOCAL.test(k) && !LOCAL_KEYS.has(k)
+const SKIP = new Set(['node_modules', '.git', '.DS_Store'])
+const at = () => ({ path: syncDir() })
+const NET = { timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } } // never a prompt nobody sees (ssh: the user's own setup, no tty here)
+const net = (...args: string[]) => exec(at(), 'git', args, NET).then(r => r.stdout.trim())
+const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted((v as Record<string, unknown>)[k])])) : v)
+
+// what's here, into the clone: one key a line or so, sorted, so two Macs' changes to different settings merge
+function writeOut() {
+  const s = Object.fromEntries(Object.entries(state.settings ?? {}).filter(([k, v]) => synced(k) && v !== undefined))
+  writeFileSync(join(syncDir(), 'settings.json'), `${JSON.stringify(sorted(s), null, 2)}\n`)
+  for (const [name, from] of [['workflows', join(dir, 'workflows')], ['widgets', widgetHome()]]) {
+    const to = join(syncDir(), name)
+    rmSync(to, { recursive: true, force: true })
+    if (existsSync(from)) cpSync(from, to, { recursive: true, filter: f => !SKIP.has(f.split('/').pop()!) })
+  }
+}
+// the clone's, here: its settings over ours (a synced one it lacks: gone), its workflows and extensions for ours
+function readIn() {
+  const f = join(syncDir(), 'settings.json')
+  if (existsSync(f)) {
+    const theirs = JSON.parse(readFileSync(f, 'utf8')) as Settings
+    const managed = policy()?.settings ?? {} // your organization's: as its policy has them, never the repo's (settingsSet refuses)
+    const patch: Record<string, unknown> = Object.fromEntries(Object.entries(theirs).filter(([k]) => synced(k) && !(k in managed)))
+    for (const k of Object.keys(state.settings ?? {})) if (synced(k) && !(k in managed) && !(k in patch)) patch[k] = undefined
+    settingsSet(patch as Settings)
+  }
+  for (const [name, into] of [['workflows', join(dir, 'workflows')], ['widgets', widgetHome()]]) {
+    const from = join(syncDir(), name)
+    mkdirSync(into, { recursive: true })
+    prune(from, into)
+    if (existsSync(from)) cpSync(from, into, { recursive: true, filter: f => !SKIP.has(f.split('/').pop()!) })
+  }
+  scanWidgets()
+}
+
+// what the clone lacks, gone here too, inside folders as well (cpSync only adds); never SKIP's (an extension's node_modules)
+function prune(from: string, into: string) {
+  for (const n of readdirSync(into)) {
+    if (SKIP.has(n)) continue
+    const was = lstatSync(join(from, n), { throwIfNoEntry: false })
+    const is = lstatSync(join(into, n))
+    if (was?.isDirectory() && is.isDirectory()) prune(join(from, n), join(into, n))
+    else if (!was || was.isDirectory() !== is.isDirectory()) rmSync(join(into, n), { recursive: true, force: true })
+  }
+}
+
+// what this commit would add that looks like a secret: a token's shape, or a secret-named field with a value
+function secretsOf(diff: string) {
+  const out: { file: string; kind: string }[] = []
+  let file = ''
+  for (const l of diff.split('\n')) {
+    if (l.startsWith('+++ ')) file = l.slice(6)
+    else if (l.startsWith('+') && file) {
+      for (const s of secretsIn(l)) out.push({ file, kind: s.kind })
+      const m = l.match(/"([A-Za-z0-9_]+)":\s*"([^"]{8,})"/)
+      if (m && SECRET_ENV.some(re => re.test(m[1])) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
+    }
+  }
+  return out
+}
+async function commit(send?: boolean) {
+  writeOut()
+  await git(at(), 'add', '-A')
+  if (!(await git(at(), 'status', '--porcelain'))) return
+  const found = send ? [] : secretsOf(await git(at(), 'diff', '--cached', '-U0'))
+  if (found.length) {
+    await git(at(), 'reset', '-q')
+    return found
+  }
+  await git(at(), ...(await who()), 'commit', '-q', '-m', `Laki on ${hostname()}`)
+}
+const who = async () => ((await git(at(), 'config', 'user.email').catch(() => '')) ? [] : ['-c', 'user.name=Laki', '-c', 'user.email=laki@localhost']) // a Mac with no git identity: Laki's
+const branch = () => state.sync?.branch ?? 'main'
+const conflicts = () => git(at(), 'diff', '--name-only', '--diff-filter=U').then(o => o.split('\n').filter(Boolean))
+const merging = () => existsSync(join(syncDir(), '.git', 'MERGE_HEAD'))
+async function push() {
+  await net('push', '-q', 'origin', `HEAD:${branch()}`).catch((e: Error) => {
+    throw new Error(/rejected|fetch first|non-fast-forward/.test(e.message) ? 'The repo has newer changes: Sync now or Only bring in first' : `git push: ${e.message.split('\n').find(l => /fatal|error/.test(l)) ?? e.message}`)
+  })
+}
+const done = (o: object = {}) => ((state.sync = { ...state.sync!, at: Date.now(), mode: undefined }), save(), { ...o, ...syncView() })
+export const syncView = () => (state.sync ? { repo: state.sync.repo, branch: branch(), at: state.sync.at, dir: syncDir() } : { repo: undefined })
+
+// one call at a time: a status's writeOut between another's writeOut and add -A would commit its folders half copied
+let line: Promise<unknown> = Promise.resolve()
+const one = <T>(f: () => T | Promise<T>): Promise<T> => {
+  const p = line.then(f)
+  line = p.catch(() => {})
+  return p
+}
+export const syncStatus = (p: { fetch?: boolean }) => one(() => status(p))
+export const syncSetup = (p: { repo?: string; create?: string; first?: 'merge' | 'theirs'; send?: boolean }) => one(() => setup(p))
+export const syncRun = (p: { mode?: 'both' | 'pull' | 'push'; send?: boolean }) => one(() => run(p))
+export const syncResolve = (p: { undo?: boolean }) => one(() => resolve(p))
+export const syncStop = () => one(stopped)
+
+// Settings › Sync's state: the repo and, with fetch, how far each side is ahead; a merge waiting: its files
+async function status(p: { fetch?: boolean }) {
+  if (!state.sync || !existsSync(syncDir())) return { repo: undefined }
+  if (merging()) return { ...syncView(), conflicts: await conflicts() }
+  if (p.fetch) await net('fetch', '-q', 'origin').catch(() => {})
+  writeOut()
+  const mine = !!(await git(at(), 'status', '--porcelain'))
+  const [behind, ahead] = await git(at(), 'rev-list', '--left-right', '--count', `origin/${branch()}...HEAD`).then(o => o.split(/\s+/).map(Number), () => [0, 0])
+  return { ...syncView(), theirs: behind > 0, mine: mine || ahead > 0 }
+}
+
+// connect: a repo of yours (owner/name or a git URL), or create: a new private one on GitHub (gh). first: when both
+// sides have settings, merge (both, as a sync's merge, conflicts and all) or theirs (the repo's over these)
+async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'theirs'; send?: boolean }) {
+  if (state.sync && existsSync(syncDir())) throw new Error(`Syncing with ${state.sync.repo} already: Stop syncing first`)
+  let repo = String(p.repo ?? '').trim()
+  if (p.create) {
+    const name = String(p.create).trim()
+    if (!/^[\w.-]+(\/[\w.-]+)?$/.test(name)) throw new Error('A repo name: letters, digits, . - _')
+    const r = await exec({ path: dir }, 'gh', ['repo', 'create', name, '--private', '--description', "Laki's settings (Settings › General › Sync)"], { timeout: 60_000, why: 'sync' })
+    repo = r.stdout.trim().split('\n').pop()!.replace(/^https:\/\/github\.com\//, '')
+  }
+  if (!repo) throw new Error('Give a repo (owner/name or its git URL), or a name for a new one')
+  const gh = /^[\w.-]+\/[\w.-]+$/.test(repo) || /github\.com[:/]/.test(repo)
+  if (gh) {
+    const v = await exec({ path: dir }, 'gh', ['repo', 'view', repo, '--json', 'visibility,nameWithOwner'], { timeout: 60_000, why: 'sync' }).then(r => JSON.parse(r.stdout) as { visibility: string; nameWithOwner: string }, (e: Error) => {
+      throw new Error(`gh repo view ${repo}: ${e.message.split('\n').find(Boolean)}`)
+    })
+    if (v.visibility === 'PUBLIC') throw new Error(`${v.nameWithOwner} is public: your settings go only to a private repo`)
+    repo = v.nameWithOwner
+  } // ponytail: off GitHub its visibility can't be asked; a git URL there is taken as yours
+  rmSync(syncDir(), { recursive: true, force: true })
+  if (gh) await exec({ path: dir }, 'gh', ['repo', 'clone', repo, syncDir(), '--', '-q'], { ...NET, why: 'sync' })
+  else await exec({ path: dir }, 'git', ['clone', '-q', repo, syncDir()], NET)
+  const b = (await git(at(), 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').catch(() => '')).replace(/^origin\//, '') || (await git(at(), 'symbolic-ref', '--short', 'HEAD').catch(() => 'main'))
+  state.sync = { repo, branch: b }
+  save()
+  const theirs = existsSync(join(syncDir(), 'settings.json'))
+  if (!theirs) return run({ mode: 'push' }).catch(e => (stop(), Promise.reject(e))) // empty: this Mac's go up
+  if (!p.first) return stop(), { repo, ask: true } // Merge both or Use the repository's: Settings asks, then connects again with it
+  if (p.first === 'theirs') return readIn(), done()
+  // merge both: this Mac's as a commit of its own, merged with the repo's as two Macs' would be
+  await git(at(), 'checkout', '-q', '--orphan', 'laki-here')
+  await git(at(), 'rm', '-rq', '--cached', '--ignore-unmatch', '.')
+  await git(at(), 'clean', '-fdq')
+  const secrets = await commit(p.send)
+  if (secrets) {
+    stop()
+    throw new Error(`This looks like a secret: ${secrets.map(x => `${x.kind} in ${x.file}`).join(', ')}. Nothing was sent: change it, then connect again`)
+  }
+  await git(at(), 'checkout', '-q', '-f', b)
+  return mergeIn('both', 'laki-here')
+}
+const stop = () => (rmSync(syncDir(), { recursive: true, force: true }), (state.sync = undefined), save())
+function stopped() {
+  stop()
+  log('sync: stopped; the repo keeps what it has')
+  return { repo: undefined }
+}
+
+async function mergeIn(mode: 'both' | 'pull', ref: string) {
+  const ok = await git(at(), ...(await who()), 'merge', '-q', '--no-edit', '--allow-unrelated-histories', ref).then(() => true, () => false)
+  if (!ok) {
+    const files = await conflicts()
+    if (!files.length) throw new Error('git merge failed: see the clone in Settings › Sync')
+    state.sync = { ...state.sync!, mode }
+    save()
+    log(`sync: a conflict in ${files.join(', ')}`)
+    return { ...syncView(), conflicts: files }
+  }
+  if (ref === 'laki-here') await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
+  readIn()
+  if (mode === 'both') await push()
+  return done()
+}
+
+// Sync now (both), Only bring in (pull), Only send (push); send: past the secret check (Send anyway)
+async function run(p: { mode?: 'both' | 'pull' | 'push'; send?: boolean }) {
+  if (!state.sync || !existsSync(syncDir())) throw new Error('Not syncing: connect a repo in Settings › General › Sync')
+  if (merging()) throw new Error('A conflict waits: Finish sync or Undo the pull first')
+  const mode = p.mode ?? 'both'
+  const secrets = await commit(p.send)
+  if (secrets) return { ...syncView(), mine: true, secrets }
+  if (mode === 'push') {
+    await push()
+    return done()
+  }
+  await net('fetch', '-q', 'origin')
+  const has = await git(at(), 'rev-parse', '--verify', '--quiet', `origin/${branch()}`).then(Boolean, () => false)
+  if (!has) return mode === 'both' ? (await push(), done()) : done()
+  return mergeIn(mode, `origin/${branch()}`)
+}
+
+// after a conflict: finish (its files fixed, by you or an agent: no marks left, settings.json reads) or undo (as before the pull)
+async function resolve(p: { undo?: boolean }) {
+  if (!merging()) throw new Error('No conflict waits')
+  const mode = state.sync?.mode ?? 'both'
+  if (p.undo) {
+    // the first connect's Merge both: no common base to sync on from (a Sync now would put this Mac's over the
+    // repo's, its own settings, workflows and extensions gone), so not syncing, as Cancel
+    const first = await git(at(), 'rev-parse', '--verify', '--quiet', 'refs/heads/laki-here').then(Boolean, () => false)
+    await git(at(), 'merge', '--abort')
+    if (first) return stopped()
+    return done()
+  }
+  const left = (await git(at(), 'grep', '-l', '-E', '^(<<<<<<<|>>>>>>>) ').catch(() => '')).split('\n').filter(Boolean)
+  if (left.length) throw new Error(`Still marked: ${left.join(', ')}`)
+  try {
+    JSON.parse(readFileSync(join(syncDir(), 'settings.json'), 'utf8'))
+  } catch (e) {
+    throw new Error(`settings.json doesn't read: ${(e as Error).message}`)
+  }
+  await git(at(), 'add', '-A')
+  await git(at(), ...(await who()), 'commit', '-q', '--no-edit')
+  await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
+  readIn()
+  if (mode === 'both') await push()
+  return done()
+}

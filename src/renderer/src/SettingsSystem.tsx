@@ -3,6 +3,7 @@
 import { docUrl } from '../../shared/types'
 import { WRAPPED } from '../../shared/starters'
 import type { UninstallRow } from '../../shared/types'
+import type { Call } from '../../shared/api'
 import { RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, outLine } from '../../shared/update'
 import type { UpdateState } from '../../shared/update'
 import { ago } from '../../shared/widget'
@@ -371,3 +372,123 @@ export function BackupField({ api }: { api: BackupApi }) {
 
 // #H1: the output in use now and whether Out loud would speak there (Only on headphones); its name unknown (no media
 // permission given): said so, and silent
+
+// Settings › General › Sync (daemon settingsSync.ts, laki sync): settings, workflows and extensions through a private
+// git repo of yours; a sync only when asked. A conflict waits for Finish (its files fixed, by you or an agent) or Undo;
+// a secret-looking value stops it, with Don't send and Send anyway
+type SyncState = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
+type Mode = 'both' | 'pull' | 'push'
+export function SyncField({ call }: { call: Call }) {
+  const [s, setS] = useState<SyncState | null>(null)
+  const [repo, setRepo] = useState('')
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  const [mode, setMode] = useState<Mode>('both')
+  const run = (what: string, f: () => Promise<SyncState>) => (setBusy(what), setErr(''), void f().then(setS, e => setErr((e as Error).message)).finally(() => setBusy('')))
+  useEffect(() => run('Checking…', () => call<SyncState>('syncStatus', { fetch: true })), []) // once, as the page opens
+  const sync = (m: Mode, send?: boolean) => (setMode(m), run(m === 'pull' ? 'Bringing in…' : m === 'push' ? 'Sending…' : 'Syncing…', () => call<SyncState>('syncRun', { mode: m, ...(send && { send }) })))
+  const connect = (o: object) => run('Connecting…', () => call<SyncState>('syncSetup', o))
+  const prompt = (x: SyncState) =>
+    `Resolve the git merge conflicts in ${x.dir} (Laki's settings sync): ${x.conflicts!.join(', ')}. Keep both sides' changes where they don't clash; where they do, ask me. settings.json must stay valid JSON. Leave no conflict markers, and don't commit: I finish the sync in Laki.`
+  if (!s) return <p className="muted small">{busy || err || 'Checking…'}</p>
+  return (
+    <>
+      {!s.repo && !s.ask && (
+        <>
+          <div className="row cli-row">
+            <Says title="Sync between your Macs" hint="Profiles, prompt templates, workflows, extensions and settings, through a private git repo of yours. Not this Mac's own: folders, keys, sign-ins, remote access. Only when you ask" />
+          </div>
+          <div className="row">
+            <input className="grow" value={repo} placeholder="owner/laki-settings, or a git URL" onChange={e => setRepo(e.target.value)} />
+            <button type="button" disabled={!!busy || !repo.trim()} onClick={() => connect({ repo: repo.trim() })} data-tip="A private repo you have">
+              Use this repo
+            </button>
+            <button type="button" disabled={!!busy || !/^[\w.-]+(\/[\w.-]+)?$/.test(repo.trim())} onClick={() => connect({ create: repo.trim() })} data-tip="A new private repo on GitHub (gh)">
+              Create on GitHub
+            </button>
+          </div>
+        </>
+      )}
+      {s.ask && (
+        <div className="setting-box">
+          <b>Both sides have settings</b>
+          <p className="muted small">The repo and this Mac each have their own. Merge both keeps the two (a setting changed on both waits for you), or take the repo's over this Mac's.</p>
+          <div className="row-buttons">
+            <button type="button" className="primary" disabled={!!busy} onClick={() => connect({ repo: s.repo, first: 'merge' })}>
+              Merge both
+            </button>
+            <button type="button" disabled={!!busy} onClick={() => connect({ repo: s.repo, first: 'theirs' })}>
+              Use the repository's
+            </button>
+            <button type="button" disabled={!!busy} onClick={() => setS({})}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {s.repo && !s.ask && (
+        <>
+          <div className="row cli-row">
+            <Says title={s.repo} hint={`${s.branch ?? 'main'} · ${s.at ? `last synced ${ago(s.at)}` : 'not synced yet'}`} />
+            <span className="grow" />
+            <span className={s.theirs || s.mine ? 'small' : 'muted small'}>{s.conflicts?.length ? 'A conflict waits' : s.theirs && s.mine ? 'Changes on both sides' : s.theirs ? 'Your other Mac has new changes' : s.mine ? 'Changes here not sent' : 'Up to date'}</span>
+          </div>
+          {!s.conflicts?.length && !s.secrets?.length && (
+            <div className="row-buttons">
+              <button type="button" className="primary" disabled={!!busy} onClick={() => sync('both')}>
+                {busy || 'Sync now'}
+              </button>
+              <button type="button" disabled={!!busy} onClick={() => sync('pull')} data-tip="Their changes here; nothing sent">
+                Only bring in
+              </button>
+              <button type="button" disabled={!!busy} onClick={() => sync('push')} data-tip="This Mac's changes up; nothing brought in">
+                Only send
+              </button>
+              <span className="grow" />
+              <button type="button" disabled={!!busy} onClick={() => void ask('Stop syncing?', { text: `This Mac stops syncing with ${s.repo}. The repo keeps what it has; your settings here stay as they are.`, ok: 'Stop syncing', danger: true }).then(ok => ok && run('Stopping…', () => call<SyncState>('syncStop')))}>
+                Stop syncing…
+              </button>
+            </div>
+          )}
+          {!!s.conflicts?.length && (
+            <div className="setting-box">
+              <b>A conflict in {s.conflicts.join(', ')}</b>
+              <p className="muted small">Both Macs changed the same lines. Fix them in {s.dir} (or have an agent do it), then Finish sync; or Undo the pull to keep this Mac's as they were.</p>
+              <div className="row-buttons">
+                <button type="button" className="primary" disabled={!!busy} onClick={() => run('Finishing…', () => call<SyncState>('syncResolve'))}>
+                  Finish sync
+                </button>
+                <button type="button" disabled={!!busy} onClick={() => void navigator.clipboard.writeText(prompt(s)).then(() => setErr(''), e => setErr((e as Error).message))}>
+                  Copy prompt for an agent
+                </button>
+                <button type="button" disabled={!!busy} onClick={() => run('Undoing…', () => call<SyncState>('syncResolve', { undo: true }))}>
+                  Undo the pull
+                </button>
+              </div>
+            </div>
+          )}
+          {!!s.secrets?.length && (
+            <div className="setting-box">
+              <b>This looks like a secret</b>
+              {s.secrets.map((x, i) => (
+                <p key={i} className="small">
+                  {x.kind} in {x.file}
+                </p>
+              ))}
+              <p className="muted small">Nothing was sent. Change it and sync again, or send it as it is.</p>
+              <div className="row-buttons">
+                <button type="button" className="primary" disabled={!!busy} onClick={() => setS({ ...s, secrets: undefined })}>
+                  Don't send
+                </button>
+                <button type="button" className="danger" disabled={!!busy} onClick={() => sync(mode, true)}>
+                  Send anyway
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {err && <p className="field-err">{err}</p>}
+    </>
+  )
+}

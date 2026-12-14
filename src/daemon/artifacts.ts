@@ -7,7 +7,7 @@ import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
 import type { ArtPick, KeptArts, Link, Tab } from '../shared/types.ts'
-import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, wsLog } from './core.ts'
+import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, storageOf, wsLog } from './core.ts'
 
 // the status bar's Artifacts: the files in each live workspace's storage folder (hidden ones, and hidden folders, not
 // walked), with the port scan; one scan at a time, one asked for meanwhile runs after it (a link just removed would be
@@ -22,18 +22,18 @@ let rescan: Promise<void> | undefined
 export const urlOf = (text: string) => /^URL=(https?:\/\/\S+|file:\/\/\/[^\r\n]*?)\s*$/im.exec(text)?.[1] // a path may have spaces (Application Support)
 // a storage folder's links: [{ url, title, at }], newest last as kept; hidden, so not an artifact of its own
 export const LINKS = '.laki-links.json'
-type Kept = { url: string; title: string; at: number }
+type Kept = { url: string; title: string; at: number; pin?: true; you?: true } // pin: first under Links (linkPin); you: one you pasted, gone as it's unpinned
 const readLinks = async (dir: string): Promise<Kept[]> => {
   try {
     const v = JSON.parse(await readFile(join(dir, LINKS), 'utf8'))
-    return Array.isArray(v) ? v.filter(x => x && typeof x.url === 'string' && /^(https?:\/\/|file:\/\/\/)/.test(x.url)).map(x => ({ url: x.url, title: String(x.title ?? '') || hostOf(x.url), at: Number(x.at) || 0 })) : []
+    return Array.isArray(v) ? v.filter(x => x && typeof x.url === 'string' && /^(https?:\/\/|file:\/\/\/)/.test(x.url)).map(x => ({ url: x.url, title: String(x.title ?? '') || hostOf(x.url), at: Number(x.at) || 0, ...(x.pin === true && { pin: true as const }), ...(x.you === true && { you: true as const }) })) : []
   } catch {
     return []
   }
 }
 const writeLinks = (dir: string, ls: Kept[]) => writeAtomic(join(dir, LINKS), `${JSON.stringify(ls, null, 1)}\n`, SHARED) // a storage folder's: the user's
 // the view's: newest first, each with a key of its own (path: link:<url>, the gallery's and Info's)
-const viewOf = (ls: Kept[]): Link[] => ls.map(l => ({ path: `link:${l.url}`, url: l.url, title: l.title, at: l.at })).sort((a, b) => b.at - a.at)
+const viewOf = (ls: Kept[]): Link[] => ls.map(l => ({ path: `link:${l.url}`, url: l.url, title: l.title, at: l.at, ...(l.pin && { pin: true as const }) })).sort((a, b) => +!!b.pin - +!!a.pin || b.at - a.at) // pinned first
 // the files under dir (relative paths), hidden files and folders left out
 const walkFiles = async (dir: string, rel = ''): Promise<string[]> => {
   const out: string[] = []
@@ -146,6 +146,46 @@ export async function linkAdd(dir: string, url: string, title: string) {
     if (!kept.some(l => sameUrl(l.url) === sameUrl(url))) writeLinks(dir, [...kept, { url, title: title.replace(/^[.\s]+/, '').slice(0, 80).trim() || hostOf(url), at: Date.now() }])
   })
   void scanArtifacts()
+}
+// linkPin: a link pinned to a workspace's Links (a link in an agent's answer, or one you paste in its ⋯), first there,
+// kept in its storage folder (a restart and an archive keep it); http(s) only, no user or password in it, PIN_MAX at
+// most. Unpinned: one an agent published stays a link, one you pasted goes
+export const PIN_MAX = 8
+export async function linkPin(p: { ws?: unknown; url?: unknown; title?: unknown; pin?: unknown }) {
+  const ws = findWs(String(p.ws ?? ''))
+  const dir = storageOf(ws)
+  if (!dir) throw new Error(`${ws.name || ws.id}: links are kept only for a workspace on this Mac`)
+  const url = String(p.url ?? '').trim()
+  const pin = p.pin !== false
+  if (pin) {
+    const u = (() => {
+      try {
+        return new URL(url)
+      } catch {
+        throw new Error(`${url || 'a link'}: an http(s) address`)
+      }
+    })()
+    if (!/^https?:$/.test(u.protocol)) throw new Error(`${url}: an http(s) address`)
+    if (u.username || u.password) throw new Error('a link with a user or password in it: not kept')
+  }
+  await serial(async () => {
+    const kept = await readLinks(dir)
+    const at = kept.find(l => sameUrl(l.url) === sameUrl(url))
+    if (pin && !at?.pin && kept.filter(l => l.pin).length >= PIN_MAX) throw new Error(`${PIN_MAX} pinned links at most: unpin one first`)
+    const title = String(p.title ?? '').replace(/[\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+/, '').slice(0, 80).trim()
+    const next = at
+      ? pin
+        ? kept.map(l => (l === at ? { ...l, pin: true as const } : l))
+        : at.you
+          ? kept.filter(l => l !== at)
+          : kept.map(l => (l === at ? (({ pin: _, ...rest }) => rest)(l) : l))
+      : pin
+        ? [...kept, { url, title: title || hostOf(url), at: Date.now(), pin: true as const, you: true as const }]
+        : kept
+    writeLinks(dir, next)
+  })
+  await scanArtifacts()
+  return { pinned: pin }
 }
 // linkRm: a kept link taken off (the gallery's right click)
 export async function linkRm(ref: string, url: string) {

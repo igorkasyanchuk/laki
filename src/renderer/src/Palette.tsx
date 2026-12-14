@@ -5,7 +5,7 @@ import { desktopGo, desktopNew, desktopNow, desktopsOn } from './desktops'
 import { briefsHere, briefsOf } from './briefs'
 import { desktopsOf } from '../../shared/desktops'
 import { quickNew } from '../../shared/batchPrompt'
-import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, ScrollEdge } from './ui'
+import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, askPick, askText, ScrollEdge } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
 import { type PalKind, paletteGroups, paletteKey, fuzzy, PAL_RECENT, needsSorted, prNo, rowFact } from './text'
@@ -259,6 +259,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   }
   a({ label: 'Next tab that needs you', icon: 'bell', hint: kh('next'), run: nextNeed })
   a({ label: 'Search chats', icon: 'search', hint: kh('chatSearch'), run: () => setDialog('chats') })
+  if (hasCap(view, 'drafts')) a({ label: 'Drafts: every unsent message', icon: 'pencil', tip: 'What is typed in each tab\'s box and not sent: edit, send or delete them', run: () => setDialog('drafts') })
   for (const { w, m } of extMenus('palette', ws)) a({ label: `${w.name}: ${m.title}`, icon: 'panel', hint: m.key ? keyText(m.key) : 'extension', run: () => void extRun(w, m, hereCtx()) })
   a({ label: full ? 'Exit full screen' : 'Full screen: just this tab', icon: full ? 'minimize' : 'maximize', hint: kh('full'), run: () => toggleFull() })
   if (aiOn(settings)) a({ id: 'aiLater', label: 'Ask Laki AI later…', icon: 'timer', run: () => sendLater('ai') })
@@ -312,6 +313,23 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   if (botsOn(settings)) {
     a({ label: 'Bots: your assistants', icon: 'robot', run: () => setDialog({ bots: '' }) })
     a({ label: 'New bot…', icon: 'plus', run: () => setDialog({ bots: 'new' }) })
+    // K10: Ask a bot from anywhere: pick it (one: that one), say it; its answer in its chat, a toast's Open a click away.
+    // In a workspace: about that one (its name and id first, which its tools take)
+    const askBot = (about?: { id: string; name: string }) =>
+      void (async () => {
+        const on = (view?.bots ?? []).filter(b => !b.off)
+        if (!on.length) return setDialog({ bots: 'new' })
+        const id = on.length === 1 ? on[0].id : await askPick('Ask a bot', { options: on.map(b => ({ value: b.id, label: b.name })), ok: 'Next' })
+        const b = on.find(x => x.id === id)
+        const text = b && (await askText(`Ask ${b.name}`, { multi: true, ok: 'Send', placeholder: about ? `About ${about.name}: what to do or find out` : 'A task or a question' }))
+        if (!b || !text?.trim()) return
+        // its answer comes when its turn ends: Sent once it wasn't refused at once (its spend a day, Laki AI off)
+        let refused = false
+        call('botAsk', { id: b.id, text: about ? `About the workspace ${about.name} (${about.id}): ${text.trim()}` : text.trim(), queue: true }).catch(e => ((refused = true), fail(e)))
+        setTimeout(() => !refused && app.toast(`Sent to ${b.name}`, () => setDialog({ bots: b.id }), 'Open'), 500)
+      })()
+    a({ label: 'Ask a bot…', icon: 'robot', hint: 'its answer in its chat', run: () => askBot() })
+    if (ws) a({ label: `Ask a bot about ${wsName(ws)}…`, icon: 'robot', run: () => askBot({ id: ws.id, name: wsName(ws) }) })
     a({ label: 'What did my bots do', icon: 'history', hint: 'the last 24 hours, from their Activity', run: () => (keep('laki.digestAsk', true), dispatchEvent(new Event('laki-bots-digest')), setDialog({ bots: '' })) }) // U12: the page reads it as it opens, or hears it open
     a({ label: 'Bots: Board', icon: 'board', hint: 'Needs you · Working · Waiting', run: () => (keep('laki.botsBoard', true), dispatchEvent(new Event('laki-bots-board')), setDialog({ bots: '' })) }) // U9
     a({ label: settings.botsPaused ? 'Bots: Resume all' : 'Bots: Pause all', icon: settings.botsPaused ? 'run' : 'pause', hint: settings.botsPaused ? 'each hears where its workspaces stand' : 'your messages still go', run: () => void call('botsPause', { on: !settings.botsPaused }).then(r => app.toast(r.paused ? 'Bots paused' : 'Bots resumed'), (e: Error) => app.toast(e.message)) }) // R15

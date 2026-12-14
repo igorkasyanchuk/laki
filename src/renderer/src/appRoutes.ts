@@ -34,6 +34,8 @@ export function routeLink(link: string, view: View, o: LinkTo) {
     else {
       setDialog(null)
       t ? selectTab(t) : setWsId(w.id)
+      // its file: the daemon checks it sits in this workspace (realpath), then the window opens it (App's 'ui' file)
+      if (l.file) api.call('fileShow', { ws: w.id, path: l.file, line: l.line }).catch((e: Error) => toast(e.message))
     }
   } else if (l?.to === 'new') {
     if (!view.projects.length) return toast('Add a project first (⌘O)')

@@ -311,3 +311,33 @@
 .status .sb-page .bots-pause { margin-left: 0; padding: 0 var(--sp-2); border: 0; background: none; color: var(--muted); }
 .status .sb-page .bots-pause:hover { color: var(--fg); background: var(--hover); }
 .status .sb-page .bots-pause.on { color: var(--waiting); }
+/* K8: Search its chats (BotTabs.tsx BotFind), under its bar; a hit's message marked a moment */
+.bot-find { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); }
+.bot-find input { flex: 1; min-width: 0; }
+.bot-find-hits { display: flex; flex-direction: column; max-height: 40vh; overflow: auto; }
+.bot-find-hits .bot-work-open { flex-direction: column; align-items: flex-start; gap: 0; text-align: left; }
+.bot-find-where { white-space: nowrap; }
+.ai-msg.bot-hit { outline: 2px solid var(--accent); outline-offset: var(--sp-1); border-radius: var(--r-s); }
+/* K4: Quick prompts: chips over its box, and their list in its Settings */
+.bot-prompts { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 0 var(--sp-2); }
+.bot-prompts button { padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--fg); font-size: var(--fs-1); }
+.bot-prompts button:hover { background: var(--hover); }
+.bot-prompt-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the list's New bot: a quiet row like a chat app's new chat (an icon, muted words, a hover), not a filled button */
+.bots-list .bots-new { justify-content: flex-start; gap: var(--sp-2); height: var(--h-m); padding: 0 var(--sp-3); border-color: transparent; background: transparent; color: var(--muted); font-size: var(--fs-2); font-weight: 500; }
+.bots-list .bots-new:hover, .bots-list .bots-new.on { background: var(--hover); color: var(--fg); }
+/* L7: resting (quiet hours or a snooze) and L4: today's spend, in its bar */
+.bot-rest, .bot-spend { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-s); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: var(--fs-1); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+.bot-rest:hover, .bot-spend:hover { background: var(--hover); color: var(--fg); }
+.bot-spend.over { border-color: var(--error); color: var(--error); }
+.bot-spend-bar { width: 28px; height: 4px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.bot-spend-bar i { display: block; height: 100%; background: var(--accent); }
+.bot-spend.over .bot-spend-bar i { background: var(--error); }
+/* L9: Add files… over its Artifacts tab */
+.bot-art-add { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-2); }
+/* L10: Storage: its folder by part */
+.bot-disk { display: flex; gap: 1px; height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--line); }
+.bot-disk i { display: block; min-width: 2px; background: var(--accent); }
+.bot-disk i:nth-child(2n) { opacity: 0.6; }
+.bot-disk i:nth-child(3n) { opacity: 0.35; }
+.bot-disk-row { padding: 0; }

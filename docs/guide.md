@@ -105,6 +105,10 @@ changing it: [AGENTS.md](../AGENTS.md).
   new-workspace page open. An empty folder already there is taken; one with files in it is refused.
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
   way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*.
+- **Drafts**: ⌘K › *Drafts* lists what's typed in each tab's box and not sent (*This workspace* or *All*): its workspace,
+  tab, whether its agent is at work, the first line. *Edit* opens its tab, the draft in the box; *Send* sends it (queued
+  behind a running turn); *Delete* empties it. Tick several to send or delete them at once, after a confirm naming each.
+  `laki drafts` lists them in a terminal (`--all`: every workspace's), `laki drafts send|delete <tab>…` acts on them.
 - **Notifications off in macOS**: with Laki's turned off in System Settings › Notifications, Settings › Notifications
   says *macOS doesn't show Laki's notifications* under its switch, with *Open System Settings*, and a toast says it
   once a run (macOS only).
@@ -1563,6 +1567,13 @@ line, after the tab restarts.
   Nothing running: the tab says why and what to start (a phone that waits for you to allow USB debugging, by name),
   and *Start a device…* opens that page.
 
+  **A phone over Wi-Fi**: *Pair a phone over Wi-Fi…* (the Wi-Fi button, or under *Start a device…*) shows a QR code. On
+  the phone (on the same Wi-Fi): Settings › Developer options › Wireless debugging › *Pair device with QR code*, and
+  scan it. Laki finds the phone on the network, pairs and connects (*Waiting for the phone…*, *Pairing…*,
+  *Connecting…*, *Connected*), and it shows in the Simulator like a phone on USB; a code lasts 10 minutes. When macOS
+  keeps adb off the local network, it says so with the fix (System Settings › Privacy & Security › Local Network). A
+  phone on USB and Wi-Fi at once is one device. Agents can't pair one, nor drive a phone (USB or Wi-Fi).
+
 **File preview:** a Markdown file (`.md`) shows rendered (headings, lists, tables, code, links: they open in your
 browser; a ```` ```mermaid ```` block as its diagram, PR descriptions too: ⌘-scroll or a pinch zooms it, a drag pans,
 its corner's + − *Fit* do the same on a click or a tap, a double click fits it again) or *Raw* (its lines, numbered); the switch is
@@ -1577,6 +1588,16 @@ was), *+ Row*, *+ Column*, × on a row's number deletes it, ⌘S saves. Only the
 its quotes and line ends stay as they were. The first 2,000 rows show; Raw has the rest. An Excel workbook (`.xlsx`,
 `.xlsm`, up to 20 MB) shows as tables too, read only: a tab per sheet over it, each cell's value (a formula's last
 result, dates as dates), the first 2,000 rows and 100 columns (fewer rows for a wide one). Open it in its app to change it.
+A JSON file opens as a *Tree* (or *Raw*): each object and array folds, two levels open. A JSONL log (`.jsonl`,
+`.ndjson`: agent transcripts, eval output, events) opens as a *Table* when its lines are objects that share a key
+(otherwise *Table* is off, its tooltip says why): a column per key, a click on a head sorts it (up, down, as it was),
+numbers on the right, empty and nested cells dimmed. A strip over them says how many rows and keys and its size; a
+double click shows one value or row as pretty JSON with *Copy JSON*. Past 512 KB only the start is read (a log's whole
+lines): *Load all* reads up to 32 MB.
+A PowerPoint deck (`.pptx`, up to 50 MB) shows as its slides, read only: text, shapes, pictures, tables, and a
+label for a chart, SmartArt or an embedded object. A click picks a text box, shape or table (outlined); a note under the
+slide goes to the agent with the deck, the slide, what you picked and its words (*Send to the agent*, ⌘⏎). The first
+100 slides show; an old `.ppt` or an encrypted deck says to open it in its app. Artifacts show a deck the same way.
 A SQLite database (`db/development.sqlite3`, an app's `.db`) opens as its tables, each with its row count (*10,000+*
 past that): a click
 shows a table's first 200 rows (a column's head sorts them, again the other way; the filter finds words in any column)
@@ -1865,7 +1886,10 @@ parallel, a workspace each, and coordinates them to one result (the orchestrator
 and its `laki` commands (`ls`, `new`, `tab`, `send`, `screen`, `diff`, `progress`) run without asking.
 
 A workspace an agent started (`laki new`, `/laki:new`, `/laki:orchestrate`) says *Created by @lead* in its tab bar
-(the tab's `laki name`, else its name; a click goes to that tab), in Info and in `laki ls`. The tab that started
+(the tab's `laki name`, else its name; a click goes to that tab), in Info and in `laki ls`. A workspace you started
+yourself can join one later: its ⋯ › *Make it a worker of…* picks an agent tab (those with workers first), and that
+agent is told once that it joined; *Detach from its lead* lets it go (`laki worker attach <ws> --lead <tab|@name>`,
+`laki worker detach <ws>`). Not one that has a lead already, nor a lead under its own worker. The tab that started
 them shows a workers dock under its terminal: folded, one line (*3 workers · 1 needs you · 1 failed · 1 working*) and
 any worker's question with its buttons; open, a row per worker with its state, its progress and last line, and *Open*.
 A failed one (its agent ended or failed, or its Done check still fails) stays until you clear it with ×. Its head
@@ -2971,7 +2995,42 @@ off them isn't followed), with each value scrubbed from the answer. A secret typ
 *Save to vault…* takes it there; from Telegram, add it in the app. Deleting the bot deletes its vault.
 
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
-`bot on|off|rm`, `bot pause|resume`; its level, folders, sites, vault and Never ask me are set in the app.
+`bot on|off|rm`, `bot pause|resume`, `bot export <name> [file]`, `bot import <file>`, `bot copy <name>`,
+`bot memory <name> [add <line>]`, `bot chat <name> [--last n]`, `bot search <name> <words>`, `bot cost <name>`,
+`bot artifacts <name> add <file>…`; `bot set` also takes `--quiet 22:00-08:00|off`, `--notify all|asks|off`,
+`--wake-model <id>|off`, `--cap <usd>|off` and `--snooze 2h|30m|off`; its level,
+folders, sites, vault and Never ask me are set in the app.
+
+**Easier day to day:**
+
+- **Quick prompts** (Settings › General): up to 8 chips over its box; a click sends one, ⌥-click puts it in the box
+  first. Each starter comes with two.
+- **Search its chats**: the search button in its bar looks through its chat, its threads and its previous chats; a hit
+  in a thread opens it, one in its chat scrolls to it.
+- **Remember this**: under any message in its chat; the words go to its memory as yours, to edit first.
+- **Ask a bot…** (⌘K): pick one, type, and it's sent; its answer waits in its chat (the toast's *Open*). In a
+  workspace, *Ask a bot about <workspace>…* names that workspace for it.
+- **Quiet hours** (Settings › General): from and to, local time. Its workspaces' news and its check-ins wait till they
+  end, its routines are skipped; you, other bots and workflows still reach it.
+- **Notifications** (Settings › General): *Questions and Done*, *Questions only* or *Off*, for this bot alone.
+- **Wake-up model** (Settings › Runs with): the model of its own turns (its workspaces' news, check-ins, routines,
+  other bots' messages); yours run on its main model. A cheaper one saves its spend.
+- **Duplicate** and **Export…** (its ⋯): a copy with your memory lines, or a file of its setup (no permissions,
+  folders, vault or accounts). *New bot › Import a file…* makes one from a file: at *Laki only*, its projects matched
+  by name, its routines off till you turn them on.
+- **Five more starters**: Triage, CI fixer, Docs writer, Test writer, Dependency watcher.
+- **Snooze** (its ⋯): for an hour, three, or till tomorrow 9:00. Its own turns wait as in quiet hours; the list and
+  its bar say *Snoozed till …*, and a click on that wakes it.
+- **Today's spend** in its bar: dollars so far (its asks and its workspaces' agents), with a bar against its spend a
+  day when it has one; red once over. A click opens its Settings.
+- **Save as quick prompt**: under any message of yours; it becomes a chip over its box (`Label: text` names the chip).
+- **Save chat as Markdown** (its ⋯): its chat as a `.md` file, who said what and when.
+- **Add files…** (its Artifacts tab, or drop files on it): yours, into its artifacts under `from/you/<day>`; it reads
+  them with its tools. `laki bot artifacts <name> add <file>…` does the same.
+- **Storage** (Settings › Limits): its folder by part (chat, threads, previous chats, artifacts, inbox, work folder),
+  *Delete previous chats*, *Show in Finder*.
+- **From the terminal**: `laki bot memory`, `chat`, `search`, `cost`, and `bot set`'s quiet hours, notifications,
+  wake-up model, spend a day and snooze.
 
 **Pause all** (the status bar's start while the Bots page is open, beside *List* and *Board*; with the status bar off,
 the foot of the list, or on Board and in a narrow window the page's head; ⌘K, `laki bot pause`): no bot does anything
@@ -3241,7 +3300,7 @@ receives the text), no macOS notification as a turn finishes (asks still notify;
 Laki's own theme with its orange accent, on a Mac in the *Frosted* design (Layout › *Design*; *System*'s accent color is
 a click away; one from before keeps its own). In a design other than Classic, Schedule, Board and Settings show their
 title large at the top and small in the glass head once you scroll.
-- *General*: the agent new workspaces start with, *Menu bar icon* (Laki's mark in the menu bar with the count and its menu, on by default), *Start Laki at login* (macOS, off by default: Laki starts in the menu bar with no window, so scheduled tasks and reminders run after a restart; the Dock icon or *Open Laki* shows the window. Turning on your first scheduled task asks once), *Global hotkey* (on: ⌃⌥⌘L brings Laki forward from any app; *Record* other keys: two of ⌃ ⌥ ⌘ with a key, or one with Space or an F key, so no app loses its own ⌘K; it says when another app has them; *Screenshot to Laki AI*, on by default (Laki AI answers it): ⌃⌥⌘S, a part of the screen to Laki AI's window with the mic on), *Backup* (*Back up…* writes `laki-backup-<time>.tgz` into a folder you pick: your projects, workspaces and settings, notes and To-dos, specs and brainstorms, workflows, extensions' folders, Laki AI's chats, your prompts and the Review tab's unsent comments, never Laki's keys, tokens, sign-ins, logs or trash; kept turns (Undo and rewind history) stay on this Mac, their history being in each repo; it holds your settings' env values, so keep it safe. *Restore…* takes one, says what changes, then puts it back: what's here goes to `backup-before-restore-<time>` in Laki's data folder first, then Laki restarts and its terminals close; not while agents work, and never one from a newer Laki. *Back up every week* (off until you turn it on; offered once after your first backup, into its folder) makes `laki-weekly-<time>.tgz` in the folder you give once the newest backup there is a week old, keeps the newest 4 of those and never touches anything else in the folder; it shows the last one's date, size and file, and a failure (the folder gone, a full disk) is one notice a day at most), *Developer* (the `laki` command for any terminal, with links to the CLI reference and the agent skill; *Uninstall Laki…*: the command, the agent skills and the daemon removed in one click, the worktrees and your data only when ticked, then the app to the Trash: [Uninstall](install.md#uninstall)), While a Ship or a workflow run is at work, the Dock icon shows its progress; a PR's ⋯ and a shared tab's *Shared live view* have *Share…*, macOS's Share menu with the link
+- *General*: the agent new workspaces start with, *Menu bar icon* (Laki's mark in the menu bar with the count and its menu, on by default), *Start Laki at login* (macOS, off by default: Laki starts in the menu bar with no window, so scheduled tasks and reminders run after a restart; the Dock icon or *Open Laki* shows the window. Turning on your first scheduled task asks once), *Global hotkey* (on: ⌃⌥⌘L brings Laki forward from any app; *Record* other keys: two of ⌃ ⌥ ⌘ with a key, or one with Space or an F key, so no app loses its own ⌘K; it says when another app has them; *Screenshot to Laki AI*, on by default (Laki AI answers it): ⌃⌥⌘S, a part of the screen to Laki AI's window with the mic on), *Backup* (*Back up…* writes `laki-backup-<time>.tgz` into a folder you pick: your projects, workspaces and settings, notes and To-dos, specs and brainstorms, workflows, extensions' folders, Laki AI's chats, your prompts and the Review tab's unsent comments, never Laki's keys, tokens, sign-ins, logs or trash; kept turns (Undo and rewind history) stay on this Mac, their history being in each repo; it holds your settings' env values, so keep it safe. *Restore…* takes one, says what changes, then puts it back: what's here goes to `backup-before-restore-<time>` in Laki's data folder first, then Laki restarts and its terminals close; not while agents work, and never one from a newer Laki. *Back up every week* (off until you turn it on; offered once after your first backup, into its folder) makes `laki-weekly-<time>.tgz` in the folder you give once the newest backup there is a week old, keeps the newest 4 of those and never touches anything else in the folder; it shows the last one's date, size and file, and a failure (the folder gone, a full disk) is one notice a day at most), *Sync* (the same settings on two Macs, through a private git repo of yours: *Use this repo* with `owner/name` or a git URL, or *Create on GitHub* (`gh`, private; a public repo is refused). What goes: settings, profiles, prompt templates, workflows and extensions; never this Mac's own (folders, keys and env, sign-ins, remote access and tunnels, where windows sit). When the repo and this Mac both have settings, the first connect asks *Merge both* or *Use the repository's*. It syncs only when you ask: *Sync now*, *Only bring in* (nothing sent) or *Only send* (nothing brought in); it says when your other Mac has new changes. Both Macs changed the same lines: a conflict waits, never resolved on its own: fix its files in the clone it names (in the data folder's `sync`) or *Copy prompt for an agent*, then *Finish sync*, or *Undo the pull*. A value that looks like a secret (a token's shape, a secret-named field) stops it before anything is sent: *Don't send* or *Send anyway*; `laki sync` does the same from a terminal), *Developer* (the `laki` command for any terminal, with links to the CLI reference and the agent skill; *Uninstall Laki…*: the command, the agent skills and the daemon removed in one click, the worktrees and your data only when ticked, then the app to the Trash: [Uninstall](install.md#uninstall)), While a Ship or a workflow run is at work, the Dock icon shows its progress; a PR's ⋯ and a shared tab's *Shared live view* have *Share…*, macOS's Share menu with the link
 - *Notifications* (after General): *Quiet for* [length] *Start* on one line; *macOS notifications* (on by default; also *Turn macOS notifications off/on* in ⌘K; what you mark important comes as a card at the bottom right, over every app and Space, until you answer it anywhere, open it or close its ×: a workspace's asks and finishes (⋯ › Workspace › *Important: cards on screen*), a timer (*Important* in New timer or its menu), a reminder (Calendar's *Important*, `laki remind … --important`)) with a switch for each; an agent's free-text question (no choices) has a Reply field in its notification: what you type goes to that tab; *Cache went cold* (on by default): the Reader's line under a big Claude Code or Codex chat whose prompt cache expired; *Wait for background work* (off by default): a Claude turn that ends while its background shells or tasks still run says *Working in the background* and tells you it's done once they end (20 minutes on, all the same; a failed turn at once), Needs you, the Dock count and phone pushes with it; *Bounce the Dock icon* (on by default): once, when a workspace starts waiting on you and Laki is in the background, never for a muted one or in Do not disturb (unless it's important). *HDR glow* (Labs, Appearance, off unless on; a probe beside it shows whether your display has HDR): on one that has, that glow and the newest Needs you card's ring are drawn brighter than white. *Glow the window's edge when an agent waits* (on for new installs): while an agent in another tab waits for you and Laki is in use, the window's edge glows softly (a thin still line with reduced motion; not in Do not disturb, for a muted or hidden workspace, in a flat look or on a phone). Then a table, a row per event (an agent waits for you, a turn finished, CI keeps failing, a plan limit hit, an agent loops (on), a plan limit at 75, 90 or 95% used, a turn running longer than 30 minutes to 4 hours or your own, a timer ended) and a column per place it tells you (macOS, a card on screen, the phone, the sound): each cell a switch for the setting there is, empty where there is none; *Phone* is a link to Phone pushes until a push is set up. Old links to these under General open here.
   kind (waiting for you, finished, usage limit, plan limit nearly used, with *Plan limit at*: 75, 90 or 95%) and the sound (macOS's, or none), *Timers* (a sidebar timer's end: Laki's dialog or a notification, and its sound), *Development mode* (an event log per workspace, ⋯ › *Logs*: each PR check with
   its checks, conflicts and review, what *fix CI*, *review* and *fix conflicts* sent to the agent or why not, what
@@ -3628,7 +3687,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   a subfolder. A `file:///` link (a file an agent made elsewhere on this Mac) opens as a
   terminal's ⌘-click would: a document in its app, an HTML page shown in Finder. Each link once. Links come first in
   the strip and open in the browser on a click (a right click: *Copy link*, *Remove the link*),
-  and *Info* lists them under *links*. In Files' *Artifacts*, an HTML file opens as a page (*Source*: its text).
+  and *Info* lists them under *links*. **Pin a link** to keep it first there: the pin beside a link in an agent's
+  answer (in the Reader, on hover), the pin on its row in *Info*, or the workspace's ⋯ › *Pin a link…* to paste one (a
+  localhost dashboard, a preview deploy, a design file). http(s) only, never one with a user or password in it, 8 per
+  workspace; a restart and an archive keep them. Unpinned, a link an agent published stays a link and one you pasted
+  goes. In Files' *Artifacts*, an HTML file opens as a page (*Source*: its text).
   An artifact you have open (an HTML page, Markdown, a picture) updates by itself when its file is written again.
   Settings › General › Storage shows how much the folder holds (*Show in Finder*) and *Delete files after*: a file
   that hasn't changed for 7, 30, 60, 90 or 180 days or a year goes, checked hourly, or never (the default); only the
@@ -4042,7 +4105,10 @@ tab). Saved as you type:
   those cost at every start); a click opens its SKILL.md.
   Read only. Claude Code and Codex get them by flags as a tab starts, OpenCode in its inline
   config, never in their own config files; Antigravity and Grok not yet. Their env shows as •••• once saved; agents
-  can't add or change one. *Import from your agents…* (Settings' list) shows the servers Claude Code, Codex, Antigravity
+  can't add or change one. *Playwright browser* adds Microsoft's Playwright server: a Chrome window of its own that
+  agents open, click, type and upload files in; sign in to a site there once and it stays signed in for every workspace
+  (`~/.laki-playwright`, one browser at a time). An argument that starts with `~/` is your home folder's.
+  *Import from your agents…* (Settings' list) shows the servers Claude Code, Codex, Antigravity
   and OpenCode have in their own configs: the ones you tick are copied in, theirs left as they are; a secret's value is
   kept in the Keychain. A Claude Code profile's *Only Laki's MCP servers* starts it with `--strict-mcp-config`: none
   from its own config, only Laki's (and Laki's own tools). *One process for every agent* (a command's, off by
@@ -4266,14 +4332,22 @@ laki ai | ai log | ai new                               # the conversation | eac
 laki backends | backends test preset:work                # Laki AI's backends: ready or why not, who pays | one asked
 laki bot ls | bot ask Reviewer "look at web's PRs"       # your bots (Labs) | hand one a task, its answer back
 laki bot new <name> | set | on | off | rm                 # make or change one (its level, folders, vault: in the app)
+laki bot export <name> [file] | import <file> | copy <name>   # a bot as a file, back, or a copy
+laki bot memory <name> [add <line>] | chat <name> | search <name> <words> | cost <name>
+laki bot artifacts <name> add <file>…                        # your files into its artifacts
 laki bot tasks|routines|artifacts|workspaces|vault <name>   # its task list, routines, files, workspaces, vault's names
 laki open                                               # the app
+laki worker attach <ws> --lead <tab|@name> | detach <ws> # a workspace made by hand joins a lead's workers, or leaves
+laki drafts [--all] | send|delete <tab>…                # unsent text in tabs' boxes: this workspace's (--all: every one), sent or deleted
+laki open src/app.ts:42                                 # that file in Laki's preview beside the tab, at line 42 (in a tab: its own workspace's)
 laki version                                            # this CLI's version; with the daemon running, its version and API too
 laki mcp                                                # an MCP server on stdio (below); --all: every tool listed
 laki completion zsh                                     # tab completion: eval "$(laki completion zsh)" in ~/.zshrc
 laki stop [--keep]                                      # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on
 laki backup <file.tgz>                                  # your data in one file: projects, settings, notes, specs, workflows, extensions, Laki AI chats, review comments (no keys, sign-ins or logs; kept turns stay on this Mac)
 laki restore <file.tgz> [--dry-run] [--force]           # put a backup back (what's here goes aside first; Laki restarts); --dry-run: what would change
+laki sync [status] | now|pull|push [--send]             # settings, workflows and extensions with your other Mac, through a private git repo; pull: only bring in, push: only send; --send: past the secret check
+laki sync connect <repo> [--first merge|theirs] | create <name> | finish | undo | stop   # connect (owner/name or a git URL) or make one on GitHub; after a conflict: finish or undo
 laki uninstall [--yes] [--data] [--worktrees]           # remove what Laki put outside its app (the laki command, agent skills, the daemon); asks first
 laki daemon                                             # run the daemon in the foreground
 laki serve --tailscale                                  # headless: the daemon and remote access (headless.md)
@@ -4464,6 +4538,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 | link | opens |
 |---|---|
 | `laki://ws/<id>[?tab=<tab>]` | a workspace, or one of its tabs |
+| `laki://ws/<id>/file?path=<path>&line=<n>` | that workspace, its file beside its tabs at line n (a file of that workspace only) |
 | `laki://new?project=<id>&prompt=…&name=…` | the new-workspace page, filled in (never the agent: yours to pick; the page says the prompt came from a link) |
 | `laki://schedules[/<project>]` | Scheduled tasks, filtered to a project |
 | `laki://settings[/<section>]` | Settings (`general`, `appearance`, `remote`…) |

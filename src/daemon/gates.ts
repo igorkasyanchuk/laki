@@ -128,6 +128,12 @@ export const GATES: Record<string, Gate> = {
   botsDigest: { who: 'from', agent: { no: "every bot's digest" }, remote: 'answer', read: true }, // U12: While you were away
   botChats: { who: 'from', agent: { no: "a bot's previous chats" }, remote: 'answer', read: true },
   botChatRm: { who: 'from', agent: { no: "delete a bot's previous chat" }, remote: 'full' },
+  botExport: { who: 'from', agent: { no: "export one of the user's bots" }, remote: 'full' }, // K1: botKit.ts
+  botImport: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' },
+  botCopy: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' }, // K2
+  botSearch: { who: 'from', agent: { no: "read a bot's chats" }, remote: 'answer', read: true }, // K8
+  botFileAdd: { who: 'from', agent: { no: "add files to a bot's artifacts" }, remote: 'full' }, // L9: botKit.ts
+  botDisk: { who: 'from', agent: { no: "a bot's folder on disk" }, remote: 'answer', read: true }, // L10
   botPage: { who: 'from', agent: { no: "a bot's page (the window's viewer)" }, remote: 'no' }, // X18: its key, the window's alone
   botArtifactRead: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
   botFileAct: { who: 'from', agent: { no: "delete or move a file in a bot's folder (the user's Yes)" }, remote: 'full' },
@@ -135,6 +141,7 @@ export const GATES: Record<string, Gate> = {
   botMessage: { who: 'from', agent: { no: "message one of the user's bots" }, remote: 'answer' },
   botRead: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer', read: true },
   botRoutine: { who: 'from', agent: { no: "a bot's routines (its own tool)" }, remote: 'answer' },
+  botNew: { who: 'from', agent: { no: "make a bot (a bot's own tool: a card the user answers)" }, remote: 'answer' },
   botShell: { who: 'from', agent: { no: "a bot's shell (its own tool, laki_bot_run)" }, remote: 'answer' },
   botProcStop: { who: 'from', agent: { no: "stop a bot's command (the user's Stop in its Activity)" }, remote: 'answer' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
@@ -207,6 +214,11 @@ export const GATES: Record<string, Gate> = {
   csMachines: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   dataBackup: { who: 'from', agent: { no: "back up the user's data (the user does: laki backup, Settings › General)" }, remote: 'no' },
   dataRestore: { who: 'from', agent: { no: "restore the user's data from a backup (the user does: laki restore, Settings › General)" }, remote: 'no' },
+  syncStatus: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
+  syncSetup: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
+  syncRun: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
+  syncResolve: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
+  syncStop: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   dbRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   detach: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)
@@ -217,6 +229,9 @@ export const GATES: Record<string, Gate> = {
   ownWork: { who: 'from', agent: { no: 'read what Laki itself runs (Settings › Resources)' }, remote: 'answer', read: true }, // no client: a client never gets what an agent can't (client-gates.test.ts)
   diskUsage: { who: 'from', agent: { no: "read what takes room on the user's disk (Settings › Resources)" }, remote: 'answer', read: true },
   dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'full', telegram: 'answer' },
+  draftList: { who: 'from', agent: { no: 'read what the user is typing (their drafts)' }, remote: 'answer', read: true },
+  draftRm: { who: 'from', agent: { no: "delete the user's drafts" }, remote: 'answer' },
+  draftSend: { who: 'from', agent: { no: "send the user's drafts" }, remote: 'answer' },
   doctor: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   elicitAnswer: { who: 'from', agent: { no: "answer an MCP server's question (the user does, on its card)" }, remote: 'answer' },
   events: { who: 'from', agent: 'ok', remote: 'no' },
@@ -294,6 +309,7 @@ export const GATES: Record<string, Gate> = {
   layoutSet: { who: 'open', agent: 'ok', remote: 'full' },
   limits: { who: 'from', agent: 'ok', remote: 'answer', read: true },
   modelStats: { who: 'open', agent: 'ok', remote: 'answer', read: true }, // A19: laki_model_stats
+  linkPin: { who: 'from', agent: { no: "pin a link to a workspace (the user's, in its Links)" }, remote: 'full' },
   linkRm: { who: 'from', agent: { no: "take a kept link off (the user's, in the gallery)" }, remote: 'full' },
   load: { who: 'open', agent: 'ok', remote: 'no' },
   machineFree: { who: 'open', agent: 'ok', remote: 'no' }, // free memory and disk: numbers only
@@ -521,6 +537,7 @@ export const GATES: Record<string, Gate> = {
   turnList: { who: 'from', agent: 'own', remote: 'answer', read: true },
   turnRewind: { who: 'from', agent: { no: "rewind a workspace's files (the user does, from a turn's menu)" }, remote: 'full' },
   turnUndo: { who: 'from', agent: { no: "undo an agent's turn (the user does, from its card)" }, remote: 'full' },
+  fileShow: { who: 'from', agent: 'ok', remote: 'full' },
   uiDo: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   uiReset: { who: 'from', agent: { no: "reset the user's settings and turn every extension off" }, remote: 'no' },
   unanswered: { who: 'from', agent: { no: "answer or dismiss a question an agent moved past, or set how long they're kept (the user does, in Needs you)" }, remote: 'answer' },
@@ -580,6 +597,7 @@ export const GATES: Record<string, Gate> = {
   wsBase: { who: 'from', agent: { no: "change a workspace's base branch (what its diff and reviews compare with; the user does, from Changes)" }, remote: 'full' },
   wsFan: { who: 'caller', agent: 'own', remote: 'full', client: { scope: 'create', ws: 'project' } },
   wsFork: { who: 'from', agent: 'own', remote: 'full' },
+  wsLead: { who: 'from', agent: { no: 'hand a workspace to a lead, or take it away (its ⋯ or laki worker, the user)' }, remote: 'full' },
   wsNew: { who: 'caller', agent: 'own', remote: 'answer', telegram: 'control', client: { scope: 'create', ws: 'project' } },
   wsPeek: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'id' } },
   wsRepair: { who: 'from', agent: { no: 'repair a broken worktree (you do, from its card)' }, remote: 'no' },

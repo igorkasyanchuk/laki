@@ -2,7 +2,7 @@
 // tasks, the board, achievements, the AI page, Usage, My Desk, the UI kit and its icons, the extension starters, Settings, Help,
 // About and Get started (the app menu's). They select and fill in, never start anything: a link from anywhere can't run an agent.
 export type Link =
-  | { to: 'ws'; ws: string; tab?: string }
+  | { to: 'ws'; ws: string; tab?: string; file?: string; line?: number } // laki://ws/<id>/file?path=…&line=…: that file beside its tabs
   | { to: 'new'; project?: string; prompt?: string; name?: string } // never a preset (L12): the agent and its mode are yours to pick
   | { to: 'schedules'; project?: string; edit?: string }
   | { to: 'settings'; section?: string; spot?: string } // spot: a group's title, lit (the app menu's Check for Updates…)
@@ -45,6 +45,7 @@ export function parseLink(url: string): Link | null {
   const arg = parts[0] // laki://ws/<id>
   switch (u.host.toLowerCase()) {
     case 'ws':
+      if (parts[1] === 'file') return arg && q('path') ? { to: 'ws', ws: arg, file: q('path'), ...(Number(q('line')) >= 1 && { line: Math.floor(Number(q('line'))) }) } : null
       return arg ? { to: 'ws', ws: arg, tab: q('tab') } : null
     case 'new':
       return { to: 'new', project: q('project'), prompt: q('prompt'), name: q('name') }

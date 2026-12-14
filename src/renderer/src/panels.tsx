@@ -24,11 +24,13 @@ import { Markdown, outlineItems } from './MarkdownView'
 import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
+import type { Deck } from '../../daemon/slides'
 import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
 import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
 import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, BigPic, closeTo, colorVar, copyImage, escapes, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
+const SlidesView = lazy(() => import('./SlidesView')) // #8: a deck's slides, shown big
 
 // a click outside closes it, unless something was typed in it: then it nods instead (Esc or its buttons close it);
 // loose: closed by a click outside whatever was typed (a search; notes, whose close saves)
@@ -2320,7 +2322,7 @@ export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3:
   quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */; proof?: () => void /* U26: the Proof card (its tab) */; brief?: (id: string) => void /* its Brief page */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
 const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0]) // a file:/// link: its file's name
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean } | { error: string }
+type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean; slides?: Deck /* #8 */ } | { error: string }
 const HTML = /\.html?$/i
 export const VIEWED = /\.(html?|md|markdown)$/i // the app's viewer shows these (Settings › General › Artifacts open)
 
@@ -2620,7 +2622,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
   // #7: a picture's or a video's source, once read (a video's whole: play's), for MediaNotes; else none
   const mediaOf = (f: Artifact) => (c => (!c || 'error' in c || linkOf(f.path) ? undefined : c.image ? { src: c.image, video: false } : c.media === 'video' && play?.key === key(f) && play.src ? { src: play.src, video: true } : undefined))(seen[key(f)])
   // shown big as a FileCard (audio, video, a kind it can't draw): the card has Show in Finder
-  const card = (f: Artifact) => (c => !!c && !('error' in c) && c.text === undefined && !c.image && !(HTML.test(f.path) && a.page?.(f.path)))(seen[key(f)])
+  const card = (f: Artifact) => (c => !!c && !('error' in c) && c.text === undefined && !c.image && !c.slides && !(HTML.test(f.path) && a.page?.(f.path)))(seen[key(f)])
   const look = (f: Artifact, full = false) => {
     const l = linkOf(f.path)
     if (l)
@@ -2642,6 +2644,14 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
     if (full && HTML.test(f.path) && a.page?.(f.path)) return <iframe key={`${f.at}:${cm.on}`} ref={cm.frame} onLoad={cm.load} className="art-frame" title={f.path} sandbox="allow-scripts" src={cm.src ?? a.page(f.path)} />
     if (c.text !== undefined && !full && /\.(csv|tsv)$/i.test(f.path)) return <DataHead path={f.path} text={c.text} whole={!c.cut} />
     if (c.text !== undefined) return full && /\.(md|markdown)$/i.test(f.path) ? <div className="art-md"><Markdown src={c.text} html /></div> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
+    if (full && c.slides)
+      return (
+        <div className="art-md">
+          <Suspense fallback={null}>
+            <SlidesView key={f.path} deck={c.slides} onNote={a.comment && ((n, el, body) => import('./SlidesView').then(m => a.comment!(`About ${f.path}, slide ${n}, ${m.elLabel(el)}: \`${(m.elText(el) || m.elLabel(el)).replace(/\s+/g, ' ').replace(/`/g, "'").slice(0, 300)}\`\n\n${body}`)))} />
+          </Suspense>
+        </div>
+      )
     if (full)
       return (
         <FileCard

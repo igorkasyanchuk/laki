@@ -4,6 +4,7 @@
 // page nothing and listens to nothing from it. In a bot's chat a line that is only its path is a card; its frame is made
 // at Run, never by itself (a page in an old message or one a wake-up brought runs nothing)
 import { createContext, useContext, useEffect, useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
 import { Icon, IconButton, useEscape } from './ui'
 
@@ -27,9 +28,11 @@ export function usePage(bot: string, path: string | undefined) {
   return info
 }
 
+// in .app itself (Watch.tsx's way): from inside the Bots page its fixed box sat under the page's head and the rail, the
+// bar with its × out of sight
 export function BotPageModal({ info, onClose }: { info: PageInfo; onClose: () => void }) {
   useEscape(onClose)
-  return (
+  return createPortal(
     <div className="bot-page-modal" role="dialog" aria-label={info.name}>
       <div className="bot-page-bar">
         <span className="eyebrow">{info.name}</span>
@@ -38,7 +41,8 @@ export function BotPageModal({ info, onClose }: { info: PageInfo; onClose: () =>
         <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
       </div>
       <iframe className="bot-page-frame big" title={info.name} src={info.src} sandbox="allow-scripts" referrerPolicy="no-referrer" />
-    </div>
+    </div>,
+    document.querySelector('.app') ?? document.body,
   )
 }
 

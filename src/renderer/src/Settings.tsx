@@ -44,7 +44,7 @@ import { NotifySection } from './SettingsNotify'
 import { OutLoud, TalkOptions } from './SettingsTalk'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
-import { BackupField, CliField, StorageUse, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
+import { BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
 import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow } from './ProfileRow'
 import { placed } from '../../shared/starters'
@@ -660,6 +660,7 @@ export function SettingsPage(p: {
   cli?: CliApi // General › Developer: the laki command in any shell
   uninstall?: UninstallApi // B3: General › Developer's Uninstall Laki
   backup?: BackupApi // General › Backup: laki backup and restore
+  sync?: boolean // General › Sync (SyncField): the daemon has it
   storage?: () => Promise<{ dir: string; bytes: number; folders: number }> // General › Storage: its folder, size and folders (the daemon's storageInfo)
   uiReset?: () => Promise<unknown> // Reset the interface: the daemon's settings to their defaults (SETTINGS_KEPT kept), every extension off
   logs?: (key: string, title: string) => void // development mode's: new: what making a workspace ran
@@ -1490,6 +1491,11 @@ export function SettingsPage(p: {
                       <p className="muted small">{p.backupLast ? `Last: ${new Date(p.backupLast.at).toLocaleString()}, ${(p.backupLast.bytes / 1e6).toFixed(1)} MB, ${p.backupLast.file}` : 'None yet: the first one runs within the hour'}</p>
                     </>
                   )}
+                </Group>
+              )}
+              {p.call && p.sync && (
+                <Group title="Sync" hint="The same settings on your laptop and your desktop Mac">
+                  <SyncField call={p.call} />
                 </Group>
               )}
               <Group title="Pages" hint="On unless you turn them off; a new install starts with Labs off">
