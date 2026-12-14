@@ -223,7 +223,11 @@ profile without `tools:`, opencode's permission `allow` at Full, a permission at
 for a bot: Allow once, **Always for this bot** (`Bot.allowTools`: a tool, or `Bash(<first two words>:*)`; a chained
 command is asked each time), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
 Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
-or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it).
+or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it). `background: true`: its pid back at once,
+`ps`, `stop`; R29: a stop of the daemon awaits `procsStopAll` (SIGTERM to each group, SIGKILL past the grace), any other
+exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lstart`), so a daemon killed outright
+leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;
+Stop works), dropping the rest.
 
 **Laki's own tools** (L1, `shared/tools.ts` `LAKI_TOOLS`, `aiOnly`: Laki AI's and bots', never an agent's laki mcp; their
 group `laki`): `laki_usage` (`usageDays` summed by `spendOf`, `prCosts`, `wsSpend`), `laki_health` (`doctor`,

@@ -256,7 +256,7 @@ alertsLoad() // the notices kept, and what waited as the last daemon went (alert
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
 ptyEarly(earlyHost)
-await core.ptyAdopt(); turnsAdopt(); core.hookSpool() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
+await core.ptyAdopt(); turnsAdopt(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
 core.restoreAll()
@@ -2372,6 +2372,7 @@ function shutdown(keep: unknown = false) {
   }
   const ends: Promise<unknown>[] = [] // what the exit waits for (stopGrace): the terminals' ends, the host's frames written out, the last log lines
   for (const s of core.sessions.values()) if (!kept || !(s.pty instanceof HostPty)) (s.exited || ends.push(new Promise(r => s.pty.onExit(r))), s.kill())
+  if (botWork.procsLive()) ends.push(botWork.procsStopAll(stopGrace(1) - 100)) // R29: bots' background commands, SIGKILL past it
   const grace = stopGrace(ends.length)
   ends.push(kept ? ptySent() : ptyGone().catch(() => {})) // a stop ends the terminals, the host's too: one still being connected to as well (dialed, told to quit)
   core.sessions.clear() // their exits aren't ones to act on (onExit)

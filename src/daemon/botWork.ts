@@ -4,12 +4,12 @@
 // Artifacts tab's botArtifacts). Each tool is its own chat's: call() gives its bot (main.ts), GATES keeps agents out.
 // Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
 import type { ChildProcess } from 'node:child_process'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { move } from '../shared/conn.ts'
+import { move, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { plainLine } from '../shared/island.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
@@ -839,27 +839,97 @@ const ENV_KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 
 // background: started and back at once with its pid (a few at once: each its own call), its output's last RUN_OUT kept;
 // ps: its commands, each one's pid, state and output's end; stop: one by its pid (its group), the user's Stop in its
 // Activity too (botProcStop). PROCS_AT at work a bot at most, the last PROCS_KEPT ended kept to read.
-// ponytail: in memory: the daemon's exit ends them (its process 'exit' handler, SIGTERM only), a restart forgets them
+// R29: a stop (shutdown) awaits procsStopAll: SIGTERM to each group, SIGKILL to what's left after its grace; a daemon that
+// ends any other way (an uncaught exit) SIGTERMs and SIGKILLs them at once. Those at work are in <bot>/procs.json (0600:
+// pid, cmd, cwd, at, ps' lstart): a daemon killed outright leaves them running, and the next one takes back each whose
+// pid still runs with the same start time (procsAdopt: Stop works, by its group; its earlier output is gone), the rest
+// dropped. ponytail: an adopted one's end is seen by its pid (procsView), not a close
 const PROCS_AT = 8
 const PROCS_KEPT = 10
-type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c: ChildProcess }
+type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true }
 const procs = new Map<string, Proc[]>() // bot id → its background commands, oldest first
 const procOut = (x: Proc, n = 2048) => x.out.slice(-n)
-export const procsView = (bot: string): BotProc[] | undefined => (l => (l?.length ? l.map(x => ({ pid: x.pid, cmd: x.cmd.slice(0, 200), at: x.at, ...(x.exit !== undefined && { exit: x.exit, end: x.end }) })) : undefined))(procs.get(bot))
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+const sig = (x: Proc, s: NodeJS.Signals) => {
+  try {
+    if (x.pid > 1) process.kill(-x.pid, s) // its group; never -1 (every process)
+  } catch {}
+}
+// ps' start time of a pid ('' when gone): the same pid with another start is another process
+const lstartOf = (pid: number) => new Promise<string>(ok => execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } }, (e, out) => ok(e ? '' : out.trim())))
+const procsFile = (bot: string) => join(botDir(bot), 'procs.json')
+function procsSave(bot: string) {
+  const on = (procs.get(bot) ?? []).filter(x => x.exit === undefined && x.lstart)
+  try {
+    if (!on.length) rmSync(procsFile(bot), { force: true })
+    else writeAtomic(procsFile(bot), JSON.stringify(on.map(({ pid, cmd, cwd, at, lstart }) => ({ pid, cmd, cwd, at, lstart }))), 0o600)
+  } catch (e) {
+    log(`bot ${bot}: its commands not kept`, e)
+  }
+}
+// an adopted one that ended (no close to hear): ended, its file without it
+function procsSeen(bot: string) {
+  const gone = (procs.get(bot) ?? []).filter(x => x.adopted && x.exit === undefined && !alive(-x.pid))
+  for (const x of gone) (x.exit = 'ended'), (x.end = Date.now())
+  if (gone.length) procsSave(bot)
+}
+export const procsView = (bot: string): BotProc[] | undefined => (procsSeen(bot), (l => (l?.length ? l.map(x => ({ pid: x.pid, cmd: x.cmd.slice(0, 200), at: x.at, ...(x.exit !== undefined && { exit: x.exit, end: x.end }), ...(x.adopted && { adopted: true as const }) })) : undefined))(procs.get(bot)))
+const stopOne = (x: Proc) => {
+  x.exit = 'stopped'
+  if (x.c) return killGroup(x.c)
+  sig(x, 'SIGTERM')
+  x.end = Date.now()
+  setTimeout(() => sig(x, 'SIGKILL'), 3000).unref()
+}
 function procStop(bot: string, pid: unknown) {
+  procsSeen(bot)
   const x = procs.get(bot)?.find(p => p.pid === Number(pid))
   if (!x) throw new Error(`no command of its with pid ${String(pid)}: ${(procs.get(bot) ?? []).map(p => p.pid).join(', ') || 'none'}`)
-  if (x.exit === undefined) (x.exit = 'stopped'), killGroup(x.c)
+  if (x.exit === undefined) stopOne(x), procsSave(bot)
   return { pid: x.pid, exit: x.exit }
 }
 // its Activity's Stop (the user's)
 export const botProcStop = (o: { id?: string; pid?: unknown }) => (procStop(findBot(o.id).id, o.pid), changed(), { ok: true })
-process.once('exit', () => procs.forEach(l => l.forEach(x => x.exit === undefined && killGroup(x.c))))
+export const procsLive = () => [...procs.values()].some(l => l.some(x => x.exit === undefined))
+let stoppedAll = false
+export async function procsStopAll(graceMs = 1500) {
+  const on = [...procs.values()].flat().filter(x => x.exit === undefined)
+  for (const x of on) (x.exit = 'stopped'), sig(x, 'SIGTERM')
+  for (const until = Date.now() + graceMs; on.some(x => alive(-x.pid)) && Date.now() < until; ) await new Promise(r => setTimeout(r, 50))
+  for (const x of on) alive(-x.pid) ? sig(x, 'SIGKILL') : (x.end ??= Date.now())
+  for (const b of procs.keys()) procsSave(b)
+  stoppedAll = true
+}
+process.once('exit', () => stoppedAll || procs.forEach((l, b) => (l.forEach(x => x.end === undefined && (sig(x, 'SIGTERM'), sig(x, 'SIGKILL'))), rmSync(procsFile(b), { force: true }))))
+// a new daemon: each bot's commands that the last one left running (it was killed), the same pid and start time
+export async function procsAdopt() {
+  for (const b of state.bots ?? []) {
+    if (!existsSync(procsFile(b.id))) continue
+    let kept: unknown
+    try {
+      kept = JSON.parse(readFileSync(procsFile(b.id), 'utf8'))
+    } catch {}
+    const back: Proc[] = []
+    for (const k of Array.isArray(kept) ? (kept as Partial<Proc>[]) : [])
+      if (Number.isInteger(k.pid) && k.pid! > 1 && typeof k.lstart === 'string' && k.lstart && alive(k.pid!) && (await lstartOf(k.pid!)) === k.lstart)
+        back.push({ pid: k.pid!, cmd: String(k.cmd ?? ''), cwd: String(k.cwd ?? ''), at: Number(k.at) || Date.now(), out: '', lstart: k.lstart, adopted: true })
+    if (back.length) procs.set(b.id, [...(procs.get(b.id) ?? []), ...back])
+    procsSave(b.id)
+  }
+  changed()
+}
 // a bot deleted (bots.ts botRm): its commands stopped, forgotten
-export const procsDrop = (bot: string) => void (procs.get(bot)?.forEach(x => x.exit === undefined && ((x.exit = 'stopped'), killGroup(x.c))), procs.delete(bot))
+export const procsDrop = (bot: string) => void (procs.get(bot)?.forEach(x => x.exit === undefined && stopOne(x)), procs.delete(bot), procsSave(bot))
 export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string; background?: unknown; ps?: unknown; stop?: unknown }) {
   const b = mine(o.bot)
-  if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: procOut(x) })) }
+  procsSeen(b.id)
+  if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: x.adopted ? '(started before Laki restarted: its output then is gone)' : procOut(x) })) }
   if (o.stop != null && o.stop !== false && o.stop !== 0 && o.stop !== '') return (r => (changed(), r))(procStop(b.id, o.stop)) // a model's every field filled (stop: null, 0): none
   if (!b.level) throw new Error("it's set to Laki only: the user can let it run commands in its Settings › Permissions (Ask me or Full)")
   const cmd = String(o.cmd ?? '').trim()
@@ -882,9 +952,10 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
     const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c }
     const take = (d: string) => void (x.out = (x.out + d).slice(-RUN_OUT))
     for (const r of [c.stdout!, c.stderr!]) r.setEncoding('utf8'), r.on('data', take) // a character split across chunks kept whole
-    c.once('close', code => ((x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), changed()))
+    c.once('close', code => ((x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), procsSave(b.id), changed()))
     own(c, `${b.name}: ${cmd.slice(0, 60)}`)
     procs.set(b.id, [...mineNow.filter(p => p.exit === undefined), ...mineNow.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])
+    void lstartOf(x.pid).then(l => l && x.exit === undefined && ((x.lstart = l), procsSave(b.id))) // R29: kept for a restart
     changed()
     return { pid: x.pid, running: true, note: 'laki_bot_run ps: its output so far; stop with its pid' }
   }
