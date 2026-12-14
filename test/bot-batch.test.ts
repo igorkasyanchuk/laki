@@ -183,4 +183,21 @@ test('W8: a worker you take away (its workspace deleted or archived, its tab clo
   queue.push(call('laki_bot_plan', { cancel: ' Later ' }), reply({ content: 'Stopped.' }))
   await ask('stop it')
   await until(() => saved().status === 'cancelled', 'cancelled by the bot')
+
+  // R31: Cancel stops its workers at work (Esc, as their Stop), each step stopped, their workspaces kept and named; a
+  // late turn end of one starts no reduce
+  await plan('Halt', [{ title: 'Slow a', prompt: 'slow a' }, { title: 'Slow b', prompt: 'slow b' }, { phase: 'reduce', prompt: 'hush: join' }])
+  const [h1, h2] = await until(() => (s => s.title === 'Halt' && s.steps.slice(0, 2).every((x: any) => x.tabId) && s.steps)(saved()), 'both at work')
+  for (const x of [h1, h2]) await until(async () => (await rig.rpc('screen', { target: x.tabId })).includes('esc to interrupt'), 'at work')
+  const res = await rig.rpc('botBatchCancel', { id: bot.id, batch: saved().id })
+  const names = (await rig.rpc('state')).workspaces.filter((w: any) => [h1.workspaceId, h2.workspaceId].includes(w.id)).map((w: any) => w.name ?? w.id)
+  assert.deepEqual([res.stopped, [...res.kept].sort()], [2, [...names].sort()])
+  assert.deepEqual(saved().steps.map((x: any) => [x.status, !!x.end]), [['stopped', true], ['stopped', true], ['skipped', false]])
+  for (const x of [h1, h2]) await until(async () => (await rig.rpc('screen', { target: x.tabId })).includes('Interrupted'), 'its turn stopped')
+  await rig.rpc('hook', { tab: h1.tabId, state: 'done', payload: { last_assistant_message: 'late' } })
+  await new Promise(r => setTimeout(r, 400))
+  assert.deepEqual([saved().status, saved().steps[2].status, existsSync(h1.outputPath)], ['cancelled', 'skipped', false], 'a late end: no reduce, no result')
+  assert.equal(rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args.some((a: string) => a.includes('hush: join') && a.includes('Halt'))).length, 0)
+  await until(async () => (await chat()).some((m: any) => m.laki && m.text === `Cancelled the batch Halt: 2 running steps stopped; their workspaces stay: ${res.kept.join(', ')}.`), 'said in its chat')
+  assert.equal((await rig.rpc('state')).workspaces.filter((w: any) => [h1.workspaceId, h2.workspaceId].includes(w.id)).length, 2, 'kept')
 })

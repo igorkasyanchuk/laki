@@ -9,6 +9,8 @@
 // the reduce twice. ponytail: a worker's turn cut by a restart isn't typed again (its tab, back, ends it or you do)
 // A worker's workspace deleted or archived, or its tab closed (yours, on purpose): that map step is left out, the rest go
 // on; none left with a result, the batch ends itself (a line in its chat); its reduce's: the batch failed (sweep)
+// R31: Cancel stops its running workers as their Stop does (Esc in the tab: stopTab), each step stopped, its workspace
+// kept; a late turn end of one is never heard (ended1), so no reduce starts; a line says how many stopped, what stays
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,7 +23,7 @@ import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, findProject, log, presets, state, turnEnds, wsNew } from './core.ts'
+import { changed, findProject, input, log, presets, state, turnEnds, wsNew } from './core.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 
@@ -109,7 +111,7 @@ function batchOf(bot: unknown, id: unknown) {
 export function batchPick(bot: string, text: string, n: number) {
   const [id, held] = text.split(':')
   const b = batchOf(bot, id)
-  if (n === 2) return (botBatchCancel({ id: bot, batch: id }), `Cancelled the batch ${b.title}.`)
+  if (n === 2) return botBatchCancel({ id: bot, batch: id }, false).said
   if (held) return (botBatchRetry({ id: bot, batch: id, reduce: n === 1 }), n === 1 ? `Reducing ${b.title} with the results it has.` : `Trying the failed steps of ${b.title} again.`)
   botBatchStart({ id: bot, batch: id, sequential: n === 1 })
   return `Running ${b.title}${n === 1 ? ', one step at a time' : ''}.`
@@ -167,13 +169,25 @@ function route(x: Omit<BotPlanStep, 'outputPath' | 'status'>, ctx: RouteCtx) {
   Object.assign(x, { preset: x.preset ?? r.preset, model: x.model ?? r.model, effort: x.effort ?? r.effort, rec: r.reason })
 }
 
-export function botBatchCancel(p: { id?: string; batch?: string }) {
+// a worker's turn stopped as its Stop does (Reader.tsx stopTurn: Esc in its terminal)
+const stopTab = (tab: string) => input(tab, '\x1b')
+// say: a line in its chat (the card's Cancel says it itself: batchPick)
+export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
   const b = batchOf(p.id, p.batch)
-  if (ended(b)) return view(b)
+  if (ended(b)) return { ...view(b), stopped: 0, kept: [] as string[], said: `${b.title} is ${b.status} already.` }
   Object.assign(b, { status: 'cancelled', end: Date.now() })
+  const stopped = b.steps.filter(x => x.status === 'running')
+  for (const x of stopped) {
+    if (x.tabId) stopTab(x.tabId) // still starting (start() has no tab yet): start() stops it
+    Object.assign(x, { status: 'stopped', end: Date.now(), why: 'the batch was cancelled' })
+  }
   for (const x of b.steps) if (x.status === 'waiting') x.status = 'skipped'
   save(b.bot) // its workers' workspaces stay, as a stopped run's agents do
-  return view(b)
+  const kept = stopped.flatMap(x => (w => (w ? [w.name ?? w.id] : []))(state.workspaces.find(w => w.id === x.workspaceId)))
+  const n = stopped.length
+  const said = `Cancelled the batch ${b.title}${n ? `: ${n} running step${n === 1 ? '' : 's'} stopped` : ''}${kept.length ? `; ${kept.length === 1 ? 'its workspace stays' : 'their workspaces stay'}: ${kept.join(', ')}` : ''}.`
+  if (say) aiWake.note(botNow(b.bot), said)
+  return { ...view(b), stopped: n, kept, said }
 }
 // held (a map step failed): its failed steps again, or (reduce) on to its reduce with the rest
 export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean }) {
@@ -239,6 +253,8 @@ async function start(b: BotBatch, x: BotPlanStep) {
     if (ws.fromBot) ws.fromBot.unfollowed = true // the batch tells the bot, once: not each turn end
     const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
     Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
+    // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt
+    if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot))
     if (!tab) throw new Error('its agent tab never started')
     save(b.bot)
   } catch (e) {
@@ -247,7 +263,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
 }
 // a step's end: its file (its last answer when it wrote none), then the batch goes on
 function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string) {
-  if (x.status !== 'running') return
+  if (x.status !== 'running' || b.status === 'cancelled') return // R31: a cancelled one's late end: never a reduce
   if (ok)
     try {
       if (!existsSync(x.outputPath) || !statSync(x.outputPath).size) writeFileSync(x.outputPath, `${(last ?? '').trim()}\n`, { mode: 0o600 })
