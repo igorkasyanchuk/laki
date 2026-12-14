@@ -17,6 +17,8 @@ test("S27: a consult reads its own workspace only, its answer redacted; consultL
   writeFileSync(join(one.path, 'mine.txt'), `hello ${key}\n`)
   writeFileSync(join(two.path, 'theirs.txt'), 'theirs\n')
   writeFileSync(join(rig.repo, 'main.txt'), 'main\n')
+  // Linux with no bubblewrap (a container): a pass-through one, as bot-powers' (the reads aren't checked there)
+  if (process.platform === 'linux') writeFileSync(join(rig.home, 'bin', 'bwrap'), '#!/bin/sh\n[ "$1" = --args ] && shift 2\nexec "$@"\n', { mode: 0o755 })
   const boxed = await rig.rpc('tabNew', { ws: one.id, preset: 'claude', sandbox: true, perm: '' })
   const from = { ws: one.id, tab: boxed.id }
   const cat = async (f: string) => String((await rig.rpc('tabConsult', { ws: one.id, prompt: `cat ${f}`, from })).answer)
