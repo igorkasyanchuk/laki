@@ -121,7 +121,7 @@ such an app with a capability of its own: a token that names it and says what it
   and `Done:` (`done`, which drops it). Listeners are memory only (`hears`, ponytail). `--webhook` (clientAsk's `webhook`:
   `hookUrlOf`, https, no userinfo; `http://127.0.0.1` only in the rig with `LAKI_TEST_WEBHOOK_LOCAL=1`) is kept on the
   client; its secret (32 random bytes) through keychain.ts (`client-webhook-<id>`) and once in `<id>.webhook` (0600) for
-  the app; never in clients.json. A delivery: the body scrubbed (botVault `scrub`), signed `sha256=hmac(secret, ts + '.'
+  the app; never in clients.json. A delivery: the body scrubbed (botVault `scrub`, then S31: share.ts `redact`, any secret's shape), signed `sha256=hmac(secret, ts + '.'
   + body)`, through `fetchPublic`, 4 tries (`LAKI_WEBHOOK_BACKOFF_MS` in the rig), daemon.log the status or the error only.
   `clientGone` (revoke, the bound revoke) drops its listeners, aborts what's in flight and removes the secret.
   `test/clients-bot-webhook.test.ts`.

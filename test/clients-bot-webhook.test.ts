@@ -1,5 +1,5 @@
 // X12: a trusted client with the bot scope asks a bot; its webhook hears back, signed (HMAC-SHA256 over "<ts>.<body>"):
-// the answer, the vault's values scrubbed, then Done:; no bot scope: refused; botAnswer never takes a card; revoked:
+// the answer, the vault's values scrubbed (S31: other secrets' shapes redacted too), then Done:; no bot scope: refused; botAnswer never takes a card; revoked:
 // what's still trying stops at once
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
@@ -54,7 +54,8 @@ test("X12: a client's bot answers reach its webhook, signed and scrubbed; Done: 
   assert.match((await post(other.file, 'botAnswer', { id: bot.id, ask: 'x', n: 0 })).error, /botAnswer/)
 
   // its answer, signed and scrubbed; the turn is the client's request, never the user's word
-  or.answers.push(reply({ content: `Your token is ${SECRET}.` }))
+  const GH = 'ghp_FAKEfakeFAKEfake0123456789', BEARER = 'Bearer fake.token.0123456789abcdef' // S31: shapes of a secret not in its vault
+  or.answers.push(reply({ content: `Your token is ${SECRET}. Also ${GH}, ${BEARER} ok` }))
   const r = await post(c.file, 'botAsk', { id: bot.id, text: 'what is my token?' })
   assert.equal(r.error, undefined, r.error)
   await until(() => hits.length === 1, 'the webhook heard the answer')
@@ -63,8 +64,8 @@ test("X12: a client's bot answers reach its webhook, signed and scrubbed; Done: 
   assert.equal(hits[0].headers['x-laki-event'], 'bot.answer')
   const first = JSON.parse(hits[0].body)
   assert.deepEqual([first.type, first.bot.name], ['answer', 'Keeper'])
-  assert.equal(first.text, 'Your token is [vault:GH_TOKEN].')
-  assert.ok(!hits[0].body.includes(SECRET))
+  assert.equal(first.text, 'Your token is [vault:GH_TOKEN]. Also ••••, Bearer •••• ok')
+  assert.ok(!hits[0].body.includes(SECRET) && !hits[0].body.includes(GH) && !hits[0].body.includes('fake.token'))
   assert.match(JSON.stringify(or.hits.at(-1)!.body.messages), /CI Bot's request/)
   assert.ok(!rig.out.includes(SECRET) && !rig.out.includes(secret), 'no secret or body in daemon.log')
 
