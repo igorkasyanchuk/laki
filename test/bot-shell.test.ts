@@ -39,6 +39,7 @@ async function botRig(t: Parameters<typeof fresh>[0]) {
 test('R29: a stop ends a bot command that traps SIGTERM (SIGKILL past its grace), procs.json gone', { skip: process.platform !== 'darwin' }, async t => {
   const { rig, file, start } = await botRig(t)
   const pid = await start("trap '' TERM; echo ready; sleep 30")
+  t.after(() => group(pid) && process.kill(-pid, 'SIGKILL'))
   assert.equal(statSync(file).mode & 0o777, 0o600)
   await rig.stop()
   await until(() => !group(pid), 'its whole group gone')

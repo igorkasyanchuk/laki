@@ -254,7 +254,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
     const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
     Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
     // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt
-    if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot))
+    if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(botNow(b.bot), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
     if (!tab) throw new Error('its agent tab never started')
     save(b.bot)
   } catch (e) {

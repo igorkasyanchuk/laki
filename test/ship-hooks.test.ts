@@ -115,9 +115,12 @@ test("S22: a partial Ship sees a changed hook on disk; hooks run from Laki's che
   assert.equal((await done(t3.id)).code, 1)
   assert.match(await rig.screen(t3.id), /hook config changed while shipping \(\.lintstagedrc\.json\)/)
   assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim(), head, 'nothing committed')
-  // a hook that's a link to a script of the repo's: its link checked (not what it names), so it ships and runs
-  writeFileSync(join(ws.path, '.lintstagedrc.json'), '{"*.ts":"eslint"}\n')
+  // a hook, and a runner's config, that are links to files of the repo's: each link checked (not what it names), so it
+  // ships and the hook runs
   mkdirSync(join(ws.path, 'scripts'))
+  writeFileSync(join(ws.path, 'scripts', 'lint.json'), '{"*.ts":"eslint"}\n')
+  rmSync(join(ws.path, '.lintstagedrc.json'))
+  symlinkSync('scripts/lint.json', join(ws.path, '.lintstagedrc.json'))
   writeFileSync(join(ws.path, 'scripts', 'msg.sh'), '#!/bin/sh\necho linked > linked.txt\n', { mode: 0o755 })
   symlinkSync('../scripts/msg.sh', join(ws.path, '.husky', 'commit-msg'))
   const t4 = await rig.rpc('ship', { ws: ws.id, message: 'Add c', mode: 'commit', allowHooks: true })

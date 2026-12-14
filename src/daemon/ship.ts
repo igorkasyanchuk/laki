@@ -412,14 +412,15 @@ export async function hooksSnap(ws: Workspace, tree: string, dest: string, allow
 export async function runnerSums(ws: Workspace, tree: string, hooks: string, file: string): Promise<string | undefined> {
   if (!SHIP_HOOKS.some(h => (statSync(join(hooks, h), { throwIfNoEntry: false })?.mode ?? 0) & 0o111)) return undefined
   const lines: string[] = []
-  for (const [p, id] of await treeFiles(ws, tree, RUNNER_SPECS)) {
+  for (const [p, id, mode] of await treeFiles(ws, tree, RUNNER_SPECS)) {
     let buf: Buffer
     try {
       buf = readFileSync(join(ws.path, p))
     } catch {
       buf = Buffer.alloc(0)
     }
-    if (blobId(buf, id) !== id) throw new Error(`not shipped: ${p} changed since Laki checked it (a hook runner's config): ship again`)
+    // a link: its text checked (the tree's blob); the sum, of what it names, as chk's sha256sum reads it
+    if (blobId(mode === '120000' ? linkText(join(ws.path, p)) : buf, id) !== id) throw new Error(`not shipped: ${p} changed since Laki checked it (a hook runner's config): ship again`)
     lines.push(`${createHash('sha256').update(buf).digest('hex')}  ${p}`)
   }
   writeAtomic(file, lines.map(l => `${l}\n`).join(''), 0o600)

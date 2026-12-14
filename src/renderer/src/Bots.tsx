@@ -236,9 +236,12 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
                     {bot && <BotIcon b={bot} />}
                     <b>{r.name}</b>
                   </button>
-                  <button type="button" className="link muted small" data-tip={acts ? 'Its Activity' : 'Its chat'} onClick={() => openBot(r.id, acts ? 'acts' : 'chat')}>
-                    {digestLine(r)}
-                  </button>
+                  {(line =>
+                    line && (
+                      <button type="button" className="link muted small" data-tip={acts ? 'Its Activity' : 'Its chat'} onClick={() => openBot(r.id, acts ? 'acts' : 'chat')}>
+                        {line}
+                      </button>
+                    ))(digestLine(r))}
                   {r.done.map((l, i) => (
                     <div key={i} className="bots-digest-done">
                       <Icon name="check" size={12} />
