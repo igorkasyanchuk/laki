@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.96.0 · Dec 14, 2026
 
 - Notes and To-dos update live when Laki AI or a bot changes them; with an edit of yours not saved yet, a bar asks whether to load theirs or keep yours, so neither is lost unseen.
 - A batch's Cancel stops its running workers as Stop does and says which workspaces stay; no reduce starts after.
