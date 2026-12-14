@@ -111,8 +111,8 @@ export async function hookChanges(ws: Workspace, tree: string, g: (...args: stri
 // package.json's lint-staged, husky, simple-git-hooks and commitlint, or a script the hook text (husky's .husky/<name>
 // too) names, through npm, pnpm, yarn or bun, and the scripts those name. Only while such a hook is there: none,
 // nothing runs them
-const SHIP_HOOKS = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-push']
-const RUNNER_SPECS = [':(glob)**/.lintstagedrc', ':(glob)**/.lintstagedrc.*', ':(glob)**/lint-staged.config.*', ':(glob)**/lefthook.yml', ':(glob)**/.lefthook.yml', ':(glob)**/lefthook-local.yml', ':(literal).pre-commit-config.yaml', ':(glob)**/commitlint.config.*', ':(glob)**/.commitlintrc', ':(glob)**/.commitlintrc.*', ':(glob)**/package.json']
+export const SHIP_HOOKS = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-push']
+export const RUNNER_SPECS = [':(glob)**/.lintstagedrc', ':(glob)**/.lintstagedrc.*', ':(glob)**/lint-staged.config.*', ':(glob)**/lefthook.yml', ':(glob)**/.lefthook.yml', ':(glob)**/lefthook-local.yml', ':(literal).pre-commit-config.yaml', ':(glob)**/commitlint.config.*', ':(glob)**/.commitlintrc', ':(glob)**/.commitlintrc.*', ':(glob)**/package.json']
 const RUNNER_KEYS = ['lint-staged', 'husky', 'simple-git-hooks', 'commitlint']
 // the package.json scripts a text runs: npm run x, npm test, yarn x, pnpm x, bun run x
 export function scriptsRun(text: string): string[] {

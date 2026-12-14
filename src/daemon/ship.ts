@@ -4,7 +4,8 @@
 // loads (test/load-order.test.ts).
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
 import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, issueOfRemote, TRAILER, TRAILERS_MAX, withCloses, withTrailers } from '../shared/prTemplate.ts'
@@ -15,7 +16,8 @@ import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
 import { findWeakenedTests, type Weakened } from '../shared/shipTests.ts'
 import { reviewSteps } from './ai.ts'
 import * as cs from './codespace.ts'
-import { hookChanges } from './gitFence.ts'
+import { hookChanges, RUNNER_SPECS, SHIP_HOOKS } from './gitFence.ts'
+import { writeAtomic } from '../shared/conn.ts'
 import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
@@ -352,6 +354,68 @@ export async function weakenedIn(ws: Workspace, tree: string, from?: string) {
 
 // S8: the branch's hook files Ship's git would run as you (gitFence.ts hookChanges)
 export const hooksOf = (ws: Workspace, tree: string) => hookChanges(ws, tree, (...a) => git(ws, ...a), findProject(ws.project).path)
+// S22: the hooks Ship's git runs (core.hooksPath's folder, else git's own), copied as they are now into a 0700 folder of
+// Laki's (dest, in turns/: out of every sandbox) that its git then runs them from (core.hooksPath), so an agent still
+// running can't swap one after the check. Each file there that's in the worktree is checked against the tree checked
+// (its blob), or, one git ignores (husky's .husky/_), against the project's checkout as hookChanges does (allowed: the
+// user said run the branch's). Husky 9's .husky/_ (its hooks run ../<name>): .husky copied, so they still find theirs.
+// Changed since the check: throws. The folder git then runs hooks from. ponytail: a hook that runs a worktree file by
+// its path (not one of its own folder's) runs that from the worktree; the runners' config is checkSums'
+// a tree's files under pathspecs (magic too: ls-tree takes none), each with its blob: a diff from the empty tree
+async function treeFiles(ws: Workspace, tree: string, specs: string[]): Promise<[string, string][]> {
+  const empty = (await git(ws, 'hash-object', '-t', 'tree', '/dev/null')).trim()
+  const f = (await git(ws, 'diff-tree', '-r', '-z', '--no-renames', empty, tree, '--', ...specs)).split('\0')
+  const out: [string, string][] = []
+  for (let i = 0; i + 1 < f.length; i += 2) if (f[i].startsWith(':')) out.push([f[i + 1], f[i].split(' ')[3]])
+  return out
+}
+const blobId = (buf: Buffer, id: string) => createHash(id.length === 64 ? 'sha256' : 'sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex')
+export async function hooksSnap(ws: Workspace, tree: string, dest: string, allowed = false): Promise<string> {
+  const at = resolve(ws.path, (await git(ws, 'rev-parse', '--git-path', 'hooks')).trim())
+  const root = basename(at) === '_' && basename(dirname(at)) === '.husky' ? dirname(at) : at
+  rmSync(dest, { recursive: true, force: true })
+  mkdirSync(dest, { recursive: true, mode: 0o700 })
+  chmodSync(dest, 0o700)
+  if (existsSync(root)) cpSync(root, dest, { recursive: true, dereference: true })
+  const rel = relative(ws.path, root)
+  if (rel.startsWith('..') || isAbsolute(rel)) return join(dest, relative(root, at)) // git's own folder: no agent's to write
+  const blobs = new Map(await treeFiles(ws, tree, [`:(literal)${rel || '.'}`]))
+  const checkout = findProject(ws.project).path
+  for (const f of readdirSync(dest, { recursive: true, encoding: 'utf8' })) {
+    if (!statSync(join(dest, f)).isFile()) continue
+    const p = rel ? join(rel, f) : f
+    const buf = readFileSync(join(dest, f))
+    const id = blobs.get(p)
+    const same = () => {
+      try {
+        return readFileSync(join(checkout, p)).equals(buf)
+      } catch {
+        return false
+      }
+    }
+    if (id ? blobId(buf, id) !== id : !allowed && !same()) throw (rmSync(dest, { recursive: true, force: true }), new Error(`not shipped: ${p} changed since Laki checked it (a hook it runs as you): ship again`))
+  }
+  return join(dest, relative(root, at))
+}
+// S22: the hook runners' config (gitFence.ts RUNNER_SPECS: lint-staged's, lefthook's, package.json…) as checked, each
+// file's SHA-256 in a 0600 file (file: sha256sum's lines) the ship script checks before each hook and the push: one
+// changed on disk since, it stops (a runner reads its config as it runs). None when no hook Ship runs is there
+export async function runnerSums(ws: Workspace, tree: string, hooks: string, file: string): Promise<string | undefined> {
+  if (!SHIP_HOOKS.some(h => (statSync(join(hooks, h), { throwIfNoEntry: false })?.mode ?? 0) & 0o111)) return undefined
+  const lines: string[] = []
+  for (const [p, id] of await treeFiles(ws, tree, RUNNER_SPECS)) {
+    let buf: Buffer
+    try {
+      buf = readFileSync(join(ws.path, p))
+    } catch {
+      buf = Buffer.alloc(0)
+    }
+    if (blobId(buf, id) !== id) throw new Error(`not shipped: ${p} changed since Laki checked it (a hook runner's config): ship again`)
+    lines.push(`${createHash('sha256').update(buf).digest('hex')}  ${p}`)
+  }
+  writeAtomic(file, lines.map(l => `${l}\n`).join(''), 0o600)
+  return file
+}
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] } | { hooks: string[] }> {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')
@@ -422,7 +486,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // S8: hooks the branch added or changed run only at your yes (allowHooks: the sheet's Run them, laki ship
   // --allow-hooks), never an agent's or over remote access (main.ts agentNo, remoteNo)
   if (o.allowHooks && agentCaller(o.from)) throw new Error("an agent can't let Ship run the hooks its branch changed: it's the user's (ask them)")
-  const hooks = await hooksOf(ws, tree)
+  const hooks = await hooksOf(ws, all) // S22: the whole worktree's, a partial ship's too: its hooks run from disk
   if (hooks.length && o.allowHooks === undefined) return wsLog(ws, `ship: stopped, the branch changed hooks Ship would run as you: ${hooks.slice(0, 5).join(', ')}${hooks.length > 5 ? '…' : ''}`), { hooks }
   if (hooks.length) wsLog(ws, `ship: you said ${o.allowHooks === 'skip' ? 'skip the hooks' : "run the branch's changed hooks"}: ${hooks.slice(0, 5).join(', ')}`)
   // the last Done check's facts after the body (the template's too; none given and no template: shipWords' body, as the
@@ -448,19 +512,25 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // gh's and glab's index (below) without the gitlinks: a git status of theirs then goes into no submodule, whatever
   // its .git or its config are by then; it counts each as changed, which only their "uncommitted changes" warning says
   if (links.length) await gAt(ws, index, ['update-index', '--force-remove', '--', ...links])
+  // S22: its git runs your hooks from Laki's checked copy, the runners' config checked before each (a host's: as they are)
+  const snap = o.allowHooks === 'skip' || ws.host ? undefined : await hooksSnap(ws, all, `${index}.hooks`, o.allowHooks === true)
+  const sums = snap ? await runnerSums(ws, all, snap, `${index}.sums`) : undefined
   const script = [
     'set -e',
     // every git from here, gh's and glab's and a submodule's that one of them starts (git hands these on): no fsmonitor
-    // program, whatever a repo's config names. Not core.hooksPath: Ship runs your pre-commit and pre-push hooks
+    // program, whatever a repo's config names. Your pre-commit and pre-push hooks run, from Laki's copy (S22: hooksSnap)
     'n=${GIT_CONFIG_COUNT:-0}; export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.fsmonitor" "GIT_CONFIG_VALUE_$n=false"',
+    ...(snap ? ['n=$GIT_CONFIG_COUNT; export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.hooksPath" "GIT_CONFIG_VALUE_$n=$LAKI_HOOKS"'] : []),
+    // S22: the runners' config as checked, before each hook and the push (runnerSums)
+    'chk() { [ -n "${LAKI_SUMS:-}" ] || return 0; while IFS= read -r l; do f="${l#*  }"; h=$( (sha256sum -- "$f" 2>/dev/null || shasum -a 256 -- "$f" 2>/dev/null) | cut -d" " -f1); [ "$h" = "${l%%  *}" ] || { echo "Ship: hook config changed while shipping ($f): ship again"; exit 1; }; done < "$LAKI_SUMS"; }',
     // S8's Skip them: no hook of any git from here (commit's, push's)
     ...(o.allowHooks === 'skip' ? ['n=$GIT_CONFIG_COUNT; export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.hooksPath" "GIT_CONFIG_VALUE_$n=/dev/null"'] : []),
     // the commit: exactly the tree Laki checked ($LAKI_TREE) on the commit it checked from ($LAKI_PARENT), never the
     // worktree's index (the agent's to write while this runs). Your hooks run as git commit runs them, pre-commit on
     // an index of Laki's holding that tree (one that changes it stops the ship: ship again to check that); the branch
     // moves only from $LAKI_PARENT (update-ref's old value), else nothing is committed
-    'hook() { h=$(git rev-parse --git-path "hooks/$1") && shift && if [ -x "$h" ]; then "$h" "$@"; fi; }',
-    'trap \'rm -f "$LAKI_INDEX.c" "$LAKI_INDEX.msg"\' EXIT',
+    'hook() { chk; h=$(git rev-parse --git-path "hooks/$1") && shift && if [ -x "$h" ]; then "$h" "$@"; fi; }',
+    'trap \'rm -f "$LAKI_INDEX.c" "$LAKI_INDEX.msg" "$LAKI_INDEX.sums"; rm -rf "$LAKI_INDEX.hooks"\' EXIT',
     'w="$LAKI_PARENT"', // what's pushed: the commit checked (or made on it), never what HEAD is by then
     'if [ "$(git rev-parse "$LAKI_PARENT^{tree}")" != "$LAKI_TREE" ]; then',
     '  m="$LAKI_INDEX.msg"; printf "%s\\n" "$LAKI_MSG" | git stripspace > "$m"',
@@ -476,7 +546,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     '  w="$c"',
     '  hook post-commit || true',
     'fi',
-    ...(mode === 'commit' ? [] : ['git push origin "$w:refs/heads/$LAKI_BRANCH"', 'git branch -q -u "origin/$LAKI_BRANCH" "$LAKI_BRANCH" 2>/dev/null || true']),
+    ...(mode === 'commit' ? [] : ['chk', 'git push origin "$w:refs/heads/$LAKI_BRANCH"', 'git branch -q -u "origin/$LAKI_BRANCH" "$LAKI_BRANCH" 2>/dev/null || true']),
     ...(mode !== 'pr'
       ? []
       : [
@@ -491,7 +561,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const words: Record<string, string> = prTitle ? { LAKI_TITLE: prTitle, LAKI_BODY: body ?? '' } : {}
   const made = `${index}.made`
   await exec(ws, 'rm', ['-f', made]).catch(() => {}) // a ship's before that never got to its scan
-  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_PARENT: parent, LAKI_INDEX: index, LAKI_MADE: made, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_PARENT: parent, LAKI_INDEX: index, LAKI_MADE: made, ...(snap && { LAKI_HOOKS: snap }), ...(sums && { LAKI_SUMS: sums }), ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
   sessions.get(tab.id)!.onExit = code => {
     changed()
     pushedMaybe(ws.id) // pushed: the timer's scans ask gh for its PR again

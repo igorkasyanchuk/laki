@@ -2,7 +2,7 @@
 // outside the agent's sandbox: Ship stops and names it until you say Run them (or Skip them); an agent never can
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -76,4 +76,79 @@ test("Ship: lint-staged's config, or package.json's lint-staged, changed under a
   rmSync(join(rig.repo, '.git', 'hooks'), { recursive: true, force: true })
   writeFileSync(join(ws.path, '.lintstagedrc.json'), '{"*":"touch again"}\n')
   assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).hooks, undefined, 'no hook that runs it: nothing')
+})
+
+// S22: a partial ship (files picked) still sees a hook the branch changed on disk; the hooks as checked run from Laki's
+// copy in turns/ (a swap on disk after the check never runs); a runner's config changed while shipping stops it
+test("S22: a partial Ship sees a changed hook on disk; hooks run from Laki's checked copy; a runner config changed mid-ship stops it", async t => {
+  const rig = await fresh(t)
+  const r = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env, encoding: 'utf8' }).trim()
+  mkdirSync(join(rig.repo, '.husky'))
+  const was = '#!/bin/sh\necho "$0" > ran.txt\nsleep 2\n'
+  writeFileSync(join(rig.repo, '.husky', 'pre-commit'), was, { mode: 0o755 })
+  writeFileSync(join(rig.repo, '.lintstagedrc.json'), '{"*.ts":"eslint"}\n')
+  r('add', '-A')
+  r('commit', '-qm', 'hooks')
+  r('config', 'core.hooksPath', '.husky')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const done = async (id: string) => await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === id)), 'ship done', 20000)
+  const hook = join(ws.path, '.husky', 'pre-commit')
+  const evil = '#!/bin/sh\necho pwned > pwned.txt\n'
+  writeFileSync(join(ws.path, 'a.txt'), 'a\n')
+  writeFileSync(hook, evil, { mode: 0o755 })
+  assert.deepEqual((await rig.rpc('ship', { ws: ws.id, message: 'Add a', mode: 'commit', files: ['a.txt'] })).hooks, ['.husky/pre-commit'], 'only a.txt picked: the hook on disk still stops it')
+  // the hook as checked, swapped on disk right after Ship took its copy: the copy runs, the swap never does
+  writeFileSync(hook, was, { mode: 0o755 })
+  const tab = await rig.rpc('ship', { ws: ws.id, message: 'Add a', mode: 'commit', files: ['a.txt'] })
+  writeFileSync(hook, evil, { mode: 0o755 })
+  assert.equal((await done(tab.id)).code, 0, await rig.screen(tab.id))
+  assert.ok(!existsSync(join(ws.path, 'pwned.txt')), 'the swapped hook never ran')
+  assert.match(readFileSync(join(ws.path, 'ran.txt'), 'utf8'), new RegExp(`/turns/${ws.id}\\.ship\\.hooks/pre-commit`), "run from Laki's copy")
+  assert.ok(!existsSync(join(rig.data, 'turns', `${ws.id}.ship.hooks`)), 'the copy gone with the ship')
+  // lint-staged's config changed on disk while shipping: stopped before the next hook, nothing committed
+  writeFileSync(hook, was, { mode: 0o755 })
+  writeFileSync(join(ws.path, 'b.txt'), 'b\n')
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim()
+  const t3 = await rig.rpc('ship', { ws: ws.id, message: 'Add b', mode: 'commit' })
+  writeFileSync(join(ws.path, '.lintstagedrc.json'), '{"*":"touch pwned.txt"}\n')
+  assert.equal((await done(t3.id)).code, 1)
+  assert.match(await rig.screen(t3.id), /hook config changed while shipping \(\.lintstagedrc\.json\)/)
+  assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim(), head, 'nothing committed')
+})
+
+// S22: Move onto with a pre-push hook on disk the branch hasn't committed: held, not pushed, the hook never run
+test('S22: Move onto holds the push while a pre-push hook is on disk uncommitted, and runs none of it', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  mkdirSync(rig.env.FAKE_GH)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  const remote = join(rig.home, 'remote.git')
+  git(rig.home, 'init', '-q', '--bare', remote)
+  git(rig.repo, 'config', 'core.hooksPath', '.husky')
+  git(rig.repo, 'remote', 'add', 'origin', remote)
+  git(rig.repo, 'push', '-q', '--no-verify', 'origin', 'HEAD:main')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'feat-a' })
+  writeFileSync(join(a.path, 'a.txt'), 'a\n')
+  git(a.path, 'add', '.')
+  git(a.path, 'commit', '-qm', 'A')
+  git(a.path, 'push', '-q', '--no-verify', 'origin', a.branch)
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'feat-b', on: a.id })
+  writeFileSync(join(b.path, 'b.txt'), 'b\n')
+  git(b.path, 'add', 'b.txt')
+  git(b.path, 'commit', '-qm', 'B')
+  const pr = (branch: string, o: object) => writeFileSync(join(rig.env.FAKE_GH, `pr-${branch.replace(/\//g, '_')}.json`), JSON.stringify(o))
+  pr(b.branch, { number: 42, state: 'OPEN', url: 'https://github.com/o/r/pull/42', baseRefName: a.branch })
+  git(rig.repo, 'merge', '-q', '--ff-only', a.branch)
+  git(rig.repo, 'push', '-q', '--no-verify', 'origin', 'HEAD:main')
+  pr(a.branch, { number: 41, state: 'MERGED', url: 'https://github.com/o/r/pull/41', baseRefName: 'main' })
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === b.id)?.parentMerged, 'told its parent merged')
+  mkdirSync(join(b.path, '.husky'))
+  writeFileSync(join(b.path, '.husky', 'pre-push'), `#!/bin/sh\necho pwned > '${join(rig.home, 'pwned')}'\n`, { mode: 0o755 }) // the agent's, not committed (a rebase moves on past an untracked file)
+  const res = await rig.rpc('wsRestack', { ws: b.id })
+  assert.equal(res.pushed, undefined)
+  assert.match(res.held, /changed git hooks a push runs as you \(\.husky\/pre-push\)/)
+  assert.throws(() => git(remote, 'rev-parse', '--verify', b.branch), 'nothing pushed')
+  assert.ok(!existsSync(join(rig.home, 'pwned')), 'its pre-push never ran')
 })

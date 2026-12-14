@@ -15,9 +15,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
 import { changed, exec, findProject, findWs, git, gitGuard, prs, SAFE_GIT, rtOf, save, send, state, tabsOf, tracked, wsLog, wsRm } from './core.ts'
-import { scanStats, splitPlan } from './files.ts'
+import { scanStats, splitPlan, treeOf, turnIndex } from './files.ts'
 import { scanPRs } from './pr.ts'
-import { hooksOf, shipSecrets } from './ship.ts'
+import { hooksOf, hooksSnap, shipSecrets } from './ship.ts'
 
 type NewOn = { on?: unknown; project?: unknown; base?: unknown }
 // wsNew's: on, a workspace whose branch it starts from
@@ -104,12 +104,21 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
     const base = ((follow && stackBase(ws)) || onto).replace(/^origin\//, '')
     // S17: Ship's checks before the push (it publishes): a secret not passed yet or a hook the branch changed (a push
     // runs pre-push as you) holds it, for Ship to show and you to pass; its PR's base still moves
-    const tree = await git(ws, 'rev-parse', 'HEAD^{tree}')
-    const found = await shipSecrets(ws, tree).then(r => r.found.length, () => -1)
-    const hooks = found ? [] : await hooksOf(ws, tree).catch(() => ['(not checked)'])
+    // S22: the commit checked is the one pushed (its SHA, never HEAD by then); the hooks as on disk (uncommitted edits
+    // too: a push runs pre-push from there), run from Laki's checked copy (hooksSnap; a host's: none run)
+    const sha = (await git(ws, 'rev-parse', 'HEAD')).trim()
+    const tree = (await git(ws, 'rev-parse', `${sha}^{tree}`)).trim()
+    const found = await shipSecrets(ws, tree, new Set(ws.secretOk ?? []), sha).then(r => r.found.length, () => -1)
+    const all = found ? '' : await treeOf(ws, true).catch(() => '')
+    const hooks = found ? [] : all ? await hooksOf(ws, all).catch(() => ['(not checked)']) : ['(not checked)']
     held = found > 0 ? `${found} possible secret${found === 1 ? '' : 's'} in it` : found < 0 ? "its secret check didn't run" : hooks.length ? `it changed git hooks a push runs as you (${hooks.slice(0, 3).join(', ')})` : undefined
+    const dest = await turnIndex(ws, 'restack.hooks')
+    const hp = held || ws.host ? undefined : await hooksSnap(ws, all, dest).catch(e => void (held = (e as Error).message.replace(/^not shipped: /, '').replace(/: ship again$/, '')))
     if (held) wsLog(ws, `restack: not pushed, ${held}: ship it to look and push`)
-    else await git(ws, 'push', '--force-with-lease', 'origin', `HEAD:${ws.branch}`).then(() => (pushed = true), e => wsLog(ws, `restack: not pushed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
+    else
+      await git(ws, ...(hp ? ['-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${hp}`] : SAFE_GIT), 'push', '--force-with-lease', 'origin', `${sha}:refs/heads/${ws.branch}`)
+        .then(() => (pushed = true), e => wsLog(ws, `restack: not pushed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
+        .finally(() => !ws.host && rmSync(dest, { recursive: true, force: true }))
     await exec(ws, 'gh', ['pr', 'edit', String(pr.number), '--base', base], { timeout: 30000 }).catch(e => wsLog(ws, `restack: its PR's base not changed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
     void scanPRs()
   }

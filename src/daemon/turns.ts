@@ -510,7 +510,7 @@ export function turnsTidy() {
     if (f === 'inflight.json') fly(m => { for (const id of Object.keys(m)) if (!state.tabs.some(t => t.id === id)) delete m[id] }) // R3: closed tabs'
     else if (f.endsWith('.json')) {
       if (!here.has(f)) turnsGone(f.slice(0, -5))
-    } else if (!live.has(f)) rmSync(join(turnDir, f), { force: true })
+    } else if (!live.has(f) && !(f.endsWith('.hooks') && (statSync(join(turnDir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) > Date.now() - 600e3)) rmSync(join(turnDir, f), { recursive: true, force: true }) // S22: a ship's hooks copy (a folder), not one still shipping
   }
   for (const id of cuts.keys()) if (!state.tabs.some(t => t.id === id)) cuts.delete(id)
   for (const id of sides.keys()) if (!state.tabs.some(t => t.id === id)) sides.delete(id) // closed tabs' side chats
