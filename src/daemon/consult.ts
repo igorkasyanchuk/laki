@@ -1,9 +1,11 @@
 // A17: laki consult (laki_consult, tabConsult): one question to another agent, its one answer back, no tab and no chat
 // kept. aiOnce on that agent's profile (claude -p, codex exec, an ACP agent's one turn) in the workspace's folder, read
-// only (claude's Read, Grep and Glob; codex's read-only sandbox with its shell; an ACP agent with no MCP server), its
-// process group gone as it answers, fails or is stopped (the caller gone: main.ts' gone). Each one kept in
-// <data>/consults/<ws>.json (0600, the newest CONSULTS) for Info's Consultations, a consult event to the windows.
-// main.ts asks the user first for another workspace's (crossAsk), as a send
+// only (claude's Read, Grep and Glob; codex with no shell; an ACP agent with no MCP server), S27: in the wrapper sandbox
+// (wrapBox.ts consultBox: that workspace and its git read, no other's, nothing of Laki's data folder or SECRET_HOME;
+// none on this computer: a sandboxed caller's refused, rpcGates' boxNo), its process group gone as it answers, fails or
+// is stopped (the caller gone: main.ts' gone). Its answer redacted (share.ts), kept in <data>/consults/<ws>.json (0600,
+// the newest CONSULTS) for Info's Consultations, a consult event to the windows; an agent lists its own workspace's
+// only (rpcGates' OWN_READS). main.ts asks the user first for another workspace's (crossAsk), as a send
 // ponytail: agy (gemini) runs its own shell and file tools as its settings allow (aiAcp.ts): read only there only when
 // its settings ask (then refused); Laki can't turn them off over ACP
 import { randomUUID } from 'node:crypto'
@@ -14,6 +16,7 @@ import type { ConsultRecord, Preset } from '../shared/types.ts'
 import { aiOnce } from './ai.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
 import { dir } from './dir.ts'
+import { redact } from './share.ts'
 
 const CONSULTS = 50
 const AGENTS = ['claude', 'codex', 'grok', 'gemini', 'opencode'] as const
@@ -39,8 +42,9 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
   try {
     rec.answer = (
-      await aiOnce({ prompt, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal: p.signal, onCall: c => Object.assign(rec, { model: c.model, ms: c.ms, ...(c.cost !== undefined && { cost: c.cost }) }) })
+      await aiOnce({ prompt, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, box: ws, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal: p.signal, onCall: c => Object.assign(rec, { model: c.model, ms: c.ms, ...(c.cost !== undefined && { cost: c.cost }) }) })
     ).slice(0, ANSWER_MAX)
+    rec.answer = redact(rec.answer) // a key it read in a file: never kept, nor handed on
     rec.ok = true
     return { id: rec.id, answer: rec.answer, model: rec.model, ms: rec.ms, ...(rec.cost !== undefined && { cost: rec.cost }) }
   } catch (e) {

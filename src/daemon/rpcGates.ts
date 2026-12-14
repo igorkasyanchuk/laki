@@ -8,6 +8,7 @@ import { capRaises } from './cap.ts'
 import { fromTab, type Params } from './agentAsks.ts'
 import { AGENT_NO, AGENT_SETTINGS_OK, FROM, REMOTE_KEYS, REMOTE_NO } from './gates.ts'
 import { isAgent, MASK, neverAsks, type Tab, type Workspace } from '../shared/types.ts'
+import { wrapBin } from './wrapBox.ts'
 
 // a settingsSet that changes one of these (sent back unchanged is fine: Settings saves them all)
 const changes = (p: Params, keys: (k: string) => boolean) => Object.keys(p ?? {}).some(k => keys(k) && JSON.stringify(p[k]) !== JSON.stringify((core.state.settings as Record<string, unknown> | undefined)?.[k]))
@@ -70,6 +71,7 @@ function boxNo(method: string, p: Params) {
   // workspace's only (agentNo's; hidden: none, first), and only into a sandbox
   if (method === 'wsFork') (ws => (hiddenNo(core.agentCaller(p.from), ws, String(p.id ?? '')), ws.id === core.agentCaller(p.from) && core.forkAgent(ws.id)?.sandbox !== true && no('fork a workspace into a terminal or an agent outside a sandbox')))(core.findWs(String(p.id ?? '')))
   if (method === 'run') no('start a Run ▾ action')
+  if (method === 'tabConsult' && !wrapBin()) no('consult another agent here: no OS sandbox on this computer to run it in (laki_consult reads in one)') // S27: consultBox's
   if (method === 'device' && (p.op === 'windows' || (p.op === 'shot' && String(p.app ?? '').trim()))) no("see other apps' windows (Laki's Screen Recording, not its sandbox's; the simulator is fine)")
   if (method === 'wsUpdate') no('update a branch through Laki (the merge and its git hooks run outside its sandbox)')
   if (method === 'projectAdd') no('add a project (a repo it made, its hooks and config run as you once a workspace starts there)')
@@ -162,7 +164,7 @@ const newLogin = (p: Params) => {
 // crossAsk's rule, the orchestrator's laki diff), as its sandbox reads no other worktree (wrap.ts denies the data
 // folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17); #8's
 // canvas calls write too, its own workspace's canvas only
-const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'artifactsFor', 'artifactRead', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'splitPlan', 'overlapCheck', 'prLog', 'fileWeb'])
+const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'artifactsFor', 'artifactRead', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'splitPlan', 'overlapCheck', 'prLog', 'fileWeb', 'consultList'])
 // a workspace's thing an agent acts on (a share, a tunnel, a run, an extension's Always there): its own workspace's or a
 // worker's it started (laki new from its tab); Recording mode's hidden one is none (hiddenNo, first)
 export const ownWs = (me: string, ws: Workspace | undefined, ref: string) => (hiddenNo(me, ws, ref), !!ws && (ws.id === me || ws.from === me))

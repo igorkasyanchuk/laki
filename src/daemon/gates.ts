@@ -501,7 +501,7 @@ export const GATES: Record<string, Gate> = {
   tabMode: { who: 'from', agent: 'own', remote: 'full' },
   tabNew: { who: 'caller', agent: 'own', remote: 'answer', client: { scope: 'create', ws: 'ws' } },
   tabConsult: { who: 'caller', agent: 'ok', remote: 'answer' }, // A17: laki consult (another workspace's: crossAsk)
-  consultList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  consultList: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // S27: an agent's own workspace's only (rpcGates' OWN_READS)
   tabPath: { who: 'from', agent: { no: "find a file by a terminal's folder (the user's ⌘-click)" }, remote: 'no' },
   tabReopen: { who: 'from', agent: 'own', remote: 'full' },
   tabSet: { who: 'from', agent: 'own', remote: 'full' },

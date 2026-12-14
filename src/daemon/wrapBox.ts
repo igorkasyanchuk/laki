@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:f
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { ptySock } from '../ptyhost/proto.ts'
-import { type Agent, isAccountAgent, isAgent, netList, type Tab } from '../shared/types.ts'
+import { type Agent, isAccountAgent, isAgent, netList, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { bwrapArgv, ownBoxOn, type WrapIn, wrapProfile, wrapRefused } from '../shared/wrap.ts'
 import { accountEnv, accountFor } from './accounts.ts'
@@ -137,6 +137,26 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
   const ds: string[] = []
   for (let i = 1; i < params.length; i += 2) (out[`LAKI_SB_D${ds.length}`] = params[i]), ds.push(`-D "$LAKI_SB_D${ds.length}"`)
   return { cmd: `${q(bin)} -f "$LAKI_SB_FILE" ${ds.join(' ')} /bin/sh -c "$LAKI_SB_CMD"`, env: out }
+}
+// S27: a consult's agent CLI (laki_consult: ai.ts aiOnce's box) in the wrapper sandbox, read only: it writes temp
+// folders, its agent's own config and its account's folder, nothing of the workspace; it reads the workspace and its
+// repo's git, no other workspace's or project's files (on this Mac), nothing of Laki's data folder but the call's own
+// files (read), none of SECRET_HOME. No sandbox on this computer: undefined (rpcGates' boxNo refuses a sandboxed
+// caller's consult then; anyone else's runs as it did). The rules in a 0600 file of run/, gone with done (as a bot's)
+export function consultBox(ws: Workspace, agent: Agent, write: string[] = []) {
+  const bin = wrapBin()
+  if (!bin) return undefined
+  const linux = process.platform === 'linux'
+  const tmp = linux ? [...new Set([realOf('/tmp'), realOf(tmpdir())])] : [realOf('/tmp'), dirname(realOf(tmpdir()))]
+  const proj = state.projects.find(p => p.id === ws.project)
+  const repoGit = proj?.path && proj.path !== ws.path ? [join(proj.path, '.git')] : []
+  const others = [...state.projects.filter(p => !p.host && p.path), ...state.workspaces.filter(w => w.id !== ws.id && !w.host && w.path)].map(x => realOf(x.path))
+  const o: WrapIn = { agent, worktree: tmp[0], home: realOf(homedir()), tmp, write: write.map(realOf), data: realOf(dir), allowRead: [ws.path, ...repoGit].map(realOf), denyRead: others, ptySock: realOf(ptySock()) }
+  return (cmd: string, args: string[], read: string[] = []) => {
+    const w = { ...o, allowRead: [...o.allowRead!, ...read.map(realOf)] }
+    const file = linux ? argsFile(bwrapArgv(w, existsSync), 'consult') : sbFile(wrapProfile(w), 'consult')
+    return { ...(linux ? bwrapRun(bin, file, cmd, args) : { cmd: bin, args: ['-f', file, cmd, ...args] }), done: () => rmSync(file, { force: true }) }
+  }
 }
 // a write the wrapper refused, as the tab printed it (Operation not permitted for a path out of where it works): the
 // tab's boxed, its card's Restart without the wrapper

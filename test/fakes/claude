@@ -62,6 +62,9 @@ if (args[0] === '-p' && args[args.indexOf('--output-format') + 1] === 'json') {
   const done = result => process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, session_id, total_cost_usd: 0.002, usage: { input_tokens: 10, output_tokens: 5 } }))
   if (prompt.startsWith('side')) return done(`Answer from ${session_id} in ${process.cwd()}`)
   if (prompt.startsWith('fail')) return process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'it broke' })), (process.exitCode = 1)
+  if (prompt.startsWith('cat ')) { // a consult's Read (S27): the file, or why not (its sandbox's refusal)
+    try { return done(fs.readFileSync(prompt.slice(4).trim(), 'utf8')) } catch (e) { return done(`refused ${e.code}`) }
+  }
   if (prompt.startsWith('words')) return done(`Just words: ${prompt}`)
   if (prompt.startsWith('slow')) return setTimeout(() => {}, 60000)
   if (prompt.startsWith('data')) return done('Done.\n\n```json\n{"data": {"n": 9}}\n```')

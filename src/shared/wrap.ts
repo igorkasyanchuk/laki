@@ -58,6 +58,7 @@ export type WrapIn = {
   data?: string // Laki's data folder: no file in it read, nor its folders listed (its secrets, ones made later too), but
   // walked through (a stat, a realpath of its worktree in it), so file-read-data only: file-read* breaks the path to them
   allowRead?: string[] // read back out of it, never written: its hook and plugin files, pasted pictures (what it writes too)
+  denyRead?: string[] // S27: folders whose files it may not read (a consult's: other workspaces and projects), walked through as the data folder is; allowRead's inside them read back, then theirs inside those hidden again. Never one that holds the home folder or the data folder (its CLI and config there)
   skills?: string[] // Share my skills' folders (daemon/shareSkills.ts), real paths: read though another agent's folder holds them; never one in a secret or Laki's data, nor one that holds a denied folder (~, ~/.claude)
   net?: 'all' | 'list' | 'off' // list: no network but this Mac's (the daemon, Laki's proxy: daemon/netProxy.ts, its HTTPS_PROXY); all, unset: as it is
   sockets?: string[] // unix sockets it may reach whatever its net (a bot's laki mcp: daemon/ai.ts mcpBridge)
@@ -92,6 +93,7 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
   const shut = [...SECRET_HOME.map(h), ...SECRET_FILES.map(h), ...(o.data ? [o.data] : [])].map(trim)
   const deny = [...shut, ...others.map(h)].map(trim)
   const skills = [...new Set((o.skills ?? []).map(trim))].filter(p => p.startsWith('/') && !p.includes('\0') && !shut.some(d => within(p, d)) && !deny.some(d => within(d, p))).map(p => ref(p))
+  const hid = hidden(o)
   const text = [
     '(version 1)',
     '(allow default)',
@@ -101,6 +103,9 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
     // Laki's own git reads outside the sandbox (a program to run). What git commit writes there allowed back (gitDirs)
     `(deny file-write* ${ref(`${o.worktree.replace(/\/+$/, '')}/.git`)})`,
     ...(git.length ? [`(allow file-write*\n  ${git.join('\n  ')})`] : []),
+    ...(hid.hide.length ? [`(deny file-read-data\n  ${hid.hide.map(p => ref(p)).join('\n  ')})`] : []), // S27: before the data folder's and the secrets' rules, so theirs win
+    ...(hid.open.length ? [`(allow file-read-data\n  ${hid.open.map(p => ref(p)).join('\n  ')})`] : []),
+    ...(hid.nested.length ? [`(deny file-read-data\n  ${hid.nested.map(p => ref(p)).join('\n  ')})`] : []),
     ...(data ? [`(deny file-read-data ${data})`] : []),
     ...(back.length ? [`(allow file-read-data\n  ${back.join('\n  ')})`] : []), // never one with none: that allows every read
     `(deny file-read*\n  ${reads.join('\n  ')})`,
@@ -113,6 +118,16 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
     '',
   ].join('\n')
   return { text, params }
+}
+// S27: denyRead as the rules take it: the folders hidden (none that holds the home folder or the data folder), what of
+// allowRead lies inside them (read back), and the hidden ones inside that again
+function hidden(o: Pick<WrapIn, 'denyRead' | 'allowRead' | 'home' | 'data'>) {
+  const trim = (p: string) => p.replace(/\/+$/, '') || '/'
+  const within = (p: string, d: string) => p === d || p.startsWith(`${d}/`)
+  const keep = [trim(o.home), ...(o.data ? [trim(o.data)] : [])]
+  const hide = [...new Set((o.denyRead ?? []).map(trim))].filter(p => p.startsWith('/') && !p.includes('\0') && !keep.some(k => within(k, p)))
+  const open = [...new Set((o.allowRead ?? []).map(trim))].filter(p => hide.some(d => within(p, d)))
+  return { hide, open, nested: hide.filter(d => open.some(p => d !== p && within(d, p))) }
 }
 // #5: a shared MCP server's process (McpServer.sandbox; daemon/mcpShare.ts): one process every agent's calls go
 // through, so a wrapped agent's tab can't reach past its own sandbox by it. It reads none of SECRET_HOME and SECRET_FILES (keys, tokens,
@@ -157,6 +172,7 @@ export function bwrapArgv(o: WrapIn, there: (path: string) => boolean = () => tr
     ...['--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'],
     ...(data && there(data) ? ['--tmpfs', data] : []),
     ...(data ? (o.allowRead ?? []).map(trim).filter(p => within(p, data)) : []).flatMap(p => ['--ro-bind-try', p, p]),
+    ...(h => [...h.hide.filter(there).flatMap(p => ['--tmpfs', p]), ...h.open.flatMap(p => ['--ro-bind-try', p, p]), ...h.nested.filter(there).flatMap(p => ['--tmpfs', p])])(hidden(o)), // S27
     ...[o.worktree, ...o.tmp, ...(o.write ?? []), ...mine.map(h)].map(trim).flatMap(p => ['--bind-try', p, p]),
     ...(there(git) ? ['--ro-bind', git, git] : []),
     ...(o.gitDirs ?? []).map(trim).flatMap(p => ['--bind-try', p, p]),

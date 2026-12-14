@@ -94,11 +94,11 @@
   with its parent. Tested in `test/daemon.test.ts` (U20) and `test/units-more.test.ts` (`foldHelpers`).
 - A17, laki consult: `tabConsult` (`laki consult`, laki_consult; consult.ts) runs aiOnce on that agent's profile (claude,
   codex, grok, agy, opencode; its model and effort when given, the model through core's `modelCheck`) with `cwd` the workspace's folder and `read` (claude's
-  `--tools Read,Grep,Glob`; codex's read-only sandbox with its shell; an ACP agent with no MCP server and its asks refused; agy's own tools run as its settings allow, ponytail), one prompt, one
+  `--tools Read,Grep,Glob`; codex with no shell; an ACP agent with no MCP server and its asks refused; agy's own tools run as its settings allow, ponytail), S27: in the wrapper sandbox (wrapBox.ts `consultBox`: the workspace and its repo's git read, no other workspace's or project's files, nothing of the data folder but the call's own, no SECRET_HOME; no sandbox on this computer: a sandboxed caller's refused in rpcGates' `boxNo`), one prompt, one
   answer, its process group gone as it ends or as its caller goes (`gone`). Another workspace's: `crossAsk` first; an
   archived or SSH one refused. Each kept (`ConsultRecord`: who asked, agent, model, prompt, answer, ms, cost, ok or why) in
-  `<data>/consults/<ws>.json` (0600, the newest 50), a `consult` event; `consultList` reads them, newest first (Info's
-  *Consultations*, the `consults` cap).
+  `<data>/consults/<ws>.json` (0600, the newest 50; the answer through share.ts `redact`), a `consult` event; `consultList` reads them, newest first (Info's
+  *Consultations*, the `consults` cap; an agent its own workspace's only: `OWN_READS`).
 - tabs and agents: `tabNew`/`tabClose` (a terminal's workspace, `term` or a Terminals one, goes with its last tab, closed or exited: core.ts `termGone`; a tab's name: `addTab`, `freeName` numbers it; an agent tab after the
   workspace's first, with a prompt, is `<agent>: <taskTitle(prompt)>` (`shared/types.ts`: its first words, no URLs, paths,
   flags or please), `titled`; one without takes its first prompt's words, `titleFrom`: claude's UserPromptSubmit `prompt`,

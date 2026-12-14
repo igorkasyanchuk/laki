@@ -24,7 +24,8 @@ import { codexCost } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
-import type { BotFallback, MemoryFrom } from '../shared/types.ts'
+import type { BotFallback, MemoryFrom, Workspace } from '../shared/types.ts'
+import { consultBox } from './wrapBox.ts'
 import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
@@ -1202,7 +1203,7 @@ const CODEX_TOOLS = ['shell_tool', 'unified_exec', 'apps', 'browser_use', 'compu
 // that agent's model, effort, env and account, 10 minutes. perm (an extension's AI source or action, its id): the user's
 // own config too (its MCP servers; claude's tools: the ones it may use unasked, its other asks refused; codex's sandbox
 // read-only)
-export async function aiOnce(o: { prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; cwd?: string /* A17: a consult's workspace (else Laki AI's folder) */; read?: boolean /* A17: it may read files there, nothing more */; preset?: Preset & { agent: 'claude' | 'codex' | 'grok' | 'gemini' | 'opencode' }; via?: { backend: AiBackend; preset?: string }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
+export async function aiOnce(o: { prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; cwd?: string /* A17: a consult's workspace (else Laki AI's folder) */; read?: boolean /* A17: it may read files there, nothing more */; box?: Workspace /* S27: a consult's: its CLI in that workspace's read-only sandbox (wrapBox.ts consultBox) */; preset?: Preset & { agent: 'claude' | 'codex' | 'grok' | 'gemini' | 'opencode' }; via?: { backend: AiBackend; preset?: string }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
   const s = state.settings?.ai ?? {}
   const agent = !!o.preset // the preset's model, effort, env and account
   // perm: an extension's id, the user's own config: claude asks you for a tool it may not use unasked in the app, not in
@@ -1216,20 +1217,24 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const model = agent ? o.preset!.model : fast || pre?.model?.trim() || s.models?.[backend]
   const call: AiCall = { at: Date.now(), backend, model: model || backend, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
   if (isAcp(backend)) return acpOnce(o, backend, call, pre, model, agent ? pre?.effort : pre?.effort || s.efforts?.[backend])
+  const acct = accountEnv(pre?.account ?? accountUsed(backend))
+  const box = o.box && consultBox(o.box, backend, Object.values(acct))
   const effort = effortArgs(backend, agent ? (o.preset!.effort ?? '') : pre?.effort)
   const cfg = userCfg && backend === 'claude' ? secretFile(JSON.stringify({ mcpServers: { laki_ask: mcpWith({ LAKI_PERM_EXT: o.perm! }) } }), 'json') : undefined
   const sys = backend === 'claude' ? sysArgs(o.system) : undefined // its instructions in a 0600 file when claude takes one (ps shows argv)
   const args =
     backend === 'claude'
       ? ['-p', '--output-format', 'json', '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', o.read ? 'Read,Grep,Glob' : '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
-      : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.filter(f => !o.read || !f.endsWith('_exec') && f !== 'shell_tool').flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
+      : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
   mkdirSync(home, { recursive: true })
-  const env = { ...process.env, ...state.settings?.env, ...pre?.env, ...accountEnv(pre?.account ?? accountUsed(backend)), ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
+  const env = { ...process.env, ...state.settings?.env, ...pre?.env, ...acct, ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
   let answer = ''
   try {
     const out = await new Promise<string>((ok, no) => {
       // a group of its own: a stop or a timeout ends its MCP servers and tools too
-      const c = execGroup(backend, args, { cwd: o.cwd ?? home, env, maxBuffer: 16 << 20, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? 'printed more than 16 MB' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
+      const r = box ? box(backend, args, [cfg, sys?.file].filter((f): f is string => !!f)) : { cmd: backend, args, done: () => {} }
+      const c = execGroup(r.cmd, r.args, { cwd: o.cwd ?? home, env, maxBuffer: 16 << 20, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? 'printed more than 16 MB' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
+      c.once('close', r.done).once('error', r.done)
       own(c, o.name ?? `Laki AI · ${backend}`, agent ? o.stop : 'ai') // an extension's: agent:<id>, its runs (widgets.ts stopAgents)
     })
     let text = ''
@@ -1273,7 +1278,9 @@ async function acpOnce(o: Parameters<typeof aiOnce>[0], backend: 'grok' | 'gemin
   mkdirSync(home, { recursive: true })
   let answer = ''
   try {
-    const d = await acpTurn({ backend, key: `${backend}:${pre?.name ?? ''}`, cwd: o.cwd ?? home, env: { ...process.env, ...state.settings?.env, ...pre?.env }, system: o.system, prompt: o.prompt, model, effort, signal: o.signal, timeout: 300_000, file: secretFile, rm: f => rmSync(f, { force: true }), name: o.name ?? `Laki AI · ${backend}` })
+    const made: string[] = [] // its files (instructions), read in its sandbox
+    const box = o.box && consultBox(o.box, backend)
+    const d = await acpTurn({ backend, key: `${backend}:${pre?.name ?? ''}`, cwd: o.cwd ?? home, env: { ...process.env, ...state.settings?.env, ...pre?.env }, system: o.system, prompt: o.prompt, model, effort, signal: o.signal, timeout: 300_000, file: (data, ext) => (f => (made.push(f), f))(secretFile(data, ext)), rm: f => rmSync(f, { force: true }), name: o.name ?? `Laki AI · ${backend}`, ...(box && { wrap: (cmd: string, args: string[]) => box(cmd, args, made) }) })
     usageSkip(d.session)
     Object.assign(call, { in: d.in, out: d.out, ...(d.cached && { cachedIn: d.cached }), ...(d.model && { model: d.model }) })
     if (!d.text.trim()) throw new Error(`${backend}: no answer`)

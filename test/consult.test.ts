@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fresh } from './helpers.ts'
+
+// S27: laki_consult's agent in the wrapper sandbox (wrapBox.ts consultBox), read only: its own workspace read, not Laki's
+// data folder (daemon.json: the daemon's token), not another workspace's or its project's checkout; a key it read is
+// redacted before it's kept or answered; consultList is an agent's own workspace's only (rpcGates' OWN_READS). The real
+// sandbox-exec on a Mac (bubblewrap on Linux when it's there; none: the reads aren't checked)
+test("S27: a consult reads its own workspace only, its answer redacted; consultList is an agent's own workspace's", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const one = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
+  const two = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'two' })
+  const key = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123'
+  writeFileSync(join(one.path, 'mine.txt'), `hello ${key}\n`)
+  writeFileSync(join(two.path, 'theirs.txt'), 'theirs\n')
+  writeFileSync(join(rig.repo, 'main.txt'), 'main\n')
+  const boxed = await rig.rpc('tabNew', { ws: one.id, preset: 'claude', sandbox: true, perm: '' })
+  const from = { ws: one.id, tab: boxed.id }
+  const cat = async (f: string) => String((await rig.rpc('tabConsult', { ws: one.id, prompt: `cat ${f}`, from })).answer)
+  const mine = await cat(join(one.path, 'mine.txt'))
+  assert.match(mine, /^hello /, 'its own workspace: read')
+  assert.ok(!mine.includes(key), 'the key it read: redacted in the answer')
+  if (process.platform === 'darwin') {
+    for (const f of [join(rig.data, 'daemon.json'), join(two.path, 'theirs.txt'), join(rig.repo, 'main.txt')]) assert.match(await cat(f), /^refused E/, f)
+  }
+  const kept = readFileSync(join(rig.data, 'consults', `${one.id}.json`), 'utf8')
+  assert.ok(kept.includes('hello') && !kept.includes(key), 'kept redacted')
+  // consultList: another workspace's agent can't read these; its own can, and the window
+  const other = await rig.rpc('tabNew', { ws: two.id, preset: 'claude' })
+  await assert.rejects(rig.rpc('consultList', { ws: one.id, from: { ws: two.id, tab: other.id } }), /its own workspace's/)
+  assert.ok((await rig.rpc('consultList', { ws: one.id, from })).length >= 1)
+  assert.ok((await rig.rpc('consultList', { ws: one.id })).length >= 1)
+})
+
+// fail closed: no OS sandbox here, a sandboxed agent's consult is refused (it would read outside its own); the user's runs
+test("S27: with no OS sandbox, a sandboxed agent's consult is refused; the user's still runs", async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_NO_SANDBOX_EXEC: '1' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
+  const boxed = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', sandbox: true, perm: '' })
+  await assert.rejects(rig.rpc('tabConsult', { ws: ws.id, prompt: 'side: x', from: { ws: ws.id, tab: boxed.id } }), /a sandboxed agent can't consult another agent here: no OS sandbox/)
+  assert.match((await rig.rpc('tabConsult', { ws: ws.id, prompt: 'side: x' })).answer, /^Answer from p-session/)
+})
