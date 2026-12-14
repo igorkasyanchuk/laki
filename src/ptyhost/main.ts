@@ -135,11 +135,16 @@ const ops: Record<string, (s: Socket, m: any) => void> = {
     const p = ptys.get(String(m.id))
     if (p && p.exit === undefined) signal(p, SIGNALS.has(m.signal) ? m.signal : 'SIGHUP')
   },
-  // one the daemon is done with: ended if it still runs, its buffer let go
+  // one the daemon is done with: ended if it still runs, its buffer let go; R26: one that traps SIGHUP gets SIGKILL 5 s
+  // later (LAKI_KILL_MS in the rig), else its process and pty stay for good, out of the list
   forget(_, m) {
     const p = ptys.get(String(m.id))
     if (!p) return
-    if (p.exit === undefined) signal(p, 'SIGHUP')
+    if (p.exit === undefined) {
+      signal(p, 'SIGHUP')
+      const t = setTimeout(() => p.exit === undefined && signal(p, 'SIGKILL'), Number(process.env.LAKI_KILL_MS) || 5000).unref()
+      p.pty.onExit(() => clearTimeout(t))
+    }
     ptys.delete(p.id)
   },
   quit: () => quit('asked to'),

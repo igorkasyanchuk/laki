@@ -17,7 +17,7 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   ring (`test/ptyhost.test.ts`).
 - **Protocol** (`src/ptyhost/proto.ts`): a unix socket `<data>/pty.sock` (0600; in the temp folder by the data folder's
   hash when that path is too long for a socket), frames of a 4-byte length and JSON. Ops: `hello`, `list`, `spawn`,
-  `attach { id, from }`, `write`, `resize`, `kill { id, signal }`, `forget`, `quit`; events: `spawned`, `data` (`at`: its
+  `attach { id, from }`, `write`, `resize`, `kill { id, signal }`, `forget` (one still running: SIGHUP, R26: SIGKILL 5 s later if it's still there), `quit`; events: `spawned`, `data` (`at`: its
   offset in that pty's output), `exit`, and the replies by `re`. Anything else is nothing. A connection's first frame
   must be `hello { token }`, the host's secret (`ptySecret`: `<data>/pty.secret`, 32 random bytes as hex, 0600, written
   atomically as it starts listening, removed as it quits; always in the data folder), compared with `timingSafeEqual`;

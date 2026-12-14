@@ -44,7 +44,7 @@ const own = async (home: string) =>
 
 test('the pty host: a socket of the user alone; spawn, write, resize, attach from an offset, kill, list, forget; ops it has no name for are nothing; quit', async t => {
   const home = mkdtempSync(join(tmpdir(), 'laki-pty-'))
-  const h = host(home)
+  const h = host(home, { LAKI_KILL_MS: '300' })
   t.after(() => (h.kill('SIGKILL'), rmSync(home, { recursive: true, force: true })))
   // no hello, or a wrong secret: closed before any op runs (it can't list, spawn or write), and it holds no place
   for (const [token, first] of [[false, { op: 'list', re: 1 }], ['0'.repeat(64), { op: 'list', re: 1 }], [false, { op: 'spawn', id: 'x', file: '/usr/bin/touch', args: [join(home, 'pwned')], cwd: home, env: {} }]] as const) {
@@ -100,6 +100,14 @@ test('the pty host: a socket of the user alone; spawn, write, resize, attach fro
   assert.equal((await b.ask({ op: 'list' })).ptys[0].exit, 137)
   b.post({ op: 'forget', id: 'one' })
   assert.deepEqual((await b.ask({ op: 'list' })).ptys, [])
+  // R26: forgotten while it runs and traps SIGHUP: SIGKILL LAKI_KILL_MS later, not a process left for good
+  b.post({ op: 'spawn', id: 'hup', file: '/bin/sh', args: ['-c', "trap '' HUP; echo ready; sleep 30"], cwd: home, env: { PATH: process.env.PATH ?? '' } })
+  const hup = (await until(() => b.got.find(x => x.ev === 'spawned' && x.id === 'hup'), 'spawned')).pid
+  await until(() => b.text('hup').includes('ready'), 'HUP trapped')
+  b.post({ op: 'forget', id: 'hup' })
+  await sleep(100)
+  assert.ok(running(hup), 'SIGHUP alone leaves it')
+  await until(() => !running(hup), 'SIGKILL ended it')
   // quit ends what still runs, the socket file with it
   b.post({ op: 'spawn', id: 'two', file: '/bin/sleep', args: ['30'], cwd: home, env: {} })
   const two = (await until(() => b.got.find(x => x.ev === 'spawned' && x.id === 'two'), 'spawned')).pid

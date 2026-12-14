@@ -27,6 +27,8 @@ const TURN_MAX = 512 << 10 // A1: a full-screen agent's turn, the rows it scroll
 // size set in between was lost (1 run in 200 of api.test's resize under load); what's typed meanwhile is held too (E6). One that prints nothing gets it this long after it starts
 const START_WAIT = 1000
 const PROGRAM_SETTLE = 2000 // a report has stood this long before it's compared: a hook and a report of one change never come at once
+// R26: a program still there this long after its SIGHUP (it traps it) gets SIGKILL; LAKI_KILL_MS in the rig
+const killMs = () => Number(process.env.LAKI_KILL_MS) || 5000
 
 // The serialize addon drops OSC 8 links (claude's [#12](url), with FORCE_HYPERLINK): a reattached terminal would show
 // #12 and lose the URL. Its row writer gets a buffer whose cells carry the link's open and close in their text: a
@@ -87,6 +89,9 @@ export class Session {
   private clients = new Map<Client, { ready: boolean; ro?: boolean; pending: string[]; size?: [number, number] }>() // size: the client's own
   responder: Client | null = null
   exited = false
+  private killed = false // R26: kill() ran: its clients told, nothing more drawn
+  private disposed = false // its mirror let go: never written to again
+  private killT?: ReturnType<typeof setTimeout>
   private started = false // its program printed (begin): a resize goes to the pty at once; before, it's held
   private held?: [number, number]
   // E6: what was typed before its program first printed, held too (sent after the size): the terminal's own echo of it
@@ -166,11 +171,13 @@ export class Session {
       const exitCode = signal ? 128 + signal : code // killed: not a clean exit
       this.exited = true
       this.exitCode = exitCode
+      clearTimeout(this.killT)
       clearTimeout(this.startT)
       this.program.clear()
       clearTimeout(this.settle)
       this.output(this.note || `\r\n\x1b[90m[process exited${exitCode ? ` with code ${exitCode}` : ''}]\x1b[0m\r\n`)
       for (const c of this.clients.keys()) c.send({ ev: 'exit', tab: this.tab, code: exitCode })
+      if (this.killed) this.disposeTerm()
       this.onExit(exitCode)
     })
   }
@@ -212,6 +219,7 @@ export class Session {
   }
 
   output(d: string) {
+    if (this.killed || this.disposed) return // R26: a killed one's last words go nowhere: its mirror may be gone
     this.lastOutput = Date.now()
     this.term.write(d)
     for (const [c, st] of this.clients) {
@@ -476,18 +484,24 @@ export class Session {
 
   // flushed resolves once the headless terminal parsed everything written so far.
   flushed(): Promise<void> {
-    return new Promise(r => this.term.write('', r))
+    return this.disposed ? Promise.resolve() : new Promise(r => this.term.write('', r))
   }
 
   // end ends the program and keeps its screen and clients (an agent put to sleep): note is the line it leaves
   end(note: string) {
     this.note = note
     this.hup()
-    // one still there 5 s later (it traps SIGHUP) gets SIGKILL: freeing its memory is the point
-    setTimeout(() => {
-      if (this.exited) return
-      this.signal('SIGKILL')
-    }, 5000).unref()
+    this.escalate() // freeing its memory is the point
+  }
+  // one still there killMs() after its SIGHUP (it traps it) gets SIGKILL
+  private escalate() {
+    clearTimeout(this.killT)
+    if (!this.exited) this.killT = setTimeout(() => this.exited || this.signal('SIGKILL'), killMs()).unref()
+  }
+  private disposeTerm() {
+    if (this.disposed) return
+    this.disposed = true
+    this.term.dispose()
   }
 
   private hup() {
@@ -507,11 +521,13 @@ export class Session {
   }
 
   kill() {
+    this.killed = true
     clearTimeout(this.startT)
     clearTimeout(this.settle)
     this.hup()
+    this.escalate() // R26: one that traps SIGHUP would otherwise keep its pty, its process and the mirror
     for (const c of this.clients.keys()) c.send({ ev: 'exit', tab: this.tab, code: -1 })
     this.clients.clear()
-    setTimeout(() => this.term.dispose(), 1000)
+    setTimeout(() => this.disposeTerm(), 1000).unref()
   }
 }
