@@ -15,4 +15,11 @@ first) }`, the rail's Notes and ⌘K; `listOff`): `Page` with the list (`.notes-
 (its `<id>.json` and its files' `<id>/`); `noteRestore` (`note.restore`; AGENT_NO, ANSWER_NO, as `noteSave`) moves the
 newest of it back, refused while a note of that id is there; `noteTrashTidy` removes one past 30 days as a note goes, at
 start and hourly with `flowTrashTidy`. The page's Delete gives App's toast with Undo (`NotesApi.undo`, the `note.restore`
-cap). Tested in `test/notes.test.ts`.
+cap). R32: every change is an event to every window (`{ ev: 'notes', id, at }`, `gone: true` for a delete, from
+`noteNew`, `noteSave`, `noteRm`, `noteRestore`; `{ ev: 'todos', at }` from `todoListSave`, its `add` and `tick` too), and
+a page's full write (a note's text or title, the list's blocks) says the `at` it loaded (`expectedAt`): one past it is
+refused with `STALE` ("Updated elsewhere — reload…"); a color, a pin, laki_notes' `add` and `tick` say none. The pages
+keep that `at` (a ref, moved on by each save's answer; an event while their own save is out is theirs): another's
+change loads at once when nothing of theirs waits, else `StaleBar` (TodoList.tsx, `stale.css`) asks *Reload latest*
+(theirs dropped) or *Keep my edits* (saved without `expectedAt`); the same on a refused save. The Notes list reads again
+on any other note's event, the note shown as the first kept open. Tested in `test/notes.test.ts`.

@@ -5,12 +5,15 @@
 // The renderer's Notes.tsx: BlockNote, as specs have it (SpecEditor).
 // To-dos (settings.todoList, on unless false; the rail's To-dos, ⌘K): one checklist of the user's, Notion's way (checklist
 // items, headings, nested ones, dragged into order), its blocks and Markdown in <data>/todo-list.json; no files (TodoList.tsx).
+// R32: each change is an event to every window ({ ev: 'notes', id, at } and { ev: 'todos', at }: Laki AI's or a bot's
+// laki_notes too), and a page's full write says the `at` it loaded (expectedAt): one past it is refused (STALE), never
+// a copy read earlier saved over another's add or tick
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { noteBlocks, todoTick } from '../shared/markdown.ts'
 import { basename, extname, join } from 'node:path'
-import { state } from './core.ts'
+import { broadcast, state } from './core.ts'
 import { dir } from './dir.ts'
 
 const home = join(dir, 'notes')
@@ -55,6 +58,10 @@ const colorOk = (c: unknown) => (typeof c === 'string' && /^[a-z]{1,20}$/.test(c
 const titleOk = (t: unknown) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
 
 // ponytail: every note read for each list; an index file if there are ever thousands
+export const STALE = 'Updated elsewhere — reload to see the latest changes'
+const fresh = (at: number, expectedAt: unknown) => {
+  if (typeof expectedAt === 'number' && at > expectedAt) throw new Error(STALE)
+}
 export function noteList(p: { q?: string } = {}) {
   on()
   let names: string[] = []
@@ -76,14 +83,16 @@ export function noteNew(p: { title?: string; color?: string } = {}) {
   const now = Date.now()
   const n: Note = { id: `${now.toString(36)}-${randomBytes(3).toString('hex')}`, title: titleOk(p.title), ...(colorOk(p.color) && { color: colorOk(p.color) }), blocks: [], md: '', created: now, at: now }
   write(n)
+  broadcast({ ev: 'notes', id: n.id, at: n.at })
   return n
 }
 
 // what changed: a title or its text moves it up the list (at); a color or a pin doesn't. L1 (laki_notes): add, Markdown
 // at its end, or text, Markdown in its place, made blocks here, in one write (never a copy read earlier saved over)
-export function noteSave(p: { id: string; title?: string; color?: string | null; pinned?: boolean; blocks?: unknown[]; md?: string; add?: string; text?: string }) {
+export function noteSave(p: { id: string; title?: string; color?: string | null; pinned?: boolean; blocks?: unknown[]; md?: string; add?: string; text?: string; expectedAt?: number }) {
   on()
   const n = read(p.id)
+  fresh(n.at, p.expectedAt)
   if (typeof p.add === 'string' && p.add.trim()) Object.assign(p, { blocks: [...n.blocks, ...noteBlocks(p.add)], md: `${(n.md ?? '').replace(/\s*$/, '')}${n.md?.trim() ? '\n\n' : ''}${p.add.trim()}` })
   else if (typeof p.text === 'string') Object.assign(p, { blocks: noteBlocks(p.text), md: p.text.trim() })
   if (p.blocks !== undefined) {
@@ -97,6 +106,7 @@ export function noteSave(p: { id: string; title?: string; color?: string | null;
   if (p.color !== undefined) n.color = colorOk(p.color)
   if (p.pinned !== undefined) n.pinned = !!p.pinned || undefined
   write(n)
+  broadcast({ ev: 'notes', id: n.id, at: n.at })
   return item(n)
 }
 
@@ -115,6 +125,7 @@ export function noteRm(p: { id: string }) {
   mkdirSync(t, { recursive: true, mode: 0o700 })
   move(f, join(t, `${p.id}.json`))
   if (exists(join(home, p.id))) move(join(home, p.id), join(t, p.id))
+  broadcast({ ev: 'notes', id: p.id, at: Date.now(), gone: true })
   return { trash: basename(t) }
 }
 export function noteRestore(p: { id: string }) {
@@ -127,6 +138,7 @@ export function noteRestore(p: { id: string }) {
   move(join(trash, t, `${p.id}.json`), f)
   if (exists(join(trash, t, p.id))) move(join(trash, t, p.id), join(home, p.id))
   rmSync(join(trash, t), { recursive: true, force: true })
+  broadcast({ ev: 'notes', id: p.id, at: Date.now() })
   return item(read(p.id))
 }
 export function noteTrashTidy(now = Date.now()) {
@@ -177,7 +189,7 @@ export function todoListGet(): TodoList {
   return { blocks: l.blocks, md: String(l.md ?? ''), at: Number(l.at) || 0 }
 }
 // L1 (laki_notes): add, a line at its end, or tick (undo: unticked), an item by its words: read and saved in one step
-export function todoListSave(p: { blocks?: unknown[]; md?: string; add?: string; tick?: string; undo?: boolean }): { at: number; added?: string; ticked?: string; unticked?: string } {
+export function todoListSave(p: { blocks?: unknown[]; md?: string; add?: string; tick?: string; undo?: boolean; expectedAt?: number }): { at: number; added?: string; ticked?: string; unticked?: string } {
   listOn()
   if (typeof p.add === 'string' && p.add.trim()) return { ...todoListAdd(p.add.replace(/\s+/g, ' ').trim()), added: p.add.replace(/\s+/g, ' ').trim() }
   if (typeof p.tick === 'string') {
@@ -186,12 +198,14 @@ export function todoListSave(p: { blocks?: unknown[]; md?: string; add?: string;
   }
   if (!Array.isArray(p.blocks)) throw new Error('blocks: a list')
   if (JSON.stringify(p.blocks).length + String(p.md ?? '').length > MAX_NOTE) throw new Error('too long for the list')
+  if (p.expectedAt !== undefined) fresh(todoListGet().at, p.expectedAt)
   const l: TodoList = { blocks: p.blocks, md: String(p.md ?? ''), at: Date.now() }
   writeAtomic(listFile, JSON.stringify(l), 0o600)
+  broadcast({ ev: 'todos', at: l.at })
   return { at: l.at }
 }
-// F11: a line at its end (a bot task's Give to… me), unticked, with a link (its bot); the page loads it as it opens.
-// ponytail: a To-dos page open meanwhile keeps the list it loaded, and its next edit saves over this line
+// F11: a line at its end (a bot task's Give to… me), unticked, with a link (its bot); a page open meanwhile hears it
+// (R32: its todos event) and loads it, or, with an edit of its own not saved yet, asks
 export function todoListAdd(text: string, link?: { label: string; href: string }): { at: number } {
   const l = todoListGet()
   const content = [{ type: 'text', text, styles: {} }, ...(link ? [{ type: 'text', text: ' ', styles: {} }, { type: 'link', href: link.href, content: [{ type: 'text', text: link.label, styles: {} }] }] : [])]

@@ -398,7 +398,7 @@ export function Pages({ app }: { app: AppCtx }) {
         o &&
         notesOn && (
           <Lazy title="Notes" onClose={() => setDialog(null)}>
-            <NotesPage id={o.note} api={{ call: api.call.bind(api) as Call, ...(hasCap(view, 'note.restore') && { undo: (text: string, undo: () => void) => done(text, undo) }) }} onOpen={note => setDialog({ note })} onClose={() => setDialog(null)} />
+            <NotesPage id={o.note} api={{ call: api.call.bind(api) as Call, on: api.on.bind(api), ...(hasCap(view, 'note.restore') && { undo: (text: string, undo: () => void) => done(text, undo) }) }} onOpen={note => setDialog({ note })} onClose={() => setDialog(null)} />
           </Lazy>
         ))(notesOf(dialog))}
       {(b =>
@@ -411,7 +411,7 @@ export function Pages({ app }: { app: AppCtx }) {
         ))(view.tabs.find(t => t.id === b.tab && t.kind === 'agent') ?? view.tabs.find(t => t.workspace === b.ws && t.kind === 'agent')))(briefOf(dialog))}
       {dialog === 'todos' && todosOn && (
         <Lazy title="To-dos" onClose={() => setDialog(null)}>
-          <TodoListPage api={{ call: api.call.bind(api) as Call }} onClose={() => setDialog(null)} />
+          <TodoListPage api={{ call: api.call.bind(api) as Call, on: api.on.bind(api) }} onClose={() => setDialog(null)} />
         </Lazy>
       )}
       {dialog === 'calendar' && calOn && (

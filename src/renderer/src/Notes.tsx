@@ -4,10 +4,15 @@
 // colors or deletes one. The open one on the right: its title, color, pin, and the editor (SpecEditor: BlockNote, as
 // specs have it: headings, lists, checklists, tables, code, images, diagrams), saved 600 ms after a change and as it
 // closes. Loaded only as it opens (App's lazy import), BlockNote with it. App.tsx passes a NotesApi.
+// R32: another's change (Laki AI's or a bot's laki_notes: a notes event) reads the list again, and the open note's loads
+// at once when nothing of yours waits; otherwise TodoList.tsx' StaleBar asks (Reload latest, Keep my edits). Its text
+// and title saves say the note's at they were made on (expectedAt): one made on an older note is refused, the bar asks
 import type { Call } from '../../shared/api'
 import { useEffect, useRef, useState } from 'react'
+import type { Msg } from './api'
 import { ago } from './Info'
 import { SpecEditor } from './SpecEditor'
+import { isStale, StaleBar } from './TodoList'
 import { Ghosts, ask, colorVar, Edge, Icon, IconButton, keep, load as stored, type MenuItem, Page, TAB_COLORS, useMenu, usePageSide, ScrollEdge } from './ui'
 
 const SIDE_W = 'laki.notesW' // the list's width
@@ -17,7 +22,7 @@ const SIDE_INIT = 290
 import type { Note, NoteItem as Item } from '../../daemon/notes'
 import './pagetitle.css'
 type Head = Omit<Item, 'preview'> // a list row's or an open note's: what a menu or a delete needs
-export type NotesApi = { call: Call; undo?: (text: string, undo: () => void) => void } // undo: App's toast with Undo (a daemon that keeps a trash)
+export type NotesApi = { call: Call; undo?: (text: string, undo: () => void) => void; on?: (f: (m: Msg) => void) => () => void } // undo: App's toast with Undo (a daemon that keeps a trash)
 type Change = { title?: string; blocks?: unknown[]; md?: string; color?: string | null; pinned?: boolean }
 
 const fileData = (f: File) =>
@@ -48,6 +53,19 @@ export default function NotesPage({ id, api, onOpen, onClose }: { id: string; ap
   }, [q])
   const shown = (list ?? []).filter(n => !only || n.color === only)
   const open = id || (!q && !only ? list?.[0]?.id : undefined) // none asked for: the first
+  const now = useRef({ id, open })
+  now.current = { id, open }
+  // another's change: the list again (the open note's own: NoteEdit, which reads it again as it loads it); the one shown
+  // as the first stays open (a new note would be the first now)
+  useEffect(
+    () =>
+      api.on?.(m => {
+        if (m.ev !== 'notes' || (m.id === now.current.open && !m.gone)) return
+        if (!now.current.id && now.current.open && m.id !== now.current.open) onOpen(now.current.open)
+        void load()
+      }),
+    [],
+  )
   const colors = TAB_COLORS.filter(c => list?.some(n => n.color === c))
   const make = () => api.call('note.new', { color: only ?? undefined }).then(n => (q ? setQ('') : void load(), onOpen(n.id)), e => setErr((e as Error).message)) // a search typed: clearing it loads
   // a save's item in the list as it is now, not the whole list read again (a search's match: at the next one)
@@ -132,7 +150,7 @@ export default function NotesPage({ id, api, onOpen, onClose }: { id: string; ap
         </aside>
         {side && <Edge x={{ left: sideW }} to={(x, box) => setSideW(Math.round(Math.max(200, Math.min(x - box.left, 560, box.width - 360))))} done={() => keep(SIDE_W, sideW)} reset={() => (setSideW(SIDE_INIT), keep(SIDE_W, SIDE_INIT))} init={SIDE_INIT} />}
         {open ? (
-          <NoteEdit key={open} id={open} meta={list?.find(x => x.id === open)} api={api} onSaved={saved} colorItems={colorItems} onRemove={remove} openMenu={openMenu} />
+          <NoteEdit key={open} id={open} meta={list?.find(x => x.id === open)} api={api} onSaved={saved} onLoaded={() => void load()} colorItems={colorItems} onRemove={remove} openMenu={openMenu} />
         ) : (
           <div className="note-empty">
             <Icon name="note" size={28} />
@@ -149,18 +167,46 @@ export default function NotesPage({ id, api, onOpen, onClose }: { id: string; ap
 }
 
 // the open note: its title, color, pin, the editor; a change saved 600 ms later, and as it closes
-function NoteEdit({ id, meta, api, onSaved, colorItems, onRemove, openMenu }: { id: string; meta?: Item; api: NotesApi; onSaved: (it: Item) => void; colorItems: (n: Head, set: (c: string | null) => void) => MenuItem[]; onRemove: (n: Head) => void; openMenu: (e: React.MouseEvent, items: MenuItem[]) => void }) {
+function NoteEdit({ id, meta, api, onSaved, onLoaded, colorItems, onRemove, openMenu }: { id: string; meta?: Item; api: NotesApi; onSaved: (it: Item) => void; onLoaded: () => void; colorItems: (n: Head, set: (c: string | null) => void) => MenuItem[]; onRemove: (n: Head) => void; openMenu: (e: React.MouseEvent, items: MenuItem[]) => void }) {
   const [n, setN] = useState<Note | null>(null)
   const [err, setErr] = useState('')
+  const [stale, setStale] = useState(false)
+  const [gen, setGen] = useState(0) // the editor made again on a reload
   const pending = useRef<Change | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => void api.call('note.get', { id }).then(setN, e => setErr((e as Error).message)), [])
+  const loadedAt = useRef(0) // the note's at as this page has it
+  const saving = useRef(false) // its own save's event comes before the answer: not another's change
+  const get = (again = false) =>
+    api.call('note.get', { id }).then(
+      x => ((loadedAt.current = x.at), (pending.current = null), setN(x), setStale(false), again && (setGen(g => g + 1), onLoaded())),
+      e => setErr((e as Error).message),
+    )
+  const send = (p: Change, keep = false) => {
+    saving.current = true
+    const full = p.blocks !== undefined || p.title !== undefined // a color or a pin moves no at: never refused
+    return api
+      .call('note.save', { id, ...p, ...(full && !keep && { expectedAt: loadedAt.current }) })
+      .then(
+        it => ((loadedAt.current = Math.max(loadedAt.current, it.at)), setStale(false), onSaved(it)),
+        e => (isStale(e) ? ((pending.current = { ...p, ...pending.current }), setStale(true)) : setErr((e as Error).message)),
+      )
+      .finally(() => (saving.current = false))
+  }
+  useEffect(() => {
+    void get()
+    return api.on?.(m => {
+      if (m.ev !== 'notes' || m.id !== id || m.gone || !(Number(m.at) > loadedAt.current) || saving.current) return
+      if (pending.current) setStale(true)
+      else void get(true)
+    })
+  }, [])
   const flush = () => {
     clearTimeout(timer.current)
     const p = pending.current
     pending.current = null
-    if (p) return api.call('note.save', { id, ...p }).then(onSaved, e => setErr((e as Error).message))
+    if (p) return send(p)
   }
+  const keepMine = () => (p => (clearTimeout(timer.current), (pending.current = null), p ? void send(p, true) : setStale(false)))(pending.current)
   useEffect(() => () => void flush(), []) // leaving it (another note, the page closed) saves
   // a row's right click pins or colors it too: the list's item, as it changes
   useEffect(() => void (meta && setN(x => x && { ...x, color: meta.color, pinned: meta.pinned })), [meta?.color, meta?.pinned])
@@ -169,7 +215,7 @@ function NoteEdit({ id, meta, api, onSaved, colorItems, onRemove, openMenu }: { 
     clearTimeout(timer.current)
     timer.current = setTimeout(flush, 600)
   }
-  const now = (c: Change) => (setN(x => x && { ...x, ...c, color: c.color === null ? undefined : (c.color ?? x.color) }), api.call('note.save', { id, ...c }).then(onSaved, e => setErr((e as Error).message)))
+  const now = (c: Change) => (setN(x => x && { ...x, ...c, color: c.color === null ? undefined : (c.color ?? x.color) }), send(c))
   if (err) return <div className="note-edit"><p className="warn small">{err}</p></div>
   if (!n) return <div className="note-edit muted small">Loading…</div>
   const { color, pinned } = n
@@ -185,7 +231,9 @@ function NoteEdit({ id, meta, api, onSaved, colorItems, onRemove, openMenu }: { 
         <div className="muted small note-meta">
           Edited {ago(n.at) || day(n.at)} · created {day(n.created)}
         </div>
+        {stale && <StaleBar onReload={() => void get(true)} onKeep={keepMine} />}
         <SpecEditor
+          key={gen}
           initial={{ blocks: n.blocks }}
           files={{
             upload: f => fileData(f).then(data => api.call('note.upload', { id, name: f.name, data }).then(r => r.path)),

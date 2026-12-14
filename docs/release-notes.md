@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Notes and To-dos update live when Laki AI or a bot changes them; with an edit of yours not saved yet, a bar asks whether to load theirs or keep yours, so neither is lost unseen.
 - Bots' *While you were away* card reads cleaner: each bot's icon, its Done lines with live links (web and laki://), its counts open its Activity, *needs you* opens the bot.
 
 ## 0.95.0 · Dec 14, 2026

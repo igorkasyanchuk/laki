@@ -8,7 +8,7 @@ import { CAPS, hasCap, oldName, sendAs } from '../src/shared/caps.ts'
 import { rpc, rpcAny } from '../src/shared/conn.ts'
 import { API } from '../src/shared/types.ts'
 import { VERSION } from '../src/shared/version.ts'
-import { shared } from './helpers.ts'
+import { connect, shared, sleep, until } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -66,6 +66,45 @@ test('to-dos: on unless turned off; one list, saved and read back, kept in a fil
   await assert.rejects(rig.rpc('todoListSave', { blocks: [] }), /To-dos are off/, 'off: nothing written')
   await rig.rpc('settingsSet', { todoList: true })
   assert.equal((await rig.rpc('todoListGet')).at, at, 'kept while it was off')
+})
+
+test('R32: a page\'s full write made on an older list or note is refused after an add, a tick or another save; one on the newest goes; each change an event', async t => {
+  const rig = await world(t)
+  await rig.rpc('settingsSet', { notes: true, todoList: true })
+  const app = await connect(rig)
+  t.after(() => app.close())
+  const evs = (ev: string, id?: string) => app.events.filter(e => e.ev === ev && (!id || e.id === id))
+  // to-dos: the page's save on the list it loaded goes; then laki_notes adds and ticks (no expectedAt: as ever)
+  const l0 = await rig.rpc('todoListGet')
+  await sleep(5)
+  const mine = await rig.rpc('todoListSave', { blocks: [], md: '', expectedAt: l0.at })
+  await sleep(5)
+  const added = await rig.rpc('todoListSave', { add: 'buy milk' })
+  await assert.rejects(rig.rpc('todoListSave', { blocks: [], md: '', expectedAt: mine.at }), /^Error: Updated elsewhere — reload to see the latest changes/)
+  await sleep(5)
+  const ticked = await rig.rpc('todoListSave', { tick: 'milk' })
+  await assert.rejects(rig.rpc('todoListSave', { blocks: [], md: '', expectedAt: added.at }), /Updated elsewhere/)
+  assert.match((await rig.rpc('todoListGet')).md, /- \[x\] buy milk/, 'the tick kept')
+  await sleep(5)
+  const ok = await rig.rpc('todoListSave', { blocks: [], md: '', expectedAt: ticked.at })
+  await until(() => evs('todos').some(e => e.at === ok.at), 'its event')
+  assert.deepEqual(evs('todos').map(e => e.at).slice(-4), [mine.at, added.at, ticked.at, ok.at], 'one each, none for a refused one')
+  // a note: the same, by its at; a pin or a color moves no at
+  const n = await rig.rpc('noteNew', { title: 'Plan' })
+  await sleep(5)
+  const s1 = await rig.rpc('noteSave', { id: n.id, blocks: [], md: 'a', expectedAt: n.at })
+  await sleep(5)
+  const s2 = await rig.rpc('noteSave', { id: n.id, add: 'from a bot' })
+  await assert.rejects(rig.rpc('noteSave', { id: n.id, blocks: [], md: 'mine', expectedAt: s1.at }), /Updated elsewhere/)
+  assert.match((await rig.rpc('noteGet', { id: n.id })).md, /from a bot/)
+  assert.equal((await rig.rpc('noteSave', { id: n.id, pinned: true })).at, s2.at)
+  await sleep(5)
+  const s3 = await rig.rpc('noteSave', { id: n.id, blocks: [], md: 'mine', expectedAt: s2.at })
+  await rig.rpc('noteRm', { id: n.id })
+  await rig.rpc('noteRestore', { id: n.id })
+  await until(() => evs('notes', n.id).length === 7, 'its events')
+  assert.deepEqual(evs('notes', n.id).slice(0, 5).map(e => e.at), [n.at, s1.at, s2.at, s2.at, s3.at])
+  assert.deepEqual(evs('notes', n.id).slice(5).map(e => !!e.gone), [true, false], 'deleted, then back')
 })
 
 test("to-dos: a file that doesn't read is never saved over with an empty list", async t => {

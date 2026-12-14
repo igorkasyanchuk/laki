@@ -1,0 +1,3 @@
+/* R32: To-dos' and Notes' bar when another's change came while yours waits (TodoList.tsx StaleBar) */
+.stale-bar { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-4); border: 1px solid var(--waiting); border-radius: var(--r-m); font-size: var(--fs-2); }
+.stale-bar > span { flex: 1; }
