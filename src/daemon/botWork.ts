@@ -927,7 +927,7 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
     const acts = actsSince(b.id, since)
     const msgs = botMsgs(b.id).filter(m => (m.at ?? 0) >= since)
     // R10: not a Done: Laki asked about (said too little: its answer after it is the one)
-    const done = msgs.flatMap((m, i) => (m.role === 'ai' ? m.text.split('\n').filter(l => /^\s*Done:/.test(l) && !msgs[i + 1]?.text?.includes(DONE_ASK)).map(l => l.trim().slice(0, 120)) : [])).slice(-3)
+    const done = msgs.flatMap((m, i) => (m.role === 'ai' ? m.text.split('\n').filter(l => /^\s*Done:/.test(l) && !msgs[i + 1]?.text?.includes(DONE_ASK)).map(l => l.trim().slice(0, 1000)) : [])).slice(-3) // whole: a cut breaks its links; the card folds it
     const failed = msgs.filter(m => m.role === 'error').length
     const n = (k: string) => acts.filter(a => a.kind === k).length
     if (!acts.length && !done.length && !failed) return []

@@ -29,7 +29,7 @@ import { linkWorkspaces, wsLink } from './links'
 import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, prPill, withBotMentions } from './text'
 import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
-import { LoneRefs } from './MarkdownView'
+import { Folded, LoneRefs } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
@@ -115,6 +115,7 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
     return () => removeEventListener('laki-bots-digest', asked)
   }, [])
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
+  const openBot = (id: string, t: Tab = 'chat') => (boardTo(false), setTab(t), onPick(id))
   const work = b ? followed(view, b.id).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const [pageCount, setPageCount] = useState(0) // A22: its pages, for the tab's count
@@ -219,42 +220,57 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
       {digest && (
         <div className="bots-digest" role="region" aria-label="While you were away">
           <div className="bots-digest-head">
-            <b>{digest.asked ? 'Your bots, the last 24 hours' : `While you were away, since ${dayClock(digest.since)}`}</b>
+            <Icon name="bell" size={14} />
+            <b>{digest.asked ? 'Your bots, the last 24 hours' : 'While you were away'}</b>
+            {!digest.asked && <span className="muted small">{`since ${dayClock(digest.since)}`}</span>}
             <span className="grow" />
-            <button className="link" onClick={dismiss}>
-              Dismiss
-            </button>
+            <IconButton icon="x" title="Dismiss: till the next time you're away" onClick={dismiss} />
           </div>
           {digest.rows.length ? (
-            digest.rows.map(r => (
-              <div key={r.id} className={`bots-digest-row${r.failed ? ' failed' : ''}`}>
-                <button className="link" onClick={() => onPick(r.id)}>
-                  {r.name}
-                </button>
-                <span>{digestLine(r)}</span>
-                {r.done.map((l, i) => (
-                  <span key={i} className="muted small bots-digest-done">
-                    {l}
-                  </span>
-                ))}
-              </div>
-            ))
+            digest.rows.map(r => {
+              const bot = bots.find(x => x.id === r.id)
+              const acts = r.merged + r.shipped + r.archived + r.other > 0
+              return (
+                <div key={r.id} className={`bots-digest-row${r.failed ? ' failed' : ''}`}>
+                  <button type="button" className="bots-digest-name" onClick={() => openBot(r.id)}>
+                    {bot && <BotIcon b={bot} />}
+                    <b>{r.name}</b>
+                  </button>
+                  <button type="button" className="link muted small" data-tip={acts ? 'Its Activity' : 'Its chat'} onClick={() => openBot(r.id, acts ? 'acts' : 'chat')}>
+                    {digestLine(r)}
+                  </button>
+                  {r.done.map((l, i) => (
+                    <div key={i} className="bots-digest-done">
+                      <Icon name="check" size={12} />
+                      <Folded text={l.replace(/^\s*Done:\s*/, '')} lines={2} />
+                    </div>
+                  ))}
+                </div>
+              )
+            })
           ) : (
             <p className="muted small">No bot did anything on its own.</p>
           )}
-          <div className="bots-digest-foot muted small">
-            <span>{`$${digest.spend.toFixed(2)} spent${digest.needs ? ` · ${digest.needs} need${digest.needs === 1 ? 's' : ''} you` : ''}`}</span>
-            {digest.failed && (
-              <button className="link" onClick={() => (boardTo(false), setTab('chat'), onPick(digest.failed!))}>
-                Open the failed one
-              </button>
-            )}
-          </div>
+          {(digest.spend > 0 || digest.needs > 0 || digest.failed) && (
+            <div className="bots-digest-foot muted small">
+              {digest.spend > 0 && <span>{`$${digest.spend.toFixed(2)} spent`}</span>}
+              {digest.needs > 0 && (
+                <button type="button" className="link" onClick={() => (needy => (needy.length === 1 ? openBot(needy[0].id) : boardTo(true)))(bots.filter(x => boardColumn(x) === 'needs'))}>
+                  {`${digest.needs} need${digest.needs === 1 ? 's' : ''} you`}
+                </button>
+              )}
+              {digest.failed && (
+                <button type="button" className="link" onClick={() => openBot(digest.failed!)}>
+                  Open the failed one
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {slot && createPortal(<><span className="sb-bots-stats" role="status">{stats(false)}</span>{ctls('sb-bots-view')}</>, slot) /* List and Board alike */}
       {board ? (
-        <BotsBoard bots={bots} onOpen={id => (boardTo(false), setTab('chat'), onPick(id))} />
+        <BotsBoard bots={bots} onOpen={id => openBot(id)} />
       ) : (
       <div className="ai-page ai-split bots-page">
         <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>

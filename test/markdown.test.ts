@@ -69,6 +69,7 @@ test('markdown inline marks', () => {
     { t: 'img', src: 'icon.svg', alt: 'logo' },
   ])
   assert.deepEqual(inline('see https://laki.dev/x. or <https://a.b>'), ['see ', { t: 'a', href: 'https://laki.dev/x', kids: ['https://laki.dev/x'] }, '. or ', { t: 'a', href: 'https://a.b', kids: ['https://a.b'] }])
+  assert.deepEqual(inline('[ws](laki://ws/a?tab=b), laki://board. <laki://usage> xlaki://no'), [{ t: 'a', href: 'laki://ws/a?tab=b', kids: ['ws'] }, ', ', { t: 'a', href: 'laki://board', kids: ['laki://board'] }, '. ', { t: 'a', href: 'laki://usage', kids: ['laki://usage'] }, ' xlaki://no'])
   assert.deepEqual(inline('one  \ntwo\nthree<br>four'), ['one', { t: 'br' }, 'two three', { t: 'br' }, 'four'])
   assert.deepEqual(inline('2 * 3 * 4'), ['2 * 3 * 4'])
 })

@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Bots' *While you were away* card reads cleaner: each bot's icon, its Done lines with live links (web and laki://), its counts open its Activity, *needs you* opens the bot.
+
 ## 0.95.0 · Dec 14, 2026
 
 - Bots are easier to use: quick prompts over a bot's box, a search of its chats, *Remember this* on a message, and ⌘K's *Ask a bot…* from anywhere.

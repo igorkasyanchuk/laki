@@ -258,9 +258,9 @@ export function inline(s: string): Inline[] {
     else if (c === '$' && (m = rest.match(/^\$(?=[^\s$])((?:\\[\s\S]|[^\\$])*?[^\s\\$])\$(?!\d)/))) push({ t: 'math', tex: m[1] }, m[0].length) // Pandoc's: "$5 and $10" stays text
     else if ((c === '[' || (c === '!' && s[i + 1] === '[')) && (m = rest.match(/^!?\[((?:[^[\]\\]|\\.|\[[^\]]*\])*)\]\(\s*<?([^\s)>]*)>?(?:\s+["'][^"']*["'])?\s*\)/)))
       push(c === '!' ? { t: 'img', src: m[2], alt: m[1] } : { t: 'a', href: m[2], kids: inline(m[1]) }, m[0].length)
-    else if (c === '<' && (m = rest.match(/^<(https?:\/\/[^\s>]+|mailto:[^\s>]+)>/))) push({ t: 'a', href: m[1], kids: [m[1].replace(/^mailto:/, '')] }, m[0].length)
+    else if (c === '<' && (m = rest.match(/^<((?:https?|laki):\/\/[^\s>]+|mailto:[^\s>]+)>/))) push({ t: 'a', href: m[1], kids: [m[1].replace(/^mailto:/, '')] }, m[0].length)
     else if (c === '<' && (m = rest.match(/^<br\s*\/?>/i))) push({ t: 'br' }, m[0].length)
-    else if (c === 'h' && !/\w/.test(prev) && (m = rest.match(/^https?:\/\/[^\s<]*[^\s<.,:;"')\]*_~]/))) push({ t: 'a', href: m[0], kids: [m[0]] }, m[0].length)
+    else if ((c === 'h' || c === 'l') && !/\w/.test(prev) && (m = rest.match(/^(?:https?|laki):\/\/[^\s<]*[^\s<.,:;"')\]*_~]/))) push({ t: 'a', href: m[0], kids: [m[0]] }, m[0].length) // laki://: in the app
     else if (c === '*' && (m = rest.match(/^\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/))) push({ t: 'b', kids: [{ t: 'i', kids: inline(m[1]) }] }, m[0].length)
     else if ((c === '*' || (c === '_' && !/\w/.test(prev))) && (m = rest.match(c === '*' ? /^\*\*(?=\S)([\s\S]*?\S)\*\*/ : /^__(?=\S)([\s\S]*?\S)__(?!\w)/))) push({ t: 'b', kids: inline(m[1]) }, m[0].length)
     else if ((c === '*' || (c === '_' && !/\w/.test(prev))) && (m = rest.match(c === '*' ? /^\*(?=[^\s*])([\s\S]*?[^\s*])\*(?!\*)/ : /^_(?=[^\s_])([\s\S]*?[^\s_])_(?!\w)/))) push({ t: 'i', kids: inline(m[1]) }, m[0].length)

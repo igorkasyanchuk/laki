@@ -166,12 +166,20 @@
 .bot-dock-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .bot-dock-pager { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .bot-dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* U12: While you were away: a row a bot, a failed one in --error; Dismiss */
-.bots-digest { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
-.bots-digest-head, .bots-digest-foot { display: flex; align-items: center; gap: var(--sp-3); }
-.bots-digest-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
-.bots-digest-row.failed { color: var(--error); }
-.bots-digest-done { flex-basis: 100%; padding-left: var(--sp-4); }
+/* U12: While you were away: a row a bot (its icon and name open its chat, its counts its Activity), its Done: lines
+   under it, two lines each (Show more), links live (laki:// in the app); a failed one in --error; × dismisses */
+.bots-digest { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
+.bots-digest-head, .bots-digest-foot { display: flex; align-items: center; gap: var(--sp-2); }
+.bots-digest-head > svg { color: var(--accent); }
+.bots-digest-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.bots-digest-name { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bots-digest-name:hover b { color: var(--accent); }
+.bots-digest-row.failed .bots-digest-name { color: var(--error); }
+.bots-digest-done { flex-basis: 100%; display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; padding-left: calc(24px + var(--sp-2)); }
+.bots-digest-done > svg { flex: none; color: var(--done); transform: translateY(2px); }
+.bots-digest-done .folded { flex: 1; min-width: 0; }
+.bots-digest-done .fold-body { font-size: var(--fs-2); }
+.bots-digest-foot { padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 
 /* V3: Frosted's Liquid Glass on the Bots page (looks/frosted.css' tokens, as board.css): the list a soft well, cards as
    glass (a translucent fill, a lit top rim, a soft drop) lit where the pointer is (ui.tsx LIT_FROST), rows filled as the

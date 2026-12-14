@@ -248,9 +248,9 @@ export function outlineItems(root: Element | null | undefined): MenuItem[] {
   return [{ filter: 'Go to heading…' }, ...hs.map(h => ({ label: '\u00a0\u00a0\u00a0'.repeat(Number(h.tagName[1]) - top) + h.textContent!.trim(), run: () => h.scrollIntoView({ block: 'start' }) }))]
 }
 
-// plain text with its web addresses as links that open in the browser (Reader's messages and steps); an address ends
-// before the punctuation after it, as markdown.ts' bare ones do
-const URL_IN = /\bhttps?:\/\/[^\s<>"'`]*[^\s<>"'`.,:;!?)\]}*_~]/g
+// plain text with its web addresses as links that open in the browser (Reader's messages and steps), laki:// ones in
+// the app; an address ends before the punctuation after it, as markdown.ts' bare ones do
+const URL_IN = /\b(?:https?|laki):\/\/[^\s<>"'`]*[^\s<>"'`.,:;!?)\]}*_~]/g
 export function linkify(s: string): React.ReactNode[] {
   const out: React.ReactNode[] = []
   let at = 0
@@ -520,7 +520,7 @@ function mdInline(x: Inline, k: number): React.ReactNode {
     case 'math':
       return <MathTex key={k} tex={x.tex} display={x.display} />
     case 'code': // a web address in backticks: a link still; a file's path: its link where the chat knows the files
-      return /^https?:\/\/\S+$/.test(x.text) ? webLink(x.text, k, <code>{x.text}</code>) : pathAt(x.text) ? <FileRef key={k} text={x.text} code /> : <code key={k}>{x.text}</code>
+      return /^(?:https?|laki):\/\/\S+$/.test(x.text) ? webLink(x.text, k, <code>{x.text}</code>) : pathAt(x.text) ? <FileRef key={k} text={x.text} code /> : <code key={k}>{x.text}</code>
     case 'b':
       return <strong key={k}>{x.kids.map(mdInline)}</strong>
     case 'i':
