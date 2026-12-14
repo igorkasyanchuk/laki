@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.95.0 · Dec 14, 2026
 
 - Bots are easier to use: quick prompts over a bot's box, a search of its chats, *Remember this* on a message, and ⌘K's *Ask a bot…* from anywhere.
 - Bots: Snooze, today's spend in a bot's bar, your files added to its artifacts (or dropped on them), its storage by part, and `laki bot memory`, `chat`, `search` and `cost`.
