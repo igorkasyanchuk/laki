@@ -404,6 +404,75 @@ test("events that come together for one agent's tab: one message, held a moment;
   assert.equal(await post('d-3'), 202)
   await until(async () => /^4 events: /.test((await st()).queue?.[0] ?? ''), 'joined the queued one')
   assert.equal((await st()).queue.length, 1)
+  // R33: the four share an id, kept with them; the turn under way isn't theirs
+  const four = (await runs()).filter((x: any) => x.state === 'running')
+  assert.equal(four.length, 4)
+  assert.equal(new Set(four.map((x: any) => x.gatherId)).size, 1)
+  assert.ok(four[0].gatherId && four.some((x: any) => x.id === four[0].gatherId))
+  const saved = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).runs
+  assert.equal(saved.filter((x: any) => x.gatherId === four[0].gatherId).length, 4)
+})
+
+test('R33: a burst of events stays a message an agent can read: 15 in whole, 24 KB at most, the rest by their words', async t => {
+  const rig = await fresh(t, { env: { LAKI_GATHER_MS: '300' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const g = await rig.rpc('hookAdd', { name: 'gh', kind: 'github', project: p.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', name: 'w' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const st = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  await until(async () => (await st()).status === 'idle', 'idle')
+  await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, name: 'Triage', prompt: 'Triage: look', on: true, trigger: { event: 'webhook', hook: 'gh', hookEvent: 'issues', gap: 0, perDay: 100 } })
+  await rig.rpc('send', { target: tab.id, text: 'slow' })
+  await until(async () => (await st()).status === 'running', 'working')
+  const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
+  for (let i = 0; i < 25; i++) {
+    const b = JSON.stringify({ id: i })
+    const r = await fetch(`http://127.0.0.1:${port}/hook/gh`, { method: 'POST', body: b, headers: { 'x-github-event': 'issues', 'x-github-delivery': `d-${i}`, 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(b).digest('hex')}` } })
+    assert.equal(r.status, 202)
+  }
+  const text = String(await until(async () => (q => /^25 events: /.test(q) && q)((await st()).queue?.[0] ?? ''), 'all in one', 15000))
+  assert.equal(text.match(/^## \d+\. /gm)!.length, 15)
+  assert.match(text, /^25 events: [^\n]*; …and 10 more\n/)
+  assert.match(text, /\n\n…and 10 more events: webhook gh \(issues\)(; webhook gh \(issues\)){9}$/)
+  const runs = (await rig.rpc('state')).runs.filter((x: any) => x.gatherId)
+  assert.deepEqual([runs.length, new Set(runs.map((x: any) => x.gatherId)).size], [25, 1], 'every run under its one id')
+  const { eventsText } = await import('../src/daemon/schedule.ts')
+  const big = eventsText(Array.from({ length: 4 }, (_, i) => ({ words: `e${i}`, text: 'x'.repeat(10 << 10) })))
+  assert.equal(big.match(/^## \d+\. /gm)!.length, 2)
+  assert.match(big, /…and 2 more events: e2; e3$/)
+  assert.ok(big.length < 25 << 10)
+})
+
+test("R33: runs whose events went in one message end together: both tasks' at once, after a restart too, each one's followers started once", async t => {
+  const rig = await fresh(t, { env: { LAKI_GATHER_MS: '60000', LAKI_RUN_ENDED_MS: '50' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const g = await rig.rpc('hookAdd', { name: 'gh', kind: 'github', project: p.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', name: 'w' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const st = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  await until(async () => (await st()).status === 'idle', 'idle')
+  const task = (name: string) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, name, prompt: `${name}: look`, on: true, trigger: { event: 'webhook', hook: 'gh', hookEvent: 'issues', gap: 0 } })
+  const a = await task('Triage')
+  const b = await task('Label')
+  const after = await Promise.all([a, b].map(x => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', name: `After ${x.name}`, prompt: 'hush: after', on: true, after: { task: x.id } })))
+  const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
+  for (const id of ['d-1', 'd-2']) {
+    const body = JSON.stringify({ id })
+    assert.equal((await fetch(`http://127.0.0.1:${port}/hook/gh`, { method: 'POST', body, headers: { 'x-github-event': 'issues', 'x-github-delivery': id, 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(body).digest('hex')}` } })).status, 202)
+  }
+  const runs = async (ids = [a.id, b.id]) => ((await rig.rpc('state')).runs ?? []).filter((x: any) => ids.includes(x.schedule))
+  await until(async () => (await runs()).length === 4, 'both tasks, twice')
+  await rig.stop() // held: to its tab's queue
+  await rig.start()
+  await rig.rpc('attach', { tab: tab.id }).catch(() => {})
+  await until(async () => (await st())?.status === 'idle' || !!(await st())?.queue?.length, 'its tab back')
+  await rig.rpc('queueNow', { target: tab.id }).catch(() => {}) // typed in by itself, or now
+  const states: string[] = []
+  await until(async () => (l => (states.push(l.map((x: any) => x.state).join()), l.every((x: any) => x.state === 'done')))(await runs()), 'all four end', 30000)
+  assert.ok(states.every(s => s === 'running,running,running,running' || s === 'done,done,done,done'), `never some alone: ${[...new Set(states)]}`)
+  await until(async () => (await runs(after.map(x => x.id))).length >= 2, 'their followers')
+  await new Promise(r => setTimeout(r, 500))
+  assert.deepEqual((await runs(after.map(x => x.id))).map((x: any) => x.schedule).sort(), after.map(x => x.id).sort(), 'once each')
 })
 
 test('events held for one message when the daemon stops: kept in their tab\'s queue, not lost', async t => {

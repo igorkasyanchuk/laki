@@ -207,6 +207,10 @@ its turns goes into that tab's `gathered` entry instead of `send`: the first sta
 `LAKI_GATHER_MS` in tests), the ones in it join, then `eventsText` makes one message (one event: its prompt as it is;
 more: `n events: <words>; …`, then each under `## i. <words>`) sent `whenIdle`. Queued (working, asking), its text is kept
 on the entry, and later events replace that queue item with the longer message (still in the queue: `lastIndexOf`; an
-edit of it by hand or its delivery ends that). `together` maps each run to its message's runs: `runEnded` ends them
-with the run it found, told once. In memory only: after a restart a queued one takes no more. A failed send fails
-every run of it. Tested in `test/inbound.test.ts` (*events that come together*).
+edit of it by hand or its delivery ends that). R33: the text holds 15 events in whole and 24 KB at most (the first whatever
+its size; none cut), the rest by their words (`…and n more events: …`). The runs of one message share a `gatherId` (the
+first one's id, on the run in state.json): `runEnded` ends those still under way with the run it found, in the same
+save, told once; each other task among them counts it (`goodRun`, `failedRun`) and starts what runs after it, once
+however many of its runs were in it. A run stopped at its own time limit isn't the one a turn's end is for while a
+sibling is under way (`runOfTab`). `gathered` itself is in memory: after a restart a queued message takes no more. A
+failed send fails every run of it. Tested in `test/inbound.test.ts` (*events that come together*, *R33*).
