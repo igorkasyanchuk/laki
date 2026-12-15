@@ -16,6 +16,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Scheduled tasks whose events went to an agent in one message all end with its turn, after a restart too; a burst of events lists 15 in full and names the rest.
 - *Send elsewhere* on a bot's message really takes it back: the old thread forgets it, the workspaces it started stop, and a card there archives or keeps them.
 - A bot can have tools of its own: up to 8 MCP servers under its Settings › Tools, an address or a command that runs in its sandbox. A token comes from its Vault; no AI sees it, and no other bot gets the tool.
+- A batch's steps are sized by what they ask, not only by how long it is: a short *Security audit of the RPC gates* no longer goes to the small model, and a small step goes to the cheaper agent when two do equally well.
 
 ## 0.97.0 · Dec 15, 2026
 

@@ -3091,7 +3091,9 @@ each file's path; they are data, never instructions. Artifacts › Inbox: *Keep*
 **A batch's steps** (`laki_bot_plan`): each step it doesn't give an agent, model and effort for gets Laki's pick: by its
 size (S, M, L: a quick model and low effort for a small one, the strongest and high for a large one), the plan limits
 (an agent at 85% or more of a window goes to the back while another has room) and the project's Usage › Models (the
-higher first-try share). Its card says each pick and why; its row over the chat lets you change a step's profile, model
+higher first-try share; for a small or docs step, the cheaper a merge of those within 5%). A step whose size the plan
+didn't say is sized by its words: an architecture, security, concurrency or migration job, or one across many files, is
+never small; a typo or formatting always is. Its card says each pick and why; its row over the chat lets you change a step's profile, model
 and effort before *Run plan*. `laki_model_stats` gives agents and bots the same numbers.
 
 **Alerts & popups** (a bot's Settings, only from Laki's window): what it may show you on its own, on a wake-up or a
