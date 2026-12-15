@@ -28,6 +28,10 @@ test("X10: another Laki's workspaces and asks, read through its remote access wi
   await until(async () => /> $/m.test(await b.screen(tab.id)), 'claude up')
   await b.rpc('send', { target: tab.id, text: 'menu' })
   await until(async () => (await a.rpc('state')).servers[0].asks?.some((x: any) => x.tab === tab.id), 'its ask')
+  // S28: its words for your own window only; an agent, the CLI, a phone: that it waits
+  const asked = async (m: string) => (await a.rpc(m)).servers[0].asks.find((x: any) => x.tab === tab.id).question
+  assert.equal(await asked('state'), 'waits for you')
+  assert.notEqual(await asked('stateOwn'), 'waits for you')
   assert.equal((await a.rpc('state')).servers[0].workspaces.find((w: any) => w.id === ws.id).status, 'waiting')
   // nothing secret in A's state
   const kept = readFileSync(join(a.data, 'state.json'), 'utf8')

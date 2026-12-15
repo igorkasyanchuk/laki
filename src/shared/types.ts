@@ -713,6 +713,7 @@ export type TgLevel = 'notify' | 'answer' | 'control'
 export type RemoteServer = { id: string; name: string; url: string /* its origin */ }
 export type ServerSnap = { state: 'connecting' | 'up' | 'down' | 'update'; why?: string; projects?: { id: string; name: string }[]; workspaces?: { id: string; name: string; project: string; status: 'waiting' | 'running' | 'idle' }[]; asks?: { ws: string; tab: string; agent: string; question: string }[] }
 export type ServerView = RemoteServer & ServerSnap
+export const ASK_SAID = 'waits for you' // an ask's text where it isn't given (masked)
 // X9: Slack in Socket Mode (daemon/slack.ts): its tokens in the Keychain, never here; users: who's paired (Slack ids)
 export type Slack = { keyed?: true; team?: string; botUser?: string; users?: { id: string; name: string; at: number }[]; progress?: true; off?: true; notice?: string }
 export type SlackView = { token: boolean; team?: string; users?: { id: string; name: string }[]; progress?: true; off?: true; notice?: string; connected?: true; pairing?: number /* until: its code is slackPair's caller's only */ }
@@ -2149,6 +2150,7 @@ export function masked(v: View): View {
   // a project's env too (its settings'): projectSet keeps a value sent back as the mask
   const { secretsKept: __, ...rest } = v // their names too: your own window's (secrets.ts)
   if (rest.tabs?.some(t => t.secret?.last)) rest.tabs = rest.tabs.map(t => (t.secret?.last ? { ...t, secret: { ...t.secret, last: undefined } } : t)) // who got a kept one: as secretsKept
+  if (rest.servers?.some(s => s.asks?.length)) rest.servers = rest.servers.map(s => (s.asks ? { ...s, asks: s.asks.map(a => ({ ...a, question: ASK_SAID })) } : s)) // S28: what another computer's agents ask (a command, its words): which tab waits stays
   return { ...rest, projects: v.projects?.map(p => (p.config?.env || p.config?.mcp ? { ...p, config: { ...maskEnv(p.config), ...(p.config.mcp && { mcp: p.config.mcp.map(maskEnv) }) } } : p)), settings: maskSettings(v.settings ?? {}), presets: v.presets?.map(maskEnv), ...(v.remote && { remote: { ...remote, ...(remote.pin && { pin: MASK }) } }) }
 }
 // a settingsSet from a masked view (Settings saves every key): the masked ones are the ones it has, left as they are

@@ -7,11 +7,12 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { type ServerSnap, type ServerView, type TabView, type View, wsShown } from '../shared/types.ts'
+import { ASK_SAID, type ServerSnap, type ServerView, type TabView, type View, wsShown } from '../shared/types.ts'
 import { changed, log, save, state } from './core.ts'
 import { dir } from './dir.ts'
 import { channel, keyOf, PAGE } from './e2e.ts'
 import { keyFiles, keyRead, keyWrite } from './keychain.ts'
+import { redact } from './share.ts'
 
 export const SERVER_API = 300 // the oldest view this reads (its tabs' status and ask); older: "Update Laki on <server>"
 const RETRY_MS = Number(process.env.LAKI_SERVERS_RETRY_MS) || 30_000
@@ -124,9 +125,10 @@ function dial(id: string) {
     if (!stopped) timers.set(id, setTimeout(() => (timers.delete(id), dial(id)), RETRY_MS).unref())
   })
 }
-// a view's few parts it shows: projects, workspaces (not archived) with their agents' state, the asks
+// a view's few parts it shows: projects, workspaces (not archived) with their agents' state, the asks (S28: secrets'
+// shapes masked; your own window's alone, masked() drops their text for anyone else)
 const statusOf = (tabs: TabView[]) => (tabs.some(t => t.status === 'waiting') ? 'waiting' : tabs.some(t => t.status === 'running') ? 'running' : 'idle')
-function snapOf(name: string, v: View): ServerSnap {
+export function snapOf(name: string, v: View): ServerSnap {
   if (!(Number(v.api) >= SERVER_API)) return { state: 'update', why: `Update Laki on ${name}: its view is too old to read` }
   const tabs = v.tabs ?? []
   const live = (v.workspaces ?? []).filter(w => !w.archived)
@@ -134,7 +136,7 @@ function snapOf(name: string, v: View): ServerSnap {
     state: 'up',
     projects: (v.projects ?? []).map(p => ({ id: p.id, name: p.name })),
     workspaces: live.map(w => ({ id: w.id, name: wsShown(w), project: w.project, status: statusOf(tabs.filter(t => t.workspace === w.id)) })),
-    asks: tabs.filter(t => t.status === 'waiting' && live.some(w => w.id === t.workspace)).map(t => ({ ws: t.workspace, tab: t.id, agent: t.name, question: String(t.ask?.question ?? 'waits for you').slice(0, 200) })),
+    asks: tabs.filter(t => t.status === 'waiting' && live.some(w => w.id === t.workspace)).map(t => ({ ws: t.workspace, tab: t.id, agent: t.name, question: redact(String(t.ask?.question ?? ASK_SAID)).slice(0, 200) })),
   }
 }
 export const serversView = (): ServerView[] | undefined => state.servers?.map(s => ({ ...s, ...(snaps.get(s.id) ?? { state: 'connecting' as const }) }))

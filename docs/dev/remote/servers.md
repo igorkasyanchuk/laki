@@ -8,7 +8,7 @@ key for a token of its own as a page's `/pin` does (its PIN if it has one), keep
 Each server: a `ws` socket dialed by the daemon with the server's Origin, its salt in clear then every frame sealed as
 its page's (`e2e.ts` `channel(keyOf(secret, salts), PAGE)`), `{ auth: token }` first; each `state` view read into a
 `ServerSnap` (`snapOf`: projects, live workspaces by `wsShown` with waiting > running > idle from their tabs, waiting
-tabs' asks); a view older than `SERVER_API` is `update` ("Update Laki on <server>"). A drop or a refusal: `down`, its
+tabs' asks, S28: `redact`ed, and their text `waits for you` in a `masked` view: an agent's, the CLI's, a phone's); a view older than `SERVER_API` is `update` ("Update Laki on <server>"). A drop or a refusal: `down`, its
 lists emptied (nothing stale shows), dialed again in 30 s (`LAKI_SERVERS_RETRY_MS`). Tests dial a tunnel's origin on
 this Mac (`LAKI_SERVERS_DIAL`, 127.0.0.1 only): `test/multi-daemon.test.ts`, two daemons.
 
