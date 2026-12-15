@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { procParent, procPeer } from '../src/daemon/peer.ts'
+import { procListens, procParent, procPeer } from '../src/daemon/peer.ts'
 import { spawn } from 'node:child_process'
 import { connect, fresh, pty, seen, sleep, until, shared } from './helpers.ts'
 
@@ -284,6 +284,14 @@ test("M5 on Linux: the caller's process by /proc (its socket's inode among a pro
   assert.equal(await procParent(78, proc), 0)
   assert.equal(await procPeer(0xc351, 0x1f90, proc), undefined, 'not established (TIME_WAIT)')
   assert.equal(await procPeer(0xc352, 0x1f90, proc), undefined, 'no such socket')
+  // S29: every listener on a port is that process
+  const any = '0'.repeat(32)
+  writeFileSync(join(proc, 'net', 'tcp'), ['  sl', row('0100007F:1F91', '00000000:0000', '0A', '4242'), row('0100007F:1F92', '0100007F:C350', '01', '4242')].join('\n'))
+  assert.equal(await procListens(0x1f91, 77, proc), true)
+  assert.equal(await procListens(0x1f91, 10, proc), false, "another's")
+  assert.equal(await procListens(0x1f92, 77, proc), false, 'a connection, no listener')
+  writeFileSync(join(proc, 'net', 'tcp6'), row(`${any}:1F91`, `${any}:0000`, '0A', '4243'))
+  assert.equal(await procListens(0x1f91, 77, proc), false, 'another listens there too')
   rmSync(proc, { recursive: true, force: true })
 })
 

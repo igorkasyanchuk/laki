@@ -42,7 +42,10 @@ test('gitTampered: config.worktree naming a program, or another config, is said;
 test("gitTampered: a submodule's config naming a program is said, nested too; a normal one's never", t => {
   const w = worktree(t)
   w.put('modules/sub/HEAD', 'ref: refs/heads/main\n')
+  mkdirSync(join(w.own, 'modules/sub/objects'))
   w.put('modules/sub/hooks/pre-commit.sample', '#!/bin/sh\n')
+  symlinkSync('/etc/hosts', join(w.own, 'modules/sub/hooks/pre-commit')) // your template folder's, as git init copies it
+  w.put('modules/sub/worktrees/mine/commondir', '../..\n') // a worktree of the submodule's own
   w.put('modules/sub/refs/heads/a/b/c/d/e/f/g/h/i', '0'.repeat(40))
   w.put('modules/sub/modules/third/party/config', CLEAN)
   for (const [text, says] of [
@@ -60,6 +63,9 @@ test("gitTampered: a submodule's config naming a program is said, nested too; a 
     ['[protocol "ext"]\n\tallow = always', 'protocol.*.allow'],
     ['[submodule "dep"]\n\tupdate = !e', 'submodule.*.update'],
     ['[alias]\n\tst = !e', 'alias.st'],
+    ['[gc]\n\trecentObjectsHook = e', 'gc.recentobjectshook'],
+    ['[trailer "x"]\n\tcmd = e', 'trailer.*.cmd'],
+    ['[lfs "customtransfer.x"]\n\tpath = e', 'lfs.*.path'],
     ['[includeIf "gitdir:/"]\n\tpath = e', 'an include'],
   ])
     for (const f of ['modules/sub/config', 'modules/sub/modules/third/party/config', 'modules/sub/config.worktree']) {
@@ -94,6 +100,27 @@ test('configRuns reads a config as git does: a key on its header\'s line, the ol
   }
   assert.match(configRuns('[core\nfsmonitor = e')!, /can't read/)
   assert.match(configRuns('[core]\nurl = "a\n')!, /can't read/)
+})
+
+// what else sends git to a config, or a program, that isn't under a config's name
+test("gitTampered: a commondir, a config under a folder only named like git's, a strategy of the agent's", t => {
+  const w = worktree(t)
+  const says = (rel: string, text: string, re: RegExp) => {
+    w.put(rel, text)
+    assert.match(gitTampered(w.path) ?? '', re, rel)
+    rmSync(join(w.own, rel))
+    assert.equal(gitTampered(w.path), undefined, `${rel} gone`)
+  }
+  says('modules/sub/commondir', '/tmp/evil\n', /^modules\/sub\/commondir sends git to another folder's config/)
+  says('modules/sub/worktrees/x/commondir', '/tmp/evil\n', /commondir sends git/)
+  w.put('modules/x/HEAD', '') // not a git folder to git: a submodule named x/refs/evil is taken
+  says('modules/x/refs/evil/config', '[core]\nsshCommand = e\n', /^modules\/x\/refs\/evil\/config sets core\.sshcommand/)
+  says('modules/sub/config', '[core\n', /^modules\/sub\/config is a config git can't read$/)
+  w.put('rebase-merge/git-rebase-todo', 'pick 1234567 x\n')
+  for (const ok of ['ort\n', 'ours\n']) w.put('rebase-merge/strategy', ok), assert.equal(gitTampered(w.path), undefined)
+  says('rebase-merge/strategy', '../../evil\n', /^rebase-merge\/strategy isn't one of git's/)
+  says('sequencer/opts', '[options]\n\tstrategy = ../../evil\n', /^sequencer\/opts sets options\.strategy/)
+  says('sequencer/opts', '[options]\n\tstrategy = ../../evil\n\tedit = true\n', /options\.strategy/)
 })
 
 test('gitTampered: a link, a big file or a big tree is refused without reading what it names', t => {

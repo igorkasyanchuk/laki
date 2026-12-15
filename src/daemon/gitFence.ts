@@ -56,6 +56,12 @@ const RUNS = new RegExp(
     'sequence\\.editor',
     'remote\\..*\\.(?:uploadpack|receivepack|vcs)',
     'protocol\\.(?:ext\\.)?allow',
+    'gc\\.recentobjectshook',
+    'trailer\\..*\\.(?:cmd|command)',
+    'tar\\..*\\.command',
+    'interactive\\.difffilter',
+    'pager\\..*',
+    'lfs\\.(?:customtransfer\\..*\\.path|extension\\..*\\.(?:clean|smudge))',
     '(?:include|includeif|alias)\\..*',
   ].join('|')})$`,
   's',
@@ -64,18 +70,22 @@ const RUNS = new RegExp(
 // its value (quotes, \ at a line's end going on, a # or ; comment), which may follow a header on its line. Read as git
 // reads it, so a header inside a value, or a key right after one, hides nothing
 const CONF = /[ \t\r\n]+|[#;][^\n]*|\[([A-Za-z0-9.-]+)(?:[ \t\r]+"((?:[^"\\\n]|\\[^\n])*)")?\]|([A-Za-z][A-Za-z0-9-]*)[ \t]*(?:=((?:"(?:[^"\\]|\\[^])*"|\\[^]|[^"\\\n#;])*)(?:[#;][^\n]*)?)?(?:\n|$)/y
-// the first key a config sets that git would run (RUNS; a submodule.<name>.update of !command too), as section.*.key;
-// one git itself can't read: said so, never passed over
+const BROKEN = "a config git can't read"
+// git's own merge strategies; any other name is a program (git-merge-<name>, a path with a slash in it)
+const STRATEGY = /^(?:ort|recursive|resolve|octopus|ours|subtree)?$/
+// the first key a config sets that git would run (RUNS; a submodule.<name>.update of !command, a cherry-pick's
+// options.strategy), as section.*.key; one git itself can't read: BROKEN, never passed over
 export function configRuns(text: string): string | undefined {
   const s = text.replace(/^﻿/, '').replace(/\r\n/g, '\n')
   let section = ''
   for (CONF.lastIndex = 0; CONF.lastIndex < s.length; ) {
     const m = CONF.exec(s)
-    if (!m) return "what git can't read as config"
+    if (!m) return BROKEN
     if (m[1] !== undefined) section = m[1].toLowerCase() + (m[2] === undefined ? '' : `.${m[2]}`)
     if (m[3] === undefined) continue
     const name = `${section}.${m[3].toLowerCase()}`
-    if (!RUNS.test(name) && !(/^submodule\..*\.update$/s.test(name) && /^["\s\\]*!/.test(m[4] ?? ''))) continue
+    const v = (m[4] ?? '').replace(/["\s\\]/g, '')
+    if (!RUNS.test(name) && !(/^submodule\..*\.update$/s.test(name) && v[0] === '!') && !(name === 'options.strategy' && !STRATEGY.test(v))) continue
     const [top, ...rest] = name.split('.')
     return /^include/.test(top) ? 'an include' : `${top}${rest.length > 1 ? '.*' : ''}.${rest.at(-1)}`
   }
@@ -104,10 +114,13 @@ function readPlain(own: string, rel: string): string {
     closeSync(fd)
   }
 }
+// what git takes for a git folder: it refuses a submodule named as a folder in one, so no config is read in there
+const isGitDir = (own: string, rel: string) => ['objects', 'refs'].every(d => statSync(join(own, rel, d), { throwIfNoEntry: false })?.isDirectory()) && /^(?:ref:\s*refs\/|[\da-f]{40})/.test(readPlain(own, `${rel}/HEAD`))
 // every config under modules/: a submodule's git folder is modules/<its name> (a name with a slash a folder per part,
-// one named config too; one nested in another's), its own submodules in its modules/. Never through a link, and
-// WALK_MAX entries in all: more is refused, not passed over. A git folder's (a HEAD file in it) objects, refs and logs,
-// which grow and hold no config, are left out
+// one named config too; one nested in another's), its own submodules in its modules/. WALK_MAX entries in all: more is
+// refused, not passed over. A git folder's objects, refs and logs, which grow, and hooks (your template folder's may be
+// links) are left out. A link to a folder, or one a config is read by, is refused; so is a commondir (git then reads
+// the config of the folder it names) but a submodule's own worktree's
 const WALK_MAX = 2000
 function moduleConfigs(own: string): string[] {
   const st = lstatSync(join(own, 'modules'), { throwIfNoEntry: false })
@@ -116,14 +129,16 @@ function moduleConfigs(own: string): string[] {
   const todo = st?.isDirectory() ? ['modules'] : []
   for (let n = 0; todo.length; ) {
     const rel = todo.pop()!
-    const isGit = lstatSync(join(own, rel, 'HEAD'), { throwIfNoEntry: false })?.isFile()
+    const isGit = isGitDir(own, rel)
     const dir = opendirSync(join(own, rel))
     try {
       for (let e = dir.readSync(); e; e = dir.readSync()) {
         const at = `${rel}/${e.name}`
         if (++n > WALK_MAX) throw new Error(`modules has over ${WALK_MAX} entries: too many to check`)
-        if (e.isSymbolicLink()) throw new Error(`${at} is a symlink (git makes none there)`)
-        if (e.isDirectory()) isGit && /^(objects|refs|logs)$/.test(e.name) ? 0 : todo.push(at)
+        if (isGit && /^(objects|refs|logs|hooks)$/.test(e.name)) continue
+        if (e.isSymbolicLink() && (/^(config(\.worktree)?|HEAD|commondir)$/.test(e.name) || statSync(join(own, at), { throwIfNoEntry: false })?.isDirectory())) throw new Error(`${at} is a symlink (git makes none there)`)
+        if (e.name === 'commondir' && !(/\/worktrees\/[^/]+$/.test(rel) && readPlain(own, at).trim() === '../..')) throw new Error(`${at} sends git to another folder's config`)
+        if (e.isDirectory()) todo.push(at)
         else if (/^config(\.worktree)?$/.test(e.name)) out.push(at)
       }
     } finally {
@@ -134,7 +149,7 @@ function moduleConfigs(own: string): string[] {
 }
 // what a sandboxed claude can leave in a worktree's own git folder (gitWrites' ponytail: its rebase-merge and sequencer,
 // its submodules' modules/; an older claude's config.worktree, read once extensions.worktreeConfig is on) that git Laki
-// runs there would act on as you: a rebase's or cherry-pick's todo with an exec line, a config naming a program or
+// runs there would act on as you: a rebase's or cherry-pick's todo with an exec line or a strategy of its own, a config naming a program or
 // another config (configRuns), a link out of there. Ship and Update refuse while there's one, its file named; a
 // worktree's only (a repo's own .git is yours, read-only to an agent), on this Mac. Runs on the event loop: bounded
 export function gitTampered(path: string): string | undefined {
@@ -148,8 +163,10 @@ export function gitTampered(path: string): string | undefined {
   const { own } = d
   try {
     for (const f of ['rebase-merge/git-rebase-todo', 'sequencer/todo']) if (/^\s*(x|exec)\s/m.test(readPlain(own, f))) return `${f} has an exec line (a command git would run as you)`
-    for (const f of ['config.worktree', ...moduleConfigs(own)]) {
+    if (!STRATEGY.test(readPlain(own, 'rebase-merge/strategy').trim())) return "rebase-merge/strategy isn't one of git's (a program git would run as you)"
+    for (const f of ['config.worktree', 'sequencer/opts', ...moduleConfigs(own)]) {
       const k = configRuns(readPlain(own, f))
+      if (k === BROKEN) return `${f} is ${k}`
       if (k) return `${f} sets ${k} (a program git would run as you)`
     }
   } catch (e) {

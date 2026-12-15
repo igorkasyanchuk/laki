@@ -323,7 +323,7 @@ export function PromptInput(p: {
   files?: (fs: File[]) => void // other files too (attached, pasted, dropped): the caller's (none: images only)
   saveFile?: (base64: string, name: string) => Promise<string> // other files kept by the daemon (fileSave): chips, their paths in the prompt like images'
   complete?: Complete
-  ws?: string // a pasted secret's file goes to its storage folder (Pass as a secret; none: the storage root's)
+  ws?: string // a pasted secret's file is kept for it (Pass as a secret, secrets.ts; none: a new workspace's)
   improve?: ImproveAt | false // ✨ Improve my prompt (Improve.tsx): whose chat and memory it reads (none: no button)
   artifacts?: () => Promise<ArtPick[]> // ＋ › Artifacts… (artifactPick): picked ones attached by their paths (ArtPick.tsx); with local only
   vault?: (value: string) => void // a bot's box: a pasted secret's Save to vault… (secretHint), never sent

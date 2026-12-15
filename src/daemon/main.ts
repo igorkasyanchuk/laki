@@ -146,7 +146,11 @@ async function withSecrets<T>(patch: () => Parameters<typeof envPreWrap>[0], kee
     await envPreWrap(p)
     return keep()
   } catch (e) {
-    envStash(core.state)
+    try {
+      envStash(core.state)
+    } catch (x) {
+      core.log(`secrets: the store not put back: ${(x as Error).message}`) // the change's own reason is what you see
+    }
     throw e
   }
 }

@@ -58,9 +58,9 @@ and asks, as do `git stash` and `git commit <paths>` (their temp index is named 
 (`--add-dir` takes folders): its sandbox keeps `.git`, `commondir`, `config.worktree` and `.git/config` read-only itself
 (2.1.319, checked with `claude -p`). ponytail: an older claude's isn't checked, and claude's leaves `rebase-merge`,
 `sequencer` and `modules/` writable there (a todo's `exec` runs as you when you continue that rebase): Ship and Update
-refuse a worktree whose own git folder has one (gitFence.ts `gitTampered`, `gitGuard`: a todo's `exec`/`x` line; in
+refuse a worktree whose own git folder has one (gitFence.ts `gitTampered`, `gitGuard`: a todo's `exec`/`x` line, a `strategy` that isn't git's; in
 its `config.worktree` or any config under its `modules/`, a key git runs as a program or that names another config (`RUNS`:
-`core.sshCommand`, `filter.*.clean`, `credential.helper`, `[include]`…), read as git reads it (`configRuns`); a link, a
+`core.sshCommand`, `filter.*.clean`, `credential.helper`, `[include]`…), read as git reads it (`configRuns`); a `commondir` there, a link to a folder or a config, a
 file over 64 KB or over 2,000 entries under `modules/`: refused, never followed or read), your own git in a terminal
 doesn't. Hooks
 and codex's notify run outside the sandbox (the agent's own runner), so `laki hook` isn't touched. ponytail: a host's git
