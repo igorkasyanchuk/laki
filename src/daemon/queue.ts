@@ -22,15 +22,19 @@ import { widgetEvent } from './widgets.ts'
 
 // typeInto pastes text and presses Enter (enter: false leaves it in the prompt). One message at a time per tab: a
 // queued delivery and a send at the same moment must not interleave their text and Enters.
-const typing = new WeakMap<Session, Promise<void>>()
+const typing = new WeakMap<Session, Promise<unknown>>()
 // no escapes (a \x1b[201~ in it would end the paste and type the rest as keys), nor other controls (a CI log's
 // ⌃C or ⌃D would be keys to the agent): only tab and newline stay
 export const noKeys = (t: string) => t.replace(/\x1b(\[[0-?]*[ -/]*[@-~])?/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
 const noPaste = new WeakSet<Session>()
 const CHATS = new Set(['claude', 'codex', 'pi']) // A1: agents whose chat Laki reads (meters.ts tailOf): no turn buffer
-export function typeInto(s: Session, text: string | Promise<string>, enter = true) {
+// true once it's all typed (its Enter too), false when its session ended on the way (R24) or it failed (R25: logged, so
+// it never rejects: one that did would be every later message's of the tab, and nobody's to catch)
+export function typeInto(s: Session, text: string | Promise<string>, enter = true): Promise<boolean> {
+  const ended = () => s.exited || !!s.killed
   const next = (typing.get(s) ?? Promise.resolve()).then(async () => {
     const t = noKeys(await text)
+    if (ended()) return false
     // several lines left at a prompt (the Reader's Run): a shell that just started turns bracketed paste on with its
     // first prompt, so they wait for it (2 s at most), else they'd land as one line
     // (once per terminal: one that never turned it on, bash 3.2 or sh, isn't waited for again)
@@ -38,17 +42,16 @@ export function typeInto(s: Session, text: string | Promise<string>, enter = tru
       for (let i = 0; i < 40 && !s.term.modes.bracketedPasteMode && !s.exited; i++) await new Promise(r => setTimeout(r, 50))
       if (!s.term.modes.bracketedPasteMode) noPaste.add(s)
     }
-    await new Promise<void>(done => {
-      s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))
-      if (!enter) return done()
-      setTimeout(() => {
-        if (!CHATS.has(state.tabs.find(t => t.id === s.tab)?.preset ?? '')) s.turnMark() // A1: a message sent: its turn's lines from here (reply.ts: agents whose chat Laki doesn't read)
-        s.write('\r') // as a separate key, so it isn't part of the paste
-        if (!prompted.has(s)) prompted.set(s, Date.now())
-        setTimeout(done, 50)
-      }, 150)
-    })
-  })
+    if (ended() || !s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))) return false
+    if (!enter) return true
+    await new Promise(r => setTimeout(r, 150))
+    if (ended()) return false
+    if (!CHATS.has(state.tabs.find(t => t.id === s.tab)?.preset ?? '')) s.turnMark() // A1: a message sent: its turn's lines from here (reply.ts: agents whose chat Laki doesn't read)
+    if (!s.write('\r')) return false // as a separate key, so it isn't part of the paste
+    if (!prompted.has(s)) prompted.set(s, Date.now())
+    await new Promise(r => setTimeout(r, 50))
+    return true
+  }).catch(e => (log(`typeInto ${s.tab}: ${(e as Error)?.message ?? e}`), false))
   typing.set(s, next)
   return next
 }
@@ -161,20 +164,37 @@ function promptTyped(tab: Tab, text: string) {
   checkHooks.prompt?.(tab, text)
 }
 
+const inFlight = new Set<string>() // tabs whose queued message is being typed: one at a time
 export function deliver(id: string) {
   const tab = state.tabs.find(t => t.id === id)
   const s = sessions.get(id)
   const r = rt.get(id)
-  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace)) return false
+  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace) || inFlight.has(id)) return false
   const msg = tab.queue.shift()!
   if (!tab.queue.length) delete tab.queue
   save()
   wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
-  typeInto(s, textFor(tab, noteFirst(tab, msg)))
+  const note = r.noteDue
+  inFlight.add(id)
+  void typeInto(s, textFor(tab, noteFirst(tab, msg))).then(ok => (inFlight.delete(id), ok || undelivered(tab, s, msg, note)))
   promptTyped(tab, msg)
   r.status = 'running'
   changed()
   return true
+}
+// R24: its session ended before the message was all typed: first in the queue again, sent as the tab is up again
+function undelivered(tab: Tab, s: Session, msg: string, note?: string) {
+  if (!state.tabs.includes(tab)) return
+  tab.queue = [msg, ...(tab.queue ?? [])]
+  const r = rtOf(tab.id)
+  if (note) r.noteDue ??= note
+  const up = sessions.get(tab.id)
+  // started again meanwhile (or alive, the write failed): as input's, it goes once it settles (sweepRunning delivers)
+  if (up && !up.exited && !up.killed) r.status = 'running'
+  else if (r.status === 'running') r.status = 'idle'
+  save()
+  wsLog({ id: tab.workspace }, `${tab.name}: the queued message was kept: ${up === s && !s.exited ? "it couldn't be typed" : 'its session ended'} before it was delivered: ${msg.split('\n')[0].slice(0, 120)}`)
+  changed()
 }
 
 // U8: Stop all agents (⌘K, the menu): each agent turn under way gets its own interrupt key (Esc, as a long turn's Stop

@@ -2417,6 +2417,13 @@ export function aiCardNow(chat: string, text: string, options: string[], act: Ai
   t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options, act } })
   changed(t)
 }
+// a batch's card decided elsewhere (its row's buttons, the bot's own cancel): closed, or its bot's wake-ups wait for it (asksYou)
+export function aiCardDone(chat: string, batch: string) {
+  const t = thread(chat)
+  const open = t.chat.filter(m => askOpen(m) && m.ask!.act?.kind === 'batch' && m.ask!.act.text?.split(':')[0] === batch)
+  for (const m of open) m.ask!.picked = 'Answered in its batch'
+  if (open.length) changed(t)
+}
 const turnRpc = (t: Thread) => t.rpc ?? aiHooks.local!
 export async function aiMerge(p: { ws?: string; method?: string; chat?: string }) {
   const t = asking(p.chat)

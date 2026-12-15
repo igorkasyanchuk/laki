@@ -1,10 +1,14 @@
 // W8: a bot's Map-Reduce batch (laki_bot_plan). The bot plans it, the user runs it from a card (Run plan, Run
 // sequentially, Cancel). Its map steps run at once, Bot.wip at most (one at a time when sequential), each in a worktree
-// of its own, read only unless it names a writeScope, and writes its result to a file of its own
-// (<botDir>/batches/<id>/map-<n>.md, 0600 in a 0700 folder; its last answer when it wrote none). Two map steps whose
-// writeScopes overlap never run together: the later waits for the earlier (validateBatch). Once every map step is done,
-// its one reduce step gets them all (a manifest of their files) and writes the one result; the bot is told (botReport).
+// of its own, read only unless it names a writeScope, and writes its result to a file of its own in its storage folder
+// (R30: $LAKI_STORAGE_FOLDER/batch-<id>-<step>.md: the bot's folder is in Laki's data, which a wrapped tab can't write;
+// its last answer when it wrote none), copied as it ends to <botDir>/batches/<id>/map-<n>.md (0600 in a 0700 folder).
+// Two map steps whose writeScopes overlap never run together: the later waits for the earlier (validateBatch). Once every
+// map step is done, its one reduce step gets them all (copies in its own storage folder, and a manifest of them) and
+// writes the one result; the bot is told (botReport).
 // A map step that fails holds the batch before its reduce: a card offers Retry failed, Reduce with the rest, or Cancel.
+// R30: so does one that changed a file its plan doesn't allow (any, read only; one outside its writeScope: strays), its
+// reduce too: the files said, Allow the changes takes its result as it is. Never past you.
 // Kept in <botDir>/batches.json (0600), the reduce marked before it starts: a restart neither loses a worker nor runs
 // the reduce twice. ponytail: a worker's turn cut by a restart isn't typed again (its tab, back, ends it or you do)
 // A worker's workspace deleted or archived, or its tab closed (yours, on purpose): that map step is left out, the rest go
@@ -12,18 +16,19 @@
 // R31: Cancel stops its running workers as their Stop does (Esc in the tab: stopTab), each step stopped, its workspace
 // kept; a late turn end of one is never heard (ended1), so no reduce starts; a line says how many stopped, what stays
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, type Tab } from '../shared/types.ts'
+import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, type Tab, type Workspace } from '../shared/types.ts'
 import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
+import { globTest } from '../shared/widgetSchema.ts'
 import { scoreDays, scoresOf } from '../shared/scores.ts'
 import { modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
-import { aiCard, aiCardNow, aiWake } from './ai.ts'
+import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, findProject, input, log, presets, state, turnEnds, wsNew } from './core.ts'
+import { changed, exec, findProject, input, log, presets, settingUp, state, turnEnds, wsNew } from './core.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 
@@ -34,9 +39,15 @@ const fileOf = (bot: string) => join(botDir(bot), 'batches.json')
 const save = (bot: string) => (mkdirSync(botDir(bot), { recursive: true, mode: 0o700 }), writeAtomic(fileOf(bot), JSON.stringify(all.get(bot) ?? []), 0o600), changed())
 const ended = (b: BotBatch) => ['done', 'failed', 'cancelled'].includes(b.status)
 
-// two writeScopes that would race: the same, or one inside the other (src/ and src/a.ts)
-const norm = (s: string) => s.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
-export const overlaps = (a: string, b: string) => (x => (y => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`))(norm(b)))(norm(a))
+// a writeScope: a folder, a file or a glob of the repo, several with commas. '' is all of it (. or ./)
+const norm = (s: string) => s.trim().replace(/\\/g, '/').replace(/^(\.\/)+|^\.$/, '').replace(/\/+$/, '').toLowerCase()
+const scopesOf = (s: string) => s.split(',').filter(x => x.trim()).map(norm)
+const GLOB = /[*?]/
+// two writeScopes that would race: the same, or one inside the other (src/ and src/a.ts; a glob's: the folder before its first *)
+const under = (x: string) => (GLOB.test(x) ? x.replace(/[*?].*$/, '').replace(/\/?[^/]*$/, '') : x)
+export const overlaps = (a: string, b: string) => scopesOf(a).map(under).some(x => scopesOf(b).map(under).some(y => !x || !y || x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`)))
+// ponytail: letters' case is ignored, as a Mac's disk does
+export const inScope = (scope: string, file: string) => (f => scopesOf(scope).some(x => !x || f === x || f.startsWith(`${x}/`) || (GLOB.test(x) && globTest(x)(f))))(norm(file))
 type StepIn = { title?: unknown; prompt?: unknown; phase?: unknown; writeScope?: unknown; readOnly?: unknown; preset?: unknown; model?: unknown; effort?: unknown; size?: unknown }
 const s = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 // a plan as the bot gave it, checked: its map steps (m1…), its one reduce step (r; none given: one that brings them
@@ -53,7 +64,12 @@ export function validateBatch(steps: StepIn[]): { steps: Omit<BotPlanStep, 'outp
     const prompt = s(x?.prompt, PROMPT_MAX)
     if (!prompt) problems.push(`${id}: its prompt`)
     const scope = s(x?.writeScope, 200)
-    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope ? { writeScope: scope } : { readOnly: true }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(['S', 'M', 'L'].includes(x?.size as string) && { size: x.size as 'S' | 'M' | 'L' }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }) }
+    // R30: readOnly as it's said; unsaid, a map step with no writeScope is
+    if (x?.readOnly === true && scope) problems.push(`${id}: readOnly and a writeScope (${scope}): one or the other`)
+    if (x?.readOnly === false && !scope && phase === 'map') problems.push(`${id}: not readOnly: its writeScope, the folder or files it changes`)
+    if (scope && scopesOf(scope).some(g => g.startsWith('/') || g.split('/').includes('..') || (g.match(/\*+|\?/g) ?? []).length > 3)) problems.push(`${id}: writeScope ${scope}: a folder, a file or a glob (3 wildcards at most) inside the repo`)
+    const readOnly = !scope && (x?.readOnly === true || phase === 'map')
+    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope && { writeScope: scope }), ...(readOnly && { readOnly: true }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(['S', 'M', 'L'].includes(x?.size as string) && { size: x.size as 'S' | 'M' | 'L' }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }) }
   }
   const out = maps.slice(0, BATCH_STEPS).map((x, i) => one(x, `m${i + 1}`, 'map'))
   const serialized: string[] = []
@@ -107,11 +123,14 @@ function batchOf(bot: unknown, id: unknown) {
   return b
 }
 // its card's pick (ai.ts aiAnswer: the user's, or never ask's Yes): the plan's Run plan, Run sequentially, Cancel; a held
-// one's (text <id>:held) Retry failed, Reduce with the rest, Cancel. What it says in the chat
+// one's (text <id>:held) Retry failed, Reduce with the rest, Cancel, Allow the changes; its reduce's (<id>:reduce) Run it
+// again, Allow the changes, Cancel. What it says in the chat
 export function batchPick(bot: string, text: string, n: number) {
   const [id, held] = text.split(':')
   const b = batchOf(bot, id)
   if (n === 2) return botBatchCancel({ id: bot, batch: id }, false).said
+  if (held && n === (held === 'reduce' ? 1 : 3)) return (botBatchRetry({ id: bot, batch: id, allow: true }), `Allowed the changes in ${b.title}.`)
+  if (held === 'reduce') return (botBatchRetry({ id: bot, batch: id }), `Running the reduce of ${b.title} again.`)
   if (held) return (botBatchRetry({ id: bot, batch: id, reduce: n === 1 }), n === 1 ? `Reducing ${b.title} with the results it has.` : `Trying the failed steps of ${b.title} again.`)
   botBatchStart({ id: bot, batch: id, sequential: n === 1 })
   return `Running ${b.title}${n === 1 ? ', one step at a time' : ''}.`
@@ -175,6 +194,7 @@ const stopTab = (tab: string) => input(tab, '\x1b')
 export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
   const b = batchOf(p.id, p.batch)
   if (ended(b)) return { ...view(b), stopped: 0, kept: [] as string[], said: `${b.title} is ${b.status} already.` }
+  aiCardDone(botNow(b.bot), b.id)
   Object.assign(b, { status: 'cancelled', end: Date.now() })
   const stopped = b.steps.filter(x => x.status === 'running')
   for (const x of stopped) {
@@ -189,13 +209,27 @@ export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
   if (say) aiWake.note(botNow(b.bot), said)
   return { ...view(b), stopped: n, kept, said }
 }
-// held (a map step failed): its failed steps again, or (reduce) on to its reduce with the rest
-export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean }) {
+// held (a step failed): its failed steps again, (reduce) on to its reduce with the rest, or (allow: R30) the changes its
+// plan didn't allow taken as they are, with the result
+export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean }) {
   const b = batchOf(p.id, p.batch)
   if (b.status !== 'held') throw new Error(`${b.title} isn't held: it's ${b.status}`)
-  const failed = mapsOf(b).filter(x => x.status === 'failed')
-  if (p.reduce && failed.length === mapsOf(b).length) throw new Error('no map step is done: nothing to reduce')
-  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { status: 'waiting', why: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined })
+  const r = reduceOf(b)
+  if (p.reduce && r.status !== 'failed' && !mapsOf(b).some(x => x.status === 'done')) throw new Error('no map step is done: nothing to reduce')
+  if (p.allow && !b.steps.some(x => x.status === 'failed' && x.outside?.length)) throw new Error(`no step of ${b.title} changed more than its plan allows`)
+  aiCardDone(botNow(b.bot), b.id) // decided: its row's buttons, not the card's
+  if (p.allow) {
+    for (const x of b.steps) if (x.status === 'failed' && x.outside?.length) Object.assign(x, { status: 'done', outside: undefined, why: undefined })
+    b.status = 'running'
+    if (r.status === 'done') return finish(b, r, true), view(b)
+    save(b.bot)
+    pump(b)
+    return view(b)
+  }
+  const failed = r.status === 'failed' ? [r] : mapsOf(b).filter(x => x.status === 'failed')
+  if (r.status === 'failed') p = { ...p, reduce: false } // its maps are in: the reduce itself again
+  if (!p.reduce) for (const x of failed) rmSync(x.outputPath, { force: true })
+  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { status: 'waiting', why: undefined, outside: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined })
   b.status = 'running'
   save(b.bot)
   pump(b)
@@ -224,7 +258,8 @@ function pump(b: BotBatch) {
     b.status = 'held'
     save(b.bot)
     const ok = maps.filter(x => x.status === 'done').length
-    aiCardNow(botNow(b.bot), `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch'], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:held` })
+    const over = failed.some(x => x.outside?.length) ? ['Allow the changes'] : []
+    aiCardNow(botNow(b.bot), `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:held` })
     return
   }
   if (!maps.some(x => x.status === 'done')) {
@@ -238,40 +273,112 @@ function pump(b: BotBatch) {
   save(b.bot) // before it starts: a restart never starts it again
   void start(b, r)
 }
+// R30: what a step changed in its worktree: committed since its base, uncommitted, untracked. Throws when git can't say
+async function changes(ws: Workspace) {
+  const z = (...args: string[]) => exec(ws, 'git', ['--no-optional-locks', ...args]).then(r => r.stdout.split('\0').filter(Boolean))
+  const [st, made] = await Promise.all([z('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'), z('diff', '--name-only', '-z', '--no-renames', `${ws.base}...HEAD`)])
+  return [...new Set([...st.map(l => l.slice(3)), ...made])].sort()
+}
+// ponytail: a worktree's alone: a plain folder's is everyone's, so what's changed there can't be put to one step
+const wsOfStep = (x: BotPlanStep) => state.workspaces.find(w => w.id === x.workspaceId && w.kind === 'worktree')
+// what was changed there before its agent began (its copied files, its setup's: a lockfile): never its own doing.
+// ponytail: by name: one of those it changes again isn't seen
+async function before(b: BotBatch, x: BotPlanStep, ws: Workspace) {
+  while (settingUp(ws) && x.status === 'running') await new Promise(r => setTimeout(r, 300))
+  const was = await changes(ws).catch(() => [])
+  if (x.status === 'running' && x.workspaceId === ws.id && was.length) (x.was = was), save(b.bot)
+}
+async function strays(x: BotPlanStep) {
+  const ws = wsOfStep(x)
+  if (!ws || !(x.readOnly || x.writeScope)) return []
+  return (await changes(ws)).filter(f => !x.was?.includes(f) && !(x.writeScope && inScope(x.writeScope, f)))
+}
+// a step's result as it wrote it in its storage folder: a plain file there alone (never a link out of it: the daemon reads
+// more than a wrapped tab may), its first MB
+const OUT_MAX = 1 << 20
+const ownFile = (b: BotBatch, x: BotPlanStep) => `batch-${b.id}-${x.id}.md`
+function wrote(b: BotBatch, x: BotPlanStep) {
+  const at = state.workspaces.find(w => w.id === x.workspaceId)?.storage
+  let fd: number | undefined
+  try {
+    if (!at || realpathSync(at) !== join(realpathSync(dirname(at)), basename(at))) return ''
+    fd = openSync(join(at, ownFile(b, x)), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    if (!fstatSync(fd).isFile()) return ''
+    const buf = Buffer.alloc(OUT_MAX)
+    const n = readSync(fd, buf, 0, OUT_MAX, 0)
+    return buf.toString('utf8', 0, n) + (n === OUT_MAX ? '\n\n[cut at 1 MB]' : '')
+  } catch {
+    return '' // none written
+  } finally {
+    if (fd !== undefined) closeSync(fd)
+  }
+}
 // a step's worker: a workspace of the bot's (Created by it, not followed: the batch tells it), its prompt with where its
 // result goes; its agent tab is the one its turn end is heard on
 async function start(b: BotBatch, x: BotPlanStep) {
   const bot = findBot(b.bot)
   const done = mapsOf(b).filter(m => m.status === 'done')
+  const may = x.writeScope ? `Change only ${x.writeScope}. ` : x.readOnly ? 'Read only: change no file of the repo or anything shared. ' : ''
+  const to = `$LAKI_STORAGE_FOLDER/${ownFile(b, x)}` // its storage folder: what a wrapped tab writes
+  // ponytail: an SSH host's project has no storage folder: its steps' last answers stand, its reduce is told of files it can't read
+  const inputs = `batch-${b.id}/inputs`
   const prompt =
     x.phase === 'map'
-      ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${x.writeScope ? `Change only ${x.writeScope}.` : 'Read only: change no file of the repo or anything shared.'} Write your result as Markdown to ${x.outputPath}, then end your turn with a short summary.]`
-      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: ${m.outputPath}`).join('\n')}\nWrite the one result to ${x.outputPath}, then end your turn with it.]`
+      ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}Write your result as Markdown to ${to}, then end your turn with a short summary.]`
+      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}\nWrite the one result to ${to}, then end your turn with it.]`
   try {
     const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }) })
     botMade(ws, bot.id)
     if (ws.fromBot) ws.fromBot.unfollowed = true // the batch tells the bot, once: not each turn end
     const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
     Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
+    // its map steps' results, beside its own: there before its agent, started this same tick, reads a word
+    if (x.phase === 'reduce' && ws.storage) {
+      mkdirSync(join(ws.storage, inputs), { recursive: true, mode: 0o700 })
+      for (const m of done) writeFileSync(join(ws.storage, inputs, `${m.id}.md`), readFileSync(m.outputPath), { mode: 0o600 })
+    }
     // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt
     if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(botNow(b.bot), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
     if (!tab) throw new Error('its agent tab never started')
     save(b.bot)
+    if (wsOfStep(x) && (x.readOnly || x.writeScope)) void before(b, x, ws)
   } catch (e) {
     ended1(b, x, false, `not started: ${(e as Error).message}`)
   }
 }
+// a step's turn ended well: what it changed held against its plan first (R30), then its end
+const checking = new Set<BotPlanStep>()
+async function stepDone(b: BotBatch, x: BotPlanStep, last?: string) {
+  if (checking.has(x)) return
+  checking.add(x)
+  const out = await strays(x).catch(e => `its changes couldn't be checked: ${(e as Error).message}`)
+  checking.delete(x)
+  if (typeof out === 'string') return ended1(b, x, false, out, last)
+  if (!out.length) return ended1(b, x, true, undefined, last)
+  if (x.status === 'running') x.outside = out.slice(0, 100)
+  ended1(b, x, false, `changed ${x.writeScope ? `files outside ${x.writeScope}` : "files, and it's read only"}: ${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more` : ''}`, last)
+}
 // a step's end: its file (its last answer when it wrote none), then the batch goes on
 function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string) {
   if (x.status !== 'running' || b.status === 'cancelled') return // R31: a cancelled one's late end: never a reduce
-  if (ok)
+  if (ok || x.outside) // one with changes to allow: its result kept for then
     try {
-      if (!existsSync(x.outputPath) || !statSync(x.outputPath).size) writeFileSync(x.outputPath, `${(last ?? '').trim()}\n`, { mode: 0o600 })
+      const own = wrote(b, x)
+      if (own || !existsSync(x.outputPath)) writeFileSync(x.outputPath, `${(own || last || '').trim()}\n`, { mode: 0o600 }) // there already: a step begun before R30 writes it itself
     } catch (e) {
       ;(ok = false), (why = `its result: ${(e as Error).message}`)
     }
   Object.assign(x, { status: ok ? 'done' : 'failed', end: Date.now(), ...(why && { why: why.slice(0, 300) }) })
   if (x.phase === 'map') return pump(b)
+  if (x.outside) {
+    b.status = 'held'
+    save(b.bot)
+    return aiCardNow(botNow(b.bot), `${b.title}: its reduce ${why}.`, ['Run it again', 'Allow the changes', 'Cancel batch'], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:reduce` })
+  }
+  finish(b, x, ok, why, last)
+}
+// its reduce over: the batch with it, the bot told
+function finish(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string) {
   Object.assign(b, { status: ok ? 'done' : 'failed', end: Date.now() })
   save(b.bot)
   const left = mapsOf(b).filter(m => m.status !== 'done').length
@@ -305,14 +412,14 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
     for (const b of list) {
       if (b.status !== 'running' && b.status !== 'reducing') continue
       const x = b.steps.find(y => y.tabId === tab.id && y.status === 'running')
-      if (x) return ended1(b, x, !o.failed, o.failed ? `its agent stopped on an error${o.last ? `: ${o.last}` : ''}` : undefined, o.last)
+      if (x) return o.failed ? ended1(b, x, false, `its agent stopped on an error${o.last ? `: ${o.last}` : ''}`, o.last) : void stepDone(b, x, o.last)
     }
 }
 // the view's: its batches going, and the last one that ended, done or failed, for an hour (a cancelled one goes at once)
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
-  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'proposed' && { steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, preset: x.preset, model: x.model, effort: x.effort, rec: x.rec })) }), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed') }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
+  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'proposed' && { steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, preset: x.preset, model: x.model, effort: x.effort, rec: x.rec })) }), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed') }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const SHOWN = 3600e3
 const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || (b === l.findLast(ended) && b.status !== 'cancelled' && Date.now() - (b.end ?? 0) < SHOWN)))

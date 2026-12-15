@@ -2,10 +2,11 @@
 // at once (Bot.wip at most), each into its own file; the reduce once, with every map file; a failed step holds it; a
 // restart keeps it, its reduce not started twice
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { overlaps, validateBatch } from '../src/daemon/botBatch.ts'
+import { inScope, overlaps, validateBatch } from '../src/daemon/botBatch.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
@@ -20,6 +21,18 @@ test('W8: validateBatch: one writeScope (or one inside another) goes one after t
   assert.match(validateBatch([{ prompt: 'a', phase: 'reduce' }]).problems.join(), /no map step/)
   assert.match(validateBatch(Array.from({ length: 11 }, () => ({ prompt: 'x' }))).problems.join(), /11 map steps: 10 at most/)
   assert.match(validateBatch([{ prompt: 'a' }, { prompt: 'r', phase: 'reduce' }, { prompt: 'r2', phase: 'reduce' }]).problems.join(), /2 reduce steps/)
+})
+
+test('R30: validateBatch keeps readOnly as said; a writeScope is folders, files or globs of the repo; overlaps and inScope read them', () => {
+  const of = (x: object) => validateBatch([{ prompt: 'p', ...x }])
+  assert.equal(of({ readOnly: true }).steps[0].readOnly, true)
+  assert.match(of({ readOnly: true, writeScope: 'docs/' }).problems.join(), /m1: readOnly and a writeScope \(docs\/\): one or the other/)
+  assert.match(of({ readOnly: false }).problems.join(), /m1: not readOnly: its writeScope/)
+  for (const bad of ['/etc', '../x', 'src/../../y', '**/*/*/**']) assert.match(of({ writeScope: bad }).problems.join(), /inside the repo/, bad)
+  const r = (x: object) => validateBatch([{ prompt: 'p' }, { prompt: 'r', phase: 'reduce', ...x }]).steps[1]
+  assert.deepEqual([r({}).readOnly, r({ readOnly: true }).readOnly, r({ writeScope: 'docs' }).writeScope], [undefined, true, 'docs'], "a reduce's alone isn't read only unless said")
+  for (const [s, f, yes] of [['docs/', 'docs/a/b.md', true], ['./docs', 'Docs/a.md', true], ['docs', 'docs2/a.md', false], ['src/a.ts, test/', 'test/x.ts', true], ['src/a.ts', 'src/a.tsx', false], ['src/*.ts', 'src/a.ts', true], ['src/*.ts', 'src/b/a.ts', false], ['src/**/*.ts', 'src/b/c/a.ts', true], ['*.md', 'docs/a.md', true], ['.', 'any.txt', true]] as const) assert.equal(inScope(s, f), yes, `${s} ${f}`)
+  assert.ok(overlaps('src/*.ts', 'src/a.ts') && overlaps('*.md', 'docs') && overlaps('a, docs/', 'docs/x') && overlaps('.', 'x') && !overlaps('src/*.ts', 'docs'))
 })
 
 test('W8: a batch: Run plan from its card, wip at once, a file each, the reduce once with every file; a restart keeps it; a failed step holds it', async t => {
@@ -84,7 +97,12 @@ test('W8: a batch: Run plan from its card, wip at once, a file each, the reduce 
   const r = await until(() => (s => s.status === 'reducing' && s.steps.at(-1).tabId && s.steps.at(-1))(saved()), 'its reduce')
   const reduces = () => rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args.some((a: string) => a.includes('hush: sum it up')))
   await until(() => reduces().length === 1, 'its agent started')
-  for (const x of maps) assert.ok(reduces()[0].args.some((a: string) => a.includes(x.outputPath)), x.outputPath)
+  // R30: copies of them in its own storage folder, which it reads (the bot's, in Laki's data, it may not)
+  const rs = (await rig.rpc('state')).workspaces.find((w: any) => w.id === r.workspaceId).storage
+  for (const x of maps) {
+    assert.ok(reduces()[0].args.some((a: string) => a.includes(`$LAKI_STORAGE_FOLDER/batch-${saved().id}/inputs/${x.id}.md`) && !a.includes(x.outputPath)), x.id)
+    assert.equal(readFileSync(join(rs, `batch-${saved().id}`, 'inputs', `${x.id}.md`), 'utf8').trim(), `found ${x.title}`)
+  }
 
   // a restart while it reduces: not started again
   const wsCount = (await rig.rpc('state')).workspaces.length
@@ -200,4 +218,73 @@ test('W8: a worker you take away (its workspace deleted or archived, its tab clo
   assert.equal(rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args.some((a: string) => a.includes('hush: join') && a.includes('Halt'))).length, 0)
   await until(async () => (await chat()).some((m: any) => m.laki && m.text === `Cancelled the batch Halt: 2 running steps stopped; their workspaces stay: ${res.kept.join(', ')}.`), 'said in its chat')
   assert.equal((await rig.rpc('state')).workspaces.filter((w: any) => [h1.workspaceId, h2.workspaceId].includes(w.id)).length, 2, 'kept')
+})
+
+test('R30: a step writes its result in its storage folder; one that changed a file its plan does not allow holds the batch, its reduce too, until you allow it', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  const ws = async (x: any) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === x.workspaceId)
+  const end = async (tab: string, last: string) => {
+    await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: last } })
+  }
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Scoped', steps: [{ title: 'Reader', prompt: 'hush: read' }, { title: 'Writer', prompt: 'hush: write', writeScope: 'docs/' }, { title: 'Linker', prompt: 'hush: link' }, { phase: 'reduce', title: 'Join', prompt: 'hush: join', readOnly: true }] }), reply({ content: 'Card.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'go' })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  const [a, b, c] = await until(() => (s => s.steps.slice(0, 3).every((x: any) => x.tabId) && s.steps)(saved()), 'three at work')
+  const id = saved().id
+  const [wa, wb, wc] = [await ws(a), await ws(b), await ws(c)]
+  await until(() => rig.fakeLog().some((l: any) => l.args?.some((s: string) => s.includes(`Write your result as Markdown to $LAKI_STORAGE_FOLDER/batch-${id}-m1.md`) && s.includes('Read only'))), 'told where')
+  // a reader that changed a file; a writer inside its scope, and a commit outside it; a link to a file of the daemon's
+  writeFileSync(join(wa.storage, `batch-${id}-m1.md`), 'what I read')
+  writeFileSync(join(wa.path, 'oops.txt'), 'x')
+  execFileSync('mkdir', ['-p', join(wb.path, 'docs')])
+  writeFileSync(join(wb.path, 'docs', 'a.md'), 'a')
+  writeFileSync(join(wb.path, 'stray.md'), 's')
+  const git = (...args: string[]) => execFileSync('git', ['-C', wb.path, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
+  git('add', '-A'), git('commit', '-qm', 'both')
+  symlinkSync(join(rig.data, 'daemon.json'), join(wc.storage, `batch-${id}-m3.md`))
+  for (const [x, last] of [[a, 'a done'], [b, 'b done'], [c, 'c done']] as const) await end(x.tabId, last)
+  const held = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.text === `${id}:held`), 'held')
+  assert.deepEqual(saved().steps.slice(0, 3).map((x: any) => [x.status, x.outside, x.why]), [
+    ['failed', ['oops.txt'], "changed files, and it's read only: oops.txt"],
+    ['failed', ['stray.md'], 'changed files outside docs/: stray.md'],
+    ['done', undefined, undefined],
+  ])
+  assert.equal(readFileSync(c.outputPath, 'utf8').trim(), 'c done', 'a link is never followed')
+  assert.deepEqual(held.ask.options, ['Retry failed', 'Reduce with 1 result', 'Cancel batch', 'Allow the changes'])
+  assert.match(held.text, /Reader: changed files, and it's read only: oops\.txt; Writer: changed files outside docs\/: stray\.md/)
+  assert.equal((await rig.rpc('state')).bots[0].batches[0].outside, 2)
+  await new Promise(r => setTimeout(r, 300))
+  assert.equal(saved().steps[3].status, 'waiting', 'no reduce past you')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: held.ask.id, n: 3 })
+  // its reduce: their results beside its own; one that changes a file waits for you too
+  const r = await until(() => (s => s.status === 'reducing' && s.steps[3].tabId && s.steps[3])(saved()), 'its reduce')
+  const wr = await ws(r)
+  assert.deepEqual(['m1', 'm2', 'm3'].map(m => readFileSync(join(wr.storage, `batch-${id}`, 'inputs', `${m}.md`), 'utf8').trim()), ['what I read', 'b done', 'c done'])
+  writeFileSync(join(wr.path, 'README.md'), 'changed')
+  writeFileSync(join(wr.storage, `batch-${id}-r.md`), 'all together')
+  await end(r.tabId, 'joined')
+  const again = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.text === `${id}:reduce`), 'held at its reduce')
+  assert.deepEqual([saved().status, again.ask.options], ['held', ['Run it again', 'Allow the changes', 'Cancel batch']])
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: id }) // as Run it again
+  const r2 = await until(() => (s => s.status === 'reducing' && s.steps[3].tabId && s.steps[3].workspaceId !== r.workspaceId && s.steps[3])(saved()), 'its reduce again, a new workspace')
+  const w2 = await ws(r2)
+  rmSync(join(w2.path, 'README.md'))
+  writeFileSync(join(w2.storage, `batch-${id}-r.md`), 'all together')
+  await end(r2.tabId, 'joined')
+  await until(() => saved().status === 'held', 'held again')
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: id, allow: true })
+  assert.equal(saved().status, 'done')
+  assert.equal(readFileSync(r2.outputPath, 'utf8').trim(), 'all together')
+  await until(async () => (await chat()).some((m: any) => m.laki && /Your batch "Scoped" is done/.test(m.text)), 'the bot told')
 })

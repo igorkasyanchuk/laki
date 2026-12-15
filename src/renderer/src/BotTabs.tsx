@@ -586,7 +586,7 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
   const step = (batch: string, id: string, o: object) => (setErr(''), api.call('botBatchStep', { id: b.id, batch, step: id, ...o }).catch((e: Error) => setErr(e.message)))
   const agentOf = (name?: string) => presets.find(p => p.name === (name ?? 'claude'))?.agent as Agent | undefined
   const act = (method: 'botBatchRetry' | 'botBatchCancel', batch: string, o: object = {}) => (setErr(''), api.call(method, { id: b.id, batch, ...o }).catch((e: Error) => setErr(e.message)))
-  const said: Record<string, string> = { running: 'Map running', held: 'A map step failed', reducing: 'Reducing', done: 'Done', failed: 'Its reduce failed', cancelled: 'Cancelled' }
+  const said: Record<string, string> = { running: 'Map running', held: 'A step failed', reducing: 'Reducing', done: 'Done', failed: 'Its reduce failed', cancelled: 'Cancelled' }
   return (
     <div className="bot-batches" aria-label="Batches">
       {planned.map(x => (
@@ -622,7 +622,8 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
           {x.status === 'held' && (
             <>
               <button className="btn" onClick={() => act('botBatchRetry', x.id)}>Retry failed</button>
-              {x.map.done > 0 && <button className="btn" onClick={() => act('botBatchRetry', x.id, { reduce: true })}>Reduce with {x.map.done}</button>}
+              {x.map.done > 0 && x.reduce !== 'failed' && <button className="btn" onClick={() => act('botBatchRetry', x.id, { reduce: true })}>Reduce with {x.map.done}</button>}
+              {!!x.outside && <button className="btn" data-tip="Files changed that its plan doesn't allow (the card in the chat names them): take them, and its result" onClick={() => act('botBatchRetry', x.id, { allow: true })}>Allow {x.outside} change{x.outside === 1 ? '' : 's'}</button>}
             </>
           )}
           {(x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}

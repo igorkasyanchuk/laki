@@ -89,7 +89,7 @@ export class Session {
   private clients = new Map<Client, { ready: boolean; ro?: boolean; pending: string[]; size?: [number, number] }>() // size: the client's own
   responder: Client | null = null
   exited = false
-  private killed = false // R26: kill() ran: its clients told, nothing more drawn
+  killed = false // R26: kill() ran: its clients told, nothing more drawn
   private disposed = false // its mirror let go: never written to again
   private killT?: ReturnType<typeof setTimeout>
   private started = false // its program printed (begin): a resize goes to the pty at once; before, it's held
@@ -268,10 +268,16 @@ export class Session {
     if (c) c.send({ ev: 'responder', tab: this.tab, on: true })
   }
 
-  write(data: string) {
-    if (this.exited) return
-    if (!this.started) return void (this.typed ??= []).push(data)
-    this.pty.write(data)
+  // false: not written (it has ended, or its terminal refused it)
+  write(data: string): boolean {
+    if (this.exited) return false
+    if (!this.started) return (this.typed ??= []).push(data) > 0
+    try {
+      this.pty.write(data)
+      return true
+    } catch {
+      return false // closing under it (R25): its exit says so itself
+    }
   }
 
   // one PTY, clients of different sizes (a phone, a Mac): it takes the size of the one that typed or resized last
@@ -304,8 +310,9 @@ export class Session {
     clearTimeout(this.startT)
     if (this.held && !this.exited) this.pty.resize(...this.held)
     this.held = undefined
-    for (const d of this.typed?.splice(0) ?? []) this.exited || this.pty.write(d)
+    const typed = this.typed
     this.typed = undefined
+    for (const d of typed ?? []) if (!this.write(d)) break
   }
 
   // snapshot is the serialize addon's output plus the state it leaves out: cursor visibility and style,

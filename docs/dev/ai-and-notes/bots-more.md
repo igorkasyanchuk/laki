@@ -135,10 +135,13 @@ one reduce `r` (a default one when none). `botPlan` keeps it as `proposed` in `<
 plan cancels an older proposed one) and puts a card (act `batch`, text its id) in the bot's chat: *Run plan*,
 *Run sequentially*, *Cancel* (ai.ts `aiAnswer` hands the pick to `batchPick`). `pump`: map steps while it has room
 (`Bot.wip`, 1 when sequential; `after` done), each a workspace of the bot's (`wsNew`, `botMade` then `unfollowed`: the
-batch tells it once) with its prompt and where its result goes (`<botDir>/batches/<id>/map-<n>.md`, the folder 0700);
+batch tells it once) with its prompt and where its result goes (R30: `$LAKI_STORAGE_FOLDER/batch-<id>-<step>.md`, which a
+wrapped tab can write; `wrote` reads it, a plain file only, 1 MB at most, and keeps it in
+`<botDir>/batches/<id>/map-<n>.md`, the folder 0700);
 `turnEnds` ends a step by its tab (its last answer into its file when it wrote none; a failed turn fails it). None left:
 a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce with n*, *Cancel*: `<id>:held`), else
-`reducing` is saved, then its reduce starts with a manifest of the done steps' files. Its end: `done` (or `failed`) and
+`reducing` is saved, then its reduce starts with a manifest of the done steps' files (copies in its own storage folder,
+`batch-<id>/inputs/<step>.md`). Its end: `done` (or `failed`) and
 `botReport`. `batchesWire` (main.ts) loads every bot's on start: a running step whose tab is gone fails, then `pump`; a
 `reducing` one waits for its tab. The view: `BotView.batches` (`setBatchesOf`), drawn by BotTabs.tsx `BotBatches` over
 the chat's box. RPCs: `botPlan`, `botBatchStart`, `botBatchCancel`, `botBatchRetry` (agents no, remote no).
@@ -146,6 +149,12 @@ R31: `botBatchCancel` stops each running step's turn as its Stop does (Esc in it
 one still starting is stopped once `start` has its tab), marks it `stopped` with its `end`, and says how many stopped
 and which workspaces stay (a Laki line; the card's *Cancel* says it as its pick's answer); `ended1` hears no end of a
 cancelled batch, so a late turn end never starts its reduce.
+R30: `readOnly` is kept as the plan says it (with a `writeScope`, or false with none: refused; a map step with neither is
+read only, a reduce isn't); `writeScope` is folders, files or globs with commas (`inScope`). As a step's turn ends
+`stepDone` asks git what its worktree changed (uncommitted, untracked, committed since its base; less `was`, what was
+there before its agent: its setup's): a file of a read-only step's, or outside the scope, fails the step with the files
+said (`outside`) and holds the batch, its reduce's too (`<id>:reduce`: *Run it again*, *Allow the changes*, *Cancel*);
+`botBatchRetry` `allow` takes the result as it is. `aiCardDone` closes the card decided from its row.
 `test/bot-batch.test.ts`.
 
 A26: Dispatch (`daemon/botRoute.ts`). `Bot.router` (Entry point) and `Bot.routes` (Dispatch rules, `ROUTES_MAX`):
