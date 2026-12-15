@@ -84,12 +84,12 @@ what the view shows on the tab's runtime:
   workspace (no storage folder) carries none. Tested in `test/worktrees.test.ts`, `test/ai.test.ts`, `test/reader.test.ts`.
 
 `daemon/secrets.ts`: `laki secret <what>` (MCP's `laki_secret`; `SECRET_WAIT`, the CLI's rpc waits as long):
-`secretAsk` (`from`'s tab; its storage folder, none on a host) puts `secret` (`{ id, label }`; with `fields`, #7: 2 to 8 `name[:plain]`, `fieldsOf`, one card for a sign-in, none
+`secretAsk` (`from`'s tab; none on a host) puts `secret` (`{ id, label }`; with `fields`, #7: 2 to 8 `name[:plain]`, `fieldsOf`, one card for a sign-in, none
 kept offered, `secretGive`'s `values` a file each, `{ paths }` back) on the tab (waiting while
 its command runs: Needs you, a notification, a phone push), panels.tsx `SecretStrip` at the pane's foot, a password
-field; `secretGive` (`id`, `value` or `refuse`; refused from an agent) writes `<storage>/.laki-secrets/<slug>-<hex>`, 0600
-(hidden: no artifact) and the agent gets its path (S10: only into a real folder of the storage folder, `ownDir`: a
-`.laki-secrets` link is refused and never tidied through; the file opened `O_EXCL | O_NOFOLLOW`); `secretsTidy` (hourly) removes those past 24 hours. ponytail: in
+field; `secretGive` (`id`, `value` or `refuse`; refused from an agent) writes `<data>/ws-secrets/<ws>/<slug>-<hex>`, 0600
+(S25, `secretsDirOf`: Laki's own folder, so no agent can swap a folder on the way for a link; wrapBox.ts makes it before
+a wrapped tab starts and lets it read it, never write; the file opened `O_EXCL | O_NOFOLLOW`) and the agent gets its path; `secretsTidy` (hourly) removes the plain files past 24 hours (`lstat`: a link's never followed), a storage folder's `.laki-secrets` from before 0.98 too (moved out first), `secretsDropWs` all with the workspace. ponytail: in
 memory (a restart drops an ask). Tested in `test/cli-agents.test.ts`.
 A kept one (`state.secretsKept`: `{ scope, label, at }`, its value by keychain.ts) also has `given` (each give's
 `at`, workspace id and its name as shown then, the newest `GIVEN_MAX`, 20) and `count`, set as `secretGive` gives it (or
@@ -103,8 +103,8 @@ AI's, the Board's) and the Reader's box, the phone's too): `shared/secrets.ts` `
 plus `PAIR`, the generic `password=` pairs with an entropy check; a UUID, a 40-hex hash, a base64 picture never match)
 runs in the window as the text changes; a line under the box names the kind, the value `maskSecret`ed (first 4, last
 3), *Send as it is* (that exact text, a `Set` in memory) and *Pass as a secret*: `secretKeep` (`value`, `label`, `ws`;
-refused from an agent; a phone's) writes it with `secretGive`'s `writeSecret` into the workspace's `.laki-secrets`
-(no `ws`, a new workspace's prompt: `storageRoot()`'s own, tidied with the rest) and `secretLine` replaces the value
+refused from an agent; a phone's) writes it with `secretGive`'s `writeSecret` beside the workspace's others
+(no `ws`, a new workspace's prompt: `ws-secrets/_new`, tidied with the rest; a wrapped tab reads the one its first prompt names, `keptNamed`) and `secretLine` replaces the value
 with its path. ⏎ with the line showing arms it (`guard`), ⏎ again sends: never blocked. Drafts are kept
 `maskSecrets`ed (`useDraft`'s localStorage, `tabDraft`). `fileRead` with `storage` refuses a `.laki-secrets` path:
 nobody reads one through Laki. Off: `settings.secretHint === false` (Settings › Agents & profiles; never an agent's).

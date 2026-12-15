@@ -17,6 +17,7 @@ import { proxyFor, proxyPort, proxyUp } from './netProxy.ts'
 import { peerOn } from './callers.ts'
 import { daemonPort } from './remote.ts'
 import { ownPorts } from './netAddr.ts'
+import { secretsDirOf } from './secrets.ts'
 import { piDir } from './share.ts'
 import { sharedFor as skillsShared, shareOn } from './shareSkills.ts'
 
@@ -89,12 +90,12 @@ export function realOf(p: string): string {
 // what a wrapped agent and its hooks read in the data folder: claude's settings and plugin, opencode's
 // config folder, the status line's script, laki hook's tool-gates (S11: its failClosed). Pasted pictures and files: its
 // own workspace's (core's keepIn: images/<ws>/, files/<ws>/), and the ones with none (_global: a new workspace's or a
-// to-do's, pasted before it was there) its first prompt names, each alone (keptNamed). ponytail: one sent later from
+// to-do's, pasted before it was there) its first prompt names, each alone (keptNamed; a secret's in ws-secrets/_new too). ponytail: one sent later from
 // _global (Laki AI's, a scheduled task's) isn't readable; the sender passing its ws is the fix
 const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh, join(dir, 'tool-gates'))
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const keptNamed = (env: Record<string, string>) => {
-  const re = new RegExp(`${esc(join(dir, 'images', '_global'))}/\\d{10,}-[\\da-f]{6}\\.[A-Za-z]+|${esc(join(dir, 'files', '_global'))}/\\d{10,}-[\\da-f]{6}(?=/)`, 'g')
+  const re = new RegExp(`${esc(join(dir, 'images', '_global'))}/\\d{10,}-[\\da-f]{6}\\.[A-Za-z]+|${esc(join(dir, 'files', '_global'))}/\\d{10,}-[\\da-f]{6}(?=/)|${esc(secretsDirOf('_new'))}/[a-z0-9-]+-[\\da-f]{6}(?![\\w-])`, 'g')
   return [...new Set(Object.entries(env).flatMap(([k, v]) => (k.startsWith('LAKI_ARG_') ? (v.match(re) ?? []) : [])))]
 }
 export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { cmd: string; env: Record<string, string> } {
@@ -107,6 +108,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
   // folder, not the file, so the daemon taking the file (a rename) never leaves the tab's later lines on the taken one
   const late = join(dir, 'hooks-late', tab.id.replace(/[^\w.-]/g, ''))
   mkdirSync(late, { recursive: true, mode: 0o700 })
+  mkdirSync(secretsDirOf(ws.id), { recursive: true, mode: 0o700 }) // S25: read only, made first too: a secret given later shows in what's bound
   const o: WrapIn = {
     agent: tab.preset as Agent,
     worktree: realOf(ws.path),
@@ -115,7 +117,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
     tmp: linux ? [...new Set([realOf('/tmp'), realOf(tmpdir())])] : [realOf('/tmp'), dirname(realOf(tmpdir()))], // a Mac's $TMPDIR is …/T: its folder's
     write: [realOf(late), ...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
-    allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), keysDir(tab.id), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
+    allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), secretsDirOf(ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), keysDir(tab.id), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
     net: presetOf(tab)?.net,
     skills: shareOn() ? skillsShared(tab.preset ?? '').map(s => realOf(s.path)) : [], // #5: Share my skills' folders (another agent's: denied otherwise)
     ptySock: realOf(ptySock()),

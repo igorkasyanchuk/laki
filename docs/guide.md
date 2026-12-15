@@ -2645,8 +2645,8 @@ agent's `@name`), and the card's *Open* goes there; `--choice` works as with `la
 buttons that open a file, folder or page: `laki show`.
 
 **Secrets**: an agent that needs a token runs `laki secret "Stripe test key"` (or MCP's `laki_secret`). Its tab then
-needs you: a card under it asks for that, with a masked field. What you type goes to a 0600 file in the workspace's
-storage folder (hidden, deleted after 24 hours) and the agent gets only the file's path, so the value never enters
+needs you: a card under it asks for that, with a masked field. What you type goes to a 0600 file in Laki's data
+folder, one the workspace's sandboxed agents read and can't change (deleted after 24 hours), and the agent gets only the file's path, so the value never enters
 its chat or the model's context. *Refuse* says no; after 15 minutes it's a no. A whole sign-in on one card:
 `laki secret "Staging QA sign-in" --field email:plain --field password` asks for each (a plain one shown as typed, the
 rest masked with an eye to check them) and the agent gets `{"email": path, "password": path}`, a file each.

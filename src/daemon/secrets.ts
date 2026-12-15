@@ -1,25 +1,33 @@
 // An agent asks you for a secret (laki secret "Stripe key", MCP's laki_secret): a card at the foot of its tab, and its
-// tab in Needs you, with a masked field. What you type goes to a 0600 file in the workspace's storage folder
-// (.laki-secrets/, hidden: never an artifact) and the agent gets its path only, so the value never goes into the chat
-// or the model's context. Files older than SECRET_HOURS go (secretsTidy, hourly). main.ts imports it; core keeps the
+// tab in Needs you, with a masked field. What you type goes to a 0600 file in <data>/ws-secrets/<ws> (S25: Laki's own
+// folder, which a sandboxed agent of that workspace reads and never writes) and the agent gets its path only, so the
+// value never goes into the chat or the model's context. Files older than SECRET_HOURS go (secretsTidy, hourly). main.ts imports it; core keeps the
 // ask on the tab's runtime (secret) for the view. ponytail: in memory, so a daemon restart drops an ask (the agent's
-// command fails and it can ask again), and an agent stopped while it waits leaves the card up to SECRET_WAIT; this Mac's workspaces only (no storage folder on a host)
+// command fails and it can ask again), and an agent stopped while it waits leaves the card up to SECRET_WAIT; this Mac's workspaces only (a host has no file of Laki's)
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, rmSync, statSync, writeSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmdirSync, rmSync, writeSync } from 'node:fs'
+import { join } from 'node:path'
 import { SECRET_WAIT } from '../shared/types.ts'
-import { broadcast, changed, log, rtOf, save, slug, state, storageOf, storageRoot, tracked } from './core.ts'
+import { broadcast, changed, log, rtOf, save, slug, state, storageRoot, tracked } from './core.ts'
 import { dir as dataDir } from './dir.ts'
 import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
 import { phone } from './phone.ts'
 
 const SECRET_HOURS = 24
 const SECRET_MAX = 64 << 10
-export const SECRETS_DIR = '.laki-secrets'
-const DIR = SECRETS_DIR
+export const SECRETS_DIR = '.laki-secrets' // where they were before 0.98: the storage folder's, the agent's own to write
+// S25: a workspace's secret files: out of its agents' writes, so no folder on the path can be swapped for a link as one
+// is written or tidied. wrapBox.ts lets its wrapped tabs read it (made before they start). _new: one given with no
+// workspace yet (a new one's prompt)
+const secretsRoot = () => join(dataDir, 'ws-secrets')
+export function secretsDirOf(ws: string) {
+  if (!/^\w[\w.-]*$/.test(ws)) throw new Error(`${JSON.stringify(ws)}: not a workspace's id`)
+  return join(secretsRoot(), ws)
+}
+export const secretsDropWs = (ws: string) => rmSync(secretsDirOf(ws), { recursive: true, force: true }) // a workspace gone (core's dropWs)
 type Field = { name: string; plain?: boolean }
-const asks = new Map<string, { tab: string; ws: string; folder: string; label: string; project?: string; fields?: Field[]; done: (r: { path?: string; paths?: Record<string, string>; refused?: string }) => void }>()
+const asks = new Map<string, { tab: string; ws: string; label: string; project?: string; fields?: Field[]; done: (r: { path?: string; paths?: Record<string, string>; refused?: string }) => void }>()
 // #7: one card for a whole sign-in: each field by its name (email, password), a plain one shown as typed, the rest masked;
 // "email:plain" or { name, plain }. 2 to 8, names a slug each, none twice
 export function fieldsOf(raw: unknown): Field[] | undefined {
@@ -95,8 +103,7 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
   const tab = state.tabs.find(t => t.id === o.from?.tab)
   if (!tab) throw new Error('laki secret runs in a Laki tab: the card that asks you shows there')
   const ws = state.workspaces.find(w => w.id === tab.workspace)
-  const folder = ws && !ws.archived ? storageOf(ws) : undefined
-  if (!folder) throw new Error(`${ws?.name ?? tab.workspace} has no storage folder (an SSH host's, Terminals' and Browsers' have none): ask the user to put it in a file`)
+  if (!ws || ws.archived || ws.host) throw new Error(`${ws?.name ?? tab.workspace} ${ws?.host ? "is on an SSH host, where a file on this computer isn't" : 'is archived'}: ask the user to put it in a file`)
   const label = String(o.label ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
   if (!label) throw new Error('what is it? laki secret "Stripe key"')
   const fields = fieldsOf(o.fields)
@@ -104,7 +111,7 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
   if (r.secret) throw new Error(`${tab.name} asks for ${r.secret.label} already`)
   const id = randomUUID()
   const was = r.status
-  r.secret = fields ? { id, label, fields } : cardOf(id, label, tab.workspace, ws?.project) // several fields: none kept
+  r.secret = fields ? { id, label, fields } : cardOf(id, label, tab.workspace, ws.project) // several fields: none kept
   if (tracked(tab) && was === 'running') r.status = 'waiting' // Needs you, the Dock's count, a notification
   broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: 'waiting', text: `${tab.name} asks for a secret: ${label}` })
   phone(tab, 'waiting', `asks for a secret: ${label}`)
@@ -121,7 +128,7 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
       else if (res.path) ok({ path: res.path })
       else no(new Error(`the user didn't give ${label}: ${res.refused}`))
     }
-    asks.set(id, { tab: tab.id, ws: tab.workspace, folder, label, project: ws?.project, ...(fields && { fields }), done: finish })
+    asks.set(id, { tab: tab.id, ws: tab.workspace, label, project: ws.project, ...(fields && { fields }), done: finish })
   })
 }
 
@@ -138,8 +145,8 @@ export function secretGive(o: { id?: string; value?: unknown; values?: unknown; 
     const empty = got.find(g => !g.v)
     if (empty) throw new Error(`${empty.f.name} is empty: type it, or Refuse`)
     if (got.some(g => g.v.length > SECRET_MAX)) throw new Error(`longer than ${SECRET_MAX >> 10} KB`)
-    const paths = Object.fromEntries(got.map(g => [g.f.name, writeSecret(a.folder, `${a.label} ${g.f.name}`, g.v)]))
-    log(`secret: ${a.label} (${a.fields.map(f => f.name).join(', ')}) for ${a.tab} in ${a.folder}/${DIR}`) // the paths, never the values
+    const paths = Object.fromEntries(got.map(g => [g.f.name, writeSecret(a.ws, `${a.label} ${g.f.name}`, g.v)]))
+    log(`secret: ${a.label} (${a.fields.map(f => f.name).join(', ')}) for ${a.tab} in ${secretsDirOf(a.ws)}`) // the paths, never the values
     a.done({ paths })
     return { ok: true }
   }
@@ -152,7 +159,7 @@ export function secretGive(o: { id?: string; value?: unknown; values?: unknown; 
     if (o.keep === 'project' && !a.project) throw new Error('its workspace has no project: keep it for all projects')
     keep(o.keep === 'all' ? '*' : a.project!, a.label, value)
   }
-  const path = writeSecret(a.folder, a.label, value)
+  const path = writeSecret(a.ws, a.label, value)
   log(`secret: ${a.label} for ${a.tab} in ${path}`) // the path, never the value
   // who got a kept one (this give, or the first of one kept just now): its workspace's id and name as it is now
   const kk = k ?? (o.keep === 'project' || o.keep === 'all' ? keptFor(a.project, a.label) : undefined)
@@ -166,14 +173,9 @@ export function secretGive(o: { id?: string; value?: unknown; values?: unknown; 
   a.done({ path })
   return { ok: true }
 }
-function writeSecret(folder: string, label: string, value: string) {
-  const dir = join(folder, DIR)
-  try {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-  } catch {}
-  // S10: the agent writes its storage folder: a .laki-secrets of its own (a link to a folder it would rather read, or
-  // where a file of yours would go) isn't written. ponytail: a swap between this check and the write; O_NOFOLLOW guards the file
-  if (!ownDir(folder, dir)) throw new Error(`${DIR} in the storage folder isn't a folder of its own (a link?): not written`)
+function writeSecret(ws: string, label: string, value: string) {
+  const dir = secretsDirOf(ws)
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
   const path = join(dir, `${slug(label) || 'secret'}-${randomBytes(3).toString('hex')}`)
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
   try {
@@ -183,9 +185,9 @@ function writeSecret(folder: string, label: string, value: string) {
   }
   return path
 }
-// a secret you pasted into a prompt box (its Pass as a secret, secretHint.tsx): into a 0600 file in the workspace's storage
-// folder's .laki-secrets (no workspace yet, a new one's prompt: the storage root's own), its path back for the prompt;
-// the value is never logged, in the view or sent back. The user's, a phone's (gates.ts); never an agent's
+// a secret you pasted into a prompt box (its Pass as a secret, secretHint.tsx): into a 0600 file beside the workspace's
+// others (no workspace yet, a new one's prompt: _new), its path back for the prompt; the value is never logged, in the
+// view or sent back. The user's, a phone's (gates.ts); never an agent's
 export function secretKeep(o: { value?: unknown; label?: unknown; ws?: unknown }) {
   const value = typeof o.value === 'string' ? o.value.trim() : ''
   if (!value) throw new Error('empty: nothing to keep')
@@ -193,33 +195,40 @@ export function secretKeep(o: { value?: unknown; label?: unknown; ws?: unknown }
   const label = String(o.label ?? 'secret').replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 80) || 'secret'
   const ws = o.ws ? state.workspaces.find(w => w.id === o.ws) : undefined
   if (o.ws && !ws) throw new Error(`no workspace ${String(o.ws)}`)
-  const folder = ws ? (!ws.archived ? storageOf(ws) : undefined) : storageRoot()
-  if (!folder) throw new Error(`${ws?.name ?? ws?.id} has no storage folder (${ws?.archived ? "it's archived" : "an SSH host's has none"}): leave it in the prompt or put it in a file yourself`)
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const path = writeSecret(folder, label, value)
+  if (ws?.archived || ws?.host) throw new Error(`${ws.name ?? ws.id} is ${ws.archived ? 'archived' : 'on an SSH host'}: leave it in the prompt or put it in a file yourself`)
+  const path = writeSecret(ws?.id ?? '_new', label, value)
   log(`secret: ${label} kept from a prompt in ${path}`) // the path, never the value
   return { path }
 }
 
-// a real folder (not a link) inside the storage folder, by its real path
-function ownDir(folder: string, dir: string) {
-  try {
-    const st = lstatSync(dir)
-    return st.isDirectory() && !st.isSymbolicLink() && realpathSync(dir).startsWith(`${realpathSync(folder)}${sep}`)
-  } catch {
-    return false
-  }
-}
-// hourly: each storage folder's secrets past SECRET_HOURS (tests pass now)
+// hourly: each workspace's secrets past SECRET_HOURS (tests pass now). Plain files only, never what a link names
 export function secretsTidy(now = Date.now()) {
+  const old = (at: string) => now - lstatSync(at).mtimeMs > SECRET_HOURS * 3600e3
+  const tried = (f: () => void) => {
+    try {
+      f()
+    } catch {}
+  }
+  // a storage folder's .laki-secrets from before 0.98, a day after its last: moved out of the agent's reach first (a
+  // rename moves a link itself, never what it names), then tidied as the rest. ponytail: storageDir on another disk
+  // (no rename there) leaves it to the storage tidy
+  for (const top of [...state.workspaces.map(w => w.storage), storageRoot()])
+    tried(() => {
+      const was = join(top!, SECRETS_DIR)
+      if (!top || !old(was)) return
+      mkdirSync(secretsRoot(), { recursive: true, mode: 0o700 })
+      renameSync(was, join(secretsRoot(), `.old-${randomBytes(4).toString('hex')}`))
+    })
   let n = 0
-  for (const top of [...state.workspaces.map(w => w.storage), storageRoot()]) {
-    const dir = top && join(top, DIR)
-    if (!dir || !existsSync(dir) || !ownDir(top!, dir)) continue // S10: a link: never the files it points at
-    for (const f of readdirSync(dir))
-      try {
-        if (now - statSync(join(dir, f)).mtimeMs > SECRET_HOURS * 3600e3) rmSync(join(dir, f), { force: true }), n++
-      } catch {}
+  let dirs: string[] = []
+  tried(() => (dirs = readdirSync(secretsRoot())))
+  for (const d of dirs) {
+    const dir = join(secretsRoot(), d)
+    tried(() => {
+      if (!lstatSync(dir).isDirectory()) return d.startsWith('.old-') && rmSync(dir) // a link an agent left there: the link alone
+      for (const f of readdirSync(dir)) tried(() => lstatSync(join(dir, f)).isFile() && old(join(dir, f)) && (rmSync(join(dir, f)), n++))
+      if (d.startsWith('.old-')) rmdirSync(dir)
+    })
   }
   return n
 }

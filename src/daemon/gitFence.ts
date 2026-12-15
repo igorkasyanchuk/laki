@@ -2,7 +2,7 @@
 // (gitWrites: claude's --add-dir, codex's writable_roots, the wrapper's profile) and what an agent may have left there
 // that Laki's git would run as you (gitTampered, gitGuard: Ship, Update, a restack refuse). core re-exports them. Out of
 // core's import cycle: node and a type only.
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, constants, existsSync, lstatSync, opendirSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
 
@@ -42,11 +42,101 @@ function gitDirs(path: string) {
   const common = existsSync(join(own, 'commondir')) ? realpathSync(resolve(own, readFileSync(join(own, 'commondir'), 'utf8').trim())) : own
   return { own, common }
 }
+// S23: each git config key whose value git runs as a program, or that names another config: by its full name, as git
+// lowercases it (section.key, section.<sub>.key). core.hooksPath and fsmonitor are SAFE_GIT's too; the rest only here,
+// as your own ~/.gitconfig's core.sshCommand or credential.helper is yours. protocol.ext.allow: an ext:: URL's command
+const RUNS = new RegExp(
+  `^(?:${[
+    'core\\.(?:fsmonitor|hookspath|sshcommand|gitproxy|askpass|pager|editor|alternaterefscommand)',
+    'filter\\..*\\.(?:clean|smudge|process)',
+    'diff\\.(?:external|.*\\.(?:textconv|command))',
+    'merge\\..*\\.driver',
+    'credential\\.(?:.*\\.)?(?:helper|askpass)',
+    'gpg\\.(?:.*\\.)?(?:program|defaultkeycommand)',
+    'sequence\\.editor',
+    'remote\\..*\\.(?:uploadpack|receivepack|vcs)',
+    'protocol\\.(?:ext\\.)?allow',
+    '(?:include|includeif|alias)\\..*',
+  ].join('|')})$`,
+  's',
+)
+// git's own config syntax (config.c), a token at a time: a header ([core], [filter "x"], the old [filter.x]), a key with
+// its value (quotes, \ at a line's end going on, a # or ; comment), which may follow a header on its line. Read as git
+// reads it, so a header inside a value, or a key right after one, hides nothing
+const CONF = /[ \t\r\n]+|[#;][^\n]*|\[([A-Za-z0-9.-]+)(?:[ \t\r]+"((?:[^"\\\n]|\\[^\n])*)")?\]|([A-Za-z][A-Za-z0-9-]*)[ \t]*(?:=((?:"(?:[^"\\]|\\[^])*"|\\[^]|[^"\\\n#;])*)(?:[#;][^\n]*)?)?(?:\n|$)/y
+// the first key a config sets that git would run (RUNS; a submodule.<name>.update of !command too), as section.*.key;
+// one git itself can't read: said so, never passed over
+export function configRuns(text: string): string | undefined {
+  const s = text.replace(/^﻿/, '').replace(/\r\n/g, '\n')
+  let section = ''
+  for (CONF.lastIndex = 0; CONF.lastIndex < s.length; ) {
+    const m = CONF.exec(s)
+    if (!m) return "what git can't read as config"
+    if (m[1] !== undefined) section = m[1].toLowerCase() + (m[2] === undefined ? '' : `.${m[2]}`)
+    if (m[3] === undefined) continue
+    const name = `${section}.${m[3].toLowerCase()}`
+    if (!RUNS.test(name) && !(/^submodule\..*\.update$/s.test(name) && /^["\s\\]*!/.test(m[4] ?? ''))) continue
+    const [top, ...rest] = name.split('.')
+    return /^include/.test(top) ? 'an include' : `${top}${rest.length > 1 ? '.*' : ''}.${rest.at(-1)}`
+  }
+}
+// S24: a file an agent may have written, read without trusting it: no link on its way there (git makes none), a plain
+// file of 64 KB at most, opened without following one put there since. '': none there; else refused, said why
+const READ_MAX = 64 << 10
+function readPlain(own: string, rel: string): string {
+  const parts = rel.split('/')
+  for (const i of parts.keys()) {
+    const at = parts.slice(0, i + 1).join('/')
+    const st = lstatSync(join(own, at), { throwIfNoEntry: false })
+    if (!st) return ''
+    if (st.isSymbolicLink()) throw new Error(`${at} is a symlink (git makes none there)`)
+    if (i < parts.length - 1) continue
+    if (!st.isFile()) throw new Error(`${at} isn't a plain file`)
+    if (st.size > READ_MAX) throw new Error(`${at} is over ${READ_MAX >> 10} KB: too big to check`)
+  }
+  const fd = openSync(join(own, rel), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const b = Buffer.alloc(READ_MAX + 1)
+    const n = readSync(fd, b, 0, b.length, 0)
+    if (n > READ_MAX) throw new Error(`${rel} is over ${READ_MAX >> 10} KB: too big to check`)
+    return b.toString('utf8', 0, n)
+  } finally {
+    closeSync(fd)
+  }
+}
+// every config under modules/: a submodule's git folder is modules/<its name> (a name with a slash a folder per part,
+// one named config too; one nested in another's), its own submodules in its modules/. Never through a link, and
+// WALK_MAX entries in all: more is refused, not passed over. A git folder's (a HEAD file in it) objects, refs and logs,
+// which grow and hold no config, are left out
+const WALK_MAX = 2000
+function moduleConfigs(own: string): string[] {
+  const st = lstatSync(join(own, 'modules'), { throwIfNoEntry: false })
+  if (st?.isSymbolicLink()) throw new Error('modules is a symlink (git makes none there)')
+  const out: string[] = []
+  const todo = st?.isDirectory() ? ['modules'] : []
+  for (let n = 0; todo.length; ) {
+    const rel = todo.pop()!
+    const isGit = lstatSync(join(own, rel, 'HEAD'), { throwIfNoEntry: false })?.isFile()
+    const dir = opendirSync(join(own, rel))
+    try {
+      for (let e = dir.readSync(); e; e = dir.readSync()) {
+        const at = `${rel}/${e.name}`
+        if (++n > WALK_MAX) throw new Error(`modules has over ${WALK_MAX} entries: too many to check`)
+        if (e.isSymbolicLink()) throw new Error(`${at} is a symlink (git makes none there)`)
+        if (e.isDirectory()) isGit && /^(objects|refs|logs)$/.test(e.name) ? 0 : todo.push(at)
+        else if (/^config(\.worktree)?$/.test(e.name)) out.push(at)
+      }
+    } finally {
+      dir.closeSync()
+    }
+  }
+  return out
+}
 // what a sandboxed claude can leave in a worktree's own git folder (gitWrites' ponytail: its rebase-merge and sequencer,
-// its submodules' modules/) that git Laki runs there would act on as you: a rebase's or cherry-pick's todo with an exec
-// line, a submodule's config naming a program (core.fsmonitor, core.hooksPath, core.sshCommand) or another config
-// (include). Ship and Update refuse while there's one, its file named; a worktree's only (a repo's own .git is yours,
-// read-only to an agent), on this Mac. ponytail: modules/ eight folders deep
+// its submodules' modules/; an older claude's config.worktree, read once extensions.worktreeConfig is on) that git Laki
+// runs there would act on as you: a rebase's or cherry-pick's todo with an exec line, a config naming a program or
+// another config (configRuns), a link out of there. Ship and Update refuse while there's one, its file named; a
+// worktree's only (a repo's own .git is yours, read-only to an agent), on this Mac. Runs on the event loop: bounded
 export function gitTampered(path: string): string | undefined {
   let d: ReturnType<typeof gitDirs>
   try {
@@ -55,28 +145,16 @@ export function gitTampered(path: string): string | undefined {
     return
   }
   if (!d || d.own === d.common) return
-  const read = (f: string) => {
-    try {
-      return readFileSync(join(d!.own, f), 'utf8')
-    } catch {
-      return ''
+  const { own } = d
+  try {
+    for (const f of ['rebase-merge/git-rebase-todo', 'sequencer/todo']) if (/^\s*(x|exec)\s/m.test(readPlain(own, f))) return `${f} has an exec line (a command git would run as you)`
+    for (const f of ['config.worktree', ...moduleConfigs(own)]) {
+      const k = configRuns(readPlain(own, f))
+      if (k) return `${f} sets ${k} (a program git would run as you)`
     }
-  }
-  for (const f of ['rebase-merge/git-rebase-todo', 'sequencer/todo']) if (/^\s*(x|exec)\s/m.test(read(f))) return `${f} has an exec line (a command git would run as you)`
-  // a submodule's git folder is modules/<its name> (a name with a slash a folder per part, one named config too; one
-  // nested in another's), its own submodules in its modules/: every config file under modules/, objects/ left out; a
-  // link followed (git follows it), depth-bound
-  const configs = (rel: string, depth: number): string[] => {
-    if (depth < 0) return []
-    let es: string[] = []
-    try {
-      es = readdirSync(join(d!.own, rel))
-    } catch {}
-    return es.flatMap(e => (st => (st?.isDirectory() ? (e === 'objects' ? [] : configs(`${rel}/${e}`, depth - 1)) : e === 'config' && st?.isFile() ? [`${rel}/${e}`] : []))(statSync(join(d!.own, rel, e), { throwIfNoEntry: false })))
-  }
-  for (const f of configs('modules', 8)) {
-    const k = /^\s*(fsmonitor|hookspath|sshcommand)\s*=|^\s*\[\s*include/im.exec(read(f))
-    if (k) return `${f} sets ${k[1] ? `core.${k[1]}` : 'an include'} (a program git would run as you)`
+  } catch (e) {
+    const { code, message } = e as NodeJS.ErrnoException
+    return code ? `can't be checked (${code})` : message
   }
 }
 // S8: the hooks Ship's git runs as you (pre-commit, commit-msg, pre-push: SAFE_GIT leaves them on there) from the branch's

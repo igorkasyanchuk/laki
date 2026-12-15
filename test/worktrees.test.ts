@@ -1349,7 +1349,7 @@ test("Ship and Update refuse a worktree whose git folder an agent could have pla
   writeFileSync(join(rig.home, 'elsewhere', 'config'), `[core]\n\thooksPath = /tmp/evil\n`)
   mkdirSync(join(own, 'modules'))
   symlinkSync(join(rig.home, 'elsewhere'), join(own, 'modules', 'linked'))
-  await refused(/modules\/linked\/config sets core\.hookspath/i)
+  await refused(/modules\/linked is a symlink/) // S24: refused itself, never followed
   rmSync(join(own, 'modules'), { recursive: true })
   // one named config (its git folder modules/config), and one nested in another's (a, then a/b)
   mkdirSync(join(own, 'modules', 'config'), { recursive: true })

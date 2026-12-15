@@ -64,7 +64,7 @@ import * as gitlab from './gitlab.ts'
 import { type Client, Session } from './session.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
-import { secretsDrop } from './secrets.ts'
+import { secretsDrop, secretsDropWs } from './secrets.ts'
 import { COPILOT, CURSOR } from '../shared/install.ts'
 import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
@@ -559,11 +559,11 @@ export function hookFiles(h: Hooks): Record<string, string> {
   // S12, S6: Laki's data folder isn't a sandboxed claude's to read (daemon.json's token, the phone's tap-key, Laki AI's
   // key, state.json, accounts, the pty host's pty.json and socket): its Bash commands (denyRead, the narrower allowRead
   // wins) and its Read tool (deny rules: an allow can't carve one out, so each entry but the allowed by name). Allowed
-  // back: pasted images and files, the storage folders and worktrees when they're in it (its own cwd). Its laki calls
-  // and hooks run outside the sandbox, with its tab's token and key. ponytail: every workspace's storage folder and
-  // worktree (one settings file for all), and the Read tool's list is the folder's entries as the file is written
+  // back: pasted images and files, secrets you gave (laki secret's files), the storage folders and worktrees when they're
+  // in it (its own cwd). Its laki calls and hooks run outside the sandbox, with its tab's token and key. ponytail: every
+  // workspace's secrets, storage folder and worktree (one settings file for all), and the Read tool's list is the folder's entries as the file is written
   // (DATA_SECRETS for ones made later); claude's sandbox only (codex's workspace-write reads everything)
-  const allow = [join(dir, 'images'), join(dir, 'files'), storageRoot(), join(dir, 'worktrees')].filter(d => d.startsWith(`${dir}/`))
+  const allow = [join(dir, 'images'), join(dir, 'files'), join(dir, 'ws-secrets'), storageRoot(), join(dir, 'worktrees')].filter(d => d.startsWith(`${dir}/`))
   const sock = ptySock().startsWith(`${dir}/`) ? [] : [ptySock()]
   const hidden = [...new Set([...DATA_SECRETS, ...(() => { try { return readdirSync(dir) } catch { return [] } })()])].map(n => join(dir, n)).filter(f => !allow.some(a => f === a || a.startsWith(`${f}/`)))
   const box = { sandbox: { enabled: true, autoAllowBashIfSandboxed: true, excludedCommands: ['laki *', ...(local ? [`${LAKI_CLI} *`] : [])], ...(local && { filesystem: { denyRead: [dir, ...sock], allowRead: allow } }) } }
@@ -3331,7 +3331,7 @@ export function dropWs(ws: Workspace) {
   ports.delete(ws.id)
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)
-  if (/^[\w.-]+$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }) // R10: its unsent review comments
+  if (/^\w[\w.-]*$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }), secretsDropWs(ws.id) // R10: its unsent review comments; S25: its secret files
   const walks = walkFile(ws.id)
   if (walks) rmSync(walks, { force: true }) // R13: its Walk throughs
   undoDrop(ws.id) // the Changes tab's undo records

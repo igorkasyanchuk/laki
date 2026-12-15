@@ -354,7 +354,7 @@ test("cli: laki show puts a card under the agent's tab (a folder, a file, a link
   assert.equal(await rig.rpc('ping'), 'pong') // still up
 })
 
-test('laki secret: a masked card on the tab; the value only in a 0600 file in its storage, the agent gets its path', async t => {
+test('laki secret: a masked card on the tab; the value only in a 0600 file in a folder of its own, the agent gets its path', async t => {
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
@@ -375,7 +375,8 @@ test('laki secret: a masked card on the tab; the value only in a 0600 file in it
   const { path } = await asked
   assert.equal(readFileSync(path, 'utf8'), 'sk_test_51abc')
   assert.equal(statSync(path).mode & 0o777, 0o600)
-  assert.match(path, /\/\.laki-secrets\/stripe-test-key-[0-9a-f]{6}$/)
+  assert.ok(path.startsWith(join(rig.data, 'ws-secrets', ws.id, 'stripe-test-key-')), path) // S25: never in its storage folder, the agent's to write
+  assert.ok(!existsSync(join((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).storage, '.laki-secrets')))
   const v = await rig.rpc('state')
   assert.ok(!JSON.stringify(v).includes('sk_test_51abc'), 'never in the view')
   const after = v.tabs.find((x: any) => x.id === tab.id)
@@ -394,7 +395,7 @@ test('laki secret: a masked card on the tab; the value only in a 0600 file in it
   assert.deepEqual(Object.keys(paths), ['email', 'password'])
   assert.equal(readFileSync(paths.password, 'utf8'), 'fake-secret')
   assert.equal(statSync(paths.email).mode & 0o777, 0o600)
-  assert.match(paths.email, /\/\.laki-secrets\/qa-sign-in-email-[0-9a-f]{6}$/)
+  assert.match(paths.email, /\/ws-secrets\/[^/]+\/qa-sign-in-email-[0-9a-f]{6}$/)
   assert.ok(!JSON.stringify(await rig.rpc('state')).includes('fake-secret'), 'never in the view')
   // refused: the agent hears no
   const again = rig.rpc('secretAsk', { label: 'GitHub token', from: { tab: tab.id } })
@@ -406,23 +407,30 @@ test('laki secret: a masked card on the tab; the value only in a 0600 file in it
   assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 3600e3 }), 0)
   assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 25 * 3600e3 }), 3) // a day on: gone (the key, the sign-in's two)
   assert.ok(!existsSync(path))
-  // S10: a .laki-secrets the agent made a link (to a folder of yours): not written, never tidied through
-  const box = dirname(dirname(path))
+  // S25: a link in there (or a folder): never what it names. One from before 0.98 in the storage folder, or a link an
+  // agent left in its place: a day after its last, gone; a file of yours it names stays
   const yours = join(rig.home, 'yours')
   mkdirSync(yours)
   writeFileSync(join(yours, 'old.txt'), 'keep me')
-  rmSync(join(box, '.laki-secrets'), { recursive: true, force: true })
-  symlinkSync(yours, join(box, '.laki-secrets'))
-  const third = rig.rpc('secretAsk', { label: 'Token', from: { tab: tab.id } })
-  third.catch(() => {})
-  const s3 = await until(async () => (await rig.tab(ws.id)).secret, 'the card a third time')
-  await assert.rejects(rig.rpc('secretGive', { id: s3.id, value: 'v' }), /isn't a folder of its own \(a link\?\): not written/)
-  await rig.rpc('secretGive', { id: s3.id, refuse: true })
+  symlinkSync(join(yours, 'old.txt'), join(dirname(path), 'linked'))
+  symlinkSync(yours, join(rig.data, 'ws-secrets', 'linked'))
+  const storage = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).storage
+  mkdirSync(join(storage, '.laki-secrets'))
+  writeFileSync(join(storage, '.laki-secrets', 'key-abc123'), 'fake-secret')
+  assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 3600e3 }), 0)
+  assert.ok(existsSync(join(storage, '.laki-secrets', 'key-abc123')), 'not a day old yet')
+  assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 25 * 3600e3 }), 1)
+  symlinkSync(yours, join(storage, '.laki-secrets'))
   assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 25 * 3600e3 }), 0)
+  assert.ok(!existsSync(join(storage, '.laki-secrets')))
   assert.deepEqual(readdirSync(yours), ['old.txt'])
+  assert.deepEqual(readdirSync(join(rig.data, 'ws-secrets')).sort(), [ws.id, 'linked'].sort(), 'none of the old ones left')
+  // gone with its workspace
+  await rig.rpc('wsRm', { id: ws.id, force: true })
+  assert.ok(!existsSync(dirname(path)))
 })
 
-test("Pass as a secret: a pasted secret into a 0600 file in the workspace's storage, the prompt has its path; nobody reads it through Laki", async t => {
+test("Pass as a secret: a pasted secret into a 0600 file of the workspace's, the prompt has its path; nobody reads it through Laki", async t => {
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
@@ -440,7 +448,7 @@ test("Pass as a secret: a pasted secret into a 0600 file in the workspace's stor
   await assert.rejects(rig.rpc('secretKeep', { value, label: s.kind, ws: ws.id, from: { ws: ws.id, tab: tab.id } }), /an agent can't keep a secret from a prompt box/)
   await assert.rejects(rig.rpc('secretKeep', { value: ' ', ws: ws.id }), /empty/)
   const { path } = await rig.rpc('secretKeep', { value, label: s.kind, ws: ws.id })
-  assert.match(path, /\/\.laki-secrets\/github-token-[0-9a-f]{6}$/)
+  assert.ok(path.startsWith(join(rig.data, 'ws-secrets', ws.id, 'github-token-')), path)
   assert.equal(readFileSync(path, 'utf8'), value)
   assert.equal(statSync(path).mode & 0o777, 0o600)
   const prompt = typed.slice(0, s.start) + secretLine(path, s.kind) + typed.slice(s.end)
@@ -450,9 +458,9 @@ test("Pass as a secret: a pasted secret into a 0600 file in the workspace's stor
   assert.ok(!JSON.stringify(await rig.rpc('screen', { target: tab.id })).includes(value))
   assert.ok(!JSON.stringify(await rig.rpc('state')).includes(value), 'never in the view')
   assert.ok(!rig.out.includes(value) && rig.out.includes('kept from a prompt'), 'never in the log')
-  // no workspace yet (a new one's prompt): the storage root's own
+  // no workspace yet (a new one's prompt): a folder for those
   const root = await rig.rpc('secretKeep', { value, label: 'token' })
-  assert.match(root.path, /\/\.laki-secrets\/token-[0-9a-f]{6}$/)
+  assert.ok(root.path.startsWith(join(rig.data, 'ws-secrets', '_new', 'token-')), root.path)
   // read through Laki by nobody: not its own agent, not another workspace's, not you
   const rel = `.laki-secrets/${path.split('/').pop()}`
   await assert.rejects(rig.rpc('fileRead', { ws: ws.id, path: rel, storage: true, from: { ws: ws.id, tab: tab.id } }), /a secret's file isn't read here/)

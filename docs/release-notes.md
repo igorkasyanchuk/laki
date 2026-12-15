@@ -3,6 +3,11 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Ship, Update and Restack look harder at what a sandboxed agent left in its worktree's git folder: every config key git would run as a program, in `config.worktree` and in submodules, and links out of it.
+- What you type for `laki secret` (and *Pass as a secret*) goes to a file in Laki's own data folder, not the workspace's storage folder: its sandboxed agents read it and can't change it. It works in *No project* too.
+
 ## 0.97.0 · Dec 15, 2026
 
 - *No project*: start a workspace for something that isn't in a repo yet, from the new workspace's project menu or `laki new --no-project "<prompt>"`; it gets a folder of its own, and ⋯ › *Make it a project…* turns it into one when it grows.

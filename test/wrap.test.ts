@@ -3,7 +3,8 @@
 // still deliver with them; a wrapped (sandbox-exec) tab reads its own and no sibling's
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -38,9 +39,37 @@ test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wr
   const other = cat(join(keys, 'token'))
   assert.notEqual(other.status, 0)
   assert.match(other.stderr, /Operation not permitted/)
+  // S25: secrets given to its workspace: read, never written (a rename is one), and no other workspace's
+  const profile = said[1] && readFileSync(said[1], 'utf8')
+  const param = (path: string) => said.find(x => x.endsWith(`=${path}`))?.split('=')[0]
+  const p0 = param(realpathSync(join(rig.data, 'ws-secrets', boxed.id)))!
+  assert.ok(p0, 'its secrets folder, made before it started')
+  const rules = profile.split(/\n(?=\()/).filter(r => r.includes(`(param "${p0}")`))
+  assert.deepEqual(rules.map(r => r.split('\n')[0]), ['(allow file-read-data'])
+  assert.equal(param(realpathSync(rig.data) + `/ws-secrets/${ws.id}`), undefined)
+  const given = await rig.rpc('secretKeep', { value: 'fake-secret', label: 'key', ws: boxed.id })
+  assert.equal(cat(given.path).stdout, 'fake-secret')
+  const sibling = await rig.rpc('secretKeep', { value: 'fake-secret', label: 'key', ws: ws.id })
+  assert.match(cat(sibling.path).stderr, /Operation not permitted/)
   // gone with its tab
   await rig.rpc('tabClose', { id: tab })
   await until(() => !existsSync(keys), 'its keys gone with it')
+})
+
+// S25: what a wrapped tab may do in its secrets folder, by real sandbox-exec (the rig's data folder is in /tmp, which a
+// wrapped tab writes: a profile with no temp folder here)
+test('S25: a folder in allowRead is read, never written, renamed or swapped for a link', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { wrapProfile } = await import('../src/shared/wrap.ts')
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'laki-wrap-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const d of ['w', 'home', 'data/ws-secrets/a']) mkdirSync(join(root, d), { recursive: true })
+  const at = join(root, 'data/ws-secrets/a')
+  writeFileSync(join(at, 'key'), 'fake-secret')
+  const p = wrapProfile({ agent: 'gemini', worktree: join(root, 'w'), home: join(root, 'home'), tmp: [], data: join(root, 'data'), allowRead: [at] })
+  const run = (sh: string) => spawnSync('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, '/bin/sh', '-c', sh], { encoding: 'utf8', cwd: join(root, 'w') })
+  assert.equal(run(`cat '${at}/key'`).stdout, 'fake-secret')
+  for (const sh of [`echo x > '${at}/key'`, `mv '${at}' '${root}/w/a'`, `rm '${at}/key'`, `ln -s / '${at}/x'`]) assert.match(run(sh).stderr, /not permitted/, sh)
+  assert.equal(readFileSync(join(at, 'key'), 'utf8'), 'fake-secret')
 })
 
 // S13: the Linux wrapper's bubblewrap arguments (shared/wrap.ts bwrapArgv): the order its mounts go in (a later one
