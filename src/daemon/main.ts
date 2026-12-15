@@ -100,8 +100,8 @@ import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideS
 import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupShow } from './alerts.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
-import { kcWarm, keychainOn, keySweep, setHeadless, setWrapper, wrapping } from './keychain.ts'
-import { envNames, envPreWrap } from './envKeys.ts'
+import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
+import { envNames, envPreWrap, envStash } from './envKeys.ts'
 import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
@@ -137,6 +137,18 @@ const inTurn = <T>(f: () => Promise<T>) => {
   const r = setTurn.then(f)
   setTurn = r.catch(() => {})
   return r
+}
+// S26: a change with secrets in it: checked whole first (patch throws: nothing stored), its secrets stored, then kept. One
+// refused after all (the policy changed meanwhile): the store put back to what the state has, not at some later save
+async function withSecrets<T>(patch: () => Parameters<typeof envPreWrap>[0], keep: () => T): Promise<T> {
+  const p = patch()
+  try {
+    await envPreWrap(p)
+    return keep()
+  } catch (e) {
+    envStash(core.state)
+    throw e
+  }
 }
 
 // a daemon a tab started (its laki CLI) is no tab's: what it runs (a widget's laki new, Laki AI's agents) comes from no workspace
@@ -362,7 +374,7 @@ const api = {
   projectArchive: (p: { project: string; on?: boolean }) => core.projectArchive({ project: p.project, on: p.on !== false }),
   updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),
   agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset, refresh: p.refresh === true }), // refresh: asked now (A16)
-  projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown }) => inTurn(async () => (p?.config && typeof p.id === 'string' && (await envPreWrap({ projects: [{ id: core.findProject(p.id).id, config: p.config }] })), core.projectSet(p.id, p))), // its secret env values wrapped before its save (envKeys.ts)
+  projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown }) => inTurn(() => withSecrets(() => (x => ({ projects: p.config ? [{ id: x.id, config: x.config }] : [] }))(core.projectOk(p.id, p)), () => core.projectSet(p.id, p))), // S26: checked whole, then its secret env values wrapped before its save (envKeys.ts)
   memoryAdd: (p: In<typeof core.memoryAdd> & { from?: { tab?: string } }) => core.memoryAdd({ ...p, tab: p.from?.tab ?? p.tab }), // an agent's (auto-memory), or --mine (yours: agentNo); by: the tab found by its process
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only
   projectFile: (p: { id: string }) => core.projectFileConfig(p.id),
@@ -501,7 +513,7 @@ const api = {
   hookSecret: (p: In<typeof hookSecret>) => hookSecret(p),
   hookExpose: (p: In<typeof hookExpose>) => hookExpose(p),
   tabSet: ({ from: _, ...p }: In<typeof core.tabSet>) => core.tabSet(p), // from: whoCalls' (an agent names its own tab only: agentNo)
-  settingsSet: ({ from: _, ...p }: { [K in keyof Settings]?: unknown } & { from?: unknown }) => inTurn(async () => ('allowHeadless' in p && (p.allowHeadless = setHeadless(p.allowHeadless)), await envPreWrap({ settings: p as Settings }), core.settingsSet(outProxyOk(p) as Settings))), // p: a patch by Settings' names, its values as sent (null clears one; the cap as text): core.settingsSet checks them // from: whoCalls', not a setting; its secret env values wrapped before its save (envKeys.ts); With Laki closed's names first (keychain.ts setHeadless)
+  settingsSet: ({ from: _, ...p }: { [K in keyof Settings]?: unknown } & { from?: unknown }) => inTurn(() => withSecrets(() => ({ settings: core.settingsOk(outProxyOk(p) as Settings) }), () => core.settingsSet(outProxyOk(p) as Settings))), // p: a patch by Settings' names, its values as sent (null clears one; the cap as text): core.settingsSet checks them // from: whoCalls', not a setting; S26: checked whole (the policy too), then its secret env values wrapped before its save (envKeys.ts)
   storageInfo: () => core.storageInfo(), // Settings › General › Storage: its folder and size
   storageTidy: (p: { now?: number }) => core.storageTidy(p.now), // tests move the clock
   presetSave: async (p: In<typeof core.presetSave>) => (await presetAsk(p), core.presetSave(p)), // laki preset: one profile; an agent's asked in the app first

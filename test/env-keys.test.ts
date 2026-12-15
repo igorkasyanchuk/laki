@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
-import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, until } from './helpers.ts'
 
@@ -421,4 +422,45 @@ test('a kept laki secret, an extension secret and a quota token, saved with the 
     assert.ok(items().some(x => fake('unwrap', x.replace(/^v10:/, '')).includes(v)), `${v} wrapped`)
   }
   app.ws.close()
+})
+
+// S26: a patch refused (a bad field, the policy) never reaches the store: not at once, not after a restart with no save
+// between (the kept name read back by its null)
+test('a refused settingsSet or projectSet leaves the kept secrets as they were, after a restart too; a policy-locked allowHeadless unwraps none', async t => {
+  const policy = join(mkdtempSync(join(tmpdir(), 'laki-policy-')), 'policy.json')
+  t.after(() => rmSync(dirname(policy), { recursive: true, force: true }))
+  writeFileSync(policy, JSON.stringify({ settings: { allowHeadless: [] } }))
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1', LAKI_POLICY: policy } })
+  writeFileSync(join(rig.home, 'bin', 'security'), SECURITY, { mode: 0o755 })
+  const item = (name: string) => readFileSync(join(rig.home, 'keychain', `Laki AI__${name}`), 'utf8')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  // main's safeStorage, faked: so what's kept is wrapped, and a downgrade would show
+  const app = await connect(rig)
+  app.ws.on('message', raw => (m => m.ev === 'kcWrap' && void app.call('kcWrapped', { req: m.req, value: m.op === 'wrap' ? Buffer.from(m.value).toString('base64') : Buffer.from(m.value, 'base64').toString() }))(JSON.parse(String(raw))))
+  await app.call('kcWrapper', { on: true })
+  await rig.rpc('settingsSet', { env: { API_KEY: SECRETS[0] } })
+  await rig.rpc('projectSet', { id: p.id, config: { env: { API_KEY: SECRETS[1] } } })
+  const kept = () => [item('env:API_KEY'), item(`env:project:${p.id}:API_KEY`)]
+  await until(() => kept().every(v => v.startsWith('v10:')), 'both wrapped')
+  const was = kept()
+  await assert.rejects(rig.rpc('settingsSet', { env: { API_KEY: 'ghp_fake_refused', NEW_KEY: 'ghp_fake_new' }, pushAfter: 5 }), /pushAfter: whole seconds/)
+  await assert.rejects(rig.rpc('settingsSet', { env: { API_KEY: 'ghp_fake_refused' }, outProxy: 'not a proxy' }))
+  await assert.rejects(rig.rpc('settingsSet', { env: { API_KEY: 'ghp_fake_refused' }, allowHeadless: ['env:API_KEY'] }), /allowHeadless is managed by your organization/)
+  await assert.rejects(rig.rpc('projectSet', { id: p.id, config: { env: { API_KEY: 'ghp_fake_refused' } }, color: 'no such color' }), /isn't a color/)
+  await assert.rejects(rig.rpc('projectSet', { id: p.id, name: 'renamed', config: { env: { API_KEY: 'ghp_fake_refused' }, trailers: ['no colon'] } }))
+  assert.deepEqual(kept(), was, 'the store never saw them, and nothing was unwrapped')
+  assert.ok(!existsSync(join(rig.home, 'keychain', 'Laki AI__env:NEW_KEY')))
+  assert.equal((await rig.rpc('state')).projects.find((x: any) => x.id === p.id).name, p.name, 'nothing else of a refused one either')
+  await rig.rpc('settingsSet', { allowHeadless: [] }) // as the policy has it, as Settings sends it back: taken
+  app.ws.close()
+  // no save between: what a restart reads back is the store's
+  await rig.stop()
+  assert.deepEqual(kept(), was)
+  await rig.start()
+  const win = await connect(rig)
+  win.ws.on('message', raw => (m => m.ev === 'kcWrap' && void win.call('kcWrapped', { req: m.req, value: m.op === 'wrap' ? Buffer.from(m.value).toString('base64') : Buffer.from(m.value, 'base64').toString() }))(JSON.parse(String(raw))))
+  await win.call('kcWrapper', { on: true })
+  t.after(() => win.ws.close())
+  const s = await until(async () => (x => x.settings.env.API_KEY && x)(await rig.rpc('stateOwn')), 'read back')
+  assert.equal(s.settings.env.API_KEY, SECRETS[0])
 })

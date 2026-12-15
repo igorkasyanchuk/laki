@@ -1386,8 +1386,12 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }) {
-  const p = findProject(ref)
+type ProjectPatch = { keepRunning?: boolean; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+// S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
+// a secret is stored). then: what else it does, once it's taken
+function projectDraft(ref: string, o: ProjectPatch) {
+  const p = { ...findProject(ref) }
+  const then: (() => void)[] = []
   // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
@@ -1398,7 +1402,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
     if (!Array.isArray(o.alwaysAsk) || o.alwaysAsk.length > 50 || o.alwaysAsk.some(g => typeof g !== 'string' || !g.trim() || g.trim().length > 200)) throw new Error('alwaysAsk: a list of up to 50 path globs (migrations/**, .github/**, yarn.lock)')
     const globs = [...new Set((o.alwaysAsk as string[]).map(g => g.trim()))]
     p.alwaysAsk = globs.length ? globs : undefined
-    log(`always-ask globs of ${p.id}: ${globs.join(', ') || 'none'}`)
+    then.push(() => log(`always-ask globs of ${p.id}: ${globs.join(', ') || 'none'}`))
   }
   // F14: its auto-answer rules, the whole list as Settings has it (main.ts refuses it to agents and remote access);
   // each one Laki takes (rulePattern: no risky or chained command, no path out of the worktree), else refused whole
@@ -1413,7 +1417,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       return { tool: String(x!.tool), pattern, addedAt: n(x!.addedAt) > 0 ? n(x!.addedAt) : Date.now(), ...(n(x!.hits) > 0 && { hits: Math.floor(n(x!.hits)) }) }
     })
     p.allow = rules.length ? rules : undefined
-    log(`auto-answer rules of ${p.id}: ${rules.map(r => `${r.tool} ${r.pattern}`).join(', ') || 'none'}`)
+    then.push(() => log(`auto-answer rules of ${p.id}: ${rules.map(r => `${r.tool} ${r.pattern}`).join(', ') || 'none'}`))
   }
   // its color (TAB_COLORS') and icon (an ICONS name or an emoji): '' (a color's none too) clears it; anything else is
   // refused before any change
@@ -1436,7 +1440,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
     if (o.inRepo === true && (p.host || p.kind || p.git === false)) throw new Error(`${p.name}: notes and memory go in a repo on this Mac only`)
     p.inRepo = o.inRepo === true || undefined
   }
-  if (typeof o.notes === 'string') notesSet(p, o.notes)
+  if (typeof o.notes === 'string') then.push(() => notesSet(p, o.notes!))
   if (Array.isArray(o.memory)) {
     // the whole list, as the page has it: each with an id and some text; the user's MEMORY_MAX at most (refused past it,
     // unless it had more before: a list from before the limit can still be trimmed), agents' the newest MEMORY_MAX
@@ -1448,7 +1452,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
     if (mine(m) > MEMORY_MAX && mine(m) > mine(memoryOf(p) ?? [])) throw new Error(`${p.name} keeps ${MEMORY_MAX} memories of yours: delete one first`)
     let extra = m.length - mine(m) - MEMORY_MAX
     m = m.filter(x => !(x.auto && extra-- > 0)) // the oldest learned ones go
-    memorySet(p, m)
+    then.push(() => memorySet(p, m))
   }
   if (Array.isArray(o.seps)) {
     const seps = o.seps.filter((x, i) => /^sep-\w{1,20}$/.test(x?.id) && typeof x.name === 'string' && x.name.trim() && o.seps!.findIndex(y => y?.id === x.id) === i).map(x => ({ id: x.id, name: Array.from(x.name.trim()).slice(0, 40).join(''), ...(typeof x.color === 'string' && /^[a-z]{1,12}$/.test(x.color) && x.color !== 'none' ? { color: x.color } : {}), ...(typeof x.template === 'string' && x.template.trim() ? { template: Array.from(x.template.trim()).slice(0, 200).join('') } : {}), ...(typeof x.preset === 'string' && x.preset.trim() ? { preset: Array.from(x.preset.trim()).slice(0, 80).join('') } : {}), ...(WS_SORTS.includes(x.sort as WsSort) ? { sort: x.sort } : {}), ...(SEP_WHERE.includes(x.where as SepWhere) ? { where: x.where } : {}), ...sepWords(x) }))
@@ -1473,7 +1477,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       actions: actionsOk(o.config.actions),
       templates: templatesOk(o.config.templates),
       env: Object.keys(env).length ? env : undefined,
-      mcp: (m => (setTimeout(() => mcpShareStop(), 0), m))(mcpOk(o.config.mcp, p.config?.mcp, MASK, ENV_KEY, !!sandboxBin())), // its MCP servers (shared/mcp.ts): main.ts refuses them to agents and remote access; #5: a shared one changed: its process stops
+      mcp: mcpOk(o.config.mcp, p.config?.mcp, MASK, ENV_KEY, !!sandboxBin()), // its MCP servers (shared/mcp.ts): main.ts refuses them to agents and remote access; #5: a shared one changed: its process stops
       worktrees: typeof o.config.worktrees === 'string' && o.config.worktrees.trim() ? o.config.worktrees.trim().slice(0, 1000) : undefined,
       submodules: o.config.submodules === false ? false : undefined, // its new worktrees' submodules checked out (subsInit): on unless false
       branchPrefix: typeof o.config.branchPrefix === 'string' && o.config.branchPrefix.trim() ? o.config.branchPrefix.trim().slice(0, 60) : undefined, // as typed; one git wouldn't take: Settings' (branchPrefix)
@@ -1484,9 +1488,19 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       layout: typeof o.config.layout === 'string' && o.config.layout.trim() ? o.config.layout.trim().slice(0, 100) : undefined, // a saved layout's name (settings.layouts): new workspaces start as it
       mergeMethod: p.config?.mergeMethod, // prAct's only: a page opened before a merge would send an older one
     }
+    then.push(() => setTimeout(() => mcpShareStop(), 0))
+  }
+  return { p, then }
+}
+export const projectOk = (ref: string, o: ProjectPatch): Project => projectDraft(ref, o).p
+export function projectSet(ref: string, o: ProjectPatch) {
+  const { p: next, then } = projectDraft(ref, o)
+  for (const f of then) f() // its repo's notes and memory files first: one refused changes nothing of the project
+  const p = Object.assign(findProject(ref), next)
+  if (o.config) {
     // merge when green off for the project: its workspaces' switches go too, so turning it on again merges nothing unasked
     if (!prAllows(p.config, 'land')) for (const w of state.workspaces) if (w.project === p.id) w.autoLand = undefined
-    if (p.config.actions) slugActions(p.config.actions)
+    if (p.config?.actions) slugActions(p.config.actions)
   }
   save()
   changed()
@@ -2572,9 +2586,9 @@ export function reorder(o: { projects?: string[]; workspaces?: string[] }) {
 }
 
 // own: Laki's own call (widgetDev), the only one that writes widgetDevAgent
-export function settingsSet(o: Settings, own = false) {
+// S26: the patch as it would be kept, or refused: nothing changed yet (main.ts asks it before a secret is stored)
+export function settingsOk(o: Settings, own = false): Settings {
   policySettings(o as Record<string, unknown>) // a managed one only as the policy has it
-  if (o.ptyHost && !state.settings?.ptyHost) void ptyUp().catch((e: Error) => log(`pty host: ${(e as Error).message}`)) // R6: new terminals go there from now on
   if (o.webhook?.answer && !answerOk(o.webhook)) throw new Error(`Answer from the phone: ${ANSWER_WHY}`)
   if ((o.webhook?.format as string) === 'telegram') throw new Error('Telegram has its own section now: Settings › Telegram (a bot of yours, paired with your chat)')
   if (o.aiEndpoint) o = { ...o, aiEndpoint: String(o.aiEndpoint.url ?? '').trim() ? { url: endpointOk(o.aiEndpoint.url), model: String(o.aiEndpoint.model ?? '').trim().slice(0, 200) } : undefined } // https, or http on this Mac; no credentials. No URL: none
@@ -2586,14 +2600,19 @@ export function settingsSet(o: Settings, own = false) {
   if ('backupEvery' in o && o.backupEvery !== undefined && o.backupEvery !== 'off' && o.backupEvery !== 'weekly') throw new Error(`Back up: weekly or off, not ${JSON.stringify(o.backupEvery)}`)
   if ('backupDir' in o && o.backupDir !== undefined) o = { ...o, backupDir: (d => { if (d && !(d.startsWith('/') || d === '~' || d.startsWith('~/'))) throw new Error("Back up into: a folder's full path (~ is home)"); return d || undefined })(String(o.backupDir).trim()) }
   if ('mcp' in o) o = { ...o, mcp: mcpOk(o.mcp, state.settings?.mcp, MASK, ENV_KEY, !!sandboxBin()) } // #6: every project's MCP servers (a value sent back masked: the one kept)
-  if ('mcp' in o) setTimeout(() => mcpShareStop(), 0) // #5: a shared one no longer shared, or changed: its process stops
   if (o.whenDone != null && o.whenDone !== 'off' && !Object.hasOwn(WHEN_DONE_CMD, o.whenDone)) throw new Error(`When everything is done: sleep, lock, shutdown or off, not ${JSON.stringify(o.whenDone)}`)
-  const dirs = (s?: Settings) => JSON.stringify([s?.widgetDirs ?? [], s?.widgetDev ?? [], s?.widgetDevAgent ?? []])
-  const dirsWere = dirs(state.settings)
   if (o.env) o = { ...o, env: Object.fromEntries(Object.entries(o.env).filter(([k]) => ENV_KEY.test(k))) }
   if (o.prices) o = { ...o, prices: Object.fromEntries(Object.entries(o.prices).slice(0, 500).map(([m, v]) => [m.trim().slice(0, 200), ownPriceOk(m.trim(), v)]).filter(([m]) => m)) } // yours, checked
   const { accounts: _, widgetDevAgent, quotaSources: _q, ...rest } = o // Laki's own (accountAdd…, quotaSourceSet): folders it made, never one from an import; a quota source with its token's, only there
-  o = own && widgetDevAgent ? { ...rest, widgetDevAgent } : rest
+  return own && widgetDevAgent ? { ...rest, widgetDevAgent } : rest
+}
+export function settingsSet(o: Settings, own = false) {
+  o = settingsOk(o, own)
+  if (o.ptyHost && !state.settings?.ptyHost) void ptyUp().catch((e: Error) => log(`pty host: ${(e as Error).message}`)) // R6: new terminals go there from now on
+  if ('mcp' in o) setTimeout(() => mcpShareStop(), 0) // #5: a shared one no longer shared, or changed: its process stops
+  if ('allowHeadless' in o) o = { ...o, allowHeadless: setHeadless(o.allowHeadless) } // With Laki closed's names: kept plain in the Keychain, or wrapped again (keychain.ts)
+  const dirs = (s?: Settings) => JSON.stringify([s?.widgetDirs ?? [], s?.widgetDev ?? [], s?.widgetDevAgent ?? []])
+  const dirsWere = dirs(state.settings)
   const was = state.settings
   state.settings = { ...state.settings, ...o, botsPaused: state.settings?.botsPaused } // R15: Pause all's (botsPause), never a settings page's old copy
   for (const k of ['tmExclude', 'spotlightExclude'] as const) if (k in o && !!o[k] !== !!was?.[k]) void excludeAll(k, !!o[k]) // every worktree there is, in or out

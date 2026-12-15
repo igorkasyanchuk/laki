@@ -198,7 +198,7 @@ export const keysHeld = () => (keychainOn() ? [...where].filter(([, w]) => w.sta
 const headless = new Set<string>()
 const HEADLESS = 'Keychain (not wrapped: you let it be read with Laki closed)'
 const toPlain = (name: string, v: string) => keychainOn() && kcSet(name, v) && (plain.delete(name), where.set(name, HEADLESS))
-// settings.allowHeadless (core's load, main.ts' settingsSet before its save): each name added written back plain now
+// settings.allowHeadless (core's load, and its settingsSet, once the patch is checked): each name added written back plain now
 // (one still locked: as the app unwraps it), each taken out wrapped again (now, or as the app connects). The list kept
 export function setHeadless(names: unknown): string[] | undefined {
   const now = new Set(Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string' && n.length <= 200).slice(0, 200) : [])
