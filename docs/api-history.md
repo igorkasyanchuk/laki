@@ -372,4 +372,4 @@ needs no bump: `settingsSet` keeps any field.
 363: botExport, botImport, botCopy, botSearch: a bot as a file, Duplicate, a search of its chats; a bot's prompts, quiet, notify and wakeModel (botSet)
 364: botFileAdd (your files into a bot's artifacts), botDisk (its folder by part); a bot's snooze (botSet); the view's spentDay, capDay
 365: wsToProject, wsNew's noProject (project ':none'): No project's workspaces; settings' agentsOff (an off agent refused); tabConsult's schema (json, errors, tries); events for one tab sent as one message
-366: botBatchRetry's allow; BotBatchView.outside (R30); botRouteMove's stopped, AiMsg.withdrawn (U31); botSet's tools (A13)
+366: botBatchRetry's allow; BotBatchView.outside (R30); botRouteMove's stopped, AiMsg.withdrawn (U31); botSet's tools (A13); quickNew's project bot:<id>, Workspace.botTerm

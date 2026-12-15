@@ -3971,7 +3971,7 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 :is(.ai-user, .rd-you, .sc-you):is(:hover, :focus-within) > .msg-acts { opacity: 1; pointer-events: auto; }
 @media (pointer: coarse) { .msg-acts { opacity: 1; pointer-events: auto; } }
 .msg-acts .ib { width: var(--h-s); height: var(--h-s); }
-.msg-acts > .bot-acts { position: static; padding: 0 var(--sp-2); opacity: 1; }
+.msg-acts > .bot-msg-acts { position: static; padding: 0 var(--sp-2); opacity: 1; }
 .rd-you, .sc-you { position: relative; }
 .sc-you { align-self: flex-end; max-width: 88%; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-l); background: var(--hover); white-space: pre-wrap; }
 .sc-agent { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }

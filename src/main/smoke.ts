@@ -353,7 +353,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(([a, b]) => !!a?.shadowRoot?.querySelector('.k-stats') && !!b?.shadowRoot?.querySelector('svg'))([...document.querySelectorAll('.ai-answer .rd-ui')].slice(-2))")],
     // its chart reads without a hover: each bar's day under it, its number over it, the scale at round steps
     ['bots-ui-chart', async () => {}, () => js<boolean>(`(r => r && [...r.querySelectorAll('.k-ch-xt > .c')].map(e => e.textContent).join() === 'Mon,Tue,Wed' && [...r.querySelectorAll('.k-ch-val')].map(e => e.textContent).join() === '3,5,2' && r.querySelectorAll('.k-ch-axis.ticks > span:not(.k-ch-w)').length >= 3 && [...r.querySelectorAll('.k-ch-xt > .c, .k-ch-val')].every(e => e.getBoundingClientRect().width > 0 && e.scrollWidth <= e.clientWidth + 1))([...document.querySelectorAll('.ai-answer .rd-ui')].at(-1)?.shadowRoot)`)],
-    // A22: its Pages tab: a page of its own (planNew, project bot:<id>) listed, opened in the Specs editor with its diagram
+    // A22: its Artifacts tab's Pages: a page of its own (planNew, project bot:<id>) listed, opened in the Specs editor with its diagram
     ['bots-pages', async () => {
       if (!helper) throw new Error('bots-work made no bot')
       const p = await rpc<{ path: string; slug: string }>('planNew', { project: `bot:${helper.bot}`, kind: 'brainstorm', title: 'Map page', text: 'How the map loads.' })
@@ -361,12 +361,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const ws = (await rpc<View>('state')).workspaces.find(w => !w.archived)?.id ?? 'none'
       writeFileSync(join(p.path, 'flow.diagram.json'), JSON.stringify({ kind: 'roadmap', nodes: [{ id: 'a', label: 'Load', ref: `laki://ws/${ws}` }, { id: 'b', label: 'Draw' }], edges: [{ from: 'a', to: 'b' }] }))
       writeFileSync(join(p.path, 'steps.mmd'), 'graph LR\n  A[Load] --> B[Draw]\n')
-      await clickText('.bots-page .seg button', 'Pages')
+      await clickText('.bots-page .seg button', 'Artifacts')
       await waitFor(() => hasText('.bot-art-open', 'Map page'), 'its page listed')
       await clickText('.bot-art-open', 'Map page')
       await waitFor(() => has('.bot-pages-open .plan-title'), 'the editor')
     }, async () => (await js<boolean>("document.querySelector('.bot-pages-open .plan-title')?.value === 'Map page'")) && (await has('.bot-pages-open .react-flow__node')) && (await has('.bot-pages-open .sd-state')) && (await has('.bot-pages-open .out-file .mermaid'))],
-    ['bots-pages-back', async () => (await clickText('.bot-pages-open .link', '← Pages'), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-pages-open'))],
+    ['bots-pages-back', async () => (await clickText('.bot-pages-open .link', '← Artifacts'), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-pages-open'))],
     // its chat opened again: at its very end, its bottom padding too (no last few px to scroll)
     ['bots-chat-end', () => nap(300), () => js<boolean>("(el => !!el && el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 2)(document.querySelector('.bots-page .ai-thread'))")],
     // U9: the Board: its three columns, the bot a card in Waiting; List again after

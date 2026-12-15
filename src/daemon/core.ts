@@ -1643,7 +1643,8 @@ export async function projectAdd(path: string, back = true): Promise<Project> {
 
 // the sidebar's + › Shell and Browser: a new shell in your home folder, or a page in a browser, each a workspace of
 // the Terminals (kind shells) or Browsers project (made by the first one; a project like any other: dragged, folded, removed);
-// a shell with project: a project's + › Terminal, a local workspace in its own folder (place: where, as wsNew's)
+// a shell with project: a project's + › Terminal, a local workspace in its own folder (place: where, as wsNew's);
+// project bot:<id>: that bot's own terminal (Bots › Terminal), one a bot, in its folder (<data>/bots/<id>: its work, its artifacts)
 const URL_OK = /^(https?:\/\/\S+|about:blank)$/
 let quick: Promise<unknown> = Promise.resolve()
 // one at a time: two quick clicks would both pick terminal 1 (an id is taken only once its workspace is pushed)
@@ -1657,15 +1658,24 @@ async function quickMake(o: Quick) {
   if (o.kind !== 'shells' && o.kind !== 'browsers') throw new Error('kind: shells or browsers')
   if (o.url !== undefined && !URL_OK.test(o.url)) throw new Error('url: http(s) only')
   const mine = o.project !== undefined && o.kind === 'shells' ? state.projects.find(p => p.id === o.project && p.kind !== 'browsers') : undefined
-  if (o.project !== undefined && !mine) throw new Error(`no project ${o.project} for a terminal`)
+  const bot = o.kind === 'shells' && !mine ? state.bots?.find(b => `bot:${b.id}` === o.project) : undefined
+  if (o.project !== undefined && !mine && !bot) throw new Error(`no project ${o.project} for a terminal`)
+  const its = bot && state.workspaces.find(w => w.botTerm === bot.id)
+  if (its && state.tabs.some(t => t.workspace === its.id && rtOf(t.id).status !== 'exited')) return its
+  if (its) await wsRm(its.id) // its shell ended: a new one
   const p = mine ?? state.projects.find(p => p.kind === o.kind && !p.host) ?? projectPush({ id: '', name: o.kind === 'shells' ? 'Terminals' : 'Browsers', path: homedir(), git: false, kind: o.kind })
   const word = o.kind === 'shells' ? 'terminal' : 'browser'
   const names = new Set(state.workspaces.filter(w => w.project === p.id).map(w => w.name ?? w.id))
   let n = 1
   while (names.has(`${word} ${n}`)) n++
-  const ws = await wsNew({ project: p.id, local: true, another: true, name: `${word} ${n}`, preset: o.kind === 'shells' ? 'shell' : 'none', ...(o.kind === 'browsers' && { browser: o.url ?? 'about:blank' }), ...(mine && o.place && { place: o.place }) })
+  const ws = await wsNew({ project: p.id, local: true, another: true, name: bot?.name ?? `${word} ${n}`, preset: o.kind === 'shells' && !bot ? 'shell' : 'none', ...(o.kind === 'browsers' && { browser: o.url ?? 'about:blank' }), ...(mine && o.place && { place: o.place }) })
   ws.name = o.url && o.url !== 'about:blank' ? new URL(o.url).host : `${word} ${n}` // its id is terminal-1: the name with its space; a page's site until its title comes
   if (o.kind === 'shells') ws.term = true
+  if (bot) {
+    Object.assign(ws, { name: bot.name, botTerm: bot.id, path: join(dir, 'bots', bot.id) })
+    mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // a bot that hasn't said a word yet has none
+    addTab(ws.id, { kind: 'shell' })
+  }
   save()
   changed()
   return ws

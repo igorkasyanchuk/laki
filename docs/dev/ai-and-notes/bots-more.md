@@ -97,7 +97,7 @@ whose, `ref` a thread): a workspace's wake-up (botsWake: the first workspace amo
 `botSet` gets goes to `memoryTrash` with where it was (`memorySet`, the newest MEMORY_MAX); `botMemoryRestore` (the
 window's, GATES) puts it back there (refused past MEMORY_MAX of its kind); `botsTick` drops one past MEMORY_TRASH_DAYS.
 The Memory tab (Project.tsx MemoryList with `restore`): find, All | Yours | Learned, the source as a link (a workspace,
-a routine: its Routines tab), `was:` in the time's tip, a delete at once with Undo (8 s) and *Deleted* with Restore.
+a routine: its Tasks tab), `was:` in the time's tip, a delete at once with Undo (8 s) and *Deleted* with Restore.
 
 F11, a task's priority and Give to… (`BotTask.pri`, `from`; `taskOrder`): `botTasks` takes `pri` (high, normal, low)
 on add and set and lists high first; the Tasks tab's flag sets it through `botSet` (`tasksOf` keeps it). `taskGive`
@@ -214,11 +214,11 @@ laki_plan_new's `from` calls it. `BotTask.spec` (laki_bot_tasks `spec: project/s
 window may only take it off) and the view's `specShown` (`planBrief`: title, ticked items). Specs.tsx' SpecsApi
 `toProject` draws *Move to project…* on a bot's page.
 
-A22: the Pages tab (Bots.tsx `pages`, its count from planList): BotTabs.tsx `BotPages` lists planList({ project:
+A22: the Artifacts tab's Pages, over its files (`BotPages`' `children`: `BotArtifacts`; one open shows alone): BotTabs.tsx `BotPages` lists planList({ project:
 'bot:<id>' }) and opens one in Specs.tsx' `BotPlanView` (PlanView, lazy: the Specs chunk loads as one opens) with a
 SpecsApi of its own (no AI, no Start, no templates; `toProject`: Move to project…). PlanView hides Start, the brainstorm
 button and its chat for a `bot:` ref (`ownBot`). `PageChips` under a tool group: a laki_plan_new / write / edit of its
-own page (no project, or `bot:`). BotArtifacts leaves `docs/` out and shows *Pages (n)*. plans.ts `planPage` takes the
+own page (no project, or `bot:`). BotArtifacts leaves `docs/` out. plans.ts `planPage` takes the
 encoded ref (`bot%3A<id>`) and resolves it with `idOf`, as planGet made its key. `test/bot-page.test.ts`; test:ui's
 `bots-pages`.
 

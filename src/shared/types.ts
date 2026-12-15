@@ -527,6 +527,7 @@ export type Workspace = {
   color?: string // its sidebar color's name
   name?: string // shown instead of the id (which names the worktree and branch)
   term?: boolean // made as a terminal (quickNew's shells): its menus close it, no branch or PR items
+  botTerm?: string // a bot's own terminal (quickNew with project bot:<id>; Bots › Terminal): its id; one a bot, its path the bot's folder
   untitled?: boolean // made with no name or prompt: its agent's first prompt names it (core's titleFrom); false: renamed, never
   named?: true // you named it (renamed it, or typed its name as it was made): an agent's rename is refused unless you asked (laki rename --asked), a page's title never renames it
   schedule?: string // the scheduled task that made it (its clock in the sidebar)

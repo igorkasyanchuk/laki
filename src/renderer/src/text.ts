@@ -1506,3 +1506,7 @@ export const PAGES: Record<PageKey, [on: (d: Dialog) => boolean, open: Dialog]> 
 }
 export const railPage = (d: Dialog, to: PageKey | 'projects'): Dialog => (to === 'projects' ? null : PAGES[to][0](d) ? d : PAGES[to][1])
 export const pageToggle = (d: Dialog, to: PageKey): Dialog => (PAGES[to][0](d) ? null : PAGES[to][1])
+
+// the first of a chat's groups (Ai.tsx turns: a message, or a run of tool lines) that came after you last read it, not
+// your own words: where its New line goes; -1: none
+export const newFromOf = (groups: ({ role: string; at: number } | { role: string; at: number }[])[], seen: number) => groups.findIndex(g => (m => m.at > seen && m.role !== 'user')(Array.isArray(g) ? g[0] : g))

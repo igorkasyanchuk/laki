@@ -1,7 +1,7 @@
 // U9: the Bots Board's columns (text.ts boardColumn): Needs you, Working, Waiting, off apart. No daemon: test:fast
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boardColumn, faceOf } from '../src/renderer/src/text.ts'
+import { boardColumn, faceOf, newFromOf } from '../src/renderer/src/text.ts'
 
 test('bots board: a bot that asks, failed or is over its spend needs you; working; the rest wait; off apart', () => {
   assert.equal(boardColumn({ state: 'asks' }), 'needs')
@@ -29,4 +29,13 @@ test("V16: a bot's face: failed or over its Spend a day is failed before unread'
   assert.equal(faceOf({ state: 'asks', over: true }), 'asks')
   assert.equal(faceOf({ unread: true }), 'done')
   assert.equal(faceOf({}), 'idle')
+})
+
+test("newFromOf: a chat's New line goes over the first that came since you read it, never your own words", () => {
+  const m = (role: string, at: number) => ({ role, at })
+  const groups = [m('user', 1), m('assistant', 2), m('user', 5), [m('tool', 6), m('tool', 9)], m('assistant', 10)]
+  assert.equal(newFromOf(groups, 2), 3, 'a run of tool lines by its first')
+  assert.equal(newFromOf(groups, 6), 4)
+  assert.equal(newFromOf(groups, 10), -1, 'all read')
+  assert.equal(newFromOf([m('assistant', 3)], 0), 0)
 })

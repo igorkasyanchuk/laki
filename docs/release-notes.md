@@ -21,6 +21,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The glow that follows the mouse has a switch: Settings › Layout › Window › *Light under the pointer*, which also says where it shows and when it can't.
 - Frosted: the sidebar no longer covers the start of Settings and Help at a page size other than 100%, nor lets them show through it with macOS's Reduce transparency on.
 - A bot's message shows *Start a thread* and *Remember this* side by side, not on top of each other.
+- A bot has a terminal of its own: its Terminal tab, a shell in the bot's folder that keeps running till you end it.
+- A bot's chat marks what came since you last looked with a *New* line, and a long one opens there.
+- Fewer tabs on a bot: its routines are under its Tasks, its pages at the top of its Artifacts.
 
 ## 0.97.0 · Dec 15, 2026
 

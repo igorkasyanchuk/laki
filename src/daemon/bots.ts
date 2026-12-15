@@ -27,7 +27,7 @@ import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
-import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, rtOf, save, sessions, state, turnEnds, turnWaits } from './core.ts'
+import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, rtOf, save, sessions, state, turnEnds, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpent } from './cap.ts'
 import { dayOf } from './share.ts'
@@ -565,6 +565,7 @@ export function botRm(o: { id: string }) {
   for (const s of state.schedules ?? []) if (s.askBot === b.id) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
   vaultDrop(b) // its secrets gone, never to the Trash
   procsDrop(b.id) // its background commands stopped: nothing could stop them after
+  for (const w of state.workspaces.filter(w => w.botTerm === b.id)) void wsRm(w.id).catch(e => log(`${b.name}'s terminal: ${e.message}`)) // its folder goes to the Trash
   if (existsSync(botDir(b.id))) {
     const to = join(trashRoot(), `bot-${b.name.replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(0, 40) || b.id}-${Date.now()}`)
     mkdirSync(to, { recursive: true, mode: 0o700 })

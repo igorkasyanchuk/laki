@@ -5,7 +5,7 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, Plan, Preset } from '../../shared/types'
 import { api, bridge, daemonBase, openExternal } from './api'
@@ -14,6 +14,10 @@ import { recentGroups } from './fold'
 import { BotPageModal, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
 import { dayClock } from './text'
+import { FONT_SIZE, termLook } from './settingsBase'
+import type { AppSettings } from './Settings'
+import { Term } from './Term'
+import { paintKey, paintOf, transparent } from './themes'
 import { ask, askText, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
 
@@ -75,9 +79,9 @@ export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onS
   )
   const done = tasks.filter(t => t.state === 'done')
   return (
-    <div className="bot-tab">
-      <ScrollEdge glass />
+    <section className="bot-part" aria-label="Tasks">
       {menu}
+      <h4 className="muted small">Tasks</h4>
       {!tasks.length && <p className="muted">Its task list: it keeps one as it works (ask it to). None yet.</p>}
       <ul className="bot-tasks">{tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y)).map(row)}</ul>
       {!!done.length && (
@@ -105,14 +109,14 @@ export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onS
         </ul>
       )}
       {err && <div className="ai-err">{err}</div>}
-    </div>
+    </section>
   )
 }
 
 type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string; inbox?: string; inboxName?: string }
 const TEXT = /\.(md|txt|json|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
-export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void }) {
+export function BotArtifacts({ b }: { b: BotView }) {
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
   // L9: Add files… (or a drop on the tab): yours, into its artifacts (from/you/<day>), FILE_MAX each, one at a time
@@ -144,23 +148,23 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
   const [big, setBig] = useState<PageInfo>() // X18: a page in the app's sandboxed frame, never a file:// page
   const load = () => void api.call<Art[]>('botArtifacts', { id: b.id }).then(setList, fail(setErr))
   useEffect(load, [b.id])
-  if (!list) return <p className="muted bot-tab">{err || 'Looking…'}</p>
+  if (!list) return <p className="muted">{err || 'Looking…'}</p>
   if (!list.length)
     return (
-      <div className="bot-tab" {...drop}>
+      <section className="bot-part" aria-label="Files" {...drop}>
+        <h4 className="muted small">Files</h4>
         {addRow}
         <p className="muted">What it saves (a report, a page), its workspaces' artifacts and the files you add show here. None yet.</p>
         {err && <span className="err small">{err}</span>}
-      </div>
+      </section>
     )
-  const pages = new Set(list.filter(a => /^docs\/(specs|brainstorms)\/[^/]+\//.test(a.name)).map(a => a.name.split('/').slice(0, 3).join('/'))).size // A22: its pages are the Pages tab's
   const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
   const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
   const read = (a: Art) => void api.call<{ text: string }>('botArtifactRead', { id: b.id, path: a.path }).then(r => setOpen({ path: a.path, text: r.text }), fail(setErr))
   const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void Promise.all([api.call<PageInfo>('botPage', { id: b.id, path: a.path }), daemonBase()]).then(([p, base]) => setBig({ ...p, src: base + p.src }), fail(setErr))
   return (
-    <div className="bot-tab bot-arts" {...drop}>
-      <ScrollEdge glass />
+    <section className="bot-part" aria-label="Files" {...drop}>
+      <h4 className="muted small">Files</h4>
       {addRow}
       {open && ( // first: in sight, the list under it
         <div className="bot-art-view">
@@ -196,11 +200,6 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
           ))}
         </section>
       )}
-      {pages > 0 && (
-        <button type="button" className="link small" onClick={onPages}>
-          Pages ({pages})
-        </button>
-      )}
       {recentGroups(list.filter(a => !a.inbox && !a.name.startsWith('docs/')), a => a.at, () => false).map(g => (
         <section key={g.id} aria-label={g.label}>
           <h4 className="muted small">{g.label}</h4>
@@ -219,7 +218,7 @@ export function BotArtifacts({ b, onPages }: { b: BotView; onPages?: () => void 
       ))}
       {big && <BotPageModal info={big} onClose={() => setBig(undefined)} />}
       {err && <div className="ai-err">{err}</div>}
-    </div>
+    </section>
   )
 }
 
@@ -238,8 +237,8 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
   const run = <T,>(p: Promise<T>) => (setErr(''), p.catch(fail(setErr)))
   const add = () => draft && void run(api.call('scheduleSet', { askBot: b.id, name: draft.name, when: draft.when, prompt: draft.prompt, ...(draft.action && { action: draft.action, on: false }), ...(b.projects?.[0] && { project: b.projects[0] }) })).then(r => r && setDraft(undefined))
   return (
-    <div className="bot-tab">
-      <ScrollEdge glass />
+    <section className="bot-part" aria-label="Routines">
+      <h4 className="muted small">Routines</h4>
       {!mine.length && !draft && <p className="muted">A routine asks it at its times (every weekday at 9am). None yet.</p>}
       {mine.map(s => (
         <div key={s.id} className="bot-routine">
@@ -288,7 +287,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
         </div>
       )}
       {err && <div className="ai-err">{err}</div>}
-    </div>
+    </section>
   )
 }
 
@@ -745,11 +744,37 @@ export function RouteChip({ b, m, view, onThread }: { b: BotView; m: AiMsg; view
   )
 }
 
+// Terminal: its own, one a bot: a shell in its folder (quickNew with project bot:<id>; a workspace of Terminals, listed there too), started
+// as you open this tab and kept till you end it (exit, or Terminals' Close)
+export function BotTerm({ b, view }: { b: BotView; view: View }) {
+  const [err, setErr] = useState('')
+  const w = view.workspaces.find(x => x.botTerm === b.id)
+  const t = w && view.tabs.find(x => x.workspace === w.id && x.status !== 'exited')
+  const s = view.settings as AppSettings
+  const open = () => (setErr(''), void api.call('quickNew', { kind: 'shells', project: `bot:${b.id}` }).catch(fail(setErr)))
+  useEffect(() => void (t || open()), [b.id])
+  if (!t)
+    return (
+      <div className="bot-tab">
+        <p className="muted">A terminal in {b.name}'s own folder: its work and its artifacts.</p>
+        <button type="button" onClick={open}>
+          <Icon name="terminal" size={12} /> Open terminal
+        </button>
+        {err && <div className="ai-err">{err}</div>}
+      </div>
+    )
+  return (
+    <div className="bot-term">
+      <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
+    </div>
+  )
+}
+
 // A22: Pages: its specs and brainstorms (laki_plan_* of its own, project bot:<id>), opened in the Specs editor (lazy:
 // that chunk loads as one opens); no Start or chat of its own; Move to project… copies one into a project's specs
 const BotPlanView = lazy(() => import('./Specs').then(m => ({ default: m.BotPlanView })))
 export const PAGE_TOOLS = /^(laki_plan_new|laki_plan_write|laki_plan_edit) (\{.*\})$/s
-export function BotPages({ b, view, at, setAt, onSpec }: { b: BotView; view: View; at?: string; setAt: (slug?: string) => void; onSpec?: (project: string, slug: string) => void }) {
+export function BotPages({ b, view, at, setAt, onSpec, children }: { children?: ReactNode /* its files, under the list */; b: BotView; view: View; at?: string; setAt: (slug?: string) => void; onSpec?: (project: string, slug: string) => void }) {
   const [list, setList] = useState<Plan[]>()
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
@@ -762,7 +787,7 @@ export function BotPages({ b, view, at, setAt, onSpec }: { b: BotView; view: Vie
       <div className="bot-tab bot-pages-open">
         {menu}
         <button type="button" className="link small" onClick={() => setAt(undefined)}>
-          ← Pages
+          ← Artifacts
         </button>
         <Suspense fallback={<p className="muted">Opening…</p>}>
           <BotPlanView
@@ -793,11 +818,12 @@ export function BotPages({ b, view, at, setAt, onSpec }: { b: BotView; view: Vie
         {err && <div className="ai-err">{err}</div>}
       </div>
     )
-  if (!list) return <p className="muted bot-tab">{err || 'Looking…'}</p>
-  if (!list.length) return <p className="muted bot-tab">A page is a spec or a brainstorm {b.name} writes for you: text, checklists, diagrams, prototypes. Ask it in its chat: "write a page about…". None yet.</p>
   return (
-    <div className="bot-tab bot-arts">
-      {list.map(p => (
+    <div className="bot-tab">
+      <ScrollEdge glass />
+      <h4 className="muted small">Pages</h4>
+      {!list ? <p className="muted">{err || 'Looking…'}</p> : !list.length && <p className="muted small">A page is a spec or a brainstorm {b.name} writes for you: text, checklists, diagrams, prototypes. Ask it in its chat: "write a page about…". None yet.</p>}
+      {list?.map(p => (
         <div key={p.slug} className="bot-art">
           <button type="button" className="bot-art-open" onClick={() => setAt(p.slug)}>
             <Icon name="file" size={13} />
@@ -809,7 +835,8 @@ export function BotPages({ b, view, at, setAt, onSpec }: { b: BotView; view: Vie
           </button>
         </div>
       ))}
-      {err && <div className="ai-err">{err}</div>}
+      {list && err && <div className="ai-err">{err}</div>}
+      {children}
     </div>
   )
 }

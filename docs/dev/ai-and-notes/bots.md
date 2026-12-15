@@ -116,7 +116,8 @@ botSystem tells it to keep what the user asks it to remember with it; every prom
 `state` (`working` while its ask runs, `asks` while a question since the user's last message is unanswered, else
 `idle`), `last` (its last answer or error, 140 characters) and `unread` (a message after `seen`). `ai.ts` `changed` gives
 each bot chat's facts to `botFact`, which updates the view; one not opened since the daemon started is read once from
-its file.
+its file. The chat marks `seen` only with the window in front (`onFront`); what came before that starts under its *New*
+line (`newAt`: the old `seen`; `text.ts` `newFromOf` says over which group; `.bot-new`), until you send or leave.
 
 **The page** (`Bots.tsx`, `bots.css`, lazy: `Dialogs.tsx` `PRELOAD.bots`; the dialog `{ bots: <id> | 'new' | '' }`,
 `appCtx.ts` `botsOf`; `laki://bots/<id>`; Page's `close={false}` (no ×) and `flush` (`.main[data-flush]`: frosted.css
@@ -125,8 +126,10 @@ the sidebar's (`markOf`: the `Glyph` of working, asks, `failed` (its last messag
 last words or About's first line, `at`'s time, an unread dot), `pinned` ones first (*Pinned*, by when), then
 `Schedules.tsx` `Grouped` by `group` (folds in `laki.botGroups`, drags, ⌘-picks, on and off for a group; its `rowMenu`:
 a row's right click is the bot's ⋯), then the picked one's tab bar (**Chat**: Ai.tsx's `turns`, `Tools`, `Message`
-and its composer, `botAsk` with `queue`; **Workspaces**; **Memory**: `Project.tsx` `MemoryList` with `bot`, its words,
-no Compact) and ⋯ (`botMenu`: Settings, Move to group, Pin to the top, Pin to the rail, Turn off, Delete… after a
+and its composer, `botAsk` with `queue`; **Tasks**: `BotTasks`, then `BotRoutines`; **Workspaces**; **Memory**: `Project.tsx` `MemoryList` with `bot`, its words,
+no Compact; **Terminal**: `BotTerm`, a `Term` on the shell of its own workspace in Terminals, made by `quickNew` with
+project `bot:<id>` (refused to agents, clients and remote access, as any `bot:` project): `Workspace.botTerm`, its path
+`botDir(id)`; one a bot, made anew once its shell has ended, gone with the bot (`botRm`)) and ⋯ (`botMenu`: Settings, Move to group, Pin to the top, Pin to the rail, Turn off, Delete… after a
 confirm). **Settings** (Back to chat): General (`IconPick`: *Character* on or off, then ui.tsx `iconItems` in a menu; an icon picked clears `face`; name, color, group (a
 datalist of the groups, or a new name), About, Instructions, its scheduled tasks, On), Runs with (`BackendPick`,
 model, effort; R16: At its limit, `BotFallbacks`), Limits (Projects, Spend a day with today's). The rail (`Chrome.tsx` `botPins`, after the specs' pins,

@@ -288,7 +288,7 @@ function Templates({ templates, save }: { templates: PlanTemplate[]; save: (t: P
 }
 
 type PlanWidth = 'normal' | 'wide' | 'full'
-// A22: a bot's page in the real editor (the Bots page's Pages tab, lazy: this chunk loads only when one opens)
+// A22: a bot's page in the real editor (the Bots page's Artifacts tab, lazy: this chunk loads only when one opens)
 export function BotPlanView({ at, api, botName, onGone }: { at: Ref; api: SpecsApi; botName: string; onGone: () => void }) {
   return <PlanView at={at} width="normal" api={api} projectName={botName} onTitle={() => {}} onSaved={() => {}} onGone={onGone} />
 }

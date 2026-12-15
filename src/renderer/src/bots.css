@@ -91,8 +91,14 @@
 .bot-starter { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--fg); text-align: left; }
 .bot-starter:hover, .bot-starter.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 /* a bot's Tasks, Routines, Artifacts tabs and Settings › Folders, Permissions (BotTabs.tsx) */
+/* what came since you last read it starts under this */
+.bot-new { display: flex; align-items: center; gap: var(--sp-5); margin: var(--sp-3) 0; scroll-margin-top: var(--sp-4); color: var(--accent-ink); font-size: var(--fs-2); }
+.bot-new::before, .bot-new::after { content: ''; flex: 1; height: 4px; background: currentColor; opacity: 0.8; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='4'%3E%3Cpath d='M0 2q4-3 8 0t8 0' fill='none' stroke='%23000'/%3E%3C/svg%3E") repeat-x center; }
 .bot-tab { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); overflow: auto; }
 .bot-tab h4 { margin: var(--sp-3) 0 0; }
+.bot-part { display: flex; flex-direction: column; gap: var(--sp-3); }
+* + .bot-part { margin-top: var(--sp-4); }
+.bot-term { position: relative; flex: 1; min-height: 0; padding: var(--sp-3) var(--sp-4) 0; background: var(--term-bg, var(--bg)); }
 .bot-tasks { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
 .bot-task { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-m); }
 .bot-task:hover { background: var(--hover); }
@@ -208,9 +214,9 @@
 .narrow .bot-side { position: absolute; inset: 0; width: auto; border-left: 0; z-index: 1; }
 .narrow .bot-side-back { display: inline-flex; }
 /* a message's Start a thread, Remember this…, in a row over it on hover (in your message's bar: .msg-acts, styles.css) */
-.bot-acts { position: absolute; bottom: 100%; right: 0; display: flex; gap: var(--sp-4); padding-bottom: var(--sp-1); font-size: var(--fs-1); line-height: 1; white-space: nowrap; opacity: 0; transition: opacity 0.12s; }
-.ai-user > .bot-acts { right: auto; left: 0; }
-.ai-user:hover > .bot-acts, .ai-answer:hover .bot-acts, .bot-acts:focus-within { opacity: 1; }
+.bot-msg-acts { position: absolute; bottom: 100%; right: 0; display: flex; gap: var(--sp-4); padding-bottom: var(--sp-1); font-size: var(--fs-1); line-height: 1; white-space: nowrap; opacity: 0; transition: opacity 0.12s; }
+.ai-user > .bot-msg-acts { right: auto; left: 0; }
+.ai-user:hover > .bot-msg-acts, .ai-answer:hover .bot-msg-acts, .bot-msg-acts:focus-within { opacity: 1; }
 .bot-thread-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .bot-thread-chip { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; height: var(--h-s); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); font-size: var(--fs-1); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-thread-chip:hover { color: var(--fg); border-color: var(--accent); }

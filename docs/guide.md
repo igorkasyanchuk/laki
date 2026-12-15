@@ -2933,7 +2933,7 @@ its agent, CI, a review, you or a time, and for how long; one that waits on othe
 *blocked* until each is done: if a blocker's workspace fails it's told once, and when the last is done or deleted, once
 again; tick, edit or delete one, *Show
 done*; its flag sets the priority, high ones first: a click goes normal, high, low; ⋯ › *Give to…* another bot its
-talk settings allow, with its priority and workspaces, or *Give to me*: a line in your To-dos linking back), with its check-ins (*in 2h, look at the checks*: Cancel). A bot may also suggest work: a quiet *n suggestions* line over its chat's box (never a notice, never in Needs you, never started by itself), each with why; *Start* makes it a task and asks the bot to start it, *Dismiss* keeps that title away for 30 days (*Undo* for a few seconds). **Routines** are its scheduled tasks (on or off, *Run
+talk settings allow, with its priority and workspaces, or *Give to me*: a line in your To-dos linking back), with its check-ins (*in 2h, look at the checks*: Cancel). A bot may also suggest work: a quiet *n suggestions* line over its chat's box (never a notice, never in Needs you, never started by itself), each with why; *Start* makes it a task and asks the bot to start it, *Dismiss* keeps that title away for 30 days (*Undo* for a few seconds). **Routines**, under them, are its scheduled tasks (on or off, *Run
 now*, *Skip next*, *New routine* from a starter), at times or on an event in one of its projects (a PR opened or
 labeled, CI failed, a webhook: `laki schedule add --bot Triage --on pr.opened --label bug "Triage it"`; 20 a day at
 most, then it says so once and skips the rest that day; what the event brings is fenced as data, never orders; a
@@ -3068,9 +3068,15 @@ chat; the arrow keys move between cards.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
-**Pages** (its tab, between Activity and Artifacts): the specs and brainstorms a bot writes for you, opened in the
+**Terminal** (its tab): a shell in the bot's own folder (its chat, `work/` and `artifacts/`), one a bot. It starts as you
+open the tab and runs till you end it (`exit`); it's listed under *Terminals* in the sidebar too. Deleting the bot ends it.
+
+**New**: what a bot said since you last looked (its chat not open, or another app in front) starts under a *New* line; a
+long one opens there. It goes once you write or leave the chat.
+
+**Pages** (its Artifacts tab, over its files): the specs and brainstorms a bot writes for you, opened in the
 Specs editor with their drawings, files and prototypes; you edit them there. A page has no chat or Start of its own:
-*Move to project…* first. Its chat's *Page: <title>* chip opens one; Artifacts shows *Pages (n)* instead of their files.
+*Move to project…* first. Its chat's *Page: <title>* chip opens one.
 
 **Hand a page to work**: a bot's page becomes a project's spec in one step: *Move to project…* on the page, or the
 bot itself (`laki_plan_new` with `from`). It's a copy (its drawings and files, not its chat); the page stays. Start
