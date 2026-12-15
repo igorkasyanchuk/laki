@@ -27,6 +27,23 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Stopping a workflow (or its Bot block's timeout) stops the bot's turn too: one still waiting is never sent, and your own messages to it go on.
 - Fewer tabs on a bot: its routines are under its Tasks, its pages at the top of its Artifacts.
 - Live transcription (Settings › Voice, off until you turn it on; the mic's menu too): see your words as you say them, written on this Mac; the exact text of the engine you picked goes in as you stop.
+- A bot's *Allow?* card shows the whole command, path or address it asks for, and every other field, not a first line that could hide the rest. On the Board one that's too long says *Read it in its chat*.
+- When an agent asks to replace a note, the card shows the new text itself, and a git action's card its turns or commits.
+- A bot's own tools can't reach your private network or Laki itself: an address on the internet or on this Mac only, checked at each connection, and its token is scrubbed from errors too.
+- Changes Laki couldn't save before it quit (a full disk) are offered back as it starts: *Put it back…* or *Discard*.
+- Terminals that outlive the daemon: when their host crashes, Laki starts it again by itself, a few tries apart.
+- Live transcription keeps going past a minute of talking, and a recording a crash left on disk goes as Laki starts.
+- A bot's question shows its buttons once: the bar over the box offers them only while the card is scrolled out of view.
+- Stop while a bot works out where your message goes really stops it: the message stays in its chat, unanswered, instead of starting a turn there.
+- A bot's *Where does this go?* card still answers here after 10 minutes when Laki restarted meanwhile.
+- MCP servers started through a wrapper (`npx`, `sh -c`) end with everything they started, when a bot's turn ends, a shared server stops or Laki quits.
+- Letters and emoji no longer break in long text: what agents send to shared MCP servers, hooks, command output and answers read from a CLI.
+- As a plan limit resets, an agent whose workspace is over its spend cap, or whose queue you held, isn't told to continue: *continue* waits first in its queue until you raise the cap or resume it.
+- Laki AI and bots ask up to four things at once on one card: pick or *Skip* each, then *Submit*. On Telegram they come one after another and go back as one answer.
+- A bot's background commands have a *Log*: the last of what each printed, live, in its Activity.
+- A page in a bot's chat keeps where you were when you *Open* it big and come back; it has *Reload*, and you can drag it taller.
+- *Test* on a bot's own tool starts it and lists what it offers, or says why it couldn't.
+- A spec diagram's node whose PR is merged while its agent still works says so, and doesn't count as done yet.
 
 ## 0.97.0 · Dec 15, 2026
 

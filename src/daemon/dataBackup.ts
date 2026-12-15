@@ -10,7 +10,7 @@
 // restarts (main.ts shutdown calls apply as it stops: nothing else writes the folder by then). The user's alone:
 // gates.ts' AGENT_NO, REMOTE_NO and ANSWER_NO
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { VERSION } from '../shared/version.ts'
@@ -20,6 +20,7 @@ import { agentsBusy, changed, log, save, settingsSet, state, STATE_V, view } fro
 import { alertShow } from './alerts.ts'
 import { BACKUP_KEEP as KEEP, dir } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
+import { rescueRead } from './stateSave.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync'] as const // this Mac's remote access and tunnels: their keys stay here
 const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env)
@@ -63,8 +64,8 @@ function tar(args: string[]): Promise<string> {
     const p = spawn('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 10 * 60_000 })
     let out = ''
     let err = ''
-    p.stdout.on('data', d => (out += d))
-    p.stderr.on('data', d => (err += d))
+    p.stdout.setEncoding('utf8').on('data', d => (out += d)) // its file names: a character split between two reads kept whole
+    p.stderr.setEncoding('utf8').on('data', d => (err += d))
     p.on('error', e => rej(new Error(`tar: ${e.message}`)))
     p.on('close', code => (code === 0 ? res(out) : rej(new Error(`tar: ${err.trim().split('\n')[0] || `exit ${code}`}`))))
   })
@@ -154,7 +155,7 @@ export function weeklyOffer(file: string) {
     .catch(() => {})
 }
 
-let pending: { stage: string; aside: string } | undefined
+let pending: { stage: string; aside: string; names?: readonly string[]; done?: () => void } | undefined // names: those alone (stateRescue's state.json); done: once they're in
 export const restoring = () => !!pending
 
 // a restore: dryRun says what changes (counts here and in the archive); else it's staged and the daemon restarts
@@ -203,6 +204,38 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
   }
 }
 
+// R6: the state a failed last write left beside state.json (stateSave.ts rescue, rescueLook), the user's call: put back,
+// as a restore of state.json alone (what's there now goes aside, the daemon restarts), or discarded
+export function stateRescue(p: { do?: unknown; force?: unknown }, stop: () => void) {
+  const kept = state.unsaved
+  if (!kept) throw new Error('no unsaved state waits to be put back')
+  const file = join(dir, kept.file)
+  if (p.do === 'discard') {
+    rmSync(file, { force: true })
+    delete state.unsaved
+    save()
+    changed()
+    log(`unsaved state discarded: ${kept.file}`)
+    return { discarded: kept.file }
+  }
+  if (p.do !== 'restore') throw new Error('do: restore or discard')
+  if (pending) throw new Error('a restore is already under way: Laki is restarting')
+  if (!p.force && agentsBusy(view())) throw new Error('agents are working: stop them first, or restore with force (their turns end)')
+  if (!rescueRead(file)) throw new Error(`${kept.file} can't be read: nothing was changed`)
+  const stage = mkdtempSync(join(dir, '.restore-'))
+  const aside = join(dir, `backup-before-restore-${stamp()}`)
+  try {
+    copyFileSync(file, join(stage, 'state.json'))
+  } catch (e) {
+    rmSync(stage, { recursive: true, force: true })
+    throw e
+  }
+  pending = { stage, aside, names: ['state.json'], done: () => rmSync(file, { force: true }) } // a copy: a move that fails leaves it, offered again
+  log(`unsaved state: ${kept.file} put back; the state now goes to ${aside} as the daemon restarts`)
+  setTimeout(stop, 200) // after this answer
+  return { aside }
+}
+
 // what isn't a plain file or folder (a link could point out of the data folder): dropped, counted
 function drop(at: string): number {
   let n = 0
@@ -218,10 +251,10 @@ function drop(at: string): number {
 // main.ts' shutdown, last: the data now aside, the backup's in its place, this Mac's remote access kept
 export function apply() {
   if (!pending) return
-  const { stage, aside } = pending
+  const { stage, aside, names, done } = pending
   pending = undefined
   try {
-    moveIn(stage, aside)
+    if (moveIn(stage, aside, dir, names)) done?.()
   } finally {
     rmSync(stage, { recursive: true, force: true })
   }

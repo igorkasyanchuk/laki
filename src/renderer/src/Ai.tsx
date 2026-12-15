@@ -4,7 +4,7 @@
 // and pays, what it spent, what it can do. Off, or OpenRouter without a key: a note.
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
+import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
 import type { AiItem, View } from '../../shared/types'
 import { wsRiskRow } from './wsRow'
 import { api, bridge, openExternal } from './api'
@@ -172,7 +172,7 @@ export function AiPage({
   const cost = !settings.hideCost // Settings › AI's Show costs
   const skill = settings.skill !== false
   // a question's button: its pick goes on as the next ask (a removal: done on Yes, by Laki)
-  const pick = (id: string, n: number, only?: string[]) => (setErr(''), api.call('aiAnswer', { id, n, only }).catch(e => setErr(e.message)))
+  const pick = (id: string, n: number, only?: string[], picks?: Picks) => (setErr(''), api.call('aiAnswer', { id, n, only, picks }).catch(e => setErr(e.message)))
   const open = openAsks(d?.chat)
   const t = d?.totals
   const settingsLink = (label: string) =>
@@ -657,10 +657,51 @@ const PATHS = bridge?.openPath
       tip: 'click: open it · ⌘-click: show in Finder',
     }
   : undefined
+// U11: several clarifying questions on one card: an option or Skip for each, one Submit (aiAnswer's picks: one message);
+// answered, its picks on a line
+export type Picks = (number | null)[]
+function AskMany({ ask, busy, onSend }: { ask: AiAsk; busy: boolean; onSend: (picks: Picks) => void }) {
+  const qs = ask.questions!
+  const [picks, setPicks] = useState<(number | null | undefined)[]>(() => qs.map(() => undefined))
+  if (ask.picked !== undefined)
+    return (
+      <div className="ask-many-done muted small">
+        <Icon name="check" size={11} />
+        <span>{ask.picks ? ask.picks.map((n, i) => (n === null ? 'skipped' : qs[i].options[n])).join(' · ') : `${qs.length} questions: ${ask.picked}`}</span>
+      </div>
+    )
+  const set = (i: number, n: number | null) => setPicks(p => p.map((x, j) => (j === i ? n : x)))
+  const left = picks.filter(n => n === undefined).length
+  return (
+    <div className="ask-many">
+      {qs.map((q, i) => (
+        <div key={i} role="group" aria-label={q.text}>
+          <div className="ask-many-q">
+            <span className="muted">{i + 1}.</span> {q.text}
+          </div>
+          <div className="ai-options">
+            {[...q.options, null].map((o, n) => {
+              const v = o === null ? null : n
+              return (
+                <button key={n} type="button" className={`${picks[i] === v ? 'picked' : ''}${o === null ? ' ask-skip' : ''}`} disabled={busy} aria-pressed={picks[i] === v} onClick={() => set(i, v)}>
+                  {o !== null && <b>{'ABCD'[n]}</b>}
+                  {o ?? 'Skip'}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+      <button type="button" className="primary" disabled={busy || left > 0} onClick={() => onSend(picks as Picks)}>
+        {left ? `Submit (${left} left)` : 'Submit'}
+      </button>
+    </div>
+  )
+}
 // act: beside its time over it on hover (F9: a bot's Start a thread); foot: under it (its threads' chips)
 // U18: your messages in a chat, for its ↑ history (newest last)
 export const yourMsgs = (chat?: AiMsg[]) => (chat ?? []).filter(m => m.role === 'user' && !m.laki && m.at > 0).map(m => ({ text: m.text, at: m.at }))
-export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void; stamp?: boolean; act?: ReactNode; foot?: ReactNode }) {
+export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[], picks?: Picks) => void; stamp?: boolean; act?: ReactNode; foot?: ReactNode }) {
   const at = stamp && m.at > 0 ? <Stamp at={m.at} /> : null
   // several in one question (ask.act.items): a box each, all ticked; the text's first paragraph is the question (its
   // list, there for the model and the CLI, is drawn here as the boxes)
@@ -733,7 +774,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         <UiBlocks.Provider value={draw}>
           <ChatMedia.Provider value={media}>
             <FileRefs.Provider value={PATHS}>
-              <Markdown src={src} chat />
+              {m.ask?.questions ? <AskMany ask={m.ask} busy={busy} onSend={picks => onPick(m.ask!.id, 0, undefined, picks)} /> : <Markdown src={src} chat />}
             </FileRefs.Provider>
           </ChatMedia.Provider>
         </UiBlocks.Provider>
@@ -788,7 +829,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
             {vaultErr && <span className="warn small">{vaultErr}</span>}
           </div>
         )}
-        {m.ask && (
+        {m.ask && !m.ask.questions && (
           // its options: one pick, then they stay as they were picked
           <div className={`ai-options ${m.ask.looks ? 'looks' : ''}`} role="group" aria-label="Answer">
             {m.ask.options.map((o, n) => (

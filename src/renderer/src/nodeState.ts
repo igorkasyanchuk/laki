@@ -25,13 +25,15 @@ export function nodeState(ref: string | undefined, view: ViewLike | undefined, s
     const id = (() => { try { return decodeURIComponent(ws[1]) } catch { return ws[1] } })()
     const w = view.workspaces.find(x => x.id === id)
     if (!w) return undefined
-    if (w.pr?.state === 'MERGED') return prState(w.pr)
     if (w.archived) return { mark: 'done', words: 'archived' }
+    // V23: an agent still at it comes before its merged PR: not done yet (doneOf), both said
+    const merged = w.pr?.state === 'MERGED' ? prState(w.pr) : undefined
+    const now = (mark: NodeMark, words: string): NodeState => ({ mark, words: merged ? `${merged.words} · ${words}` : words })
     const agents = view.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
-    if (agents.some(t => t.status === 'waiting')) return { mark: 'asks', words: 'asks you' }
-    if (agents.some(t => t.status === 'running')) return { mark: 'working', words: 'working' }
-    if (agents.some(t => t.failed)) return { mark: 'failed', words: 'failed' }
-    return { mark: 'idle', words: 'idle' }
+    if (agents.some(t => t.status === 'waiting')) return now('asks', 'asks you')
+    if (agents.some(t => t.failed)) return now('failed', 'failed')
+    if (agents.some(t => t.status === 'running')) return now('working', 'working')
+    return merged ?? { mark: 'idle', words: 'idle' }
   }
   const pr = /^https:\/\//i.test(ref) ? view.workspaces.find(x => x.pr?.url === ref)?.pr : undefined
   return pr ? prState(pr) : undefined

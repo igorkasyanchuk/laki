@@ -22,12 +22,12 @@ const VERSION = '2025-06-18'
 const UI_MIME = 'text/html;profile=mcp-app'
 const IDLE = 10 * 60_000
 const TIMEOUT = 20_000
-type Conn = { req: (method: string, params?: object) => Promise<any>; notify: (method: string, params?: object) => void; close: () => void }
+export type Conn = { req: (method: string, params?: object) => Promise<any>; notify: (method: string, params?: object) => void; close: () => void }
 type Server = { command?: string; args?: string[]; env?: Record<string, string>; type?: string; url?: string; headers?: Record<string, string> }
 
 type Msg = { id?: number; method?: string; result?: unknown; error?: { message?: unknown } } // a JSON-RPC message, as it came
-// a JSON-RPC exchange over a server's stdin and stdout, a message a line
-function stdio(s: Server, cwd: string, end: () => void): Conn {
+// a JSON-RPC exchange over a server's stdin and stdout, a message a line (botTools.ts' Test too)
+export function stdio(s: Server, cwd: string, end: () => void): Conn {
   const c = spawn(s.command!, Array.isArray(s.args) ? s.args.map(String) : [], { cwd, env: { ...process.env, ...state.settings?.env, ...s.env }, stdio: ['pipe', 'pipe', 'ignore'] })
   const waiting = new Map<number, { ok: (v: unknown) => void; no: (e: Error) => void }>()
   let n = 0

@@ -443,6 +443,24 @@ test("Control: /stop a turn; a green PR's Merge asked twice on its card; the gat
   await until(() => b.of('sendMessage').some(c => c.body.text === 'Blue it is.'), 'its next answer')
   assert.ok(b.of('editMessageText').some(c => /Picked: Blue/.test(c.body.text)), 'the question says what was picked')
   assert.match(JSON.stringify(or.hits.at(-1)!.body.messages), /Telegram, on their phone/, 'the pick keeps where you are')
+  // U11: several on one card: one after another here, Skip under each, then one answer of them all
+  or.answers.push(call('q2', 'laki_ask', { questions: [{ question: 'Which DB?', options: ['Postgres', 'SQLite'] }, { question: 'Port <x>?', options: ['3000', '8080'] }, { question: 'Docker?', options: ['Yes', 'No'] }] }), reply({ content: 'All set.' }))
+  const hits = or.hits.length
+  b.message('/ai set it up')
+  const step = (n: number) => until(() => b.of('sendMessage').find(c => c.body.text.includes(`<i>${n} of 3</i>`)), `question ${n}`)
+  const tapOn = async (n: number, label: string) => b.tap((await step(n))!.body.reply_markup.inline_keyboard.flat().find((k: any) => k.text === label).callback_data)
+  const first = (await step(1))!
+  assert.deepEqual(first.body.reply_markup.inline_keyboard.flat().map((k: any) => k.text), ['Postgres', 'SQLite', 'Skip'])
+  assert.ok(!b.of('sendMessage').some(c => c.body.text.includes('2 of 3')), 'one at a time')
+  await tapOn(1, 'SQLite')
+  assert.match((await step(2))!.body.text, /Port &lt;x&gt;\?/)
+  await tapOn(2, 'Skip')
+  await step(3)
+  assert.equal(or.hits.length, hits + 1, 'nothing goes before the last')
+  await tapOn(3, 'Yes')
+  await until(() => b.of('sendMessage').some(c => c.body.text === 'All set.'), 'its answer to them all')
+  assert.match(JSON.stringify(or.hits.at(-1)!.body.messages.at(-1)), /1: B\. 2: skipped\. 3: A\./)
+  assert.ok(b.of('editMessageText').some(c => /Picked: SQLite/.test(c.body.text)) && b.of('editMessageText').some(c => /<i>Skipped<\/i>/.test(c.body.text)))
 })
 
 test('Only when I ask (pushOff): nothing pushed on its own, commands still answer; the workspace you talk to still says its turn ended', async t => {

@@ -428,7 +428,7 @@ function startStream(w: Entry) {
     st.view ??= setTimeout(() => streamView(w.id), 250)
   })
   let part = '' // a line cut between two reads
-  p.stderr!.on('data', b => {
+  p.stderr!.setEncoding('utf8').on('data', b => {
     st.err = (st.err + b).slice(-4096)
     const lines = (part + b).split('\n')
     part = lines.pop()!.slice(-LOG_RUN)

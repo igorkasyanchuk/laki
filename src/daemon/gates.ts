@@ -144,6 +144,8 @@ export const GATES: Record<string, Gate> = {
   botNew: { who: 'from', agent: { no: "make a bot (a bot's own tool: a card the user answers)" }, remote: 'answer' },
   botShell: { who: 'from', agent: { no: "a bot's shell (its own tool, laki_bot_run)" }, remote: 'answer' },
   botProcStop: { who: 'from', agent: { no: "stop a bot's command (the user's Stop in its Activity)" }, remote: 'answer' },
+  botToolTest: { who: 'from', agent: { no: "start a bot's tool (the user's Test in its Settings)" }, remote: 'no' },
+  botProcOut: { who: 'from', agent: { no: "read a bot's command's output (the user's Log in its Activity)" }, remote: 'no' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
   botVaultSet: { who: 'from', agent: { no: "write a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
   botVaultRm: { who: 'from', agent: { no: "change a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
@@ -213,6 +215,7 @@ export const GATES: Record<string, Gate> = {
   contextExcise: { who: 'from', agent: { no: "fork a chat with its tool outputs cut (the user does, in Info's Where it went)" }, remote: 'full' },
   csMachines: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   dataBackup: { who: 'from', agent: { no: "back up the user's data (the user does: laki backup, Settings › General)" }, remote: 'no' },
+  stateRescue: { who: 'from', agent: { no: "put back or discard what Laki couldn't save (the user does, in its window)" }, remote: 'no' }, // R6
   dataRestore: { who: 'from', agent: { no: "restore the user's data from a backup (the user does: laki restore, Settings › General)" }, remote: 'no' },
   syncStatus: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncSetup: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },

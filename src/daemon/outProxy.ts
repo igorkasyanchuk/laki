@@ -12,12 +12,11 @@ import tls from 'node:tls'
 import { log, state } from './core.ts'
 import { stopOf } from './toolStop.ts'
 import { outProxyUnread } from './envKeys.ts'
-import { outVia, type ProxyVia } from './netAddr.ts'
+import { loopHost, outVia, type ProxyVia } from './netAddr.ts'
 
 type Opts = { hostname: string; port: string; protocol: string; servername?: string }
 type Connect = (o: Opts, cb: (e: Error | null, s?: net.Socket) => void) => void
 type Dispatcher = { close(): Promise<void> }
-const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i // URL's hostname brackets an IPv6 one
 let AgentOf: (new (o: { connect: Connect }) => Dispatcher) | undefined
 let used: { url: string; d: Dispatcher } | undefined
 
@@ -103,7 +102,7 @@ export function outFetch() {
     try {
       host = new URL(input instanceof Request ? input.url : String(input)).hostname
     } catch {}
-    if (!host || LOCAL.test(host)) return plain(input, init) // this Mac's own, a data: URL: direct, whatever the setting
+    if (!host || loopHost(host)) return plain(input, init) // this Mac's own, a data: URL: direct, whatever the setting
     const url = proxyNow()
     if (!url) return plain(input, init)
     await ready

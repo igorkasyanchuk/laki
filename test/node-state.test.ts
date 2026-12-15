@@ -35,6 +35,15 @@ test('V21 nodeState: a working workspace, a merged PR, a ticked step; something 
   assert.equal(doneOf([{}], r => nodeState(r, view, steps)), undefined)
 })
 
+test('V23 nodeState: a merged PR whose agent is still at it is not done: it waits, failed or works; archived comes first', () => {
+  const at = (tab?: object, archived = false) => nodeState('laki://ws/w', { workspaces: [{ id: 'w', archived, pr: { number: 7, url: 'u', state: 'MERGED', checks: 'pass' } }], tabs: [{ workspace: 'w', kind: 'agent', status: 'idle' }, ...(tab ? [{ workspace: 'w', kind: 'agent', ...tab }] : [])] })
+  const done = (s: ReturnType<typeof at>) => doneOf([{ ref: 'x' }], () => s)
+  assert.deepEqual([at(), done(at())], [{ mark: 'merged', words: '#7 merged' }, '1 of 1 done'])
+  for (const [tab, mark, words] of [[{ status: 'waiting' }, 'asks', 'asks you'], [{ status: 'idle', failed: 'x' }, 'failed', 'failed'], [{ status: 'running' }, 'working', 'working']] as const)
+    assert.deepEqual([at(tab), done(at(tab))], [{ mark, words: `#7 merged · ${words}` }, '0 of 1 done'])
+  assert.deepEqual(at({ status: 'waiting' }, true), { mark: 'done', words: 'archived' })
+})
+
 test('U25 an @ mention: README.md carries [@name](laki://ws/<id>), and parsed back it stays that link', () => {
   const t = (text: string) => [{ type: 'text', text, styles: {} }]
   const old = [{ id: 'p', type: 'paragraph', content: [...t('Fix it in '), { type: 'link', href: 'laki://ws/w%201', content: t('@cart fix') }, ...t(' first')] }]

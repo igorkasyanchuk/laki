@@ -5,17 +5,17 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { plainLine } from '../../shared/island'
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
 import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
-import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotNext, BotThread, BotView, PlanKind, View } from '../../shared/types'
+import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
-import { AiView, BACKENDS, ChatAct, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
+import { AiView, BACKENDS, ChatAct, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
@@ -444,9 +444,9 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
         <div className="bot-card-ask" onClick={e => e.stopPropagation()}>
           <span>{b.ask.text}</span>
           <div className="bot-card-opts">
-            {b.ask.vault && (
+            {(b.ask.vault || b.ask.open) && (
               <button className="primary" onClick={() => onOpen(b.id)}>
-                Type it in its chat
+                {b.ask.vault ? 'Type it in its chat' : 'Read it in its chat'}
               </button>
             )}
             {b.ask.options.map((o, n) => (
@@ -539,19 +539,56 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 // chat has those), by day, newest first (botActs); a click opens the workspace, a merge's its PR; an archive's Restore
 // while the workspace is still archived
 const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:' }
-// its commands in the background (laki_bot_run background): at work first, each with its pid and Stop; the last ended
+// U32: a command's output (botProcOut: masked, the last 32 KB), read every 2 s while it works; its end in sight unless you
+// scrolled up
+function BotProcLog({ bot, p }: { bot: string; p: NonNullable<BotView['procs']>[number] }) {
+  const [log, setLog] = useState<BotProcOut>()
+  const [err, setErr] = useState('')
+  const box = useRef<HTMLPreElement>(null)
+  const atEnd = useRef(true)
+  const works = p.exit === undefined
+  useEffect(() => {
+    let on = true
+    const read = () => api.call<BotProcOut>('botProcOut', { id: bot, pid: p.pid }).then(r => on && (setErr(''), setLog(r)), (e: Error) => on && setErr(e.message))
+    void read()
+    const t = works ? setInterval(read, 2000) : undefined
+    return () => ((on = false), clearInterval(t))
+  }, [bot, p.pid, works])
+  useLayoutEffect(() => void (box.current && atEnd.current && (box.current.scrollTop = box.current.scrollHeight)), [log?.out])
+  if (!log) return err ? <div className="ai-err">{err}</div> : null
+  return (
+    <div className="bot-proc-log">
+      <div className="bot-work-row muted small">
+        <span className="bot-proc-cmd" data-tip={log.cwd}>{log.cwd}</span>
+        <button className="small" disabled={!log.out} onClick={() => void navigator.clipboard.writeText(log.out).catch(fail(setErr))}>
+          Copy
+        </button>
+      </div>
+      <pre ref={box} tabIndex={0} aria-label={`Output of ${p.cmd}`} onScroll={e => (x => (atEnd.current = x.scrollHeight - x.scrollTop - x.clientHeight < 8))(e.currentTarget)}>
+        {log.out || (log.adopted ? 'Started before Laki restarted: its output isn’t kept.' : works ? 'No output yet.' : 'No output.')}
+      </pre>
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+// its commands in the background (laki_bot_run background): at work first, each with its pid, Log and Stop; the last ended
 function BotProcs({ b }: { b: BotView }) {
   const [err, setErr] = useState('')
+  const [log, setLog] = useState('') // the one whose output is open
   if (!b.procs?.length) return null
   const list = [...b.procs].sort((x, y) => Number(x.exit !== undefined) - Number(y.exit !== undefined) || y.at - x.at)
   return (
     <section className="bot-procs" aria-label="Commands">
       <h4 className="muted small">Commands</h4>
-      {list.map(p => (
-        <div key={p.pid} className="bot-work-row">
+      {list.map(p => (k => (
+        <Fragment key={k}>
+        <div className="bot-work-row">
           <span className="muted small">{short(p.at)}</span>
           <code className="bot-proc-cmd" data-tip={p.cmd}>{p.cmd}</code>
           <span className="muted small">pid {p.pid}</span>
+          <button className="small" aria-expanded={log === k} onClick={() => setLog(log === k ? '' : k)}>
+            Log
+          </button>
           {p.exit === undefined ? (
             <button className="small" onClick={() => (setErr(''), api.call('botProcStop', { id: b.id, pid: p.pid }).catch(fail(setErr)))}>
               Stop
@@ -560,7 +597,9 @@ function BotProcs({ b }: { b: BotView }) {
             <span className="muted small">{p.exit === 'stopped' ? 'stopped' : `exit ${p.exit}`}</span>
           )}
         </div>
-      ))}
+        {log === k && <BotProcLog bot={b.id} p={p} />}
+        </Fragment>
+      ))(`${p.pid}-${p.at}`))}
       {err && <div className="ai-err">{err}</div>}
     </section>
   )
@@ -665,6 +704,27 @@ function BotChats({ b, view, open, setOpen, onVault, onPage }: { b: BotView; vie
       </aside>
     </div>
   )
+}
+
+// the open questions whose card's buttons are off the screen now (scrolled away, or not drawn): what the bar over the box
+// docks. One not looked at yet isn't in it, so a new card never flashes a bar; chat: looked at again as its messages change
+function useAwayAsks(ids: string[], chat: AiMsg[] | undefined): ReadonlySet<string> {
+  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
+  const key = ids.join(' ')
+  useEffect(() => {
+    if (!key) return
+    const at = new Map<Element, string>()
+    const put = (id: string, off: boolean) => setAway(s => (s.has(id) === off ? s : new Set(off ? [...s, id] : [...s].filter(x => x !== id))))
+    const io = new IntersectionObserver(es => es.forEach(e => put(at.get(e.target)!, e.intersectionRatio < 0.9)), { threshold: [0, 0.9, 1] })
+    for (const id of key.split(' ')) {
+      const card = document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)
+      const el = card?.querySelector('.ask-many > button') ?? card?.querySelector('.ai-options') // several questions': its Submit
+      if (el) at.set(el, id), io.observe(el)
+      else put(id, true)
+    }
+    return () => io.disconnect()
+  }, [key, chat])
+  return away
 }
 
 // A9: its suggestions (laki_bot_suggest), quiet under its questions: folded to a line, each with why, Start (a task of
@@ -915,7 +975,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
       setImages(sent.images)
     })
   }
-  const pick = (id: string, n: number, only?: string[]) => (setErr(''), api.call('aiAnswer', { id, n, chat, only }).catch(fail(setErr)))
+  const pick = (id: string, n: number, only?: string[], picks?: Picks) => (setErr(''), api.call('aiAnswer', { id, n, chat, only, picks }).catch(fail(setErr)))
   // F15: a laki-ui block's send button: its words as your next message here, or in the box for you to read first
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text, queue: true }).catch(fail(setErr)),
@@ -927,8 +987,11 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
   const groups = d ? turns(d.chat) : []
   const newFrom = newAt === undefined ? 0 : newFromOf(groups, newAt)
   // U10: its open questions docked over the composer, the newest first (a pager past one), so new lines never push them
-  // up out of sight; gone as each is answered (here, on its card, or by a typed reply)
-  const asking = (d?.chat ?? []).filter(m => m.ask && askOpen(m) && open.has(m.ask.id)).reverse()
+  // up out of sight; gone as each is answered (here, on its card, or by a typed reply), and while its card's own buttons
+  // are on screen: never the same choice twice
+  const waiting = (d?.chat ?? []).filter(m => m.ask && askOpen(m) && open.has(m.ask.id)).reverse()
+  const away = useAwayAsks(waiting.map(m => m.ask!.id), d?.chat)
+  const asking = waiting.filter(m => away.has(m.ask!.id))
   const [page, setPage] = useState(0)
   const docked = asking[Math.min(page, asking.length - 1)]
   const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -1050,9 +1113,9 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
         )}
         {docked?.ask && !d?.busy && (
           <div className="bot-dock" role="region" aria-label={`${b.name} asks`}>
-            <span className="bot-dock-q">{docked.text.split('\n').find(l => l.trim()) ?? 'A question'}</span>
+            <span className="bot-dock-q">{docked.ask.questions ? `${docked.ask.questions.length} questions: ${docked.ask.questions[0].text}` : docked.text.split('\n').find(l => l.trim()) ?? 'A question'}</span>
             <div className="bot-dock-opts">
-              {docked.ask.act?.kind !== 'vault' &&
+              {docked.ask.act?.kind !== 'vault' && !docked.ask.act?.items && !docked.ask.perm && /* a secret to type, boxes to tick, a command to read whole: on its card only */
                 docked.ask.options.map((o, n) => (
                   <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => void pick(docked.ask!.id, n)}>
                     {o}

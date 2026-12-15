@@ -63,6 +63,9 @@
 .bot-work-none { padding: var(--sp-6); }
 .bot-work-row { display: flex; align-items: center; gap: var(--sp-3); }
 .bot-proc-cmd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* U32: a command's output, as a terminal shows it */
+.bot-proc-log { margin: var(--sp-2) 0 var(--sp-4); }
+.bot-proc-log pre { max-height: 280px; margin: var(--sp-2) 0 0; padding: var(--sp-3) var(--sp-4); overflow: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--term-bg, var(--bg)); color: var(--fg); font-family: var(--mono); font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bot-work-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: none; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; }
 .bot-work-open:hover { background: var(--hover); }
 .bot-work-open > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -142,6 +145,11 @@
 /* a bot's vault card (Ai.tsx Message) and its Settings › Vault (BotTabs.tsx) */
 .ai-vault { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-2); }
 .bot-vault { display: flex; flex-direction: column; gap: var(--sp-3); }
+/* U36: a tool's Test: what it has, or why not */
+.bot-tool-ok { border-color: color-mix(in srgb, var(--done) 45%, var(--line)); color: var(--done); white-space: nowrap; }
+.bot-tool-err { margin-top: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bot-tool-list { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 240px; margin: var(--sp-2) 0 0; padding: 0 var(--sp-4); overflow: auto; list-style: none; }
+.bot-tool-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the list's right edge: drag to resize (Bots.tsx), a line in the accent while over it, as the sidebar's */
 .bots-handle { position: relative; z-index: 5; flex: none; width: 6px; margin: 0 -3px; cursor: col-resize; }
 .bots-handle:hover, .bots-handle:active, .bots-handle:focus-visible { outline: none; background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; }
@@ -280,11 +288,17 @@
 .bot-room-topics .row { gap: var(--sp-2); margin-top: var(--sp-1); }
 
 /* X18: a bot's page: the card in its chat (a frame made at Run) and the big view (BotPage.tsx) */
-.bot-page-card { margin: var(--sp-2) 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; background: var(--panel); }
+.bot-page-card { outline: none; margin: var(--sp-2) 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; background: var(--panel); }
 .bot-page-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
 .bot-page-head > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-page-web { margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
-.bot-page-frame { display: block; width: 100%; height: 260px; border: none; background: #fff; }
+.bot-page-box { height: 260px; min-height: 120px; max-height: 80vh; padding-bottom: var(--sp-4); overflow: hidden; resize: vertical; } /* as tall as you drag it: the strip under the frame is the handle's */
+.bot-page-frame { display: block; width: 100%; height: 100%; border: none; background: #fff; }
+/* Open: the same card over the window, in the top layer (a popover: its own look undone) */
+.bot-page-card.big { position: fixed; inset: 0; display: flex; flex-direction: column; width: auto; height: auto; margin: 0; padding: 0; border: none; border-radius: 0; background: var(--bg); color: var(--fg); outline: none; -webkit-app-region: no-drag; }
+.bot-page-card.big .bot-page-head { padding: var(--sp-2) var(--sp-4); }
+:root:has(.app.electron:not(.full)) .bot-page-card.big .bot-page-head { min-height: 38px; padding-left: 84px; }
+.bot-page-card.big .bot-page-box { flex: 1; height: auto !important; max-height: none; padding: 0; resize: none; } /* its dragged height (inline) is the chat's */
 .bot-page-run { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; height: 260px; border: none; background: var(--hover); color: var(--muted); font-size: var(--fs-3); }
 .bot-page-run:hover { color: var(--fg); }
 .bot-page-modal { position: fixed; inset: 0; z-index: var(--z-ask); display: flex; flex-direction: column; background: var(--bg); -webkit-app-region: no-drag; }

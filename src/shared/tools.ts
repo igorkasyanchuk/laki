@@ -64,9 +64,10 @@ const when = (ms?: number) => (ms ? new Date(ms).toLocaleString('sv-SE').slice(0
 const activeOf = (w: { id: string; created: number }, tabs: View['tabs']) => Math.max(w.created || 0, ...tabs.filter(t => t.workspace === w.id).map(t => Math.max(t.runAt ?? 0, t.needAt ?? 0)))
 // L1's helpers: the user's Allow first (its card in the chat; Deny: the tool's error), an outsider's text fenced as data,
 // a day as the ledger keys it (this Mac's), dollars to the cent
-// body: what it posts, shown whole on the card (ai.ts BODY_SHOWN), so a longer one is refused rather than half read
-const allowed = async (rpc: Rpc, tool: string, what: string, body?: string) => {
-  if (body !== undefined && body.length > 4000) throw new Error(`${body.length} characters: 4,000 at most, so the user reads all of it before it goes`)
+// body: what it posts, shown whole on the card (permCard.ts BODY_SHOWN), so a longer one is refused rather than half read
+// (longer: what the model does instead)
+const allowed = async (rpc: Rpc, tool: string, what: string, body?: string, longer = '') => {
+  if (body !== undefined && body.length > 4000) throw new Error(`${body.length} characters: 4,000 at most, so the user reads all of it before it goes${longer}`)
   const r = await rpc<{ allow: boolean; message?: string }>('aiPermission', { tool, input: { command: what, ...(body !== undefined && { body }) } }, 300000)
   if (!r.allow) throw new Error(r.message ?? 'The user said no.')
 }
@@ -683,10 +684,10 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const diff = (d: { files: { path: string }[]; diff: string }) => `${d.files.map(f => f.path).join(', ')}\n${outside('The diff', d.diff.slice(0, 6000))}`
       if (a.sha) return diff(await rpc('commitDiff', { ws: a.ws, sha: String(a.sha) }))
       if (typeof a.turn === 'number') return diff(await rpc('turnDiff', { ws: a.ws, n: a.turn })) // turn: null (a model's every field): none
-      if (a.turns === true) return (await rpc<TurnKept[]>('turnList', { ws: a.ws })).slice(-20).map(t => ({ n: t.n, tab: t.name, ...(t.prompt && { prompt: t.prompt.slice(0, 200) }), ended: when(t.ended), files: t.count, add: t.add, del: t.del, ...(t.cost !== undefined && { cost: usd(t.cost) }) }))
+      if (a.turns === true) return outside('Its turns', (await rpc<TurnKept[]>('turnList', { ws: a.ws })).slice(-20).map(t => ({ n: t.n, tab: t.name, ...(t.prompt && { prompt: t.prompt.slice(0, 200) }), ended: when(t.ended), files: t.count, add: t.add, del: t.del, ...(t.cost !== undefined && { cost: usd(t.cost) }) })))
       if (a.overlap === true) return rpc('overlapCheck', { ws: a.ws })
       const r = await rpc<{ base?: string; commits: { short: string; subject: string; author: string; at: number; pushed: boolean }[]; more: boolean }>('commits', { ws: a.ws })
-      return { base: r.base, commits: r.commits.slice(0, 40).map(c => ({ sha: c.short, subject: c.subject, author: c.author, at: when(c.at), pushed: c.pushed })), more: r.more || r.commits.length > 40 }
+      return outside('Its commits', { base: r.base, commits: r.commits.slice(0, 40).map(c => ({ sha: c.short, subject: c.subject, author: c.author, at: when(c.at), pushed: c.pushed })), more: r.more || r.commits.length > 40 })
     },
   },
   {
@@ -751,7 +752,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         if (!a.id) return rpc('noteSave', { id: (await rpc<{ id: string }>('noteNew', { title: (typeof a.title === 'string' && a.title.trim()) || md.split('\n')[0].replace(/^#+\s*/, '').slice(0, 80) })).id, text: md })
         if (a.replace !== true) return rpc('noteSave', { id: a.id, add: md })
         const n = await rpc<{ id: string; title: string }>('noteGet', { id: a.id })
-        await allowed(rpc, 'laki_notes replace', `replace the text of the note ${n.title || n.id}`)
+        await allowed(rpc, 'laki_notes replace', `replace the text of the note ${n.title || n.id}`, md, ': replace it with the first part, then add the rest (write, no replace)')
         return rpc('noteSave', { id: n.id, text: md })
       }
       if (a.id) return (n => `# ${n.title || 'Untitled'}\n\n${n.md}`)(await rpc<{ title: string; md: string }>('noteGet', { id: a.id }))
@@ -1367,9 +1368,9 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_ask',
     title: 'Ask the user',
     does: 'write',
-    description: 'Ask the user a question with 2-6 options, shown as buttons in the conversation; then end your turn without more words: their pick comes as the next message. Use it when unsure what they mean or which of several things they want. Making an extension: give looks, so each option shows as it would look.',
-    inputSchema: obj({ question: str('the question, short'), options: { type: 'array', items: { type: 'string' }, description: '2 to 6 short answers to pick from' }, looks: { type: 'array', items: { type: 'object' }, description: 'One per option, in the same order ({}: none): { "ui": a UI kit element, "data": made-up data it shows, "size": [across, down] cells, e.g. [2, 1]; a bar\'s line [2, 0.5] }. The user sees each option drawn so (an icon alone, a row with words, a table…)' } }, ['question', 'options']),
-    run: a => rpc('aiQuestion', { text: a.question, options: a.options, looks: a.looks }),
+    description: 'Ask the user a question with 2-6 options, shown as buttons; then end your turn without more words: their pick comes as the next message. Use it when unsure what they mean or which of several things they want; several unclear: questions. Making an extension: give looks.',
+    inputSchema: obj({ question: str('the question, short'), options: { type: 'array', items: { type: 'string' }, description: '2 to 6 short answers' }, questions: { type: 'array', items: { type: 'object' }, description: 'Instead: 2-4 of { "question", "options" } on one card, to clarify, never an OK to act' }, looks: { type: 'array', items: { type: 'object' }, description: 'One per option, how it would look ({}: none): { "ui": a UI kit element, "data": made-up, "size": [across, down] cells, e.g. [2, 1]; a bar\'s line [2, 0.5] }' } }),
+    run: a => rpc('aiQuestion', a.questions === undefined ? { text: a.question, options: a.options, looks: a.looks } : { questions: a.questions }),
   },
   {
     name: 'laki_profiles',

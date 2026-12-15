@@ -25,7 +25,9 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   place. One daemon at a time: while one is connected every other connection is closed at once. A daemon turned away (its `hello` answered with no version) tries again for 3 s (`up`'s tries): the one before it, on its way out (`laki stop --keep`, an update, a crash), lets go a moment after its `daemon.json` goes, and the data folder's lock never has two live.
 - **The daemon's side.** `Session` takes a `Pty` (node-pty's, or `HostPty`): `spawnTab` gives it a `HostPty` when the
   setting is on and the host is up; a `HostPty`'s pid is -1 until the host says, and the host signals the job (`group`).
-  A host that goes ends its terminals with a line saying so, and is started again for the next ones.
+  A host that goes ends its terminals with a line saying so, and is started again for the next ones: one that doesn't
+  start (or turns this daemon away) is tried again after 1, 5 and 15 s, then every minute while the setting is on
+  (`retry`; `LAKI_PTY_RETRY_MS`), and at once as a new terminal starts (`ptyWake`; that one runs in the daemon).
 - **A lost connection** (`regain`: a bad frame or a refused one closes it while the host runs on): with terminals open,
   they're kept, nothing told exited, while it's dialed again at 0.1, 0.4, 1.2 and 2.2 s, then every 2 s (`GRACE`, 15 s:
   a Mac waking from sleep; `LAKI_PTY_GRACE_MS`), and on past it while the host's process lives (`alive`; `LONG`, 5

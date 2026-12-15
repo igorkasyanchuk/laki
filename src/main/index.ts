@@ -25,6 +25,7 @@ import './agentBrowser.ts' // its IPC (browse): registered as it loads
 import { browsersFound, cookiesOf, electronCookie } from './cookies.ts'
 import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
+import { speechSweep } from './speech.ts'
 import { addCard, type Card, cards, cardWin, dropCards, sendCards } from './cards.ts'
 import { appMenu, badgeClear, keysNow, quietOn, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
 import { uiSmoke } from './smoke.ts'
@@ -1522,6 +1523,7 @@ app.whenReady().then(async () => {
   if (!dev) serveApp()
   await Promise.all([daemon().catch(e => dialog.showErrorBox('Laki', `The daemon didn't start: ${e.message}`)), moveStorage()])
   create(!showAtLaunch({ mac, atLogin: mac && app.getLoginItemSettings().wasOpenedAtLogin, check: !!smoke || !!capture }))
+  speechSweep()
 })
 app.on('before-quit', () => (quitting = true))
 app.on('activate', () => show())

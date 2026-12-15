@@ -2896,7 +2896,7 @@ nothing, or from a team (*Release crew*, *Maintenance*, *Review desk*: a lead an
 each one's name, the projects they share and a spend a day split evenly; made all at once or not at all), its icon from the same picker as a project's (or *Character*: a small face in its color that shows what it's
 doing: looking side to side while it works, a hand up when it asks, a smile for news, eyes shut when idle or off), then what it runs with (each choice says ready or why not) and
 what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
-its tool calls, its answers and questions, Stop. A message's *Start a thread* (over it on hover) opens a side thread
+its tool calls, its answers and questions (up to four at once on one card: pick or *Skip* each, then *Submit*), Stop. A message's *Start a thread* (over it on hover) opens a side thread
 beside the chat (over it on a phone, ‹ back): a chat of its own that knows the message it came from, its talk kept out
 of the main chat; a chip under the message (*Thread: <title> · n*) opens it again, its title renames it, *Close thread*
 keeps it (the bar's *Threads* lists them, closed ones last, *Open again*). 5 open at most; one quiet for 7 days closes
@@ -2948,7 +2948,7 @@ plan is a card over its message box (dropped lines struck through, merged ones a
 all of it, *No* nothing. It never touches your lines, and doesn't run while *Never ask me* is on. **Artifacts**
 lists its files and its workspaces' by day, each with when it was added: a text file reads in place, over the list (× closes it), a page of its own opens big in Laki (a sandboxed frame: no requests out, × or Esc closes), *Show in Finder*,
 Delete (its own). A page it links or names by its path on a line of its own in an answer is a card in its chat: *Run* starts it in place
-(two at a time: a third stops the oldest), *Open* shows it big; a page runs offline (one that asks for the web says so). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
+(two at a time: a third stops the oldest), *Open* shows it over the whole window and Esc brings it back, the page kept as you left it; *Reload* starts it again, and its bottom edge drags to make it taller; a page runs offline (one that asks for the web says so). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
 **Folders** gives it folders to read, or *Read & write* (never `/`, your home or Laki's data folder); a delete or move
 there is a card. It can message another bot (Settings › General › *Other bots*: none may message it, or it may message
 only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.
@@ -2974,7 +2974,7 @@ me and Full it runs in Laki's sandbox (macOS): it writes only its work folder an
 projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`: a
 command it waits for (5 minutes at most), or one in the background (a server, a long job), its pid back at once, so
 several run at the same time; it lists and stops its own by pid. Its Activity shows them under *Commands*, each with
-its pid and *Stop*; quitting Laki stops them. A write outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
+its pid, *Log* (the last of what it printed, live, with *Copy*) and *Stop*; quitting Laki stops them. A write outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
 bot on claude at Ask me or Full signs in with a token of its own: run `claude setup-token` in a terminal (a year, on
 your plan) and paste what it prints where its chat, Runs with or Permissions asks for it (kept as Laki AI's key is; a
 key in its profile's env works too). Without one it says so and doesn't start, rather than fail to sign in.
@@ -2990,7 +2990,7 @@ or writes over a note asks you first: *Allow once*, *Always for this bot*, *Deny
 none of every project's at once (your notes and To-dos, spend, search, this Mac's processes and disk).
 
 **From Telegram.** *Name: task* or *@Name task* goes to that bot, its answer back with its name, its questions as
-buttons; `/bots` lists them. A bot on a CLI backend answers there only with Settings › AI › From Telegram's full access.
+buttons (several: one after another, sent as one answer); `/bots` lists them. A bot on a CLI backend answers there only with Settings › AI › From Telegram's full access.
 
 **What it costs.** Usage's *Bots* lists each bot: its own asks and its workspaces' agents (a deleted workspace's too),
 and the total, in the page's range; asks on a plan (claude -p, codex, Grok, Antigravity, OpenCode) show *on your
@@ -3011,10 +3011,12 @@ off them isn't followed), with each value scrubbed from the answer. A secret typ
 *Save to vault…* takes it there; from Telegram, add it in the app. Deleting the bot deletes its vault.
 
 **Its tools.** Settings › **Tools**: up to 8 MCP servers of its own, for a bot on an agent (claude -p, codex exec, …) at
-Ask me or Full; no other bot or agent gets them. Each is an address (`https://…/mcp`, or `http://localhost:3845/mcp` on
-this Mac) or a command (`npx -y some-mcp-server`), which runs in the bot's sandbox with its sites and folders. One that
+Ask me or Full; no other bot or agent gets them. Each is an address (`https://…/mcp` on the internet, never one on a
+private network, or `http://localhost:3845/mcp` on this Mac) or a command (`npx -y some-mcp-server`), which runs in the
+bot's sandbox with its sites and folders. One that
 needs a token takes a secret of its Vault: an address gets it as its Bearer token when the secret lists that site, a
 command in a variable of the secret's name. The AI never sees it. At Ask me each tool asks you once.
+*Test* by each starts it as a turn would and lists the tools it offers, or says why it couldn't.
 
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
 `bot on|off|rm`, `bot pause|resume`, `bot export <name> [file]`, `bot import <file>`, `bot copy <name>`,
@@ -3811,7 +3813,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   caption and its path on this Mac), and you talk to it from then on; *Where should this go?* offers
   ➕ *New in* a project too; `/stop` as a reply to a push, or with a workspace's name, ends its turn as Esc does, and a
   workspace's card has ⏹ *Stop* and, when its PR's checks passed and GitHub would merge it, 🔀 *Merge #n*, which asks
-  again with what it merges before it does). Laki AI's questions (`laki_ask`) come with a button per answer; one Laki
+  again with what it merges before it does). Laki AI's questions (`laki_ask`) come with a button per answer (several: one after another, sent as one); one Laki
   would act on (a removal, a command, an extension) stays the Mac's. 50 messages a minute and 10 new workspaces an hour at
   most; with *What a push says* past *Everything*, `/screen` and `/diff` send nothing and `/find` only workspaces and dates; Recording mode keeps private workspaces out of all of
   it. *What Telegram did* lists each thing done or refused from the chat. *A topic per workspace* (off by default; first
@@ -3917,7 +3919,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   italics, as you say them, written by Apple's speech recognition on this Mac (its *Language*; macOS asks once for the
   microphone and speech recognition). The box stays as it was till you stop: then the exact text goes in, *Cloud*'s or
   your Whisper's from the recording, or with macOS dictation picked the words it heard. Esc drops it all. The mic's menu
-  turns it on or off too. The recording is a file only you can read while you talk, deleted as it's read.
+  turns it on or off too. The recording is a file only you can read while you talk, deleted as it's read
+  (one a crash left, as Laki next starts).
   *Hold Fn to talk*
   (on): hold Fn anywhere in Laki (the app's window, the new-workspace and AI windows), talk, let go, and the text is typed where your cursor is; another key while you
   hold it, or Esc, drops it. *Lock by double tap* (on): tap Fn twice and the mic stays on without holding it (the bar

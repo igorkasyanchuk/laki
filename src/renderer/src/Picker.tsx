@@ -182,7 +182,7 @@ export function Picker({ onClose, copy, widgets = [] }: { onClose: () => void; c
   if (picked)
     return (
       <Modal title="Picked element" onClose={onClose} wide loose>
-        <div className="picked">
+        <div className="picked-box">
           {picked.png && <img className="picked-shot" src={`data:image/png;base64,${picked.png}`} alt="The element" />}
           <dl className="picked-facts">
             {picked.ext && (

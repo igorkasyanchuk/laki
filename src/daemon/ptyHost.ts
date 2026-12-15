@@ -18,7 +18,11 @@ export type PtySpawn = { file: string; args: string[]; cwd: string; env: Record<
 type Exit = { exitCode: number; signal?: number }
 
 let sock: Socket | undefined
-let wanted = false // it was up: one that goes is started again (not after ptyQuit or ptyClose)
+let wanted = false // asked for (ptyUp): one that goes, or doesn't start, is tried again (not after ptyQuit or ptyClose, nor with the setting off: hooks.on)
+// R6: tried again after RETRY's waits, the last one for good, until it's up; a new terminal meanwhile tries at once (ptyWake)
+const RETRY = (process.env.LAKI_PTY_RETRY_MS?.split(',').map(Number)) ?? [1000, 5000, 15000, 60000]
+let tries = 0 // in a row without one up
+let again: ReturnType<typeof setTimeout> | undefined
 let hostPid = 0
 let seq = 0
 const waits = new Map<number, (m: any) => void>()
@@ -40,7 +44,7 @@ const alive = (pid: number) => {
 // core's (no import of it here): keep, the pty ids a live tab still holds, never ended as orphans (a terminal told gone
 // for a lost connection, its process still in the host); regained, called once the host lists one of those: core takes
 // it back (core.ts ptyBack). lostIds: the ones told gone for a lost connection, not their own exit
-let hooks: { keep?: () => Set<string>; regained?: () => void; changed?: () => void } = {}
+let hooks: { on?: () => boolean; keep?: () => Set<string>; regained?: () => void; changed?: () => void } = {} // on: the setting, now
 export const ptyHooks = (h: typeof hooks) => void (hooks = h)
 const lostIds = new Set<string>()
 export const ptyLost = (id: string) => lostIds.has(id)
@@ -78,8 +82,8 @@ export const ptyWhy = () => why
 export const ptyVersion = () => hostVersion
 export const ptyList = async () => (await ask<{ ptys: PtyInfo[] }>({ op: 'list' })).ptys
 export const ptyForget = (id: string) => (open.delete(id), lostIds.delete(id), post({ op: 'forget', id }))
-export const ptyQuit = () => ((wanted = false), post({ op: 'quit' }))
-export const ptyClose = (again = false) => ((wanted = again), void sock?.destroy()) // tests': the connection dropped, the host left as it is; again: as one lost (it's dialed again)
+export const ptyQuit = () => (unwant(), post({ op: 'quit' }))
+export const ptyClose = (back = false) => (back ? (wanted = true) : unwant(), void sock?.destroy()) // tests': the connection dropped, the host left as it is; again: as one lost (it's dialed again)
 export const ptyPid = () => hostPid
 
 // a terminal in the host, as node-pty's IPty to Session: its pid is -1 until the host says (never 0: a kill of -0 is
@@ -210,8 +214,29 @@ function gone() {
   down = 0
   if (open.size) log(`gone, ${open.size} terminals with it`)
   for (const p of [...open.values()]) goneNow(p)
-  if (wanted && !sock) (wanted = false), setTimeout(() => void ptyUp().then(orphans).catch(e => log((e as Error).message)), 1000).unref() // new terminals go to a new one; once: a host that turns this daemon away isn't asked every second
+  if (!sock) retry() // new terminals go to a new one
 }
+function unwant() {
+  wanted = false
+  clearTimeout(again)
+  again = undefined
+  tries = 0
+}
+// ponytail: after the last wait, every 60 s for as long as the setting is on: a spawn and 5 s of dials each, no more
+function retry() {
+  if (!wanted || sock || again || hooks.on?.() === false) return
+  again = setTimeout(back, RETRY[Math.min(tries++, RETRY.length - 1)])
+  again.unref()
+}
+function back() {
+  clearTimeout(again)
+  again = undefined
+  if (!wanted || sock || down || hooks.on?.() === false) return // down: regain dials it itself
+  const was = why
+  void ptyUp().then(() => (hooks.changed?.(), orphans())).catch(e => why !== was && (log((e as Error).message), hooks.changed?.())) // a failure said once, not every minute
+}
+// a terminal starts and no host is up: one is tried now, not at the next wait (that terminal runs in the daemon)
+export const ptyWake = () => void (wanted && !sock && again && back())
 const lost = () => !!down || !!sock?.destroyed // typed meanwhile: held (HostPty.write)
 // a connection lost with terminals open: dialed again at 0.1, 0.4, 1.2, 2.2 s, then every 2 s for GRACE, and on while
 // the host's process lives (LONG at most), never a host started. The same host (its pid): each terminal attached again
@@ -241,7 +266,7 @@ async function regain(pid: number) {
 const orphans = async () => {
   const keep = hooks.keep?.() ?? new Set<string>()
   let back = 0
-  for (const p of await ptyList()) if (!open.has(p.id)) keep.has(p.id) && p.exit === undefined ? back++ : (lostIds.delete(p.id), post({ op: 'forget', id: p.id }))
+  for (const p of await ptyList()) if (!open.has(p.id)) keep.has(p.id) && p.exit === undefined ? (lostIds.add(p.id), back++) : (lostIds.delete(p.id), post({ op: 'forget', id: p.id }))
   if (back) hooks.regained?.()
 }
 export const ptyOrphans = orphans // tests'
@@ -261,7 +286,7 @@ function script() {
 // ptyEarly.ts started this daemon's host as it loaded: its first up dials it, starting none of its own
 let early = false
 export const ptyEarly = (on: boolean) => void (early = on)
-async function up(again = true, tries = 0, start = true): Promise<void> {
+async function up(anew = true, turned = 0, start = true): Promise<void> {
   if (sock) return
   let dialed: unknown
   let s = await dial().catch(e => void (dialed = e))
@@ -287,16 +312,17 @@ async function up(again = true, tries = 0, start = true): Promise<void> {
     // tries. Or a host that just started and hasn't written its secret yet: the next try reads it
     sock = undefined // turned away: never taken for a connection (regain would think it back)
     s.destroy()
-    if (tries < 40 && start) return sleep(tries < 10 ? 10 : 100).then(() => up(again, tries + 1, start)) // regain's (start false): not its 3 s, GRACE's own tries go on; a host's secret not written yet: read again in 10 ms
+    if (turned < 40 && start) return sleep(turned < 10 ? 10 : 100).then(() => up(anew, turned + 1, start)) // regain's (start false): not its 3 s, GRACE's own tries go on; a host's secret not written yet: read again in 10 ms
     throw new Error('the pty host turned this daemon away (another one is connected)')
   }
   hostPid = h.pid ?? 0
   hostVersion = h.version
   wanted = true
+  tries = 0
   if (h.version === PTY_PROTO) return
   // another version's: started again only when it holds no live terminal (an update never ends a turn); until then it
   // serves this daemon as it is (the protocol's ops are only ever added to)
-  if (!again || (await ptyList()).some(p => p.exit === undefined)) return log(`protocol ${h.version}, this daemon's is ${PTY_PROTO}: kept for the terminals it has, new ones run in Laki`) // !again: one started anew speaks it too (it never will: in-daemon terminals)
+  if (!anew || (await ptyList()).some(p => p.exit === undefined)) return log(`protocol ${h.version}, this daemon's is ${PTY_PROTO}: kept for the terminals it has, new ones run in Laki`) // !anew: one started anew speaks it too (it never will: in-daemon terminals)
   log(`protocol ${h.version}, this daemon's is ${PTY_PROTO}: starting it again`)
   const closed = new Promise(r => s.once('close', r))
   ptyQuit()
@@ -331,6 +357,7 @@ export const ptyUpgrade = upgrade // tests'
 // the setting off: a host left from when it was on is ended, its terminals with it (their tabs start again as any)
 export async function ptyGone() {
   why = undefined
+  unwant() // none started again by a wait still running
   if (sock) return ptyQuit(), ptySent()
   const s = existsSync(ptySock()) ? await dial().catch(() => undefined) : undefined
   if (s) await new Promise<void>(r => s.on('error', () => r()).end(Buffer.concat([frame(hello()), frame({ op: 'quit' })]), () => r()))
@@ -338,13 +365,16 @@ export async function ptyGone() {
 // every frame posted so far handed to the kernel: a daemon that exits next loses none (main.ts shutdown)
 export const ptySent = () => new Promise<void>(r => (sock && !sock.destroyed ? sock.write(Buffer.alloc(0), () => r()) : r()))
 let upping: Promise<void> | undefined
-export const ptyUp = () =>
+export const ptyUp = () => (
+  (wanted = true),
   (upping ??= up()
     .then(
       () => void (why = hostVersion === PTY_PROTO ? undefined : `it speaks protocol ${hostVersion}, this Laki ${PTY_PROTO}: new terminals run in Laki`),
       e => {
         why = (e as Error).message
+        retry()
         throw e
       },
     )
     .finally(() => (upping = undefined)))
+)

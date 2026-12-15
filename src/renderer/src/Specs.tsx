@@ -11,7 +11,7 @@ import { memo, type MouseEvent, useEffect, useMemo, useRef, useState } from 'rea
 import { BRAINSTORM_OUTPUT, brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planRef } from '../../shared/plans'
 import { type AiMsg, PLAN_KINDS, type Plan, type PlanFile, type PlanKind, type PlanTemplate, type Project } from '../../shared/types'
 import { ago } from '../../shared/widget'
-import { Message, openAsks, Tools, turns, yourMsgs } from './Ai'
+import { Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
 import { api as daemon, bridge, daemonBase } from './api'
 import { DiagramEditor, DiagramLinksCtx, DiagramView } from './diagram'
@@ -590,7 +590,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
     setImages([])
     void ask(sent.text, sent.images.map(i => i.path)).then(ok => ok || (setText(sent.text), setImages(sent.images)))
   }
-  const pick = (id: string, n: number, only?: string[]) => api.call('aiAnswer', { id, n, chat, only }).catch(e => setOops(e.message))
+  const pick = (id: string, n: number, only?: string[], picks?: Picks) => api.call('aiAnswer', { id, n, chat, only, picks }).catch(e => setOops(e.message))
   const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
   const open = openAsks(d?.chat)
   const say = err || oops

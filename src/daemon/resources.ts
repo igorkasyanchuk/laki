@@ -1,7 +1,7 @@
 // processes: each workspace's listening ports, memory and CPU by tab (Settings › Resources), process groups, and idle
 // agents put to sleep. core.ts imports it, and its users import it directly.
 
-import { type ChildProcess, spawn } from 'node:child_process'
+import { type ChildProcess, spawn, type SpawnOptions } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, statfsSync } from 'node:fs'
 import { stat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -194,6 +194,24 @@ export function killGroup(c: ChildProcess) {
     }, KILL_AFTER).unref()
   } catch {}
 }
+// a server kept running in a group of its own (an MCP server's command: often a wrapper, npx or sh -c, its child deaf to
+// stdin's end): ended with killGroup; what its wrapper leaves behind as it ends, and what still runs as this process
+// exits, goes too
+const groups = new Set<ChildProcess>()
+export function spawnGroup(cmd: string, args: string[], o: SpawnOptions): ChildProcess {
+  const c = spawn(cmd, args, { ...o, detached: true })
+  if (!c.pid) return c // not started: its 'error' says why
+  groups.add(c)
+  return c.once('exit', () => (killGroup(c), setTimeout(() => groups.delete(c), KILL_AFTER + 100).unref()))
+}
+// each one told to stop (killGroup), ended: what a shutdown waits for (main.ts), so a server closes its browser or its file first
+export const groupsEnd = () => [...groups].filter(c => c.exitCode === null && c.signalCode === null).map(c => new Promise<void>(r => c.once('exit', () => r())))
+process.once('exit', () => {
+  for (const c of groups)
+    try {
+      process.kill(-c.pid!, 'SIGKILL')
+    } catch {} // ended already
+})
 // execFile's shape (its callback's error has code, the exit code or an errno, and killed) for a command run as a group:
 // its timeout and signal end the group; stdin is ended with what's given; past maxBuffer it's stopped
 export type GroupError = Error & { code?: number | string; killed?: boolean }

@@ -83,7 +83,7 @@ async function deliver(client: string, url: string, botId: string, kind: Kind, t
   } catch {
     return
   }
-  const body = JSON.stringify({ type: kind, bot: { id: b.id, name: b.name }, text: redact(scrub(b, text)), ...(ask && { ask: { id: ask.id, options: ask.options.map(o => redact(scrub(b, o))), card: !!ask.act } }), at: Date.now() })
+  const body = JSON.stringify({ type: kind, bot: { id: b.id, name: b.name }, text: redact(scrub(b, text)), ...(ask && { ask: { id: ask.id, options: ask.options.map(o => redact(scrub(b, o))), card: !!ask.act || !!ask.questions } }), at: Date.now() })
   const ctl = new AbortController()
   const mine = inFlight.get(client) ?? (s => (inFlight.set(client, s), s))(new Set<AbortController>())
   mine.add(ctl)

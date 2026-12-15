@@ -56,7 +56,7 @@ export async function mcpRelay(p: { tab?: unknown; url?: unknown }) {
         const r = await new Promise<{ status: number; body: string }>((ok, no) => {
           const q = request({ host: '127.0.0.1', port: local, path: `${u.pathname}${u.search}`, method: 'GET', headers: { host: `localhost:${s.port}` }, timeout: 20_000 }, a => {
             let body = ''
-            a.on('data', c => (body = (body + c).slice(0, 2000))).on('end', () => ok({ status: a.statusCode ?? 0, body }))
+            a.setEncoding('utf8').on('data', c => (body = (body + c).slice(0, 2000))).on('end', () => ok({ status: a.statusCode ?? 0, body }))
           })
           q.on('error', no).on('timeout', () => q.destroy(new Error('no answer in 20 s'))).end()
         })

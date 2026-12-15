@@ -10,12 +10,15 @@ import { fileURLToPath } from 'node:url'
 import { fresh, until } from './helpers.ts'
 
 // claude's Stop hook as its agent runs it: the tab's key from its file, the payload on stdin
-const stop = (rig: any, tab: string) =>
+const stop = (rig: any, tab: string, more = {}) =>
   new Promise<{ code: number | null; ms: number }>(done => {
     const t0 = Date.now()
     const p = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', fileURLToPath(new URL('../src/cli/hook.ts', import.meta.url)), 'hook', 'idle'], { env: { ...rig.env, LAKI_TAB: tab, LAKI_HOOK_FILE: join(rig.data, 'tabkeys', tab, 'hook') } })
     p.on('exit', code => done({ code, ms: Date.now() - t0 }))
-    p.stdin.end(JSON.stringify({ hook_event_name: 'Stop', session_id: 's1' }))
+    // an odd number of bytes at a time: a letter or an emoji split between two reads (R37)
+    const b = Buffer.from(JSON.stringify({ hook_event_name: 'Stop', session_id: 's1', ...more }))
+    for (let i = 0; i < b.length; i += 7001) p.stdin.write(b.subarray(i, i + 7001))
+    p.stdin.end()
   })
 // the files kept: a tab's folder's (R22: <tab>/events.jsonl) and an older laki hook's flat <tab>.jsonl
 const late = (rig: any) => (existsSync(join(rig.data, 'hooks-late')) ? (readdirSync(join(rig.data, 'hooks-late'), { recursive: true }) as string[]).filter(f => f.endsWith('.jsonl') || f.endsWith('.taken')) : [])
@@ -33,11 +36,13 @@ test('R2: a Stop while the daemon is down (stop --keep, its terminals kept) is k
   const { ws, tab } = await working(rig)
   assert.equal((await rig.cli('stop', '--keep')).code, 0)
   await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped')
-  const h = await stop(rig, tab.id)
+  const say = 'Готово 🎉, '.repeat(13_000) // over 200 KB
+  const h = await stop(rig, tab.id, { say })
   assert.deepEqual([h.code, h.ms < 1500], [0, true], `laki hook exits 0 at once (${h.ms} ms)`)
   assert.deepEqual(late(rig), [`${tab.id}/events.jsonl`], 'kept, in its folder')
   const row = JSON.parse(readFileSync(join(rig.data, 'hooks-late', tab.id, 'events.jsonl'), 'utf8'))
   assert.equal(row.state, 'idle')
+  assert.ok(row.payload.say === say, `every character whole: ${row.payload.say.match(/\uFFFD/g)?.length ?? 0} broken`)
   await rig.start()
   await until(async () => (x => x.status === 'idle' && x.done)(await rig.tab(ws.id)), 'its turn ended: replayed')
   await until(() => !late(rig).length, 'the file taken')

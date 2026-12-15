@@ -2,6 +2,8 @@
 // no model, else the fast model once, checked against what it was offered (bad JSON, an unknown id, too slow: here);
 // not sure: a card; Send elsewhere moves it (the old thread told)
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Bot } from '../src/shared/types.ts'
 import { mentionedWs, routeParse, routeSure } from '../src/daemon/botRoute.ts'
@@ -103,6 +105,66 @@ test('A26: a router bot: its message to the named thread (no turn here), bad JSO
   route = { to: 'thread', thread: 't2', sure: true }
   await Promise.all(['one', 'two', 'three'].map(text => rig.rpc('botAsk', { id: bot.id, text, queue: true })))
   await until(async () => (await chat()).filter((m: any) => ['one', 'two', 'three'].includes(m.text) && m.route?.thread === 't2').length === 3, 'three routes')
+})
+
+test('R34: Stop while Dispatch asks the model: the message stays in the chat, no turn for it, what waited goes on', async t => {
+  let slow = true
+  const isRouter = (body: any) => String(body.messages?.[0]?.content ?? '').startsWith('You route one message')
+  const or = await openrouter(t, [], body => (isRouter(body) ? (slow ? { delay: 60_000, ...reply({ content: '{"to":"here"}' }) } : reply({ content: '{"to":"here"}' })) : reply({ content: 'On it.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Lead' })
+  const st = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Map' })
+  await rig.rpc('botSet', { id: bot.id, router: true })
+  const asked = assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'drop everything' }), /stopped/)
+  await until(() => or.hits.some(h => isRouter(h.body)), 'the router asked')
+  await rig.rpc('botAsk', { id: bot.id, text: 'and then this', queue: true })
+  slow = false
+  assert.deepEqual(await rig.rpc('aiStop', { chat: `bot:${bot.id}` }), { stopped: true })
+  await asked
+  await until(async () => (s => !s.busy && s.chat.at(-1)?.text === 'On it.')(await st()), 'the queued one answered')
+  assert.deepEqual((await st()).chat.map((m: any) => [m.role, m.text]), [['user', 'drop everything'], ['error', 'stopped'], ['user', 'and then this'], ['ai', 'On it.']])
+  assert.equal(or.hits.filter(h => !isRouter(h.body)).length, 1, 'no turn for the stopped one')
+})
+
+test('R35: a not-sure card left open by a restart: its 10 minutes go on, then here; one past them at once', async t => {
+  const isRouter = (body: any) => String(body.messages?.[0]?.content ?? '').startsWith('You route one message')
+  const or = await openrouter(t, [], body => reply({ content: isRouter(body) ? '{"to":"new","sure":false,"rank":["t1"]}' : 'On it.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bots: any[] = []
+  for (const name of ['Late', 'Soon', 'Off']) {
+    const b = await rig.rpc('botAdd', { name })
+    await rig.rpc('botThread', { id: b.id, op: 'new', title: 'Map' })
+    await rig.rpc('botSet', { id: b.id, router: true })
+    await rig.rpc('botAsk', { id: b.id, text: 'the map is slow' })
+    bots.push(b)
+  }
+  await rig.rpc('botSet', { id: bots[2].id, off: true })
+  await rig.stop()
+  const file = (id: string) => readdirSync(rig.data, { recursive: true }).map(f => join(rig.data, String(f))).find(f => f.includes(id) && f.endsWith('.json') && readFileSync(f, 'utf8').includes('Where does this go?'))!
+  const age = (id: string, ms: number) => {
+    const f = file(id)
+    const j = JSON.parse(readFileSync(f, 'utf8'))
+    j.chat.find((m: any) => m.ask?.act?.kind === 'route').at = Date.now() - ms
+    writeFileSync(f, JSON.stringify(j))
+  }
+  age(bots[0].id, 3600_000)
+  age(bots[1].id, 600_000 - 9000)
+  age(bots[2].id, 3600_000)
+  await rig.start()
+  const chat = async (b: any) => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat
+  const card = async (b: any) => (await chat(b)).find((m: any) => m.ask?.act?.kind === 'route').ask
+  await until(async () => (await chat(bots[0])).at(-1).text === 'On it.', 'past its 10 minutes: answered here at once')
+  assert.equal((await card(bots[0])).picked, 'Answer here (10 minutes)')
+  assert.equal((await chat(bots[0])).filter((m: any) => m.role === 'user').length, 1, 'asked once')
+  assert.equal((await card(bots[1])).picked, undefined, 'the other still waits')
+  await until(async () => (await chat(bots[1])).at(-1).text === 'On it.', 'then here', 15000)
+  assert.equal((await card(bots[1])).picked, 'Answer here (10 minutes)')
+  assert.equal((await card(bots[2])).picked, undefined, 'an off bot: as it was')
 })
 
 test('U31: Send elsewhere: its turn withdrawn from the old thread (no model gets it again), the workspaces it started stopped and followed no more, a card there archives or keeps them', async t => {

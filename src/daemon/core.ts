@@ -62,7 +62,7 @@ import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
 import * as gitlab from './gitlab.ts'
 import { type Client, Session } from './session.ts'
-import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWhy } from './ptyHost.ts'
+import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWake, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
 import { secretsDrop, secretsDropWs } from './secrets.ts'
 import { COPILOT, CURSOR } from '../shared/install.ts'
@@ -105,7 +105,7 @@ import { safeOn, safeView } from './safe.ts'
 import { ASKS, BUSY, CHAT_GONE, escEnded } from '../shared/screens.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
-import { diskFullNow, lastSaved, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
+import { diskFullNow, lastSaved, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
 import { agentCmd, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 import { checkLimit, deliver, dndNote, dndOn, fallback, send, steerable, textFor, typeInto, varsIn } from './queue.ts'
@@ -355,6 +355,7 @@ export function load() {
       log(`state.json.v${v}: ${(e as Error).message}`)
     }
   }
+  if ((state.unsaved = rescueLook(state.unsaved))) log(`what the last stop couldn't save is in ${state.unsaved.file}: the window offers it`) // R6
   state.projects ??= []
   state.workspaces ??= []
   busyLoad(from ? (() => { try { return statSync(from).mtimeMs } catch { return Date.now() } })() : Date.now()) // the agents' last stretch each: one open then closed at that save
@@ -917,7 +918,7 @@ export function view(): View {
     ...(flowsOn(state.settings) && { flows: state.flows?.map(flowView), flowFiles: flowFiles.at, flowHeard: flowFiles.heard }),
     ...(flowsOn(state.settings) && (p => p.length && { pausedFlows: p })(pausedFlows(state.flowStats))),
     api: API,
-    ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }),
+    ...(state.unsaved && { unsavedRescue: state.unsaved }), ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }),
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysLeft().length && { secretsLeft: keysLeft() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
@@ -1563,7 +1564,7 @@ function cloneRun(cmd: string, args: string[], say: (line: string) => void) {
     let err = ''
     let at = 0
     const timer = setTimeout(() => c.kill(), 15 * 60_000)
-    c.stderr!.on('data', d => {
+    c.stderr!.setEncoding('utf8').on('data', d => {
       err = (err + d).slice(-4000)
       const line = err.split(/[\r\n]/).findLast(l => l.trim())?.trim()
       if (line && Date.now() - at > 250) (at = Date.now()), say(line.slice(0, 160))
@@ -1977,6 +1978,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   const account = ws.host ? undefined : accountFor(tab, presetOf(tab)?.account)
   if (account !== tab.account) (tab.account = account), save()
   if (tab.preset === 'acp' && ws.host) throw new Error('ACP agents run on this Mac, not an SSH host')
+  if (state.settings?.ptyHost) ptyWake() // none up since a failed start: tried now, for the next terminal
   const viaHost = !!state.settings?.ptyHost && ptyTakes() && tab.preset !== 'acp' // R6: its terminal in the pty host, where it outlives this daemon
   const ptyId = `${tab.id}.${randomBytes(6).toString('hex')}`
   const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : o.cwd && statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory() ? o.cwd : ws.path, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
@@ -2089,7 +2091,8 @@ export async function ptyAdopt() {
     ptySave()
     save()
   } catch (e) {
-    log(`pty host: ${(e as Error).message}`) // none: terminals are this daemon's own, as before
+    log(`pty host: ${(e as Error).message}`) // none: terminals are this daemon's own, as before, until a try later gets one (ptyHost.ts retry)
+    ptyKept = readJson<PtyKept>(ptyFile) ?? {} // whose each is, for that try: what still runs there goes back to its tab, or ends if the tab started another (ptyBack)
   }
 }
 
@@ -2117,7 +2120,7 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
 // orphans: never ended): taken back as a restart's is; ended there when its tab started another meanwhile
 const ptyHeld = () => new Set(Object.entries(ptyKept).flatMap(([t, v]) => (state.tabs.some(x => x.id === t) ? [v.id] : [])))
 const ptyBack = async (p: { id: string; pid: number; cols: number; rows: number; exit?: number }) => ((s => s && !s.exited)(sessions.get(Object.entries(ptyKept).find(([, v]) => v.id === p.id)![0])) ? ptyForget(p.id) : adoptPty(p, ptyKept, 'came back with its host')) // its tab started another meanwhile (in Laki: the host was away): this one ends
-ptyHooks({ changed, keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
+ptyHooks({ changed, on: () => !!state.settings?.ptyHost, keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
 
 const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at once
 // CHAT_GONE (shared/screens.ts): what claude --resume / codex resume print for a chat id they don't have

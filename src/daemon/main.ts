@@ -126,6 +126,7 @@ import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_REA
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
+import { botToolTest } from './botTools.ts'
 import * as consultMod from './consult.ts'
 import * as botRoute from './botRoute.ts'
 import { agentNo, agentSend, ANSWER_SAYS, bangNo, BOUND_PICKS, hiddenNo, notAgent, ownWs, remoteNo, stringOnly, takesFrom, turnsSeen, typed, wsRef, yours } from './rpcGates.ts'
@@ -356,6 +357,7 @@ const api = {
   botThread: (p: In<typeof botsMod.botThread>) => botsMod.botThread(p), // F9: a side thread's new, rename, close, open (the window's)
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run; call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
   ...botWork.botWorkApi,
+  botToolTest: (p: In<typeof botToolTest>) => botToolTest(p), // U36: Settings › Tools' Test
   botExport: (p: In<typeof botKit.botExport>) => botKit.botExport(p), // K1, K2, K8: botKit.ts
   botImport: (p: In<typeof botKit.botImport>) => botKit.botImport(p),
   botCopy: (p: In<typeof botKit.botCopy>) => botKit.botCopy(p),
@@ -740,6 +742,7 @@ const api = {
   mcpRelay: (p: In<typeof mcpRelay>) => mcpRelay(p), // #8: a host tab's sign-in link clicked: its callback caught here for the host
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
   dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
+  stateRescue: (p: In<typeof backupMod.stateRescue>) => backupMod.stateRescue(p, () => shutdown()), // R6: what the last stop couldn't save: put back (the daemon restarts) or discarded
   dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
   // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
   syncStatus: (p: In<typeof syncMod.syncStatus>) => syncMod.syncStatus(p),
@@ -1456,6 +1459,7 @@ botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module 
 botBatch.batchesWire() // W8: its batches back, their workers' turn ends heard
 core.envHooks.back = mcpShareEnvAgain // the Keychain gave a secret now: shared MCP servers started without it, again
 aiResume() // what you'd sent to the AI page's chat before a restart goes now
+botRoute.routeResume() // A26: the "Where does this go?" cards left open: their 10 minutes go on
 setImmediate(() => botsMod.botsCatchUp()) // Bots: where their workspaces stand, what the restart dropped (a tick after the tabs' restore)
 const remoteAi = new WeakMap<core.Conn, typeof localAi>()
 const aiRpcOf = (c?: core.Conn) => (!c?.remote ? localAi : (remoteAi.get(c) ?? (r => (remoteAi.set(c, r), r))((method: string, params: unknown) => call(method, botWork.aiMade(params), c) as Promise<any>)))
@@ -1555,7 +1559,7 @@ scheduleMod.reportHooks.ai = (from, text) => {
 tgMod.tgHooks.ai = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), bot ? (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot) }, rpc)) : aiAsk(p, rpc)) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
 tgMod.tgHooks.aiPick = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), aiAnswer({ ...p, ...(bot && { chat: botsMod.botChat(bot) }) }, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
 // its open laki_ask: the AI page's chat's last message, a plain question not answered yet (one Laki acts on: the Mac's)
-tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { id: m.ask.id, text: m.text, options: m.ask.options } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
+tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { id: m.ask.id, text: m.text, options: m.ask.options, questions: m.ask.questions } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
 tgMod.tgHooks.botsView = () => botsMod.botsView() ?? []
 // what a Telegram call may say beyond its method: one tab's Stop, never every turn; prAct's merge, never another act or force
 const TG_SAYS: Record<string, (p: Params) => string> = {
@@ -1801,6 +1805,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
   if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools and Never ask: its Settings")
   if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
+  if ((method === 'botProcOut' || method === 'botToolTest') && !app) throw new Error(`only Laki's window ${method === 'botProcOut' ? "reads a bot's command's output: its Activity" : "tests a bot's tools: its Settings › Tools"}`)
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
@@ -2391,6 +2396,7 @@ function shutdown(keep: unknown = false) {
   const ends: Promise<unknown>[] = [] // what the exit waits for (stopGrace): the terminals' ends, the host's frames written out, the last log lines
   for (const s of core.sessions.values()) if (!kept || !(s.pty instanceof HostPty)) (s.exited || ends.push(new Promise(r => s.pty.onExit(r))), s.kill())
   if (botWork.procsLive()) ends.push(botWork.procsStopAll(stopGrace(1) - 100)) // R29: bots' background commands, SIGKILL past it
+  ends.push(...resourcesMod.groupsEnd()) // the MCP servers told to stop above (mcpShareStop, aiStop's bridges)
   const grace = stopGrace(ends.length)
   ends.push(kept ? ptySent() : ptyGone().catch(() => {})) // a stop ends the terminals, the host's too: one still being connected to as well (dialed, told to quit)
   core.sessions.clear() // their exits aren't ones to act on (onExit)

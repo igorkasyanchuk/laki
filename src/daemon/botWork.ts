@@ -13,12 +13,15 @@ import { move, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { plainLine } from '../shared/island.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
-import type { BotProc } from '../shared/types.ts'
+import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
 import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
+import { printed } from '../shared/modelParse.ts'
+import { scrub } from './botVault.ts'
+import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
 import { execGroup, killGroup, own } from './resources.ts'
@@ -887,15 +890,28 @@ const stopOne = (x: Proc) => {
   x.end = Date.now()
   setTimeout(() => sig(x, 'SIGKILL'), 3000).unref()
 }
-function procStop(bot: string, pid: unknown) {
+function procOf(bot: string, pid: unknown) {
   procsSeen(bot)
-  const x = procs.get(bot)?.find(p => p.pid === Number(pid))
+  const x = procs.get(bot)?.findLast(p => p.pid === Number(pid)) // the newest: an ended one's pid may be another's by now
   if (!x) throw new Error(`no command of its with pid ${String(pid)}: ${(procs.get(bot) ?? []).map(p => p.pid).join(', ') || 'none'}`)
+  return x
+}
+function procStop(bot: string, pid: unknown) {
+  const x = procOf(bot, pid)
   if (x.exit === undefined) stopOne(x), procsSave(bot)
   return { pid: x.pid, exit: x.exit }
 }
 // its Activity's Stop (the user's)
 export const botProcStop = (o: { id?: string; pid?: unknown }) => (procStop(findBot(o.id).id, o.pid), changed(), { ok: true })
+// its Activity's Log (U32, the user's, Laki's window's only: main.ts call): colors out, its vault's values and anything
+// that looks like a secret masked, then the last 32 KB; not in the view, which every change sends
+const PROC_LOG = 32 << 10
+export function botProcOut(o: { id?: string; pid?: unknown }): BotProcOut {
+  const b = findBot(o.id)
+  const x = procOf(b.id, o.pid)
+  const shown = (t: string) => redact(scrub(b, printed(t)))
+  return { pid: x.pid, cmd: shown(x.cmd), cwd: x.cwd, at: x.at, ...(x.end && { end: x.end }), ...(x.exit !== undefined && { exit: x.exit }), ...(x.adopted && { adopted: true }), out: shown(x.out).slice(-PROC_LOG) }
+}
 export const procsLive = () => [...procs.values()].some(l => l.some(x => x.exit === undefined))
 let stoppedAll = false
 export async function procsStopAll(graceMs = 1500) {
@@ -1108,4 +1124,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botProcStop, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

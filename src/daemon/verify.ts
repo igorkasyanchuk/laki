@@ -123,9 +123,9 @@ function ran(ws: Workspace, name: CheckStepName, cmd: string, own: boolean, chil
     child.stdin?.on('error', () => {}) // it ended first: its exit says why
     child.stdin?.end(script)
     let out = ''
-    const take = (d: Buffer) => (out = (out + d.toString()).slice(-64000))
-    child.stdout!.on('data', take)
-    child.stderr!.on('data', take)
+    const take = (d: string) => (out = (out + d).slice(-64000))
+    child.stdout!.setEncoding('utf8').on('data', take) // a character split between two reads kept whole
+    child.stderr!.setEncoding('utf8').on('data', take)
     let late = false
     const timer = setTimeout(() => ((late = true), killGroup(child)), STEP_MIN * 60000)
     child.on('error', e => (out += `\n${e.message}`))

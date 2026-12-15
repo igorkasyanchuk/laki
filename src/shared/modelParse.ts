@@ -7,6 +7,8 @@ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 const ID = /^[A-Za-z0-9][\w.:@/+-]*$/
 const DEF = /[([]\s*(default|current)\s*[)\]]/i
 export const plain = (s: string) => s.replace(ANSI, '').replace(/\r/g, '')
+// a command's output as a terminal leaves it: no colors or window titles, a line written over (a progress bar) as it ended
+export const printed = (s: string) => s.replace(ANSI, '').replace(/\r+(?=\n|$)/g, '').replace(/[^\n]*\r/g, '')
 // an id, not a heading's word (Models, MODEL, Usage): a digit, a - . : / or all lowercase
 const idLike = (w: string) => ID.test(w) && !/[.:]$/.test(w) && /[a-z]/i.test(w) && (/[\d\-.:/]/.test(w) || w === w.toLowerCase())
 

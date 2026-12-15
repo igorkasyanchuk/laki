@@ -22,7 +22,7 @@
 // (mcpShareIdle, a minute's tick): no call in IDLE_MS and none running, it's stopped; the next call starts it again, the
 // agent none the wiser (its initialize was answered from Laki's). Restart (mcpShareRestart): stopped (the calls running
 // answered with an error) and started again now
-import { type ChildProcess, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -39,6 +39,7 @@ import { argsFile, sbFile, wrapBin } from './wrapBox.ts'
 import { dir } from './dir.ts'
 import { redact } from './share.ts'
 import { daemonPort } from './remote.ts'
+import { killGroup, spawnGroup } from './resources.ts'
 import { register } from './ticks.ts'
 
 const PROTOCOL = '2025-03-26'
@@ -87,7 +88,7 @@ const statOf = (id: string) => stats.get(id) ?? stats.set(id, { calls: 0, errors
 // the daemon's start (restoreAll's sweep of run/)
 function spawnOf(raw: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
   const s = mcpHomed(raw, homedir())
-  if (!s.sandbox) return spawn(s.command!, s.args ?? [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+  if (!s.sandbox) return spawnGroup(s.command!, s.args ?? [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
   const linux = process.platform === 'linux'
   const bin = linux ? wrapBin() : process.platform === 'darwin' ? sandboxBin() : undefined
   if (!bin && linux) throw new Error("its sandbox is bubblewrap (bwrap), not on this computer: install it (sudo apt install bubblewrap, sudo dnf install bubblewrap or sudo pacman -S bubblewrap), or turn its Sandbox off to run it")
@@ -97,7 +98,7 @@ function spawnOf(raw: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
     const file = argsFile(mcpBwrapArgv(o, existsSync), 'mcp')
     const fd = openSync(file, 'r')
     try {
-      return spawn(bin, ['--args', '3', s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe', fd] })
+      return spawnGroup(bin, ['--args', '3', s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe', fd] })
     } finally {
       closeSync(fd)
       rmSync(file, { force: true })
@@ -105,7 +106,7 @@ function spawnOf(raw: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
   }
   const file = sbFile(mcpProfile(o), 'mcp')
   try {
-    const p = spawn(bin, ['-f', file, s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+    const p = spawnGroup(bin, ['-f', file, s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe'] })
     p.once('exit', () => rmSync(file, { force: true })).once('error', () => rmSync(file, { force: true }))
     return p
   } catch (e) {
@@ -148,7 +149,7 @@ export function mcpShareEnvAgain() {
   const now = new Map(allShared().map(s => [idOf(s), s]))
   for (const [id, c] of kids) {
     if (now.has(id)) continue
-    if (c.p.exitCode === null) c.p.kill()
+    if (c.p.exitCode === null) killGroup(c.p)
     kids.delete(id)
     log(`mcp share ${c.name}: restarted, a secret of its env read now`)
     const s = [...now.values()].find(x => x.name === c.name)
@@ -160,7 +161,7 @@ export function mcpShareEnvAgain() {
 export function mcpShareRestart(p: { name: string; project?: string }) {
   const s = sharedNamed(p)
   const c = kids.get(idOf(s))
-  if (c) c.p.kill(), kids.delete(idOf(s)), logLine(idOf(s), s, '(Laki restarted it)'), log(`mcp share ${s.name}: restarted`)
+  if (c) killGroup(c.p), kids.delete(idOf(s)), logLine(idOf(s), s, '(Laki restarted it)'), log(`mcp share ${s.name}: restarted`)
   const n = child(s)
   return { running: n.p.exitCode === null, pid: n.p.pid }
 }
@@ -168,7 +169,7 @@ export function mcpShareRestart(p: { name: string; project?: string }) {
 export function mcpShareIdle(now = Date.now()) {
   for (const [id, c] of kids) {
     if (c.p.exitCode !== null || c.waits.size || c.streams.size || now - Math.max(c.at, stats.get(id)?.last ?? 0) < IDLE_MS) continue
-    c.p.kill()
+    killGroup(c.p)
     kids.delete(id)
     logLine(id, { name: c.name }, `(Laki stopped it: no call in ${Math.round(IDLE_MS / 60_000)} minutes; the next one starts it again)`)
     log(`mcp share ${c.name}: stopped, idle`)
@@ -181,8 +182,8 @@ export const mcpShareWhere = () => [...kids.values()].filter(c => c.p.exitCode =
 function child(s: McpServer): Child {
   const id = idOf(s)
   const was = kids.get(id)
-  if (was && was.p.exitCode === null && !was.p.killed && was.boxed === !!s.sandbox) return was
-  if (was) was.p.kill(), kids.delete(id) // its Sandbox switched: started again
+  if (was && was.p.exitCode === null && was.boxed === !!s.sandbox) return was
+  if (was) killGroup(was.p), kids.delete(id) // its Sandbox switched: started again
   const base = state.settings?.hideSecrets ? envSplit(process.env).pass : process.env // as an agent's environment has it
   const p = spawnOf(s, { ...base, ...(s.env ?? {}) })
   const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), owners: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox, at: Date.now(), id }
@@ -228,7 +229,7 @@ function child(s: McpServer): Child {
     p.stderr!.once('end', () => (clearTimeout(t), go()))
   })
   p.on('error', e => (log(`mcp share ${s.name}: ${e.message}`), gone(`couldn't start: ${e.message}`)))
-  c.init = ask(c, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'laki', version: '1' } }).then(r => (r.error ? p.kill() : send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r)) // refused: stopped, the next call starts it again
+  c.init = ask(c, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'laki', version: '1' } }).then(r => (r.error ? (killGroup(p), kids.get(id) === c && kids.delete(id)) : send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r)) // refused: stopped, the next call starts it again
   kids.set(id, c)
   logLine(id, s, `(Laki started it: pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
   log(`mcp share ${s.name}: started (pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
@@ -293,14 +294,15 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
   if (req.method === 'DELETE') return out(200)
   if (req.method === 'GET' && /text\/event-stream/.test(String(req.headers.accept ?? ''))) return listen(idOf(s), tab.id, res)
   if (req.method !== 'POST') return out(405, undefined, { allow: 'GET, POST, DELETE' })
-  let body = ''
-  for await (const chunk of req) {
-    body += chunk
-    if (body.length > BODY_MAX) return out(413, { error: 'too big' })
+  const parts: Buffer[] = [] // decoded whole: a character split between two chunks stays one
+  let size = 0
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    if ((size += chunk.length) > BODY_MAX) return out(413, { error: 'too big' })
+    parts.push(chunk)
   }
   let msg: Rpc | Rpc[]
   try {
-    msg = JSON.parse(body)
+    msg = JSON.parse(Buffer.concat(parts).toString('utf8'))
   } catch {
     return out(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'not JSON' } })
   }
@@ -354,7 +356,7 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
 // the shared servers' processes: stopped (the daemon's shutdown), or those no longer shared or changed (a settings save)
 export function mcpShareStop(all = false) {
   const now = new Set(allShared().map(idOf))
-  for (const [id, c] of kids) if (all || !now.has(id)) (c.p.kill(), kids.delete(id), log(`mcp share ${c.name}: stopped`))
+  for (const [id, c] of kids) if (all || !now.has(id)) (killGroup(c.p), kids.delete(id), log(`mcp share ${c.name}: stopped`))
   for (const m of [logs, stats]) for (const id of m.keys()) if (!now.has(id)) m.delete(id) // a server no longer shared, or changed (a new id): its lines and stats go
   for (const [id, rs] of listens) if (all || !now.has(id)) for (const r of rs) r.end() // its agents' streams end (A14): they GET again, from the server as it is now
 }

@@ -23,6 +23,7 @@ try {
   else if (!process.stdin.isTTY) {
     const text = await new Promise<string>(r => {
       let s = ''
+      process.stdin.setEncoding('utf8') // a character split between two reads kept whole
       process.stdin.on('data', d => (s += d)).on('end', () => r(s)).on('error', () => r(s))
       setTimeout(() => r(s), 400)
     })

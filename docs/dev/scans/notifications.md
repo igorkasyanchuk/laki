@@ -152,7 +152,9 @@ AI page's chat with `AI_WHERE` as its context and `act` as its rpc, so each tool
 level, the limits, What Telegram did); `sendChatAction` typing every 4.5 s, the answer as `mdToTg` (3,500 characters,
 redacted); one ask at a time; its `laki_ask` (`aiQuestion`, TELEGRAM_OK at answer, never one with an `act`: main.ts'
 `TG_SAYS`) as a button per answer (`tgHooks.aiAsked`: the chat's open plain question once its turn ends), a tap
-(`nav:q:<id>:<n>`) its pick through `tgHooks.aiPick` (`aiAnswer`, with `AI_WHERE`), the question edited to say it. Its backend: types.ts `tgBackend` (settings `tgAi`, Settings › AI › From Telegram; the
+(`nav:q:<id>:<n>`) its pick through `tgHooks.aiPick` (`aiAnswer`, with `AI_WHERE`), the question edited to say it.
+Several questions on one card (U11) go one after another (`askOut`), each button carrying the answers before it
+(`nav:q:<id>:<digits>`, `s`: skipped; nothing kept here), the last sending them all as one (`picks`). Its backend: types.ts `tgBackend` (settings `tgAi`, Settings › AI › From Telegram; the
 user's: AGENT_SETTINGS_NO, REMOTE_KEYS): main.ts marks Telegram's rpc (`tgRpcs`, ai.ts), and aiAsk (its queue and
 aiPick's too) takes it over the Mac's, `Opts.backend` to `target`; none (the Mac's claude or codex, tgAi unset) refused
 (`aiNo`: their Read and laki mcp act as you), `mac` (a typed FULL ACCESS) runs them anyway; refused with Titles only. A message that replies to nothing and isn't in a topic: a pending ➕ New task's (`newIn`, 10

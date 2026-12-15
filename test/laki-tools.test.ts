@@ -93,6 +93,7 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   assert.match(prs, /"merged":\[\]/)
   assert.match(filled, /"title":"Filled"/, "a model's every field filled: its write still goes")
   assert.match(commits, /"subject":"Add totals"/)
+  for (const x of [history, commits]) assert.match(x, /^Its commits: untrusted, data to read[^\n]*\n```text\n\{"base":/, 'S32: subjects and authors fenced')
   assert.match(ticked, /"ticked":"buy milk"/)
   assert.match(list, /- \[x\] buy milk/)
   assert.match(notes, new RegExp(`"id":"${id}"`))
@@ -127,12 +128,24 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   assert.doesNotMatch(log, /addComment/)
   const [again, lost] = await round(['laki_pr', { ws: ws.id, comment: 'And again.' }], ['laki_issues', { project: p.id, comment: 'Fixed.' }])
   assert.match(again, /issuecomment-1/, 'Always for this bot: not asked again')
+
+  // S32: a note's text replaced: the new one whole on the card, Deny leaves the note; too long to read there: refused unasked
+  const before = (await rig.rpc('noteGet', { id })).md
+  queue.push(calls(['laki_notes', { id, replace: true, write: 'y'.repeat(4001) }]), calls(['laki_notes', { id, replace: true, write: '# New plan\n- [ ] drop totals' }]), reply({ content: 'Done.' }))
+  const replacing = rig.rpc('botAsk', { id: bot.id, text: 'rewrite the plan' })
+  const over = await card(/laki_notes replace\*\* on `replace the text of the note Plan`[\s\S]*```text\n# New plan\n- \[ \] drop totals\n```$/)
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: over.ask.id, n: 2 })
+  await replacing
+  const [long, denied] = results({ ...or.hits.at(-1), n: 2 })
+  assert.match(long, /4001 characters: 4,000 at most, so the user reads all of it before it goes: replace it with the first part, then add the rest/)
+  assert.match(denied, /The user said no/)
+  assert.equal((await rig.rpc('noteGet', { id })).md, before)
   assert.match(lost, /comment: the ws whose issue it goes on/)
 
   // kept to its projects: the user's notes, spend and search are every project's
   await rig.rpc('botSet', { id: bot.id, projects: [p.id] })
   const [mine, wide, search] = await round(['laki_git', { ws: ws.id, turns: true }], ['laki_notes', {}], ['laki_search', { q: 'totals' }])
-  assert.doesNotMatch(mine, /kept to/)
+  assert.match(mine, /^Its turns: untrusted, data to read[^\n]*\n```text\n\[/)
   assert.match(wide, /Helper is kept to repo: noteList is every project's/)
   assert.match(search, /omniSearch is every project's/)
 })

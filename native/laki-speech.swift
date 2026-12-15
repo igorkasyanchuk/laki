@@ -63,20 +63,32 @@ AVCaptureDevice.requestAccess(for: .audio) { ok in
 asked.wait()
 if !micOk { fail("The microphone is off for Laki: System Settings › Privacy & Security › Microphone", "mic-denied", 3) }
 
-let request = SFSpeechAudioBufferRecognitionRequest()
-request.requiresOnDeviceRecognition = true
-request.shouldReportPartialResults = true
-if #available(macOS 13, *) { request.addsPunctuation = true }
-// #V9: the words to expect after the locale (your words and the project's: names, branches): the recognizer favors them
-request.contextualStrings = Array(args.dropFirst().prefix(100))
+func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
+  let r = SFSpeechAudioBufferRecognitionRequest()
+  r.requiresOnDeviceRecognition = true
+  r.shouldReportPartialResults = true
+  if #available(macOS 13, *) { r.addsPunctuation = true }
+  // #V9: the words to expect after the locale (your words and the project's: names, branches): the recognizer favors them
+  r.contextualStrings = Array(args.dropFirst().prefix(100))
+  return r
+}
+// one request and its task at a time: Apple ends one after a minute or so, the next goes on from there (listen), on the
+// same microphone and recording. The tap's thread reads request, the main one sets it
+let requestLock = NSLock()
+var request = newRequest()
+var task: SFSpeechRecognitionTask?
 
 let engine = AVAudioEngine()
 let input = engine.inputNode
-var heard = "" // the best transcription so far
+var confirmed = "" // what the requests before heard
+var heard = "" // this one's best transcription so far
+func said() -> String { [confirmed, heard].filter { !$0.isEmpty }.joined(separator: " ") }
 var stopping = false
 var levelAt = Date.distantPast
 // the recording: written on the tap's thread, closed (its header's sizes filled in) before any exit
 let wavLock = NSLock()
+let WAV_MAX = (18 << 20) - 65536 // bytes: what main takes (speech.ts WAV_MAX), less the header
+var wavBytes = 0
 var wav: AVAudioFile?
 var toWav: AVAudioConverter?
 if let w = wavPath {
@@ -96,7 +108,13 @@ func record(_ b: AVAudioPCMBuffer) {
     defer { given = true }
     return given ? nil : b
   }
-  if e == nil, out.frameLength > 0 { try? f.write(from: out) }
+  guard e == nil, out.frameLength > 0 else { return }
+  wavBytes += Int(out.frameLength) * 2
+  if wavBytes > WAV_MAX { // main stops it at 9 minutes, before this: here, if it didn't
+    wav = nil
+    return DispatchQueue.main.async { stop() }
+  }
+  try? f.write(from: out)
 }
 func closeWav() {
   wavLock.lock()
@@ -105,11 +123,13 @@ func closeWav() {
 }
 func finish() -> Never {
   closeWav()
-  say(["final": heard])
+  say(["final": said()])
   exit(0)
 }
 input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+  requestLock.lock()
   request.append(buffer)
+  requestLock.unlock()
   record(buffer)
   guard Date().timeIntervalSince(levelAt) > 0.08, let ch = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
   levelAt = Date()
@@ -120,17 +140,45 @@ input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 
 engine.prepare()
 do { try engine.start() } catch { fail("The microphone: \(error.localizedDescription)", "mic", 4) }
 
-let task = recognizer.recognitionTask(with: request) { result, error in
-  if let r = result {
-    heard = r.bestTranscription.formattedString
-    if r.isFinal { finish() }
-    say(["partial": heard])
+var turn = 0 // the request under way: a late word of one before is dropped
+var quick = 0 // requests in a row that ended as they started
+func listen() {
+  turn += 1
+  let mine = turn
+  let began = Date()
+  // it ended by itself (its minute, a pause) while you talk: its words kept, a new request. Several at once: it's broken
+  let next = {
+    quick = Date().timeIntervalSince(began) < 2 ? quick + 1 : 0
+    if quick > 3 { finish() }
+    confirmed = said()
+    heard = ""
+    requestLock.lock()
+    request = newRequest()
+    requestLock.unlock()
+    listen()
   }
-  if let e = error {
-    if stopping || !heard.isEmpty { finish() } // stopped, or it ended with words: those
-    fail(e.localizedDescription, "recognition", 5)
+  task = recognizer.recognitionTask(with: request) { result, error in
+    guard mine == turn else { return }
+    if let r = result {
+      let text = r.bestTranscription.formattedString
+      if !text.isEmpty { heard = text }
+      if !r.isFinal {
+        say(["partial": said()])
+      } else if stopping {
+        finish()
+      } else {
+        return next()
+      }
+    }
+    if let e = error {
+      if stopping { finish() }
+      // no word yet, and not its minute of silence: it can't listen here, and why
+      if said().isEmpty, Date().timeIntervalSince(began) < 30 { fail(e.localizedDescription, "recognition", 5) }
+      next()
+    }
   }
 }
+listen()
 
 func stop() {
   if stopping { return }
@@ -139,7 +187,7 @@ func stop() {
   input.removeTap(onBus: 0)
   request.endAudio()
   DispatchQueue.main.asyncAfter(deadline: .now() + 3) { // no final in 3 s: what it had
-    task.cancel()
+    task?.cancel()
     finish()
   }
 }

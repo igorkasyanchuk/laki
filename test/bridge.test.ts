@@ -59,3 +59,35 @@ test('mcpBridge: the nonce first, or nothing: closed before its laki mcp starts;
   b.close()
   assert.ok(!existsSync(dirname(b.path)) && !existsSync(b.key), 'its folder, socket and nonce file gone')
 })
+
+// R36: its command is often a wrapper (npx, sh -c): the whole group ends, a child deaf to stdin's end too
+test('mcpBridge: close ends the wrapper and what it started; so does a connection that ends', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-bridge-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const pids = join(home, 'pids')
+  const b = await mcpBridge({ command: '/bin/sh', args: ['-c', 'sleep 600 < /dev/null & echo "$$ $!" >> "$1"; echo up; cat > /dev/null; wait', 'mcp', pids], env: {} }, nonce => (p => (writeFileSync(p, nonce, { mode: 0o600 }), p))(join(home, 'nonce')))
+  t.after(() => b.close())
+  const alive = (pid: number) => {
+    try {
+      return process.kill(pid, 0)
+    } catch {
+      return false
+    }
+  }
+  const last = () => readFileSync(pids, 'utf8').trim().split('\n').at(-1)!.split(' ').map(Number)
+  const ended = async (what: string) => {
+    const two = last()
+    assert.equal(two.length, 2)
+    for (let i = 0; i < 250 && two.some(alive); i++) await new Promise(r => setTimeout(r, 20))
+    assert.deepEqual(two.map(alive), [false, false], what)
+  }
+  const nonce = readFileSync(b.key, 'utf8')
+  assert.match((await talk(b.path, nonce)).got, /up/) // then it hangs up
+  await ended('its connection ended: both')
+  const s = connect(b.path, () => s.write(nonce))
+  t.after(() => s.destroy())
+  await new Promise(r => s.once('data', r))
+  assert.deepEqual(last().map(alive), [true, true])
+  b.close()
+  await ended('closed: both')
+})

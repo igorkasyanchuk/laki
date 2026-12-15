@@ -6,7 +6,7 @@ import type { AppCtx } from './appCtx'
 import { AskSecretStrip, AskWrap } from './Diff'
 import { BarChoices, KeyBar, newerDaemon, PeekGlow, staleDaemon, UnlockForm, WHEN_DONE_WORDS } from './AppParts'
 import { CopyDiagnostics, WhatsNew } from './panels'
-import { Countdown, Icon, IconButton, StaleDaemon } from './ui'
+import { ask, Countdown, Icon, IconButton, StaleDaemon } from './ui'
 import { Pages } from './Dialogs'
 import { TabBar, TabStrip } from './TabBar'
 import { aiOn } from '../../shared/types'
@@ -112,6 +112,24 @@ export function mainOf(app: AppCtx) {
               <b>Laki can't save its state.</b> {view.saveErr.message}. It keeps it in memory and tries again every 30 seconds. Don't quit Laki until it's saved.
             </span>
             <button onClick={() => void api.call<{ saved: boolean; error?: { message: string } }>('saveRetry').then(r => toast(r.saved ? 'Saved' : `Still not saved: ${r.error?.message ?? 'the disk is full'}`), fail)}>Retry save</button>
+          </div>
+        )}
+        {connected && view.unsavedRescue && bridge && ( // R6: a last write that failed (a full or read-only disk as Laki stopped): yours to put back or not
+          <div className="stale-bar" role="alert">
+            <Icon name="alertCircle" size={16} />
+            <span>
+              <b>Laki couldn't save as it last stopped.</b> What it held then ({new Date(view.unsavedRescue.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}) is in its data folder as {view.unsavedRescue.file}; what you see is from the save before it.
+            </span>
+            <button
+              onClick={() =>
+                void ask('Put back what Laki held?', { text: "Laki restarts with it, and agents working now stop. What's changed since it started goes aside, into a backup-before-restore folder in its data folder.", ok: 'Put it back and restart' }).then(y => void (y && api.call('stateRescue', { do: 'restore', force: true }).catch(fail)))
+              }
+            >
+              Put it back…
+            </button>
+            <button className="ghost" onClick={() => void ask('Discard it?', { text: `${view.unsavedRescue!.file} is deleted. What you see now stays.`, ok: 'Discard', danger: true }).then(y => void (y && api.call('stateRescue', { do: 'discard' }).then(() => toast('Discarded'), fail)))}>
+              Discard
+            </button>
           </div>
         )}
         {connected && view.newerData && (

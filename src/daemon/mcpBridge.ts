@@ -4,12 +4,13 @@
 // (keyFile: the data folder's, ai.ts boxOf reads it): `{ cat <file>; cat; } | nc -U <socket>`. Anything else (another
 // process of yours that finds the socket, before the bot's CLI or after) gets nothing: closed at a wrong first line or
 // none in FIRST_MS, before laki mcp starts. One connection at a time (its CLI's). All of it gone as the turn ends
-import { type ChildProcess, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { killGroup, spawnGroup } from './resources.ts'
 
 type Server = { command: string; args: string[]; env: Record<string, string> }
 export type Bridge = { path: string; key: string; server: Server; close: () => void }
@@ -17,7 +18,7 @@ const FIRST = 128 // the first line's bytes at most (the nonce's 64 and its newl
 const FIRST_MS = 2000
 
 // m: the laki mcp (or a bot's own tool's command, botTools.ts) to run per connection, or what serves one itself, giving its end; keyFile: writes the nonce to a 0600 file and gives its path; spawned: each one run
-export async function mcpBridge(m: (Omit<Server, 'env'> & { env: NodeJS.ProcessEnv; cwd?: string }) | ((sock: Socket) => () => void), keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void = () => {}): Promise<Bridge> {
+export async function mcpBridge(m: (Omit<Server, 'env'> & { env: NodeJS.ProcessEnv; cwd?: string; err?: (text: string) => void /* its stderr (a Test's); unset: dropped */ }) | ((sock: Socket) => () => void), keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void = () => {}): Promise<Bridge> {
   const box = mkdtempSync(join(realpathSync(tmpdir()), 'laki-mcp-')) // 0700, before any socket is in it
   const path = join(box, 'mcp.sock')
   const nonce = randomBytes(32).toString('hex')
@@ -43,13 +44,14 @@ export async function mcpBridge(m: (Omit<Server, 'env'> & { env: NodeJS.ProcessE
         const end = m(sock)
         return void sock.on('close', () => ((held = false), end())).resume()
       }
-      const c = spawn(m.command, m.args, { cwd: m.cwd, env: { ...process.env, ...m.env }, stdio: ['pipe', 'pipe', 'ignore'] })
+      const c = spawnGroup(m.command, m.args, { cwd: m.cwd, env: { ...process.env, ...m.env }, stdio: ['pipe', 'pipe', m.err ? 'pipe' : 'ignore'] })
+      if (m.err) c.stderr!.setEncoding('utf8').on('data', m.err)
       kids.add(c)
       spawned(c)
       if (rest.length) c.stdin!.write(rest)
-      sock.pipe(c.stdin!).on('error', () => c.kill())
+      sock.pipe(c.stdin!).on('error', () => killGroup(c))
       c.stdout!.pipe(sock)
-      sock.on('close', () => ((held = false), c.kill()))
+      sock.on('close', () => ((held = false), killGroup(c)))
       c.on('exit', () => (kids.delete(c), sock.destroy()))
       c.on('error', () => (kids.delete(c), sock.destroy())) // not started (its program gone): that connection closed, the daemon as it was
     }
@@ -57,7 +59,7 @@ export async function mcpBridge(m: (Omit<Server, 'env'> & { env: NodeJS.ProcessE
   })
   const close = () => {
     srv.close()
-    kids.forEach(c => c.kill())
+    kids.forEach(killGroup)
     rmSync(box, { recursive: true, force: true })
     if (key) rmSync(key, { force: true })
   }

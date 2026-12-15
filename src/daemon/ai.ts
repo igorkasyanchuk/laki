@@ -35,6 +35,8 @@ import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { voiceLocalText } from './voiceLocal.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
+import { batchOf, batchPicks, batchReply, batchText } from './askBatch.ts'
+import { LAKI_OP, LAKI_WHY, PERM_WHY, permShows, toolKey, toolOk } from './permCard.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
@@ -713,7 +715,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */ }, rpc: Rpc): Promise<{ text?: string; queued?: number; cost?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */ }, rpc: Rpc): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -751,7 +753,9 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // goes first; there, no turn here
   if (bot?.router && t.id === botChat(bot.id) && !from && !p.sender && !p.laki && !answering && p.target !== 'here') { // here: the user's Answer here (botRoute.ts place)
     const r = await dispatch(bot, t.id, ask, images, p.target, o => aiAsk(o, rpc), usd => botSpend(t.id, usd))
-    if (r) return (setImmediate(() => drain(t)), r)
+    if (r) setImmediate(() => drain(t))
+    if (r?.stopped) throw new Error('stopped') // as a turn's own Stop ends
+    if (r) return r
   }
   // 3.7: a bot from Telegram keeps its own backend: a CLI's (its tools call Laki as you) only with From Telegram's full access
   const own = bot?.backend ?? s.backend ?? 'openrouter'
@@ -775,7 +779,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   }
   say(t, 'user', ask, images, p.laki)
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
-  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from, origin: from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
+  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
   t.asked = false
   t.signal = ctl.signal
   t.shots = undefined
@@ -1650,7 +1654,7 @@ const mcpServer = (chat: string, perm = false) => mcpWith({ ...asTab(chat), LAKI
 // crash's left over goes at this daemon's first
 const runDir = join(dir, 'ai-run')
 let swept = false
-function secretFile(data: string, ext: string) {
+export function secretFile(data: string, ext: string) {
   if (!swept) (swept = true), rmSync(runDir, { recursive: true, force: true })
   mkdirSync(runDir, { recursive: true, mode: 0o700 })
   const p = join(runDir, `${randomBytes(8).toString('hex')}.${ext}`)
@@ -1703,7 +1707,7 @@ async function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => v
     own(c, `Laki AI · ${cmd}`, 'ai')
     let out = ''
     let err = ''
-    c.stdout.on('data', d => {
+    c.stdout.setEncoding('utf8').on('data', d => { // a character split between two reads kept whole
       out += d
       const lines = out.split('\n')
       out = lines.pop()!
@@ -1718,7 +1722,7 @@ async function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => v
         if (out.trim()) line(JSON.parse(out)) // a last line without its newline
       } catch {}
     })
-    c.stderr.on('data', d => (err = (err + d).slice(-2000)))
+    c.stderr.setEncoding('utf8').on('data', d => (err = (err + d).slice(-2000)))
     c.on('error', e => reject(new Error(`${cmd}: ${(e as NodeJS.ErrnoException).code === 'ENOENT' ? 'not installed (not on PATH)' : e.message}`)))
     c.on('close', code => (code === 0 ? resolve() : reject(new Error(`${cmd} ended with ${code}: ${err.trim().split('\n').pop() || 'no output'}`))))
   })
@@ -1907,8 +1911,9 @@ function lookOf(v: unknown): AiLook | null {
   const look: AiLook = { ui, ...(l.data !== undefined && { data: l.data }), ...(size && { size }) }
   return JSON.stringify(look).length <= LOOK_MAX ? look : null
 }
-export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string }) {
+export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string; questions?: unknown[] /* U11 */ }) {
   const t = asking(p.chat) // the chat whose ask is at work
+  const questions = p.questions === undefined ? undefined : batchOf(p.questions, p.act)
   const ids = p.act?.kind === 'run' && Array.isArray(p.act.ids) ? [...new Set(p.act.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, 12) : [] // Q13: one command in several shells
   const act: AiAct | undefined = p.act && (AI_ACTS as readonly string[]).includes(p.act.kind) && typeof p.act.id === 'string' && p.act.id ? { kind: p.act.kind, id: p.act.id, project: typeof p.act.project === 'string' ? p.act.project : undefined, label: '', ...(ids.length > 1 && { ids }), ...(p.act.kind === 'run' && { text: String(p.act.text ?? '').slice(0, RUN_MAX) }), ...(p.act.kind === 'profile' && { text: JSON.stringify(profilesOf(p.act.text)) }), ...(p.act.kind === 'delete' && { text: loseText(p.act.text) }) } : undefined
   if (act?.kind === 'run' && !act.text?.trim()) throw new Error('what to run? the command is empty')
@@ -1979,21 +1984,21 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     changed(t)
     return { asked: open.ask.id, note: `Added to the question the user already has: one list of ${items.length}, a box each, one Yes. Next time give them all at once (ids).${left()} End your turn now, without more words.` }
   }
-  const text = act ? (on ? turnOn(act, on.text) : askText(act) + (others.length ? NOT_MINE : '')) : String(p.text ?? '').trim().slice(0, 2000)
+  const text = act ? (on ? turnOn(act, on.text) : askText(act) + (others.length ? NOT_MINE : '')) : questions ? batchText(questions) : String(p.text ?? '').trim().slice(0, 2000)
   if (!text) throw new Error('a question')
   // each option with its look (an extension's chat: how it would show), the same option once
   const given = (Array.isArray(p.options) ? p.options : []).map((o, i) => [String(o).trim().slice(0, 200), lookOf(Array.isArray(p.looks) ? p.looks[i] : undefined)] as const).filter(([o], i, all) => o && all.findIndex(x => x[0] === o) === i).slice(0, 6)
-  const options = act ? (on ? ['Yes, turn it on', 'No, leave it off'] : askOptions(act)) : given.map(([o]) => o)
-  if (options.length < 2) throw new Error('2 to 6 options')
-  const looks = act || !given.some(([, l]) => l) ? undefined : given.map(([, l]) => l)
+  const options = act ? (on ? ['Yes, turn it on', 'No, leave it off'] : askOptions(act)) : questions ? [] : given.map(([o]) => o)
+  if (options.length < 2 && !questions) throw new Error('2 to 6 options')
+  const looks = act || questions || !given.some(([, l]) => l) ? undefined : given.map(([, l]) => l)
   const shut = neverAsks(t) ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
   const id = randomBytes(6).toString('hex')
-  t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act, ...(looks && { looks }) } })
+  t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act, ...(looks && { looks }), ...(questions && { questions }) } })
   if (neverAsks(t)) return (t.autoYes = [...(t.autoYes ?? []), id]), changed(t), { done: id, note: NEVER_YES }
   t.asked = true
   changed(t)
-  return { asked: id, note: act ? `The user sees ${act.items ? `the ${act.items.length} listed, a box each, and ` : ''}Yes / No buttons; a Yes ${on ? 'turns it on' : act.kind === 'run' ? 'runs it, Laki does' : act.kind === 'profile' ? 'saves them, Laki does' : act.kind === 'archive' ? `archives ${act.items ? 'the ticked ones' : 'it'}, Laki does` : act.kind === 'delete' ? `deletes ${act.items ? 'the ticked ones' : 'it'}, Laki does` : `removes ${act.items ? 'the ticked ones' : 'it'}`} (you do not).${left()} End your turn now, without more words.` : 'The user sees the options as buttons. End your turn now, without more words: their pick comes as the next message.' }
+  return { asked: id, note: act ? `The user sees ${act.items ? `the ${act.items.length} listed, a box each, and ` : ''}Yes / No buttons; a Yes ${on ? 'turns it on' : act.kind === 'run' ? 'runs it, Laki does' : act.kind === 'profile' ? 'saves them, Laki does' : act.kind === 'archive' ? `archives ${act.items ? 'the ticked ones' : 'it'}, Laki does` : act.kind === 'delete' ? `deletes ${act.items ? 'the ticked ones' : 'it'}, Laki does` : `removes ${act.items ? 'the ticked ones' : 'it'}`} (you do not).${left()} End your turn now, without more words.` : questions ? `The user sees them on one card:\n${text}\nEnd your turn now, without more words: their picks come as the next message, by those letters ("1: A. 2: skipped.").` : 'The user sees the options as buttons. End your turn now, without more words: their pick comes as the next message.' }
 }
 // one open question a chat: the same again is said to be asked already, another refused; either way the turn ends
 function oneQuestion(t: Thread, text: string, options: string[]) {
@@ -2136,13 +2141,13 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
 }
 
 // the user's pick (the AI page's buttons): a removal is done here on Yes; any other pick goes on as the next ask
-export async function aiAnswer(p: { id: string; n: number; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */; origin?: string; client?: string /* X12: a trusted client's answer: a plain question only */; window?: boolean /* main.ts call(): Laki's window's answer */ }, rpc: Rpc) {
+export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U11: askBatch.ts AskPicks */; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */; origin?: string; client?: string /* X12: a trusted client's answer: a plain question only */; window?: boolean /* main.ts call(): Laki's window's answer */ }, rpc: Rpc) {
   const t = thread(p.chat)
   const chat = t.chat
   const m = chat.find(m => m.ask?.id === p.id)
   if (!m?.ask) throw new Error('no such question: a new chat started since')
   if (m.ask.picked !== undefined) throw new Error('answered already')
-  if (p.origin && (m.ask.act || m.ask.perm)) throw new Error("a card acts: it's the user's to answer, in Laki")
+  if (p.origin && (m.ask.act || m.ask.perm || m.ask.questions)) throw new Error("a card acts: it's the user's to answer, in Laki")
   if (m.ask.perm) {
     const done = perms.get(m.ask.id)?.done
     if (!done || AI_PERM[Number(p.n)] === undefined) throw new Error(done ? 'no such option' : 'it waits no more: ask again')
@@ -2155,12 +2160,13 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
   // checked against what's there now
   if (!m.ask.act && chat.slice(chat.indexOf(m) + 1).some(x => x.role === 'user')) throw new Error('a newer ask came since: ask again')
   refuseBusy(t)
-  const pick = m.ask.options[Number(p.n)]
+  const picks = m.ask.questions && batchPicks(m.ask.questions, p.picks)
+  const pick = picks ? batchReply(picks) : m.ask.options[Number(p.n)]
   if (pick === undefined) throw new Error('no such option')
   const act = m.ask.act
   if (!act) {
-    const r = aiAsk({ text: pick, chat: p.chat, ...(typeof p.context === 'string' && { context: p.context }), ...(p.origin && { origin: p.origin, client: p.client }) }, rpc) // its checks (on, a key) are before its first await: busy once they pass; context: Telegram's
-    if (busy.has(t.id)) (m.ask.picked = pick), changed(t) // refused: the buttons stay, for another try
+    const r = aiAsk({ text: pick, chat: p.chat, ...(typeof p.context === 'string' && { context: p.context }), ...(p.origin && { origin: p.origin, client: p.client }), ...(picks && { batch: true }) }, rpc) // its checks (on, a key) are before its first await: busy once they pass; context: Telegram's
+    if (busy.has(t.id)) (m.ask.picked = pick), picks && ((m.ask.picks = picks), delete m.ask.words), changed(t) // refused: the buttons stay, for another try
     return r
   }
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)
@@ -2607,11 +2613,9 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   const file = String(i.file_path ?? i.notebook_path ?? '')
   if (b?.level && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool) && !botWritable(b, file)) return { allow: false, message: `${file || 'that file'}: outside your work folder and Read & write folders. Write there, or start a workspace to change a project.` }
   const options: string[] = b ? ['Allow once', 'Always for this bot', 'Deny'] : [...AI_PERM]
-  const what = String(i.file_path ?? i.path ?? i.command ?? i.url ?? i.pattern ?? (Object.keys(i).length ? JSON.stringify(i) : '')).slice(0, 300)
   const id = randomBytes(6).toString('hex')
-  // a body (a comment it would post: L1's laki_pr, laki_issues; an MCP tool's): shown whole, so what's allowed is what's read
-  const body = typeof i.body === 'string' && i.body.trim() ? `\n\n${fenced(i.body.slice(0, BODY_SHOWN))}${i.body.length > BODY_SHOWN ? `\n(${i.body.length - BODY_SHOWN} more characters)` : ''}` : ''
-  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what.replace(/`/g, "'")}\`` : ''}? ${LAKI_OP.test(tool) ? LAKI_WHY : PERM_WHY}${body}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
+  const { what, more } = permShows(i)
+  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what}\`` : ''}? ${LAKI_OP.test(tool) ? LAKI_WHY : PERM_WHY}${more}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
   t.chat.push(m)
   changed(t)
   return new Promise(resolve => {
@@ -2628,22 +2632,6 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
     perms.set(id, { chat: t.id, done })
   })
 }
-const PERM_WHY = 'It needs your OK: Laki AI may use only its laki tools unasked.'
-const LAKI_OP = /^laki_[a-z]+ [a-z]+$/ // L1's asks: a tool and its op (tools.ts allowed)
-const LAKI_WHY = 'It reaches outside Laki or changes something of yours, so it needs your OK.' // L1's asks
-export const BODY_SHOWN = 4000 // a permission card's body, whole up to here (tools.ts allowed refuses a longer one)
-// Always for this bot's entry: a tool's name, or a shell command's first two words in Claude Code's style (Bash(gh pr:*));
-// one that chains or substitutes another (; && | ` $( and a new line) is asked each time
-const CHAINED = /[;&|`\n]|\$\(/
-const cmdOf = (i: Record<string, unknown>) => String(i.command ?? '').trim()
-const toolKey = (tool: string, i: Record<string, unknown>) => (tool === 'Bash' && cmdOf(i) && !CHAINED.test(cmdOf(i)) ? `Bash(${cmdOf(i).split(/\s+/).slice(0, 2).join(' ')}:*)` : tool)
-function toolOk(key: string, tool: string, i: Record<string, unknown>) {
-  const m = /^Bash\((.+):\*\)$/.exec(key)
-  if (!m) return key === tool && tool !== 'Bash'
-  const c = cmdOf(i)
-  return tool === 'Bash' && !CHAINED.test(c) && (c === m[1] || c.startsWith(`${m[1]} `))
-}
-
 // ---------- the call log
 
 // ponytail: the whole log is read for the page and the totals; keep only this month's lines if it ever gets slow

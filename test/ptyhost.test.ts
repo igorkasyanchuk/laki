@@ -428,8 +428,24 @@ test('R9: a fresh world has the pty host on; one that fails to start or speaks a
   await rig.rpc('input', { tab: tab.id, data: 'echo in-daemon-ok\r' })
   await until(async () => (await rig.screen(`${w.id}/${tab.id}`)).includes('in-daemon-ok'), 'a terminal all the same')
   assert.match(await rig.rpc('diagnostics'), /## Pty host\non; not running: the pty host didn't start/)
+  // R6: what kept it from starting gone, it's up by itself: tried again after a while, not once
   await rig.stop()
+  rig.env.LAKI_PTY_RETRY_MS = '100,900,100000'
+  await rig.start()
+  assert.match(await until(async () => (await rig.rpc('state')).ptyHostOff, 'off again'), /didn't start/)
+  await sleep(500) // past two tries that failed
   rmSync(join(rig.data, 'ptyhost.log'), { recursive: true, force: true })
+  await until(async () => /## Pty host\non; running/.test(await rig.rpc('diagnostics')), 'up by a later try')
+  await until(async () => !(await rig.rpc('state')).ptyHostOff, 'the view told')
+  const w1 = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh1' })
+  const tab1 = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === w1.id), 'its shell')
+  await until(() => JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))[tab1.id], 'a new terminal in the host')
+  // one that came up counts from the first wait again as it dies, not from where the failures before it got to
+  const hostOf = async () => Number(/## Pty host\non; running, pid (\d+)/.exec(await rig.rpc('diagnostics'))?.[1])
+  const died = await hostOf()
+  process.kill(died, 'SIGKILL')
+  await until(async () => ((h: number) => h && h !== died)(await hostOf()), 'another one soon')
+  await rig.stop()
   // another protocol, again after a start anew (its env says so): kept, new terminals in the daemon, said
   rig.env.LAKI_PTY_VERSION = String(PTY_PROTO + 50)
   await rig.start()

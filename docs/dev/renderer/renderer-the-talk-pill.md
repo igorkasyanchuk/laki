@@ -27,7 +27,11 @@
   count, so a dropped one's late end or stop never reaches the next: speech.ts `liveStart`, `liveStop`),
   `voice-live-ev` (its lines, to the window that asked), `voice-live-stop` (keep: the final text and, with `--wav`, the
   recording in base64; else dropped); its window closed, reloaded or crashed: stopped. `--wav`: 16 kHz mono 16-bit, a
-  0600 file in a 0700 folder of main's, read once as it ends and deleted in `finally`. voice.ts `liveStart` takes the
+  0600 file in a 0700 folder of main's (`laki-voice-<pid>-…`), read once as it ends and deleted in `finally`; one a crash
+  left goes as Laki starts (`speechSweep`: its pid gone, or over 18 minutes old). A run stops by itself, kept, at 9 minutes
+  (`RUN_MS`; the windows' own cap is 5), and the helper stops at 18 MB of sound (`WAV_MAX`, what the daemon takes). Apple
+  ends a recognition task after a minute or so: the helper's `listen` starts the next on the same microphone and file, the
+  words so far (`confirmed`) before its own; four that end within 2 s in a row: it ends with what it has. voice.ts `liveStart` takes the
   recorder's place in `voiceStart` (same Esc, Fn, cap, silence, Send): `VoicePhase.partial` shows in PromptInput.tsx
   `VoiceBar` (`.voice-partial`), never in the box; as it stops `liveFinal` gives `voiceText` the recording (Cloud, Local)
   or the text, so fillers, word fixes and Laki AI's fix apply as ever. `cloudVoice()` is true with it on, so every mic

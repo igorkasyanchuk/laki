@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { modelLines, opencodeLines, piModels } from '../src/shared/modelParse.ts'
+import { modelLines, opencodeLines, piModels, printed } from '../src/shared/modelParse.ts'
 
 test('A16: modelLines: an id a line, its default marked, its description its sub; colors, boxes and headings dropped', () => {
   const out = '\x1b[1mAvailable models:\x1b[0m\n\n* \x1b[32mgemini-3-pro\x1b[0m  Fast and smart\n  gemini-3-flash - quick (default)\n│ grok-4 │ the newest │\n─────\nModel  Description\nsonnet\n'
@@ -30,4 +30,8 @@ test('A16: piModels: its table, provider/model ids with context and thinking; no
   ])
   assert.deepEqual(piModels('glm-4.6\n'), [{ id: 'glm-4.6', name: 'glm-4.6' }])
   assert.deepEqual(piModels('provider  model\n'), [])
+})
+
+test('U32: printed: output as a terminal leaves it: no colors or titles, a progress line as it ended', () => {
+  assert.equal(printed('\x1b]0;npm install\x07\x1b[31mred\x1b[0m\r\n10%\r20%\r100%\ndone\r'), 'red\n100%\ndone')
 })

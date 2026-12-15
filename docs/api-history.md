@@ -373,3 +373,4 @@ needs no bump: `settingsSet` keeps any field.
 364: botFileAdd (your files into a bot's artifacts), botDisk (its folder by part); a bot's snooze (botSet); the view's spentDay, capDay
 365: wsToProject, wsNew's noProject (project ':none'): No project's workspaces; settings' agentsOff (an off agent refused); tabConsult's schema (json, errors, tries); events for one tab sent as one message
 366: botBatchRetry's allow; BotBatchView.outside (R30); botRouteMove's stopped, AiMsg.withdrawn (U31); botSet's tools (A13); quickNew's project bot:<id>, Workspace.botTerm; Ask.secrets (X1)
+367: stateRescue and the view's unsavedRescue (a save that failed, put back or dropped); BotAskCard.open (an ask too long for the Board); laki_ask's `questions` (AiAsk.questions and picks; aiAnswer's `picks`); botProcOut, botToolTest

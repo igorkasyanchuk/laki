@@ -12,6 +12,7 @@ import { readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
 import { AI_BACKENDS, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
 import { LIMITS, limitsOf } from './clients.ts'
+import { type AskPicks, type AskQs, batchReply } from './askBatch.ts'
 import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sessions, state, tracked } from './core.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
@@ -106,8 +107,9 @@ const chat = () => T().user!.id
 const plainOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
 // main.ts' gate for what a message makes Laki do (TELEGRAM_OK at its level, remote access's answer-level checks), then the call
 type AiRpc = (method: string, params?: Record<string, unknown>) => Promise<any>
+type TgAsk = { id: string; text: string; options: string[]; questions?: AskQs /* U11: sent one after another (askNext) */ }
 // ai: main.ts' aiAsk; aiPick: its aiAnswer (a laki_ask button's tap); aiAsked: Laki AI's open plain question, if any
-export const tgHooks: { call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n: number; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => { id: string; text: string; options: string[] } | undefined; botsView?: () => { id: string; state: string; off?: boolean }[] } = {}
+export const tgHooks: { call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => { id: string; state: string; off?: boolean }[] } = {}
 // P3: trusted clients' limits (clients.ts LIMITS): messages and answers a sliding minute, workspaces a sliding hour
 const used: Record<'send' | 'ws', number[]> = { send: [], ws: [] }
 function spend(kind: 'send' | 'ws') {
@@ -633,6 +635,7 @@ async function started(project: string, task: string) {
 // a tap on a menu's button: its view in place, or what it does
 async function nav(q: Tap, gap: boolean) {
   const [, kind, a = '', c = ''] = q.data.split(':')
+  const topic = q.message?.message_thread_id
   const ans = (text?: string) => void out('answerCallbackQuery', { callback_query_id: q.id, ...(text && { text: cut(text, 200) }) }).catch(() => {})
   const old = () => ans('That menu is from before Laki restarted: /menu again')
   const edit = (text: string, kb: Btn[][] = []) => (q.message ? out('editMessageText', { chat_id: chat(), message_id: q.message.message_id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: kb } }).catch((e: Error) => void (/not modified/i.test(e.message) || log(`telegram: ${scrub(e.message)}`))) : Promise.resolve())
@@ -656,6 +659,15 @@ async function nav(q: Tap, gap: boolean) {
     const bot = lastBot ? state.bots?.find(b => b.id === lastBot) : undefined
     const why = aiNo(lastBot) || (aiAt ? `${aiAtWho} is still answering` : '')
     if (why) return ans(why)
+    // U11: one of several: each tap carries the ones before it (a digit, s: skipped), the last sends them all as one answer
+    const part = q?.id === a && /^[0-3s]{1,4}$/.test(c) ? q.questions?.[c.length - 1] : undefined
+    if (q?.questions && part && (c.endsWith('s') || part.options[Number(c.at(-1))] !== undefined)) {
+      ans()
+      await edit(`🤖 ${esc(redact(part.text))}\n<i>${c.endsWith('s') ? 'Skipped' : `Picked: ${esc(redact(part.options[Number(c.at(-1))]))}`}</i>`)
+      if (c.length < q.questions.length) return void askOut(q, c, topic)
+      const picks = [...c].map(x => (x === 's' ? null : Number(x)))
+      return aiGo(batchReply(picks), [], undefined, { id: q.id, picks }, bot && { id: bot.id, name: bot.name })
+    }
     if (!q || q.id !== a || q.options[Number(c)] === undefined) return void (ans('That question moved on: ask again'), q?.id !== a && edit('<i>That question moved on.</i>'))
     ans()
     await edit(`🤖 ${mdToTg(redact(cut(q.text, 1500)))}\n<i>Picked: ${esc(cut(q.options[Number(c)], 80))}</i>`)
@@ -792,7 +804,14 @@ function botNamed(text: string): { id: string; name: string; text: string } | un
     if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
   }
 }
-function aiGo(text: string, images: string[], thread?: number, pick?: { id: string; n: number }, bot?: { id: string; name: string }) {
+// its laki_ask: the question, a button per option; several (U11): the next one after those answered (done), Skip under it
+function askOut(q: TgAsk, done: string, thread?: number) {
+  const x = q.questions?.[done.length]
+  const text = x ? `🤖 <i>${done.length + 1} of ${q.questions!.length}</i>\n${esc(redact(x.text))}` : `🤖 ${mdToTg(redact(cut(q.text, 1500)))}`
+  const kb = [...(x ?? q).options.slice(0, 6).map((o, n) => [btn(o, `nav:q:${q.id}:${done}${n}`)]), ...(x ? [[btn('Skip', `nav:q:${q.id}:${done}s`)]] : [])]
+  void out('sendMessage', { chat_id: chat(), text, parse_mode: 'HTML', ...(thread && { message_thread_id: thread }), reply_markup: { inline_keyboard: kb } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+}
+function aiGo(text: string, images: string[], thread?: number, pick?: { id: string; n?: number; picks?: AskPicks }, bot?: { id: string; name: string }) {
   const who0 = bot ? bot.name : 'Laki AI'
   const why = aiNo(bot?.id) || (aiAt ? `${aiAtWho} is still answering: send it once it has` : !tgHooks.ai ? 'not ready' : '')
   if (why) return void say(esc(why), thread)
@@ -818,7 +837,7 @@ function aiGo(text: string, images: string[], thread?: number, pick?: { id: stri
         const q = tgHooks.aiAsked?.(bot?.id) // its laki_ask: the question, a button per option
         const t = (r.text ?? '').trim()
         if (t || !q) void say(`${bot ? `🤖 <b>${esc(bot.name)}</b>: ` : ''}${mdToTg(redact(cut(t || '(no answer)', AI_MAX)))}${t.length > AI_MAX ? `\n<i>The rest: ${bot ? `${esc(bot.name)}'s chat` : "Laki AI's page"} on your Mac.</i>` : ''}`, thread)
-        if (q) void out('sendMessage', { chat_id: who, text: `🤖 ${mdToTg(redact(cut(q.text, 1500)))}`, parse_mode: 'HTML', ...(thread && { message_thread_id: thread }), reply_markup: { inline_keyboard: q.options.slice(0, 6).map((o, n) => [btn(o, `nav:q:${q.id}:${n}`)]) } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+        if (q) askOut(q, '', thread)
       },
       e => still() && say(`${esc(who0)}: ${esc(scrub((e as Error).message))}`, thread),
     )

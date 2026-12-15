@@ -74,7 +74,7 @@ V21, a node's ref: `DiagramNode.ref` (`specmd.ts` `refOk`: a `laki://` link, a P
 characters at most; anything else is dropped by `normalizeDiagram`, and `diagramToText` says *links to …*). The editor's
 node form has a Link field (a `<datalist>` of the page's picks: live workspaces, their PRs, the spec's checklist lines,
 `nodeState.ts` `linkOptions`). Nothing is stored about the state: `nodeState(ref, view, steps)` (pure) reads it from the
-window's view each draw (a workspace's agents: asks you, working, failed, idle; archived: done; a PR: merged, closed,
+window's view each draw (a workspace's agents: asks you, failed, working, idle, one at it before its merged PR (V23: *merged · working*, not done yet); archived: done; a PR: merged, closed,
 checks failed, open; a step: ticked or not; what's gone: none). Dialogs hands `SpecsApi.links(steps)`; `Specs.tsx` puts it
 in `DiagramLinksCtx` around the editor (the README's `- [ ]` lines as steps, `stepsOf`) and the files' diagrams; a node
 with a ref draws `.sd-state` (plans.css) in read mode, a click opens it through `openExternal` (laki:// in the app), and

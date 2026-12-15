@@ -151,8 +151,8 @@ function publisher(name: string, bin: string, args: string[], re: RegExp, ended:
       clearTimeout(timer)
       resolve(m[0])
     }
-    proc.stdout!.on('data', read)
-    proc.stderr!.on('data', read)
+    proc.stdout!.setEncoding('utf8').on('data', read)
+    proc.stderr!.setEncoding('utf8').on('data', read)
     proc.on('error', e => fail(`${name} didn't start: ${e.message}`))
     proc.on('close', (code, sig) => { // after its output: an error's last line is in
       if (!got) return fail(`${name} ended (${sig ?? `exit ${code}`})`)

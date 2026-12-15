@@ -93,7 +93,7 @@ async function connect(host: string): Promise<HostRun> {
   own(master, `SSH · ${host}`)
   let err = ''
   let gone = false
-  master.stderr!.on('data', d => (err = (err + d).slice(-4000)))
+  master.stderr!.setEncoding('utf8').on('data', d => (err = (err + d).slice(-4000)))
   master.on('error', e => ((err += e.message), (gone = true)))
   master.on('close', () => (gone = true))
   master.on('exit', () => {

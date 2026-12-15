@@ -151,7 +151,7 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
     const timer = o.timeout ? setTimeout(() => end(new Error(`${name}: took too long`)), o.timeout) : undefined
     o.signal?.addEventListener('abort', stop, { once: true })
     c.stdin!.on('error', () => {})
-    c.stderr!.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-2000)))
+    c.stderr!.setEncoding('utf8').on('data', (d: string) => (err = (err + d).slice(-2000)))
     c.on('error', e => end(new Error(`${name}: ${(e as NodeJS.ErrnoException).code === 'ENOENT' ? 'not installed (not on PATH)' : e.message}`)))
     c.on('exit', code => end(plain(new Error(`ended with ${code}: ${err.trim().split('\n').pop() || 'no output'}`))))
     const pick = (id: number | string, options: Option[], want: 'allow' | 'reject') => {

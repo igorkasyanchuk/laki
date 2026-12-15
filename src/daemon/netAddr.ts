@@ -42,6 +42,14 @@ export const addrPrivate = (ip: string): boolean => {
 // hostname (a userinfo's localhost@ is no host); a URL that won't parse isn't. URL's hostname keeps ::1's brackets
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const localUrl = (u: string) => /^https?:\/\//i.test(u) && URL.canParse(u) && LOCAL_HOSTS.has(new URL(u).hostname)
+// S36: a parsed URL's hostname that is this Mac however it's written: loopback whole (127.0.0.2), the unspecified address
+// (0.0.0.0, [::]: a connection to it lands on loopback), an IPv4 one inside an IPv6 (a bot's sites, the Outbound proxy's
+// own exceptions)
+const LOOP = new BlockList()
+LOOP.addSubnet('127.0.0.0', 8, 'ipv4')
+LOOP.addAddress('0.0.0.0', 'ipv4')
+for (const a of ['::', '::1']) LOOP.addAddress(a, 'ipv6')
+export const loopHost = (hostname: string) => (h => h === 'localhost' || (!!isIP(h) && LOOP.check(h, isIP(h) === 6 ? 'ipv6' : 'ipv4')))(hostname.toLowerCase().replace(/^\[|\]$/g, ''))
 // S16: Laki's own ports on this Mac (the daemon's, the Outbound proxy's, inbound webhooks', a share's), as main.ts names
 // them (out of their modules' cycle); a URL on this Mac at one is never a workflow's webhook, an extension's or a quota's
 // source, nor a bot's site (botVault.ts). Theirs only by its port: no redirect is followed there (manual, error)

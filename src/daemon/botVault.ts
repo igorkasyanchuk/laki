@@ -16,10 +16,7 @@ import { botChat, botDir, findBot, turnChat } from './bots.ts'
 import { changed, save, state } from './core.ts'
 import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
-import { hookPort } from './inbound.ts'
-import { fetchPublic } from './netAddr.ts'
-import { proxyPort } from './netProxy.ts'
-import { daemonPort, sharePort } from './remote.ts'
+import { fetchPublic, loopHost, ownPorts } from './netAddr.ts'
 
 export const VAULT_MAX = 20
 const NAME = /^[A-Z][A-Z0-9_]{0,63}$/
@@ -29,15 +26,14 @@ const HTTP_MS = 30e3
 const REDIRECTS = 3
 export const VAULT_REF = /\{\{vault:([A-Z][A-Z0-9_]{0,63})\}\}/g
 export const HAS_REF = /\{\{\s*vault:/i
-const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 const item = (b: Bot, name: string) => `bot:${b.id}:${name}`
 export const vaultNames = (st?: { bots?: Bot[] }) => (Array.isArray(st?.bots) ? st.bots : []).flatMap(b => (Array.isArray(b?.vault) ? b.vault : []).map(v => item(b, String(v?.name)))) // R2: main.ts' kcWarm (state.json as read: never a throw at start)
 const fileOf = (b: Bot, name: string) => join(botDir(b.id), '.vault', name)
 export const valueOf = (b: Bot, name: string) => keyRead(item(b, name), fileOf(b, name))
 // an address of this Mac's, one of Laki's own servers', and whether a secret may go to one (its sites; this Mac's by port)
-export const isLocal = (u: URL) => LOCAL.has(u.hostname)
-export const isLakis = (u: URL) => isLocal(u) && [daemonPort, proxyPort(), hookPort(), sharePort()].includes(Number(u.port))
+export const isLocal = (u: URL) => loopHost(u.hostname)
+export const isLakis = (u: URL) => isLocal(u) && ownPorts().includes(Number(u.port || (u.protocol === 'https:' ? 443 : 80)))
 export const siteFor = (v: { sites: string[] }, u: URL) => v.sites.includes(u.host.toLowerCase()) || (!isLocal(u) && v.sites.includes(u.hostname))
 keyFiles(() => (state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => [item(b, v.name), fileOf(b, v.name)] as [string, string]))) // keychain.ts keySweep's
 const sitesOf = (v: unknown) => {
@@ -45,7 +41,7 @@ const sitesOf = (v: unknown) => {
   if (!list.length) throw new Error('the sites it may go to (api.github.com): at least one')
   const bad = list.find(s => !SITE.test(s))
   if (bad) throw new Error(`not a site: ${bad} (a host, like api.github.com)`)
-  const bare = list.find(s => LOCAL.has(s))
+  const bare = list.find(s => !/:\d+$/.test(s) && URL.canParse(`http://${s}`) && isLocal(new URL(`http://${s}`)))
   if (bare) throw new Error(`${bare} with its port (${bare}:3000): this Mac's sites go by port`)
   return [...new Set(list)].slice(0, 20)
 }
@@ -173,7 +169,7 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     const ctl = AbortSignal.any([AbortSignal.timeout(HTTP_MS), ...(signal ? [signal] : [])])
     let r: Response
     for (let hop = 0; ; hop++) {
-      r = LOCAL.has(url.hostname) ? await fetch(url, { ...sent, redirect: 'manual', signal: ctl }) : await fetchPublic(url.toString(), { ...sent, signal: ctl }) // no redirect followed by either: each hop checked here
+      r = isLocal(url) ? await fetch(url, { ...sent, redirect: 'manual', signal: ctl }) : await fetchPublic(url.toString(), { ...sent, signal: ctl }) // no redirect followed by either: each hop checked here
       const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
       if (!to) break
       await r.body?.cancel()
@@ -207,13 +203,14 @@ async function capped(r: Response, max: number) {
   await rd.cancel().catch(() => undefined) // the rest unread: nothing to tell
   return Buffer.concat(parts).toString('utf8').slice(0, max)
 }
-// each of its values out of what the model sees (as it is, and as a URL or base64 would carry it)
+// each of its values out of what the model sees; one secret's: as it is, and as a JSON string, a URL or base64 would carry it
 export function scrub(b: Bot, text: string) {
-  for (const v of b.vault ?? []) {
-    const val = valueOf(b, v.name)
-    if (!val || val.length < 4) continue
-    for (const form of new Set([val, encodeURIComponent(val), Buffer.from(val).toString('base64')])) text = text.split(form).join(`[vault:${v.name}]`)
-  }
+  for (const v of b.vault ?? []) text = scrubOne(v.name, valueOf(b, v.name), text)
+  return text
+}
+export function scrubOne(name: string, val: string | undefined, text: string) {
+  if (!val || val.length < 4) return text
+  for (const form of new Set([val, JSON.stringify(val).slice(1, -1), encodeURIComponent(val), Buffer.from(val).toString('base64')])) text = text.split(form).join(`[vault:${name}]`)
   return text
 }
 

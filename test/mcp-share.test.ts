@@ -1,6 +1,6 @@
 // #5: an MCP server marked One process for every agent: one process, every agent's config naming its URL on the daemon
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until, shared } from './helpers.ts'
@@ -9,7 +9,7 @@ const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 // a stdio MCP server: initialize, tools/list, tools/call echoing its pid; each start a line in starts.txt
 const SERVER = `const fs = require('fs'); fs.appendFileSync(process.argv[2], process.pid + '\\n'); let buf = ''
-process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue; const m = JSON.parse(l)
+process.stdin.setEncoding('utf8').on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue; const m = JSON.parse(l)
   const out = r => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...r }) + '\\n')
   if (m.method === 'initialize') out({ result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'echo', version: '1' } } })
   else if (m.method === 'tools/list') out({ result: { tools: [{ name: 'pid', inputSchema: { type: 'object' } }] } })
@@ -48,6 +48,15 @@ test('#5: a shared MCP server: one process for every agent, over HTTP on the dae
   const one = await (await call(ea.url, { jsonrpc: '2.0', id: 'x', method: 'tools/call', params: { name: 'pid', arguments: { n: 1 } } })).json()
   assert.equal(one.id, 'x')
   const pid = /^pid (\d+) /.exec(one.result.content[0].text)![1]
+  // R37: a long body in odd pieces: a letter or an emoji split between two of them stays whole
+  const say = 'Привіт 🎉, '.repeat(13_000) // over 200 KB
+  const big = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 'y', method: 'tools/call', params: { name: 'pid', arguments: { say } } }))
+  const pieces = async function* () {
+    for (let i = 0; i < big.length; i += 7001) yield big.subarray(i, i + 7001), await new Promise(r => setImmediate(r))
+  }
+  const long = await (await fetch(ea.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: ea.headers.Authorization }, body: pieces() as never, duplex: 'half' } as RequestInit)).json()
+  const heard = JSON.parse(long.result.content[0].text.replace(/^pid \d+ /, '')).say
+  assert.ok(heard === say, `every character whole: ${heard.match(/\uFFFD/g)?.length ?? 0} broken`)
   // a second agent: its own key, the same process
   const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b' })
   await until(async () => (await rig.tab(b.id))?.id, 'b up')
@@ -230,6 +239,41 @@ process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n'))
 
 // R23: a call its agent cancels (notifications/cancelled, or its request aborted) is cancelled on the server by Laki's id
 // at once, so the next agent's call doesn't wait 10 minutes behind it; one tab's cancel never reaches another tab's call
+test('R36: a shared MCP server behind a wrapper: Restart and a stop end the wrapper and what it started', async t => {
+  const rig = await world(t)
+  const [server, pids] = ['echo-mcp.cjs', 'pids.txt'].map(f => join(rig.home, f))
+  writeFileSync(server, SERVER)
+  await rig.rpc('settingsSet', { mcp: [{ name: 'wrapped', command: '/bin/sh', args: ['-c', 'sleep 600 < /dev/null & echo "$$ $!" >> "$1"; "$2" "$3" /dev/null; wait', 'mcp', pids, process.execPath, server], shared: true }] })
+  const alive = (pid: number) => {
+    try {
+      return process.kill(pid, 0)
+    } catch {
+      return false
+    }
+  }
+  const start = async (n: number) => {
+    await rig.rpc('mcpShareRestart', { name: 'wrapped' })
+    return until(() => (l => l.length === n && l[n - 1].split(' ').map(Number))(readFileSync(pids, { encoding: 'utf8', flag: 'a+' }).trim().split('\n').filter(Boolean)), 'it started') as Promise<number[]>
+  }
+  const one = await start(1)
+  assert.deepEqual(one.map(alive), [true, true])
+  const two = await start(2)
+  await until(() => !one.some(alive), 'the one before: both ended')
+  await rig.rpc('settingsSet', { mcp: [] })
+  await until(() => !two.some(alive), 'shared no more: both ended')
+})
+
+test("R36: a stop waits for a shared server to clean up, within the stop's own wait", async t => {
+  const rig = await fresh(t, { env: { LAKI_SHUTDOWN_MS: '3000' } })
+  const [server, up, bye] = ['tidy-mcp.cjs', 'up.txt', 'bye.txt'].map(f => join(rig.home, f))
+  writeFileSync(server, `const fs = require('fs'); process.on('SIGTERM', () => setTimeout(() => (fs.writeFileSync(process.argv[3], 'closed'), process.exit(0)), 500)); process.stdin.resume(); setInterval(() => {}, 1000); fs.writeFileSync(process.argv[2], 'up')`)
+  await rig.rpc('settingsSet', { mcp: [{ name: 'tidy', command: process.execPath, args: [server, up, bye], shared: true }] })
+  await rig.rpc('mcpShareRestart', { name: 'tidy' })
+  await until(() => existsSync(up), 'up')
+  await rig.stop()
+  assert.equal(readFileSync(bye, 'utf8'), 'closed')
+})
+
 test("R23: a cancelled call reaches the shared server by Laki's id (an abort or notifications/cancelled); another tab's id never", async t => {
   const rig = await world(t)
   const server = join(rig.home, 'serial-mcp.cjs')

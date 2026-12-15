@@ -113,3 +113,14 @@ test("A22: a bot's page: planList for the window, not for an agent or another bo
   const zkey = (await rig.rpc('planGet', { project: `bot:${z.id}`, kind: 'brainstorm', slug: zed.slug })).key
   assert.equal((await fetch(url(zkey))).status, 401, "another bot's key")
 })
+
+// U33: one frame for a page, in the chat and over the window (a second one would load it again), never with more than
+// allow-scripts; no word to it or from it
+test("U33: a bot's page has one iframe in the app's code, sandbox allow-scripts only, no postMessage", () => {
+  const src = readFileSync(new URL('../src/renderer/src/BotPage.tsx', import.meta.url), 'utf8')
+  assert.equal(src.match(/<iframe /g)?.length, 1)
+  assert.deepEqual(src.match(/sandbox="[^"]*"/g)?.slice(-1), ['sandbox="allow-scripts"'])
+  assert.match(src, /referrerPolicy="no-referrer"/)
+  assert.doesNotMatch(src, /postMessage\(|addEventListener\('message'/)
+  assert.match(src, /const RUNS = 2\n/)
+})

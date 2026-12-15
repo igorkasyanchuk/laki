@@ -201,7 +201,8 @@ allow-scripts, `default-src 'none'`, no connect-src), realpath'd inside its arti
 out, `.html`/`.htm`, 2 MB at most, nothing while Bots are off. `BotPage.tsx`: the Artifacts tab's modal
 (`BotPageModal`, portaled into `.app`: inside the Bots page its fixed box sat under the page's head and the rail), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
 `shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made only at Run (`PageRuns`: 2 at once, a third stops
-the oldest; `ponytail:` by count); no postMessage bridge. **Files** with a message or `laki_send { files }` are copies (`filesTo`;
+the oldest; `ponytail:` by count); Open shows that card as a popover in the top layer, its frame never moved in the DOM, so
+the page keeps its state (Esc: back); Reload is a new key on the frame, and the box resizes by CSS; no postMessage bridge. **Files** with a message or `laki_send { files }` are copies (`filesTo`;
 to an agent `keepIn('files', ws)`, their paths after the text; `FILES_MAX`, `FILE_MAX` each). **Its pages** (plans.ts'
 project `bot:<id>`: `<bot>/artifacts/docs`, the same layout and checks, no Specs switch): its own chat's (no project:
 its own), or the window's (call() refuses anyone else's). `ponytail:` its pages show in Artifacts as files; the spec
@@ -230,7 +231,9 @@ or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it). `backg
 `ps`, `stop`; R29: a stop of the daemon awaits `procsStopAll` (SIGTERM to each group, SIGKILL past the grace), any other
 exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lstart`), so a daemon killed outright
 leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;
-Stop works), dropping the rest.
+Stop works), dropping the rest. Its Activity's *Log* is `botProcOut { id, pid }` (the window's alone; botWork.ts): the last
+32 KB it printed, through `modelParse.ts` `printed` (colors and overwritten lines out) and scrubbed, asked again every
+2 s while it works.
 
 **Laki's own tools** (L1, `shared/tools.ts` `LAKI_TOOLS`, `aiOnly`: Laki AI's and bots', never an agent's laki mcp; their
 group `laki`): `laki_usage` (`usageDays` summed by `spendOf`, `prCosts`, `wsSpend`), `laki_health` (`doctor`,
@@ -302,7 +305,10 @@ secret's name), set by `botSet` from the window only (`toolsOf` checks them whol
 in `box.wrap(…, { tool: true })` (no agent's config or account; this Mac's secret-looking variables left out), its token
 in its env; an address is called by the daemon (`httpMcp`: Streamable HTTP; https, or this Mac's by port, never Laki's
 own; no redirect), the token a Bearer header only where the secret's `sites` say so (`siteFor`), scrubbed from what comes
-back. One that can't start is left out of that turn, with a Laki line. Tested in `test/bot-powers.test.ts` (A13).
+back. One that can't start is left out of that turn, with a Laki line.
+*Test* (U36: `botToolTest { id, name }`, the window's alone) makes that one bridge the same way, asks `initialize` and
+`tools/list` (10 s, 100 names at most) and closes it: the tools, or why not, with the end of its stderr, scrubbed. A turn at
+work keeps its proxy password (`botBox`'s `beside`). Tested in `test/bot-powers.test.ts` (A13).
 **Where `botHttp` goes**: a site on the internet through `netAddr.ts` `fetchPublic` (https; the name's every address
 checked, then that one connected to: no name resolving to this Mac, a LAN, link-local or a cloud's metadata address, no
 such address written out; each redirect hop checked again); this Mac's (`localhost`, `127.0.0.1`) by its port, listed

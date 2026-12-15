@@ -6,12 +6,12 @@
 import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, Plan, Preset } from '../../shared/types'
-import { api, bridge, daemonBase, openExternal } from './api'
+import { api, bridge, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
 import { recentGroups } from './fold'
-import { BotPageModal, type PageInfo } from './BotPage'
+import { BotPageModal, pageInfo, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
 import { cmdLine, cmdWords, dayClock } from './text'
 import { FONT_SIZE, termLook } from './settingsBase'
@@ -161,7 +161,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
   const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
   const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
   const read = (a: Art) => void api.call<{ text: string }>('botArtifactRead', { id: b.id, path: a.path }).then(r => setOpen({ path: a.path, text: r.text }), fail(setErr))
-  const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void Promise.all([api.call<PageInfo>('botPage', { id: b.id, path: a.path }), daemonBase()]).then(([p, base]) => setBig({ ...p, src: base + p.src }), fail(setErr))
+  const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
   return (
     <section className="bot-part" aria-label="Files" {...drop}>
       <h4 className="muted small">Files</h4>
@@ -216,7 +216,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
           ))}
         </section>
       ))}
-      {big && <BotPageModal info={big} onClose={() => setBig(undefined)} />}
+      {big && <BotPageModal bot={b.id} info={big} onClose={() => setBig(undefined)} />}
       {err && <div className="ai-err">{err}</div>}
     </section>
   )
@@ -376,6 +376,50 @@ const toolOf = (name: string, line: string, token: string): BotTool => {
   const [cmd, ...args] = cmdWords(line)
   return { name, ...(/^https?:/i.test(line) ? { url: line } : { cmd, ...(args.length && { args }) }), ...(token && { token }) }
 }
+// U36: one of them: Test starts it as a turn would, says how many tools it has (a click lists them) or why it can't
+function ToolRow({ b, x, onEdit, onRemove }: { b: BotView; x: BotTool; onEdit: () => void; onRemove: () => void }) {
+  const [got, setGot] = useState<BotToolTest>()
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const test = () => {
+    setBusy(true), setErr(''), setGot(undefined)
+    void api.call<BotToolTest>('botToolTest', { id: b.id, name: x.name }).then(setGot, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
+  }
+  return (
+    <div className="bot-tool">
+      <div className="bot-routine">
+        <span className="bot-text">
+          <b className="mono">{x.name}</b>
+          <span className="muted small">{[lineOf(x), x.token && `with ${x.token}`].filter(Boolean).join(' · ')}</span>
+        </span>
+        {got && (
+          <button type="button" className="small bot-tool-ok" aria-expanded={open} data-tip={`Answered in ${(got.ms / 1000).toFixed(1)} s`} onClick={() => setOpen(v => !v)}>
+            <Icon name="check" size={11} /> {got.tools.length} {got.tools.length === 1 ? 'tool' : 'tools'}
+          </button>
+        )}
+        <button type="button" className="small" disabled={busy} data-tip="Start it as a turn would, ask for its tools, end it" onClick={test}>
+          {busy && <span className="btn-spin" />} Test
+        </button>
+        <button type="button" className="link small" onClick={onEdit}>
+          Edit
+        </button>
+        <IconButton icon="trash" title="Remove" onClick={onRemove} />
+      </div>
+      {err && <div className="ai-err bot-tool-err">{err}</div>}
+      {got && open && (
+        <ul className="bot-tool-list small">
+          {got.tools.map((t, i) => (
+            <li key={i}>
+              <b className="mono">{t.name}</b>
+              {t.description && <span className="muted"> {t.description}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
 export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBackend; onPart: (part: 'perms' | 'vault') => void }) {
   const [err, setErr] = useState('')
   const [form, setForm] = useState<{ was?: string; name: string; line: string; token: string } | null>(null)
@@ -397,16 +441,7 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
         </p>
       )}
       {tools.map(x => (
-        <div key={x.name} className="bot-routine">
-          <span className="bot-text">
-            <b className="mono">{x.name}</b>
-            <span className="muted small">{[lineOf(x), x.token && `with ${x.token}`].filter(Boolean).join(' · ')}</span>
-          </span>
-          <button className="link small" onClick={() => setForm({ was: x.name, name: x.name, line: lineOf(x), token: x.token ?? '' })}>
-            Edit
-          </button>
-          <IconButton icon="trash" title="Remove" onClick={() => void put(tools.filter(y => y !== x))} />
-        </div>
+        <ToolRow key={JSON.stringify(x)} b={b} x={x} onEdit={() => setForm({ was: x.name, name: x.name, line: lineOf(x), token: x.token ?? '' })} onRemove={() => void put(tools.filter(y => y !== x))} /> // changed: its last test is gone
       ))}
       {form ? (
         <div className="bot-routine-new">

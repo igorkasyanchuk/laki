@@ -1,12 +1,13 @@
 // Q2: the talk key's pill: who a recording goes to by default, Tab's next, the time it shows (shared/talk.ts)
+import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, phoneCall, routeOf, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { liveFinal, liveOn, voicePrice, voiceRecords } from '../src/shared/types.ts'
-import { liveStart, liveStop, speechRun } from '../src/main/speech.ts'
+import { liveStart, liveStop, speechRun, speechSweep } from '../src/main/speech.ts'
 import type { SpeechLine } from '../src/shared/speech.ts'
 import { earconsOn, voiceFix } from '../src/shared/types.ts'
 
@@ -263,9 +264,9 @@ const fs = require('node:fs'), a = process.argv.slice(2), say = o => console.log
 fs.writeFileSync(${JSON.stringify(join(dir, 'args.json'))}, JSON.stringify(a))
 ${body}
 if (a[0] === '--wav') fs.writeFileSync(a[1], Buffer.alloc(8000, 7))
-say({ level: 0.4 }); say({ partial: 'fix the' }); say({ partial: 'fix the bug' })
 const end = () => (say({ final: 'Fix the bug.' }), process.exit(0))
-process.stdin.once('data', end); process.on('SIGTERM', end)
+process.stdin.once('data', end); process.on('SIGTERM', end) // before its first words: a stop right after them finds it
+say({ level: 0.4 }); say({ partial: 'fix the' }); say({ partial: 'fix the bug' })
 `)
   chmodSync(bin, 0o755)
   return { bin, args: () => JSON.parse(readFileSync(join(dir, 'args.json'), 'utf8')) as string[] }
@@ -355,6 +356,43 @@ test('live transcription: one at a time; an engine that fails or is missing says
   assert.deepEqual(await speechRun(bad.bin, { locale: 'en-US', wav: true }, () => {}).done, { text: '', error: 'The microphone is off for Laki' })
   assert.equal(existsSync(dirname(bad.args()[1])), false)
   assert.match((await speechRun(join(dirname(bad.bin), 'nope'), { locale: 'en-US', wav: true }, () => {}).done).error!, /ENOENT/)
+})
+
+test('live transcription: a recording stops by itself, kept, at its longest; one too big to write down says so', async t => {
+  const fake = fakeSpeech(t)
+  const r = await speechRun(fake.bin, { locale: 'en-US', wav: true }, () => {}, 400).done
+  assert.equal(r.text, 'Fix the bug.')
+  assert.equal(Buffer.from(r.audio!, 'base64').length, 8000)
+  const big = fakeSpeech(t, "process.on('exit', () => fs.truncateSync(a[1], 40 << 20))")
+  const it = await speechRun(big.bin, { locale: 'en-US', wav: true }, () => {}, 400).done
+  assert.equal(it.audio, undefined)
+  assert.match(it.error!, /too long to write down/)
+  assert.deepEqual(liveFinal(it), { text: 'Fix the bug.' }, 'what was heard here is still typed')
+  assert.equal(existsSync(dirname(big.args()[1])), false)
+})
+
+test("live transcription: a crash's recordings go as Laki starts, another running Laki's and anything else stay", t => {
+  const was = process.env.TMPDIR
+  const dir = (process.env.TMPDIR = mkdtempSync(join(tmpdir(), 'laki-sweep-')))
+  t.after(() => {
+    if (was === undefined) delete process.env.TMPDIR
+    else process.env.TMPDIR = was
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const gone = spawnSync(process.execPath, ['-e', '']).pid
+  const old = new Date(Date.now() - 3600_000)
+  const make = (n: string, at?: Date) => (mkdirSync(join(dir, n)), writeFileSync(join(dir, n, 'a.wav'), 'x'), at && utimesSync(join(dir, n), at, at))
+  make(`laki-voice-${gone}-abc123`)
+  make(`laki-voice-${process.pid}-old123`, old) // its number is another program's by now
+  make('laki-voice-aBcDeF', old) // an older Laki's: no number
+  make(`laki-voice-${process.pid}-live12`)
+  make('laki-voice-123abc')
+  make('laki-other', old)
+  make('voice-notes', old)
+  speechSweep()
+  process.env.TMPDIR = join(dir, 'gone')
+  speechSweep() // a TMPDIR that's gone never stops a start
+  assert.deepEqual(readdirSync(dir).sort(), ['laki-other', 'laki-voice-123abc', `laki-voice-${process.pid}-live12`, 'voice-notes'].sort())
 })
 
 test('live transcription: off unless turned on, and only where Laki Speech is in the build; the engine stays as picked', () => {

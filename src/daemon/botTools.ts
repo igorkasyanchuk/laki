@@ -7,14 +7,21 @@
 // ponytail: an address speaks MCP's Streamable HTTP only (no old SSE endpoint, no messages it sends unasked, no OAuth)
 import type { ChildProcess } from 'node:child_process'
 import type { Socket } from 'node:net'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { secretLooking } from '../shared/env.ts'
+import { printed } from '../shared/modelParse.ts'
 import { secretsIn } from '../shared/secrets.ts'
-import { BOT_TOOLS, type Bot, type BotTool } from '../shared/types.ts'
+import { BOT_TOOLS, type Bot, type BotTool, type BotToolTest } from '../shared/types.ts'
+import { secretFile } from './ai.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
-import type { botBox } from './bots.ts'
-import { isLakis, isLocal, siteFor, valueOf } from './botVault.ts'
+import { botBox, findBot } from './bots.ts'
+import { isLakis, isLocal, scrub, scrubOne, siteFor, valueOf } from './botVault.ts'
+import { state } from './core.ts'
+import { type Conn, stdio } from './mcpApps.ts'
+import { fetchPublic } from './netAddr.ts'
+import { own } from './resources.ts'
+import { redact } from './share.ts'
 
 const NAME = /^(?!laki)[a-z0-9][a-z0-9-]{0,31}$/ // laki…: its tools are Laki's own, never asked about
 const ARGS = 40
@@ -58,30 +65,80 @@ export function toolsOf(b: Bot, v: unknown): BotTool[] | undefined {
   return out.length ? out : undefined
 }
 
+// one of them as a turn reaches it: its command in the bot's sandbox, or its address, behind a bridge of its own. keyFile:
+// a 0600 file of the nonce; spawned: its command as it runs; err: what that says on stderr
+async function toolBridge(b: Bot, x: BotTool, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void, err?: (text: string) => void): Promise<Bridge> {
+  const url = x.url && urlOf(b, x.name, x.url, x.token) // its secret's sites may have changed since
+  const key = x.token ? valueOf(b, x.token) : undefined
+  if (x.token && !key) throw new Error(`its secret ${x.token} can't be read now`)
+  if (url) return mcpBridge(sock => httpMcp(sock, x.name, url, key ? { name: x.token!, value: key } : undefined), keyFile)
+  const run = box.wrap(x.cmd!, x.args ?? [], { tool: true })
+  const none = Object.fromEntries(Object.keys(process.env).filter(secretLooking).map(k => [k, undefined])) // this Mac's own tokens: not for someone's server
+  const br = await mcpBridge({ command: run.cmd, args: run.args, cwd: box.work, env: { ...none, ...box.env, ...(key && { [x.token!]: key }) }, err }, keyFile, spawned).catch(e => {
+    run.done()
+    throw e
+  })
+  return { ...br, close: () => (br.close(), run.done()) }
+}
+const bareWhy = (x: BotTool, e: unknown) => (e as Error).message.replace(`${x.name}: `, '')
 // a turn's: one bridge a tool, closed with the turn; one that can't (its secret gone, the Keychain silent) is left out,
-// said in the chat. keyFile: a 0600 file of the nonce; spawned: each command as it runs
+// said in the chat
 export async function toolBridges(b: Bot, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, said: (text: string) => void, spawned: (c: ChildProcess) => void) {
   const out: Record<string, Bridge> = {}
   for (const x of b.tools ?? [])
     try {
-      const url = x.url && urlOf(b, x.name, x.url, x.token) // its secret's sites may have changed since
-      const key = x.token ? valueOf(b, x.token) : undefined
-      if (x.token && !key) throw new Error(`its secret ${x.token} can't be read now`)
-      if (url) {
-        out[x.name] = await mcpBridge(sock => httpMcp(sock, x.name, url, key ? { name: x.token!, value: key } : undefined), keyFile)
-        continue
-      }
-      const run = box.wrap(x.cmd!, x.args ?? [], { tool: true })
-      const none = Object.fromEntries(Object.keys(process.env).filter(secretLooking).map(k => [k, undefined])) // this Mac's own tokens: not for someone's server
-      const br = await mcpBridge({ command: run.cmd, args: run.args, cwd: box.work, env: { ...none, ...box.env, ...(key && { [x.token!]: key }) } }, keyFile, spawned).catch(e => {
-        run.done()
-        throw e
-      })
-      out[x.name] = { ...br, close: () => (br.close(), run.done()) }
+      out[x.name] = await toolBridge(b, x, box, keyFile, spawned)
     } catch (e) {
-      said(`${x.name} isn't on in this turn: ${(e as Error).message.replace(`${x.name}: `, '')}`)
+      said(`${x.name} isn't on in this turn: ${bareWhy(x, e)}`)
     }
   return out
+}
+
+// U36: Settings › Tools' Test: one of them started as a turn's is (its sandbox, its vault's token, its bridge), asked what
+// tools it has and ended at once, its process group with it; why not, with its secrets masked. Nothing is kept of it
+const TEST_MS = 10_000
+const TEST_TOOLS = 100
+export async function botToolTest(o: { id?: string; name?: string }): Promise<BotToolTest> {
+  const b = findBot(o.id)
+  const x = b.tools?.find(t => t.name === o.name)
+  if (!x) throw new Error(`${b.name} has no tool ${String(o.name)}`)
+  const at = Date.now()
+  const shown = (t: string) => redact(scrub(b, t))
+  let err = ''
+  let br: Bridge | undefined
+  let c: Conn | undefined
+  let late: NodeJS.Timeout | undefined
+  let stop!: (e: Error) => void
+  const stopped = new Promise<never>((_, no) => (stop = no))
+  stopped.catch(() => {}) // one that comes after the answer
+  // its command's own end: the client behind the bridge doesn't see it
+  const spawned = (kid: ChildProcess) => (own(kid, `${b.name}: a test of ${x.name}`), void kid.once('close', () => stop(new Error('it ended before it answered'))))
+  try {
+    br = await toolBridge(b, x, botBox(b, b.backend ?? state.settings?.ai?.backend ?? 'openrouter', [], true), n => secretFile(n, 'nonce'), spawned, t => void (err = (err + t).slice(-4000)))
+    const conn = (c = stdio(br.server, tmpdir(), () => {}))
+    const ask = async () => {
+      await conn.req('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'laki', version: '1' } })
+      conn.notify('notifications/initialized')
+      const tools: { name?: unknown; description?: unknown }[] = []
+      for (let cursor: unknown; ; ) {
+        const r = (await conn.req('tools/list', cursor ? { cursor } : {})) as { tools?: unknown; nextCursor?: unknown } | undefined
+        if (Array.isArray(r?.tools)) tools.push(...r.tools)
+        if (!(cursor = r?.nextCursor) || tools.length >= TEST_TOOLS) return tools
+      }
+    }
+    late = setTimeout(() => stop(new Error(`no answer in ${TEST_MS / 1000} seconds`)), TEST_MS)
+    const tools = await Promise.race([ask(), stopped])
+    return { ok: true, ms: Date.now() - at, tools: tools.filter(t => typeof t?.name === 'string').slice(0, TEST_TOOLS).map(t => ({ name: shown(String(t.name)), ...(typeof t.description === 'string' && t.description.trim() && { description: shown(t.description).replace(/\s+/g, ' ').trim().slice(0, 200) }) })) }
+  } catch (e) {
+    // with what its command said: from its first line of an error, 4 lines, no stack
+    const said = printed(err).split('\n').filter(l => l.trim() && !/^\s+at /.test(l))
+    const from = said.findIndex(l => /error|cannot|not found|denied|no such/i.test(l))
+    throw new Error(shown([bareWhy(x, e), (from < 0 ? said.slice(-4) : said.slice(from, from + 4)).join('\n')].filter(Boolean).join(': ')))
+  } finally {
+    clearTimeout(late)
+    c?.close()
+    br?.close()
+  }
 }
 
 // an address's server for one connection: each line its CLI writes POSTed there, the messages of each answer (one JSON,
@@ -96,15 +153,23 @@ function httpMcp(sock: Socket, name: string, url: string, token?: { name: string
   const answer = (m: unknown) => {
     version ||= (m as { result?: { protocolVersion?: string } })?.result?.protocolVersion ?? ''
     const line = JSON.stringify(m)
-    if (sock.writable) sock.write(`${token ? line.split(token.value).join(`[vault:${token.name}]`) : line}\n`)
+    if (sock.writable) sock.write(`${token ? scrubOne(token.name, token.value, line) : line}\n`)
+  }
+  // S36: an address of this Mac's as it is, never one of Laki's own ports (its claude proxy may have started since); any
+  // other checked by what its name resolves to, through the Outbound proxy when set (netAddr.ts): a token never goes to a
+  // private network's. No redirect followed either way
+  const u = new URL(url)
+  const send = (method: string, signal: AbortSignal, body?: string) => {
+    if (isLakis(u)) throw new Error(`${u.host} is Laki's own`)
+    return isLocal(u) ? fetch(url, { method, body, headers: headers(), redirect: 'error', signal }) : fetchPublic(url, { method, body, headers: headers(), signal })
   }
   const post = async (line: string) => {
     let id: unknown
     try {
       id = (JSON.parse(line) as { id?: unknown }).id
-      const r = await fetch(url, { method: 'POST', body: line, headers: headers(), redirect: 'error', signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(CALL_MS)]) })
+      const r = await send('POST', AbortSignal.any([ctl.signal, AbortSignal.timeout(CALL_MS)]), line)
       session = r.headers.get('mcp-session-id') ?? session
-      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      if (!r.ok) throw (void r.body?.cancel().catch(() => {}), new Error(`HTTP ${r.status}`))
       for await (const m of messages(r)) answer(m)
     } catch (e) {
       const why = ((e as Error).cause as Error | undefined)?.message || (e as Error).message
@@ -123,7 +188,7 @@ function httpMcp(sock: Socket, name: string, url: string, token?: { name: string
   })
   return () => {
     ctl.abort()
-    if (session) fetch(url, { method: 'DELETE', headers: headers(), redirect: 'error', signal: AbortSignal.timeout(5000) }).catch(() => {}) // told it's over; one that doesn't hear drops it by itself
+    if (session) (async () => (await send('DELETE', AbortSignal.timeout(5000))).body?.cancel())().catch(() => {}) // told it's over; one that doesn't hear drops it by itself
   }
 }
 async function* messages(r: Response): AsyncGenerator<unknown> {

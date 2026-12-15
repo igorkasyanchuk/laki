@@ -1380,9 +1380,9 @@ function command(r: FlowRun, b: Block) {
   const child = spawnIn(r, ws, cmd, vals)
   procs.set(r.id, child)
   let out = ''
-  const take = (d: Buffer) => (out = (out + d.toString()).slice(-64000))
-  child.stdout!.on('data', take)
-  child.stderr!.on('data', take)
+  const take = (d: string) => (out = (out + d).slice(-64000))
+  child.stdout!.setEncoding('utf8').on('data', take)
+  child.stderr!.setEncoding('utf8').on('data', take)
   const min = b.timeout ?? RUN_TIMEOUT
   let late = false
   const timer = setTimeout(() => ((late = true), kill(child)), min * 60000)
@@ -1653,9 +1653,9 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
       if (signal.aborted) return ok({ exit: 'fail', why: 'stopped', vars: {} })
       const child = spawnIn(r, ws, cmd, env)
       let out = ''
-      const take = (d: Buffer) => (out = (out + d.toString()).slice(-64000))
-      child.stdout!.on('data', take)
-      child.stderr!.on('data', take)
+      const take = (d: string) => (out = (out + d).slice(-64000))
+      child.stdout!.setEncoding('utf8').on('data', take)
+      child.stderr!.setEncoding('utf8').on('data', take)
       const stop = () => kill(child)
       signal.addEventListener('abort', stop, { once: true })
       child.on('error', e => (out += `\n${e.message}`))

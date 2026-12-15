@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { dayOf, type Meter, meterCost, meterNew, meterOf } from '../src/daemon/share.ts'
 import { costOf, PRICE_OWN, partsOf, partsTokens, pricesDate, priceOf } from '../src/shared/types.ts'
-import { fresh, until } from './helpers.ts'
+import { fresh, sleep, until } from './helpers.ts'
 
 const line = (o: object) => `${JSON.stringify(o)}\n`
 const now = Date.parse('2026-10-21T12:00:00Z')
@@ -742,6 +742,56 @@ test('B7: the skills a chat loaded, in that order: claude\'s Skill calls and bas
   const c = meterOf('codex', l({ type: 'response_item', payload: { type: 'function_call', name: 'shell', arguments: JSON.stringify({ command: ['bash', '-lc', 'cat ~/.codex/skills/laki/SKILL.md'] }) } }), meterNew())
   assert.deepEqual(c.skills, [{ name: 'laki', path: '~/.codex/skills/laki' }])
   assert.equal(meterOf('claude', tool('Bash', { command: 'ls' }), meterNew()).skills, undefined, 'none: no list')
+})
+
+test('R38: a plan limit that resets: over its spend cap or with its queue held, nothing is typed: continue waits first in its queue, once', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200', LAKI_FALLBACK_MS: '200' } })
+  const limit = (h: number) => ({ last_assistant_message: `You've hit your limit · resets in ${h} hours` })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', cap: '$1' })
+  const t0 = () => rig.tab(ws.id)
+  const tab = await until(async () => (x => x?.last === 'answer: hi' && x)(await t0()), 'its first turn')
+  const reset = async (h: number) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(h) })
+    const at = await until(async () => (await t0()).limit, 'at its limit')
+    await rig.rpc('watchLimits', { now: at + 61_000 })
+    return t0()
+  }
+  // held (Stop all)
+  await rig.rpc('send', { target: tab.id, text: 'slow one' })
+  await until(async () => /esc to interrupt/.test(await rig.screen(tab.id)), 'its turn')
+  await rig.rpc('send', { target: tab.id, text: 'later', whenIdle: true })
+  await rig.rpc('stopAll', {})
+  await until(async () => (x => x.status === 'idle' && x.queueHeld)(await t0()), 'stopped, its queue held')
+  for (const h of [2, 3]) {
+    const x = await reset(h)
+    assert.deepEqual([x.limit, x.status, x.queue, x.queueHeld], [undefined, 'idle', ['continue', 'later'], true], 'once, however many resets')
+  }
+  await rig.rpc('queueResume', { tab: tab.id })
+  await until(async () => (x => x.last === 'answer: later' && !x.queue)(await t0()), 'resumed: both went')
+  assert.match(await rig.screen(tab.id), /answer: continue[\s\S]*answer: later/)
+  // over its cap: $1.05 of $1
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'chat-1.jsonl'), line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'a', model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: 42000 } } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  const over = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).capOver
+  await until(over, 'over')
+  const turns = async () => (await rig.screen(tab.id)).match(/answer: continue/g)?.length ?? 0
+  const n = await turns()
+  const x = await reset(4)
+  assert.deepEqual([x.limit, x.status, x.queue], [undefined, 'idle', ['continue']])
+  // Auto fallback: on the next account, and the same there
+  mkdirSync(join(rig.home, '.claude'), { recursive: true })
+  const work = await rig.rpc('accountAdd', { agent: 'claude', name: 'Work' })
+  await rig.rpc('settingsSet', { limitFallback: { claude: ['home', work.id] } })
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(5) })
+  await until(async () => (await t0()).account === work.id, 'on Work')
+  await sleep(1500) // its prompt is up: continue would have been typed
+  assert.deepEqual([(await t0()).queue, await turns() <= n], [['continue'], true])
+  assert.ok(await over())
+  await rig.rpc('wsCapRaise', { ws: ws.id, usd: 5 })
+  await until(async () => (y => y.last === 'answer: continue' && !y.queue)(await t0()), 'raised: it goes on')
 })
 
 test("cap: a workspace's spend cap: 80% one notice; 100% stops its turn and asks; what you send waits; Add again lets it through", async t => {

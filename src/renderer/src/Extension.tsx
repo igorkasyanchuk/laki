@@ -14,7 +14,7 @@ import { ago } from '../../shared/widget'
 import { widgetPrompt } from '../../shared/widgetGuide'
 import { STARTER_KINDS, STARTERS } from '../../shared/widgetStarters'
 import type { UiProblem } from '../../shared/widgetUi'
-import { BACKENDS, Message, openAsks, Tools, turns, yourMsgs } from './Ai'
+import { BACKENDS, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
 import { api as daemon, bridge } from './api'
 import type { DeskAsk } from './Desk'
@@ -297,7 +297,7 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
     setImages([])
     void go(sent.text, sent.images.map(i => i.path)).then(ok => ok || (setText(sent.text), setImages(sent.images)))
   }
-  const pick = (id: string, n: number, only?: string[]) => said(daemon.call('aiAnswer', { id, n, chat, only }), 'Not answered')
+  const pick = (id: string, n: number, only?: string[], picks?: Picks) => said(daemon.call('aiAnswer', { id, n, chat, only, picks }), 'Not answered')
   const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
   const open = openAsks(d?.chat)
   const groups = d ? turns(d.chat) : []

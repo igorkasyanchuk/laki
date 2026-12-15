@@ -20,7 +20,7 @@ import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import type { BotPrompt, BotQuiet } from '../shared/types.ts'
+import type { AiAsk, BotAskCard, BotPrompt, BotQuiet } from '../shared/types.ts'
 import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -344,7 +344,7 @@ export type BoxRun = { cmd: string; args: string[]; done: () => void }
 // wrap's read: the call's own files in the data folder (its MCP config, instructions), made before it starts; sockets: its
 // laki mcp's (ai.ts mcpBridge), reached whatever its network; tool: a server of its own tools' (botTools.ts): neither
 // its CLI's config nor its account
-export function botBox(b: Bot, backend: AiBackend, write: string[] = []) {
+export function botBox(b: Bot, backend: AiBackend, write: string[] = [], beside = false /* a tool's Test: a turn at work keeps its proxy password */) {
   const bin = boxBin()
   if (!bin) throw new Error(BOX_MISSING)
   const linux = process.platform === 'linux'
@@ -352,7 +352,7 @@ export function botBox(b: Bot, backend: AiBackend, write: string[] = []) {
   mkdirSync(work, { recursive: true, mode: 0o700 })
   const folders = (b.folders ?? []).filter(f => existsSync(f.path))
   const writes = [work, ...folders.filter(f => f.write).map(f => f.path)]
-  const via = b.net?.length ? proxyFor(`bot-${b.id}`) : undefined // once a turn: a new password each call
+  const via = b.net?.length ? proxyFor(`bot-${b.id}`, beside) : undefined // once a turn: a new password each call
   const env: Record<string, string> = via ? { HTTPS_PROXY: via, HTTP_PROXY: via, https_proxy: via, http_proxy: via, NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1' } : {}
   const projects = state.projects.filter(p => !p.kind && !p.host && (!b.projects?.length || b.projects.includes(p.id))).map(p => p.path)
   const wrap = (cmd: string, args: string[], o: { read?: string[]; sockets?: string[]; tool?: true } = {}): BoxRun => {
@@ -816,7 +816,7 @@ export function botsView(): BotView[] | undefined {
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const asks = asksYou(b.id)
-    const lastSaid = said && plainLine(uiWords(doneAsked.has(b.id) ? said.text.replace(/^\s*Done:\s*/i, '') : said.text), 140) /* F15: a laki-ui block in words */ // R10: a Done: asked about: no notice yet
+    const lastSaid = said?.ask?.questions ? many(said.ask.questions) : said && plainLine(uiWords(doneAsked.has(b.id) ? said.text.replace(/^\s*Done:\s*/i, '') : said.text), 140) /* F15: a laki-ui block in words */ // R10: a Done: asked about: no notice yet
     const tasks = (b.tasks?.some(x => x.state === 'waiting' && !x.waitOn) ? b.tasks.map(waitGuess) : b.tasks)?.map(x => (x.spec ? { ...x, specShown: planBrief(x.spec.project, x.spec.slug) } : x)) // U13; A23: its spec's progress
     const claudeToken = signInOf(b)
     const batches = batchesOf(b.id) // W8
@@ -825,10 +825,20 @@ export function botsView(): BotView[] | undefined {
     const spentDay = botSpent(b) // L4: the bar's meter
     const capDay = botCapToday(b)
     return { ...b, tasks, ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
-      state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: { id: m.ask!.id, text: plainLine(m.text, 200), ...(m.ask!.act?.kind === 'vault' ? { options: [], vault: true as const } : { options: m.ask!.options.slice(0, 4) }) } })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
+      state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
 }
 // U9: the open question the Board's card shows (asksYou's: after your last message), the newest
+// and as its line there: a secret's, or a permission with more to read than the line holds (S35), is answered in its chat
+const ASK_LINE = 200
+const many = (qs: NonNullable<AiAsk['questions']>) => plainLine(`${qs.length} questions: ${qs[0].text}`, ASK_LINE) // U11
+function askCardOf(m: AiMsg): BotAskCard {
+  const ask = { id: m.ask!.id, text: plainLine(m.text, ASK_LINE) }
+  if (m.ask!.act?.kind === 'vault') return { ...ask, options: [], vault: true }
+  if (m.ask!.perm && (m.text.includes('\n') || plainLine(m.text, Infinity).length > ASK_LINE)) return { ...ask, options: [], open: true }
+  if (m.ask!.questions) return { ...ask, text: many(m.ask!.questions), options: [], open: true }
+  return { ...ask, options: m.ask!.options.slice(0, 4) }
+}
 const openAsk = (msgs: AiMsg[]) => msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen)
 // U9: what a waiting bot waits on: a task it marked waiting, its soonest check-in or its routine's next run, whichever
 // first (a task: now)

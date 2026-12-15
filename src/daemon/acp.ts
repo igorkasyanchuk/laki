@@ -102,7 +102,7 @@ export class AcpPty implements Pty {
     this.child = spawn(o.file, o.args, { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
     this.pid = this.child.pid ?? 0
     createInterface({ input: this.child.stdout! }).on('line', l => this.line(l))
-    this.child.stderr!.on('data', (d: Buffer) => (this.err = (this.err + d.toString()).slice(-2000)))
+    this.child.stderr!.setEncoding('utf8').on('data', (d: string) => (this.err = (this.err + d).slice(-2000)))
     this.child.stdin!.on('error', () => {}) // it ended: what's written after goes nowhere
     this.child.on('error', e => this.print(`\r\n${e.message}\r\n`))
     this.child.on('exit', (code, sig) => {

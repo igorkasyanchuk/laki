@@ -3,7 +3,7 @@
 // cookies, no storage, no token of the app's) and a CSP that lets nothing out. No postMessage bridge: the app sends the
 // page nothing and listens to nothing from it. In a bot's chat a line that is only its path is a card; its frame is made
 // at Run, never by itself (a page in an old message or one a wake-up brought runs nothing)
-import { createContext, useContext, useEffect, useId, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
 import { Icon, IconButton, useEscape } from './ui'
@@ -12,35 +12,50 @@ export type PageInfo = { src: string; name: string; path: string; size: number; 
 const PAGE = /\.html?$/i
 export const isPage = (ref: string) => PAGE.test(ref.replace(/[?#].*$/, ''))
 
-// the page's address with the daemon's (the window's port), or undefined: not a page of this bot's
-export function usePage(bot: string, path: string | undefined) {
+// the page's address with the daemon's (the window's port)
+export const pageInfo = (bot: string, path: string) => Promise.all([api.call<PageInfo>('botPage', { id: bot, path }), daemonBase()]).then(([p, base]) => ({ ...p, src: base + p.src }))
+// a page and its Reload: read again (its size, whether it asks for the web now), its frame made anew (rev is its key; the
+// daemon sends it no-store). One that fails (the file gone) still makes the frame anew, which says so
+function useReload(bot: string, at: PageInfo | null | undefined) {
+  const [now, setNow] = useState<{ at: PageInfo; info: PageInfo }>()
+  const [rev, setRev] = useState(0)
+  const info = at && now?.at === at ? now.info : at // its own: not the one read for another path
+  const reload = () => void (at && pageInfo(bot, at.path).then(p => setNow({ at, info: p }), () => undefined).then(() => setRev(n => n + 1)))
+  return { info, rev, reload }
+}
+// undefined: being read; null: not a page of this bot's
+function usePage(bot: string, path: string) {
   const [info, setInfo] = useState<PageInfo | null>()
   useEffect(() => {
     let live = true
     setInfo(undefined)
-    if (!path) return
-    void Promise.all([api.call<PageInfo>('botPage', { id: bot, path }), daemonBase()]).then(
-      ([p, base]) => live && setInfo({ ...p, src: base + p.src }),
-      () => live && setInfo(null), // not its page (a link elsewhere, a file gone): the line as text
+    void pageInfo(bot, path).then(
+      p => live && setInfo(p),
+      () => live && setInfo(null), // a link elsewhere, a file gone: the line as text
     )
     return () => void (live = false)
   }, [bot, path])
   return info
 }
+const Frame = ({ info, className = '' }: { info: PageInfo; className?: string }) => <iframe className={`bot-page-frame ${className}`} title={info.name} src={info.src} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+const Web = ({ info }: { info: PageInfo }) => (info.web ? <p className="warn small bot-page-web">This page asked for the web; pages here run offline</p> : null)
 
-// in .app itself (Watch.tsx's way): from inside the Bots page its fixed box sat under the page's head and the rail, the
-// bar with its × out of sight
-export function BotPageModal({ info, onClose }: { info: PageInfo; onClose: () => void }) {
+// a page from its Artifacts tab, over the window, in .app itself (Watch.tsx's way): from inside the Bots page its fixed
+// box sat under the page's head and the rail, the bar with its × out of sight
+export function BotPageModal({ bot, info: at, onClose }: { bot: string; info: PageInfo; onClose: () => void }) {
+  const { info, rev, reload } = useReload(bot, at)
   useEscape(onClose)
   return createPortal(
-    <div className="bot-page-modal" role="dialog" aria-label={info.name}>
+    <div className="bot-page-modal" role="dialog" aria-label={at.name}>
       <div className="bot-page-bar">
-        <span className="eyebrow">{info.name}</span>
+        <span className="eyebrow">{at.name}</span>
         <span className="hint">no requests out · Esc closes</span>
         <span className="grow" />
+        <IconButton icon="refresh" title="Reload the page" onClick={reload} />
         <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
       </div>
-      <iframe className="bot-page-frame big" title={info.name} src={info.src} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+      <Web info={info!} />
+      <Frame key={rev} info={info!} className="big" />
     </div>,
     document.querySelector('.app') ?? document.body,
   )
@@ -58,35 +73,53 @@ export function PageRuns({ children }: { children: React.ReactNode }) {
 }
 
 const folder = (p: string) => p.replace(/\/[^/]*$/, '')
+// Esc only while it's over the window: each useEscape takes the key from everything else
+const OnEscape = ({ run }: { run: () => void }) => (useEscape(run), null)
+// Run: its frame in the chat, as tall as you drag it. Open: the same card over the window, its frame never made anew (a
+// moved iframe loads again), so what you did in the page stays; the top layer (a popover) gets it past the Bots page's
+// own stacking and scroll
 export function PageCard({ bot, path, fallback }: { bot: string; path: string; fallback: React.ReactNode }) {
-  const info = usePage(bot, path)
+  const { info, rev, reload } = useReload(bot, usePage(bot, path))
   const runs = useContext(Runs)
   const k = useId()
-  const [big, setBig] = useState(false)
-  if (!info) return <>{fallback}</>
+  const card = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
   const on = !!runs?.on.includes(k)
+  const big = on && open
+  useLayoutEffect(() => {
+    if (!big) return
+    card.current?.showPopover()
+    card.current?.focus() // Esc is the window's, not a page's that had the keys
+  }, [big])
+  if (!info) return <>{fallback}</>
   return (
-    <div className="bot-page-card">
+    <div ref={card} className={`bot-page-card ${big ? 'big' : ''}`} popover={big ? 'manual' : undefined} role={big ? 'dialog' : undefined} aria-label={big ? info.name : undefined} tabIndex={-1}>
+      {big && <OnEscape run={() => setOpen(false)} />}
       <div className="bot-page-head">
         <Icon name="globe" size={13} />
         <b>{info.name}</b>
-        <span className="muted small">page · no network</span>
+        <span className="muted small">{big ? 'no requests out · Esc goes back to the chat' : 'page · no network'}</span>
         <span className="grow" />
-        {on && <IconButton icon="stop" title="Stop the page" onClick={() => runs?.stop(k)} />}
-        <button type="button" className="small" onClick={() => setBig(true)}>
-          Open
-        </button>
+        {on && <IconButton icon="refresh" title="Reload the page" onClick={reload} />}
+        {on && !big && <IconButton icon="stop" title="Stop the page" onClick={() => runs?.stop(k)} />}
+        {!big && (
+          <button type="button" className="small" onClick={() => (on || runs?.run(k), setOpen(true))}>
+            Open
+          </button>
+        )}
         {bridge?.openPath && <IconButton icon="folder" title="Show in Finder" onClick={() => void bridge!.openPath!(folder(info.path))} />}
+        {big && <IconButton icon="x" title="Back to the chat (Esc)" onClick={() => setOpen(false)} />}
       </div>
-      {info.web && <p className="warn small bot-page-web">This page asked for the web; pages here run offline</p>}
+      <Web info={info} />
       {on ? (
-        <iframe className="bot-page-frame" title={info.name} src={info.src} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy" />
+        <div className="bot-page-box">
+          <Frame key={rev} info={info} />
+        </div>
       ) : (
-        <button type="button" className="bot-page-run" onClick={() => runs?.run(k)} aria-label={`Run ${info.name}`}>
+        <button type="button" className="bot-page-run" onClick={() => (setOpen(false), runs?.run(k))} aria-label={`Run ${info.name}`}>
           <Icon name="run" size={14} /> Run
         </button>
       )}
-      {big && <BotPageModal info={info} onClose={() => setBig(false)} />}
     </div>
   )
 }

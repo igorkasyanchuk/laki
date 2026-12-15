@@ -152,11 +152,11 @@ export async function proxyUp(at: string, h: ProxyHooks) {
   server = s
   keep()
 }
-// a wrapped tab's proxy URL as it starts: a new password each start
-export function proxyFor(tab: string): string {
+// a wrapped tab's proxy URL as it starts: a new password each start; keep: the one it has (a bot's turn may be using it)
+export function proxyFor(tab: string, keepIt = false): string {
   if (!server) throw new Error("the wrapper sandbox's network proxy isn't running")
   if (!/^[\w-]+$/.test(tab)) throw new Error(`not a tab's id: ${tab}`)
-  const pw = randomBytes(18).toString('hex')
+  const pw = (keepIt && pass.get(tab)) || randomBytes(18).toString('hex')
   pass.set(tab, pw)
   keep()
   return `http://${tab}:${pw}@127.0.0.1:${(server.address() as AddressInfo).port}`

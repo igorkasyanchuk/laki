@@ -1,27 +1,50 @@
 // Laki Speech, run (native/laki-speech.swift): one at a time, the talk pill's (On this Mac) or a window's (Settings ›
 // Voice › Live transcription); a new one stops the one before. No electron here: test/talk.test.ts runs it on a fake
 import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { pidRunning } from '../shared/conn.ts'
 import { speechLine, type SpeechLine } from '../shared/speech.ts'
 
 export type SpeechEnd = { text: string; audio?: string; error?: string } // what it heard, its recording (a WAV in base64, asked for), or why none
 export type SpeechRun = { stop: (keep: boolean) => void; done: Promise<SpeechEnd> }
 
 const KILL_MS = 5000 // asked to stop: its own final takes 3 s at most
+// The window and the pill stop a recording at 5 minutes (VOICE_MAX_MS); past this it stops by itself, kept: 9 minutes of
+// 16 kHz mono is 17.3 MB, under the 18 MB the daemon takes (ai.ts MAX_AUDIO, in base64; laki-speech.swift WAV_MAX)
+const RUN_MS = 9 * 60_000
+const WAV_MAX = 18 << 20
 const EMPTY = 6000 // a WAV under this is its header alone (AVAudioFile's takes 4,096 bytes): nothing recorded
 let now: ChildProcess | null = null
 
+// The folders of recordings a crash left (their exit never ran): as Laki starts. One names the process it's of, so another
+// Laki's that still listens stays; none named (an older Laki's), or that number another program's by now: by its age
+const DIR = 'laki-voice-'
+export function speechSweep() {
+  let names: string[] = []
+  try {
+    names = readdirSync(tmpdir())
+  } catch {} // a TMPDIR that's gone: nothing of ours to find
+  for (const n of names) {
+    if (!n.startsWith(DIR)) continue
+    const at = join(tmpdir(), n)
+    const pid = Number(/^(\d+)-/.exec(n.slice(DIR.length))?.[1])
+    try {
+      if ((pid && !pidRunning(pid)) || Date.now() - statSync(at).mtimeMs > 2 * RUN_MS) rmSync(at, { recursive: true, force: true })
+    } catch {} // gone meanwhile, or not ours
+  }
+}
+
 // wav: it keeps what it hears as a 16 kHz mono WAV too, for the cloud's or a Whisper's exact text after: in a folder of
-// its own (0700, the file 0600), read once as it ends, kept (stop(true)) or not, and always deleted
-export function speechRun(bin: string, o: { locale: string; words?: string[]; wav?: boolean }, to: (x: SpeechLine | { kind: 'end' }) => void): SpeechRun {
+// its own (0700, the file 0600), read once as it ends, kept (stop(true)) or not, and always deleted. max: its length, in ms
+export function speechRun(bin: string, o: { locale: string; words?: string[]; wav?: boolean }, to: (x: SpeechLine | { kind: 'end' }) => void, max = RUN_MS): SpeechRun {
   now?.kill()
-  const tmp = o.wav ? mkdtempSync(join(tmpdir(), 'laki-voice-')) : ''
+  const tmp = o.wav ? mkdtempSync(join(tmpdir(), `${DIR}${process.pid}-`)) : ''
   const file = tmp && join(tmp, 'a.wav')
   const wipe = () => tmp && rmSync(tmp, { recursive: true, force: true })
-  if (tmp) process.once('exit', wipe) // quit while it listens: no finally runs then. ponytail: a crash leaves it to macOS
+  if (tmp) process.once('exit', wipe) // quit while it listens: no finally runs then (a crash: speechSweep)
   let keep = true
   let end: SpeechEnd = { text: '' }
   const heard = (x: SpeechLine) => {
@@ -43,8 +66,9 @@ export function speechRun(bin: string, o: { locale: string; words?: string[]; wa
       await ran
       if (!keep) end = { text: '' }
       else if (file) {
-        const b = readFileSync(file)
-        if (b.length > EMPTY) end.audio = b.toString('base64')
+        const size = statSync(file).size
+        if (size > WAV_MAX) end.error ??= 'The recording is too long to write down: 9 minutes at most'
+        else if (size > EMPTY) end.audio = readFileSync(file, 'base64')
       }
     } catch (e) {
       end.error ??= (e as Error).message
@@ -57,16 +81,15 @@ export function speechRun(bin: string, o: { locale: string; words?: string[]; wa
     return end
   })()
   let late: NodeJS.Timeout | undefined
-  void ran.then(() => clearTimeout(late), () => {})
-  return {
-    done,
-    stop: k => {
-      if (!k) keep = false
-      if (k) p?.stdin?.end('\n')
-      else p?.kill()
-      late ??= setTimeout(() => p?.kill('SIGKILL'), KILL_MS).unref()
-    },
+  const stop = (k: boolean) => {
+    if (!k) keep = false
+    if (k) p?.stdin?.end('\n')
+    else p?.kill()
+    late ??= setTimeout(() => p?.kill('SIGKILL'), KILL_MS).unref()
   }
+  const cap = setTimeout(() => stop(true), max).unref()
+  void ran.then(() => (clearTimeout(cap), clearTimeout(late)), () => clearTimeout(cap))
+  return { done, stop }
 }
 
 // a window's recordings (Live transcription): by, its WebContents; id, the page's own count of them. A new one takes the

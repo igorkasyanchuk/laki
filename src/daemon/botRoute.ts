@@ -5,11 +5,11 @@
 // place and nothing more: no tools, nothing started. What it reads of the threads (titles, workspaces' names, last
 // lines) is data, fenced; the user's Dispatch rules (Bot.routes) are the user's own words
 import { randomBytes } from 'node:crypto'
-import { type AiAct, type AiMsg, askOpen, type Bot, type BotRoute, type Workspace } from '../shared/types.ts'
+import { type AiAct, type AiMsg, askOpen, type Bot, type BotRoute, botsOn, type Workspace } from '../shared/types.ts'
 import { fenced } from '../shared/fence.ts'
 import { input, rtOf, sessions, state } from './core.ts'
 import { aiOnce, routeInner } from './ai.ts'
-import { botChat, botFollow, botThread, findBot } from './bots.ts'
+import { botChat, botFollow, botMsgs, botThread, findBot } from './bots.ts'
 
 export const ROUTE_MS = 5000
 export const ROUTES_MAX = 2000 // the user's Dispatch rules, at most
@@ -85,12 +85,14 @@ const title = (b: Bot, id?: string) => b.threads?.find(t => t.id === id)?.title 
 const firstLine = (s: string) => s.replace(/\n\nMentioned:\n[\s\S]*$/, '').split('\n').find(l => l.trim())?.trim().slice(0, 60) ?? 'A task'
 // a router bot's main chat, the user's own message: where it goes, then there. undefined: a turn here as before (it says
 // nothing more). The box's thread (target) is sure; else the model, ROUTE_MS at most (busy meanwhile: what's sent then
-// waits in the queue, routed one by one)
-export async function dispatch(b: Bot, chat: string, text: string, images: string[], target: string | undefined, ask: Ask, onCost: (usd?: number) => void): Promise<{ text: string } | undefined> {
+// waits in the queue, routed one by one). stopped: your Stop while the model was asked (or the bot's): the message stays
+// in the chat, no turn for it
+export async function dispatch(b: Bot, chat: string, text: string, images: string[], target: string | undefined, ask: Ask, onCost: (usd?: number) => void): Promise<{ text: string; stopped?: true } | undefined> {
   let r: (BotRoute & { sure?: boolean; rank?: string[] }) | undefined = routeSure(b, text, target)
   if (!r) {
     const ctl = new AbortController()
-    routeInner.hold(chat, () => ctl.abort())
+    let stopped = false as boolean // set by hold's; never ROUTE_MS's own abort: that one is 'here'
+    routeInner.hold(chat, () => ((stopped = true), ctl.abort()))
     try {
       const out = await Promise.race([aiOnce({ system: SYS, prompt: routePrompt(b, text), ask: `${b.name}: Dispatch`, json: true, fast: true, via: { backend: b.backend ?? state.settings?.ai?.backend ?? 'openrouter', preset: b.preset }, signal: ctl.signal, onCall: x => onCost(x.cost) }), new Promise<string>((_, no) => setTimeout(() => (ctl.abort(), no(new Error('slow'))), ROUTE_MS).unref())])
       r = routeParse(b, out)
@@ -98,6 +100,11 @@ export async function dispatch(b: Bot, chat: string, text: string, images: strin
       r = undefined
     } finally {
       routeInner.free(chat)
+    }
+    if (stopped) {
+      routeInner.say(chat, 'user', text, images)
+      routeInner.say(chat, 'error', 'stopped')
+      return { text: '', stopped }
     }
   }
   if (!r || r.to === 'here') return
@@ -126,8 +133,28 @@ function waitFor(b: Bot, chat: string, text: string, images: string[], rank: str
   const id = randomBytes(6).toString('hex')
   routeInner.msgs(chat).push({ role: 'ai', text: 'Where does this go?', at: Date.now(), ask: { id, options, act: { kind: 'route', id: b.id, ids: rank, label: 'Dispatch', text: String(m.at) } } })
   routeInner.changed(chat)
-  waits.set(id, setTimeout(() => (c => c?.ask && c.ask.picked === undefined && ((c.ask.picked = 'Answer here (10 minutes)'), routePick(b, chat, c.ask.act!, options.length - 1)))(routeInner.msgs(chat).find(x => x.ask?.id === id)), WAIT_MS).unref())
+  hereAfter(b.id, id, WAIT_MS)
   return { text: '→ waits: where does it go? (pick in Laki)' }
+}
+function hereAfter(bot: string, card: string, ms: number) {
+  if (waits.has(card)) return
+  const late = () => {
+    waits.delete(card)
+    const b = state.bots?.find(x => x.id === bot) // none: deleted meanwhile
+    const c = b && routeInner.msgs(botChat(bot)).find(x => x.ask?.id === card)
+    if (!b || !c?.ask?.act || !askOpen(c)) return
+    c.ask.picked = 'Answer here (10 minutes)'
+    routePick(b, botChat(bot), c.ask.act, c.ask.options.length - 1)
+  }
+  waits.set(card, setTimeout(late, ms).unref())
+}
+// as the daemon starts (main.ts): the cards left open by the one before, each what was left of its 10 minutes (past
+// them: now)
+export function routeResume() {
+  if (!botsOn(state.settings)) return
+  for (const b of state.bots ?? [])
+    if (b.router && !b.off)
+      for (const m of botMsgs(b.id)) if (askOpen(m) && m.ask!.act?.kind === 'route') hereAfter(b.id, m.ask!.id, Math.min(WAIT_MS, Math.max(0, (m.at ?? 0) + WAIT_MS - Date.now())))
 }
 // the card's pick (ai.ts aiAnswer): a thread it ranked, New task or Answer here; by you
 export function routePick(b: Bot, chat: string, act: AiAct, n: number, ask: Ask = routeInner.ask) {

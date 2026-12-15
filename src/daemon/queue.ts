@@ -385,9 +385,19 @@ export function fallback(tab: Tab, until: number, now = Date.now()): string | un
   rtOf(tab.id).last = `At its plan limit on ${name(here)}: it goes on on ${name(next)}.`
   wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; goes on on ${name(next)}`)
   const s = sessions.get(tab.id)
-  if (s) whenPrompt(s, () => (typeInto(s, 'continue'), (rtOf(tab.id).status = 'running'), changed()))
+  if (s) whenPrompt(s, () => (goOn(tab, s), changed()))
   changed()
   return next
+}
+
+// its turn goes on after a plan limit: continue typed; over a spend cap, or with its queue held (Stop all), nothing is
+// typed for it: first in its queue instead, sent as the cap is raised or the queue resumed (deliver)
+function goOn(tab: Tab, s: Session) {
+  if (!tab.queueHeld && !capOver(tab.workspace)) return void typeInto(s, 'continue'), void (rtOf(tab.id).status = 'running')
+  if (tab.queue?.[0] === 'continue') return
+  tab.queue = ['continue', ...(tab.queue ?? [])]
+  save()
+  wsLog({ id: tab.workspace }, `${tab.name}: past its plan limit; continue waits first in its queue: ${tab.queueHeld ? 'you held it' : 'over the spend cap'}`)
 }
 
 export const RESUME_AFTER = 60_000
@@ -397,10 +407,8 @@ export function watchLimits(now = Date.now()) {
     if (!r.limit || now < r.limit + RESUME_AFTER) continue
     r.limit = undefined
     const s = sessions.get(id)
-    if (s && !s.exited && r.status === 'idle' && !/continuing automatically/i.test(s.screenText(8))) {
-      typeInto(s, 'continue')
-      r.status = 'running'
-    }
+    const tab = state.tabs.find(t => t.id === id)
+    if (tab && s && !s.exited && r.status === 'idle' && !/continuing automatically/i.test(s.screenText(8))) goOn(tab, s)
     changed()
   }
 }

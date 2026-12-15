@@ -10,12 +10,15 @@
 // SAVE_MS of a change loses that change (the RPCs that changed it already wrote)
 // A write that fails never throws: saveNow says false, the view says why (diskFull, else saveErr), main.ts' diskTick tries
 // again every 30 s and the window's Retry save (saveRetry) at once. A last write that fails at shutdown: said on stderr,
-// and the state dumped beside state.json (else in the temp folder) for you to put back by hand
+// and the state dumped beside state.json (else in the temp folder). The next start finds the one beside it (rescueLook,
+// core's load): state.unsaved, the view's unsavedRescue, until you put it back or discard it (dataBackup.ts stateRescue)
+// ponytail: one in the temp folder is put back by hand, as the log says: its name can't tell whose data folder it was
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { syncDir } from '../shared/conn.ts'
+import type { State, Unsaved } from '../shared/types.ts'
 import { STATE_V } from '../shared/update.ts'
 import { changed, freeBytes, log, state, statePath } from './core.ts'
 import { dir, inRig } from './dir.ts'
@@ -69,12 +72,35 @@ function rescue() {
   for (const to of [`${statePath}.unsaved-${Date.now()}.json`, join(tmpdir(), `laki-state-unsaved-${process.pid}-${Date.now()}.json`)])
     try {
       writeFileSync(to, envJson(state), { mode: 0o600, flag: 'wx' })
-      const said = `Laki: state.json not saved as it stopped (${why}). What it held is in ${to}: put it back as ${statePath} once that folder is writable`
+      const said = `Laki: state.json not saved as it stopped (${why}). What it held is in ${to}: ${to.startsWith(statePath) ? 'Laki offers to put it back as it starts again' : `put it back as ${statePath} once that folder is writable`}`
       log(said), process.stderr.write(`${said}\n`)
       return
     } catch {}
   const lost = `Laki: state.json not saved as it stopped (${why}), and no copy could be written: what changed since the last save is lost`
   log(lost), process.stderr.write(`${lost}\n`)
+}
+
+// R6: such a dump as state.json's reader would take it; one that isn't a state (cut short, not Laki's), or a newer
+// Laki's: none
+export function rescueRead(file: string): State | undefined {
+  try {
+    const s = JSON.parse(readFileSync(file, 'utf8')) as Partial<State> | null
+    return s && Array.isArray(s.projects) && Array.isArray(s.workspaces) && Array.isArray(s.tabs) && (Number(s.v) || 0) <= STATE_V ? (s as State) : undefined
+  } catch {
+    return undefined
+  }
+}
+// as the daemon starts (before it saves anything): the newest readable dump written after state.json was, else the one
+// found at an earlier start and not answered yet. Only said: what's loaded stays, the user picks
+export function rescueLook(had: Unsaved | undefined, root = dir): Unsaved | undefined {
+  const at = (f: string) => statSync(join(root, f), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  const since = at('state.json')
+  let names: string[] = []
+  try {
+    names = readdirSync(root).filter(f => /^state\.json\.unsaved-\d+\.json$/.test(f))
+  } catch {}
+  const found = names.map(file => ({ file, at: Math.round(at(file)), late: at(file) > since })).filter(x => x.late || x.file === had?.file).sort((x, y) => y.at - x.at).find(x => rescueRead(join(root, x.file)))
+  return found && { file: found.file, at: found.at }
 }
 
 // true: on disk. false: not (diskFull or saveErr says why; changed() once as it starts failing), kept in memory
