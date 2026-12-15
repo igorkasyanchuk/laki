@@ -161,7 +161,9 @@
   - `laki-ui` blocks: MarkdownView's `UiBlocks` context (unset: the JSON as code); Reader.tsx `UiBlock`: an element or
     `{ ui, data }` passing `uiCheck`, `uiHtml` in a shadow root through Widgets' `clean`, `uiBehave`: a `do: send`
     button's prompt to the agent, copy (at once only for words the block shows, none HIDDEN; else `ask` with the text,
-    over 2000 characters or HIDDEN refused), http(s) links; the laki skill's *Show it as UI in your answer*.
+    over 2000 characters or HIDDEN refused), http(s) links (S30, uiBlock.ts `openUrlCheck`: at once only where the block's
+    visible words name the link's whole host or it's the repo's GitHub, never a punycode one; else `ask` with the URL; a
+    sign-in in it or HIDDEN refused; each link's title says where it goes); the laki skill's *Show it as UI in your answer*.
 - One next step (`settings.nextStep`, on unless false; shared/nextStep.ts `nextStep`: a workspace's tabs, `check` and PR
   to one `Step`, `busy` while an agent or CI works; overlaps aren't one: Check overlaps, the row's ⇄): App's
   `stepOf`/`doStep`, `stepItem` (with `STEP_ICON`) first in `wsMore` (the toolbar's ⋯) and `wsMenu` (a row's ⋯ and right

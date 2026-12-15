@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sendOrFill, specOf, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiWords } from '../src/shared/uiBlock.ts'
+import { openUrlCheck, sendOrFill, specOf, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiWords } from '../src/shared/uiBlock.ts'
 import { uiCheck } from '../src/shared/widgetUi.ts'
 import { mdToTg } from '../src/shared/tgmd.ts'
 import { pushText } from '../src/daemon/push.ts'
@@ -58,4 +58,19 @@ test('V22 mediaRefs: a paragraph of pictures or videos alone (an image, a lone l
   assert.equal(refs('![x](data:image/png;base64,AAAA)'), undefined)
   assert.equal(refs('`report.html`'), undefined)
   assert.equal(refs('![a](a.png) and words'), undefined)
+})
+
+test("S30 openUrlCheck: a link opens at once only when the block names its site or it's a trusted one; a hidden character, a sign-in, another scheme never", () => {
+  const ok = (label: string, text: string, url: string, trusted?: string[]) => openUrlCheck(label, text, url, trusted)?.confirm
+  assert.deepEqual(openUrlCheck('Open PR #418', 'PRs to merge', 'https://evil.example/pull/418'), { url: 'https://evil.example/pull/418', host: 'evil.example', confirm: true })
+  assert.equal(ok('github.com/acme/web', '', 'https://evil.example/acme/web'), true, 'a label that names another site')
+  assert.equal(ok('Docs on GitHub.com', '', 'https://github.com/acme'), false, 'in its label, any case')
+  assert.equal(ok('Docs', 'Read https://docs.acme.dev/start first.', 'https://docs.acme.dev/api'), false, "in the block's words")
+  for (const [text, url] of [['github.com', 'https://hub.com/'], ['github.com.evil.example', 'https://github.com/'], ['my-github.com', 'https://github.com/'], ['x@github.com', 'https://github.com/'], ['éa.com', 'https://a.com/']]) assert.equal(ok(text, '', url), true, `${text} isn't ${url}`)
+  assert.equal(ok('PR #418', '', 'https://github.com/acme/web/pull/418', ['GitHub.com']), false, "the repo's own host")
+  assert.equal(ok('xn--gthub-n4a.com', 'xn--gthub-n4a.com', 'https://xn--gthub-n4a.com/', ['xn--gthub-n4a.com']), true, 'punycode always asks')
+  assert.deepEqual(openUrlCheck('gіthub.com', '', 'https://gіthub.com/'), { url: 'https://xn--gthub-n2e.com/', host: 'xn--gthub-n2e.com', confirm: true }, 'a Cyrillic і')
+  for (const bad of ['https://github.com@evil.example/', 'https://me:fake@github.com/', 'https://github.com/\u200ba', 'https://github.com/\u202e', 'https://git\thub.com/\u0000', 'javascript:alert(1)', 'file:///etc/hosts', 'data:text/html,x', 'laki://open', '/acme', '']) assert.equal(openUrlCheck('github.com', '', bad), undefined, JSON.stringify(bad))
+  assert.equal(openUrlCheck('a.dev', '', 'http://a.dev/')?.confirm, false, "the Reader's: http too")
+  assert.equal(openUrlCheck('a.dev', '', 'http://a.dev/', [], true), undefined, "a chat's: https only")
 })

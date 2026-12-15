@@ -793,8 +793,8 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
       if (p) p.then(done, () => done(false))
       else done(false)
     } else if (c) e.preventDefault(), send({ laki: 'copy', text: c.getAttribute('data-copy') })
-    else if (a) e.preventDefault(), send({ laki: 'open', url: a.getAttribute('href') })
-    else if (o) e.preventDefault(), send({ laki: 'open', url: o.getAttribute('data-open') })
+    else if (a) e.preventDefault(), send({ laki: 'open', url: a.getAttribute('href'), label: (a.textContent || '').trim() })
+    else if (o) e.preventDefault(), send({ laki: 'open', url: o.getAttribute('data-open'), label: (o.textContent || '').trim() })
     else if (b) e.preventDefault(), send({ laki: b.getAttribute('data-laki') })
     else if (!shut && !t.closest('button, input, select, textarea, label, summary, .k-sc, .k-dd-m, .k-pop-b, .k-cmp, [data-kit="full"]')) send({ laki: 'full' }) // .k-sc: a secret shown, to select; .k-cmp: a drag between pictures
   }

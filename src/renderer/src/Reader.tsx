@@ -348,7 +348,8 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
       {out.err ? <div className="warn small">{out.err}</div> : <pre className="rd-out-text">{out.got ? out.got.text || '(nothing yet)' : 'Loading…'}</pre>}
     </div>
   )
-  const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} />, [tab.id])
+  const repo = api.repo?.(tab.workspace)
+  const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} trusted={repo ? ['github.com'] : undefined} />, [tab.id, !!repo])
   // the chat's lines: what Tool calls in the Reader hides goes in runs, each one line (n steps hidden · Show)
   const running = tab.status === 'running'
   const shown = useMemo(() => readerShown(said ?? [], look.tools, running), [said, look.tools, running])
@@ -390,7 +391,6 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
     const t = wait > 0 ? setTimeout(read, wait) : (read(), undefined)
     return () => clearTimeout(t)
   }, [tab.id, said?.length])
-  const repo = api.repo?.(tab.workspace)
   const ghRepo = useMemo(() => ({ repo }), [repo])
   const pinLink = useMemo(() => api.pinLink && ((url: string, title: string) => api.pinLink!(tab, url, title)), [tab.id, !!api.pinLink])
   const fileRefs = useMemo(() => {

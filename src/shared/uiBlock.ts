@@ -1,6 +1,7 @@
 // F15: a ```laki-ui block in an answer (an agent's in the Reader, Laki AI's and a bot's in their chat): UI kit JSON
 // drawn with the kit's own controls (renderer UiBlock.tsx). What may be drawn, the model's few lines about it, and the
 // words it becomes where a chat's text leaves the app (Telegram, a push, the Bots list)
+import { HIDDEN } from './types.ts'
 import { isElement, UI, uiCheck, type UiElement } from './widgetUi.ts'
 
 export const UI_MAX = 16 << 10 // its JSON, as ai.ts LOOK_MAX
@@ -41,6 +42,17 @@ export function uiCap(text: string, max = UI_BLOCKS) {
 // a chat's button (do send): a prompt that is its label (trimmed, case aside) goes as your message; any other goes to the
 // box for you to read and send: an answer can't make you say words you didn't read
 export const sendOrFill = (label: string, prompt: string): 'send' | 'fill' => (!!label.trim() && label.trim().toLowerCase() === prompt.trim().toLowerCase() ? 'send' : 'fill')
+// S30: a block's link, before it opens: none (undefined) for a hidden character, a sign-in in it or another scheme
+// (httpsOnly, a chat's: https alone). confirm: you're asked first, unless the words you see name its whole host (not a
+// part of another: hub.com in github.com), or it's one of trustedHosts (your repo's). A punycode one always asks
+export function openUrlCheck(label: string, blockText: string, rawUrl: string, trustedHosts: readonly string[] = [], httpsOnly = false): { url: string; host: string; confirm: boolean } | undefined {
+  if (HIDDEN.test(rawUrl) || !URL.canParse(rawUrl)) return undefined
+  const u = new URL(rawUrl)
+  if (!(u.protocol === 'https:' || (u.protocol === 'http:' && !httpsOnly)) || u.username || u.password) return undefined
+  const host = u.hostname
+  const named = new RegExp(`(?<![\\p{L}\\p{N}_.@-])${host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, 'iu')
+  return { url: u.href, host, confirm: /(^|\.)xn--/i.test(host) || !(named.test(label) || named.test(blockText) || trustedHosts.some(h => h.toLowerCase() === host)) }
+}
 // where words only go: each block one line; V22: a picture on a line of its own (![what it shows](its path)), its words
 export const UI_WORDS = '(a chart: open Laki to see it)'
 const PIC_LINE = /^\s*!\[([^\]]*)\]\([^)\s]+\)\s*$/
