@@ -61,9 +61,8 @@ npm run dev                       # Electron + renderer dev server on :5199
   `codesign --verify --deep --strict` on the built app must pass. `npm run release` overrides it with the Developer ID
   in the Keychain (`.env`'s `LAKI_SIGN_ID`, gitignored: `.env.example`), the hardened runtime and notarization (`laki-notary`): what goes to
   `igorkasyanchuk/laki-releases`, a plain double-click everywhere.
-- package.json's `overrides`: minimatch 7–11.0.0 (electron-builder's own and `@electron/universal`'s, build tools only)
-  to 11 (GHSA-g3hv-75wg-m249); the older 3.x and 5.x copies stay (their API went in 11). Drop it once electron-builder
-  takes minimatch 11 itself; a pack's file list was the same with it.
+- package.json's `overrides` (build tools only; why each, when to drop: `docs/release.md`): minimatch 7–11.0.0 to 11, glob to 14
+  with `@electron/asar` 4 (3.x hangs on it), tar 8.
 - Licenses: each build writes `out/renderer/THIRD_PARTY_NOTICES.txt` (electron.vite.config.ts' `notices`: every npm
   package in a bundle, the daemon's `dependencies` and Electron, each with its own license files, then the fonts'
   `NOTICE.md`, `OFL.txt`, `HACK-LICENSE.md`); About's *Open-source licenses* opens it. `THIRD_PARTY_LICENSES.md` is

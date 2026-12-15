@@ -54,6 +54,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Test* on a bot's own tool starts it and lists what it offers, or says why it couldn't.
 - A spec diagram's node whose PR is merged while its agent still works says so, and doesn't count as done yet.
 - The sheet that asks you to allow a repo's workflow marks changed commands and prompts inside a parallel or a for-each too, and an agent's changed output schema.
+- Electron 45.7.0, with Chromium's, V8's, ANGLE's, Skia's and WebRTC's latest security fixes, for the window and every page Laki shows.
+- Two ways a WebSocket client could stop Laki's background service (memory, a crash) are closed (ws 8.23.2).
 
 ## 0.97.0 · Dec 15, 2026
 

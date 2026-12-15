@@ -23,8 +23,10 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    the daemon), a line per advisory (package, version, severity, id, the fix); a high or critical one fails unless
    `scripts/audit-allow.json` allows it (`{ id, package, reason, until }`: past its date it no longer does, and is named).
    The build tools' high and critical ones only warn. The registry not answering warns and passes, unless
-   `LAKI_AUDIT_STRICT=1` (release.sh sets it); `LAKI_SKIP_AUDIT=1` skips it loudly. package.json's minimatch override
-   (electron-builder's own copies) stays until electron-builder takes minimatch 11 itself.
+   `LAKI_AUDIT_STRICT=1` (release.sh sets it); `LAKI_SKIP_AUDIT=1` skips it loudly. package.json's `overrides`
+   (electron-builder's own copies, build tools only) stay until electron-builder takes them itself (27): minimatch
+   7–11.0.0 to 11 (GHSA-g3hv-75wg-m249; the older 3.x and 5.x copies stay, their API went in 11), glob to 14
+   (GHSA-c6wh-w8c3-cv3g) and, with it, `@electron/asar` to 4: 3.x calls glob with a callback, which 14 never calls.
    Then Laki AI's evals (`npm run eval:ai -- --release --model <id>`, `scripts/ai-evals.ts`): the asks marked
    `"release"` in `scripts/ai-evals.json` (a dozen, each tool group the evals cover once) against a real model; at most 2
    may fail (`--max-fail`). release.sh runs it on its `EVAL_MODEL` when `OPENROUTER_API_KEY` is set (from your
