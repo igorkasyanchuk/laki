@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { rpc, writeAtomic } from '../shared/conn.ts'
 import { speakable } from '../shared/speak.ts'
 import { speechLine } from '../shared/speech.ts'
-import { speechRun, type SpeechRun } from './speech.ts'
+import { liveStart, liveStop, speechRun, type SpeechRun } from './speech.ts'
 import { FN_MASK, type Hold, HOLD_MS, holdStep, OTHER_MASK, R_ALT_MASK } from '../shared/hold.ts'
 import type { View } from '../shared/types.ts'
 import { aiW, aiWin, earn, from, newWin, newWsWin, openLink, pageURL, privacySay, quickW, quickWin, screenOff, show, simWins, smoke, tabWins, tellShot, win } from './index.ts'
@@ -941,38 +941,31 @@ ipcMain.handle('talk-listen', async e => {
   const bin = speechBin()
   if (!bin || !floats.speech) return { error: "On this Mac isn't in this build: Settings › Voice › Talk key, Cloud" }
   const words = await speechWords()
-  const run = (listen = speechRun(bin, { locale: floats.speech, words }, x => talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', x)))
+  if (!fromTalk(e)) return { error: 'the pill closed' } // meanwhile: nothing would stop the mic
+  const run: SpeechRun = (listen = speechRun(bin, { locale: floats.speech, words }, x => listen === run && talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', x)))
   void run.done.then(() => listen === run && (listen = null))
   return {}
 })
 // Settings › Voice › Live transcription: the same engine for a window's mic (voice.ts), its words so far as you talk.
 // start: in locale, wav: keep the recording for the exact text after ({ none }: not in this build); stop: what it heard
-// (keep), else dropped. Its window closed, reloaded or gone: stopped, the mic never left on
-const live = new WeakMap<Electron.WebContents, SpeechRun>() // each window's last, till it asks what it heard (it may have ended by itself)
+// (keep), else dropped; id: the window's count of them (speech.ts liveStart). Its window closed, reloaded or gone: stopped,
+// the mic never left on
 const fromVoice = (e: Electron.IpcMainInvokeEvent) => from(e, 'new', 'ai', 'quick')
 ipcMain.handle('voice-live-can', e => fromVoice(e) && !!speechBin())
-ipcMain.handle('voice-live-start', async (e, locale: unknown, wav: unknown) => {
+ipcMain.handle('voice-live-start', async (e, locale: unknown, wav: unknown, id: unknown) => {
   if (!fromVoice(e)) return { error: "not Laki's window" }
   const bin = speechBin()
   if (!bin) return { none: true }
   if (typeof locale !== 'string' || !/^[\w-]{2,20}$/.test(locale)) return { error: 'which language?' }
   const by = e.sender
-  const words = await speechWords()
-  if (by.isDestroyed()) return { error: 'its window closed' }
-  const run = speechRun(bin, { locale, words, wav: wav === true }, x => !by.isDestroyed() && by.send('voice-live-ev', x))
+  const run = await liveStart(by, id, bin, async () => (words => (by.isDestroyed() ? undefined : { locale, words, wav: wav === true }))(await speechWords()), x => !by.isDestroyed() && by.send('voice-live-ev', x))
+  if (!run) return { error: 'its window closed, or another was started' }
   const drop = () => run.stop(false)
-  live.set(by, run)
   by.once('destroyed', drop).once('render-process-gone', drop).once('did-finish-load', drop)
   void run.done.then(() => by.isDestroyed() || by.off('destroyed', drop).off('render-process-gone', drop).off('did-finish-load', drop))
   return {}
 })
-ipcMain.handle('voice-live-stop', async (e, keep: unknown) => {
-  const run = fromVoice(e) ? live.get(e.sender) : undefined
-  if (!run) return { text: '' }
-  live.delete(e.sender)
-  run.stop(keep === true)
-  return keep === true ? run.done : { text: '' }
-})
+ipcMain.handle('voice-live-stop', (e, keep: unknown, id: unknown) => (fromVoice(e) ? liveStop(e.sender, id, keep === true) : { text: '' }))
 // a spoken yes or no to a waiting ask the pill offered (spokenMode said it may): the cards' answer, its option by n and label
 ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }

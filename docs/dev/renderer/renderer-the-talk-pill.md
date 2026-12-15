@@ -23,7 +23,8 @@
   recognize on device: its `no-on-device` error, and Settings says so with *Use Cloud*.
   Live transcription (B4, `voice.live`, on only if true; types.ts `liveOn`: where main's `voice-live-can` says the build
   has it): the same helper for a window's mic. Main's speech.ts `speechRun` runs it, one at a time, the pill's or a
-  window's (a new one stops the one before, which keeps what it heard); `voice-live-start` (locale, `wav`),
+  window's (a new one stops the one before, which keeps what it heard); `voice-live-start` (locale, `wav`, its id: the page's
+  count, so a dropped one's late end or stop never reaches the next: speech.ts `liveStart`, `liveStop`),
   `voice-live-ev` (its lines, to the window that asked), `voice-live-stop` (keep: the final text and, with `--wav`, the
   recording in base64; else dropped); its window closed, reloaded or crashed: stopped. `--wav`: 16 kHz mono 16-bit, a
   0600 file in a 0700 folder of main's, read once as it ends and deleted in `finally`. voice.ts `liveStart` takes the

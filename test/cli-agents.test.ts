@@ -417,9 +417,11 @@ test('laki secret: a masked card on the tab; the value only in a 0600 file in a 
   const storage = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).storage
   mkdirSync(join(storage, '.laki-secrets'))
   writeFileSync(join(storage, '.laki-secrets', 'key-abc123'), 'fake-secret')
+  mkdirSync(join(storage, '.laki-secrets', 'mine')) // a folder an agent made there: gone with the rest
   assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 3600e3 }), 0)
   assert.ok(existsSync(join(storage, '.laki-secrets', 'key-abc123')), 'not a day old yet')
   assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 25 * 3600e3 }), 1)
+  assert.deepEqual(readdirSync(join(rig.data, 'ws-secrets')).filter(d => d.startsWith('.old-')), [])
   symlinkSync(yours, join(storage, '.laki-secrets'))
   assert.equal(await rig.rpc('secretsTidy', { now: Date.now() + 25 * 3600e3 }), 0)
   assert.ok(!existsSync(join(storage, '.laki-secrets')))

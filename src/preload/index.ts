@@ -70,8 +70,8 @@ contextBridge.exposeInMainWorld('laki', {
   speechLocales: (): Promise<{ locales?: string[]; none?: true; error?: string }> => ipcRenderer.invoke('speech-locales'), // the talk key's on-device engine's languages (none: not in this build)
   // Live transcription (voice.ts): Laki Speech for this window's mic, its lines as it listens (shared/speech.ts)
   voiceLiveCan: (): Promise<boolean> => ipcRenderer.invoke('voice-live-can'),
-  voiceLiveStart: (locale: string, wav: boolean): Promise<{ none?: true; error?: string }> => ipcRenderer.invoke('voice-live-start', locale, wav),
-  voiceLiveStop: (keep: boolean): Promise<{ text: string; audio?: string; error?: string }> => ipcRenderer.invoke('voice-live-stop', keep),
+  voiceLiveStart: (locale: string, wav: boolean, id: number): Promise<{ none?: true; error?: string }> => ipcRenderer.invoke('voice-live-start', locale, wav, id),
+  voiceLiveStop: (keep: boolean, id: number): Promise<{ text: string; audio?: string; error?: string }> => ipcRenderer.invoke('voice-live-stop', keep, id),
   onVoiceLive: (cb: (x: object) => void) => ipcRenderer.on('voice-live-ev', (_e, x) => cb(x)),
   // hold Fn (voice.ts): main watches Fn while this page asks (Chromium never gives a page Fn's own key events on macOS)
   fnWatch: (on: boolean) => ipcRenderer.send('fn-watch', on),

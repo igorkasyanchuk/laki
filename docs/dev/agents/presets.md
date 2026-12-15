@@ -60,7 +60,8 @@ and asks, as do `git stash` and `git commit <paths>` (their temp index is named 
 `sequencer` and `modules/` writable there (a todo's `exec` runs as you when you continue that rebase): Ship and Update
 refuse a worktree whose own git folder has one (gitFence.ts `gitTampered`, `gitGuard`: a todo's `exec`/`x` line, a `strategy` that isn't git's; in
 its `config.worktree` or any config under its `modules/`, a key git runs as a program or that names another config (`RUNS`:
-`core.sshCommand`, `filter.*.clean`, `credential.helper`, `[include]`…), read as git reads it (`configRuns`); a `commondir` there, a link to a folder or a config, a
+`core.sshCommand`, `filter.*.clean`, `credential.helper`, `hook.*.command`, `[include]`…), read as git reads it (`configRuns`); its `config.worktree`'s
+`core.worktree` (another folder's files staged as this one's); a `commondir` there, a link to a folder or a config, a
 file over 64 KB or over 2,000 entries under `modules/`: refused, never followed or read), your own git in a terminal
 doesn't. Hooks
 and codex's notify run outside the sandbox (the agent's own runner), so `laki hook` isn't touched. ponytail: a host's git

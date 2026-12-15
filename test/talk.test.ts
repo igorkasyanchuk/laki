@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, phoneCall, routeOf, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { liveFinal, liveOn, voicePrice, voiceRecords } from '../src/shared/types.ts'
-import { speechRun } from '../src/main/speech.ts'
+import { liveStart, liveStop, speechRun } from '../src/main/speech.ts'
 import type { SpeechLine } from '../src/shared/speech.ts'
 import { earconsOn, voiceFix } from '../src/shared/types.ts'
 
@@ -317,6 +317,29 @@ test('live transcription: the process ends while it listens: its recording goes 
   run.stop(false)
   await run.done
   assert.deepEqual(process.listeners('exit'), was)
+})
+
+test("live transcription: dropped and started again: the old one's end and its late stop never reach the new one", async t => {
+  const fake = fakeSpeech(t)
+  const w = {}, got: string[] = []
+  const start = (id: number, o = async (): Promise<{ locale: string } | undefined> => ({ locale: 'en-US' })) => liveStart(w, id, fake.bin, o, x => got.push(`${id} ${x.kind}`))
+  const one = await start(1)
+  await until(() => got.includes('1 partial'))
+  const two = (await start(2))!
+  await one!.done // its final and its end, late
+  await until(() => got.includes('2 partial'))
+  assert.deepEqual(got.filter(x => /final|end/.test(x)), [])
+  assert.deepEqual(await liveStop(w, 1, false), { text: '' }) // meant for the first
+  assert.deepEqual(await liveStop(w, 2, true), { text: 'Fix the bug.' })
+  await two.done
+  // started again before the first had its words, or its window gone meanwhile: that one never opens the mic
+  let words = () => {}
+  const slow = start(3, () => new Promise(r => (words = () => r({ locale: 'en-US' }))))
+  const four = await start(4)
+  words()
+  assert.equal(await slow, undefined)
+  assert.equal(await start(5, async () => undefined), undefined)
+  await four!.done
 })
 
 test('live transcription: one at a time; an engine that fails or is missing says why, its folder gone', async t => {

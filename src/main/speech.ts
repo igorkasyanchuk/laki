@@ -68,3 +68,24 @@ export function speechRun(bin: string, o: { locale: string; words?: string[]; wa
     },
   }
 }
+
+// a window's recordings (Live transcription): by, its WebContents; id, the page's own count of them. A new one takes the
+// place of the one before, stopped: that one's late lines and end (its final takes up to 3 s), or a stop meant for it,
+// never reach the new one. o: what to listen with, none: its window is gone
+const live = new WeakMap<object, { id: unknown; run?: SpeechRun }>()
+export async function liveStart(by: object, id: unknown, bin: string, o: () => Promise<Parameters<typeof speechRun>[1] | undefined>, to: Parameters<typeof speechRun>[2]): Promise<SpeechRun | undefined> {
+  live.get(by)?.run?.stop(false)
+  const it: { id: unknown; run?: SpeechRun } = { id }
+  live.set(by, it)
+  const opts = await o()
+  if (!opts || live.get(by) !== it) return undefined
+  return (it.run = speechRun(bin, opts, x => live.get(by) === it && to(x)))
+}
+// what it heard (keep), else dropped; it may have ended by itself
+export async function liveStop(by: object, id: unknown, keep: boolean): Promise<SpeechEnd> {
+  const it = live.get(by)
+  if (!it?.run || it.id !== id) return { text: '' }
+  live.delete(by)
+  it.run.stop(keep)
+  return keep ? it.run.done : { text: '' }
+}

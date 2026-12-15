@@ -70,6 +70,7 @@ export async function voiceSendTo(tab: string, t: string) {
   say(why ? `Not sent: ${why}` : `Sent to ${voiceAgents().find(a => a.id === tab)?.name ?? 'the agent'}`)
 }
 
+let liveN = 0 // its recordings so far: main tells one from the next by it
 let live: ((x: SpeechLine | { kind: 'end' }) => void) | null = null // the live transcription under way: main's lines go to it
 bridge?.onVoiceLive?.(x => live?.(x))
 void bridge?.voiceLiveCan?.().then(y => y && ((liveCan = true), set({ ...now })), () => {}) // none (an older main): no live
@@ -141,8 +142,9 @@ function capped(stop: () => void) {
 }
 async function liveStart(target: HTMLElement | null, dropped: () => boolean) {
   const hybrid = voiceRecords(settings)
-  const r = await bridge!.voiceLiveStart!(settings.locale ?? 'en-US', hybrid).catch((e: Error): { none?: true; error?: string } => ({ error: e.message }))
-  const drop = () => void bridge!.voiceLiveStop!(false)
+  const id = ++liveN
+  const r = await bridge!.voiceLiveStart!(settings.locale ?? 'en-US', hybrid, id).catch((e: Error): { none?: true; error?: string } => ({ error: e.message }))
+  const drop = () => void bridge!.voiceLiveStop!(false, id)
   if (dropped()) return drop()
   if (r.none || r.error) {
     rec = null
@@ -159,7 +161,7 @@ async function liveStart(target: HTMLElement | null, dropped: () => boolean) {
     if (!send || Date.now() - at < SHORT_MS) return drop(), send ? say('Too short: hold Fn, or the mic, while you talk') : why ? say(why) : set({ phase: 'idle' })
     ear('send')
     set({ phase: 'writing', partial: now.partial, liveMode: now.liveMode })
-    void write(bridge!.voiceLiveStop!(true).then(liveFinal), target, !only, force)
+    void write(bridge!.voiceLiveStop!(true, id).then(liveFinal), target, !only, force)
   }
   const on = (x: SpeechLine | { kind: 'end' }) => {
     if (x.kind === 'level') heard(x.level)

@@ -33,10 +33,13 @@ test('gitTampered: config.worktree naming a program, or another config, is said;
     ['[core]\n\tsshCommand = /tmp/evil', 'core.sshcommand'],
     ['[filter "x"]\n\tclean = /tmp/evil', 'filter.*.clean'],
     ['[include]\n\tpath = /tmp/evil', 'an include'],
+    ['[hook "x"]\n\tcommand = /tmp/evil\n\tevent = pre-commit', 'hook.*.command'],
   ]) {
     w.put('config.worktree', text)
     assert.equal(gitTampered(w.path), `config.worktree sets ${says} (a program git would run as you)`)
   }
+  w.put('config.worktree', '[core]\n\tworktree = /private/elsewhere\n') // git add there would take that folder's files
+  assert.equal(gitTampered(w.path), "config.worktree sets core.worktree (another folder's files taken as this one's)")
 })
 
 test("gitTampered: a submodule's config naming a program is said, nested too; a normal one's never", t => {

@@ -6,7 +6,7 @@
 // command fails and it can ask again), and an agent stopped while it waits leaves the card up to SECRET_WAIT; this Mac's workspaces only (a host has no file of Laki's)
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmdirSync, rmSync, writeSync } from 'node:fs'
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { SECRET_WAIT } from '../shared/types.ts'
 import { broadcast, changed, log, rtOf, save, slug, state, storageRoot, tracked } from './core.ts'
@@ -227,7 +227,7 @@ export function secretsTidy(now = Date.now()) {
     tried(() => {
       if (!lstatSync(dir).isDirectory()) return d.startsWith('.old-') && rmSync(dir) // a link an agent left there: the link alone
       for (const f of readdirSync(dir)) tried(() => lstatSync(join(dir, f)).isFile() && old(join(dir, f)) && (rmSync(join(dir, f)), n++))
-      if (d.startsWith('.old-')) rmdirSync(dir)
+      if (d.startsWith('.old-')) rmSync(dir, { recursive: true, force: true }) // a day old as it was moved: a folder in it too
     })
   }
   return n

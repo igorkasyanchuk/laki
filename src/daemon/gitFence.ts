@@ -57,6 +57,7 @@ const RUNS = new RegExp(
     'remote\\..*\\.(?:uploadpack|receivepack|vcs)',
     'protocol\\.(?:ext\\.)?allow',
     'gc\\.recentobjectshook',
+    'hook\\..*\\.command', // a newer git's hooks from its config: core.hooksPath doesn't turn them off
     'trailer\\..*\\.(?:cmd|command)',
     'tar\\..*\\.command',
     'interactive\\.difffilter',
@@ -74,8 +75,8 @@ const BROKEN = "a config git can't read"
 // git's own merge strategies; any other name is a program (git-merge-<name>, a path with a slash in it)
 const STRATEGY = /^(?:ort|recursive|resolve|octopus|ours|subtree)?$/
 // the first key a config sets that git would run (RUNS; a submodule.<name>.update of !command, a cherry-pick's
-// options.strategy), as section.*.key; one git itself can't read: BROKEN, never passed over
-export function configRuns(text: string): string | undefined {
+// options.strategy), as section.*.key; one git itself can't read: BROKEN, never passed over. also: a key looked for too
+export function configRuns(text: string, also = ''): string | undefined {
   const s = text.replace(/^﻿/, '').replace(/\r\n/g, '\n')
   let section = ''
   for (CONF.lastIndex = 0; CONF.lastIndex < s.length; ) {
@@ -85,7 +86,7 @@ export function configRuns(text: string): string | undefined {
     if (m[3] === undefined) continue
     const name = `${section}.${m[3].toLowerCase()}`
     const v = (m[4] ?? '').replace(/["\s\\]/g, '')
-    if (!RUNS.test(name) && !(/^submodule\..*\.update$/s.test(name) && v[0] === '!') && !(name === 'options.strategy' && !STRATEGY.test(v))) continue
+    if (name !== also && !RUNS.test(name) && !(/^submodule\..*\.update$/s.test(name) && v[0] === '!') && !(name === 'options.strategy' && !STRATEGY.test(v))) continue
     const [top, ...rest] = name.split('.')
     return /^include/.test(top) ? 'an include' : `${top}${rest.length > 1 ? '.*' : ''}.${rest.at(-1)}`
   }
@@ -165,8 +166,9 @@ export function gitTampered(path: string): string | undefined {
     for (const f of ['rebase-merge/git-rebase-todo', 'sequencer/todo']) if (/^\s*(x|exec)\s/m.test(readPlain(own, f))) return `${f} has an exec line (a command git would run as you)`
     if (!STRATEGY.test(readPlain(own, 'rebase-merge/strategy').trim())) return "rebase-merge/strategy isn't one of git's (a program git would run as you)"
     for (const f of ['config.worktree', 'sequencer/opts', ...moduleConfigs(own)]) {
-      const k = configRuns(readPlain(own, f))
+      const k = configRuns(readPlain(own, f), f === 'config.worktree' ? 'core.worktree' : '') // a submodule's own config always has it
       if (k === BROKEN) return `${f} is ${k}`
+      if (k === 'core.worktree') return `${f} sets core.worktree (another folder's files taken as this one's)`
       if (k) return `${f} sets ${k} (a program git would run as you)`
     }
   } catch (e) {

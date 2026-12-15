@@ -30,7 +30,7 @@ import { trashRoot } from './archive.ts'
 import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, rtOf, save, sessions, state, turnEnds, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpent } from './cap.ts'
-import { dayOf } from './share.ts'
+import { dayOf, redact } from './share.ts'
 import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
 import { GATES } from './gates.ts'
@@ -847,6 +847,9 @@ function nextOf(b: Bot): BotNext | undefined {
 // at most WAKE_MAX per workspace, then one line and no more until your next message (botHeard). Stop, off, Done: none
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
+// an ask's command, an answer, a check's output, as data under a line: a model reads it and the chat's file keeps it, so
+// secrets' shapes masked
+const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_MAX ? `${t.slice(0, QUOTE_MAX)}…` : t)}`)(redact(text ?? '').trim())
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */ }
 export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
@@ -897,7 +900,7 @@ export const botSay = (id: string, text: string) => wake?.say(botChat(id), text)
 export function botReport(id: string, what: string, quoted?: string) {
   const b = state.bots?.find(x => x.id === id)
   if (!b || b.off || state.settings?.bots !== true) return false
-  const q = quoted?.trim() ? `\n${fenced(quoted.trim().length > QUOTE_MAX ? `${quoted.trim().slice(0, QUOTE_MAX)}…` : quoted.trim())}` : ''
+  const q = quoteOf(quoted)
   pending.set(id, [...(pending.get(id) ?? []), { ws: '', text: `- ${what}${q}` }].slice(-EVENTS_MAX))
   setImmediate(botsWake)
   return true
@@ -930,7 +933,7 @@ function event(wsId: string | undefined, what: string, quoted?: string, stand?: 
   const bw = ws.botWith
   let wb = bw && bw.id !== fb?.id && (!end || !bw.tab || !tab || tab === bw.tab) ? live(bw.id) : undefined
   if (wb && end && bw!.skip) (wb = undefined), end === 'done' && (bw!.skip--, save()) // not its message's turn
-  const q = quoted?.trim() ? `\n${fenced(quoted.trim().length > QUOTE_MAX ? `${quoted.trim().slice(0, QUOTE_MAX)}…` : quoted.trim())}` : ''
+  const q = quoteOf(quoted)
   for (const [b, w] of [[fb, false], [wb, true]] as const) {
     if (!b) continue
     const list = pending.get(b.id) ?? []
