@@ -32,7 +32,7 @@
 [data-look='circus'] .settings-nav > button.on { background: var(--accent); color: var(--accent-fg); }
 [data-look='circus'] .status { border-top: 3px solid var(--accent); }
 [data-look='circus'] .term-wrap::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse at 50% -10%, rgba(255, 200, 80, 0.16), transparent 55%); }
-[data-look='circus'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='circus'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='circus'] .theme { border-radius: var(--rs, 10px); }
 /* the looks whose buttons are rounded each: in a row (.seg, the new-workspace page's agents) they stand apart, never
    run together */

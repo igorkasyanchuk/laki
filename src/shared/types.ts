@@ -1043,6 +1043,7 @@ export type Settings = {
   hdrGlow?: boolean // Labs: the edge glow and the newest Needs you card's ring brighter than white on an HDR display (renderer text.ts hdrOn; on only if true)
   glassLevel?: 'clear' | 'regular' | 'tinted' // Glass › Strength, as macOS 26's: its floating surfaces at 56, 72 or 88% (unset or anything else: regular); none with Reduce transparency
   refraction?: boolean // menus bend what's under their edges where they blur (on unless false)
+  hoverLight?: boolean // the light that follows the pointer over the capsules, ⌘K and Frosted's panels and cards (ui.tsx LIT_BASE, LIT_FROST), on unless false
   glassGrain?: boolean // with glass, a fine noise over its floating surfaces, the sidebar and the splash (on unless false)
   sideClear?: number // without glass: how see-through the sidebar and the rail are, the rest solid: % (unset or 0: the translucent sidebar's own tint; off macOS: 0)
   translucent?: boolean // V5: macOS: the sidebar and the rail over the window's sidebar material, the main area a card on it (unset: on)

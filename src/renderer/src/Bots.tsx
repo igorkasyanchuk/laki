@@ -914,18 +914,18 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
   // K9: Remember this: a line of its memory, yours, from a message (its words, to edit first)
   const remember = (m: AiMsg) =>
     (m.role === 'ai' || m.role === 'user') && !m.laki && m.text?.trim() ? (
-      <button type="button" className="link bot-thread-act" onClick={() => void askText(`${b.name} remembers`, { text: 'A line of its memory, yours: it reads it in every turn.', value: plainLine(m.text, 300), multi: true, ok: 'Remember' }).then(t => void (t?.trim() && api.call('botSet', { id: b.id, memoryAdd: t.trim() }).then(() => setErr(''), fail(setErr))))}>
+      <button type="button" className="link" onClick={() => void askText(`${b.name} remembers`, { text: 'A line of its memory, yours: it reads it in every turn.', value: plainLine(m.text, 300), multi: true, ok: 'Remember' }).then(t => void (t?.trim() && api.call('botSet', { id: b.id, memoryAdd: t.trim() }).then(() => setErr(''), fail(setErr))))}>
         Remember this
       </button>
     ) : undefined
   // L6: Save as quick prompt: your message as a chip over the box (its words, to edit first)
   const savePrompt = (m: AiMsg) =>
     m.role === 'user' && !m.laki && !m.from && m.text?.trim() && (b.prompts?.length ?? 0) < BOT_PROMPTS ? (
-      <button type="button" className="link bot-thread-act" onClick={() => void askText('Save as quick prompt', { text: 'A chip over its box sends it. Start with a label and a colon (Status: …) to name the chip.', value: m.text.trim().slice(0, 4000), multi: true, ok: 'Save' }).then(t => void (t?.trim() && api.call('botSet', { id: b.id, promptAdd: promptOf(t) }).then(() => setErr(''), fail(setErr))))}>
+      <button type="button" className="link" onClick={() => void askText('Save as quick prompt', { text: 'A chip over its box sends it. Start with a label and a colon (Status: …) to name the chip.', value: m.text.trim().slice(0, 4000), multi: true, ok: 'Save' }).then(t => void (t?.trim() && api.call('botSet', { id: b.id, promptAdd: promptOf(t) }).then(() => setErr(''), fail(setErr))))}>
         Save as quick prompt
       </button>
     ) : undefined
-  const mine = (m: AiMsg) => (x => (r => ({ ...x, act: chatActs({ m, chat, all: d?.chat ?? [], busy: !!d?.busy, edit, send: (t, imgs) => api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: t, images: imgs, queue: true }), fail: fail(setErr), extra: x.act || r ? <>{x.act}{r}{savePrompt(m)}</> : undefined }) }))(remember(m)))(threadsOf(m))
+  const mine = (m: AiMsg) => (x => (r => ({ ...x, act: chatActs({ m, chat, all: d?.chat ?? [], busy: !!d?.busy, edit, send: (t, imgs) => api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: t, images: imgs, queue: true }), fail: fail(setErr), extra: x.act || r ? <span className="bot-acts">{x.act}{r}{savePrompt(m)}</span> : undefined }) }))(remember(m)))(threadsOf(m))
   const threadsOf = (m: AiMsg): { act?: ReactNode; foot?: ReactNode } => {
     const lane = m.laki && m.lane ? b.threads?.find(t => t.id === m.lane) : undefined // F16: a lane's line: its thread a click away
     if (lane && onThread)
@@ -953,7 +953,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
     const ts = (b.threads ?? []).filter(t => t.from === m.at)
     return {
       act: (
-        <button type="button" className="link bot-thread-act" onClick={() => void onStart(m).catch(fail(setErr))}>
+        <button type="button" className="link" onClick={() => void onStart(m).catch(fail(setErr))}>
           Start a thread
         </button>
       ),

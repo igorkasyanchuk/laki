@@ -1844,7 +1844,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.addEventListener(
     'pointermove',
     e => {
-      if (still?.matches) return void (lit?.removeAttribute('data-lit'), (lit = null))
+      if (still?.matches || document.documentElement.classList.contains('no-light')) return void (lit?.removeAttribute('data-lit'), (lit = null))
       litAt = { x: e.clientX, y: e.clientY }
       const sel = document.documentElement.dataset.look === 'frosted' ? LIT_FROST : LIT_BASE
       const over = (e.target as Element | null)?.closest?.(sel) as HTMLElement | null

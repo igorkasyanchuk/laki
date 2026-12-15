@@ -1976,6 +1976,9 @@ export function SettingsPage(p: {
                     </Switch>
                   </>
                 )}
+                <Switch className="switch-row" on={s.hoverLight !== false} onChange={v => paint({ hoverLight: v })}>
+                  <Says title="Light under the pointer" hint={`A soft glow that follows the mouse over the round buttons and ⌘K${s.design === 'frosted' ? ', the sidebar, the side panel and cards' : '; over the sidebar, the side panel and cards too in the Frosted design'}. Not with Motion: None, macOS's Reduce motion or Reduce transparency, or while another app is in front.`} />
+                </Switch>
                 {!(glassy && glassWin(s) > 0) && (
                   // V17: where menus blur: not in full glass (the main area see-through: its floats are solid), styles.css html.lens
                   <Switch className="switch-row" on={s.refraction !== false} onChange={v => paint({ refraction: v })}>

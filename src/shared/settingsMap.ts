@@ -158,6 +158,7 @@ export const FIND: [string, string, string?][] = [
   ['layout', 'Strength', 'glass clear regular tinted liquid frosted opacity how much color menus capsules macos 26'],
   ['layout', 'Glow', 'glass colors'],
   ['layout', 'Grain', 'glass noise texture frosted film'],
+  ['layout', 'Light under the pointer', 'glow hover mouse follow spotlight sidebar capsules'],
   ['layout', 'Refraction', 'lens bend edge glass menus toasts liquid'],
   ['voice', "Speak Laki AI's answers", 'read aloud speech say out loud tts spoken answer talk key'],
   ['voice', 'Speak asks', 'read aloud out loud speech say tts spoken ask waiting agent needs you voice'],

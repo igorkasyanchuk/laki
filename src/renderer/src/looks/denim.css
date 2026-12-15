@@ -31,7 +31,7 @@
 [data-look='denim'] .ws.sel { margin: 1px 6px; border-left-color: transparent; border-radius: var(--rs, 6px); background: var(--sel); outline: 1px dashed var(--stitch); outline-offset: -3px; }
 [data-look='denim'] .settings-nav > button.on { background: var(--sel); outline: 1px dashed var(--stitch); outline-offset: -3px; }
 [data-look='denim'] .toggle-track { background: #101b2e; box-shadow: inset 0 0 0 1px var(--stitch); }
-[data-look='denim'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='denim'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='denim'] .toggle-knob { background: #c48a4a; }
 [data-look='denim'] .theme { border-style: dashed; border-color: var(--stitch); }
 /* the looks whose buttons are rounded each: in a row (.seg, the new-workspace page's agents) they stand apart, never

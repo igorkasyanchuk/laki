@@ -29,7 +29,7 @@
 [data-look='workshop'] .ws.sel { background: rgba(255, 122, 26, 0.2); border-left-color: var(--accent); color: #fff; }
 [data-look='workshop'] .settings-nav > button.on { background: rgba(255, 122, 26, 0.2); }
 [data-look='workshop'] .term-wrap::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse at 50% -15%, rgba(255, 200, 120, 0.08), transparent 55%); }
-[data-look='workshop'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='workshop'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='workshop'] .theme { border-radius: var(--rs, 3px); }
 /* the looks whose buttons are rounded each: in a row (.seg, the new-workspace page's agents) they stand apart, never
    run together */

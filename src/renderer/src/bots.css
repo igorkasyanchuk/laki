@@ -207,9 +207,10 @@
 .bot-side-back { display: none; }
 .narrow .bot-side { position: absolute; inset: 0; width: auto; border-left: 0; z-index: 1; }
 .narrow .bot-side-back { display: inline-flex; }
-.bot-thread-act { position: absolute; bottom: 100%; right: 0; padding-bottom: var(--sp-1); font-size: var(--fs-1); line-height: 1; opacity: 0; transition: opacity 0.12s; }
-.ai-user > .bot-thread-act { right: auto; left: 0; }
-.ai-user:hover > .bot-thread-act, .ai-answer:hover .bot-thread-act, .bot-thread-act:focus-visible { opacity: 1; }
+/* a message's Start a thread, Remember this…, in a row over it on hover (in your message's bar: .msg-acts, styles.css) */
+.bot-acts { position: absolute; bottom: 100%; right: 0; display: flex; gap: var(--sp-4); padding-bottom: var(--sp-1); font-size: var(--fs-1); line-height: 1; white-space: nowrap; opacity: 0; transition: opacity 0.12s; }
+.ai-user > .bot-acts { right: auto; left: 0; }
+.ai-user:hover > .bot-acts, .ai-answer:hover .bot-acts, .bot-acts:focus-within { opacity: 1; }
 .bot-thread-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .bot-thread-chip { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; height: var(--h-s); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); font-size: var(--fs-1); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-thread-chip:hover { color: var(--fg); border-color: var(--accent); }

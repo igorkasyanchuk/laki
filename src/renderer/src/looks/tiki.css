@@ -28,7 +28,7 @@
 [data-look='tiki'] .status { border-top: 3px solid #a87a34; box-shadow: inset 0 1px 0 #e8c27a; }
 [data-look='tiki'] .term-wrap::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; animation: tk-flicker 2.8s ease-in-out infinite alternate;
   background: radial-gradient(ellipse 35% 45% at 0 100%, rgba(255, 140, 40, 0.14), transparent 70%), radial-gradient(ellipse 35% 45% at 100% 100%, rgba(255, 140, 40, 0.12), transparent 70%); }
-[data-look='tiki'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='tiki'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='tiki'] .theme { border-color: #6a4a20; }
 @media (prefers-reduced-motion: reduce) {
   [data-look='sakura'] .term-wrap::before, [data-look='magma'] .term-wrap::before, [data-look='shibuya'] .term-wrap::before, [data-look='tiki'] .term-wrap::after { animation: none; }

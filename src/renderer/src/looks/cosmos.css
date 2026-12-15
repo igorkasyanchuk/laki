@@ -27,7 +27,7 @@
   background: radial-gradient(ellipse at 80% 20%, rgba(180, 138, 255, 0.12), transparent 50%), var(--stars); }
 [data-look='cosmos'] .term-wrap::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; animation: cosmos-twinkle 3.5s ease-in-out infinite alternate;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px) 17px 29px / 211px 173px, radial-gradient(circle, rgba(255, 210, 122, 0.8) 0 1.2px, transparent 2px) 120px 80px / 263px 227px; }
-[data-look='cosmos'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='cosmos'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='cosmos'] .toggle.on .toggle-knob { box-shadow: 0 0 6px rgba(255, 210, 122, 0.8); }
 [data-look='cosmos'] .theme { border-radius: var(--rs, 10px); }
 @media (prefers-reduced-motion: reduce) {

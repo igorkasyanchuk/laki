@@ -29,7 +29,7 @@
 [data-look='abyss'] .term-wrap::before { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: -480px; z-index: 2; pointer-events: none; animation: abyss-rise 18s linear infinite;
   background: var(--bubble) 8% 40px / 10px 240px repeat-y, var(--fizz) 21% 0 / 6px 160px repeat-y, var(--bubble) 37% 120px / 10px 480px repeat-y, var(--fizz) 52% 60px / 6px 120px repeat-y,
     var(--bubble) 66% 10px / 10px 160px repeat-y, var(--fizz) 79% 90px / 6px 240px repeat-y, var(--bubble) 91% 200px / 10px 480px repeat-y; }
-[data-look='abyss'] .toggle.on .toggle-track { background: var(--accent); box-shadow: var(--glow); }
+[data-look='abyss'] .toggle.on .toggle-track { background: var(--on-fill); box-shadow: var(--glow); }
 [data-look='abyss'] .theme { border-radius: var(--rs, 14px); }
 @media (prefers-reduced-motion: reduce) {
   [data-look='modular'] .term-wrap::after, [data-look='abyss'] .term-wrap::before, [data-look='cosmos'] .term-wrap::before { animation: none; }

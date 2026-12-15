@@ -260,8 +260,8 @@ test('frosted bleed: the list gives back what the main card insets, its glass of
   const at = "[data-look='frosted'] .app[data-dz][data-bleed]"
   assert.match(rule(`${at} .sidebar`), /margin-right: calc\(-1 \* var\(--side-w\) - var\(--f-gap\)\)/)
   assert.match(rule(`${at} .main > :not(.settings-page)`), /margin-inline-start: calc\(var\(--side-w\) \+ var\(--f-gap\)\)/)
-  assert.match(rule(`${at} .main > .settings-page`), /padding-inline-start: calc\(var\(--side-w\) \+ var\(--f-gap\)\)/)
-  assert.match(css, /prefers-reduced-transparency: reduce\) \{ \[data-look='frosted'\] \.app\[data-dz\]\[data-bleed\] \.sidebar \{[^}]*backdrop-filter: none/)
+  assert.match(rule(`${at} .main > .settings-page`), /padding-inline-start: calc\(\(var\(--side-w\) \+ var\(--f-gap\)\) \/ var\(--zoomed, 1\)\)/) // Settings and Help are zoomed whole, the list isn't
+  assert.match(css, /prefers-reduced-transparency: reduce\) \{ \[data-look='frosted'\] \.app\[data-dz\]\[data-bleed\] \.sidebar \{ background: linear-gradient\(var\(--side\) 0 0\), var\(--bg\);[^}]*backdrop-filter: none/) // solid under a gradient theme's see-through --side too
 })
 
 // V18: in the background (html.away) the floating glass settles: more opaque, a softer shadow; never its place or size,

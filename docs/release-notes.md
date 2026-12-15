@@ -17,6 +17,10 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Send elsewhere* on a bot's message really takes it back: the old thread forgets it, the workspaces it started stop, and a card there archives or keeps them.
 - A bot can have tools of its own: up to 8 MCP servers under its Settings › Tools, an address or a command that runs in its sandbox. A token comes from its Vault; no AI sees it, and no other bot gets the tool.
 - A batch's steps are sized by what they ask, not only by how long it is: a short *Security audit of the RPC gates* no longer goes to the small model, and a small step goes to the cheaper agent when two do equally well.
+- Switches say on and off by their shape: off is an empty outline with a small grey knob, on is filled with a check in its knob, and it keeps its color while another app is in front.
+- The glow that follows the mouse has a switch: Settings › Layout › Window › *Light under the pointer*, which also says where it shows and when it can't.
+- Frosted: the sidebar no longer covers the start of Settings and Help at a page size other than 100%, nor lets them show through it with macOS's Reduce transparency on.
+- A bot's message shows *Start a thread* and *Remember this* side by side, not on top of each other.
 
 ## 0.97.0 · Dec 15, 2026
 

@@ -29,7 +29,7 @@
     var(--petal) 59% 70px / 14px 150px repeat-y, var(--petal) 73% 0 / 14px 300px repeat-y, var(--petal) 86% 90px / 14px 100px repeat-y, var(--petal) 97% 200px / 14px 300px repeat-y; }
 [data-look='sakura'] .term-wrap::after { content: ''; position: absolute; top: 0; right: 0; width: 44px; height: 40px; z-index: 2; pointer-events: none; opacity: 0.45;
   background: var(--bloom) 28px 2px / 12px 12px no-repeat, var(--bloom) 14px 6px / 12px 12px no-repeat, var(--bloom) 30px 18px / 12px 12px no-repeat; } /* a sprig in the corner */
-[data-look='sakura'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='sakura'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='sakura'] .theme { border-radius: var(--rs, 14px); }
 @media (prefers-reduced-motion: reduce) {
   [data-look='sakura'] .term-wrap::before, [data-look='magma'] .term-wrap::before, [data-look='shibuya'] .term-wrap::before, [data-look='tiki'] .term-wrap::after { animation: none; }

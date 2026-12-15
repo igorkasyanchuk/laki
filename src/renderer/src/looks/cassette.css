@@ -27,7 +27,7 @@
 [data-look='cassette'] .tab.sel { --fg: #2a2218; --muted: #7a6a54; background: var(--label); color: var(--fg); box-shadow: inset 0 3px 0 var(--tab-c, var(--accent)); }
 [data-look='cassette'] .ws.sel { --fg: #2a2218; --muted: #7a6a54; background: var(--label); color: var(--fg); border-left-color: var(--accent); font-family: var(--hand); }
 [data-look='cassette'] .settings-nav > button.on { background: var(--label); color: #2a2218; }
-[data-look='cassette'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='cassette'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='cassette'] .theme { border-radius: var(--rs, 4px); }
 /* the looks whose buttons are rounded each: in a row (.seg, the new-workspace page's agents) they stand apart, never
    run together */

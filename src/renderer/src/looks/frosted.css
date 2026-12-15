@@ -101,9 +101,10 @@
 [data-look='frosted'] .app[data-dz][data-bleed] .sidebar { z-index: calc(var(--z-page) + 1); margin-right: calc(-1 * var(--side-w) - var(--f-gap)); border-radius: var(--f-r); background: color-mix(in oklch, var(--side) 58%, transparent); -webkit-backdrop-filter: var(--overlay-blur); backdrop-filter: var(--overlay-blur); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
 [data-look='frosted'] .app[data-dz][data-bleed] .side-handle { z-index: calc(var(--z-page) + 2); }
 [data-look='frosted'] .app[data-dz][data-bleed] .main > :not(.settings-page) { margin-inline-start: calc(var(--side-w) + var(--f-gap)); }
-[data-look='frosted'] .app[data-dz][data-bleed] .main > .settings-page { padding-inline-start: calc(var(--side-w) + var(--f-gap)); }
-@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .app[data-dz][data-bleed] .sidebar { background: var(--side); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-@media (prefers-contrast: more) { [data-look='frosted'] .app[data-dz][data-bleed] .sidebar { background: var(--side); } }
+[data-look='frosted'] .app[data-dz][data-bleed] .main > .settings-page { padding-inline-start: calc((var(--side-w) + var(--f-gap)) / var(--zoomed, 1)); } /* Settings and Help are zoomed whole (--zoomed, theirs): the list is not */
+/* solid: a gradient theme's --side is see-through, so over its background */
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .app[data-dz][data-bleed] .sidebar { background: linear-gradient(var(--side) 0 0), var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { [data-look='frosted'] .app[data-dz][data-bleed] .sidebar { background: linear-gradient(var(--side) 0 0), var(--bg); } }
 /* V18: the window in the background (html.away): its floating glass settles, as macOS 26's inactive glass does: more
    opaque, a softer shadow, a quieter blur; the same places and sizes, no terminal touched */
 @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
@@ -218,9 +219,8 @@
 [data-look='frosted'] .run-btn button:hover { background: var(--f-well-up); }
 [data-look='frosted'] .run-btn .run-more { border-left-color: var(--f-edge); }
 [data-look='frosted'] .ib { border-radius: var(--rs, 7px); }
-[data-look='frosted'] :is(.toggle-track, .switch-row .toggle-track) { border-radius: 999px; background: var(--f-well-up); box-shadow: inset 0 0 0 0.5px var(--f-edge); }
-[data-look='frosted'] .toggle.on .toggle-track { background: var(--accent); }
-[data-look='frosted'] .toggle-knob, [data-look='frosted'] .toggle.on .toggle-knob { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
+[data-look='frosted'] .toggle-track { border-radius: 999px; }
+[data-look='frosted'] .toggle.on .toggle-knob { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
 /* a segmented control: one recessed track, the choice a blue thumb */
 [data-look='frosted'] .seg { --seg-overlap: 0px; gap: 2px; padding: 2px; border-radius: var(--rs, 9px); background: var(--f-well); }
 [data-look='frosted'] .seg button, [data-look='frosted'] .seg button:first-child, [data-look='frosted'] .seg button:last-child { border-color: transparent; border-radius: var(--rs, 7px); background: none; box-shadow: none; color: var(--muted); }

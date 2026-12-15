@@ -30,7 +30,7 @@
 [data-look='washi'] .term-wrap::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
   background: radial-gradient(circle at calc(100% - 90px) calc(100% - 90px), transparent 0 52px, rgba(31, 28, 24, 0.07) 54px 64px, transparent 67px); }
 [data-look='washi'] .toggle-track { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
-[data-look='washi'] .toggle.on .toggle-track { background: var(--accent); box-shadow: none; }
+[data-look='washi'] .toggle.on .toggle-track { background: var(--on-fill); box-shadow: none; }
 [data-look='washi'] .theme { border-radius: var(--rs, 2px); }
 /* the looks whose buttons are rounded each: in a row (.seg, the new-workspace page's agents) they stand apart, never
    run together */

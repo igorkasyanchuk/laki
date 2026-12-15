@@ -25,7 +25,7 @@
 [data-look='clay'] .settings-nav > button.on { background: var(--bg); box-shadow: var(--down); border-radius: var(--rs, 10px); color: var(--accent-ink); }
 [data-look='clay'] .term-wrap::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; box-shadow: var(--down); }
 [data-look='clay'] .toggle-track { background: var(--bg); box-shadow: var(--down); }
-[data-look='clay'] .toggle.on .toggle-track { background: var(--accent); box-shadow: inset 2px 2px 4px #4a42c4, inset -2px -2px 4px #8a83ff; }
+[data-look='clay'] .toggle.on .toggle-track { background: var(--on-fill); box-shadow: inset 2px 2px 4px #4a42c4, inset -2px -2px 4px #8a83ff; }
 [data-look='clay'] .toggle-knob { background: var(--bg); box-shadow: 1px 1px 3px #a9b0bd; }
 [data-look='clay'] .theme { border: none; border-radius: var(--rs, 16px); box-shadow: var(--up); }
 [data-look='clay'] .theme.on { box-shadow: var(--down); }

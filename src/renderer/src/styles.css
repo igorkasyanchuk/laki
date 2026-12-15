@@ -161,7 +161,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 button.on { border-color: var(--accent); color: var(--accent-ink); }
 button:disabled { opacity: var(--disabled-o, 0.5); cursor: default; }
 select, input[type='checkbox'], input[type='radio'] { cursor: var(--cur-act); } /* controls too: the hand with Pointing hand over buttons */
-input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); } /* ticked: the accent, as a switch that's on */
+input[type='checkbox'], input[type='radio'] { accent-color: var(--on-fill); } /* ticked: the accent, as a switch that's on */
 :is(select, input[type='checkbox'], input[type='radio']):disabled { cursor: default; }
 :is(input[type='checkbox'], input[type='radio']):hover { filter: brightness(1.15); } /* with the arrow, a hover says it's clickable */
 .icon-svg { vertical-align: -0.125em; } /* an icon before words in a box that isn't flex (+ Add…, Build with AI): centred on the text, not sat on its baseline; flex rows ignore it */
@@ -1719,10 +1719,16 @@ button.fold-more { padding: 0; min-height: 20px; font-size: var(--fs-2); }
 .toggle { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: 20px; background: none; border: none; padding: 0; color: var(--muted); font: inherit; }
 .toggle:hover { background: none; color: var(--fg); }
 .toggle.on { color: var(--fg); }
-.toggle-track { position: relative; width: 22px; height: 12px; border-radius: var(--r-m); background: var(--line); transition: background 0.15s; }
-.toggle.on .toggle-track { background: var(--accent); } /* on: the accent, as the UI kit's (k-toggle); off a neutral track */
-.toggle-knob { --knob: 8px; position: absolute; top: 2px; left: 2px; width: var(--knob); height: var(--knob); border-radius: var(--r-pill); /* round, square in a square look: as its track */ background: #fff; box-shadow: var(--lift-1); transition: translate var(--t-spring) var(--spring); }
-.toggle.on .toggle-knob { translate: 10px 0; background: var(--bg); } /* V14: moved, never laid out again; --bg: what every look's own on track was made with */
+/* on and off told apart by shape, not a color alone (any theme; a window not in use): off an empty outlined track and a
+   small grey knob at its left; on filled, a whole knob at its right with a check in it (its color turned over: it reads on
+   any look's knob). --on-fill: the accent as <html> has it, so a switch that's on stays it in a window not in use (V9) */
+:root { --on-fill: var(--accent); }
+.toggle-track { position: relative; flex: none; width: 28px; height: 16px; border-radius: var(--r-pill); transition: background 0.15s; }
+.toggle:where(:not(.on)) .toggle-track { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 45%, transparent); }
+.toggle.on .toggle-track { background: var(--on-fill); }
+.toggle-knob { --knob: 12px; position: absolute; top: 2px; left: 2px; width: var(--knob); height: var(--knob); border-radius: var(--r-pill); /* round, square in a square look: as its track */ background: var(--muted); scale: 0.7; transition: translate var(--t-spring) var(--spring), scale var(--t-spring) var(--spring); }
+.toggle.on .toggle-knob { translate: 12px 0; scale: 1; background: var(--bg); box-shadow: var(--lift-1); } /* V14: moved, never laid out again; --bg: what every look's own on track was made with */
+.toggle.on .toggle-knob::after { content: ''; position: absolute; left: 50%; top: 44%; width: 30%; height: 58%; border: solid #fff; border-width: 0 1.5px 1.5px 0; translate: -50% -50%; rotate: 42deg; mix-blend-mode: difference; }
 .info .toggle { font-size: var(--fs-2); }
 .info .row { flex-wrap: wrap; }
 
@@ -3733,7 +3739,7 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
   /* V20: a press stretches a switch's knob by half toward where it will go (off: right; on: left), back as it slides; a
      square look's knob stays square-cornered (it widens, never scales). A segmented control's fill gives a little. Not
      from the keyboard (Space: :focus-visible), only the slide */
-  html:not([data-motion='none']) .toggle-knob { transition: translate var(--t-spring) var(--spring), width var(--t-spring) var(--spring), margin-left var(--t-spring) var(--spring); }
+  html:not([data-motion='none']) .toggle-knob { transition: translate var(--t-spring) var(--spring), scale var(--t-spring) var(--spring), width var(--t-spring) var(--spring), margin-left var(--t-spring) var(--spring); }
   html:not([data-motion='none']) .toggle:active:not(:focus-visible, :disabled) .toggle-knob { width: calc(var(--knob) * 1.5); }
   html:not([data-motion='none']) .toggle.on:active:not(:focus-visible, :disabled) .toggle-knob { margin-left: calc(var(--knob) / -2); }
   html:not([data-motion='none']) :is(.reader-switch, .sp-tabs, .rail-list).slid::before { transition: translate var(--ind-t, var(--t-spring)) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring), scale var(--t-fast) var(--ease-out); }
@@ -3965,7 +3971,7 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 :is(.ai-user, .rd-you, .sc-you):is(:hover, :focus-within) > .msg-acts { opacity: 1; pointer-events: auto; }
 @media (pointer: coarse) { .msg-acts { opacity: 1; pointer-events: auto; } }
 .msg-acts .ib { width: var(--h-s); height: var(--h-s); }
-.msg-acts > .bot-thread-act { position: static; padding: 0 var(--sp-2); opacity: 1; }
+.msg-acts > .bot-acts { position: static; padding: 0 var(--sp-2); opacity: 1; }
 .rd-you, .sc-you { position: relative; }
 .sc-you { align-self: flex-end; max-width: 88%; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-l); background: var(--hover); white-space: pre-wrap; }
 .sc-agent { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }

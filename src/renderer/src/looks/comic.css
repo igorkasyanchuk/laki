@@ -31,7 +31,7 @@
   background: radial-gradient(circle, rgba(255, 45, 45, 0.16) 1.6px, transparent 2px) 0 0 / 10px 10px;
   -webkit-mask-image: radial-gradient(ellipse at 100% 0%, #000, transparent 45%); }
 [data-look='comic'] .toggle-track { background: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
-[data-look='comic'] .toggle.on .toggle-track { background: var(--accent); }
+[data-look='comic'] .toggle.on .toggle-track { background: var(--on-fill); }
 [data-look='comic'] .toggle-knob { background: var(--ink); }
 [data-look='comic'] .toggle.on .toggle-knob { background: #fff; }
 [data-look='comic'] .theme { border: 2.5px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
