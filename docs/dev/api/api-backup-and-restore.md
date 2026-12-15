@@ -190,7 +190,7 @@
   Mac's: dataBackup's `MACHINE`). `writeOut` puts `settings.json` (the settings without `LOCAL`/`LOCAL_KEYS`: paths,
   keys and env, accounts, remote access, tunnels, the outbound proxy, dev mode's folders, the webhook and Settings › Webhooks' hooks, With Laki closed's names, where windows sit, what was asked; sorted, 2-space, so two
   Macs' changes to different settings merge line by line), `workflows/` and `widgets/` (no `node_modules`, `.git`)
-  there (S33: no link nor secret's file, `SECRET_FILE`: `.env*`, `*.pem`, `*.key`, either way, and `prune` leaves this Mac's; every git there with `GIT`: no hook,
+  there (S33: no link nor secret's file, `SECRET_FILE`: `.env*`, `*.pem`, `*.key`, either way, and `prune` leaves this Mac's, in an extension removed there too; every git there with `GIT`: no hook,
   fsmonitor nor symlink; `repo` refused with a leading `-` or a control character); `readIn` takes them back (`settingsSet` with a synced key the repo lacks as undefined, the folders replaced:
   `prune` removes what the clone lacks inside them too, as cpSync only adds; `scanWidgets`). `syncSetup` (`repo`: owner/name or a git URL; `create`: `gh repo create --private`; GitHub's visibility
   through `gh repo view`, PUBLIC refused; off GitHub a URL is taken as yours) clones it (`gh repo clone`, the user's

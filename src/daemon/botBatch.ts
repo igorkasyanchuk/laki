@@ -16,7 +16,7 @@
 // R31: Cancel stops its running workers as their Stop does (Esc in the tab: stopTab), each step stopped, its workspace
 // kept; a late turn end of one is never heard (ended1), so no reduce starts; a line says how many stopped, what stays
 import { randomUUID } from 'node:crypto'
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, type Tab, type Workspace } from '../shared/types.ts'
@@ -112,7 +112,7 @@ export async function botPlan(p: { bot?: string; botChat?: string; project?: unk
     `Phase 1, map: ${maps.length} step${maps.length === 1 ? '' : 's'}, ${at} at once, each in a worktree of its own and into a file of its own:`,
     ...maps.map(x => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}${x.rec ? ` · ${x.rec}` : ''}`),
     maps.some(x => x.rec) ? 'Each step\'s agent, model and effort: Laki\'s pick, yours to change in its Batches before it runs.' : '',
-    `Phase 2, reduce: ${reduceOf(b).title}, with every map result.`,
+    `Phase 2, reduce: ${reduceOf(b).title}, with every map result${(r => (r.writeScope ? `; writes ${r.writeScope}` : r.readOnly ? '; read only' : ''))(reduceOf(b))}.`,
     v.serialized.length ? `Write scopes: ${v.serialized.length} step${v.serialized.length === 1 ? '' : 's'} wait${v.serialized.length === 1 ? 's' : ''} for another that writes the same.` : 'Write scopes: no two at once on one.',
   ].filter(Boolean).join('\n')
   return { batch: id, ...aiCard(turnChat(bot.id, p.botChat), text, ['Run plan', 'Run sequentially', 'Cancel'], { kind: 'batch', id: bot.id, label: b.title, text: id }) }
@@ -285,13 +285,16 @@ const wsOfStep = (x: BotPlanStep) => state.workspaces.find(w => w.id === x.works
 // ponytail: by name: one of those it changes again isn't seen
 async function before(b: BotBatch, x: BotPlanStep, ws: Workspace) {
   while (settingUp(ws) && x.status === 'running') await new Promise(r => setTimeout(r, 300))
-  const was = await changes(ws).catch(() => [])
+  const at = Date.now() // its agent's from here: one it's quicker with than git says is never taken for the setup's
+  const was = (await changes(ws).catch(() => [])).filter(f => (lstatSync(join(ws.path, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) <= at)
   if (x.status === 'running' && x.workspaceId === ws.id && was.length) (x.was = was), save(b.bot)
 }
 async function strays(x: BotPlanStep) {
   const ws = wsOfStep(x)
   if (!ws || !(x.readOnly || x.writeScope)) return []
-  return (await changes(ws)).filter(f => !x.was?.includes(f) && !(x.writeScope && inScope(x.writeScope, f)))
+  const now = await changes(ws)
+  const was = new Set(x.was)
+  return now.filter(f => !was.has(f) && !(x.writeScope && inScope(x.writeScope, f)))
 }
 // a step's result as it wrote it in its storage folder: a plain file there alone (never a link out of it: the daemon reads
 // more than a wrapped tab may), its first MB
@@ -341,8 +344,9 @@ async function start(b: BotBatch, x: BotPlanStep) {
     if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(botNow(b.bot), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
     if (!tab) throw new Error('its agent tab never started')
     save(b.bot)
-    if (wsOfStep(x) && (x.readOnly || x.writeScope)) void before(b, x, ws)
+    if (wsOfStep(x) && (x.readOnly || x.writeScope)) before(b, x, ws).catch(e => log(`batch ${b.id} ${x.id}: ${(e as Error).message}`))
   } catch (e) {
+    if (x.tabId && x.status === 'running') stopTab(x.tabId) // its inputs not copied: not left at work without them
     ended1(b, x, false, `not started: ${(e as Error).message}`)
   }
 }
@@ -412,7 +416,7 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
     for (const b of list) {
       if (b.status !== 'running' && b.status !== 'reducing') continue
       const x = b.steps.find(y => y.tabId === tab.id && y.status === 'running')
-      if (x) return o.failed ? ended1(b, x, false, `its agent stopped on an error${o.last ? `: ${o.last}` : ''}`, o.last) : void stepDone(b, x, o.last)
+      if (x) return o.failed ? ended1(b, x, false, `its agent stopped on an error${o.last ? `: ${o.last}` : ''}`, o.last) : void stepDone(b, x, o.last).catch(e => log(`batch ${b.id} ${x.id}: ${(e as Error).message}`))
     }
 }
 // the view's: its batches going, and the last one that ended, done or failed, for an hour (a cancelled one goes at once)

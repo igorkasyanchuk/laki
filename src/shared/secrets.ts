@@ -21,6 +21,8 @@ export const SECRETS: [RegExp, string, string][] = [ // the pattern, what it's m
 // secret in a variable, Bearer token, token in a URL, password in a URL, API key (the rest)
 export type SecretSpan = { kind: string; start: number; end: number }
 const PAIR = /\b(?:password|passwd|pwd|pass|secret|api[_-]?key|token|access[_-]?key|client[_-]?secret)\s*[=:]\s*(['"]?)([^\s'"&,;]{8,200})\1/gi // the generic "password=…" pairs, any case
+// a value read from the environment, in code: a name, never the secret (API_KEY = process.env.API_KEY)
+export const READS_ENV = /^(?:process\.env|import\.meta\.env|Deno\.env|os\.(?:environ|getenv))\b/
 const entropy = (s: string) => {
   const n = new Map<string, number>()
   for (const c of s) n.set(c, (n.get(c) ?? 0) + 1)
@@ -49,7 +51,7 @@ export function secretsIn(text: string): SecretSpan[] {
   for (const m of text.matchAll(PAIR)) {
     const v = m[2]
     const a = m.index! + m[0].lastIndexOf(v), b = a + v.length
-    if (inPic(a) || !free(a, b) || !strong(v) || /^[0-9a-f]{40}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) continue
+    if (inPic(a) || !free(a, b) || !strong(v) || READS_ENV.test(v) || /^[0-9a-f]{40}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) continue
     out.push({ kind: /pass|pwd/i.test(m[0]) ? 'password' : 'secret in a variable', start: a, end: b })
   }
   return out.sort((x, y) => x.start - y.start)

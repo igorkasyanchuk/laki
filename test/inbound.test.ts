@@ -493,3 +493,36 @@ test('events held for one message when the daemon stops: kept in their tab\'s qu
   assert.equal(kept.queue.length, 1)
   assert.match(kept.queue[0], /^Triage: look\n\nWhat started it: webhook gh \(issues\)/)
 })
+
+test('R33: one message: a run at its time limit stops the others of it; one that can\'t be sent is one failure a task, not one an event', async t => {
+  const rig = await fresh(t, { env: { LAKI_GATHER_MS: '4000' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const g = await rig.rpc('hookAdd', { name: 'gh', kind: 'github', project: p.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', name: 'w' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const st = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  await until(async () => (await st()).status === 'idle', 'idle')
+  const task = (name: string, maxMinutes: number) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, name, prompt: `slow ${name}`, on: true, maxMinutes, trigger: { event: 'webhook', hook: 'gh', hookEvent: 'issues', gap: 0 } })
+  const a = await task('Short', 1)
+  const b = await task('Long', 60)
+  const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
+  const post = async (id: string) => {
+    const body = JSON.stringify({ id })
+    assert.equal((await fetch(`http://127.0.0.1:${port}/hook/gh`, { method: 'POST', body, headers: { 'x-github-event': 'issues', 'x-github-delivery': id, 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(body).digest('hex')}` } })).status, 202)
+  }
+  const runs = async () => ((await rig.rpc('state')).runs ?? []).filter((x: any) => [a.id, b.id].includes(x.schedule))
+  await post('d-1')
+  await until(async () => (await runs()).length === 2 && (await st()).status === 'running', 'at work on both')
+  const now = Date.now()
+  for (const min of [1, 2, 3]) await rig.rpc('scheduleTick', { now: now + min * 60e3 })
+  const ended = await runs()
+  assert.deepEqual(ended.map((x: any) => [x.state, x.said]), [['stopped', 'time limit 1 min'], ['stopped', 'time limit 1 min']])
+  // its agent gone while three more are held: each task has one failure, and stays on
+  await until(async () => (await st()).status === 'idle', 'its turn stopped')
+  for (const id of ['d-2', 'd-3', 'd-4']) await post(id)
+  await until(async () => (await runs()).length === 8, 'held')
+  await rig.rpc('tabClose', { id: tab.id })
+  await until(async () => (await runs()).filter((x: any) => x.state === 'failed').length === 6, 'none sent')
+  const after = (await rig.rpc('state')).schedules.filter((x: any) => [a.id, b.id].includes(x.id))
+  assert.deepEqual(after.map((x: any) => [x.on, x.fails]), [[true, 1], [true, 1]])
+})

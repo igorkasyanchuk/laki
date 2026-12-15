@@ -10,7 +10,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
-import { secretsIn } from '../shared/secrets.ts'
+import { READS_ENV, secretsIn } from '../shared/secrets.ts'
 import { SECRET_ENV } from '../shared/env.ts'
 import type { Settings } from '../shared/types.ts'
 import { exec, git as gitAt, log, save, settingsSet, state } from './core.ts'
@@ -74,18 +74,21 @@ function readIn() {
 // what the clone lacks, gone here too, inside folders as well (cpSync only adds); never SKIP's (an extension's
 // node_modules), nor what's left here: a folder of nothing else was never sent, so it isn't gone there
 const onlyLeft = (f: string): boolean => left(f) || (isDir(f) && readdirSync(f).every(n => onlyLeft(join(f, n))))
+const holds = (f: string): boolean => left(f) || (isDir(f) && readdirSync(f).some(n => !SKIP.has(n) && holds(join(f, n))))
 function prune(from: string, into: string) {
   for (const n of readdirSync(into)) {
     if (SKIP.has(n) || onlyLeft(join(into, n))) continue
     const was = lstatSync(join(from, n), { throwIfNoEntry: false })
     const is = isDir(join(into, n))
-    if (was?.isDirectory() && is) prune(join(from, n), join(into, n))
-    else if (!was || was.isDirectory() !== is) rmSync(join(into, n), { recursive: true, force: true })
+    if (is && (!was || was.isDirectory())) {
+      prune(join(from, n), join(into, n))
+      if (!was && !holds(join(into, n))) rmSync(join(into, n), { recursive: true, force: true }) // an extension removed there: its .env here stays, the only copy
+    } else if (!was || was.isDirectory() !== is) rmSync(join(into, n), { recursive: true, force: true })
   }
 }
 
 // what this commit would add that looks like a secret: a token's shape, a private key, or a secret-named field or
-// variable with a value (not another variable's: API_KEY=$KEY)
+// variable with a value (not read from elsewhere: API_KEY=$KEY, = process.env.KEY)
 function secretsOf(diff: string) {
   const out: { file: string; kind: string }[] = []
   let file = ''
@@ -95,7 +98,7 @@ function secretsOf(diff: string) {
       for (const s of secretsIn(l)) out.push({ file, kind: s.kind })
       if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(l) && !out.some(x => x.file === file && x.kind === 'private key')) out.push({ file, kind: 'private key' })
       const m = l.match(/"([A-Za-z0-9_]+)":\s*"([^"]{8,})"/) ?? l.match(/^\+?\s*(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*['"]?(?!\$)([^\s'"]{8,})/)
-      if (m && SECRET_ENV.some(re => re.test(m[1])) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
+      if (m && !READS_ENV.test(m[2]) && SECRET_ENV.some(re => re.test(m[1])) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
     }
   }
   return out

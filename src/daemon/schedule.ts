@@ -1411,15 +1411,18 @@ const timed = (r: ScheduleRun, now: number) => !!r.tab && !r.flow && (r.state ==
 function timeTick(now: number) {
   let stopped = false
   for (const r of (state.runs ?? []).filter(x => timed(x, now))) {
+    if (!underWay(r)) continue // stopped with a sibling, just now
     sample(r, now) // saved with the next save (a restart's stale clock: one step not counted)
     const max = maxOf(r)
     if (!max || (r.spent ?? 0) < max * 60e3) continue
     if (tabStatus(r.tab!) === 'running' && delivered(r)) input(r.tab!, '\x1b') // a wait isn't Esc'd: Esc would answer it
     const was = r.state
-    Object.assign(r, { state: 'stopped', endedAt: clock(), said: `time limit ${max} min` })
+    const ended = { state: 'stopped' as const, endedAt: clock(), said: `time limit ${max} min` }
+    const others = siblings(r) // their turn is the one stopped: no end of it will come for them
+    for (const x of [r, ...others]) Object.assign(x, ended)
     log(`scheduled run ${r.id} (${r.tab}): stopped, its time limit (${max} min)`)
     ranTold(r, was, true)
-    afterEnded(r) // T9
+    for (const x of oneEach([r, ...others])) afterEnded(x) // T9
     stopped = true
   }
   // a bot's: from its ask's start (waiting for its chat not counted), its ask stopped
@@ -1622,13 +1625,14 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
     } catch (e) {
       gathered.delete(tab.id)
       const said = (e as Error).message
-      for (const x of n.runs)
-        if (x.state === 'running') {
-          Object.assign(x, { ok: false, state: 'failed', endedAt: clock(), what: `not sent to its tab: ${said}` })
-          ranTold(x, 'running')
-          ;(s => s && failedRun(s, x.what))(state.schedules?.find(y => y.id === x.schedule))
-          afterEnded(x) // T9: as a failed start's
-        }
+      const lost = n.runs.filter(x => x.state === 'running')
+      for (const x of lost) Object.assign(x, { ok: false, state: 'failed', endedAt: clock(), what: `not sent to its tab: ${said}` })
+      // one send failed: one failure a task, or three events would turn it off (FAILS_OFF)
+      for (const x of oneEach(lost)) {
+        ranTold(x, 'running')
+        ;(s => s && failedRun(s, x.what))(state.schedules?.find(y => y.id === x.schedule))
+        afterEnded(x) // T9: as a failed start's
+      }
       log(`schedule: ${n.items.length} event${n.items.length === 1 ? '' : 's'} for ${tab.name}: not sent: ${said}`)
       save(), changed()
     }
@@ -1650,12 +1654,12 @@ export function gatherFlush() {
   gathered.clear()
   save()
 }
-// one under way first: a sibling (gatherId) stopped at its own time limit isn't the one that ends
-function runOfTab(tab: string, now = clock()) {
-  const of = (state.runs ?? []).filter(r => r.tab === tab && r.state !== undefined && now - r.at < OUTCOME_MS && !unsent(r))
-  return of.find(underWay) ?? of[0]
-}
+const runOfTab = (tab: string, now = clock()) => state.runs?.find(r => r.tab === tab && r.state !== undefined && now - r.at < OUTCOME_MS && !unsent(r))
 const underWay = (r: ScheduleRun) => r.state === 'running' || r.state === 'waiting'
+// the other runs whose events went in its message, still under way; and runs, the first of each task: what's counted,
+// told or started once however many of a task's runs were in one message
+const siblings = (r: ScheduleRun) => (r.gatherId ? (state.runs ?? []).filter(x => x !== r && x.gatherId === r.gatherId && underWay(x)) : [])
+const oneEach = (runs: ScheduleRun[]) => runs.filter((x, i) => runs.findIndex(y => y.schedule === x.schedule) === i)
 async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) { // limit: it ended at a plan limit (T6: not a failure that counts)
   if (!runOfTab(tab.id)) return
   const endedAt = clock()
@@ -1668,7 +1672,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) 
   const u = state.settings?.costs !== false ? meterView(tab).usage : undefined
   Object.assign(r, { state: st, endedAt, ...(said && { said }), ...(pr?.number && { pr: { number: pr.number, url: pr.url } }), ...(u && { tokens: u.tokens, ...(u.cost !== undefined && { cost: u.cost }) }), ...(d && { diff: { add: d.add, del: d.del, files: d.files } }) })
   // the runs whose events came in its message: as it, in the same save (told once, by this one)
-  const with1 = r.gatherId ? (state.runs ?? []).filter(x => x !== r && x.gatherId === r.gatherId && underWay(x)) : []
+  const with1 = siblings(r)
   for (const x of with1) Object.assign(x, { state: st, endedAt, ...(said && { said }) })
   save()
   changed()
@@ -1682,7 +1686,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) 
   if (st !== was) count(r)
   if (was === 'running' || was === 'waiting') afterEnded(r) // T9: the tasks waiting on it, as the run first ends (a later turn in its tab is yours, not the run's)
   // each other task of the message, once however many of its runs were in it
-  for (const x of new Map(with1.filter(x => x.schedule !== r.schedule).map(x => [x.schedule, x])).values()) count(x), afterEnded(x)
+  for (const x of oneEach([r, ...with1]).slice(1)) count(x), afterEnded(x)
   if (st === 'done' && r.reply) void replyOn(r, text)
   if (st === 'done' && was !== 'done') await emptyGone(r, d) // T5
   if (st !== 'waiting') lineNext() // T8: its place, to one waiting
