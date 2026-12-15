@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fresh } from './helpers.ts'
 
@@ -95,4 +95,83 @@ test('sync: connect, bring in, a conflict undone then finished, a secret stopped
   await rig.rpc('syncResolve', { undo: true })
   assert.equal((await rig.rpc('state')).settings?.fontSize, 21, 'undone: as it was here')
   assert.equal((await rig.rpc('syncStatus', {})).repo, undefined, "the first merge undone: no common base, so not syncing (a Sync now would put this Mac's over the repo's)")
+})
+
+// S33: what a repo another program of yours (or someone else) wrote to may not do, and what never leaves this Mac
+test("S33 sync: no option for a repo, links and secrets' files never taken either way, webhooks and headless names this Mac's own", async t => {
+  const rig = await fresh(t)
+  const root = mkdtempSync(join(rig.home, 'sync-'))
+  const bare = join(root, 'settings.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+  for (const repo of [`--upload-pack=touch ${root}/ran`, `-u${root}/x`, `${bare}\0--x`, `${bare}\n`.repeat(2)]) await assert.rejects(rig.rpc('syncSetup', { repo }), /Not a repo/, JSON.stringify(repo))
+  await assert.rejects(rig.rpc('syncSetup', { create: '--public' }), /A repo name/)
+  assert.ok(!existsSync(join(root, 'ran')))
+  const yours = join(root, 'yours')
+  mkdirSync(yours)
+  writeFileSync(join(yours, 'id.txt'), 'fake private words')
+  const clock = join(rig.data, 'widgets', 'clock')
+  mkdirSync(join(clock, 'certs'), { recursive: true })
+  for (const [f, text] of [['widget.json', '{}'], ['.env', 'API_KEY=fake-secret-1'], ['.env.local', 'x'], ['a.pem', 'x'], ['certs/b.KEY', 'x']]) writeFileSync(join(clock, f), text)
+  symlinkSync(join(yours, 'id.txt'), join(clock, 'linked.txt'))
+  symlinkSync(yours, join(rig.data, 'widgets', 'mine'))
+  await rig.rpc('settingsSet', { fontSize: 15, allowHeadless: ['env:HERE'], inHooks: [{ name: 'deploy' }] })
+  await rig.rpc('syncSetup', { repo: bare })
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  const theirs = () => JSON.parse(readFileSync(join(other, 'settings.json'), 'utf8'))
+  assert.deepEqual(sh(other, 'ls-files').trim().split('\n'), ['settings.json', 'widgets/clock/widget.json'])
+  assert.deepEqual([theirs().fontSize, theirs().allowHeadless, theirs().inHooks], [15, undefined, undefined])
+  // theirs: links (one where a file of ours is, one for a whole folder), a link over ours, both settings
+  symlinkSync(join(yours, 'id.txt'), join(other, 'widgets', 'clock', 'out.txt'))
+  symlinkSync(yours, join(other, 'widgets', 'theirs'))
+  writeFileSync(join(other, 'widgets', 'clock', 'linked.txt'), 'written through')
+  writeFileSync(join(other, 'widgets', 'clock', '.env'), 'API_KEY=theirs')
+  writeFileSync(join(other, 'settings.json'), JSON.stringify({ ...theirs(), fontSize: 17, allowHeadless: ['env:THEIRS'], inHooks: [{ name: 'theirs' }] }, null, 2))
+  sh(other, 'add', '-A')
+  sh(other, 'commit', '-qm', 'links')
+  sh(other, 'push', '-q')
+  const hook = join(rig.data, 'sync', '.git', 'hooks', 'post-merge')
+  mkdirSync(join(hook, '..'), { recursive: true })
+  writeFileSync(hook, `#!/bin/sh\ntouch '${root}/ran'\n`, { mode: 0o755 })
+  await rig.rpc('syncRun', {})
+  const s = (await rig.rpc('state')).settings
+  assert.deepEqual([s.fontSize, s.allowHeadless, s.inHooks.map((x: any) => x.name)], [17, ['env:HERE'], ['deploy']])
+  assert.ok(!existsSync(join(root, 'ran')), 'no hook of the clone ran')
+  const links = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.name === '.git' ? [] : e.isSymbolicLink() ? [e.name] : e.isDirectory() ? links(join(d, e.name)) : []))
+  assert.deepEqual(links(join(rig.data, 'widgets')).sort(), ['linked.txt', 'mine'], 'ours stay, theirs never made')
+  assert.deepEqual(links(join(rig.data, 'sync')), [], 'nor in the clone')
+  assert.equal(readlinkSync(join(clock, 'linked.txt')), join(yours, 'id.txt'))
+  assert.equal(readFileSync(join(yours, 'id.txt'), 'utf8'), 'fake private words', 'not written through')
+  assert.ok(!readFileSync(join(clock, 'out.txt'), 'utf8').includes('private words'))
+  assert.equal(readFileSync(join(clock, '.env'), 'utf8'), 'API_KEY=fake-secret-1')
+  assert.ok(existsSync(join(clock, 'certs', 'b.KEY')) && existsSync(join(clock, 'a.pem')))
+  // the repo's, whole: what was never sent stays here too
+  await rig.rpc('syncStop', {})
+  await rig.rpc('syncSetup', { repo: bare, first: 'theirs' })
+  assert.ok(existsSync(join(clock, 'certs', 'b.KEY')) && lstatSync(join(rig.data, 'widgets', 'mine')).isSymbolicLink())
+  // a widgets that is a link there: none of ours goes for it
+  sh(other, 'pull', '-q')
+  rmSync(join(other, 'widgets'), { recursive: true })
+  symlinkSync(yours, join(other, 'widgets'))
+  sh(other, 'add', '-A')
+  sh(other, 'commit', '-qm', 'widgets a link')
+  sh(other, 'push', '-q')
+  await rig.rpc('syncStop', {})
+  await rig.rpc('syncSetup', { repo: bare, first: 'theirs' })
+  assert.ok(existsSync(join(clock, 'widget.json')))
+  await rig.rpc('syncStop', {})
+})
+
+test('S33 sync: an assignment by a secret name and a private key stop it; a value from another variable is fine', async t => {
+  const rig = await fresh(t)
+  const bare = join(rig.home, 'settings.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+  const w = join(rig.data, 'widgets', 'clock')
+  mkdirSync(w, { recursive: true })
+  writeFileSync(join(w, 'run.sh'), 'export API_KEY="$OTHER_KEY_HERE"\nMODE=production\n')
+  await rig.rpc('syncSetup', { repo: bare })
+  writeFileSync(join(w, 'run.sh'), 'export API_KEY=fakefakefake\n')
+  writeFileSync(join(w, 'notes.txt'), ['-----BEGIN EC2 PRIVATE', 'KEY-----\nfake\n'].join(' '))
+  const { secrets } = await rig.rpc('syncRun', {})
+  assert.deepEqual(secrets.sort((a: any, b: any) => a.file.localeCompare(b.file)), [{ file: 'widgets/clock/notes.txt', kind: 'private key' }, { file: 'widgets/clock/run.sh', kind: "API_KEY's value" }])
 })

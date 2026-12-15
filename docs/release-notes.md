@@ -8,6 +8,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Ship, Update and Restack look harder at what a sandboxed agent left in its worktree's git folder: every config key git would run as a program, in `config.worktree` and in submodules, and links out of it.
 - What you type for `laki secret` (and *Pass as a secret*) goes to a file in Laki's own data folder, not the workspace's storage folder: its sandboxed agents read it and can't change it. It works in *No project* too. (A sandboxed agent that ran through this update: restart its tab to read one.)
 - A link in a block an answer draws (`laki-ui`) says where it goes as you point at it, and asks before it opens a site the block doesn't name.
+- Settings sync leaves out `.env` files, keys (`.pem`, `.key`) and links in extensions and workflows, and stops on a private key or an `API_KEY=…` line as it does on a token.
+- A sandboxed agent in *No project* reads its own folder, not the other ones there.
 
 ## 0.97.0 · Dec 15, 2026
 

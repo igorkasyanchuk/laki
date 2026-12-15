@@ -56,6 +56,28 @@ test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wr
   await until(() => !existsSync(keys), 'its keys gone with it')
 })
 
+// S34: No project's folder holds every one of its workspaces': a wrapped tab in one reads its own, never the folder
+test("S34: a wrapped tab in No project reads its own folder, not another's there", { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const rig = await fresh(t)
+  const args = join(rig.home, 'sandbox-exec.args')
+  writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nprintf '%s\\0' "$@" > '${args}'\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n`, { mode: 0o755 })
+  const other = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'the other idea' })
+  writeFileSync(join(other.path, 'secret.txt'), 'fake words')
+  await rig.rpc('presetSave', { name: 'gem-box', add: true, set: { agent: 'gemini', wrap: true } })
+  const ws = await rig.rpc('wsNew', { project: ':none', preset: 'gem-box', prompt: 'hello' })
+  writeFileSync(join(ws.path, 'mine.txt'), 'mine')
+  await until(() => existsSync(args) && /^-f\0[^]*\0\/bin\/sh\0-c\0[^]*\0$/.test(readFileSync(args, 'utf8')), 'its profile, its arguments written whole')
+  const said = readFileSync(args, 'utf8').split('\0')
+  const at = said.indexOf('/bin/sh')
+  const run = (...cmd: string[]) => spawnSync('/usr/bin/sandbox-exec', [...said.slice(0, at), ...cmd], { encoding: 'utf8' })
+  assert.equal(run('/bin/cat', join(ws.path, 'mine.txt')).stdout, 'mine')
+  assert.match(run('/bin/cat', join(other.path, 'secret.txt')).stderr, /Operation not permitted/)
+  assert.match(run('/bin/ls', join(rig.data, 'scratch')).stderr, /Operation not permitted/)
+  const scratch = realpathSync(join(rig.data, 'scratch'))
+  assert.deepEqual(said.filter(x => x.endsWith(`=${scratch}`)), [], "the folder itself isn't a parameter")
+  assert.ok(said.some(x => x.endsWith(`=${join(scratch, ws.id)}`)))
+})
+
 // S25: what a wrapped tab may do in its secrets folder, by real sandbox-exec (the rig's data folder is in /tmp, which a
 // wrapped tab writes: a profile with no temp folder here)
 test('S25: a folder in allowRead is read, never written, renamed or swapped for a link', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {

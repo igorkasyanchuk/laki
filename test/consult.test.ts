@@ -37,6 +37,21 @@ test("S27: a consult reads its own workspace only, its answer redacted; consultL
   assert.ok((await rig.rpc('consultList', { ws: one.id })).length >= 1)
 })
 
+// S34: in No project, whose folder (in Laki's data folder) holds every one of its workspaces'
+test("S34: a consult in No project reads its own folder, never another's there", async t => {
+  const rig = await fresh(t)
+  if (process.platform === 'linux') writeFileSync(join(rig.home, 'bin', 'bwrap'), `#!/bin/sh\ntr '\\0' '\\n' <&3 > '${rig.home}/bwrap.args'\n[ "$1" = --args ] && shift 2\nexec "$@"\n`, { mode: 0o755 })
+  const one = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'one idea' })
+  const two = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'two ideas' })
+  writeFileSync(join(one.path, 'mine.txt'), 'hello from one\n')
+  writeFileSync(join(two.path, 'secret.txt'), 'fake words\n')
+  const boxed = await rig.rpc('tabNew', { ws: one.id, preset: 'claude', sandbox: true, perm: '' })
+  const cat = async (f: string) => String((await rig.rpc('tabConsult', { ws: one.id, prompt: `cat ${f}`, from: { ws: one.id, tab: boxed.id } })).answer)
+  assert.match(await cat(join(one.path, 'mine.txt')), /^hello from one/)
+  if (process.platform === 'darwin') assert.match(await cat(join(two.path, 'secret.txt')), /^refused E/)
+  else assert.ok(!readFileSync(join(rig.home, 'bwrap.args'), 'utf8').split('\n').includes(join(rig.data, 'scratch')), 'no tmpfs over the folder its own is in')
+})
+
 // fail closed: no OS sandbox here, a sandboxed agent's consult is refused (it would read outside its own); the user's runs
 test("S27: with no OS sandbox, a sandboxed agent's consult is refused; the user's still runs", async t => {
   const rig = await fresh(t, { env: { LAKI_TEST_NO_SANDBOX_EXEC: '1' } })

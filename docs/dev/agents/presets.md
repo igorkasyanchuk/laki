@@ -88,7 +88,7 @@ secret added later too), read back what it works in that's in it and `wrapReads`
 opencode's folder, statusline.sh), its own workspace's pasted `images/<ws>/` and `files/<ws>/` (never another's) and the
 `_global` ones its first prompt names, each alone (`keptNamed`: the `LAKI_ARG_*` env), its own `mcp/<tab>.json`, `claude/notes/<tab>.md`
 (Laki's note, `--append-system-prompt-file`) and `codex/notes/<tab>.md` (the memory `codexMemory` names), its account's folder and its project's
-checkout (a repo in the data folder, the sample: git reads its `.git`); then deny reads of
+checkout (a repo in the data folder, the sample: git reads its `.git`; S34: a git project's alone, as No project's folder holds every one of its workspaces'); then deny reads of
 `SECRET_HOME` and every other agent's folders (as `file-read*` and `file-read-data` both: macOS gives a `file-read-data`
 rule the win over a `file-read*` one, wherever it is); each path `realOf` (realpath, or its nearest folder's) and a
 `-D P<n>=<path>` (`test/units-more.test.ts` runs the profile under the real sandbox-exec). Its network (`net`, `WRAP_NET`: `all`, unset,

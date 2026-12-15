@@ -117,7 +117,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
     tmp: linux ? [...new Set([realOf('/tmp'), realOf(tmpdir())])] : [realOf('/tmp'), dirname(realOf(tmpdir()))], // a Mac's $TMPDIR is …/T: its folder's
     write: [realOf(late), ...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
-    allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), secretsDirOf(ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), keysDir(tab.id), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
+    allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), secretsDirOf(ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), keysDir(tab.id), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p && !p.kind && p.git !== false && p.path !== ws.path ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there (S34: a repo's alone: No project's path is every one of its workspaces'); its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
     net: presetOf(tab)?.net,
     skills: shareOn() ? skillsShared(tab.preset ?? '').map(s => realOf(s.path)) : [], // #5: Share my skills' folders (another agent's: denied otherwise)
     ptySock: realOf(ptySock()),
@@ -152,7 +152,8 @@ export function consultBox(ws: Workspace, agent: Agent, write: string[] = []) {
   const tmp = linux ? [...new Set([realOf('/tmp'), realOf(tmpdir())])] : [realOf('/tmp'), dirname(realOf(tmpdir()))]
   const proj = state.projects.find(p => p.id === ws.project)
   const repoGit = proj?.path && proj.path !== ws.path ? [join(proj.path, '.git')] : []
-  const others = [...state.projects.filter(p => !p.host && p.path), ...state.workspaces.filter(w => w.id !== ws.id && !w.host && w.path)].map(x => realOf(x.path))
+  // S34: No project's folder is left out: it holds this workspace, and Laki's data folder, hidden whole, holds it
+  const others = [...state.projects.filter(p => !p.host && p.path && p.kind !== 'scratch'), ...state.workspaces.filter(w => w.id !== ws.id && !w.host && w.path)].map(x => realOf(x.path))
   const o: WrapIn = { agent, worktree: tmp[0], home: realOf(homedir()), tmp, write: write.map(realOf), data: realOf(dir), allowRead: [ws.path, ...repoGit].map(realOf), denyRead: others, ptySock: realOf(ptySock()) }
   return (cmd: string, args: string[], read: string[] = []) => {
     const w = { ...o, allowRead: [...o.allowRead!, ...read.map(realOf)] }

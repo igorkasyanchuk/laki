@@ -4,70 +4,88 @@
 // into the clone and committed, then (unless Only send) the repo's merged in and read back here, then (unless Only bring
 // in) pushed. A conflict is never resolved on its own: it waits in the clone (its files) for Finish (after you or an
 // agent fix them) or Undo the pull. A value that looks like a secret stops it before the commit, unless sent anyway.
+// S33: a link and a secret's file (.env, a .pem, a .key) are never taken, either way, and what's here of them stays; git
+// there makes no link and runs no hook.
 // The user's alone: gates.ts
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { secretsIn } from '../shared/secrets.ts'
 import { SECRET_ENV } from '../shared/env.ts'
 import type { Settings } from '../shared/types.ts'
-import { exec, git, log, save, settingsSet, state } from './core.ts'
+import { exec, git as gitAt, log, save, settingsSet, state } from './core.ts'
 import { dir } from './dir.ts'
+import { SAFE_GIT, safeGitEnv } from './gitFence.ts'
 import { policy } from './policy.ts'
 import { scanWidgets, widgetHome } from './widgets.ts'
 
 export const syncDir = () => join(dir, 'sync')
 // this Mac's own: paths, its remote access and tunnels, keys and secrets' stores, where windows sit, what it was asked
 const LOCAL = /^(remote|tunnel|backup|push|ptyHost|hotkey|floaterAt|panelAt|notch)|(Asked|Seen|Offered)$/
-const LOCAL_KEYS = new Set(['storageDir', 'widgetDirs', 'worktrees', 'accounts', 'accountUse', 'quotaSources', 'seenVersion', 'env', 'keys', 'webhook', 'aiEndpoint', 'termShell', 'tmExclude', 'spotlightExclude', 'botsPaused', 'widgetDev', 'widgetDevAgent', 'outProxy'])
+const LOCAL_KEYS = new Set(['storageDir', 'widgetDirs', 'worktrees', 'accounts', 'accountUse', 'quotaSources', 'seenVersion', 'env', 'keys', 'webhook', 'aiEndpoint', 'termShell', 'tmExclude', 'spotlightExclude', 'botsPaused', 'widgetDev', 'widgetDevAgent', 'outProxy', 'inHooks', 'allowHeadless'])
 const synced = (k: string) => !LOCAL.test(k) && !LOCAL_KEYS.has(k)
 const SKIP = new Set(['node_modules', '.git', '.DS_Store'])
+const SECRET_FILE = /^\.env(\..*)?$|\.(pem|key)$/i
+const isLink = (f: string) => !!lstatSync(f, { throwIfNoEntry: false })?.isSymbolicLink()
+const isDir = (f: string) => !!lstatSync(f, { throwIfNoEntry: false })?.isDirectory()
+const left = (f: string) => SECRET_FILE.test(basename(f)) || isLink(f) // not synced, and this Mac's to keep
+// one's folder for the other's: never a link of either (written through, it would change what it names), nor SKIP's
+const copy = (from: string, to: string) => cpSync(from, to, { recursive: true, filter: (f, t) => f === from || (!SKIP.has(basename(f)) && !left(f) && !isLink(t)) })
+// workflows/ and widgets/ here, by their real paths: the folder itself may be a link of yours
+const folders = () => [['workflows', join(dir, 'workflows')], ['widgets', widgetHome()]].map(([name, d]) => [name, existsSync(d) ? realpathSync(d) : d])
 const at = () => ({ path: syncDir() })
-const NET = { timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } } // never a prompt nobody sees (ssh: the user's own setup, no tty here)
-const net = (...args: string[]) => exec(at(), 'git', args, NET).then(r => r.stdout.trim())
+const GIT = [...SAFE_GIT, '-c', 'core.symlinks=false'] // a link in the repo: a small text file here
+const git = (at: { path: string }, ...args: string[]) => gitAt(at, ...GIT, ...args)
+const NET = { timeout: 120_000, env: { ...safeGitEnv(process.env), GIT_TERMINAL_PROMPT: '0' } } // never a prompt nobody sees (ssh: the user's own setup, no tty here)
+const net = (...args: string[]) => exec(at(), 'git', [...GIT, ...args], NET).then(r => r.stdout.trim())
 const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted((v as Record<string, unknown>)[k])])) : v)
 
 // what's here, into the clone: one key a line or so, sorted, so two Macs' changes to different settings merge
 function writeOut() {
   const s = Object.fromEntries(Object.entries(state.settings ?? {}).filter(([k, v]) => synced(k) && v !== undefined))
+  rmSync(join(syncDir(), 'settings.json'), { force: true }) // a link an older clone has there: never written through
   writeFileSync(join(syncDir(), 'settings.json'), `${JSON.stringify(sorted(s), null, 2)}\n`)
-  for (const [name, from] of [['workflows', join(dir, 'workflows')], ['widgets', widgetHome()]]) {
+  for (const [name, from] of folders()) {
     const to = join(syncDir(), name)
     rmSync(to, { recursive: true, force: true })
-    if (existsSync(from)) cpSync(from, to, { recursive: true, filter: f => !SKIP.has(f.split('/').pop()!) })
+    if (existsSync(from)) copy(from, to)
   }
 }
 // the clone's, here: its settings over ours (a synced one it lacks: gone), its workflows and extensions for ours
 function readIn() {
   const f = join(syncDir(), 'settings.json')
-  if (existsSync(f)) {
+  if (existsSync(f) && !isLink(f)) {
     const theirs = JSON.parse(readFileSync(f, 'utf8')) as Settings
     const managed = policy()?.settings ?? {} // your organization's: as its policy has them, never the repo's (settingsSet refuses)
     const patch: Record<string, unknown> = Object.fromEntries(Object.entries(theirs).filter(([k]) => synced(k) && !(k in managed)))
     for (const k of Object.keys(state.settings ?? {})) if (synced(k) && !(k in managed) && !(k in patch)) patch[k] = undefined
     settingsSet(patch as Settings)
   }
-  for (const [name, into] of [['workflows', join(dir, 'workflows')], ['widgets', widgetHome()]]) {
+  for (const [name, into] of folders()) {
     const from = join(syncDir(), name)
+    if (lstatSync(from, { throwIfNoEntry: false }) && !isDir(from)) continue // a file or a link by its name: nothing of ours goes for it
     mkdirSync(into, { recursive: true })
     prune(from, into)
-    if (existsSync(from)) cpSync(from, into, { recursive: true, filter: f => !SKIP.has(f.split('/').pop()!) })
+    if (isDir(from)) copy(from, into)
   }
   scanWidgets()
 }
 
-// what the clone lacks, gone here too, inside folders as well (cpSync only adds); never SKIP's (an extension's node_modules)
+// what the clone lacks, gone here too, inside folders as well (cpSync only adds); never SKIP's (an extension's
+// node_modules), nor what's left here: a folder of nothing else was never sent, so it isn't gone there
+const onlyLeft = (f: string): boolean => left(f) || (isDir(f) && readdirSync(f).every(n => onlyLeft(join(f, n))))
 function prune(from: string, into: string) {
   for (const n of readdirSync(into)) {
-    if (SKIP.has(n)) continue
+    if (SKIP.has(n) || onlyLeft(join(into, n))) continue
     const was = lstatSync(join(from, n), { throwIfNoEntry: false })
-    const is = lstatSync(join(into, n))
-    if (was?.isDirectory() && is.isDirectory()) prune(join(from, n), join(into, n))
-    else if (!was || was.isDirectory() !== is.isDirectory()) rmSync(join(into, n), { recursive: true, force: true })
+    const is = isDir(join(into, n))
+    if (was?.isDirectory() && is) prune(join(from, n), join(into, n))
+    else if (!was || was.isDirectory() !== is) rmSync(join(into, n), { recursive: true, force: true })
   }
 }
 
-// what this commit would add that looks like a secret: a token's shape, or a secret-named field with a value
+// what this commit would add that looks like a secret: a token's shape, a private key, or a secret-named field or
+// variable with a value (not another variable's: API_KEY=$KEY)
 function secretsOf(diff: string) {
   const out: { file: string; kind: string }[] = []
   let file = ''
@@ -75,7 +93,8 @@ function secretsOf(diff: string) {
     if (l.startsWith('+++ ')) file = l.slice(6)
     else if (l.startsWith('+') && file) {
       for (const s of secretsIn(l)) out.push({ file, kind: s.kind })
-      const m = l.match(/"([A-Za-z0-9_]+)":\s*"([^"]{8,})"/)
+      if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(l) && !out.some(x => x.file === file && x.kind === 'private key')) out.push({ file, kind: 'private key' })
+      const m = l.match(/"([A-Za-z0-9_]+)":\s*"([^"]{8,})"/) ?? l.match(/^\+?\s*(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*['"]?(?!\$)([^\s'"]{8,})/)
       if (m && SECRET_ENV.some(re => re.test(m[1])) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
     }
   }
@@ -135,11 +154,12 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
   let repo = String(p.repo ?? '').trim()
   if (p.create) {
     const name = String(p.create).trim()
-    if (!/^[\w.-]+(\/[\w.-]+)?$/.test(name)) throw new Error('A repo name: letters, digits, . - _')
+    if (!/^[\w.][\w.-]*(\/[\w.-]+)?$/.test(name)) throw new Error('A repo name: letters, digits, . - _')
     const r = await exec({ path: dir }, 'gh', ['repo', 'create', name, '--private', '--description', "Laki's settings (Settings › General › Sync)"], { timeout: 60_000, why: 'sync' })
     repo = r.stdout.trim().split('\n').pop()!.replace(/^https:\/\/github\.com\//, '')
   }
   if (!repo) throw new Error('Give a repo (owner/name or its git URL), or a name for a new one')
+  if (/^-|[\x00-\x1f\x7f]/.test(repo)) throw new Error("Not a repo: owner/name or its git URL, not starting with a - nor holding a control character")
   const gh = /^[\w.-]+\/[\w.-]+$/.test(repo) || /github\.com[:/]/.test(repo)
   if (gh) {
     const v = await exec({ path: dir }, 'gh', ['repo', 'view', repo, '--json', 'visibility,nameWithOwner'], { timeout: 60_000, why: 'sync' }).then(r => JSON.parse(r.stdout) as { visibility: string; nameWithOwner: string }, (e: Error) => {
@@ -149,9 +169,10 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
     repo = v.nameWithOwner
   } // ponytail: off GitHub its visibility can't be asked; a git URL there is taken as yours
   rmSync(syncDir(), { recursive: true, force: true })
-  if (gh) await exec({ path: dir }, 'gh', ['repo', 'clone', repo, syncDir(), '--', '-q'], { ...NET, why: 'sync' })
-  else await exec({ path: dir }, 'git', ['clone', '-q', repo, syncDir()], NET)
+  if (gh) await exec({ path: dir }, 'gh', ['repo', 'clone', repo, syncDir(), '--', '-q', '-c', 'core.symlinks=false'], { ...NET, why: 'sync' })
+  else await exec({ path: dir }, 'git', [...GIT, 'clone', '-q', '-c', 'core.symlinks=false', '--', repo, syncDir()], NET) // kept in the clone's config too: yours or an agent's git there, for a conflict
   const b = (await git(at(), 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').catch(() => '')).replace(/^origin\//, '') || (await git(at(), 'symbolic-ref', '--short', 'HEAD').catch(() => 'main'))
+  if (b.startsWith('-')) throw new Error(`its default branch, ${b}, starts with a -`)
   state.sync = { repo, branch: b }
   save()
   const theirs = existsSync(join(syncDir(), 'settings.json'))
