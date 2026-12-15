@@ -847,6 +847,7 @@ export const routeInner: RouteInner = {
 }
 export const aiWake: BotWake = {
   ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
+  stop: chat => void busy.get(chat)?.(),
   busy: chat => busy.has(chat),
   full: () => busy.size >= AI_AT_ONCE,
   say: (chat, text) => say(thread(chat), 'ai', text),

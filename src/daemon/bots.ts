@@ -847,8 +847,8 @@ function nextOf(b: Bot): BotNext | undefined {
 // at most WAKE_MAX per workspace, then one line and no more until your next message (botHeard). Stop, off, Done: none
 const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_MAX = 400
-export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */ }
-export type BotWake = { ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */ }
+export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
@@ -868,12 +868,26 @@ const pending = new Map<string, { ws: string; text: string; stand?: true; with?:
 const lasts = new Map<string, string | undefined>() // a tab's last answer, held while its Done check runs
 // scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
 // AI_AT_ONCE, no question of its open), before its events
-const asks = new Map<string, { text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }[]>()
-// o: another bot's message (botWork.ts botMessage: its sender, the hand-offs), else a routine's
-export function botRun(id: string, text: string, began: () => void, o: BotFrom = { origin: 'a routine' }) {
+type Asked = { text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }
+const asks = new Map<string, Asked[]>()
+const asked = new Map<string, Asked>() // the one its main chat answers now: an abort stops that turn only, never yours
+// o: another bot's message (botWork.ts botMessage: its sender, the hand-offs), else a routine's. Its signal aborted: one
+// still waiting never goes, one being answered stops (its chat says by whom); refused with the signal's reason at once
+export function botRun(id: string, text: string, began: () => void, { signal, ...o }: BotFrom = { origin: 'a routine' }) {
   findBot(id)
   return new Promise<{ text?: string; cost?: number }>((ok, no) => {
-    asks.set(id, [...(asks.get(id) ?? []), { text, began, ok, no, o }])
+    if (signal?.aborted) return no(signal.reason)
+    const a: Asked = { text, began, ok: r => (off(), ok(r)), no: e => (off(), no(e)), o }
+    const stop = () => {
+      const rest = asks.get(id)?.filter(x => x !== a) ?? []
+      if (rest.length) asks.set(id, rest)
+      else asks.delete(id)
+      if (asked.get(id) === a) wake?.note(botChat(id), `[Laki] Stopped by ${(o.origin ?? 'its sender').replace(/'s request$/, '')}`), wake?.stop(botChat(id))
+      a.no(signal!.reason)
+    }
+    const off = () => signal?.removeEventListener('abort', stop)
+    signal?.addEventListener('abort', stop)
+    asks.set(id, [...(asks.get(id) ?? []), a])
     setImmediate(botsWake)
   })
 }
@@ -1105,7 +1119,8 @@ export function botsWake() {
     if (!list.length) asks.delete(id)
     botHeard(id) // as your message: it follows its workspaces again
     a.began()
-    wake.ask(chat, a.text, a.o).then(a.ok, a.no)
+    asked.set(id, a)
+    wake.ask(chat, a.text, a.o).finally(() => asked.get(id) === a && asked.delete(id)).then(a.ok, a.no)
   }
   for (const [id, all] of pending) {
     const b = state.bots?.find(x => x.id === id)

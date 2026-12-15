@@ -1816,8 +1816,8 @@ function llmSend(b: Block, vars: Record<string, string>, ask: string, f: (text: 
 
 // W9: a Bot block: its ask (the run's values in it fenced as data: dataFill) to the bot in its chat as the workflow's
 // request (never the user's word), after its other turns (bots.ts botRun); its turn's answer is the block's, its cost the
-// run's too. Off, paused, gone, past its spend a day: the block's error. ponytail: a timeout or a stop leaves its turn
-// going in its chat (its answer then goes nowhere)
+// run's too. Off, paused, gone, past its spend a day: the block's error. W10: a timeout or a stop ends its turn too (one
+// still waiting never starts)
 function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
   const text = [dataFill(r, b.text ?? '', vars), b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
   return async (signal, say) => {
@@ -1827,8 +1827,7 @@ function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
     botMay(bot)
     if (botsPaused()) throw new Error('bots are paused: Resume on the Bots page')
     say(`${blockName(b)}: asks ${bot.name}`, text)
-    const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request` })
-    signal.throwIfAborted()
+    const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
     const answer = (a.text ?? '').trim()
     say(`${bot.name} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, answer)
     return { exit: 'ok', why: `${bot.name}: “${clip(answer, 80)}”`, vars: { [`steps.${b.id}.answer`]: answer.slice(-ANSWER_MAX) }, text: answer, cost: a.cost }

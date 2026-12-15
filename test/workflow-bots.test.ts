@@ -133,3 +133,40 @@ test('W9: a Bot block asks the bot as the workflow’s request and takes its ans
   assert.equal(failed.status, 'failed')
   assert.ok(failed.log.some((l: string) => /Helper is off/.test(l)), failed.log.join('\n'))
 })
+
+// W10: a stopped run's Bot block: its ask still waiting behind the user's turn never goes; one being answered ends at
+// once, its chat says by whom, and the user's own turns are left alone
+test('W10: a stopped workflow takes its ask back: never sent while it waits, its turn stopped, never the user’s', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  await rig.rpc('flowSave', { id: 'asks', text: ASKS('helper') })
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const start = () => rig.rpc('flowStart', { workflow: 'asks', project: p.id, task: 'the login page' })
+
+  // waiting behind your own turn: taken back, your answer comes
+  or.answers.push({ ...reply({ content: 'Yours.' }), delay: 1500 })
+  const yours = rig.rpc('botAsk', { id: bot.id, text: 'hello' })
+  await until(() => or.hits.length === 1, 'your turn')
+  const one = await start()
+  await until(async () => (await rig.rpc('flowGet', { id: one.id })).log.some((l: string) => /asks Helper/.test(l)), 'the block asks')
+  assert.equal((await rig.rpc('flowStop', { id: one.id })).status, 'stopped')
+  assert.equal((await chat()).busy, true, 'yours goes on')
+  assert.match((await yours).text, /Yours/)
+  await sleep(500)
+  assert.equal(or.hits.length, 1, 'its ask never went')
+  assert.ok(!(await chat()).chat.some((m: any) => /Stopped by/.test(m.text)))
+
+  // being answered: ended now, said in the chat; the bot is free for you
+  or.answers.push({ slow: true })
+  const two = await start()
+  await until(() => or.hits.length === 2, 'its turn')
+  await rig.rpc('flowStop', { id: two.id })
+  await until(async () => !(await chat()).busy, 'its turn ended', 3000)
+  assert.ok((await chat()).chat.some((m: any) => m.text === '[Laki] Stopped by the workflow "Asks"'), JSON.stringify((await chat()).chat))
+  or.answers.push(reply({ content: 'Back.' }))
+  assert.match((await rig.rpc('botAsk', { id: bot.id, text: 'still there?' })).text, /Back/)
+})
