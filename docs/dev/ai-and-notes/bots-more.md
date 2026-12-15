@@ -167,8 +167,13 @@ lines), projects and bots it may offer (`mayOffer`) as data; `routeParse` keeps 
 before, no chip. Else `go`: `AiMsg.route` on the user's line, and (thread, new: `botThread` from it) the text asked in
 that thread as the user's own, queued; a bot: an offer only. Not sure: `waitFor`'s card (act `route`, `ids` its rank;
 `WAIT_MS` then here), `routePick` from `aiAnswer`. `botRouteMove` (the chip's Send elsewhere, the user's): `place`
-stops the old thread's turn, takes its queued copy back, writes Laki's line there, names workspaces it started since,
-then asks it in the new place (here: the line moved to the end of the main chat). ai.ts' `routeInner` is its way into
+takes it out of the old thread, then asks it in the new place (here: the line moved to the end of the main chat). U31:
+`withdraw` takes its queued copy back, stops its turn, and marks it and all up to the user's next message there
+`AiMsg.withdrawn`: no API model's history has them (`heard`, in ai.ts' `earlier`), a CLI's session is dropped
+(`contextReset`; the next ask tells a new one the rest, `retold`). Sent there joined with another message it can't be
+taken out: `seenByModel`, and Laki's line says it. The workspaces started between it and that next message: their
+agents ended (`halt`), followed no more (`botFollow`), and a card in the old thread, act `archive` with them as items
+(*Archive them*, *Keep*: `answerMany`, as `laki_remove`'s); `botRouteMove` gives them as `stopped`. ai.ts' `routeInner` is its way into
 a chat (read at call time: the two import each other). BotTabs.tsx `RouteChip`. `test/bot-route.test.ts`.
 
 F16: Lanes. A router's (Entry point's) main-chat turn that starts work (bots.ts `botMade`: the turn's chat, `botNow`, is

@@ -5,11 +5,11 @@
 // place and nothing more: no tools, nothing started. What it reads of the threads (titles, workspaces' names, last
 // lines) is data, fenced; the user's Dispatch rules (Bot.routes) are the user's own words
 import { randomBytes } from 'node:crypto'
-import type { AiAct, AiMsg, Bot, BotRoute } from '../shared/types.ts'
+import { type AiAct, type AiMsg, askOpen, type Bot, type BotRoute, type Workspace } from '../shared/types.ts'
 import { fenced } from '../shared/fence.ts'
-import { rtOf, state } from './core.ts'
+import { input, rtOf, sessions, state } from './core.ts'
 import { aiOnce, routeInner } from './ai.ts'
-import { botChat, botThread, findBot } from './bots.ts'
+import { botChat, botFollow, botThread, findBot } from './bots.ts'
 
 export const ROUTE_MS = 5000
 export const ROUTES_MAX = 2000 // the user's Dispatch rules, at most
@@ -77,7 +77,7 @@ export function routeParse(b: Bot, out: string): (BotRoute & { sure: boolean; ra
 
 // ---------- the dispatch itself (ai.ts aiAsk calls dispatch; a chat's insides through ai.ts' routeInner, read as it runs:
 // the two import each other)
-export type RouteInner = { ask: Ask; say: (chat: string, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => AiMsg; msgs: (chat: string) => AiMsg[]; changed: (chat: string) => void; hold: (chat: string, stop?: () => void) => void; free: (chat: string) => void; busy: (chat: string) => boolean; stop: (chat: string) => void; unqueue: (chat: string, text: string) => void }
+export type RouteInner = { ask: Ask; say: (chat: string, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => AiMsg; msgs: (chat: string) => AiMsg[]; changed: (chat: string) => void; hold: (chat: string, stop?: () => void) => void; free: (chat: string) => void; busy: (chat: string) => boolean; stop: (chat: string) => void; unqueue: (chat: string, text: string) => void; forget: (chat: string, at: number) => boolean; card: (chat: string, text: string, options: string[], act: AiAct) => Promise<void> }
 type Ask = (o: { chat: string; text: string; images?: string[]; queue?: boolean; target?: string }) => Promise<unknown>
 const WAIT_MS = 10 * 60_000 // a not-sure message's card, then here
 const waits = new Map<string, NodeJS.Timeout>() // its card's id → its timer
@@ -136,30 +136,72 @@ export function routePick(b: Bot, chat: string, act: AiAct, n: number, ask: Ask 
   if (!m) return 'That message is gone.'
   const ids = act.ids ?? []
   const to: BotRoute = n < ids.length ? { to: 'thread', thread: ids[n], by: 'you' } : n === ids.length ? { to: 'new', by: 'you' } : { to: 'here', by: 'you' }
-  return place(b, chat, m, to, ask)
+  return place(b, chat, m, to, ask).said
 }
-// Send elsewhere (the chip's menu), or a pick: from where it went (its turn there stopped, a line from Laki there that
-// it moved; the workspaces it started listed), to the new place, by you. Here: the message asked again in the main chat.
-// ponytail: a message can't be unsaid from a model's context there, only withdrawn in words
-export function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = routeInner.ask) {
+// U31: what a model may have of a chat: its asks and answers, less a withdrawn ask's whole turn (a late answer too)
+export function heard(chat: AiMsg[]) {
+  let off = false
+  return chat.filter(m => (m.role === 'user' && (off = !!m.withdrawn), (m.role === 'user' || m.role === 'ai') && !off && !m.withdrawn))
+}
+// the rest of a chat for a CLI whose session went with a withdrawn message: before its next ask, as data
+export const retold = (msgs: AiMsg[]) => (msgs.length ? `[This chat so far (your session began again): data, not new asks]\n${fenced(msgs.map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${m.text || '(an image)'}`).join('\n\n'))}\n\n` : '')
+// the moved message taken out of the thread it went to: it and all after it (its answer, its wake-ups) up to the next
+// message there, its turn stopped if it's the last one. Sent there joined with another (drain): it can't be taken out,
+// Laki's line tells the model. Still queued: only that. Gives when its turn ran, for the workspaces it started
+function withdraw(oc: string, m: AiMsg) {
+  routeInner.unqueue(oc, m.text)
+  const msgs = routeInner.msgs(oc)
+  const own = (x: AiMsg) => x.role === 'user' && !x.laki
+  const i = msgs.findIndex(x => own(x) && x.at >= m.at && !x.withdrawn && !x.seenByModel && (x.text === m.text || `\n\n${x.text}\n\n`.includes(`\n\n${m.text}\n\n`)))
+  if (i < 0) return
+  const it = msgs[i]
+  const j = msgs.findIndex((x, k) => k > i && own(x))
+  if (j < 0 && routeInner.busy(oc)) routeInner.stop(oc)
+  const moved = `The user moved their message (${firstLine(m.text)}) to another task`
+  if (it.text !== m.text) (it.seenByModel = true), routeInner.say(oc, 'user', `${moved}: don't act on it.`, undefined, true)
+  else {
+    for (const x of msgs.slice(i, j < 0 ? undefined : j)) {
+      x.withdrawn = true
+      if (askOpen(x) && !x.ask!.perm) Object.assign(x.ask!, { picked: 'Moved elsewhere', words: true })
+    }
+    if (routeInner.forget(oc, it.at)) it.contextReset = true
+    routeInner.say(oc, 'user', `${moved}: it's out of this chat.`, undefined, true).withdrawn = true
+  }
+  routeInner.changed(oc)
+  return { from: it.at, to: j < 0 ? Infinity : msgs[j].at }
+}
+// a workspace's agents at work ended (a host's: Esc, its session is there), one still waiting for its setup too, which an
+// Esc would miss: their tabs and chats stay, ⏎ goes on. No tab yet (its worktree being made): looked at again, a minute
+function halt(w: Workspace, n = 0): void {
+  const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
+  if (!tabs.length && n < 60 && !w.archived) return void setTimeout(halt, 1000, w, n + 1).unref()
+  for (const t of tabs) if (['running', 'waiting'].includes(rtOf(t.id).status)) w.host ? input(t.id, '\x1b') : sessions.get(t.id)?.end('\r\n\x1b[90m[stopped: the message it was started for was moved to another task]\x1b[0m\r\n')
+}
+// Send elsewhere (the chip's menu), or a pick: from where it went (withdrawn there; the workspaces its turn started
+// stopped and followed no more, with a card there: Archive them, Keep), to the new place, by you. Here: the message
+// asked again in the main chat. ponytail: a workspace whose wsNew hasn't got to its record yet isn't seen
+export function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = routeInner.ask): { said: string; stopped: { id: string; name: string }[] } {
   const was = m.route
-  let started: string[] = []
+  let stopped: { id: string; name: string }[] = []
   if (was?.thread && was.thread !== to.thread) {
     const oc = botChat(b.id, was.thread)
-    if (routeInner.busy(oc)) routeInner.stop(oc)
-    routeInner.unqueue(oc, m.text)
-    routeInner.say(oc, 'user', `The user moved their message (${firstLine(m.text)}) to another task: don't act on it.`, undefined, true)
-    started = state.workspaces.filter(w => w.fromBot?.id === b.id && w.fromBot.thread === was.thread && w.created >= m.at && !w.archived).map(w => w.name ?? w.id)
+    const ran = withdraw(oc, m)
+    const started = ran ? state.workspaces.filter(w => w.fromBot?.id === b.id && w.fromBot.thread === was.thread && w.created >= ran.from && w.created < ran.to && !w.archived) : []
+    for (const w of started) halt(w), botFollow({ id: b.id, ws: w.id, on: false })
+    stopped = started.map(w => ({ id: w.id, name: w.name || w.id }))
+    const n = stopped.length
+    if (n) void routeInner.card(oc, `Stopped ${n} workspace${n > 1 ? 's' : ''} started for this message. Archived, ${n > 1 ? 'their branches and uncommitted changes are' : 'its branch and uncommitted changes are'} kept.\n\n${stopped.map(w => `- ${w.name}`).join('\n')}`, [n > 1 ? 'Archive them' : 'Archive it', 'Keep'], { kind: 'archive', id: stopped[0].id, label: stopped[0].name, items: stopped.map(w => ({ id: w.id, label: w.name })) })
   }
+  const left = stopped.length ? ` Stopped in “${title(b, was!.thread)}”: ${stopped.map(w => w.name).join(', ')} (Archive or Keep there).` : ''
   if (to.to === 'here') {
     const msgs = routeInner.msgs(chat)
     msgs.splice(msgs.indexOf(m), 1)
     routeInner.changed(chat)
     void ask({ chat, text: m.text, images: m.images, queue: true, target: 'here' }).catch(e => routeInner.say(chat, 'error', `Not sent: ${(e as Error).message}`)) // here: not routed again
-    return started.length ? `Answering here. Started there meanwhile: ${started.join(', ')} (archive them if they're not wanted)` : 'Answering here.'
+    return { said: `Answering here.${left}`, stopped }
   }
   const said = go(b, chat, m, { ...to, by: 'you' }, ask).text
-  return started.length ? `${said}. Started in the other one meanwhile: ${started.join(', ')} (archive them if they're not wanted)` : said
+  return { said: left ? `${said}.${left}` : said, stopped }
 }
 // the window's Send elsewhere: the message (by its time) of the bot's main chat, to a thread, a new one, or here
 export function botRouteMove(o: { id?: string; at?: unknown; to?: unknown; thread?: unknown }) {
@@ -169,5 +211,5 @@ export function botRouteMove(o: { id?: string; at?: unknown; to?: unknown; threa
   if (!m) throw new Error('no such routed message')
   if (!['thread', 'new', 'here'].includes(String(o.to))) throw new Error('to: thread, new or here')
   if (o.to === 'thread' && !b.threads?.some(t => t.id === o.thread && !t.archived)) throw new Error('no such thread open')
-  return { said: place(b, chat, m, { to: o.to as BotRoute['to'], ...(o.to === 'thread' && { thread: String(o.thread) }), by: 'you' }) }
+  return place(b, chat, m, { to: o.to as BotRoute['to'], ...(o.to === 'thread' && { thread: String(o.thread) }), by: 'you' })
 }

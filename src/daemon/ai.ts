@@ -55,7 +55,7 @@ import { botKeyDrop, botLaneEnd, botChat, findBot, turnMay, type BoxRun, botBox,
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
-import { dispatch, routePick, type RouteInner } from './botRoute.ts'
+import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct } from './botActs.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -785,9 +785,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const where = typeof p.context === 'string' ? p.context.trim().slice(0, CONTEXT_MAX) : ''
   // a bot hears whose message it is: only the user's own is their word (the daemon's to say, never the text's)
   // F9: a side thread's first message: the main chat's message it was started from, with it (the model's only)
-  const quote = bot && t.chat.filter(m => m.role === 'user').length === 1 ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
+  const quote = bot && heard(t.chat).filter(m => m.role === 'user').length === 1 ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
   const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
+  if (AI_CLIS.includes(backend) && !t.resume[sessionKey(o)] && t.chat.some(m => m.contextReset)) o.ask = retold(earlier(t.chat.slice(0, -1))) + o.ask // U31
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
     await runWith(o, bot && !tg ? bot : undefined, call)
@@ -840,6 +841,8 @@ export const routeInner: RouteInner = {
   busy: chat => busy.has(chat),
   stop: chat => void aiStop({ chat }),
   unqueue: (chat, text) => (t => t.queue && ((t.queue = t.queue.filter(q => q.text !== text)), changed(t)))(thread(chat)),
+  forget: (chat, at) => (t => (t.sum && t.sum.upTo >= at && (t.sum = undefined), Object.values(t.resume).some(Boolean) && ((t.resume = {}), true)))(thread(chat)), // U31: a running CLI writes its id to the old one
+  card: async (chat, text, options, act) => (await withLose(act, act.items ?? []), (t => (t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options, act } }), changed(t)))(thread(chat))),
 }
 export const aiWake: BotWake = {
   ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
@@ -930,7 +933,7 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
 const HISTORY_CHARS = 60_000
 const LEFT_MAX = 1500
 function earlier(chat: AiMsg[]) {
-  const msgs = chat.filter(m => m.role === 'user' || m.role === 'ai')
+  const msgs = heard(chat)
   let from = msgs.length
   for (let i = msgs.length - 1, used = 0; i >= 0; ) {
     let j = i
@@ -944,7 +947,7 @@ function earlier(chat: AiMsg[]) {
   return msgs.slice(from)
 }
 const history = (t: Thread) => earlier(t.chat.slice(0, -1)).map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text || '(an image)' }))
-const goneOf = (chat: AiMsg[]) => (all => all.slice(0, all.length - earlier(chat).length))(chat.filter(m => m.role === 'user' || m.role === 'ai'))
+const goneOf = (chat: AiMsg[]) => (all => all.slice(0, all.length - earlier(chat).length))(heard(chat))
 export function leftOut(chat: AiMsg[], gone = goneOf(chat), head = 'Earlier in this chat (left out of what you see; their first words, for what was decided):') {
   if (!gone.length) return undefined
   const line = (m: AiMsg) => `${m.role === 'ai' ? '  Answer' : '- Asked'}: ${(t => (t.length > 140 ? `${t.slice(0, 139)}…` : t))((m.text || '(an image)').replace(/\s+/g, ' ').trim())}`
@@ -992,7 +995,7 @@ async function leftNote(t: Thread, chat: AiMsg[], signal: AbortSignal) {
 const seenFrom = (t: Thread) => {
   if (['claude', 'codex'].includes(state.settings?.ai?.backend ?? 'openrouter')) return undefined
   const kept = earlier(t.chat)
-  return kept.length < t.chat.filter(m => m.role === 'user' || m.role === 'ai').length ? kept[0]?.at : undefined
+  return kept.length < heard(t.chat).length ? kept[0]?.at : undefined
 }
 
 // A3: Anthropic's models on OpenRouter cache a prompt only up to a cache_control breakpoint (others cache on their own):
@@ -1849,6 +1852,7 @@ async function acp(o: Opts) {
   const lines = new Map<string, AiMsg>() // a tool call's line in the chat, by its id: its update names it better (grok's use_tool)
   const made: string[] = []
   const box = await boxOf(o, false, () => made) // its files (made below) read back: the profile's built as it starts, after them
+  const resume = o.t.resume
   const d = await acpTurn({
     backend: o.backend,
     key: sk,
@@ -1859,7 +1863,7 @@ async function acp(o: Opts) {
     prompt: o.ask || 'See the image.',
     images: o.images,
     mcp: box?.bridge.server ?? mcpServer(o.t.id),
-    session: o.t.resume[sk],
+    session: resume[sk],
     model: o.model,
     effort: o.effort,
     signal: o.signal,
@@ -1877,7 +1881,7 @@ async function acp(o: Opts) {
     },
     permission: async (tool, input) => box?.level === 'full' || (await aiPermission({ tool, input, chat: o.t.id })).allow, // Full: none asked
   }).finally(() => box?.bridge.close())
-  o.t.resume[sk] = d.session
+  resume[sk] = d.session
   usageSkip(d.session) // its own files' count (agentUsage.ts): the call log has it
   Object.assign(r, { text: d.text, in: d.in, out: d.out, ...(d.cached && { cached: d.cached }), ...(d.model && { model: d.model }) })
 }

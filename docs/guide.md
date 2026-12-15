@@ -3099,7 +3099,8 @@ already open (one of its threads), a new task (a thread made from it), or its ow
 workspace you @ that a thread started, decides it; else Settings › AI › Fast model (else its backend's own) picks, from
 the open threads, its projects and its **Dispatch rules** (your words, under the switch). A chip under the message says
 where it went (*Sent to Map*, *New task · shop*, *Better for Docs* with *Send to Docs*); a click opens the thread, ⋯
-*Send elsewhere* moves it (the old thread is told and stops; workspaces it started are named for you to archive). Not
+*Send elsewhere* moves it: the old thread stops and forgets it (its agent's session there begins again with the rest of
+the chat, when it had read it), and the workspaces it started stop, with a card there: *Archive them* or *Keep*. Not
 sure, it asks with a card: the likeliest threads, *New task*, *Answer here* (10 minutes unanswered: here). Another
 bot's, a routine's or Laki's message is never routed; from Telegram the reply says where it went (→ Map).
 With Entry point on, each task it starts work for gets a thread of its own: what its workspaces do is said there, not

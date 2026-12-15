@@ -646,7 +646,7 @@ export function RouteChip({ b, m, view, onThread }: { b: BotView; m: AiMsg; view
   const title = b.threads?.find(t => t.id === r.thread)?.title ?? r.thread ?? ''
   const other = r.to === 'bot' ? view.bots?.find(x => x.id === r.bot) : undefined
   const words = r.to === 'bot' ? `Better for ${other?.name ?? r.bot}` : r.to === 'new' ? `New task · ${r.projects?.length ? r.projects.map(pname).join(' + ') : title}` : `Sent to ${title}`
-  const move = (o: object) => void (setErr(''), api.call('botRouteMove', { id: b.id, at: m.at, ...o }).catch((e: Error) => setErr(e.message)))
+  const move = (o: object) => void (setErr(''), api.call<{ said: string; stopped?: unknown[] }>('botRouteMove', { id: b.id, at: m.at, ...o }).then(r => r.stopped?.length && setErr(r.said), (e: Error) => setErr(e.message)))
   const items = [
     { head: 'Send elsewhere' },
     ...(b.threads ?? []).filter(t => !t.archived && t.id !== r.thread).map(t => ({ label: t.title, icon: 'messages' as const, run: () => move({ to: 'thread', thread: t.id }) })),

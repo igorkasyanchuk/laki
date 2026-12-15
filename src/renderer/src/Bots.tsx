@@ -939,6 +939,16 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
           </span>
         ),
       }
+    if (m.role === 'user' && !m.laki && (m.withdrawn || m.seenByModel)) // U31: moved to another task
+      return {
+        foot: (
+          <span className="bot-thread-chips">
+            <span className="bot-thread-chip off" data-tip={m.seenByModel ? `${b.name} had read it along with your other words: it was told not to act on it` : m.contextReset ? `${b.name} had read it: its session here began again, with the rest of this chat` : `It isn't sent to ${b.name} again in this chat`}>
+              {m.seenByModel ? 'Moved · already read' : m.contextReset ? 'Moved · session restarted' : 'Moved'}
+            </span>
+          </span>
+        ),
+      }
     if (!onStart || !onThread || !m.at || (m.role !== 'user' && m.role !== 'ai') || m.laki) return {}
     const ts = (b.threads ?? []).filter(t => t.from === m.at)
     return {

@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's batch checks what each step changed: a read-only step that changed a file, or one that wrote outside its folder, holds the batch until you allow it. Steps run in the sandbox hand over their results.
 - A queued message whose agent ends as it's typed stays in the queue, and goes once the tab is up again.
 - Scheduled tasks whose events went to an agent in one message all end with its turn, after a restart too; a burst of events lists 15 in full and names the rest.
+- *Send elsewhere* on a bot's message really takes it back: the old thread forgets it, the workspaces it started stop, and a card there archives or keeps them.
 
 ## 0.97.0 · Dec 15, 2026
 
