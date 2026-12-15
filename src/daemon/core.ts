@@ -49,7 +49,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
-import { redact, transcriptOf } from './share.ts'
+import { permSecrets, redact, transcriptOf } from './share.ts'
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { branchGone } from './branchTidy.ts'
@@ -2306,7 +2306,7 @@ async function autoAllow(tab: Tab, rule: AllowRule, perm: Perm, tell: () => void
     rule.hits = (rule.hits ?? 0) + 1
     const said = `${rule.tool}: ${rule.pattern}`
     r.allowed = [...(r.allowed ?? []), { at: Date.now(), tool: perm.tool, what: perm.what, rule: said }].slice(-20)
-    const line = `${tab.name}: allowed ${perm.tool} ${perm.what} by the project's rule (${said})`
+    const line = `${tab.name}: allowed ${perm.tool} ${redact(perm.what)} by the project's rule (${said})`
     wsLog({ id: tab.workspace }, line)
     log(`auto-answer ${tab.workspace} ${line}`) // the audit: daemon.log always, the workspace's log in dev mode
     save()
@@ -3896,12 +3896,15 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       if (pl.hook_event_name === 'PermissionRequest') {
         const w = state.workspaces.find(w => w.id === tab.workspace)
         const root = w && !w.host && typeof pl.cwd === 'string' ? (x => (x && x !== w.path && (pl.cwd === x || (pl.cwd as string).startsWith(`${x}/`)) ? x : w.path))((() => { try { return realpathSync(w.path) } catch { return '' } })()) : w?.path // the hook's cwd is a real path (/private/var/…): the root in its form, or its own folder reads as outside
-        r.perm = permOf(pl, root, homedir(), priorOf(pl, w))
+        const prior = priorOf(pl, w)
+        r.perm = permOf(pl, root, homedir(), prior)
+        const secrets = r.perm ? permSecrets(pl.tool_input, prior) : []
+        if (secrets.length) r.perm!.secrets = secrets // X1: said over its choices; no rule, Allow safe or spoken yes takes it
         const cmd = pl.tool_name === 'Bash' && typeof pl.tool_input?.command === 'string' ? (pl.tool_input.command as string) : undefined
         r.permCmd = cmd?.slice(0, 2000)
         r.permCut = cmd !== undefined && cmd.length > 2000
         r.held = alwaysAskOf(projectOfTab(tab)?.alwaysAsk, r.perm ?? {}) // F15: never a rule's, its card says why
-        if (r.held && r.perm) log(`always-ask ${tab.workspace} ${tab.name}: ${r.perm.tool} ${r.perm.what} touches ${r.held}: asked`)
+        if (r.held && r.perm) log(`always-ask ${tab.workspace} ${tab.name}: ${r.perm.tool} ${redact(r.perm.what)} touches ${r.held}: asked`)
         if (sandboxed(tab)) r.boxed = sandboxStop(pl) ?? r.boxed
       }
       r.status = 'waiting'

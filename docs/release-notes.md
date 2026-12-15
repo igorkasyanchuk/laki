@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- An agent's ask with a key, a token or a password in it says so over its choices (*Contains a secret: API key (sk_l••••)*), and only you answer it: no rule, *Allow N safe*, hotkey or spoken yes does.
 - Ship, Update and Restack look harder at what a sandboxed agent left in its worktree's git folder: every config key git would run as a program, in `config.worktree` and in submodules, and links out of it.
 - What you type for `laki secret` (and *Pass as a secret*) goes to a file in Laki's own data folder, not the workspace's storage folder: its sandboxed agents read it and can't change it. It works in *No project* too. (A sandboxed agent that ran through this update: restart its tab to read one.)
 - A link in a block an answer draws (`laki-ui`) says where it goes as you point at it, and asks before it opens a site the block doesn't name.
@@ -23,6 +24,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's message shows *Start a thread* and *Remember this* side by side, not on top of each other.
 - A bot has a terminal of its own: its Terminal tab, a shell in the bot's folder that keeps running till you end it.
 - A bot's chat marks what came since you last looked with a *New* line, and a long one opens there.
+- Stopping a workflow (or its Bot block's timeout) stops the bot's turn too: one still waiting is never sent, and your own messages to it go on.
 - Fewer tabs on a bot: its routines are under its Tasks, its pages at the top of its Artifacts.
 - Live transcription (Settings › Voice, off until you turn it on; the mic's menu too): see your words as you say them, written on this Mac; the exact text of the engine you picked goes in as you stop.
 

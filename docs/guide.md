@@ -476,9 +476,14 @@ selected workspace's PR is in the status bar.
   notified. A Bash rule matches a command that starts with its words (`npm test` takes `npm test -- --watch`, not
   `npm testx`) or fits its `*` (`npm run *`); a file rule (Edit, Write, MultiEdit, Read) is a path glob inside the
   worktree (`src/**/*.ts`, `*.md`). Never answered by a rule: a risky command (rm -rf, sudo, a force push…), one chained
-  with `;`, `&&` or `|`, a redirect or `$(…)`, a path outside the worktree, a question, a plan or a secret. Settings ›
+  with `;`, `&&` or `|`, a redirect or `$(…)`, a path outside the worktree, a question, a plan or a secret, or anything
+  with a secret in it (below). Settings ›
   the project › *Auto-answer rules* lists them with how often each answered, removes and adds them; the Reader says
   *allowed by rule* on the steps they answered, and `daemon.log` has each. Agents and remote access can't change them.
+- **A secret in an ask**: when what an agent wants to run, write or send holds something that looks like a key, a
+  token or a password, the ask says so over its choices (*Contains a secret: API key (sk_l••••)*), wherever it's
+  shown, and the choices that let it through are red. No rule, *Allow N safe*, hotkey or spoken yes answers it: you
+  do. One the file had already, or one read from the environment (`$TOKEN`), isn't counted.
 - **Always ask for** (Settings › the project): path globs no rule answers for. An edit of a matching file, or a
   command that names one, is always asked, and its card says *Asked because it touches `<glob>`*. A glob without `/`
   matches that name in any folder (`yarn.lock`). Suggestions are offered (migrations, `.github/**`, auth and secrets
@@ -1863,7 +1868,7 @@ at most with anything shaped like a secret masked, and the five files it changed
 finished card has it too; none for a private project's in Recording mode), and a *New task…* box (the quick bar with what you typed).
 ↑ and ↓ pick a card (ringed in the accent): 1–9, E (*?*), R (*Reply*), ⏎ (*Open tab*) and Esc go to it. Over them,
 *Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on; with two plain permission asks or more, *Allow N safe*
-(the ones Needs you's *Allow all* would take: a plain yes, nothing risky, no secret, none outside its worktree unless
+(the ones Needs you's *Allow all* would take: a plain yes, nothing risky, none with a secret, none outside its worktree unless
 it's sandboxed, never an *always* choice; each checked again as you click); with four cards or more, a *Filter* field
 (by name and words). It closes as you click elsewhere or press Esc. A right click still opens the menu. Private workspaces stay out of it in Recording mode.
 **Drop on the menu bar icon** (macOS): drag text, files or pictures onto Laki's mark (it gets a frame while you hold
@@ -1901,7 +1906,7 @@ them shows a workers dock under its terminal: folded, one line (*3 workers · 1 
 any worker's question with its buttons; open, a row per worker with its state, its progress and last line, and *Open*.
 A failed one (its agent ended or failed, or its Done check still fails) stays until you clear it with ×. Its head
 also says what their agents spent (*· $1.75*, at API prices) and, when there are some, three buttons, each asking
-first: *Allow N safe* (their plain permission asks: none risky, none outside the worktree without a sandbox, none
+first: *Allow N safe* (their plain permission asks: none risky or with a secret in it, none outside the worktree without a sandbox, none
 whose first choice would always allow; it names each), *Archive N done* (the finished ones with nothing uncommitted:
 one with changes stays and is named; Undo brings them back) and *Stop all (N)* (Esc to each turn under way).
 A worker that can't go on tells its lead once, in the lead's own chat (queued for its turn's end), what happened and

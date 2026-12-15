@@ -245,3 +245,12 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 .mic-split .ib:has(> .live-dot) { position: relative; }
 .live-dot { position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; }
 @media (prefers-reduced-motion: reduce) { .voice-live::before { animation: none; } }
+/* X1: an ask with a secret in it: the strip over its choices (Diff.tsx AskSecretStrip), the ones that let it through in red */
+.ask-secret { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--error); border-radius: var(--r-m); background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); font-size: var(--fs-2); font-weight: 600; overflow-wrap: anywhere; }
+.ask-secret svg { flex: none; } .ask-secret span { min-width: 0; }
+.ask-bar .ask-secret { margin: 0; }
+/* a phone's bar: the strip a line of its own, its choices on the next ones instead of squeezed beside it */
+.narrow .ask-bar { flex-wrap: wrap; } .narrow .ask-bar .ask-secret { flex: 1 0 100%; box-sizing: border-box; }
+/* :root:root, twice: over every design's own first choice (filled in the accent) */
+:root:root :is(.need-opts, .rd-opts, .ask-choices) button[data-risk][data-risk] { background: transparent; border: 1px solid var(--error); color: var(--error); }
+:root:root :is(.need-opts, .rd-opts, .ask-choices) button[data-risk][data-risk]:hover { background: color-mix(in srgb, var(--error) 12%, transparent); }

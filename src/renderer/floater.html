@@ -229,6 +229,8 @@
       .choice-plain { font-size: 11px; }
       .i-opt[data-scope='broad'] { border-color: color-mix(in srgb, var(--waiting) 55%, #262a33) !important; }
       .i-opt[data-scope='broad'] .choice-rule, .i-opt[data-scope='broad'] .choice-plain { color: var(--waiting); }
+      .i-secret { padding: 5px 9px; border: 1px solid var(--error, #f7768e); border-radius: 8px; color: var(--error, #f7768e); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; } /* X1: an ask with a secret in it */
+      #island .i-opt[data-risk] { border-color: var(--error, #f7768e); color: var(--error, #f7768e); }
       #island button:disabled { opacity: 0.35; cursor: default; }
       .i-answer { white-space: pre-line; font-size: 13px; }
       .i-peek { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .i-peek-said { margin-bottom: 4px; overflow-wrap: anywhere; color: #c0c4ce; }

@@ -268,7 +268,7 @@ export function spokenAnswer(text: string, lang?: string): 'yes' | 'no' | undefi
 // nothing. refuse: never by voice, click it: a secret, a plan to approve, a risky or cut command, a choice that holds
 // from now on ("don't ask again", "always"). Word lists: SPOKEN's (English's numbers first)
 export type CardPick = { n: number; label: string; say?: string } | { refuse: string }
-export function cardPick(text: string, t: { status?: string; ask?: Pick<Ask, 'options' | 'what'>; secret?: unknown; planAsk?: unknown }, lang?: string): CardPick | undefined {
+export function cardPick(text: string, t: { status?: string; ask?: Pick<Ask, 'options' | 'what' | 'secrets'>; secret?: unknown; planAsk?: unknown }, lang?: string): CardPick | undefined {
   const a = t.ask
   const words = wordsOf(text)
   if (t.status !== 'waiting' || !a?.options.length || !words.length) return
@@ -292,6 +292,7 @@ export function cardPick(text: string, t: { status?: string; ask?: Pick<Ask, 'op
   if (t.secret) return { refuse: 'it asks for a secret' }
   if (t.planAsk) return { refuse: 'a plan to approve' }
   if (a.what?.endsWith('…')) return { refuse: "its command isn't all there" }
+  if (a.secrets?.length) return { refuse: 'a secret in it' }
   if (a.what && risky(a.what)) return { refuse: 'a risky command' }
   if (standing(o.label)) return { refuse: 'that choice holds from now on' }
   return { n: o.n, label: o.label, ...(say && sayable(o.label) && { say: say.slice(0, 2000) }) }

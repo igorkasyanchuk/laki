@@ -8,7 +8,7 @@
 // under the mouse. #voice: Say it's prompt, dictated (macOS's), sent to an agent of the list or a new session.
 // The bar opens the other three (window.open): one renderer process for all four.
 import './floater.css'
-import { askScope, optLabel, permVerb } from '../../shared/ask'
+import { askScope, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
 import { dotsText, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
@@ -508,6 +508,7 @@ function pinnedCard(f: Float, draft: string) {
           if (r?.error) bad(r.error)
         })
         scoped(b, o.n, optLabel(a!, o), f.agent)
+        if (letsSecret(a, o.label)) b.dataset.risk = 'secret'
         b.dataset.n = String(o.n)
         opts.append(b)
       }
@@ -646,6 +647,7 @@ function islandPage() {
       const a = f.ask
       if (a?.tool) parts.push(el('div', permVerb(a.tool), 'i-q'), a.args ? argsEl(a, () => fit()) : el('pre', a.what ?? '', 'i-what'), ...(a.diff ? [diffEl(a.diff)] : []), ...(c.explain ? [explainEl(f, a.what ?? '', fit)] : []), el('div', `${a.tool} · ${f.project} / ${f.name}`, 'i-sub'))
       else if (a?.question || f.last) parts.push(el('div', a?.question ?? f.last ?? '', 'i-q'))
+      if (secretText(a)) parts.push(el('div', secretText(a), 'i-secret')) // X1
       const opts = el('div', '', 'i-opts')
       for (const o of whole(a) ? (a?.options ?? []) : []) {
         const b = btn(`${o.n}  ${o.label}`, `i-opt${o.n === a!.options[0].n ? ' primary' : ''}`, async () => {

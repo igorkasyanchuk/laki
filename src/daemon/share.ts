@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import type { AskSecret } from '../shared/ask.ts'
 import { esc, imgsAsLinks, markdownHtml } from '../shared/markdown.ts'
 import { planFrom, type TabPlan } from '../shared/todos.ts'
 import { costOf, type CtxLast, type Found, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, type Retry, type SecretFound, type UsageWindow } from '../shared/types.ts'
@@ -565,6 +566,22 @@ export function findSecrets(text: string, salt = '', scope?: string): Omit<Secre
     for (; i < at; i++) if (text.charCodeAt(i) === 10) line++
     return { ...f, line }
   })
+}
+// X1: the secrets a permission ask would put somewhere: every text its tool is given (a command, whole; what an Edit or
+// Write puts in; an MCP tool's arguments), but not one the file had already (an Edit's old_string, a Write's file as it
+// is: prior). A value read from the environment ($TOKEN, $(op read …), process.env.X) is a name: none. Each once, masked,
+// never the match. ponytail: the first 500 KB, the shapes findSecrets knows
+const ENV_READ = /([=:]\s*)"?(?:\$[\w({]|(?:process|import\.meta|Deno)\.env\b|os\.(?:environ|getenv)\b)/g
+export function permSecrets(input: unknown, prior?: string | null): AskSecret[] {
+  const now: string[] = [], was: string[] = [prior ?? '']
+  const todo: [string, unknown][] = [['', input]]
+  for (const [k, v] of todo)
+    if (typeof v === 'string') (k === 'old_string' ? was : now).push(v)
+    else if (v && typeof v === 'object') todo.push(...Object.entries(v))
+  const found = (t: string[]) => findSecrets(t.join('\n').slice(0, 500_000).replace(ENV_READ, '$1""'))
+  const all = new Map(found(now).map(s => [s.hash, { kind: s.kind, redacted: s.masked }]))
+  if (all.size) for (const s of found(was)) all.delete(s.hash)
+  return [...all.values()].slice(0, 5)
 }
 const fence = (t: string) => (f => `${f}\n${t}\n${f}`)('`'.repeat(Math.max(3, ...[...t.matchAll(/`+/g)].map(m => m[0].length + 1))))
 export function shareMd(title: string, agent: string, said: Said[]) {

@@ -70,7 +70,13 @@ function questionAt(lines: string[], i: number) {
 // cmd: a Bash ask's whole command, its lines as they are, when what isn't it (2,000 characters at most; cut: it was
 // longer); cwd: the folder it runs in (the hook's cwd as nearPath has it, '.' the workspace's own; known only with the
 // workspace's root), out: that folder is outside the workspace
-export type Perm = { tool: string; what: string; rule?: string; diff?: string; args?: PermArg[]; cmd?: string; cut?: true; cwd?: string; out?: true }
+export type Perm = { tool: string; what: string; rule?: string; diff?: string; args?: PermArg[]; cmd?: string; cut?: true; cwd?: string; out?: true; secrets?: AskSecret[] }
+// X1: what in an ask looks like a secret (share.ts permSecrets): its kind, and itself masked, never the match
+export type AskSecret = { kind: string; redacted: string }
+// the strip over its choices (Needs you, the ask bar, the Reader, the cards on screen, the Inbox, the island)
+export const secretText = (a?: { secrets?: AskSecret[] }) => (s => (s?.length ? `Contains ${s.length > 1 ? `${s.length} secrets` : 'a secret'}: ${s.map(x => `${x.kind} (${x.redacted})`).join(', ')}` : ''))(a?.secrets)
+// a choice that would let it through: drawn as a danger, never one a plain yes takes
+export const letsSecret = (a: { secrets?: AskSecret[] } | undefined, label: string) => !!a?.secrets?.length && !sayable(label)
 const CMD_MAX = 2000
 export type PermArg = { name: string; value: string }
 const WHAT_MAX = 300
@@ -276,10 +282,10 @@ export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options'>; planAsk?: unk
 }
 // a permission ask (claude's PermissionRequest: its tool and what it touches, the exact text the confirm shows), its
 // first option an allow and its last a no (or no menu read: Allow / Deny), never a secret, one of several questions,
-// a risky command, or, unless the tab's sandbox is known on, one that touches a path outside the worktree
+// a risky command, one with a secret in it (X1), or, unless the tab's sandbox is known on, one that touches a path outside the worktree
 export function bulkOk(t: { status?: string; ask?: Ask; secret?: unknown }, sandboxOn = false) {
   const a = t.ask
-  if (t.status !== 'waiting' || t.secret || !a?.tool || !a.what?.trim() || a.what.endsWith('…') || a.steps) return false // cut (permOf's 300): its end unseen
+  if (t.status !== 'waiting' || t.secret || a?.secrets?.length || !a?.tool || !a.what?.trim() || a.what.endsWith('…') || a.steps) return false // cut (permOf's 300): its end unseen
   if (a.options.length && !yesNo(a)) return false
   return !risky(a.what) && (sandboxOn || !FILES.test(a.tool) || !OUTSIDE.test(a.what))
 }
@@ -344,7 +350,7 @@ export function allowRuleOf(rules: AllowRule[] | undefined, t: { status?: string
 // an ask a rule could answer (allowRuleOf's, the talk key's spoken yes or no on its own: spokenMode)
 function ruleable(t: { status?: string; ask?: Ask; secret?: unknown; planAsk?: unknown }, menu = true) {
   const a = t.ask
-  if (t.status !== 'waiting' || t.secret || t.planAsk || !a?.tool || !a.what || a.what.endsWith('…') || a.steps || !RULE_TOOLS.includes(a.tool)) return false
+  if (t.status !== 'waiting' || t.secret || a?.secrets?.length || t.planAsk || !a?.tool || !a.what || a.what.endsWith('…') || a.steps || !RULE_TOOLS.includes(a.tool)) return false
   if (menu && !yesNo(a)) return false
   const w = a.what.trim()
   return !(risky(w) || OUTSIDE.test(w) || (a.tool === 'Bash' ? CHAIN.test(w) : w.split('/').includes('..')))
@@ -356,7 +362,7 @@ function ruleable(t: { status?: string; ask?: Ask; secret?: unknown; planAsk?: u
 export function spokenMode(t: { status?: string; ask?: Ask; secret?: unknown; planAsk?: unknown }): 'auto' | 'enter' | 'laki' {
   const a = t.ask
   if (t.status !== 'waiting' || t.secret || t.planAsk || !a?.tool || !a.what?.trim() || a.what.endsWith('…') || a.steps) return 'laki'
-  if (!yesNo(a) || risky(a.what)) return 'laki'
+  if (!yesNo(a) || risky(a.what) || a.secrets?.length) return 'laki'
   return ruleable(t) ? 'auto' : 'enter'
 }
 // Allow / Deny the newest ask by a global hotkey (main's hotAnswer): only what an auto-answer rule could take, a plain
@@ -372,11 +378,12 @@ export function hotkeyAnswer(t: { status?: string; ask?: Ask; secret?: unknown; 
   if (a.steps) return 'refuse:several questions'
   if (!a.tool || !yesNo(a)) return 'refuse:a question'
   if (!a.what?.trim() || a.what.endsWith('…')) return "refuse:its command isn't all there"
+  if (a.secrets?.length) return 'refuse:a secret in it'
   if (risky(a.what)) return 'refuse:a risky command'
   return ruleable(t) ? 'allow' : 'refuse:a chained command or a path outside the worktree'
 }
 // what Always allow in this project offers for an ask: its own command or path as the pattern, when one could be a rule
-export const ruleFrom = (a?: Ask) => (a?.tool && a.what && !a.what.endsWith('…') ? rulePattern(a.tool, a.what) : '')
+export const ruleFrom = (a?: Ask) => (a?.tool && a.what && !a.what.endsWith('…') && !a.secrets?.length /* a rule would keep it */ ? rulePattern(a.tool, a.what) : '')
 
 // ---------- F15: graduated autonomy. A project's Always ask for (project.alwaysAsk): path globs an ask that touches one
 // (an Edit, Write or MultiEdit of a matching path, a Bash command naming one) is never auto-answered for, whatever its
@@ -427,7 +434,7 @@ export function groupAsks<T>(cards: readonly T[], of: (c: T) => { project: strin
   for (const c of cards) {
     const { project, t } = of(c)
     const a = t.ask
-    if (t.status !== 'waiting' || t.secret || t.planAsk || t.held || !a?.tool || !GROUP_TOOLS.includes(a.tool) || a.diff || a.steps || !a.options.length) continue
+    if (t.status !== 'waiting' || t.secret || t.planAsk || t.held || !a?.tool || !GROUP_TOOLS.includes(a.tool) || a.diff || a.steps || a.secrets?.length || !a.options.length) continue
     const s = streakOf(a)
     if (!s) continue
     const choices = a.options.filter(o => !standing(o.label))

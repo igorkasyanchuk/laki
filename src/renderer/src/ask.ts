@@ -11,12 +11,12 @@
 // inboxOf: shared/ask.ts bulkOk): Allow N safe, main checking each again (cards.ts inbox-allow-safe)
 import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import type { Peek } from '../../shared/tray'
-import { askScope } from '../../shared/ask'
+import { askScope, sayable } from '../../shared/ask'
 import { recordMic, wavB64 } from './voiceRec'
 import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
-type Action = { text: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
+type Action = { text: string; label?: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
-type Card = { peek?: Peek; safe?: boolean; reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
+type Card = { peek?: Peek; safe?: boolean; reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; secret?: string; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
 type Bridge = {
   ask: {
     onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum, cycle?: string) => void): void
@@ -251,12 +251,14 @@ function cardEl(c: Card, voice = false) {
   // stops it), or why it won't (click to answer)
   const h = c.heard
   if (h) box.append(el('div', h.pick ? `Heard “${h.said}”: ${h.pick}` : h.refuse ? `Heard “${h.said}”: click to answer (${h.refuse})` : `Heard “${h.said}”: not one of its choices`, `heard${h.pick ? ' go' : ''}`))
+  if (c.secret) box.append(el('div', c.secret, 'secret')) // X1: over its choices
   if (c.actions.length) {
     const opts = el('div', '', 'opts')
     c.actions.forEach((a, i) => {
       const b = el('button', a.text, `opt${i || c.tone === 'alert' ? '' : ' first'}`) as HTMLButtonElement // an alert's choices are all alike
       b.title = a.text
       scoped(b, a.scope)
+      if (c.secret && !sayable(a.label ?? a.text)) b.dataset.risk = 'secret'
       b.onclick = () => {
         for (const o of opts.querySelectorAll('button')) o.disabled = true
         bridge?.act(c.key, i).finally(() => opts.querySelectorAll('button').forEach(o => (o.disabled = false)))

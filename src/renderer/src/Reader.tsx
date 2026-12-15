@@ -6,7 +6,7 @@
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AskCmd, AskDiff, AskSteps, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
+import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
@@ -555,9 +555,10 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
           <span className="muted">{tab.ask.question || `${tab.name} asks:`}</span>
           {tab.ask.steps && api.keys && <AskSteps ask={tab.ask} keys={d => api.keys!(tab.id, d)} />}
           {tab.ask.diff && <AskDiff key={tab.ask.what} diff={tab.ask.diff} />}
+          <AskSecretStrip ask={tab.ask} />
           <div className="rd-opts" onKeyDown={e => void (why.key(e) || explain.key(e))}>
             {tab.ask.options.map(o => (
-              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
+              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
                 <Choice text={optLabel(tab.ask!, o)} agent={tab.preset} n={`${o.n}. `} />
               </button>
             ))}

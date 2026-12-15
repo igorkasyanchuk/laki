@@ -450,7 +450,7 @@ export function BarChoices({ tab, answer }: { tab: TabView; answer: (n: number, 
         const label = optLabel(tab.ask!, o)
         const scoped = askScope(label, tab.preset) // a standing permission: never cut, its rule on a line of its own
         return (
-          <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} data-tip={why.no?.n === o.n ? '⌥-click, a long press or N: say why' : scoped ? undefined : o.label} {...choiceProps(label, tab.preset)} {...why.on(o)}>
+          <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} data-tip={why.no?.n === o.n ? '⌥-click, a long press or N: say why' : scoped ? undefined : o.label} {...choiceProps(label, tab.preset, tab.ask)} {...why.on(o)}>
             {scoped ? <Choice text={label} agent={tab.preset} n={`${o.n}. `} /> : `${o.n}. ${label.length > 48 ? `${label.slice(0, 46)}…` : label}`}
           </button>
         )

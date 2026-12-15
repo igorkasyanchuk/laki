@@ -15,7 +15,7 @@ import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
-import { AskArgs, AskCmd, AskDiff, AskSteps, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
+import { AskArgs, AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
@@ -549,16 +549,17 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
               <AskDiff key={t.ask.what} diff={t.ask.diff} />
             </div>
           )}
+          <AskSecretStrip ask={t.ask} />
           {(opts.length > 0 || allow) && (
             <div className="need-opts" onClick={stop}>
               {opts.map(o => (
-                <button key={o.n} className={o.n === t.ask?.at ? 'on' : ''} {...choiceProps(optLabel(t.ask!, o), t.preset)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
+                <button key={o.n} className={o.n === t.ask?.at ? 'on' : ''} {...choiceProps(optLabel(t.ask!, o), t.preset, t.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
                   <Choice text={optLabel(t.ask!, o)} agent={t.preset} n={<span className="need-n">{o.n}</span>} />
                 </button>
               ))}
               {allow && (
                 <>
-                  <button className="on" onClick={() => api.pick(t, 'first')}>Allow</button>
+                  <button className="on" {...choiceProps('Allow', t.preset, t.ask)} onClick={() => api.pick(t, 'first')}>Allow</button>
                   <button onClick={() => api.pick(t, 'last')}>Deny</button>
                 </>
               )}

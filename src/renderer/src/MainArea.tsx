@@ -3,7 +3,7 @@
 // cards, What's new, the body, the ask bar, a phone's key bar, the tab strip at the bottom, the pages; App's, from AppCtx
 import { allowTap } from './haptic'
 import type { AppCtx } from './appCtx'
-import { AskWrap } from './Diff'
+import { AskSecretStrip, AskWrap } from './Diff'
 import { BarChoices, KeyBar, newerDaemon, PeekGlow, staleDaemon, UnlockForm, WHEN_DONE_WORDS } from './AppParts'
 import { CopyDiagnostics, WhatsNew } from './panels'
 import { Countdown, Icon, IconButton, StaleDaemon } from './ui'
@@ -192,6 +192,7 @@ export function mainOf(app: AppCtx) {
             ) : (
               <span className="muted">{tab.name} asks:</span>
             )}
+            <AskSecretStrip ask={tab.ask} />
             <BarChoices tab={tab} answer={(n, label, say) => void (allowTap(label), call('answer', { tab: tab.id, n, label, ...(say && { say }) }).catch(() => {}))} />
             {tab.held ? (
               <span className="muted small" data-tip="Settings › the project › Always ask for: no rule answers it">

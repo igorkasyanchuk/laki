@@ -7,7 +7,7 @@ import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
 import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
 import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act } from './ui'
-import { askScope, denyOf, diffCounts, explainWhat } from '../../shared/ask'
+import { askScope, denyOf, diffCounts, explainWhat, letsSecret, secretText } from '../../shared/ask'
 import { isTestPath } from '../../shared/walk'
 import { ATTACH, attachments, forGitHub } from '../../shared/reviewNotes'
 import { keepFile } from './PromptInput'
@@ -547,7 +547,10 @@ export function Choice({ text, n, agent }: { text: string; n?: ReactNode; agent?
     </span>
   )
 }
-export const choiceProps = (text: string, agent?: string) => (s => (s ? { 'aria-label': text, title: text, 'data-scope': s.broad ? 'broad' : 'exact' } : {}))(askScope(text, agent))
+// ask: one with a secret in it (X1): the choices that let it through are drawn as a danger
+export const choiceProps = (text: string, agent?: string, ask?: Ask) => ({ ...(s => s && { 'aria-label': text, title: text, 'data-scope': s.broad ? 'broad' : 'exact' })(askScope(text, agent)), ...(letsSecret(ask, text) && { 'data-risk': 'secret' }) })
+// X1: over an ask's choices: what in it looks like a secret, masked
+export const AskSecretStrip = ({ ask }: { ask?: Ask }) => (t => t && <div className="ask-secret" role="note"><Icon name="alertCircle" size={13} /> <span>{t}</span></div>)(secretText(ask))
 
 // "No, and say why" (Needs you's card, the Reader's ask, the ask bar; not notifications): ⌥-click or a long press on
 // the choice that says no (shared/ask.ts denyOf: the agent's own "tell it what to do differently", else a last No), or

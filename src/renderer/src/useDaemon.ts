@@ -16,7 +16,7 @@ import { heard } from './announce'
 import type { Shot } from './panels'
 import type { ShownPop, ShownWin } from './Shown'
 import type { WidgetApi } from './Widgets'
-import { askScope, diffCounts, optLabel, permVerb, waitKind } from '../../shared/ask'
+import { askScope, diffCounts, optLabel, permVerb, secretText, waitKind } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
 import { hasCap } from '../../shared/caps'
 import { hc, argsBody, noteCut, noteWhole, said } from './text'
@@ -142,11 +142,12 @@ export function useDaemon(a: DaemonCtx) {
           // the body names its rule in full, so the whole body must fit for any button to show
           const scopes = new Map(t.ask?.options.map(o => [o, askScope(optLabel(t.ask!, o), t.preset)] as const).filter(x => x[1]))
           const always = [...scopes.values()][0]
-          const told = always ? `${body}\nAllow always: ${always.rule}${always.plain ? ` (${always.plain})` : ''}` : body
+          const secret = m.kind === 'waiting' ? secretText(t.ask) : '' // X1: a card has a strip for it, a notification its first line
+          const told = `${secret && !w?.important && !m.bell ? `${secret}\n` : ''}${always ? `${body}\nAllow always: ${always.rule}${always.plain ? ` (${always.plain})` : ''}` : body}`
           const cut = !noteWhole(told) || (!!perm && !perm.what?.trim())
           const actions: NotifyAction[] | undefined =
             m.kind !== 'waiting' || cut ? undefined : t.ask ? t.ask.options.map(o => ({ text: scopes.has(o) ? 'Allow always' : `${o.n}. ${o.label}`, n: o.n, label: o.label, ...(scopes.has(o) && { scope: optLabel(t.ask!, o) }) })) : /permission/i.test(m.text ?? '') ? [{ text: 'Allow', pick: 'first' }, { text: 'Deny', pick: 'last' }] : [{ text: 'Reply', reply: true }] // U15: a free-text question: a Reply field
-          const card = !w?.important && !m.bell ? undefined : m.kind === 'waiting' ? { ask: true, ...(perm?.diff && { diff: perm.diff }), ...(perm?.tool === 'Bash' && aiOn(s) && hasCap(viewRef.current, 'ask.explain') && { explain: true }) } : { tone: m.kind === 'limit' || m.kind === 'signedout' ? ('bad' as const) : ('ok' as const) } // an important workspace's: a card on screen (main's addCard)
+          const card = !w?.important && !m.bell ? undefined : m.kind === 'waiting' ? { ask: true, ...(secret && { secret }), ...(perm?.diff && { diff: perm.diff }), ...(perm?.tool === 'Bash' && aiOn(s) && hasCap(viewRef.current, 'ask.explain') && { explain: true }) } : { tone: m.kind === 'limit' || m.kind === 'signedout' ? ('bad' as const) : ('ok' as const) } // an important workspace's: a card on screen (main's addCard)
           const speak = m.kind === 'waiting' || m.kind === 'done' ? spoken(viewRef.current, m.kind === 'waiting' ? 'ask' : 'done', w, (m.kind === 'waiting' && perm?.what) || m.text || '', shown) : undefined
           notify(`${w ? wsName(w) : t.workspace} · ${t.name}${perm ? ` ${permVerb(perm.tool!)}` : ''}`, noteCut(told), t.id, () => selectTab(t.id), (m.kind === 'waiting' && (row?.sound ?? s?.needsSound)) || s?.notifySound, actions, card, speak) // an ask: its own sound, if set
         }

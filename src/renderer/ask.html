@@ -54,6 +54,9 @@
       button.opt:hover { border-color: var(--accent); }
       button.opt.first { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
       button.opt:disabled { opacity: 0.4; cursor: default; }
+      /* X1: an ask with a secret in it: said over its choices, the ones that let it through in red */
+      .secret { padding: 5px 9px; border: 1px solid var(--error); border-radius: 7px; background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+      button.opt[data-risk] { border-color: var(--error); color: var(--error); }
       /* a standing permission's choice: its rule whole on a line of its own (scrolls past 4 lines), a broad one amber */
       button.opt.choice { display: flex; flex-direction: column; gap: 2px; white-space: normal; overflow: visible; }
       .choice-rule { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 5.6em; overflow-y: auto; }
