@@ -1799,7 +1799,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
-  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox', 'alerts'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts and Never ask: its Settings")
+  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools and Never ask: its Settings")
   if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)

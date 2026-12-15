@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A queued message whose agent ends as it's typed stays in the queue, and goes once the tab is up again.
 - Scheduled tasks whose events went to an agent in one message all end with its turn, after a restart too; a burst of events lists 15 in full and names the rest.
 - *Send elsewhere* on a bot's message really takes it back: the old thread forgets it, the workspaces it started stop, and a card there archives or keeps them.
+- A bot can have tools of its own: up to 8 MCP servers under its Settings › Tools, an address or a command that runs in its sandbox. A token comes from its Vault; no AI sees it, and no other bot gets the tool.
 
 ## 0.97.0 · Dec 15, 2026
 

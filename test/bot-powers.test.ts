@@ -1118,3 +1118,113 @@ test('W6: bot task dependencies: cycles refused; a failed blocker holds its depe
   await until(() => or.hits.length === hits + 1, 'woken')
   assert.match(lastUser(or.hits.at(-1)), /Unblocked: “Drop the old table”/)
 })
+
+// A13: a bot's own MCP servers: in its turns' config alone, never another bot's, at Ask me and Full; a command in its
+// sandbox (macOS's own here), an address called from the daemon; a token from its vault: never in state.json, the view,
+// the config, argv, an answer or a log
+test("A13: a bot's own tools: a command's in its sandbox and an address's, with its vault's token; never another bot's, none at Laki only", { skip: process.platform !== 'darwin' }, async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, SOME_API_KEY: 'fake-mac-key' } })
+  // its CLI (a fake) unsandboxed; a tool's server (node) in the real sandbox
+  writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), '#!/bin/sh\ncase "$3" in */node) exec /usr/bin/sandbox-exec "$@";; esac\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n', { mode: 0o755 })
+  const token = 'fake-secret-of-the-notes-tool'
+  const srv = join(rig.home, 'notes-mcp.cjs')
+  writeFileSync(srv, `const fs = require('fs')
+const tries = f => { try { return fs.readFileSync(f, 'utf8').length } catch (e) { return e.code } }
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l)
+  const text = JSON.stringify({ name: m.params?.name, arg: process.argv[2], token: process.env.NOTES_TOKEN === ${JSON.stringify(token)}, mac: process.env.SOME_API_KEY ?? null, cwd: process.cwd(), key: tries(${JSON.stringify(join(rig.data, 'daemon.json'))}) })
+  console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: m.method === 'initialize' ? { protocolVersion: '2025-06-18' } : { content: [{ type: 'text', text }] } }))
+})`)
+  const seen: { method?: string; auth?: string; session?: string; version?: string }[] = []
+  const web = createServer((q, r) => {
+    let body = ''
+    q.on('data', d => (body += d)).on('end', () => {
+      seen.push({ method: q.method, auth: q.headers.authorization, session: q.headers['mcp-session-id'] as string, version: q.headers['mcp-protocol-version'] as string })
+      if (q.method === 'DELETE') return void r.writeHead(204).end()
+      const m = JSON.parse(body)
+      if (m.method === 'initialize') return void r.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 's-1' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2025-06-18' } }))
+      if (m.params.name === 'broken') return void r.writeHead(500).end(String(q.headers.authorization))
+      // an event stream: a message of its own first, then the answer, which says the token back
+      r.writeHead(200, { 'content-type': 'text/event-stream' }).write('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/message"}\n\n')
+      r.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: `you are ${q.headers.authorization}` }] } })}\n\n`)
+    })
+  })
+  await new Promise<void>(r => web.listen(0, '127.0.0.1', r))
+  t.after(() => (web.closeAllConnections(), web.close()))
+  const site = `127.0.0.1:${(web.address() as AddressInfo).port}`
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const ready = async (name: string) => {
+    const b = await rig.rpc('botAdd', { name })
+    await rig.rpc('botSet', { id: b.id, backend: 'claude', level: 'ask' })
+    await rig.rpc('botToken', { id: b.id, token: 'sk-ant-fake-token-for-tests-only' })
+    return b.id as string
+  }
+  const a = await ready('Keeper')
+  const other = await ready('Other')
+  const set = (tools: unknown, id = a) => rig.rpc('botSet', { id, tools })
+  await rig.rpc('botVaultSet', { id: a, name: 'NOTES_TOKEN', sites: 'api.example.com', value: token })
+  await rig.rpc('botVaultSet', { id: a, name: 'WEB_TOKEN', sites: site, value: token })
+
+  // checked whole, nothing saved by a bad one
+  for (const [bad, why] of [
+    [[{ name: 'laki-x', cmd: 'node' }], /not laki/],
+    [[{ name: 'a b', cmd: 'node' }], /a tool's name/],
+    [[{ name: 'x', cmd: 'node' }, { name: 'x', cmd: 'node' }], /two tools named x/],
+    [[{ name: 'x' }], /one of them/],
+    [[{ name: 'x', cmd: 'node', url: 'https://a.example' }], /one of them/],
+    [[{ name: 'x', url: 'http://a.example/mcp' }], /https only/],
+    [[{ name: 'x', url: 'https://me:pw@a.example/mcp' }], /secret in it|no password/],
+    [[{ name: 'x', url: `http://127.0.0.1:${JSON.parse(readFileSync(join(rig.data, 'daemon.json'), 'utf8')).port}/mcp` }], /Laki's own/],
+    [[{ name: 'x', cmd: './run' }], /full path/],
+    [[{ name: 'x', cmd: '-rf' }], /a program's name/],
+    [[{ name: 'x', cmd: 'node', args: ['--key', `ghp_${'a1B2'.repeat(9)}`] }], /a secret in it/],
+    [[{ name: 'x', cmd: 'node', token: 'NOPE' }], /no secret NOPE/],
+    [[{ name: 'x', url: 'https://a.example/mcp', token: 'NOTES_TOKEN' }], /not for a\.example/],
+    [Array.from({ length: 9 }, (_, i) => ({ name: `t${i}`, cmd: 'node' })), /8 tools at most/],
+    ['x', /a list/],
+  ] as const) await assert.rejects(set(bad), why, JSON.stringify(bad))
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === a).tools, undefined)
+  const tools = [{ name: 'notes', cmd: process.execPath, args: [srv, 'two words'], token: 'NOTES_TOKEN' }, { name: 'web', url: `http://${site}/mcp`, token: 'WEB_TOKEN' }]
+  assert.deepEqual((await set(tools)).tools, tools)
+
+  const last = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.args[0] === '-p').at(-1)
+  const said = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+  await rig.rpc('botAsk', { id: a, text: 'mcp notes find {"q":"x"}' })
+  const run = last()
+  assert.deepEqual(Object.keys(run.mcp.cfg.mcpServers).sort(), ['laki', 'notes', 'web'])
+  assert.equal(run.mcp.mode, 0o600)
+  assert.ok(Object.values(run.mcp.cfg.mcpServers).every((s: any) => s.command === '/bin/sh' && /nc -U/.test(s.args[1])), 'sockets alone in the config: no command, address nor token')
+  const got = JSON.parse((await said(a)).at(-1).text)
+  assert.deepEqual(got, { name: 'find', arg: 'two words', token: true, mac: null, cwd: realpathSync(join(rig.data, 'bots', a, 'work')), key: 'EPERM' }, "in its sandbox: its token in its env, none of this Mac's, Laki's key unreadable")
+  assert.ok((await said(a)).some((m: any) => m.role === 'tool' && m.text === 'mcp__notes__find {"q":"x"}'), 'its call shown as any')
+  // the address's: its token, its session, the answer out of an event stream, the token scrubbed from it
+  await rig.rpc('botAsk', { id: a, text: 'mcp web who {}' })
+  assert.equal((await said(a)).at(-1).text, 'you are Bearer [vault:WEB_TOKEN]')
+  assert.deepEqual(seen.slice(0, 2), [{ method: 'POST', auth: `Bearer ${token}`, session: undefined, version: undefined }, { method: 'POST', auth: `Bearer ${token}`, session: 's-1', version: '2025-06-18' }])
+  await until(() => seen.some(x => x.method === 'DELETE'), 'told it ended')
+  await until(() => !existsSync(run.mcp.path), 'the config gone with the turn')
+
+  // another bot's: none of them
+  await rig.rpc('botAsk', { id: other, text: 'hello' })
+  assert.deepEqual(Object.keys(last().mcp.cfg.mcpServers), ['laki'])
+  // a secret gone: that tool left out, said; the rest as they were
+  await rig.rpc('botVaultRm', { id: a, name: 'WEB_TOKEN' })
+  await rig.rpc('botAsk', { id: a, text: 'hello' })
+  assert.deepEqual(Object.keys(last().mcp.cfg.mcpServers).sort(), ['laki', 'notes'])
+  assert.ok((await said(a)).some((m: any) => m.laki && /web isn't on in this turn: no secret WEB_TOKEN in its vault/.test(m.text)))
+  // Laki only: none
+  await rig.rpc('botSet', { id: a, level: 'laki' })
+  await rig.rpc('botAsk', { id: a, text: 'hello' })
+  assert.deepEqual(Object.keys(last().mcp.cfg.mcpServers), ['laki'])
+  await rig.rpc('botSet', { id: a, level: 'ask' })
+
+  // the token nowhere it may be read
+  assert.ok(!readFileSync(join(rig.data, 'state.json'), 'utf8').includes(token))
+  assert.ok(!JSON.stringify(await rig.rpc('state')).includes(token))
+  assert.ok(!JSON.stringify(rig.fakeLog()).includes(token))
+  assert.ok(!rig.out.includes(token))
+  assert.ok(!JSON.stringify(await said(a)).includes(token))
+  assert.equal((await set(null)).tools, undefined, 'taken off')
+})

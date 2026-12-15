@@ -6,7 +6,7 @@
 import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { type Agent, BOT_FOLDERS, BOT_PROMPTS, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, Plan, Preset } from '../../shared/types'
 import { api, bridge, daemonBase, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
@@ -364,6 +364,80 @@ export function BotVault({ b }: { b: BotView }) {
       ) : (
         <button onClick={() => setForm({ name: '', note: '', sites: '', value: '' })}>
           <Icon name="plus" size={12} /> Add a secret
+        </button>
+      )}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+
+// A13: Settings › Tools: its own MCP servers (botTools.ts), an address or a command, with a secret of its vault by name
+const lineOf = (x: BotTool) => x.url ?? [x.cmd!, ...(x.args ?? [])].map(a => (/\s/.test(a) ? `"${a}"` : a)).join(' ')
+const toolOf = (name: string, line: string, token: string): BotTool => {
+  const [cmd, ...args] = line.match(/"[^"]*"|'[^']*'|\S+/g)?.map(a => a.replace(/^(["'])(.*)\1$/, '$2')) ?? []
+  return { name, ...(/^https?:/i.test(line) ? { url: line } : { cmd, ...(args.length && { args }) }), ...(token && { token }) }
+}
+export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBackend; onPart: (part: 'perms' | 'vault') => void }) {
+  const [err, setErr] = useState('')
+  const [form, setForm] = useState<{ was?: string; name: string; line: string; token: string } | null>(null)
+  const tools = b.tools ?? []
+  const put = (next: BotTool[]) => (setErr(''), api.call('botSet', { id: b.id, tools: next.length ? next : null }).then(() => setForm(null), fail(setErr)))
+  const save = () => form && void put([...tools.filter(x => x.name !== form.was), toolOf(form.name.trim(), form.line.trim(), form.token)])
+  const off = !AI_CLIS.includes(backend) ? 'They need an agent to run on (claude -p, codex exec…): on this one they are kept, not used. Runs with picks it.' : (b.level ?? 'laki') === 'laki' ? 'At Laki only they are off: it has Laki’s tools alone. They are on at Ask me and Full.' : ''
+  return (
+    <div className="bot-vault">
+      <p className="muted small">MCP servers only {b.name} gets. A command runs in its sandbox, with its sites and folders; at Ask me, each tool asks you once.</p>
+      {off && (
+        <p className="small">
+          {off}{' '}
+          {AI_CLIS.includes(backend) && (
+            <button type="button" className="link" onClick={() => onPart('perms')}>
+              Permissions
+            </button>
+          )}
+        </p>
+      )}
+      {tools.map(x => (
+        <div key={x.name} className="bot-routine">
+          <span className="bot-text">
+            <b className="mono">{x.name}</b>
+            <span className="muted small">{[lineOf(x), x.token && `with ${x.token}`].filter(Boolean).join(' · ')}</span>
+          </span>
+          <button className="link small" onClick={() => setForm({ was: x.name, name: x.name, line: lineOf(x), token: x.token ?? '' })}>
+            Edit
+          </button>
+          <IconButton icon="trash" title="Remove" onClick={() => void put(tools.filter(y => y !== x))} />
+        </div>
+      ))}
+      {form ? (
+        <div className="bot-routine-new">
+          <input value={form.name} maxLength={32} placeholder="github" aria-label="Name" onChange={e => setForm({ ...form, name: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} />
+          <input value={form.line} className="mono" placeholder="https://example.com/mcp, or npx -y some-mcp-server" aria-label="Address or command" onChange={e => setForm({ ...form, line: e.target.value })} />
+          <select aria-label="Secret" value={form.token} onChange={e => setForm({ ...form, token: e.target.value })}>
+            <option value="">No token</option>
+            {(b.vault ?? []).map(v => (
+              <option key={v.name} value={v.name}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+          <p className="muted small">
+            A token comes from its{' '}
+            <button type="button" className="link" onClick={() => onPart('vault')}>
+              Vault
+            </button>
+            : an address gets it as its Bearer token, when the secret lists that site; a command, in a variable of its name.
+          </p>
+          <div className="bot-rt-starters">
+            <button className="primary" disabled={!form.name || !form.line.trim()} onClick={save}>
+              Save
+            </button>
+            <button onClick={() => (setForm(null), setErr(''))}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button disabled={tools.length >= BOT_TOOLS} onClick={() => setForm({ name: '', line: '', token: '' })}>
+          <Icon name="plus" size={12} /> Add a tool
         </button>
       )}
       {err && <div className="ai-err">{err}</div>}

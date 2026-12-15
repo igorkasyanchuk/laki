@@ -3005,12 +3005,18 @@ card in its chat. It uses one only in `laki_bot_http`, a request Laki makes to t
 off them isn't followed), with each value scrubbed from the answer. A secret typed or pasted in its chat isn't sent:
 *Save to vault…* takes it there; from Telegram, add it in the app. Deleting the bot deletes its vault.
 
+**Its tools.** Settings › **Tools**: up to 8 MCP servers of its own, for a bot on an agent (claude -p, codex exec, …) at
+Ask me or Full; no other bot or agent gets them. Each is an address (`https://…/mcp`, or `http://localhost:3845/mcp` on
+this Mac) or a command (`npx -y some-mcp-server`), which runs in the bot's sandbox with its sites and folders. One that
+needs a token takes a secret of its Vault: an address gets it as its Bearer token when the secret lists that site, a
+command in a variable of the secret's name. The AI never sees it. At Ask me each tool asks you once.
+
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
 `bot on|off|rm`, `bot pause|resume`, `bot export <name> [file]`, `bot import <file>`, `bot copy <name>`,
 `bot memory <name> [add <line>]`, `bot chat <name> [--last n]`, `bot search <name> <words>`, `bot cost <name>`,
 `bot artifacts <name> add <file>…`; `bot set` also takes `--quiet 22:00-08:00|off`, `--notify all|asks|off`,
 `--wake-model <id>|off`, `--cap <usd>|off` and `--snooze 2h|30m|off`; its level,
-folders, sites, vault and Never ask me are set in the app.
+folders, sites, vault, tools and Never ask me are set in the app.
 
 **Easier day to day:**
 

@@ -33,6 +33,7 @@ test('A25: inbox off refuses files; on, they land in artifacts/inbox/<ws>/<day>/
   const { port, token } = rig.info()
   const plain = (params: object) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'botSet', params }) }).then(x => x.json())
   for (const by of [{}, { from: { tab: tab.id } }, { bot: bot.id, botKey: BOT_KEY }]) assert.match(String((await plain({ id: bot.id, inbox: true, ...by })).error), /only Laki's window sets a bot's level, folders, sites, inbox, alerts|change one of the user's bots/, JSON.stringify(by))
+  assert.match(String((await plain({ id: bot.id, tools: [{ name: 'x', cmd: 'node' }] })).error), /only Laki's window sets/) // A13
   await rig.rpc('botSet', { id: bot.id, inbox: true })
 
   // each refused whole, before a copy

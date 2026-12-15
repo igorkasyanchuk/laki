@@ -67,6 +67,7 @@ export type AcpTurn = {
   prompt: string
   images?: string[]
   mcp?: { command: string; args: string[]; env: Record<string, string> } // Laki's tools; none: a one-shot (its own tools off where they can be)
+  tools?: Record<string, { command: string; args: string[]; env: Record<string, string> }> // a bot's own (botTools.ts), by name
   session?: string // its chat, to go on with
   model?: string
   effort?: string
@@ -199,7 +200,7 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
     void (async () => {
       const init = await call('initialize', { protocolVersion: ACP_VERSION, clientCapabilities: NONE, clientInfo: { name: 'laki', title: 'Laki', version: '1' } })
       if (init?.protocolVersion !== ACP_VERSION) throw new Error(`it speaks ACP ${init?.protocolVersion ?? '?'}; Laki speaks ${ACP_VERSION}`)
-      const mcpServers = o.mcp ? [{ name: 'laki', command: o.mcp.command, args: o.mcp.args, env: Object.entries(o.mcp.env).map(([name, value]) => ({ name, value })) }] : []
+      const mcpServers = o.mcp ? Object.entries({ laki: o.mcp, ...o.tools }).map(([name, m]) => ({ name, command: m.command, args: m.args, env: Object.entries(m.env).map(([name, value]) => ({ name, value })) })) : []
       const _meta = o.backend === 'gemini' ? { antigravity: { systemPrompt: { append: o.system } } } : undefined // Laki's key tools: laki mcp's alwaysLoad
       const at = { cwd: o.cwd, mcpServers, ...(_meta && { _meta }) }
       let s: Result | undefined

@@ -34,7 +34,11 @@ const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 const item = (b: Bot, name: string) => `bot:${b.id}:${name}`
 export const vaultNames = (st?: { bots?: Bot[] }) => (Array.isArray(st?.bots) ? st.bots : []).flatMap(b => (Array.isArray(b?.vault) ? b.vault : []).map(v => item(b, String(v?.name)))) // R2: main.ts' kcWarm (state.json as read: never a throw at start)
 const fileOf = (b: Bot, name: string) => join(botDir(b.id), '.vault', name)
-const valueOf = (b: Bot, name: string) => keyRead(item(b, name), fileOf(b, name))
+export const valueOf = (b: Bot, name: string) => keyRead(item(b, name), fileOf(b, name))
+// an address of this Mac's, one of Laki's own servers', and whether a secret may go to one (its sites; this Mac's by port)
+export const isLocal = (u: URL) => LOCAL.has(u.hostname)
+export const isLakis = (u: URL) => isLocal(u) && [daemonPort, proxyPort(), hookPort(), sharePort()].includes(Number(u.port))
+export const siteFor = (v: { sites: string[] }, u: URL) => v.sites.includes(u.host.toLowerCase()) || (!isLocal(u) && v.sites.includes(u.hostname))
 keyFiles(() => (state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => [item(b, v.name), fileOf(b, v.name)] as [string, string]))) // keychain.ts keySweep's
 const sitesOf = (v: unknown) => {
   const list = (Array.isArray(v) ? v : String(v ?? '').split(/[\s,]+/)).map(s => String(s).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')).filter(Boolean)
@@ -150,11 +154,11 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
         throw new Error(`not an address: ${raw}`)
       }
       const host = u.host.toLowerCase()
-      const local = LOCAL.has(u.hostname)
+      const local = isLocal(u)
       if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('https only (http for this Mac)')
       if (local && !u.port) throw new Error(`${u.hostname} with its port: this Mac's sites go by port`)
-      if (local && [daemonPort, proxyPort(), hookPort(), sharePort()].includes(Number(u.port))) throw new Error(`${host} is Laki's own: never a bot's site`)
-      const allowed = (v: NonNullable<Bot['vault']>[number]) => v.sites.includes(host) || (!local && v.sites.includes(u.hostname))
+      if (isLakis(u)) throw new Error(`${host} is Laki's own: never a bot's site`)
+      const allowed = (v: NonNullable<Bot['vault']>[number]) => siteFor(v, u)
       if (!b.vault?.some(allowed)) throw new Error(local && b.vault?.some(v => v.sites.includes(u.hostname)) ? `${host}: its vault lists ${u.hostname} without a port, and this Mac's sites go by port: the user lists ${host} (Settings › Vault)` : `${u.hostname} is none of its vault's sites: the user lists them (Settings › Vault)`)
       for (const n of used) if (!allowed(b.vault!.find(v => v.name === n)!)) throw new Error(`${n} is not for ${u.hostname}: its sites are ${b.vault!.find(v => v.name === n)!.sites.join(', ')}`)
       return u

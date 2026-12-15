@@ -109,6 +109,9 @@ if (args[0] === '-p') {
   // "tool <name> <json>" (a bot's chat: after its origin line): that laki tool through the --mcp-config server, its answer the result
   const tl = /^tool (\S+) (.*)$/s.exec(prompt.replace(/^\[This[^\n]*\]\n/, ''))
   if (tl) return require('./mcp.cjs')(mcpCfg().mcpServers.laki, tl[1], JSON.parse(tl[2])).then(text => out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: session, usage: {} }))
+  // "mcp <server> <name> <json>": a tool of another server of its config (a bot's own: botTools.ts), shown as the real one does
+  const ml = /^mcp (\S+) (\S+) (.*)$/s.exec(prompt.replace(/^\[This[^\n]*\]\n/, ''))
+  if (ml) return out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: `mcp__${ml[1]}__${ml[2]}`, input: JSON.parse(ml[3]) }] } }), require('./mcp.cjs')(mcpCfg().mcpServers[ml[1]], ml[2], JSON.parse(ml[3])).then(text => out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: session, usage: {} }))
   // "read…": a Read it may not do unasked, through --permission-prompt-tool, as the real one: what the user said, back
   if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('read')) { // a bot's chat: after its origin line
     const via = args[args.indexOf('--permission-prompt-tool') + 1]

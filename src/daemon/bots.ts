@@ -21,7 +21,8 @@ import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { BotPrompt, BotQuiet } from '../shared/types.ts'
-import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { plainLine } from '../shared/island.ts'
@@ -341,7 +342,8 @@ export const botWritable = (b: Bot, file: string) => !!file && isAbsolute(file) 
 const BOX_AGENT: Partial<Record<AiBackend, Agent>> = { claude: 'claude', codex: 'codex', grok: 'grok', gemini: 'gemini', opencode: 'opencode' }
 export type BoxRun = { cmd: string; args: string[]; done: () => void }
 // wrap's read: the call's own files in the data folder (its MCP config, instructions), made before it starts; sockets: its
-// laki mcp's (ai.ts mcpBridge), reached whatever its network
+// laki mcp's (ai.ts mcpBridge), reached whatever its network; tool: a server of its own tools' (botTools.ts): neither
+// its CLI's config nor its account
 export function botBox(b: Bot, backend: AiBackend, write: string[] = []) {
   const bin = boxBin()
   if (!bin) throw new Error(BOX_MISSING)
@@ -353,13 +355,13 @@ export function botBox(b: Bot, backend: AiBackend, write: string[] = []) {
   const via = b.net?.length ? proxyFor(`bot-${b.id}`) : undefined // once a turn: a new password each call
   const env: Record<string, string> = via ? { HTTPS_PROXY: via, HTTP_PROXY: via, https_proxy: via, http_proxy: via, NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1' } : {}
   const projects = state.projects.filter(p => !p.kind && !p.host && (!b.projects?.length || b.projects.includes(p.id))).map(p => p.path)
-  const wrap = (cmd: string, args: string[], o: { read?: string[]; sockets?: string[] } = {}): BoxRun => {
+  const wrap = (cmd: string, args: string[], o: { read?: string[]; sockets?: string[]; tool?: true } = {}): BoxRun => {
     const w = {
-      agent: BOX_AGENT[backend] ?? 'pi', // OpenRouter's laki_bot_run: no agent's config (pi's ~/.pi: denied with the others' unless it's its own, harmless)
+      agent: (!o.tool && BOX_AGENT[backend]) || 'pi', // OpenRouter's laki_bot_run: no agent's config (pi's ~/.pi: denied with the others' unless it's its own, harmless)
       worktree: realOf(work),
       home: realOf(homedir()),
       tmp: linux ? [...new Set([realOf('/tmp'), realOf(tmpdir())])] : [realOf('/tmp'), dirname(realOf(tmpdir()))],
-      write: [...writes.slice(1), ...write].map(realOf),
+      write: [...writes.slice(1), ...(o.tool ? [] : write)].map(realOf),
       data: realOf(dir),
       allowRead: [join(botDir(b.id), 'artifacts'), ...(o.read ?? [])].map(realOf),
       net: b.net?.length ? ('list' as const) : ('all' as const),
@@ -503,12 +505,13 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt }): Bot {
+  inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
   const rested = !!restTill(b, now())
   patch(next, o) // all or nothing: one bad value changes none
+  if (o.tools !== undefined) next.tools = toolsOf(next, o.tools) // A13
   Object.assign(b, next)
   if (rested && !restTill(b, now())) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
   if (o.tasks !== undefined) for (const t of unblocked(was, b.tasks ?? [])) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`) // W6

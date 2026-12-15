@@ -42,6 +42,7 @@ import { boxSignIn, signInHelp, signInWay, type SignInWay } from './claudeSignIn
 import { claudeProxyFor } from './claudeProxy.ts'
 import { execGroup, own } from './resources.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
+import { toolBridges } from './botTools.ts'
 import { accountEnv, accountUsed, accountView } from './accounts.ts'
 import { planGet, planOfChat } from './plans.ts'
 import { widgetChatFile, widgetCheck, widgetFiles, widgetHome, widgetLogs, widgetsView, widgetWhat } from './widgets.ts'
@@ -109,7 +110,7 @@ const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
 // a line of claude -p's stream-json or codex exec's --json, as it may come
 type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; cached_input_tokens?: number /* codex's: of input_tokens */ }
 type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; name?: unknown; input?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
-type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; tool?: string; arguments?: unknown }; error?: { message?: string } }
+type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; server?: string; tool?: string; arguments?: unknown }; error?: { message?: string } }
 const target = (backend = state.settings?.ai?.backend): Target => {
   if (backend !== 'endpoint') return { url: api(), key: readKey(), model: state.settings?.ai?.models?.openrouter || AI_MODEL, or: true, name: 'OpenRouter', redirect: 'follow' }
   const e = state.settings?.aiEndpoint
@@ -1725,13 +1726,15 @@ async function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => v
 const cliAccount = (o: Opts, cmd: AiBackend) => (cmd === 'claude' || cmd === 'codex' ? accountEnv(o.preset?.account ?? accountUsed(cmd)) : {})
 // 3.9: a bot at Ask me or Full: its CLI's own tools, under its sandbox (bots.ts botBox): read, the call's own files in
 // Laki's data folder (its MCP config, instructions, token); write, its account's folder when that's there too
-type Box = Omit<ReturnType<typeof botBox>, 'wrap'> & { level: 'ask' | 'full'; wrap: (cmd: string, args: string[]) => BoxRun; bridge: Bridge }
+type Box = Omit<ReturnType<typeof botBox>, 'wrap'> & { level: 'ask' | 'full'; tools: Record<string, Bridge['server']> /* A13 */; wrap: (cmd: string, args: string[]) => BoxRun; bridge: Bridge }
 async function boxOf(o: Opts, perm = false, read: () => (string | undefined)[] = () => []): Promise<Box | undefined> {
   const b = botOf(o.t.id)
   if (!b?.level || b.level === 'laki') return undefined
   const box = botBox(b, o.backend, Object.values(cliAccount(o, o.backend)))
   const bridge = await mcpBridge(mcpServer(o.t.id, perm), nonce => secretFile(nonce, 'nonce'), c => own(c, 'Laki AI · laki mcp', 'ai')) // mcpBridge.ts: its laki mcp out of the sandbox, for the turn's nonce only
-  return { ...box, level: b.level, bridge, wrap: (cmd, args) => box.wrap(cmd, args, { read: [...read().filter((x): x is string => !!x), bridge.key], sockets: [bridge.path] }) }
+  const more = await toolBridges(b, box, nonce => secretFile(nonce, 'nonce'), text => say(o.t, 'tool', `[Laki] Tools\n- ${text}`, undefined, true), c => own(c, `Laki AI · a tool of ${b.name}'s`, 'ai'))
+  const all = [bridge, ...Object.values(more)]
+  return { ...box, level: b.level, bridge: { ...bridge, close: () => all.forEach(x => x.close()) }, tools: Object.fromEntries(Object.entries(more).map(([k, x]) => [k, x.server])), wrap: (cmd, args) => box.wrap(cmd, args, { read: [...read().filter((x): x is string => !!x), ...all.map(x => x.key)], sockets: all.map(x => x.path) }) }
 }
 // Settings › AI's effort for claude -p or codex exec, as a tab's (agentCmd): one of EFFORTS, else theirs
 const effortArgs = (backend: 'claude' | 'codex', own?: string) => {
@@ -1747,7 +1750,7 @@ async function claude(o: Opts) {
   const resume = o.t.resume
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
   const box = await boxOf(o, true, () => [cfg, sys.file, o.images.length ? join(dir, 'images') : undefined])
-  const cfg = secretFile(JSON.stringify({ mcpServers: { laki: box?.bridge.server ?? mcpServer(o.t.id, true) } }), 'json')
+  const cfg = secretFile(JSON.stringify({ mcpServers: { ...box?.tools, laki: box?.bridge.server ?? mcpServer(o.t.id, true) } }), 'json')
   const sys = sysArgs(system(o.t))
   // Laki only: Read; Ask me: its own tools, each new kind asked (laki_permission); Full: none asked. Its folders and projects added
   const own = box ? [...[...box.writes, ...box.reads].flatMap(d => ['--add-dir', d]), ...(box.level === 'full' ? ['--permission-mode', 'bypassPermissions'] : [])] : ['--tools', 'Read']
@@ -1812,6 +1815,7 @@ async function codex(o: Opts) {
     '-c', `mcp_servers.laki.args=${toml(m.args)}`,
     '-c', `mcp_servers.laki.env=${env}`,
     '-c', 'mcp_servers.laki.tool_timeout_sec=300',
+    ...Object.entries(box?.tools ?? {}).flatMap(([k, x]) => ['-c', `mcp_servers.${k}.command=${toml(x.command)}`, '-c', `mcp_servers.${k}.args=${toml(x.args)}`, '-c', `mcp_servers.${k}.tool_timeout_sec=300`]),
     ...(model ? ['-m', model] : []),
     ...effortArgs('codex', o.effort),
     ...o.images.flatMap(i => ['-i', i]),
@@ -1824,7 +1828,7 @@ async function codex(o: Opts) {
     await cli<CodexLine>(o, 'codex', args, j => {
       if (j.type === 'thread.started' && j.thread_id) (resume[sk] = j.thread_id), usageSkip(j.thread_id)
       const it = j.item
-      if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, say(o.t, 'tool', `${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
+      if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
       if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
@@ -1863,6 +1867,7 @@ async function acp(o: Opts) {
     prompt: o.ask || 'See the image.',
     images: o.images,
     mcp: box?.bridge.server ?? mcpServer(o.t.id),
+    tools: box?.tools,
     session: resume[sk],
     model: o.model,
     effort: o.effort,

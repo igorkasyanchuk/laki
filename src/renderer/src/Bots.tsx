@@ -20,7 +20,7 @@ import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -1116,8 +1116,8 @@ function IconPick({ b, onPick, onFace }: { b: Pick<BotView, 'icon' | 'color' | '
     </>
   )
 }
-type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault'
-const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault']]
+type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault' | 'tools'
+const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault'], ['tools', 'Tools']]
 function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: string[] }) {
   const [err, setErr] = useState('')
   const [part, setPart] = useState<Part>(() => (vaultFill.v ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
@@ -1332,6 +1332,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
         {part === 'folders' && <BotFolders b={b} />}
         {part === 'perms' && <BotPermissions b={b} />}
         {part === 'vault' && <BotVault b={b} />}
+        {part === 'tools' && <BotTools b={b} backend={backend} onPart={setPart} />}
         {err && <div className="ai-err">{err}</div>}
       </div>
     </div>

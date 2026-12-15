@@ -7,7 +7,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,8 +16,8 @@ export type Bridge = { path: string; key: string; server: Server; close: () => v
 const FIRST = 128 // the first line's bytes at most (the nonce's 64 and its newline)
 const FIRST_MS = 2000
 
-// m: the laki mcp to run per connection; keyFile: writes the nonce to a 0600 file and gives its path; spawned: each one run
-export async function mcpBridge(m: Server, keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void = () => {}): Promise<Bridge> {
+// m: the laki mcp (or a bot's own tool's command, botTools.ts) to run per connection, or what serves one itself, giving its end; keyFile: writes the nonce to a 0600 file and gives its path; spawned: each one run
+export async function mcpBridge(m: (Omit<Server, 'env'> & { env: NodeJS.ProcessEnv; cwd?: string }) | ((sock: Socket) => () => void), keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void = () => {}): Promise<Bridge> {
   const box = mkdtempSync(join(realpathSync(tmpdir()), 'laki-mcp-')) // 0700, before any socket is in it
   const path = join(box, 'mcp.sock')
   const nonce = randomBytes(32).toString('hex')
@@ -37,10 +37,16 @@ export async function mcpBridge(m: Server, keyFile: (nonce: string) => string, s
       const want = Buffer.from(nonce)
       if (held || line.length !== want.length || !timingSafeEqual(line, want)) return void sock.destroy() // nothing served, held as it was
       held = true
-      const c = spawn(m.command, m.args, { env: { ...process.env, ...m.env }, stdio: ['pipe', 'pipe', 'ignore'] })
+      const rest = buf.subarray(nl + 1) // what came after the line, first
+      if (typeof m === 'function') {
+        if (rest.length) sock.unshift(rest)
+        const end = m(sock)
+        return void sock.on('close', () => ((held = false), end())).resume()
+      }
+      const c = spawn(m.command, m.args, { cwd: m.cwd, env: { ...process.env, ...m.env }, stdio: ['pipe', 'pipe', 'ignore'] })
       kids.add(c)
       spawned(c)
-      if (buf.length > nl + 1) c.stdin!.write(buf.subarray(nl + 1)) // what came after the line, first
+      if (rest.length) c.stdin!.write(rest)
       sock.pipe(c.stdin!).on('error', () => c.kill())
       c.stdout!.pipe(sock)
       sock.on('close', () => ((held = false), c.kill()))

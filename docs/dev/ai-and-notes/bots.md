@@ -292,6 +292,14 @@ but `botHttp` is refused (call()); the `vault` card's Save needs the window's `b
 where to allow it (a site that keeps what it's sent, a gist or an issue, would publish it). Only the window sets it
 (`botVaultSet`'s `body`: Settings › Vault's tick, or the card's in `Ai.tsx`, which sends the card's name, note and sites
 only: `botVaultAsk` never carries the bot's word for it). Tested in `test/bot-costs.test.ts`.
+**Its own tools** (A13, `botTools.ts`): `Bot.tools` (`BOT_TOOLS`; a name, `url` or `cmd` and `args`, `token`: a vault
+secret's name), set by `botSet` from the window only (`toolsOf` checks them whole; a secret typed in one is refused).
+`boxOf` (so at Ask me and Full, on a CLI) makes a bridge each (`toolBridges`, `mcpBridge`): the CLI's config, codex's
+`-c` or ACP's `mcpServers` hold a socket and a nonce's file, no command, address or token. A command runs from the daemon
+in `box.wrap(…, { tool: true })` (no agent's config or account; this Mac's secret-looking variables left out), its token
+in its env; an address is called by the daemon (`httpMcp`: Streamable HTTP; https, or this Mac's by port, never Laki's
+own; no redirect), the token a Bearer header only where the secret's `sites` say so (`siteFor`), scrubbed from what comes
+back. One that can't start is left out of that turn, with a Laki line. Tested in `test/bot-powers.test.ts` (A13).
 **Where `botHttp` goes**: a site on the internet through `netAddr.ts` `fetchPublic` (https; the name's every address
 checked, then that one connected to: no name resolving to this Mac, a LAN, link-local or a cloud's metadata address, no
 such address written out; each redirect hop checked again); this Mac's (`localhost`, `127.0.0.1`) by its port, listed

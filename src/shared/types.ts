@@ -1489,6 +1489,7 @@ export type Bot = { id: string; name: string; snooze?: number /* L7: Snooze: til
   allowTools?: string[] // Always for this bot: a tool, or a command's first words (Bash(gh pr:*))
   net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
   vault?: { name: string; note?: string; sites: string[]; at: number; body?: true }[] // its secrets' names (botVault.ts): never a value; body: it may go in a request's body too (the user's tick, in the window only), else headers only
+  tools?: BotTool[] // A13: MCP servers of its own (botTools.ts), BOT_TOOLS at most: on in its turns at Ask me and Full
   capToday?: { day: string; add?: number; told?: true; over?: number } // its Spend a day today (cap.ts botTick): raised by add, the 80% notice told, over since
   rotate?: BotRotate // R11: a fresh chat on its own (botWork.ts botRotate)
   rotatedAt?: number // its last fresh chat
@@ -1496,6 +1497,8 @@ export type Bot = { id: string; name: string; snooze?: number /* L7: Snooze: til
   fallbacks?: BotFallback[] // R16: Runs with's next ones, in order (BOT_FALLBACKS at most), for when its backend is at its plan's limit (ai.ts runWith)
   limited?: { backend: AiBackend; until: number; on: number } // R16: its backend at its limit until then; on: the fallback it runs on meanwhile
 }
+// an address (https; http for this Mac) or a command and its arguments; token: a secret of its vault by name, never a value
+export type BotTool = { name: string; url?: string; cmd?: string; args?: string[]; token?: string }
 export const BOT_WIP = 3
 // W8: a bot's Map-Reduce batch (daemon/botBatch.ts, laki_bot_plan): its map steps at once (Bot.wip at most), each in a
 // worktree of its own and into a file of its own; then its one reduce step with every result. after: the steps it waits
@@ -1524,6 +1527,7 @@ export type BotLevel = (typeof BOT_LEVELS)[number]
 export const BOT_WAKES = 10
 export const BOT_TASKS = 100
 export const BOT_FOLDERS = 10
+export const BOT_TOOLS = 8
 export const BOT_SENDS = 50 // a day, to other bots
 export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
