@@ -402,9 +402,9 @@ export function alwaysAskOf(globs: string[] | undefined, a: { tool?: string; wha
 export const STREAK_AT = 5
 // ponytail: the first word alone; a runner's two (uv run, bun run, time python) still make a rule of those two
 const RUNS_CODE = /^(node|nodejs|deno|bun|bunx|npx|pnpx|python[\d.]*|pip[\d.]*|uv|uvx|ruby|perl|php|lua|osascript|swift|java|bash|sh|zsh|fish|dash|ksh|env|xargs|eval|exec|nohup|time|watch|timeout|nice|caffeinate)$/
-export function streakOf(a: { tool?: string; what?: string }, globs?: string[]): { key: string; tool: string; pattern: string } | undefined {
+export function streakOf(a: { tool?: string; what?: string; secrets?: unknown[] }, globs?: string[]): { key: string; tool: string; pattern: string } | undefined {
   const w = a.what?.trim()
-  if (!a.tool || !w || w.endsWith('…') || !RULE_TOOLS.includes(a.tool) || risky(w) || OUTSIDE.test(w) || alwaysAskOf(globs, a)) return
+  if (!a.tool || !w || a.secrets?.length || w.endsWith('…') || !RULE_TOOLS.includes(a.tool) || risky(w) || OUTSIDE.test(w) || alwaysAskOf(globs, a)) return
   let pattern = ''
   if (a.tool === 'Bash') {
     if (CHAIN.test(w)) return

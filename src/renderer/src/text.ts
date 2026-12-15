@@ -1510,3 +1510,8 @@ export const pageToggle = (d: Dialog, to: PageKey): Dialog => (PAGES[to][0](d) ?
 // the first of a chat's groups (Ai.tsx turns: a message, or a run of tool lines) that came after you last read it, not
 // your own words: where its New line goes; -1: none
 export const newFromOf = (groups: ({ role: string; at: number } | { role: string; at: number }[])[], seen: number) => groups.findIndex(g => (m => m.at > seen && m.role !== 'user')(Array.isArray(g) ? g[0] : g))
+
+// a typed command as its words, quotes as a shell reads them ("a b", --flag="a b"), and back (Settings › Tools of a bot)
+// ponytail: no backslashes or variables; a word with both kinds of quotes doesn't come back as it was
+export const cmdWords = (line: string) => (line.match(/(?:"[^"]*"|'[^']*'|\S)+/g) ?? []).map(w => w.replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b))
+export const cmdLine = (words: string[]) => words.map(w => (!w || /[\s"']/.test(w) ? (w.includes("'") ? `"${w}"` : `'${w}'`) : w)).join(' ')

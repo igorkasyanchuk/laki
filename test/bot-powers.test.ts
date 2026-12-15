@@ -1137,6 +1137,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: m.method === 'initialize' ? { protocolVersion: '2025-06-18' } : { content: [{ type: 'text', text }] } }))
 })`)
   const seen: { method?: string; auth?: string; session?: string; version?: string }[] = []
+  let up = false // its initialized answered
   const web = createServer((q, r) => {
     let body = ''
     q.on('data', d => (body += d)).on('end', () => {
@@ -1144,6 +1145,8 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
       if (q.method === 'DELETE') return void r.writeHead(204).end()
       const m = JSON.parse(body)
       if (m.method === 'initialize') return void r.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 's-1' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2025-06-18' } }))
+      if (m.method === 'notifications/initialized') return void setTimeout(() => ((up = true), r.writeHead(202).end()), 200) // a slow one: the call after it waits
+      if (!up) return void r.writeHead(400).end('not initialized')
       if (m.params.name === 'broken') return void r.writeHead(500).end(String(q.headers.authorization))
       // an event stream: a message of its own first, then the answer, which says the token back
       r.writeHead(200, { 'content-type': 'text/event-stream' }).write('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/message"}\n\n')
@@ -1203,6 +1206,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   await rig.rpc('botAsk', { id: a, text: 'mcp web who {}' })
   assert.equal((await said(a)).at(-1).text, 'you are Bearer [vault:WEB_TOKEN]')
   assert.deepEqual(seen.slice(0, 2), [{ method: 'POST', auth: `Bearer ${token}`, session: undefined, version: undefined }, { method: 'POST', auth: `Bearer ${token}`, session: 's-1', version: '2025-06-18' }])
+  assert.equal(seen.filter(x => x.method === 'POST').length, 3, 'initialize, initialized, then the call')
   await until(() => seen.some(x => x.method === 'DELETE'), 'told it ended')
   await until(() => !existsSync(run.mcp.path), 'the config gone with the turn')
 

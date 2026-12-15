@@ -83,6 +83,8 @@ export async function voiceLocalText(audio: string, format: string, terms: strin
     }
   if (!f.bin || f.need) throw new Error(`Local Whisper: ${off ? `${off}, and ` : ''}${f.need ?? 'none found'} (Settings › Voice)`)
   const dir = mkdtempSync(join(tmpdir(), 'laki-voice-'))
+  const wipe = () => rmSync(dir, { recursive: true, force: true })
+  process.once('exit', wipe) // the daemon stopped meanwhile: no finally runs then
   try {
     const file = join(dir, `in.${ext}`)
     writeFileSync(file, Buffer.from(audio, 'base64'), { mode: 0o600 })
@@ -94,7 +96,8 @@ export async function voiceLocalText(audio: string, format: string, terms: strin
     )
     return readFileSync(join(dir, 'out.txt'), 'utf8').trim()
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    wipe()
+    process.off('exit', wipe)
   }
 }
 

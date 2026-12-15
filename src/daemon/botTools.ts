@@ -91,7 +91,7 @@ function httpMcp(sock: Socket, name: string, url: string, token?: { name: string
   let session = ''
   let version = ''
   let buf = ''
-  let begun: Promise<void> | undefined // its first call (initialize): the rest have its session and version
+  let begun: Promise<void> | undefined // its first call (initialize), then its initialized: the rest have its session and version, and come after both
   const headers = () => ({ 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token && { authorization: `Bearer ${token.value}` }), ...(session && { 'mcp-session-id': session }), ...(version && { 'mcp-protocol-version': version }) })
   const answer = (m: unknown) => {
     version ||= (m as { result?: { protocolVersion?: string } })?.result?.protocolVersion ?? ''
@@ -115,7 +115,11 @@ function httpMcp(sock: Socket, name: string, url: string, token?: { name: string
     const lines = (buf + String(d)).split('\n')
     buf = lines.pop()!
     if (buf.length > ANSWER) return void sock.destroy()
-    for (const l of lines) if (l.trim()) begun ? void begun.then(() => post(l)) : (begun = post(l))
+    for (const l of lines) {
+      if (!l.trim()) continue
+      const p = begun ? begun.then(() => post(l)) : post(l)
+      if (!begun || l.includes('"notifications/initialized"')) begun = p
+    }
   })
   return () => {
     ctl.abort()

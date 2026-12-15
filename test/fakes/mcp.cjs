@@ -16,5 +16,6 @@ module.exports = (server, name, args) =>
     })
     const send = o => c.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
     send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })
+    send({ method: 'notifications/initialized' })
     send({ id: 2, method: 'tools/call', params: { name, arguments: args } })
   })

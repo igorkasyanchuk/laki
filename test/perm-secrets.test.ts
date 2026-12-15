@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Ask } from '../src/shared/types.ts'
-import { allowRuleOf, bulkOk, hotkeyAnswer, letsSecret, ruleFrom, secretText, spokenMode } from '../src/shared/ask.ts'
+import { allowRuleOf, bulkOk, hotkeyAnswer, letsSecret, ruleFrom, secretText, spokenMode, streakOf } from '../src/shared/ask.ts'
 import { cardPick } from '../src/shared/talk.ts'
 import { inboxCards, inboxOf } from '../src/shared/tray.ts'
 import { permSecrets } from '../src/daemon/share.ts'
@@ -28,6 +28,11 @@ test('permSecrets: what an ask puts in, masked, each once; not what the file had
   for (const command of ['npm test', 'git commit -m "Token refresh"', 'GITHUB_TOKEN=$(gh auth token) npm publish', 'API_KEY="$API_KEY" node x.js', 'MY_SECRET=${SECRET} ./run', "node -e 'const API_KEY=process.env.API_KEY'", 'git show 44a5b44b0c1d6d5480dadbab3e7e3001ccfe3901'])
     assert.deepEqual(permSecrets({ command }), [], command)
   assert.deepEqual(permSecrets(undefined), [])
+  // code: a type or a call is no secret, one given to the call is
+  for (const new_string of ['type Env = { OPENAI_API_KEY: string }', 'const ACCESS_TOKEN = readToken()', 'const API_KEY = await vault.get(name)']) assert.deepEqual(permSecrets({ new_string }), [], new_string)
+  assert.deepEqual(permSecrets({ new_string: `const API_KEY = decode('${FAKE}')` }), [key])
+  assert.deepEqual(permSecrets({ new_string: 'DB_PASSWORD=ab(cd1234' }).length, 1, 'no call')
+  assert.deepEqual(permSecrets({ rows: Array.from({ length: 200_000 }, (_, i) => i), text: FAKE }), [key], 'a long list')
 })
 
 test('an ask with a secret: nothing answers it but you; a plain one as before', () => {
@@ -39,6 +44,8 @@ test('an ask with a secret: nothing answers it but you; a plain one as before', 
   assert.deepEqual([bulkOk(none), allowRuleOf(rules, none)?.pattern, spokenMode(none), hotkeyAnswer(none), ruleFrom(none.ask)], [true, 'npm test', 'auto', 'allow', 'npm test'])
   assert.equal(secretText(has.ask), 'Contains a secret: API key (sk_l••••)')
   assert.equal(secretText(none.ask), '')
+  const said = { tool: 'Bash', what: `echo ${FAKE}` } // allowed five times: never suggested as a rule, which would hold it
+  assert.deepEqual([streakOf(said)?.pattern, streakOf({ ...said, secrets: has.ask.secrets })], [`echo ${FAKE}`, undefined])
   assert.deepEqual(['Yes', "Yes, and don't ask again for: curl *", 'No', 'No, and tell Claude what to do differently (esc)'].map(l => letsSecret(has.ask, l)), [true, true, false, false])
   // the Inbox's card: its words, and not among Allow N safe
   const view = (t: object) => ({ workspaces: [{ id: 'w' }], tabs: [{ id: 'w/1', workspace: 'w', kind: 'agent', name: 'claude', ...t }] }) as unknown as Parameters<typeof inboxOf>[0]

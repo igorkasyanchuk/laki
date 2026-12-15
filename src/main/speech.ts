@@ -20,6 +20,8 @@ export function speechRun(bin: string, o: { locale: string; words?: string[]; wa
   now?.kill()
   const tmp = o.wav ? mkdtempSync(join(tmpdir(), 'laki-voice-')) : ''
   const file = tmp && join(tmp, 'a.wav')
+  const wipe = () => tmp && rmSync(tmp, { recursive: true, force: true })
+  if (tmp) process.once('exit', wipe) // quit while it listens: no finally runs then. ponytail: a crash leaves it to macOS
   let keep = true
   let end: SpeechEnd = { text: '' }
   const heard = (x: SpeechLine) => {
@@ -47,7 +49,8 @@ export function speechRun(bin: string, o: { locale: string; words?: string[]; wa
     } catch (e) {
       end.error ??= (e as Error).message
     } finally {
-      if (tmp) rmSync(tmp, { recursive: true, force: true })
+      wipe()
+      process.off('exit', wipe)
       if (now === p) now = null
       to({ kind: 'end' })
     }

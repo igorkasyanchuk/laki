@@ -13,7 +13,7 @@ import { linkOptions, nodeState } from './nodeState'
 import { recentGroups } from './fold'
 import { BotPageModal, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
-import { dayClock } from './text'
+import { cmdLine, cmdWords, dayClock } from './text'
 import { FONT_SIZE, termLook } from './settingsBase'
 import type { AppSettings } from './Settings'
 import { Term } from './Term'
@@ -371,9 +371,9 @@ export function BotVault({ b }: { b: BotView }) {
 }
 
 // A13: Settings › Tools: its own MCP servers (botTools.ts), an address or a command, with a secret of its vault by name
-const lineOf = (x: BotTool) => x.url ?? [x.cmd!, ...(x.args ?? [])].map(a => (/\s/.test(a) ? `"${a}"` : a)).join(' ')
+const lineOf = (x: BotTool) => x.url ?? cmdLine([x.cmd!, ...(x.args ?? [])])
 const toolOf = (name: string, line: string, token: string): BotTool => {
-  const [cmd, ...args] = line.match(/"[^"]*"|'[^']*'|\S+/g)?.map(a => a.replace(/^(["'])(.*)\1$/, '$2')) ?? []
+  const [cmd, ...args] = cmdWords(line)
   return { name, ...(/^https?:/i.test(line) ? { url: line } : { cmd, ...(args.length && { args }) }), ...(token && { token }) }
 }
 export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBackend; onPart: (part: 'perms' | 'vault') => void }) {

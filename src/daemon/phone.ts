@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { type WaitKind, waitKind } from '../shared/ask.ts'
+import { secretText, type WaitKind, waitKind } from '../shared/ask.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
 import { answerOk, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
@@ -66,7 +66,7 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
 function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
-  const sl = !!t.sl && !!ask?.tab && o.slTaps !== false // X9: an agent's ask only, never a risky command's
+  const sl = !!t.sl && !!ask?.tab && o.slTaps !== false // X9: an agent's ask only, never a risky command's or one with a secret in it
   const nonce = ask && p.options?.length && (hook || tg || sl) ? randomBytes(8).toString('hex') : undefined
   if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
   const what = o.what ?? p.tab
@@ -115,14 +115,14 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     const wk = kind === 'waiting' ? waitKind({ ask: perm ? { options: ask?.options ?? [], tool: perm.tool } : ask, planAsk: rtOf(tab.id).planAsk, secret: rtOf(tab.id).secret, elicit: rtOf(tab.id).elicit }, text) : undefined
     const to = wk && !bell ? rowOf(t, wk) : t
     if (!to.hook && !to.tg && !to.sl) return void log(`push not sent: ${tab.name}'s ${wk === 'perm' ? 'permission ask' : wk === 'ask' ? 'question' : 'wait'} is off for the phone`)
-    const says = perm ? `${perm.tool}: ${redact(perm.what)}` : question
+    const says = perm ? [secretText(perm), `${perm.tool}: ${redact(perm.what)}`].filter(Boolean).join('\n') : question
     // Telegram's done one: the agent's last line and the workspace's diff (+add −del · files), a reply to it goes back
     const st = kind === 'done' ? stats.get(tab.workspace) : undefined
     const last = said.at(-1) ?? ''
     // Telegram's ask: an Edit's change too (tgDiff; titles only and none drop it, plainPush), its file to number it by
     const file = perm?.diff && ws && !ws.host ? (perm.what.startsWith('~/') ? join(homedir(), perm.what.slice(2)) : isAbsolute(perm.what) ? perm.what : join(ws.path, perm.what)) : undefined
     const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : ''].filter(Boolean).join('\n') || undefined } : perm?.diff ? { diff: { text: perm.diff, file } } : undefined
-    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: says || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg, slTaps: !(perm?.tool === 'Bash' && risky(perm.what)) })
+    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: says || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg, slTaps: !(perm?.secrets?.length || (perm?.tool === 'Bash' && risky(perm.what))) })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
   if (kind === 'waiting') setTimeout(go, hold ? Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000 : Number(process.env.LAKI_PUSH_WAIT_MS) || 800) // tests' shorter

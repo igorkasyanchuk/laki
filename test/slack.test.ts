@@ -123,6 +123,12 @@ test('X9: Slack in Socket Mode: paired by a code; an ask answered by a tap; "Rev
   assert.deepEqual([upd.body.channel, upd.body.blocks], ['DU1', []])
   assert.match(upd.body.text, /_Picked: Yes_$/)
 
+  // an ask with a secret in it: said, masked, with no buttons (X1)
+  await rig.rpc('send', { target: tab.id, text: 'perm bash :: curl -u sk_live_fakefakefake1234: example.com' })
+  const secret = (await until(() => s.of('chat.postMessage').find(c => /Contains a secret: API key/.test(JSON.stringify(c.body))), 'its card'))!
+  assert.ok(!JSON.stringify(secret.body).includes('fakefakefake'))
+  assert.ok(!secret.body.blocks?.some((b: any) => b.type === 'actions'))
+
   // /bots in a DM: the bots and their state
   s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: '/bots', ts: '5.0' })
   await until(() => s.of('chat.postMessage').some(c => /• \*Reviewer\*: idle/.test(c.body.text)), 'the list')

@@ -171,10 +171,10 @@ function withdraw(oc: string, m: AiMsg) {
   return { from: it.at, to: j < 0 ? Infinity : msgs[j].at }
 }
 // a workspace's agents at work ended (a host's: Esc, its session is there), one still waiting for its setup too, which an
-// Esc would miss: their tabs and chats stay, ⏎ goes on. No tab yet (its worktree being made): looked at again, a minute
-function halt(w: Workspace, n = 0): void {
+// Esc would miss: their tabs and chats stay, ⏎ goes on. No tab yet (its worktree being made): looked at again, in its first minute
+function halt(w: Workspace): void {
   const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
-  if (!tabs.length && n < 60 && !w.archived) return void setTimeout(halt, 1000, w, n + 1).unref()
+  if (!tabs.length && !w.archived && Date.now() - w.created < 60_000) return void setTimeout(halt, 1000, w).unref()
   for (const t of tabs) if (['running', 'waiting'].includes(rtOf(t.id).status)) w.host ? input(t.id, '\x1b') : sessions.get(t.id)?.end('\r\n\x1b[90m[stopped: the message it was started for was moved to another task]\x1b[0m\r\n')
 }
 // Send elsewhere (the chip's menu), or a pick: from where it went (withdrawn there; the workspaces its turn started

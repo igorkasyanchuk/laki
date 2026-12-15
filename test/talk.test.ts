@@ -305,6 +305,20 @@ test('live transcription: Esc drops it: no words, no recording, nothing on disk'
   assert.equal(existsSync(dirname(fake.args()[1])), false)
 })
 
+test('live transcription: the process ends while it listens: its recording goes too', async t => {
+  const fake = fakeSpeech(t)
+  const was = process.listeners('exit')
+  const run = speechRun(fake.bin, { locale: 'en-US', wav: true }, () => {})
+  await until(() => existsSync(join(dirname(fake.bin), 'args.json')) && existsSync(fake.args()[1]))
+  const [quit, ...more] = process.listeners('exit').filter(f => !was.includes(f))
+  assert.equal(more.length, 0)
+  quit(0)
+  assert.equal(existsSync(dirname(fake.args()[1])), false)
+  run.stop(false)
+  await run.done
+  assert.deepEqual(process.listeners('exit'), was)
+})
+
 test('live transcription: one at a time; an engine that fails or is missing says why, its folder gone', async t => {
   const fake = fakeSpeech(t)
   const got: string[] = []

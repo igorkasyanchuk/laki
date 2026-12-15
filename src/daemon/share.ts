@@ -570,14 +570,15 @@ export function findSecrets(text: string, salt = '', scope?: string): Omit<Secre
 // X1: the secrets a permission ask would put somewhere: every text its tool is given (a command, whole; what an Edit or
 // Write puts in; an MCP tool's arguments), but not one the file had already (an Edit's old_string, a Write's file as it
 // is: prior). A value read from the environment ($TOKEN, $(op read …), process.env.X) is a name: none. Each once, masked,
-// never the match. ponytail: the first 500 KB, the shapes findSecrets knows
-const ENV_READ = /([=:]\s*)"?(?:\$[\w({]|(?:process|import\.meta|Deno)\.env\b|os\.(?:environ|getenv)\b)/g
+// never the match. Nor a type or a call in code (API_KEY: string, TOKEN = readToken()): what's in the call is still
+// looked at. ponytail: the first 500 KB, the shapes findSecrets knows
+const ENV_READ = /([=:]\s*)"?(?:\$[\w({]|(?:process|import\.meta|Deno)\.env\b|os\.(?:environ|getenv)\b|(?:string|number|boolean|undefined|null)(?![\w.-])|(?:await\s)?[A-Za-z_$][\w.$]{0,100}\((?=[^\n]{0,200}\)))/g
 export function permSecrets(input: unknown, prior?: string | null): AskSecret[] {
   const now: string[] = [], was: string[] = [prior ?? '']
   const todo: [string, unknown][] = [['', input]]
   for (const [k, v] of todo)
     if (typeof v === 'string') (k === 'old_string' ? was : now).push(v)
-    else if (v && typeof v === 'object') todo.push(...Object.entries(v))
+    else if (v && typeof v === 'object') for (const e of Object.entries(v)) todo.push(e) // one at a time: a spread of 100,000 throws
   const found = (t: string[]) => findSecrets(t.join('\n').slice(0, 500_000).replace(ENV_READ, '$1""'))
   const all = new Map(found(now).map(s => [s.hash, { kind: s.kind, redacted: s.masked }]))
   if (all.size) for (const s of found(was)) all.delete(s.hash)
