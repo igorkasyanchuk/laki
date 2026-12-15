@@ -27,3 +27,13 @@ export async function procSession(pid: number, proc = '/proc') {
   const start = leader ? (await f(leader))[19] : ''
   return leader && start ? { leader, start } : undefined
 }
+// S29: whose sockets listen on a port here, every one (two can share one: SO_REUSEPORT): only pid's, or not. Linux: each
+// listening row's inode among that process's fds; a Mac: voiceLocal.ts asks lsof
+export async function procListens(port: number, pid: number, proc = '/proc') {
+  const at = `:${port.toString(16).toUpperCase().padStart(4, '0')}`
+  const rows = (await Promise.all(['tcp', 'tcp6'].map(f => readFile(join(proc, 'net', f), 'utf8').catch(() => '')))).join('\n').split('\n').map(l => l.trim().split(/\s+/))
+  const inodes = rows.filter(f => f[1]?.endsWith(at) && f[3] === '0A').map(f => `socket:[${f[9]}]`)
+  const dir = join(proc, String(pid), 'fd')
+  const own = new Set(await Promise.all((await readdir(dir).catch(() => [] as string[])).map(fd => readlink(join(dir, fd)).catch(() => ''))))
+  return inodes.length > 0 && inodes.every(i => own.has(i))
+}

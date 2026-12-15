@@ -2,7 +2,7 @@
 // environment, which any process of yours reads (ps eww, sysctl's KERN_PROCARGS2: no Seatbelt rule stops it). Its hooks
 // still deliver with them; a wrapped (sandbox-exec) tab reads its own and no sibling's
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +31,7 @@ test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wr
   await rig.rpc('presetSave', { name: 'gem-box', add: true, set: { agent: 'gemini', wrap: true } })
   const boxed = await rig.rpc('wsNew', { project: p.id, preset: 'gem-box', prompt: 'hello', name: 'boxed' })
   const bt = (await until(() => rig.tab(boxed.id))).id
-  await until(() => existsSync(args) && readFileSync(args, 'utf8').startsWith('-f\0'), 'its profile')
+  await until(() => existsSync(args) && /^-f\0[^]*\0\/bin\/sh\0-c\0[^]*\0$/.test(readFileSync(args, 'utf8')), 'its profile, its arguments written whole')
   const said = readFileSync(args, 'utf8').split('\0')
   const at = said.indexOf('/bin/sh')
   const cat = (f: string) => spawnSync('/usr/bin/sandbox-exec', [...said.slice(0, at), '/bin/cat', f], { encoding: 'utf8' })
@@ -70,6 +70,21 @@ test('S25: a folder in allowRead is read, never written, renamed or swapped for 
   assert.equal(run(`cat '${at}/key'`).stdout, 'fake-secret')
   for (const sh of [`echo x > '${at}/key'`, `mv '${at}' '${root}/w/a'`, `rm '${at}/key'`, `ln -s / '${at}/x'`]) assert.match(run(sh).stderr, /not permitted/, sh)
   assert.equal(readFileSync(join(at, 'key'), 'utf8'), 'fake-secret')
+})
+
+// S29: signals stay in the sandbox: its own children, a job it left behind, itself; never another process of yours
+test('S29: a wrapped agent and a shared MCP server signal their own processes only', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { mcpProfile, wrapProfile } = await import('../src/shared/wrap.ts')
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'laki-sig-')))
+  const out = spawn('/bin/sleep', ['60'])
+  t.after(() => (out.kill('SIGKILL'), rmSync(root, { recursive: true, force: true })))
+  for (const p of [wrapProfile({ agent: 'gemini', worktree: root, home: root, tmp: [] }), mcpProfile({ home: root, data: join(root, 'data') })]) {
+    const run = (sh: string) => spawnSync('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, '/bin/sh', '-c', sh], { encoding: 'utf8' })
+    const own = run('sleep 30 & kill $! && wait $!; echo "child $?"; n=$(sh -c "sleep 30 >/dev/null & echo \\$!"); kill -TERM $n && echo left; kill -0 $$ && echo self; trap "echo int" INT; kill -INT $$')
+    assert.match(own.stdout, /child 143\nleft\nself\nint/, own.stderr)
+    for (const s of ['-0', '-TERM', '-KILL']) assert.match(run(`/bin/kill ${s} ${out.pid}`).stderr, /Operation not permitted/, s)
+  }
+  assert.equal(out.exitCode ?? out.signalCode, null, 'still there')
 })
 
 // S13: the Linux wrapper's bubblewrap arguments (shared/wrap.ts bwrapArgv): the order its mounts go in (a later one

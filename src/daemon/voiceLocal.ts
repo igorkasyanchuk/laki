@@ -8,13 +8,16 @@
 // B3: none of your own: whisper.cpp's whisper-server beside its whisper-cli (Homebrew installs both), started by Laki
 // at the first recording, on 127.0.0.1 and a free port with the model, kept warm till WARM_IDLE_MS with no recording,
 // then stopped (SIGTERM, SIGKILL 3 s on), as the daemon stops too. It doesn't start or answer: the program, as before,
-// with nothing said, and not tried again for WARM_RETRY_MS
+// with nothing said, and not tried again for WARM_RETRY_MS. S29: no recording goes to that port unless it's that
+// process's alone (ownsPort, before each): the port is found free, then let go for it, so another program could take it
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { type AddressInfo, connect, createServer } from 'node:net'
 import { accessSync, constants, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { log, plainEnv, state } from './core.ts'
+import { procListens } from './peer.ts'
+import { run } from './toolStop.ts'
 import { whisperArgs, whisperLang, whisperUrl } from '../shared/whisper.ts'
 
 export const LOCAL_BIN = /^(whisper-cli|whisper-cpp|mlx_whisper)$/
@@ -129,6 +132,14 @@ const freePort = () =>
     s.listen(0, '127.0.0.1', () => (p => s.close(() => ok(p)))((s.address() as AddressInfo).port))
   })
 const portOpen = (port: number) => new Promise<boolean>(ok => (c => (c.once('connect', () => (c.destroy(), ok(true))), c.once('error', () => ok(false))))(connect(port, '127.0.0.1')))
+// every listener on the port is this process. ponytail: a whisper-server that is a script starting another (no exec)
+// isn't its own child's: the program instead
+async function ownsPort(port: number, pid: number) {
+  if (process.platform === 'linux') return procListens(port, pid)
+  const pids = (await run('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { timeout: 5000 }).catch(() => ({ stdout: '' }))).stdout.split('\n').filter(Boolean)
+  return pids.length > 0 && pids.every(x => Number(x) === pid)
+}
+const ended = (p: ChildProcess) => p.exitCode !== null || !!p.signalCode || p.killed
 // the warm server stopped: idle, another model, a failed start, the daemon's shutdown (main.ts)
 export function voiceWarmStop() {
   const w = warm
@@ -136,7 +147,7 @@ export function voiceWarmStop() {
   if (!w) return
   clearTimeout(w.timer)
   const p = w.p
-  if (!p || p.exitCode !== null || p.signalCode) return
+  if (!p || ended(p)) return
   p.kill('SIGTERM')
   setTimeout(() => p.exitCode === null && !p.signalCode && p.kill('SIGKILL'), 3000).unref()
 }
@@ -161,8 +172,13 @@ async function warmUrl(f: LocalWhisper): Promise<URL | undefined> {
         let over = false
         const end = (e?: Error) => over || ((over = true), e ? no(e) : ok())
         p.once('error', end).once('exit', c => end(new Error(`ended (code ${c})`)))
-        const look = () => void (over || portOpen(port).then(y => (y ? end() : Date.now() - t0 > WARM_READY_MS ? end(new Error('no answer in 30 s')) : void setTimeout(look, 150))))
-        look()
+        const look = async () => {
+          if (over || ended(p)) return // its exit ends this
+          if (await portOpen(port)) return (await ownsPort(port, p.pid!)) && !ended(p) ? end() : end(new Error(`port ${port} is another program's`))
+          if (Date.now() - t0 > WARM_READY_MS) return end(new Error('no answer in 30 s'))
+          setTimeout(look, 150)
+        }
+        void look()
       })
       log(`voice: whisper-server started (pid ${p.pid}, port ${port})`)
     })()
@@ -170,6 +186,7 @@ async function warmUrl(f: LocalWhisper): Promise<URL | undefined> {
   const w = warm
   try {
     await w.ready
+    if (!w.p || ended(w.p) || !(await ownsPort(Number(w.url!.port), w.p.pid!))) throw new Error(`port ${w.url?.port} isn't its own any more`)
   } catch (e) {
     if (warm === w) (warmBad = { key, at: Date.now() }), voiceWarmStop() // stopped meanwhile (another model, shutdown): no failure of its own
     log(`voice: whisper-server: ${(e as Error).message.slice(0, 160)}: the program instead`)

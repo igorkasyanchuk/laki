@@ -205,7 +205,8 @@ a model and a `whisper-server` beside it: `warmUrl` starts that at the first rec
 --port <free>`, readiness: its port open within 30 s), every recording after goes to its `/inference`, and
 `WARM_IDLE_MS` (15 minutes, `LAKI_WHISPER_IDLE_MS` in tests) with none stops it (`voiceWarmStop`: SIGTERM, SIGKILL 3 s
 on; another model or program, and main.ts' shutdown, too). One that doesn't start or answer: the program, logged only,
-not tried again for 10 minutes (`warmBad`). test/voice-local.test.ts.
+not tried again for 10 minutes (`warmBad`). S29: no recording is posted unless every listener on that port is that
+process (`ownsPort`, at readiness and before each: lsof; Linux, peer.ts `procListens`): another program there gets none. test/voice-local.test.ts.
 
 F15: laki-ui blocks in the chat. shared/uiBlock.ts: `specOf` (the Reader's too: `UI_MAX` 16 KB of JSON, an element the kit
 has, no uiCheck error; else the code), `uiCap` (a message's first `UI_BLOCKS` 4 drawn, the rest code), `sendOrFill`,

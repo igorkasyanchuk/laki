@@ -54,3 +54,32 @@ test('B3: a whisper-server beside whisper-cli: started at the first recording on
   assert.equal(lines('whisper-cli').length, 1, 'the program instead')
   await until(() => gone(lines('whisper-server start')[1].pid), 'the warm one for the other model stopped')
 })
+
+// S29: another program on the port Laki found free for it, there first (the fake one starts it, then ends as a bind that
+// failed does, a moment later): no recording goes to it, the program writes it down
+test("S29: another program on whisper-server's port never gets a recording: the program instead", async t => {
+  const rig = await fresh(t)
+  const dir = join(rig.home, 'wbin')
+  mkdirSync(dir)
+  copyFileSync(join(import.meta.dirname, 'fakes', 'whisper-cli'), join(dir, 'whisper-cli'))
+  writeFileSync(join(dir, 'squatter.cjs'), SERVER.replaceAll("'whisper-server ", "'squatter "), { mode: 0o755 })
+  writeFileSync(
+    join(dir, 'whisper-server'),
+    `#!/usr/bin/env node
+const p = require('child_process').spawn(process.execPath, [${JSON.stringify(join(dir, 'squatter.cjs'))}, ...process.argv.slice(2)], { stdio: 'ignore', detached: true })
+p.unref()
+setTimeout(() => process.exit(1), 2500)
+`,
+    { mode: 0o755 },
+  )
+  const model = join(rig.home, 'ggml-base.bin')
+  writeFileSync(model, 'fake model')
+  const lines = (k: string) => readFileSync(join(rig.home, 'fake.log'), 'utf8').split('\n').filter(l => l.startsWith(`${k} `))
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: join(dir, 'whisper-cli'), localModel: model } })
+  const { text } = await rig.rpc('voiceText', { audio: Buffer.from('RIFF fake wav').toString('base64') })
+  for (const l of lines('squatter start')) process.kill(JSON.parse(l.slice('squatter start '.length)).pid)
+  assert.equal(text, 'deploy the checkout flow to staging')
+  assert.equal(lines('squatter start').length, 1, 'it took the port')
+  assert.deepEqual(lines('squatter call'), [], 'and got no recording')
+  assert.match(rig.out, /whisper-server: port \d+ is another program's: the program instead/)
+})

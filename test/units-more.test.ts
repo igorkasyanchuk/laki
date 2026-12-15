@@ -1300,7 +1300,7 @@ test('wrapProfile: the worktree and its git folder writable, ~/.ssh unreadable, 
   assert.ok(!text.includes('/Users/me'), 'no path in the text: each is -D NAME=path')
   assert.equal(params[params.findIndex(x => x.endsWith(`=${odd}`)) - 1], '-D') // the path as given, whole
   assert.ok(params.filter((_, i) => i % 2).every(x => /^P\d+=/.test(x)))
-  assert.match(text, /^\(version 1\)\n\(allow default\)\n\(deny file-write\*\)/)
+  assert.match(text, /^\(version 1\)\n\(allow default\)\n\(deny signal\)\n\(allow signal \(target same-sandbox\)\)\n\(deny file-write\*\)/)
   // what it printed: the refused path
   assert.equal(wrapRefused('touch: /Users/me/.zshrc: Operation not permitted\r\n'), '/Users/me/.zshrc')
   assert.equal(wrapRefused("Error: EPERM: operation not permitted, open '/Users/me/.npm/_cacache/x'"), '/Users/me/.npm/_cacache/x')

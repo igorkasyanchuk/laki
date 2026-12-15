@@ -79,7 +79,8 @@ agent's, from its docs: OpenCode has none; agy's `--sandbox` and Grok's are thei
 on, `ownBoxOn`). wrapBox.ts' `wrapped(tab)` (core re-exports it, `sandboxBin`, `realOf`, `WRAP_MISSING`, `netProxyUp`) (a Mac, this Mac's workspace, not `sandboxed`, not `ownBoxOn`, the tab's
 `wrap` not false) makes `agentCmd` return `wrapCmd`: `<sandbox-exec> -f "$LAKI_SB_FILE" -D "$LAKI_SB_D0" … /bin/sh -c
 "$LAKI_SB_CMD"`, every path in the tab's env, never in the line; the profile in a 0600 `tabkeys/<tab>/sandbox.sb` (S9:
-never on argv, where `ps aux` reads it; gone with the tab's keys). `wrapProfile`: allow default, deny writes
+never on argv, where `ps aux` reads it; gone with the tab's keys). `wrapProfile`: allow default, signals to
+its own sandbox's processes only (S29: `(deny signal)` with `(target same-sandbox)` allowed, `mcpProfile` too; `(target others)` denied stops nothing), deny writes
 but the worktree, `gitWrites`' folders, /tmp and $TMPDIR's folder, the agent's own (`AGENT_WRITES`), its storage folder, its
 account's folder, claude's status line folder; deny reads of Laki's whole data folder (`file-read-data` only: its files
 and listings, never a stat, so a worktree or storage folder in it is still walked to; trusted clients' tokens and any
