@@ -31,7 +31,7 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
+  type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
 import { promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
@@ -91,7 +91,7 @@ import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScri
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
-import { alertShow } from './alerts.ts'
+import { alertShow, popupShow } from './alerts.ts'
 import { hookCause, type HookWhy, nativeAgrees } from './hookHealth.ts'
 import { hookSpool } from './hookSpool.ts'
 import { spotlightSet, tmSet } from './backup.ts'
@@ -226,7 +226,7 @@ export type Runtime = { staleSecrets?: true /* started before the Keychain gave 
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
   (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
-  project rule answered */; failed?: string; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
+  project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
   published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; asked?: string; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
@@ -765,6 +765,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(signedOut && { signedOut }),
     ...(mcpAuth && { mcpAuth }),
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
+    ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
     ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }),
     ...(looping && { loop: looping }),
@@ -1656,6 +1657,38 @@ async function quickMake(o: Quick) {
   return ws
 }
 
+// No project (laki new --no-project, the new-workspace page's No project): a project of kind scratch, first in the
+// sidebar, each of its workspaces a plain folder <data>/scratch/<id> of its own (no git, no worktree, no base branch);
+// archived and restored like the rest; wsToProject makes one a project of its own, in place. ponytail: its folder stays when
+// the workspace is deleted, as a Local one's does
+export const scratchDir = () => join(dir, 'scratch')
+export const scratchOf = (ws: Workspace) => state.projects.find(p => p.id === ws.project)?.kind === 'scratch'
+export function scratchProject() {
+  const have = state.projects.find(p => p.kind === 'scratch' && !p.archived)
+  if (have) return have
+  mkdirSync(scratchDir(), { recursive: true, mode: 0o700 })
+  const p = projectPush({ id: '', name: 'No project', path: scratchDir(), git: false, kind: 'scratch' })
+  state.projects = [p, ...state.projects.filter(x => x !== p)] // the sidebar's first
+  save()
+  return p
+}
+// Make it a project…: a No project workspace's folder becomes a project (a git one when it has git by now), the
+// workspace its own (its Local)
+export async function wsToProject(p: { ws?: unknown }) {
+  const ws = findWs(String(p.ws ?? ''))
+  if (findProject(ws.project).kind !== 'scratch') throw new Error(`${ws.name ?? ws.id} is in a project already`)
+  const top = await git({ path: ws.path }, 'rev-parse', '--show-toplevel').catch(() => '')
+  if (top && realpathSync(top.trim()) !== realpathSync(ws.path)) throw new Error(`its folder is inside another git repository (${top.trim()}): run git init in it first, or move it out`) // projectAdd would take that one
+  const had = new Set(state.projects.map(x => x.id))
+  const proj = await projectAdd(ws.path, false)
+  if (ws.name && !had.has(proj.id)) proj.name = ws.name // a new one: the workspace's name; one you had keeps its own
+  ws.project = proj.id
+  ws.branch = ws.base = proj.git ? await git(proj, 'rev-parse', '--abbrev-ref', 'HEAD').catch(() => '') : ''
+  save()
+  changed()
+  return proj
+}
+
 // a folder on an SSH host (host:path; a relative path or ~ is from its home): a repository's top level, or the folder
 async function hostProjectAdd(host: string, path: string, back: boolean): Promise<Project> {
   const h = await hostUp(host)
@@ -1852,6 +1885,7 @@ export function gateRestart(p: { tab?: string } = {}) {
   return { restarted, left: all.length - restarted }
 }
 export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
+  rtOf(tab.id).unresumed = undefined // started again: unresumedAdd says if it fails again
   const ws = findWs(tab.workspace)
   if (!ws.host && !existsSync(ws.path)) throw new Error(`${ws.path} is gone`)
   // a managed policy's agents and approvals at every start (a restore, a wake, Enter), not only as the tab is made
@@ -1979,6 +2013,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !(ws.host && tab.kind === 'shell')) return
     s.term.write('', () => {
       wsLog(ws, () => `${tab.name}: ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().slice(-300)}`) // why a chat didn't come back (development mode)
+      if (code !== 0 && restoredAt.has(tab.id) && Date.now() - born < RESUME_WATCH()) unresumedAdd(tab, `ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().split('\n').at(-1)?.slice(-200) ?? ''}`)
       if (tab.preset === 'gemini') (id => id && id !== tab.resumeId && ((tab.resumeId = id), save()))(agyResume(s.screenText(12))) // agy's chat: the id it printed as it exited
       // a chat id claude/codex don't have (e.g. one with no message was never saved): Enter starts a new one. Only as it
       // starts (RESUME_FAIL): later, a chat's own words on the screen ("session not found") don't drop its id; an adopted
@@ -2627,7 +2662,7 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
 
 // what Reset the interface keeps: what you set up or wrote (profiles, accounts, Laki AI and voice, phone pushes, remote
 // access, env, actions, templates, prompts, folders, your editor, rail pins, achievements). The rest, the experimental ones too: defaults
-export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
+export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'agentsOff', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
 export function uiReset() {
   const s = state.settings ?? {}
   state.settings = Object.fromEntries(SETTINGS_KEPT.filter(k => s[k] !== undefined).map(k => [k, s[k]])) as Settings
@@ -2870,7 +2905,7 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 
 // another: a local workspace beside the one the folder has (a scheduled task's new session each run: a row of its own)
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
-export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; base?: string; preset?: string; cmd?: string; prompt?: string; name?: string;
+export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean;
   race?: string; issue?: string; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
@@ -2936,6 +2971,7 @@ async function fromPRLink(proj: Project, o: NewWs): Promise<NewWs> {
 // a race: one prompt to several agents, each in a worktree of its own (named <name>-<preset>), one after another (git
 // takes one worktree add at a time); Compare in the app lays them side by side
 export async function wsFan(o: NewWs & { presets: string[] }): Promise<Workspace[]> {
+  if (o.noProject || o.project === NO_PROJECT) throw new Error('a race needs worktrees: a git project, not No project')
   const proj = findProject(o.project)
   const presets = [...new Set((Array.isArray(o.presets) ? o.presets : []).map(p => String(p).trim()).filter(Boolean))]
   if (presets.length < 2) throw new Error('a race needs two agents or more')
@@ -3001,6 +3037,7 @@ export async function wsNew(o: NewWs): Promise<Workspace> {
     devLog('new', `${o.project}: ${t}`)
   }
   step(() => `asked: ${JSON.stringify({ ...o, prompt: o.prompt && (o.prompt.length > 200 ? `${o.prompt.slice(0, 200)}…` : o.prompt) })}`)
+  if (o.noProject || o.project === NO_PROJECT) o = { ...o, project: scratchProject().id }
   try {
     const ws = await makeWs(o, step)
     for (const l of said) wsLog(ws, l)
@@ -3023,6 +3060,7 @@ function leadMode(fromTab: string | undefined, agent: Agent, preset: string, san
 }
 async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace> {
   const proj = findProject(o.project)
+  if (proj.kind === 'scratch') o = { ...o, local: true, another: true, pr: undefined, base: undefined, codespace: undefined } // a folder of its own each
   if (proj.archived) throw new Error(`${proj.name} is archived: bring it back first (Settings › Projects › Archived projects)`)
   if (typeof o.name !== 'string') o = { ...o, name: undefined } // an RPC's number or object: no name (slug and trim take text)
   const asked = o.name?.trim() // the caller's, not one made below from the prompt (another's words, a PR's, an issue's)
@@ -3073,8 +3111,11 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   else if (o.local || proj.git === false) {
     const have = own()
     if (have && !o.another) return step(`${have.id}: the folder's own workspace, as it is`), have
-    const id = await uniqueWsId(o.another ? slug(o.name || '') || proj.id : proj.id)
-    ws = { id, project: proj.id, path: proj.path, ...(proj.host && { host: proj.host }), branch: current, base: current, kind: 'local', port: allocPort(), created: Date.now() }
+    const scratch = proj.kind === 'scratch'
+    let id = await uniqueWsId(o.another ? slug(o.name || (scratch ? taskTitle(o.prompt ?? '') : '')).slice(0, 40).replace(/-+$/, '') || (scratch ? 'scratch' : proj.id) : proj.id)
+    while (scratch && existsSync(join(scratchDir(), id))) id = await uniqueWsId(`${id}-${tail()}`) // a deleted one's folder stays: never another's files
+    ws = { id, project: proj.id, path: scratch ? join(scratchDir(), id) : proj.path, ...(proj.host && { host: proj.host }), branch: current, base: current, kind: 'local', port: allocPort(), created: Date.now() }
+    if (scratch) mkdirSync(ws.path, { recursive: true, mode: 0o700 })
     // its id is the folder's (or a slug): named after what it's for, the name given or its prompt's words; with neither, its
     // agent's first prompt names it (untitled)
     const called = Array.from(asked || (o.prompt?.trim() ? taskTitle(o.prompt) : '')).slice(0, 60).join('')
@@ -3320,8 +3361,10 @@ export const soonList = () => state.workspaces.filter(w => w.archived && w.soon)
 // status' lines, and unsaved's submodules and ignored files (named, when there are some)
 export async function wsArchive(ref: string, o: { ifClean?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined> {
   const ws = findWs(ref)
-  if (ws.kind !== 'worktree') throw new Error('only worktree workspaces can be archived')
+  const scratch = scratchOf(ws) // No project's: its tabs stop, its folder stays as it is (no git to keep it in)
+  if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
   lockNo(ws)
+  if (scratch) return (h => h ?? void (stopWs(ws), archivedNow(ws, o)))(await gated('archive', ws, o))
   if (ws.codespace === '') throw new Error(making.has(ws.id) ? 'its codespace is still being made' : 'it has no codespace (making it failed): delete it')
   if (ws.host && ws.codespace === undefined) await hostUp(ws.host) // else teardown leaves the worktree there, and Restore fails on it
   if (o.ifClean && ws.codespace === undefined && (ws.host || existsSync(ws.path))) { // a stopped codespace keeps its files
@@ -3403,14 +3446,15 @@ export async function wsRestore(ref: string) {
   const ws = findWs(ref)
   if (!ws.archived) return ws
   const proj = findProject(ws.project)
-  if (ws.codespace === undefined)
+  if (proj.kind === 'scratch') mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // No project's: its folder, as it was
+  else if (ws.codespace === undefined)
     await worktreeAdd(proj, ws.path, ws.branch).catch(e => {
       throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
     })
   if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
   if (ws.host) await readHostCfgs(ws)
-  else await copyIncludes(proj, ws) // archiving took them with the worktree
-  await archiveBack(ws).catch(e => wsLog(ws, `restore: its uncommitted files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${ws.id}`))
+  else if (proj.kind !== 'scratch') await copyIncludes(proj, ws) // archiving took them with the worktree
+  if (proj.kind !== 'scratch') await archiveBack(ws).catch(e => wsLog(ws, `restore: its uncommitted files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${ws.id}`))
   ws.archived = false
   ws.archivedAt = undefined
   broken.delete(ws.id) // a scan between archive's teardown and its archived flag marked it gone: away, wsPeek saw nothing and rm asked nothing
@@ -3451,6 +3495,7 @@ const RESTORE_GAP = Number(process.env.LAKI_RESTORE_GAP ?? 2500)
 export const queued = new Set<string>()
 export const dormant = new Set<string>() // queued ones nextRestore skips (wsTrash.ts' restored tabs too)
 export function restoreAll() {
+  unresumed = new Map()
   state.tabs = state.tabs.filter(t => t.kind === 'agent' || t.kind === 'shell' || (t.kind === 'dev' && t.again) || sessions.has(t.id)) // sessions: ptyAdopt's, still running
   for (const f of readdirSync(runDir)) if (/\.(setup|go|err|sb|args)$/.test(f) || (f.endsWith('.last') && !state.tabs.some(t => `${t.id}.last` === f))) rmSync(join(runDir, f), { force: true }) // hostTab's too; mcpShare's and bots' sandbox files; R7: a gone tab's last answer
   const after = (Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0) * 60_000
@@ -3468,9 +3513,47 @@ export function restoreAll() {
 }
 function nextRestore() {
   const t = state.tabs.find(x => queued.has(x.id) && !dormant.has(x.id)) // the oldest first
-  if (!t) return
+  if (!t) return void (unresumed && !unresumedAt && (unresumedAt = setTimeout(unresumedTell, RESUME_WATCH()).unref()))
   restoreNow(t.id)
   setTimeout(nextRestore, tracked(t) ? RESTORE_GAP : RESTORE_GAP / 10).unref()
+}
+// agents that didn't come back after a restart (a resume that threw, or ended with an error within RESUME_WATCH): quiet
+// while they resume, then one notice naming them, its Open the first, Retry starting each again, Details each why; each a
+// Needs you card (rt.unresumed) till it starts again or is dismissed. LAKI_RESUME_WATCH: the tests' shorter wait
+const RESUME_WATCH = () => Number(process.env.LAKI_RESUME_WATCH ?? 60_000)
+let unresumed: Map<string, string> | undefined // tab → why, from restoreAll till the notice
+let unresumedAt: NodeJS.Timeout | undefined
+function unresumedAdd(t: Tab, why: string) {
+  if (!unresumed || !tracked(t) || !agentOn(state.settings, presetOf(t)?.agent ?? t.preset)) return // one turned off: off by your choice
+  unresumed.set(t.id, why)
+  rtOf(t.id).unresumed = why
+  changed()
+}
+export function unresumedTell() {
+  const m = unresumed
+  unresumed = unresumedAt = undefined
+  const ts = [...(m ?? [])].flatMap(([id, why]) => (t => (t && rtOf(t.id).unresumed ? [{ t, why }] : []))(state.tabs.find(x => x.id === id)))
+  if (!ts.length) return
+  const where = (t: Tab) => state.workspaces.find(w => w.id === t.workspace)?.name ?? t.workspace
+  const title = `${ts.length} agent${ts.length === 1 ? '' : 's'} didn't resume`
+  log(`${title}: ${ts.map(x => `${x.t.id} (${x.why})`).join('; ')}`)
+  try {
+    void Promise.resolve(alertShow({ title, text: `${title}: ${ts.map(x => where(x.t)).join(', ')}`, to: ts[0].t.id, choices: ['Retry', 'Details'], notify: true }, 'notice', 'Laki')).then(a => {
+      if (!a || !('choice' in a)) return
+      if (a.choice === 'Details') popupShow({ title, body: ts.map(x => `- **${where(x.t)} · ${x.t.name}**: ${x.why.replace(/[*_`[\]<>]/g, ' ')}`).join('\n'), mode: 'modal' }, 'Laki')
+      if (a.choice === 'Retry')
+        for (const { t } of ts)
+          if (state.tabs.includes(t) && rtOf(t.id).unresumed && !isLive(t))
+            try {
+              spawnTab(t, { resume: true })
+            } catch (e) {
+              rtOf(t.id).unresumed = (e as Error).message
+            }
+      changed()
+    })
+  } catch (e) {
+    log(`didn't resume: ${(e as Error).message}`) // Recording mode hides its workspace
+  }
 }
 // a queued tab now (its `again` kept until then: a shutdown meanwhile keeps it for the next start). An agent's counts
 // as woken (wake: what's sent waits for its turn)
@@ -3495,6 +3578,7 @@ export function restoreNow(id: string) {
   } catch (e) {
     ok = false // shown as ended: Enter tries again
     console.error(`restore ${t.id}:`, (e as Error).message)
+    unresumedAdd(t, (e as Error).message)
   }
   changed()
   return ok && tracked(t)
@@ -3654,7 +3738,7 @@ function continueLater(tab: Tab, r: Runtime) {
 }
 export function failDismiss(p: { tab?: unknown; from?: unknown }) {
   const r = rtOf(findTab(String(p.tab ?? '')).id)
-  r.failed = undefined
+  r.failed = r.unresumed = undefined
   if (r.loop && !agentTab(p.from)) (r.loop = undefined), (r.loopLet = true) // Let it work (yours: an agent can't hide its own): no mark again this turn
   changed()
 }
@@ -4312,7 +4396,7 @@ export async function doctor(): Promise<Doctor> {
   const gh = said === undefined ? 'missing' : said === null ? 'out' : 'in'
   // its token's codespace scope (cloud workspaces'): optional, said where it's missing
   const agents = await Promise.all(
-    AGENTS.map(async id => {
+    AGENTS.filter(id => agentOn(state.settings, id)).map(async id => {
       const found = onPath(agentBin(id))
       const [s, version] = found ? await Promise.all([signedIn(id), run(agentBin(id), ['--version'], { timeout: 5000, env: { ...process.env, ...state.settings?.env } }).then(r => /\d+\.\d+\.\d+[\w.+-]*/.exec(r.stdout)?.[0], () => undefined)]) : []
       return { id, found, ...(s !== undefined && { signedIn: s }), ...(newerThanTested(id, version) && { version, untested: TESTED[id] }) } // newer than Laki was checked with: an info line

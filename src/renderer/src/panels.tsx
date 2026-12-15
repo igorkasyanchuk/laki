@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
 import { keyFor, keyMap, keyShow } from '../../shared/keys'
-import { aiOn as aiOnOf } from '../../shared/types'
+import { NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/types'
 import { opLeft, opWords } from '../../shared/nextStep'
 import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
@@ -788,7 +788,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     return d?.p ? d : null // no p: not a draft this page wrote
   }, [])
   const [p, setP] = useState<NewWsParams>(() => {
-    const names = [...view.presets.filter(x => !x.off).map(x => x.name), 'shell', 'custom', 'none']
+    const names = [...view.presets.filter(x => profileOn(view.settings, x)).map(x => x.name), 'shell', 'custom', 'none']
     const d = draft?.p
     const sep = view.projects.find(x => x.id === project)?.seps?.find(s => s.id === initial?.place) // opened from a group: its agent and defaults
     const group = sep?.preset
@@ -864,7 +864,8 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   })
   const [adv, setAdv] = useState(false) // More: shut as it opens, a race and a typed model in it
   const set = (k: Partial<NewWsParams>) => setP(x => ({ ...x, ...k }))
-  const proj = view.projects.find(x => x.id === p.project)
+  // No project before its first workspace makes it (core.ts scratchProject): a folder of its own, no git
+  const proj = view.projects.find(x => x.id === p.project) ?? (p.project === NO_PROJECT ? ({ id: NO_PROJECT, name: 'No project', path: '', git: false, kind: 'scratch' } as View['projects'][number]) : undefined)
   const templates = templatesFor(view.settings.templates, proj?.config?.templates)
   const ti = templates.findIndex(t => t.name === tplName)
   const tpl = ti < 0 ? '' : String(ti)
@@ -900,7 +901,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const [rivals, setRivals] = useState<string[]>(() => draft?.rivals ?? []) // a race: the other presets on the same prompt
   // a draft's prompt a link's replaced (the bubbles' voice prompt to a new session): kept, a click swaps it back
   const [prev, setPrev] = useState<string | undefined>(() => (initial?.prompt?.trim() && draft?.p.prompt?.trim() && draft.p.prompt !== initial.prompt ? draft.p.prompt : draft?.prev))
-  const racers = view.presets.filter(x => x.name !== p.preset && x.agent !== 'command' && !x.off).map(x => x.name)
+  const racers = view.presets.filter(x => x.name !== p.preset && x.agent !== 'command' && profileOn(view.settings, x)).map(x => x.name)
   const racing = !p.local && !plain && !inCs && isAgent(starts) && rivals.some(r => racers.includes(r))
   const fan = racing ? [p.preset, ...rivals.filter(r => racers.includes(r))] : undefined
   // opened for a project the view didn't have yet (the first one, from Welcome: projectAdd answers before the state
@@ -976,7 +977,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const toProject = (id: string, k: Partial<NewWsParams>) => {
     const theirs = id !== p.project ? drafts()[id] : undefined
     if (!dirty && theirs?.p) {
-      const ok = ['shell', 'custom', 'none'].includes(theirs.p.preset) || view.presets.some(y => y.name === theirs.p.preset && !y.off)
+      const ok = ['shell', 'custom', 'none'].includes(theirs.p.preset) || view.presets.some(y => y.name === theirs.p.preset && profileOn(view.settings, y))
       const picked = Object.fromEntries(Object.entries(k).filter(([key, v]) => v !== undefined && !(key === 'base' && v === ''))) // a group's picks win; its base is the draft's
       setImages(theirs.images ?? [])
       setRivals(theirs.rivals ?? [])
@@ -1042,6 +1043,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       e,
       [
         ...(view.projects.length > 6 ? [{ filter: 'Type to filter…' } as MenuItem] : []),
+        ...[{ label: 'No project', icon: 'folder', sub: 'A plain folder of its own, no git', hint: p.project === NO_PROJECT ? ON : undefined, run: () => toProject(NO_PROJECT, { project: NO_PROJECT, place: undefined, base: '', on: undefined }) } as MenuItem],
         ...view.projects.flatMap(x => [
         { label: x.name, mark: <ProjectMark p={x} or={x.git === false ? 'folder' : 'fork'} size={14} />, hint: x.id === p.project && !sep ? ON : undefined, run: () => toProject(x.id, { project: x.id, place: undefined, ...(x.id !== p.project && { base: '', on: undefined }) }) } as MenuItem,
         ...(x.seps ?? []).map(s => ({ label: s.name || 'Unnamed group', icon: 'sep', indent: true, sub: s.preset && `starts ${s.preset}`, hint: x.id === p.project && sep?.id === s.id ? ON : undefined, run: () => toProject(x.id, { project: x.id, place: s.id, ...(x.id !== p.project && { base: '', on: undefined }), ...(s.preset && s.preset !== p.preset && view.presets.some(y => y.name === s.preset && !y.off) && { preset: s.preset, model: undefined, effort: undefined, perm: undefined, fast: undefined }), ...groupNew(s, view.presets.find(y => y.name === (s.preset && view.presets.some(z => z.name === s.preset && !z.off) ? s.preset : p.preset))?.agent) }) }) as MenuItem), // a group's agent and defaults come with it
@@ -1063,7 +1065,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     const say = x.agent === 'command' ? x.cmd || 'A command' : [AGENT_NAMES[x.agent], x.model, x.effort, PERMS[x.agent]?.find(m => m[0] === x.perm)?.[1].toLowerCase(), x.fast && FAST[x.agent] && 'fast', acct, x.args].filter(Boolean).join(' · ')
     return say.toLowerCase() === x.name.toLowerCase() ? undefined : say
   }
-  const on = view.presets.filter(x => !x.off)
+  const on = view.presets.filter(x => profileOn(view.settings, x))
   const def = on.some(x => x.name === view.settings.agent) ? view.settings.agent : on[0]?.name // what new workspaces start (Settings): a pill, and the foot sets it
   // a profile's plan left, after its name (its account's row, as StartChip picks it): muted, at 10% or under its reset too
   const leftOf = (agent: string, account?: string): Partial<MenuItem> => {
@@ -1082,7 +1084,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         { filter: 'Type to filter…' },
         { head: 'Agent' },
         ...view.presets
-          .filter(x => !x.off || x.name === p.preset)
+          .filter(x => profileOn(view.settings, x) || x.name === p.preset)
           .map(x => ({ label: x.name, icon: 'agent', mark: AcctBadge({ mark: markOf(view.settings.accounts, x.account), name: view.settings.accounts?.find(a => a.id === x.account)?.name }), mono: true, sub: presetSays(x), pill: x.name === def ? 'default' : undefined, hint: p.preset === x.name ? ON : undefined, ...leftOf(x.agent, x.account), run: () => set({ preset: x.name, model: undefined, effort: undefined, perm: undefined, fast: undefined }) }) as MenuItem), // another agent's names
         null,
         ...OTHER_AGENTS.map(([x, label, icon, sub]) => ({ label, icon, sub, hint: p.preset === x ? ON : undefined, run: () => set({ preset: x, model: undefined, effort: undefined }) }) as MenuItem),
@@ -1232,7 +1234,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
           <h2 className="nw-hello">
             {who ? (
               <>
-                What should <span className="nw-hello-agent">{who}</span> do in <span className="nw-hello-proj">{proj.name}</span>?
+                What should <span className="nw-hello-agent">{who}</span> do{proj.kind === 'scratch' ? '' : <> in <span className="nw-hello-proj">{proj.name}</span></>}?
               </>
             ) : (
               <>
@@ -1252,8 +1254,8 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             <Icon name="chevron" size={11} />
           </button>
           {plain ? (
-            <span className="nw-pick quiet" data-tip="A folder without git: the workspace runs in the folder itself">
-              in the folder itself
+            <span className="nw-pick quiet" data-tip={proj?.kind === 'scratch' ? 'No project: a folder of its own, no git (⋯ › Make it a project… later)' : 'A folder without git: the workspace runs in the folder itself'}>
+              {proj?.kind === 'scratch' ? 'in a folder of its own' : 'in the folder itself'}
             </span>
           ) : (
             <>

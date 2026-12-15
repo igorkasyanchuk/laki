@@ -381,6 +381,7 @@ const api = {
   overlapCheck: (p: { ws?: unknown; from?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: one worktree's now, the radar on or off (an agent's: Recording mode's hidden ones left out)
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
+  wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
   wsArchive: (p: Parameters<typeof core.wsArchive>[1] & { id: string }) => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, from: p.from }), // R1: an agent's only with nothing uncommitted; // { held }: a gate said no (force: yours only)
   doctor: () => core.doctor(),
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
@@ -2354,6 +2355,7 @@ function shutdown(keep: unknown = false) {
   metersMod.daysWrite() // the Usage page's days, written a moment after each read
   remoteMod.remoteDown() // kept in state.json too (D2)
   flowStopAll() // a run block's command
+  scheduleMod.gatherFlush() // events held for one message: into their tabs' queues
   aiStop({ quit: true }) // its claude -p or codex would go on, and their laki mcp start a daemon again; what waits is kept for the next start
   hostsMod.stopHosts()
   widgetsStop() // dev mode's watchers

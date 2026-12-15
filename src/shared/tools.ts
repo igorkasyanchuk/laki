@@ -512,10 +512,10 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Consult an agent',
     does: 'write', // reads only, but runs an agent: it spends
     world: true,
-    description: "One question to another agent (claude, codex, grok, gemini, opencode) in a workspace's folder: it reads files there, changes nothing, and answers once; no tab is left. For a second opinion or a quick review. Another workspace's asks the user first.",
-    inputSchema: obj({ ws: str('a workspace id (yours: $LAKI_WORKSPACE)'), prompt: str('the question, with what it needs'), preset: str('the agent or a profile of its (default claude)'), model: str('its model (default: its own)'), effort: str('its effort') }, ['ws', 'prompt']),
+    description: "One question to another agent in a workspace's folder: it reads files there, changes nothing, answers once (no tab). For a second opinion or a review. Another workspace's asks the user first.",
+    inputSchema: obj({ ws: str('a workspace id (yours: $LAKI_WORKSPACE)'), prompt: str('the question'), preset: str('the agent or its profile (default claude)'), model: str('its model'), effort: str('its effort'), schema: { type: 'object', description: 'a JSON Schema for its answer (result: json, errors)' } }, ['ws', 'prompt']),
     max: 20000,
-    run: a => rpc('tabConsult', { ws: a.ws, prompt: a.prompt, preset: a.preset, model: a.model, effort: a.effort, ...(from && { from }) }, 620_000),
+    run: a => rpc('tabConsult', { ws: a.ws, prompt: a.prompt, preset: a.preset, model: a.model, effort: a.effort, ...(a.schema !== undefined && { schema: a.schema }), ...(from && { from }) }, a.schema === undefined ? 620_000 : 1_240_000),
   },
   {
     name: 'laki_model_stats',

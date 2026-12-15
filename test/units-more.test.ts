@@ -634,7 +634,9 @@ test('F6: the Reader’s times (a message’s, a finished turn’s end, length a
   assert.equal(runText('> echo a\n\n> echo b'), 'echo a\n\necho b', 'a > prompt on every line')
   assert.equal(runText('echo a\n> out.log\necho $HOME'), 'echo a\n> out.log\necho $HOME', 'a redirect, as written')
   assert.equal(runText('$ docker run \\\n    -p 80:80 img\nstarted\n$ ls'), 'docker run \\\n    -p 80:80 img\nls', 'a command over two lines, whole')
-  for (const [lang, text] of [['ts', 'npm test'], [undefined, 'npm test'], ['sh', '  \n'], ['sh', 'echo a‮b'], ['zsh', 'rm ​-rf x'], ['shell', 'a\r\nb'], ['bash', 'x\x1b[201~y']] as const) assert.equal(canRun(lang, text), false, JSON.stringify([lang, text]))
+  assert.equal(canRun(undefined, 'npm test'), true, 'a plain block: Laki AI fences a command as text')
+  assert.equal(canRun('text', 'cd ~/app && git pull\nkamal deploy\n'), true)
+  for (const [lang, text] of [['ts', 'npm test'], ['text', 'a\nb\nc\nd'], ['text', 'CI on PR #25 was failing, so I left it'], ['text', 'all green, merged.'], ['sh', '  \n'], ['sh', 'echo a‮b'], ['zsh', 'rm ​-rf x'], ['shell', 'a\r\nb'], ['bash', 'x\x1b[201~y']] as const) assert.equal(canRun(lang, text), false, JSON.stringify([lang, text]))
   // the transcript's times on the lines; an answer's usage counted once per message id, onto the message that began the turn
   const line = (o: object) => JSON.stringify(o)
   const usage = (out: number) => ({ input_tokens: 1000, output_tokens: out, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 })

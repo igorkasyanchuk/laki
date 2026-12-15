@@ -1305,6 +1305,9 @@ run fails, saying so.
   with *its word* set) by you, or by a login you list, starts it (a review comment's file and lines go to the agent too); `{{event.body}}` is the comment's text after that, fenced as data. On a PR it runs in that
   PR's workspace (a fork's waits for *Run it*), and *replies with its answer* posts the agent's last answer back as a
   comment, by your gh, as its turn ends (`--on comment [--word fix] [--login a,b] [--reply]`).
+  Events that come together for one agent (a review's comments, a failed check, a push: tasks on events sent to the
+  same tab) reach it as one message that lists each: Laki holds the first 3 seconds for the rest, and while the agent
+  works or asks you they wait as one queued row, *n events: …*, which later ones join. Their runs end with that turn.
 - *Or when I step away or come back*: *When I step away* runs it once you've been away *at least* its minutes (10
   unset): the screen locked, the Mac asleep, or no input; once an away. *When I'm back* runs it as you're back (an
   unlock or a key: a Mac that woke with nobody at it isn't back) from at least that long away, its *wait* (0 to 5
@@ -1727,6 +1730,9 @@ Closing it (Esc, ✕, a click in the sidebar) keeps what you typed as a draft: i
 until you create it or *Clear* it. Enter in a field never creates it; ⌘⏎ or the round ↑ does.
 It starts from your last choices (project, its group, agent, model, effort, permission mode, fast, template, worktree),
 never the last prompt.
+- *No project*, first in the project menu (`laki new --no-project "<prompt>"`): for something that isn't in a repo
+  yet. The workspace gets a folder of its own (under Laki's data, no git), shows in the sidebar's *No project* group, and
+  its ⋯ › *Make it a project…* turns that folder into a project of its own when it grows. Archive keeps the folder.
 - The row over the prompt, as words with a ⌄ (a hover shows they're menus): the project and its group in one menu (with
   a filter past six projects; a group puts it first in that group; the project alone, first in the project), *New
   worktree*, *Local* (in the repo itself, on its current branch) or, for a project with a setup script, *New worktree,
@@ -1819,8 +1825,9 @@ project and agent, ⌘⏎. Esc drops it. macOS asks once for Screen Recording fo
 **⌘K palette:** jump to any workspace or tab, or run any action. With nothing typed it starts with what the
 workspace in front needs (*For <workspace>*: answer its agent, *Fix CI*, *Resolve conflicts*, *Merge #n* when green,
 *Ship* when it has changes and no PR, *Review changes* when its agent is done), then *Needs you* (every other tab
-waiting or done), *Recent*, *Workspaces* (each with what it's at, in words), *Tabs* and *Actions*. Typing matches
-everything, under the same headings. ⇥ on a workspace or a tab lists its own actions (its ⋯ menu) right there, filtered
+waiting or done), *Recent* (the workspaces you last opened, from anywhere: the sidebar, ⌘J, a notification, a link;
+then what you last picked here), *Workspaces* (each with what it's at, in words), *Tabs* and *Actions*. Typing matches
+everything, under the same headings; where you've been lately breaks ties. ⇥ on a workspace or a tab lists its own actions (its ⋯ menu) right there, filtered
 as you type; Esc or ⇧⇥ goes back. In a window 720px wide or more, a preview beside the list shows the highlighted
 item: a workspace's agents and how long each has run, its plan, PR, diff and next step, and what its agent said last;
 an action's words, key and the workspace it acts on. → at the end of the typed text (or ⇥ on an item with no actions)
@@ -2533,6 +2540,9 @@ marked *Proposal*: what it suggests, not applied.
 A code block in an answer has *Copy* on hover, and a shell's (`sh`, `bash`, `zsh`, `shell`, `console`) *▷ Run*: a new
 shell tab opens in the workspace with the command typed, several lines as one paste, a `$ ` prompt at a line's
 start left out (and, in a block with `$ ` lines, what the commands printed); nothing runs until you press ⏎ there.
+A plain one (no language, or `text`) has it too when it reads as commands: up to 3 lines, none written as a sentence.
+Laki AI's and a bot's chats have *▷ Run* as well: the shell tab opens in the workspace open now, the page closed to
+show it.
 A table (in Reader, an answer or any rendered Markdown) has a copy button on hover: *Copy as Markdown*, *Copy as CSV*
 (straight into Numbers or a sheet) or *Copy as HTML* (pastes as a real table in Mail, Docs, Notion or Word).
 The Reader keeps prose to about 74 characters a line; a code block, a table, a diagram or a formula wider than that grows
@@ -3234,6 +3244,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘1…⌘9 | tabs |
 | Esc | close a dialog or menu |
 | ⌘↑ / ⌘↓ | previous / next workspace |
+| ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |
 | ⌘J | the next tab that needs you (waiting first, then done unseen), across workspaces |
 | ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |
 | ↑ ↓ ← → Home End (the sidebar's list focused) | move between projects, groups and workspaces; → opens a folded one, ← folds it or goes up; Enter opens, Space picks, ⇧F10 or the Menu key its menu (one Tab stop: the selected row) |
@@ -3536,7 +3547,9 @@ title large at the top and small in the glass head once you scroll.
   (e.g. `--add-dir ../shared`; flags that set a permission mode keep theirs, and the mode picker is off) and
   environment variables. Each
   one is in the new-tab menu, the new-workspace page (and its races) and scheduled tasks; its switch takes one you
-  don't use out of them (its tabs still start and resume). *Hide secret-looking variables from agents* (above the
+  don't use out of them (its tabs still start and resume). *On*, at the top of each agent's group: off takes the agent
+  itself out of every menu and picker, its version isn't looked at, and nothing starts it (a tab, a consult, a scheduled
+  task or Laki AI on it says it's turned off). *Hide secret-looking variables from agents* (above the
   profiles; on for a new install) keeps names like `…_TOKEN`, `…_SECRET` and `…_KEY` of the environment Laki was started
   with out of agent tabs, and any variable whose value is a secret (a password in a URL, a key's shape); a profile's *Let
   through* names the ones its agent still gets, and *What it sees* lists what's kept and why (never the value), with
@@ -4005,7 +4018,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   and closes the finished ones. `laki consult <ws> [--preset
   claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
   in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; another workspace's asks
-  you first; each one is under Info's *Consultations*. `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a
+  you first; each one is under Info's *Consultations*. With `--schema f.json` (`laki ask` too) the answer is JSON that
+  matches that JSON Schema (type, properties, required, items, enum, bounds): one that doesn't gets one follow-up naming
+  what was wrong, then exit 1 with it; `--quiet` prints the JSON alone. `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a
   workspace's menu and ⌘K, tells you once when it next finishes, asks, fails or hits a plan limit: a notification and
   a phone push as an important workspace's, even with finish notifications off (Quiet holds it). An agent
   can't set one. A tab keeps its name until it closes or its workspace is archived; the tab bar shows it.
@@ -4221,6 +4236,8 @@ laki new app --pr 57 --prompt "address the review"     # a worktree on PR #57's 
 laki new app --link 57 --prompt "review it"            # about PR #57 without its branch: its status, checks and author
 laki new app --fan claude,codex --prompt "…"            # a race: a worktree each, Compare in the app
 laki new app --no-setup --prompt "…"                    # without the setup script (laki run <ws> setup: later)
+laki new --no-project "try three CSV parsers"           # No project: a folder of its own, no git (⋯ › Make it a project… later)
+laki consult app --schema answer.json --quiet "…"       # its answer as JSON that matches that JSON Schema (laki ask too)
 laki new app --prompt "…" --tab codex --tab "npm run dev"  # more tabs there: an agent (agent:model) or a command
 laki new app --preset opencode --model openrouter/moonshotai/kimi-k3  # opencode's model as `opencode models` lists it
 laki new app --perm acceptEdits --fast --prompt "…"     # its permission mode (auto, acceptEdits, plan, bypassPermissions) and fast mode
@@ -4666,6 +4683,9 @@ codex its last one in that folder. Any other program that was running (a dev ser
 prompt; press ⏎ to run it again. It isn't run for you, so a deploy caught halfway doesn't run twice. A Run tab that was
 running starts again. This happens when the daemon stops properly (the yellow bar, `laki stop`, *Quit Laki Completely*,
 a log out). After a crash, shells start fresh, and nothing comes back over SSH.
+Agents that didn't come back (one that failed to start, or ended on an error within its first minute) are told in one
+notice after the restart: *Retry* starts each again, *Details* lists them with why; each one's card in *Needs you*
+says why too.
 A shell tab also shows what was on its screen before, dimmed, above a line with when: Laki keeps each shell's screen
 every 5 minutes and as it stops, so a Mac's restart or a crash loses at most those minutes. Not an agent's (its chat
 comes back instead), and never a Private workspace's or project's; closing a tab removes its copy.

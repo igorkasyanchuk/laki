@@ -10,7 +10,7 @@ import type { menusOf } from './menus'
 import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
 import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
-import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
+import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
 import { bulkRisk, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { secretLabel } from '../../shared/env'
@@ -312,7 +312,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const pill = words && w.pr && settings.prIcon !== false ? prPill(w.pr) : undefined
     const last = sideStyle === 'cards' ? plainLine(wt.find(t => t.kind === 'agent' && t.last)?.last, 300) || undefined : undefined // a card's: the agent's last answer, in plain words (U22)
     const simple = settings.simpleRow === true // B4: a name and one next-step chip (or the turn's time); the other marks on hover and in the peek card
-    const st = (simple || (stepsOn && mark('step'))) && !proj?.kind && !w.term ? stepOf(w) : undefined
+    const st = (simple || (stepsOn && mark('step'))) && !quickKind(proj?.kind) && !w.term ? stepOf(w) : undefined
     const isNew = fresh(w.id)
     const sweep = sweepNow(w.id, w.pr?.state)
     const needs = wt.some(needsYou)
@@ -337,9 +337,9 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         tabIndex={-1}
         data-keys={moves || undefined}
         data-group={pin ? 'pinned' : w.project}
-        data-peek={(!narrow && !proj?.kind) || undefined /* its peek card names it: no native title on its cut name (ui.tsx MidText) */}
+        data-peek={(!narrow && !quickKind(proj?.kind)) || undefined /* its peek card names it: no native title on its cut name (ui.tsx MidText) */}
         onPointerDown={e => (clearTimeout(peekTimer.current), L().setPeek(null), !pin && !L().find && L().rows.start(e, 'ws', w.id, w.project)) /* filtered: the order isn't all there */}
-        onPointerEnter={e => e.pointerType === 'mouse' && !e.buttons && !narrow && !proj?.kind && L().peekAt(w.id, e.currentTarget) /* Terminals and Browsers: no port, PR or agent to tell of */}
+        onPointerEnter={e => e.pointerType === 'mouse' && !e.buttons && !narrow && !quickKind(proj?.kind) && L().peekAt(w.id, e.currentTarget) /* Terminals and Browsers: no port, PR or agent to tell of */}
         onPointerLeave={() => L().peekAt()}
         onClick={e => ((e.metaKey || e.shiftKey) && !narrow && pickable(w) ? L().pickRow(w, e) : (L().setWsId(w.id), (!pin && !L().find && L().rows.dragged()) || (L().setPicked([]), L().setDialog(null)), narrow && L().setSideOpen(false))) /* ⌘ and ⇧: picked; a page over the main area (Settings, the new-workspace page…) gives way to it, and the picks go, not at a drag's end */}
         onDoubleClick={e => !(e.metaKey || e.shiftKey) && L().setDialog({ renameWs: w.id })}

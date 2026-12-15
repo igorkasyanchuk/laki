@@ -5,6 +5,7 @@
 // hammering while its agent works, a ? over the roof when it asks, a ! when something failed. The corner lists what
 // needs you: a click opens it, an ask's options answer it right there. All SVG and CSS (board.css: orbits turn by CSS
 // animation, still for reduced motion); nothing is drawn per frame in script
+import { quickKind } from './appCtx'
 import type { MouseEvent } from 'react'
 import { type BoardCol, boardCol } from '../../shared/nextStep'
 import type { TabView, View, WorkspaceView } from '../../shared/types'
@@ -24,7 +25,7 @@ const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >
 const needs = (c: BoardCol) => c === 'answer' || c === 'fix'
 
 export function AgentMap({ view, look, api }: { view: View; look: MapLook; api: MapApi }) {
-  const projects = view.projects.filter(p => !p.kind)
+  const projects = view.projects.filter(p => !quickKind(p.kind))
   const spots = (pid: string): Spot[] =>
     view.workspaces
       .filter(w => w.project === pid && !w.archived && !w.term)

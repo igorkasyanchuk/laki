@@ -371,7 +371,9 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
                 {hasCap(view, 'bot.kit') && <IconButton icon="search" title="Search its chats" aria-pressed={find} onClick={() => setFind(f => !f)} />}
                 <IconButton icon="more" title="Group, pins, duplicate, export, delete" onClick={e => openMenu(e, botMenu(b))} />
               </div>
-              {find && <BotFind key={b.id} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
+              {/* its own key: the tab below is keyed b.id, and two siblings with one key left each closed search
+                  mounted (React's "unsupported" case: they piled up, their effects never cleaned up) */}
+              {find && <BotFind key={`find-${b.id}`} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
               {tab === 'chat' ? (
                 <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('pages'))} />
               ) : tab === 'tasks' ? (

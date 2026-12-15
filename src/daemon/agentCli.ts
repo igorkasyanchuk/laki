@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { realpathSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
-import { AGENT_NAMES, type AgentCli, type Tab } from '../shared/types.ts'
+import { AGENT_NAMES, type AgentCli, agentOn, type Tab } from '../shared/types.ts'
 import { isCopilot, isCursor } from '../shared/install.ts'
 import { changed, log, presetOf, quickNew, run, save, sessions, spawnTab, state } from './core.ts'
 import { inRig } from './dir.ts'
@@ -108,9 +108,10 @@ const updates = new Map<string, { tab: string; ws: string }>()
 export let outdated: string[] = [] // the view's agentUpdates: the names of the CLIs with a newer version out
 
 export async function agentVersions(p: { fresh?: boolean } = {}): Promise<AgentCli[]> {
-  type Found = { c: (typeof CLIS)[number]; path?: string; version?: string; how?: string; pkg?: string; cmd?: string }
+  type Found = { c: (typeof CLIS)[number]; off?: true; path?: string; version?: string; how?: string; pkg?: string; cmd?: string }
   const found = await Promise.all(
     CLIS.map(async (c): Promise<Found> => {
+      if (!agentOn(state.settings, c.id)) return { c, off: true } // turned off: not looked at
       const path = pathOf(c.cmd)
       if (!path) return { c }
       const real = realpathSync(path)
@@ -133,7 +134,7 @@ export async function agentVersions(p: { fresh?: boolean } = {}): Promise<AgentC
     const pinned = !!f.pkg // npm, bun, pnpm: the exact version; else its own updater's (no delay)
     const offer = nv && pinned ? offerAt(nv) : 0
     const cmd = pinned && nv ? (() => { try { return howOf(realpathSync(f.path!), f.c.self, nv.version).cmd } catch { return f.cmd } })() : f.cmd // gone since the scan: the scan's
-    return { id: f.c.id, name: f.c.name, ...(f.path && { path: f.path, version: f.version, how: f.how, cmd }), ...(f.path && newerThanTested(f.c.id, f.version) && { untested: true }), ...(nv && { newest: nv.version, ...(nv.at !== undefined && { newestAt: nv.at }) }), ...(offer > Date.now() && { offerAt: offer === Infinity ? -1 : offer }), ...(f.path && !pinned && delayDays() > 0 && { noDelay: true }), ...(running && { running }), ...(update && { update }) } as AgentCli
+    return { id: f.c.id, name: f.c.name, ...(f.off && { off: true as const }), ...(f.path && { path: f.path, version: f.version, how: f.how, cmd }), ...(f.path && newerThanTested(f.c.id, f.version) && { untested: true }), ...(nv && { newest: nv.version, ...(nv.at !== undefined && { newestAt: nv.at }) }), ...(offer > Date.now() && { offerAt: offer === Infinity ? -1 : offer }), ...(f.path && !pinned && delayDays() > 0 && { noDelay: true }), ...(running && { running }), ...(update && { update }) } as AgentCli
   })
   const was = outdated.join()
   outdated = out.filter(a => a.version && a.newest && older(a.version, a.newest) && !a.offerAt && a.update?.state !== 'running').map(a => a.name) // too young for the delay: listed, not counted

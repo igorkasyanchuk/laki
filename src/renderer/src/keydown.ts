@@ -11,7 +11,7 @@ import { promptJump } from './Reader'
 import { api } from './api'
 
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
-  const { canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
+  const { canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
   if (keyRec.on) return // a hotkey being recorded in Settings
   // development mode's element picker, over anything (a dialog, a page): its hotkey (Settings › General › Development)
   if (!force && settings.devMode === true && pickKey && !e.repeat && keyLabel(e) === pickKey) return void (e.preventDefault(), e.stopPropagation(), setPicking(p => !p))
@@ -38,6 +38,7 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     prevPrompt: !dialog && !!document.querySelector('.reader-scroll') && (() => (j => j && j())(promptJump(-1))), // a Reader open, else the keys go on (which one: only as pressed)
     nextPrompt: !dialog && !!document.querySelector('.reader-scroll') && (() => (j => j && j())(promptJump(1))),
     next: () => nextNeed(),
+    flipWs: !dialog && (() => flipWs()), // ⌃Tab: the workspace before; Tab again with ⌃ down, one further
     // Send and next: the Reader's box sends (laki-send-next; canceled: nothing went), an agent's terminal gets its ⏎;
     // then ⌘J's jump, past the tab just answered
     sendNext: (el => {

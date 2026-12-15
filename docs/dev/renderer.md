@@ -12,6 +12,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Renderer (4 of 6)](renderer/renderer-the-talk-pill.md): The talk pill; Route by first words; A floated tab; The side panel in its own window; The global hotkey; `Find.tsx` …
 - [Renderer (5 of 6)](renderer/renderer-artifacts-in-files.md): Artifacts in Files; `text.ts`; `PromptInput.tsx`; `Info.tsx`; `ui.tsx`; `Project.tsx` …
 - [Renderer (6 of 6)](renderer/renderer-usage-tsx.md): `Usage.tsx`; `Help.tsx`; `src/shared/qr.ts`; `panels.tsx`; `links.ts`; `api.ts`
+- [Visits: ⌘K's Recent and ⌃Tab](renderer/visits.md): `laki.visits`, App's `visited` and `flipWs`, `paletteGroups`' visits;
 - [The quick bar (Q1)](renderer/the-quick-bar.md): Main's `quickWin` (its global hotkey `quick`:
 - [Word marks in diffs](renderer/word-marks-in-diffs.md): Diff.tsx `DiffRows` marks what changed inside a line (`wordMarks`):
 - [Display P3](renderer/display-p3.md): themes.ts `p3Sheet`, at the end of `applyTheme`:

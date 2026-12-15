@@ -124,6 +124,13 @@ test('codex: notify ends a turn and records the thread id', async t => {
   const tv = await rig.tab(ws.id)
   assert.equal(tv.status, 'idle')
   assert.match(tv.resumeId, /^thread-/)
+  // turned off (Agents & profiles' On switch): a new tab of it says so, a consult too, and nothing ran it again
+  await rig.rpc('settingsSet', { agentsOff: ['codex'] })
+  const runs = rig.fakeLog().filter(l => l.bin === 'codex').length
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'codex' }), /Codex is turned off/)
+  await assert.rejects(rig.rpc('tabConsult', { ws: ws.id, preset: 'codex', prompt: 'why?' }), /Codex is turned off/)
+  assert.equal((await rig.rpc('agentVersions', {})).find((a: { id: string }) => a.id === 'codex').off, true)
+  assert.equal(rig.fakeLog().filter(l => l.bin === 'codex').length, runs)
 })
 
 test("codex: a subagent's notify before the chat is named is neither its end nor its name (#2)", async t => {

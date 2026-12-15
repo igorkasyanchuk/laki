@@ -99,6 +99,11 @@
   archived or SSH one refused. Each kept (`ConsultRecord`: who asked, agent, model, prompt, answer, ms, cost, ok or why) in
   `<data>/consults/<ws>.json` (0600, the newest 50; the answer through share.ts `redact`), a `consult` event; `consultList` reads them, newest first (Info's
   *Consultations*, the `consults` cap; an agent its own workspace's only: `OWN_READS`).
+  `schema` (`--schema f.json`, the file read by the CLI; API 365): `shared/jsonSchema.ts` `askJson` asks for JSON only, checks
+  it (`schemaErrors`: type, properties, required, additionalProperties, items, enum, const, bounds; `jsonIn` takes the
+  whole answer, a json fence, or the braces), and asks once more with what was wrong, the question again (a one-off has
+  no chat); the result adds `json`, `errors` ([]: it matched), `tries`, `first`. `laki ask --schema` runs the same
+  through `askAgent`, its follow-up naming only what was wrong (the agent's chat goes on); exit 1 when it still fails.
 - tabs and agents: `tabNew`/`tabClose` (a terminal's workspace, `term` or a Terminals one, goes with its last tab, closed or exited: core.ts `termGone`; a tab's name: `addTab`, `freeName` numbers it; an agent tab after the
   workspace's first, with a prompt, is `<agent>: <taskTitle(prompt)>` (`shared/types.ts`: its first words, no URLs, paths,
   flags or please), `titled`; one without takes its first prompt's words, `titleFrom`: claude's UserPromptSubmit `prompt`,

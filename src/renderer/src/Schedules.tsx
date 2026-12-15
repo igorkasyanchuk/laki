@@ -4,7 +4,7 @@
 import { secretLabel } from '../../shared/env'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskNotify, TaskTrigger, View } from '../../shared/types'
-import { aiOn, botsOn, wsShown } from '../../shared/types'
+import { profileOn, aiOn, botsOn, wsShown } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
@@ -234,7 +234,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const archived = all.filter(s => s.archived).sort((a, b) => b.archived! - a.archived!)
   const [showArchived, setShowArchived] = useState(false)
   const runs = (view.runs ?? []).filter(r => !only || (r.project ?? view.schedules?.find(s => s.id === r.schedule)?.project) === only)
-  const agents = view.presets.filter(p => p.agent !== 'command' && !p.off).map(p => p.name)
+  const agents = view.presets.filter(p => p.agent !== 'command' && profileOn(view.settings, p)).map(p => p.name)
   const newest = view.runs?.[0]?.id
   useEffect(() => void (!only && newest && onSeen?.(newest)), [only, newest]) // filtered: another project's failure stays unread
   const where0 = (project: string) => (view.projects.find(p => p.id === project)?.git === false ? 'local' : 'new') // a folder without git: no worktrees

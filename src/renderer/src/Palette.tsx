@@ -82,20 +82,21 @@ function PreviewPane({ pv, id, run, act, more, back }: { pv: Preview | null; id:
     </div>
   )
 }
-export function Palette({ items, onClose, forName, view, onNew }: { items: PaletteItem[]; onClose: () => void; forName?: string; view?: View | null; onNew?: (project: string, prompt: string) => void }) {
+export function Palette({ items, onClose, forName, here, view, onNew }: { items: PaletteItem[]; onClose: () => void; forName?: string; here?: string; view?: View | null; onNew?: (project: string, prompt: string) => void }) {
   const [q, setQ] = useState('')
   const [i, setI] = useState(0)
   const [opening, setOpening] = useState(true) // V19: its first screen's stagger (styles.css), only as it opens
   useEffect(() => (t => () => clearTimeout(t))(setTimeout(() => setOpening(false), 250)), [])
   const [steps, setSteps] = useState<Step[]>([])
   const ran = useMemo(recent, [])
+  const been = useMemo(() => load<string[]>('laki.visits', []).filter(id => id !== here), []) // App's: the workspaces you opened, the one you're in aside
   const step = steps.at(-1)
   // U6: `new <project> <prompt>`: that workspace made on ⏎, first (shared/batchPrompt.ts quickNew)
   const quick = step || !view || !onNew ? undefined : quickNew(q, view.projects.filter(x => !x.kind))
   const groups = useMemo(() => {
-    const g = paletteGroups(items, q, ran, forName)
+    const g = paletteGroups(items, q, ran, forName, 8, been)
     return quick ? [{ head: 'New workspace', items: [{ id: QUICK_NEW, label: `New workspace in ${quick.project.name}: ${quick.prompt}`, icon: 'plus' as const, hint: '⏎', run: () => onNew!(quick.project.id, quick.prompt) }] }, ...g] : g
-  }, [items, q, ran, forName, quick?.project.id, quick?.prompt])
+  }, [items, q, ran, been, forName, quick?.project.id, quick?.prompt])
   const shown = step ? acts(step.items).filter(m => fuzzy(q, `${m.label} ${m.sub ?? ''}`) > 0) : []
   const list: (PaletteItem | (typeof shown)[number])[] = step ? shown : groups.flatMap(g => g.items)
   const ref = useRef<HTMLDivElement>(null)

@@ -1,6 +1,8 @@
 // Agents by name: laki name gives an agent's tab an @name, laki agents lists them, laki ask asks one and prints its
 // reply, @name works wherever a target goes (send, screen).
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
 
@@ -33,6 +35,16 @@ test('laki name, agents, ask: an @name per live agent, its reply to a question',
   r = await rig.cli('ask', '@backend', 'which endpoint lists teams?')
   assert.equal(r.code, 0, r.err)
   assert.match(r.out, /^answer: A question from the user, sent with laki ask\. Answer it in your reply[^]*which endpoint lists teams\?\n$/)
+  // --schema: its reply's JSON checked (the fake echoes what it's asked, the schema in it); one follow-up, exit 1 if still not
+  const file = join(rig.home, 's.json')
+  writeFileSync(file, JSON.stringify({ type: 'object', required: ['type'] }))
+  r = await rig.cli('ask', '@backend', '--schema', file, '--quiet', 'the schema?')
+  assert.equal(r.code, 0, r.err)
+  assert.deepEqual(JSON.parse(r.out), { type: 'object', required: ['type'] })
+  writeFileSync(file, JSON.stringify({ type: 'object', required: ['n'] }))
+  r = await rig.cli('ask', '@backend', '--schema', file, '--quiet', 'n?')
+  assert.equal(r.code, 1)
+  assert.match(r.err, /doesn't match the schema, a follow-up asked: \$: no JSON in it/)
   // @name as a send's target; unknown: said
   await rig.rpc('send', { target: '@backend', text: 'rebase on main' })
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tb.id).last === 'answer: rebase on main', 'sent by name')

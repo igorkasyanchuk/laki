@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpHomed, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
-import { type Agent, EFFORTS, FAST, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
+import { type Agent, agentOffSaid, agentOn, EFFORTS, isAgent, FAST, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
 import * as agentCliMod from './agentCli.ts'
 import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state } from './core.ts'
 import { dir } from './dir.ts'
@@ -50,6 +50,8 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   let n = 0
   const arg = (s: string) => (PLAIN.test(s) ? s : ((env[`LAKI_ARG_${n}`] = s), `"$LAKI_ARG_${n++}"`))
   const pr = presetOf(tab)
+  const ag = pr?.agent ?? tab.preset
+  if (isAgent(ag) && !agentOn(state.settings, ag)) throw new Error(agentOffSaid(ag)) // never started: a new tab, a resume, a workflow's
   const again = resume && tab.resumeId // its chat, again
   let argv: string[]
   let ask = prompt && !resume ? [prompt] : [] // how the first prompt goes in: last, or after a flag

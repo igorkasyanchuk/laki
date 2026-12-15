@@ -59,3 +59,11 @@ SKILL.md's front matter, shared/skillAudit.ts `skillIndex`: name, the descriptio
 the tab's 0600 note file with the user's memory (agentCmd.ts `codexMemory`), and the wrapper sandbox reads those folders
 back (shared/wrap.ts `skills`: after the denies, never one in a secret or the data folder, nor one holding a denied
 folder such as `~` or `~/.claude`). Antigravity, Cursor and Copilot get none.
+
+No project (`kind: 'scratch'`, core.ts `scratchProject`): one project, made on first use and first in the list, named
+*No project*; `wsNew`'s `noProject` (or project `':none'`, `NO_PROJECT`, the new-workspace page's menu) puts a workspace
+in a folder of its own under `<data>/scratch/<id>` (no git, no worktree, no PR; its id from the name or the prompt's
+title). Archive stops its tabs and keeps the folder; restore makes the folder again if it's gone. `wsToProject`
+(⋯ › *Make it a project…*, gated as `from`/`own`) adds that folder as a project (`projectAdd`) and moves the workspace
+to it. The renderer reads `quickKind` (appCtx.ts) for Shells and Browsers only, so scratch rows are a project's.
+Tested in `test/api-workspaces.test.ts` (*No project*).

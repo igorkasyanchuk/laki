@@ -201,3 +201,12 @@ before the due ones move on and puts a later one in line (`inLine`, `notBefore` 
 page's *9:00, starts 9:04 (spread)*. `Schedule.important` (scheduleSet, a boolean): never spread. A new task's
 suggested times (Schedules.tsx `EXAMPLES`, `SAMPLES`) take one random minute per window. Tested in
 `test/schedule.test.ts` (*spread*).
+
+Events together (runSchedule's live-tab branch, `gatherTo`): a run on an event (`o.event`) for an agent tab that reports
+its turns goes into that tab's `gathered` entry instead of `send`: the first starts a `GATHER_MS` timer (3 s;
+`LAKI_GATHER_MS` in tests), the ones in it join, then `eventsText` makes one message (one event: its prompt as it is;
+more: `n events: <words>; …`, then each under `## i. <words>`) sent `whenIdle`. Queued (working, asking), its text is kept
+on the entry, and later events replace that queue item with the longer message (still in the queue: `lastIndexOf`; an
+edit of it by hand or its delivery ends that). `together` maps each run to its message's runs: `runEnded` ends them
+with the run it found, told once. In memory only: after a restart a queued one takes no more. A failed send fails
+every run of it. Tested in `test/inbound.test.ts` (*events that come together*).

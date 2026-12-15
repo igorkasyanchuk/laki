@@ -159,8 +159,9 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const old = !hasCap(view, 'archive.dirty') // its daemon archives whatever is there
     const pk: Peek = asked ? {} : await peekWs(w)
     const cs = w.codespace !== undefined // its codespace stops, its files stay
-    const loses = !!(pk.dirty || pk.subs || pk.ignored)
-    if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
+    const scratch = view?.projects.find(p => p.id === w.project)?.kind === 'scratch' // No project's: its folder stays
+    const loses = !scratch && !!(pk.dirty || pk.subs || pk.ignored)
+    if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: scratch ? 'Its tabs stop; its folder stays as it is. Restore it from the No project menu.' : cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
     let forced = false
     const go = (ifClean: boolean) => (force?: boolean) => busyWith([w.id], gatesOn('archive', w) && !(forced ||= !!force) ? 'checking' : 'archiving', () => call<Peek & { held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean, force: forced }).catch(() => undefined))
     const r: (Peek & { held?: GateHeld[] }) | null | undefined = old && asked ? { dirty: -1 } : await gated(w, 'archive', go(!old && !loses)) // what it was asked about goes

@@ -10,7 +10,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { modelLines, piModels } from '../shared/modelParse.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { type Account, ACCOUNT_AGENTS, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
+import { type Account, ACCOUNT_AGENTS, agentOn, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
 import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
 import { changed, log, opencodeEnv, opencodeModels, presetNamed, presetOf, presets, q, rt, save, state, watchLimits } from './core.ts'
@@ -270,6 +270,7 @@ export const effortsSaid = new Map<string, Set<string>>() // by agent: every eff
 const saidEfforts = (agent: string) => (l: AgentModel[]) => (l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(agent) ?? effortsSaid.set(agent, new Set()).get(agent)!).add(e))), l)
 export function agentModels(o: { agent?: string; preset?: string; refresh?: boolean }): Promise<AgentModel[]> {
   const agent = o.agent
+  if (!agentOn(state.settings, agent)) return Promise.resolve([]) // turned off: never asked
   if (agent === 'command' || agent === 'acp') return acpAsk(presetNamed(o.preset), o.refresh)
   if (isAcp(agent) || agent === 'pi') return builtIn(agent, presetNamed(o.preset), o.refresh).then(saidEfforts(agent)) // a bot's effort may be one of them (bots.ts)
   if (agent !== 'claude' && agent !== 'codex') return Promise.resolve([])

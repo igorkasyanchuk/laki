@@ -371,3 +371,4 @@ needs no bump: `settingsSet` keeps any field.
 362: syncStatus, syncSetup, syncRun, syncResolve, syncStop: settings, workflows and extensions through a private git repo (Settings › General › Sync, laki sync)
 363: botExport, botImport, botCopy, botSearch: a bot as a file, Duplicate, a search of its chats; a bot's prompts, quiet, notify and wakeModel (botSet)
 364: botFileAdd (your files into a bot's artifacts), botDisk (its folder by part); a bot's snooze (botSet); the view's spentDay, capDay
+365: wsToProject, wsNew's noProject (project ':none'): No project's workspaces; settings' agentsOff (an off agent refused); tabConsult's schema (json, errors, tries); events for one tab sent as one message

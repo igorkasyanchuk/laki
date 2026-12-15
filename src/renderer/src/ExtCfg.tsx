@@ -1,5 +1,6 @@
 // what Settings › Extensions and the Extension page call (WidgetsApi): each extension's settings, page, folder, logs,
 // its repo's sheet; computed inline in App's render (r: App's values this render), as it was in App
+import { profileOn } from '../../shared/types'
 import type { UiProblem } from '../../shared/widgetUi'
 import type { Settings, StudioChat, View, WidgetLogLine, WidgetRuns, WidgetView } from '../../shared/types'
 import type { WidgetsApi } from './Settings'
@@ -54,7 +55,7 @@ export function extCfgOf(r: ExtCfgIn) {
     },
     desk: settings.desk !== false,
     nowhere: hasCap(view, 'widget.none'),
-    agents: (view?.presets ?? []).filter(p => !p.off && (p.agent === 'claude' || p.agent === 'codex')).map(p => ({ name: p.name, agent: p.agent })),
+    agents: (view?.presets ?? []).filter(p => profileOn(view?.settings, p) && (p.agent === 'claude' || p.agent === 'codex')).map(p => ({ name: p.name, agent: p.agent })),
     agent: settings.widgetAgent,
     run: (id, ws) => call('widgetRun', { id, ws }),
     stop: id => call('resourceStop', { key: `agent:${id}` }),

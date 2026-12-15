@@ -491,6 +491,11 @@ test("the palette's groups: suggestions, needs you, recent, then workspaces, tab
   assert.deepEqual(heads(paletteGroups(ws, 'https://GitHub.com/o/r/pull/15046/files#diff-1', [])), ['Workspaces: review'])
   assert.deepEqual(paletteGroups(ws, 'https://github.com/o/r/pull/1504', []), [])
   assert.deepEqual(heads(paletteGroups([{ label: 'bb', kind: 'ws' as const, find: ['https://bitbucket.org/o/r/pull-requests/7'] }], 'https://bitbucket.org/o/r/pull-requests/7/overview', [])), ['Workspaces: bb'])
+  // visits (from anywhere): Recent's workspaces in the order you opened them, then what ⌘K ran; typed, the newer visit wins a tie
+  const vs = [{ label: 'api-x', kind: 'ws' as const, ws: 'a' }, { label: 'api-y', kind: 'ws' as const, ws: 'b' }, { label: 'docs', kind: 'ws' as const, ws: 'c' }, { label: 'Help' }]
+  assert.deepEqual(heads(paletteGroups(vs, '', ['Help', 'api-x'], 'x', 8, ['b', 'a'])), ['Recent: api-y, api-x, Help', 'Workspaces: docs'])
+  assert.equal(paletteGroups(vs, 'api', [], 'x', 8, ['b', 'a'])[0].items[0].label, 'api-y')
+  assert.equal(paletteGroups(vs, 'api', [], 'x', 8, ['a', 'b'])[0].items[0].label, 'api-x')
 })
 
 test('mentions: @ a workspace or project in Reader\'s box; a line each as it is sent', () => {

@@ -60,3 +60,10 @@ A resume of a chat claude or codex don't have (`CHAT_GONE`, shared/screens.ts: t
 `resumeId` (Enter starts a new chat) only when it exits within `RESUME_FAIL` (30 s) of starting: later, a chat's own
 words ("session not found") don't. In development mode `spawnTab`'s exit logs each agent's end to its workspace's log:
 the code, the seconds it ran, its last lines.
+
+Didn't resume (core.ts `unresumed`): from `restoreAll` until `RESUME_WATCH` (60 s; `LAKI_RESUME_WATCH`) after the queue
+empties, a tab whose restore threw, or that ended non-zero within `RESUME_WATCH` of its restore, is kept with why (its
+view's `failed`: "Didn't resume after the restart: …", the Needs you card; `failDismiss` and a new spawn clear it).
+`unresumedTell` then shows one notice (alerts.ts `alertShow`, `notify: true`: an OS notification when the window isn't
+focused, useDaemon.ts) with *Retry* (each one not live started again) and *Details* (a modal popup, Laki's own: no
+rate limit). Tested in `test/restart.test.ts` (*didn't resume*).

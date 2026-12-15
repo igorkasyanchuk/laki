@@ -66,6 +66,7 @@ export type DaemonCtx = {
   setWsId: St<string | null>
 }
 
+const noticed = new Set<string>() // Laki's own notices told as a notification (alerts.ts' notify)
 export function useDaemon(a: DaemonCtx) {
   useEffect(() => {
     const { setLocked, hid, viewRef, setView, setDialog, toast, widgetSay, toolAsk, earlyAsks, setProblem, setPinAsk, setKeyOffer, setConnected, setApps, waits, shownTabs, selectTab, offerCheck, setShown, setPops, fail, uiRef, archived, archivedTimer, call, timerAct, setGlow, openNeeds, setReveal, scrolledTo, setScrollAsk, setLink, setNewImages, setWsId, showPanel } = a
@@ -100,7 +101,11 @@ export function useDaemon(a: DaemonCtx) {
       else if (m.ev === 'locked') setLocked({ pin: !!m.pin })
       else if (m.ev === 'awaitingMacApproval') setLocked({ pin: false, code: api.code || '…' }) // a quick tunnel's page: the Mac allows it
       else if (m.ev === 'passkey' && m.offer && passkeys()) (setKeyOffer(true), passkeyReady('passkeyOptions')) // its challenge before Set up's tap
-      else if (m.ev === 'remote') {
+      else if (m.ev === 'notice' && m.notify === true && !noticed.has(m.id) && viewRef.current?.settings.notify !== false && !document.hasFocus()) {
+        noticed.add(m.id) // a window that connects again gets the notices again: one notification each
+        const to = (m.to as { tab?: string } | undefined)?.tab
+        notify(m.title, m.text, to ?? '', () => to && selectTab(to), viewRef.current?.settings.notifySound)
+      } else if (m.ev === 'remote') {
         // remote access stopped by a wrong PIN on its page: said here, and as a notification
         toast(m.text, () => setDialog({ section: 'remote' }), 'Settings')
         notify('Remote access', m.text, '', () => setDialog({ section: 'remote' }), viewRef.current?.settings.notifySound)

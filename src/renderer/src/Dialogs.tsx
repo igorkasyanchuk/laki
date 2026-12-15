@@ -16,7 +16,7 @@ import { FONT_SIZE } from './settingsBase'
 import { allowTap, api, bridge, openExternal } from './api'
 import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
-import { type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
+import { NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
 import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
@@ -462,7 +462,7 @@ export function Pages({ app }: { app: AppCtx }) {
             saveSettings: o => call('projectSet', { id: p.id, ...o }).catch(() => {}),
             ...(aiOn(settings) && { compact: { run: () => call('memoryCompact', { project: p.id }), log: () => api.call<CompactLogLine[]>('memoryCompactLog', { project: p.id }) } }),
             file: id => api.call<ProjectConfig>('projectFile', { id }),
-            global: { actions: settings.actions, templates: settings.templates, simulator: settings.simulator === true, flows: flowsOn, branchPrefix: settings.branchPrefix, profiles: view.presets.filter(x => !x.off).map(x => ({ name: x.name, agent: x.agent })) },
+            global: { actions: settings.actions, templates: settings.templates, simulator: settings.simulator === true, flows: flowsOn, branchPrefix: settings.branchPrefix, profiles: view.presets.filter(x => profileOn(view.settings, x)).map(x => ({ name: x.name, agent: x.agent })) },
             onGlobal: sec => setDialog({ section: sec }),
             schedules: () => setDialog({ schedules: p.id }),
             newSchedule: () => setDialog({ schedules: p.id, make: true }),
@@ -510,7 +510,7 @@ export function Pages({ app }: { app: AppCtx }) {
               key={o.run ?? (o.start ? JSON.stringify(o.start) : o.wf ? JSON.stringify(o.wf) : o.draft ? `draft:${o.draft.id}` : '')}
               view={view}
               projects={view.projects.filter(p => !p.kind)}
-              presets={view.presets.filter(p => !p.off)}
+              presets={view.presets.filter(p => profileOn(view.settings, p))}
               actions={settings.actions}
               at={{ run: o.run, start: o.start, wf: o.wf, draft: o.draft }}
               nav={o.nav}
@@ -647,7 +647,7 @@ export function Pages({ app }: { app: AppCtx }) {
           view={{ ...view, projects: view.projects.filter(p => !p.kind) } /* Terminals and Browsers make theirs with + */}
           // newFor: a project just added may not be in the view yet (projectAdd answers first): the page starts there
           // anyway, not in the selected workspace's project
-          project={newFor && !view.projects.find(p => p.id === newFor)?.kind ? newFor : [ws?.project].find(id => view.projects.some(p => p.id === id && !p.kind))}
+          project={(k => (k === 'scratch' ? NO_PROJECT : newFor && !k ? newFor : undefined))(newFor && view.projects.find(p => p.id === newFor)?.kind) ?? [ws?.project].find(id => view.projects.some(p => p.id === id && !p.kind)) ?? (ws && view.projects.find(p => p.id === ws.project)?.kind === 'scratch' ? NO_PROJECT : undefined) /* No project's: its own pick */}
           agent={settings.agent}
           initial={newInit}
           images={newImages}
@@ -828,7 +828,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
       )}
       {dialog === 'toolbar' && <ToolbarSheet app={app} onClose={() => setDialog(null)} />}
       {dialog === 'drafts' && <DraftsSheet app={app} onClose={() => setDialog(null)} />}
-      {dialog === 'palette' && <Palette items={paletteItems(app)} view={view} forName={ws ? wsName(ws) : undefined} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
+      {dialog === 'palette' && <Palette items={paletteItems(app)} view={view} forName={ws ? wsName(ws) : undefined} here={ws?.id} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
       <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} />
       {dialog === 'ship' && ws && (
         <ShipSheet
@@ -1036,7 +1036,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           name={s?.name}
           picks={{ template: s?.template, preset: s?.preset, where: s?.where, perm: s?.perm, model: s?.model, effort: s?.effort, base: s?.base }}
           templates={tpls.map(t => t.name)}
-          presets={view.presets.filter(x => !x.off).map(x => ({ name: x.name, agent: x.agent }))}
+          presets={view.presets.filter(x => profileOn(view.settings, x)).map(x => ({ name: x.name, agent: x.agent }))}
           git={p?.git !== false}
           onClose={() => setDialog(null)}
           onSubmit={async (name, picked) => {

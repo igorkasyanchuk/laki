@@ -18,6 +18,12 @@ export type Agent = (typeof AGENTS)[number]
 export const AGENT_NAMES: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Antigravity', grok: 'Grok', opencode: 'OpenCode', pi: 'Pi' } // gemini: Antigravity CLI (agy), Gemini CLI's successor; its id stays, so profiles and tabs keep it
 export const isAgent = (s?: string): s is Agent => (AGENTS as readonly string[]).includes(s ?? '')
 export const agentBin = (a: Agent) => (a === 'gemini' ? 'agy' : a) // its command: the id but for agy's
+// Settings › Agents & profiles' On switch (settings.agentsOff): an agent turned off is out of the pickers, not checked and
+// never started (core's agentCmd, ai.ts aiOnce say so instead)
+export const NO_PROJECT = ':none' // wsNew's project for No project's (core.ts scratchProject) before it's made: no project id has a colon
+export const agentOn = (s: { agentsOff?: readonly string[] } | undefined, a?: string) => !a || !(s?.agentsOff ?? []).includes(a)
+export const profileOn = (s: { agentsOff?: readonly string[] } | undefined, p: { off?: boolean; agent?: string }) => !p.off && agentOn(s, p.agent) // a picker's
+export const agentOffSaid = (a: Agent) => `${AGENT_NAMES[a]} is turned off: Settings › Agents & profiles turns it on`
 // how hard an agent thinks, for those that take it (claude and agy --effort, codex model_reasoning_effort, pi --thinking); models: names to
 // suggest (any other goes too: a full name, provider/model for opencode)
 export const EFFORTS: Partial<Record<Agent, string[]>> = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high', 'xhigh'], gemini: ['low', 'medium', 'high', 'xhigh', 'max'], pi: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] }
@@ -373,7 +379,7 @@ export type Project = { unanswered?: number /* Needs you › Unanswered: its age
   rows?: string[] // with seps: its workspaces' and seps' ids in the sidebar's order (others after them)
   notes?: string // Project notes: the user's Markdown (links, how-tos), its ⋯ menu's Notes and Settings; never agents'
   inRepo?: boolean // B6: its notes and memory in its repo (.laki/notes.md, .laki/memory.md: core's notesOf, memoryOf), this Mac's choice; notes and memory here stay as they were meanwhile
-  kind?: 'shells' | 'browsers' // the sidebar's Terminals (shells) or Browsers (quickNew): your home folder, a workspace per terminal or page
+  kind?: 'shells' | 'browsers' | 'scratch' // scratch: No project's (core.ts scratchProject), its workspaces each a plain folder of their own; the sidebar's Terminals (shells) or Browsers (quickNew): your home folder, a workspace per terminal or page
   sort?: WsSort // its workspaces' order in the sidebar (unset: manual, as dragged); a group's own wins
   cap?: Cap // a new workspace's spend cap here, unless its agent's profile has one (cap.ts)
   costWarn?: CostWarn // #3: its workspaces' cost warning amounts, over Settings' (on: false turns it off here)
@@ -968,6 +974,7 @@ export type Settings = {
   customCss?: string // Appearance › Custom CSS, every window's (themes.ts userCss); not over remote access or from an agent (REMOTE_KEYS); Reset the interface clears it
   editorCmd?: string
   agent?: string // the preset new workspaces start
+  agentsOff?: Agent[] // turned off (Agents & profiles' On switch): agentOn
   branchPrefix?: string
   fontSize?: number
   fontFamily?: string
@@ -2078,7 +2085,7 @@ export type KeptArts = { dir: string; path: string; id: string; name: string; pr
 export type UninstallRow = { id: 'cli' | 'skills' | 'daemon' | 'worktrees' | 'data' | 'next'; label: string; detail: string; state: 'todo' | 'done' | 'failed' | 'none' | 'kept' | 'later'; why?: string; cmd?: string }
 // newestAt: when newest was published; offerAt: newest is too young for Settings' Update delay, offered then (-1: the
 // registry gave no date, held back); noDelay: its own updater's (or Homebrew's), the delay doesn't apply
-export type AgentCli = { untested?: true /* its version is newer than Laki was checked with (agentTested.ts) */; newestAt?: number; offerAt?: number; noDelay?: true; id: string; name: string; path?: string; version?: string; newest?: string; how?: string; cmd?: string; running?: number; update?: { tab: string; ws: string; state: 'running' | 'done' | 'failed'; code?: number } }
+export type AgentCli = { off?: true /* turned off (agentsOff): not looked at */; untested?: true /* its version is newer than Laki was checked with (agentTested.ts) */; newestAt?: number; offerAt?: number; noDelay?: true; id: string; name: string; path?: string; version?: string; newest?: string; how?: string; cmd?: string; running?: number; update?: { tab: string; ws: string; state: 'running' | 'done' | 'failed'; code?: number } }
 export type BackupLast = { at: number; file: string; bytes: number }
 export type SafeSuspect = { kind: 'extension' | 'workflow' | 'task'; id: string; name: string; source?: string; project?: string }
 // #1: the Mac short on memory or overloaded (resources.ts loadTick): level 1 elevated, 2 severe; why: what's past its
@@ -2174,7 +2181,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 364
+export const API = 365
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

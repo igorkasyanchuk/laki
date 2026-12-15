@@ -27,6 +27,7 @@ export const KEYS = [
   { id: 'prevPrompt', label: 'Reader: your previous prompt', key: '⌥⌘ArrowUp' }, // Reader.tsx promptJump
   { id: 'nextPrompt', label: 'Reader: your next prompt', key: '⌥⌘ArrowDown' },
   { id: 'next', label: 'Next tab that needs you', key: '⌘J' },
+  { id: 'flipWs', label: 'The workspace you were in before (Tab again with ⌃ down: further back)', key: '⌃Tab' },
   { id: 'sendNext', label: "Send, then the next tab that needs you (the Reader's box, an agent's terminal)", key: '⌥⌘Enter' }, // ⌃⏎ is the terminal's (keyClash)
   { id: 'step', label: "Do the workspace's next step", key: '⌘G' },
   { id: 'later', label: 'Send a message later', key: '⌘L' },
@@ -114,7 +115,7 @@ export const keyFor = (e: Press, m: KeyMap): KeyId | undefined => {
 
 // what else has these keys: another of KEYS (the first takes them), others ([keys, name]: the global hotkey's, the
 // picker's), a fixed one, or the terminal (⌃ without ⌘ or ⌥: ⌃C, ⌃R). '': nothing
-const clashOr = (k: string, named: string | undefined, others: [string, string][]) => named ?? [...others, ...FIXED].find(([c]) => c === k)?.[1] ?? (k.includes('⌃') && !/[⌥⌘]/.test(k) ? 'the terminal (⌃ keys without ⌘ or ⌥ are its own)' : '')
+const clashOr = (k: string, named: string | undefined, others: [string, string][]) => named ?? [...others, ...FIXED].find(([c]) => c === k)?.[1] ?? (k.includes('⌃') && !/[⌥⌘]/.test(k) && !/Tab$/.test(k) ? 'the terminal (⌃ keys without ⌘ or ⌥ are its own)' : '') /* ⌃⇥ reaches a terminal as a plain ⇥ */
 export const keyClash = (id: KeyId, m: KeyMap, others: [string, string][] = []) => {
   const k = m[id]
   if (!k) return ''

@@ -486,6 +486,7 @@
   "wsSpend",
   "wsSplitApply",
   "wsStat",
+  "wsToProject",
   "wsTools",
   "wsTrashList",
   "wsTrashRestore",
@@ -1194,6 +1195,7 @@
   "wsRestore",
   "wsRm",
   "wsSplitApply",
+  "wsToProject",
   "wsTrashList",
   "wsTrashRestore",
   "wsTrashRm",
@@ -1585,6 +1587,7 @@
   "wsSet",
   "wsSpend",
   "wsStat",
+  "wsToProject",
   "wsUpdate"
  ],
  "AGENT_NO": {
@@ -2368,6 +2371,7 @@
   "wsSpend",
   "wsSplitApply",
   "wsStat",
+  "wsToProject",
   "wsTools",
   "wsTrashList",
   "wsTrashRestore",

@@ -46,3 +46,22 @@ test("S27: with no OS sandbox, a sandboxed agent's consult is refused; the user'
   await assert.rejects(rig.rpc('tabConsult', { ws: ws.id, prompt: 'side: x', from: { ws: ws.id, tab: boxed.id } }), /a sandboxed agent can't consult another agent here: no OS sandbox/)
   assert.match((await rig.rpc('tabConsult', { ws: ws.id, prompt: 'side: x' })).answer, /^Answer from p-session/)
 })
+
+test("--schema: a consult's JSON checked, one follow-up naming what was wrong; --quiet prints it alone, exit 1 when it still doesn't match", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'q' })
+  const file = join(rig.home, 'answer.schema.json')
+  writeFileSync(file, JSON.stringify({ type: 'object', required: ['n'], properties: { n: { type: 'integer', minimum: 1 }, tags: { type: 'array', items: { type: 'string' } } }, additionalProperties: false }))
+  const r = await rig.cli('consult', ws.id, '--schema', file, '--quiet', 'json: how many?')
+  assert.equal(r.code, 0, r.err)
+  assert.deepEqual(JSON.parse(r.out), { n: 9, tags: ['a'] })
+  assert.equal(r.err.trim(), '') // --quiet: the JSON alone
+  const loud = await rig.cli('consult', ws.id, '--schema', file, 'json: how many?')
+  assert.match(loud.err, /first answer didn't match \(\$\.n: integer expected, got string\)/)
+  const bad = await rig.cli('consult', ws.id, '--schema', file, 'jsonbad: how many?')
+  assert.equal(bad.code, 1)
+  assert.match(bad.err, /doesn't match the schema.*\$\.n: integer expected, got string/)
+  writeFileSync(file, '[1]')
+  assert.match((await rig.cli('consult', ws.id, '--schema', file, 'json')).err, /a JSON object/)
+})

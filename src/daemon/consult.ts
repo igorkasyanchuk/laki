@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
+import { askJson, schemaOf } from '../shared/jsonSchema.ts'
 import type { ConsultRecord, Preset } from '../shared/types.ts'
 import { aiOnce } from './ai.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
@@ -25,12 +26,13 @@ const SYSTEM = "Another coding agent in Laki asks you one question about the cod
 const fileOf = (ws: string) => join(dir, 'consults', `${ws.replace(/[^\w.-]/g, '_')}.json`)
 export const consultList = (p: { ws?: unknown }) => (readJson<ConsultRecord[]>(fileOf(findWs(String(p.ws ?? '')).id)) ?? []).slice().reverse()
 
-export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; parentTab?: string; signal?: AbortSignal }) {
+export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; schema?: unknown; parentTab?: string; signal?: AbortSignal }) {
   const ws = findWs(String(p.ws ?? ''))
   if (ws.archived) throw new Error(`${ws.name ?? ws.id} is archived: restore it first`)
   if (ws.host) throw new Error(`${ws.name ?? ws.id} runs on an SSH host: consult an agent there with laki ask`)
   const prompt = typeof p.prompt === 'string' ? p.prompt.trim() : ''
   if (!prompt) throw new Error('what to ask (prompt)')
+  const schema = p.schema === undefined ? undefined : schemaOf(typeof p.schema === 'string' ? p.schema : JSON.stringify(p.schema))
   const name = typeof p.preset === 'string' && p.preset.trim() ? p.preset.trim() : 'claude'
   const pre: Preset | undefined = presetNamed(name) ?? presets().find(x => x.agent === name)
   const agent = (pre?.agent ?? name) as (typeof AGENTS)[number]
@@ -40,13 +42,15 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   const effort = str(p.effort, 20) ?? pre?.effort
   modelCheck(agent, model) // a name, never a flag (as a tab's)
   const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
+  // one turn: its answer, a key it read in a file redacted (never kept, nor handed on); cut to ANSWER_MAX as it's kept,
+  // after --schema's check (a long JSON answer whole)
+  const once = async (text: string) => redact(await aiOnce({ prompt: text, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, box: ws, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal: p.signal, onCall: c => Object.assign(rec, { model: c.model, ms: rec.ms + c.ms, ...(c.cost !== undefined && { cost: (rec.cost ?? 0) + c.cost }) }) /* --schema's follow-up: both calls' */ }))
   try {
-    rec.answer = (
-      await aiOnce({ prompt, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, box: ws, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal: p.signal, onCall: c => Object.assign(rec, { model: c.model, ms: c.ms, ...(c.cost !== undefined && { cost: c.cost }) }) })
-    ).slice(0, ANSWER_MAX)
-    rec.answer = redact(rec.answer) // a key it read in a file: never kept, nor handed on
+    // --schema: JSON that matches it, one follow-up naming what didn't (shared/jsonSchema.ts; a one-off each: the question again)
+    const j = schema ? await askJson(once, prompt, schema, true) : undefined
+    rec.answer = (j ? j.answer : await once(prompt)).slice(0, ANSWER_MAX)
     rec.ok = true
-    return { id: rec.id, answer: rec.answer, model: rec.model, ms: rec.ms, ...(rec.cost !== undefined && { cost: rec.cost }) }
+    return { id: rec.id, answer: rec.answer, model: rec.model, ms: rec.ms, ...(rec.cost !== undefined && { cost: rec.cost }), ...(j && { json: j.value, errors: j.errors, tries: j.tries, ...(j.first && { first: j.first }) }) }
   } catch (e) {
     rec.error = (e as Error).message.slice(0, 300)
     throw e

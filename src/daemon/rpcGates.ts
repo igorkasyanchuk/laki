@@ -75,6 +75,7 @@ function boxNo(method: string, p: Params) {
   if (method === 'device' && (p.op === 'windows' || (p.op === 'shot' && String(p.app ?? '').trim()))) no("see other apps' windows (Laki's Screen Recording, not its sandbox's; the simulator is fine)")
   if (method === 'wsUpdate') no('update a branch through Laki (the merge and its git hooks run outside its sandbox)')
   if (method === 'projectAdd') no('add a project (a repo it made, its hooks and config run as you once a workspace starts there)')
+  if (method === 'wsToProject') no('make a folder a project (its hooks and config run as you once a workspace starts there)') // projectAdd's
   if (method === 'tabReopen') no('reopen a closed tab (a terminal, or an agent outside its sandbox)')
   if (method === 'wsRestore') no('restore a workspace (its tabs start again as they were, terminals and their profiles too)')
   if (FILE_EDITS.has(method)) no('change files through Laki (the daemon writes them, not its sandbox)')

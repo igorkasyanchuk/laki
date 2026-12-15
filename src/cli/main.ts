@@ -1,5 +1,6 @@
 // laki: the command line for the daemon. `laki hook <state>` is hook.ts: it never fails or blocks the agent for more
 // than a second.
+import { askJson, schemaOf } from '../shared/jsonSchema.ts'
 import { logSummaryText } from '../shared/logSummary.ts'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs'
@@ -43,9 +44,9 @@ const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and 
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again): to its bot's inbox
 const wsRefs: string[] = [] // laki events' --ws, again and again
-const VALUED = new Set(['about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
+const VALUED = new Set(['schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -130,6 +131,17 @@ async function dashText(what: string, none: string) {
   return t
 }
 const out = (v: unknown, text?: string) => console.log(json || text === undefined ? JSON.stringify(v, null, 2) : text)
+// --schema (laki ask, laki consult): its file read as a schema (shared/jsonSchema.ts); the JSON that matched printed
+// (--quiet: that alone), else its last answer and exit 1 with what's still wrong
+const schemaFlag = () => (typeof flags.schema === 'string' ? schemaOf(readFileSync(flags.schema, 'utf8')) : undefined)
+const jsonOut = (j: { value?: unknown; errors: string[]; answer: string; first?: string[] }) => {
+  if (j.errors.length) {
+    if (!flags.quiet) console.log(j.answer)
+    throw new Error(`its answer doesn't match the schema, a follow-up asked: ${j.errors.slice(0, 10).join('; ')}`)
+  }
+  if (j.first && !flags.quiet) console.error(`its first answer didn't match (${j.first.slice(0, 5).join('; ')}); the follow-up's did`)
+  return out(j.value, JSON.stringify(j.value, null, 2))
+}
 
 // a new workspace's wait: the daemon's submodule checkout's limit (LAKI_SUBS_MS, 10 minutes) and its clone and copies
 const MAKE_MS = 12 * 60_000
@@ -734,18 +746,20 @@ async function main() {
       return out(projects, projects.map(p => `${p.id}  ${p.host ? `${p.host}:` : ''}${p.path}`).join('\n'))
     }
     case 'new': {
-      if (!rest[0]) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
+      const none = !!flags['no-project'] // No project: a plain folder of its own (<data>/scratch/<name>), the words its prompt
+      if (!rest[0] && !none) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
       // .: the project of the workspace this tab is in (an agent's /laki:new)
       const v = process.env.LAKI_WORKSPACE ? ((await rpc('state')) as View) : undefined
       const here = rest[0] === '.' && v?.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
       if (rest[0] === '.' && !here) throw new Error("laki new .: only in a Laki tab ($LAKI_WORKSPACE): name the project")
-      const project = here || rest[0]
+      const project = none ? '' : here || rest[0]
       // a group (the sidebar's heading it goes under: its template and agent too), a prompt template, an agent action
       const str = (f: string) => (flags[f] as string | undefined) || undefined // a valued flag's: always a string
       const prompt = str('prompt') === '-' ? await dashText('laki new … --prompt', 'nothing to start with: stdin is empty') : str('prompt')
-      const k = await newWsKit(rpcAny, { project, prompt: prompt || rest.slice(1).join(' ') || undefined, group: str('group'), template: str('template'), action: str('action'), pr: str('pr'), base: str('base') })
+      const k = await newWsKit(rpcAny, { project, prompt: prompt || rest.slice(none ? 0 : 1).join(' ') || undefined, group: str('group'), template: str('template'), action: str('action'), pr: str('pr'), base: str('base') })
       const o = groupDefaults({
         project,
+        ...(none && { noProject: true }),
         base: str('base'),
         on: str('on'), // stacked on that workspace's branch (stack.ts)
         preset: str('preset') || k.preset,
@@ -1175,8 +1189,10 @@ async function main() {
       const prompt = words.length === 1 && words[0] === '-' ? await dashText('laki consult …', 'nothing to ask') : words.join(' ')
       if (!ws || !prompt) throw new Error('usage: laki consult <ws> [--preset claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"')
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
-      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort') }, 620_000)
-      return out(r, r.answer)
+      const schema = schemaFlag()
+      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort'), ...(schema && { schema }) }, schema ? 1_240_000 : 620_000) // --schema: a follow-up may take a second turn
+      if (schema && !Array.isArray(r.errors)) throw new Error("Laki's daemon is older than this laki: it doesn't know --schema (restart it: laki stop, then open Laki)")
+      return schema ? jsonOut({ value: r.json, errors: r.errors ?? [], answer: r.answer, first: r.first }) : out(r, r.answer)
     }
     case 'sleep': {
       // A18: laki sleep <tab>: its agent stops, its chat kept, woken by a message (an agent: the helper tabs it opened only)
@@ -1280,7 +1296,10 @@ async function main() {
       // laki ask <@name|ws[/tab]> <question> [--wait min]: typed in as its turn ends, then its reply printed
       const [target, ...words] = rest
       if (!target || !words.length) throw new Error('usage: laki ask <@name|ws[/tab]> <question> [--wait minutes]')
-      const said = await askAgent(rpcAny, target, words.join(' '), process.env.LAKI_TAB, Number(flags.wait))
+      const schema = schemaFlag()
+      const send = (q: string) => askAgent(rpcAny, target, q, process.env.LAKI_TAB, Number(flags.wait))
+      if (schema) return jsonOut(await askJson(send, words.join(' '), schema)) // its chat goes on: the follow-up names only what was wrong
+      const said = await send(words.join(' '))
       return out({ answer: said }, said || '(it answered with no text)')
     }
     case 'update': {

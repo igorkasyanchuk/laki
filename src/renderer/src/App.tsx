@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { profileOn, stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -31,6 +31,7 @@ import { takeShare } from './pwa'
 import { sayStore } from './announce'
 import { badgeOf, counted, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
 import { bounceOf, dockProgress, inboxOf, NEEDS, quietSummary, stateOf } from '../../shared/tray'
+import { RunCode } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
 import type { Heavy, SpendView } from './Spend'
 import { turnNext } from './Diff'
@@ -41,7 +42,7 @@ import { PhoneBar, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
-import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, said, pendingWords, shortPath, spinsUntil, USAGE_AT, withPaths, youtubeEmbed } from './text'
+import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { type ShownPop, type ShownWin, useNotices } from './Shown'
@@ -392,8 +393,8 @@ export function App() {
   // shown, not to the first row, which a new workspace (placed on top, or sorted by last active) would take
   const shownWs = useRef<string | null>(null)
   // a kind whose rail button is off (Settings › Appearance › Rail): its projects go in Projects' list
-  const railOf = (k?: RailKind): RailKind => ((k === 'shells' && view?.settings.railShells === false) || (k === 'browsers' && view?.settings.railBrowsers === false) ? 'projects' : (k ?? 'projects'))
-  const rawKind = (w: WorkspaceView): RailKind => view?.projects.find(p => p.id === w.project)?.kind ?? 'projects'
+  const railOf = (kk?: string): RailKind => ((k: RailKind) => (k === 'shells' && view?.settings.railShells === false) || (k === 'browsers' && view?.settings.railBrowsers === false) ? 'projects' : k)(kk === 'shells' || kk === 'browsers' ? kk : 'projects') // No project's (scratch): Projects'
+  const rawKind = (w: WorkspaceView): RailKind => (k => (k === 'shells' || k === 'browsers' ? k : 'projects'))(view?.projects.find(p => p.id === w.project)?.kind)
   const kindOf = (w: WorkspaceView): RailKind => railOf(rawKind(w))
   // one closed, archived or removed: the next row (else the one before), of its project first, then of its rail kind;
   // none of its kind: none (`gone`), so the rail stays where it was and shows the empty view, not another kind's list
@@ -986,6 +987,26 @@ export function App() {
     setWsId(t.workspace)
     setTabByWs(m => ({ ...m, [t.workspace]: t.id }))
     setReviewing(m => (m[t.workspace] ? { ...m, [t.workspace]: false } : m))
+  }, [])
+  // ⌘K's Recent and ⌃Tab: the workspaces you opened, from anywhere (the sidebar, ⌘J, a notification, a link), newest
+  // first (laki.visits). ⌃Tab goes to the one before, Tab again with ⌃ still down one further back; the list holds still
+  // till ⌃ comes up, so only where you land is a visit
+  const flip = useRef<{ list: string[]; i: number } | null>(null)
+  const visited = (id: string) => store('laki.visits', [id, ...load<string[]>('laki.visits', []).filter(x => x !== id)].slice(0, PAL_RECENT))
+  const flipAt = useRef<string | undefined>(undefined)
+  useEffect(() => void ((flipAt.current = ws?.id), ws && !flip.current && visited(ws.id)), [ws?.id])
+  const flipWs = () => {
+    const f = (flip.current ??= { list: load<string[]>('laki.visits', []).filter(id => live.some(w => w.id === id)), i: 0 })
+    if (f.list.length < 2) return void (flip.current = null)
+    f.i = (f.i + 1) % f.list.length
+    setWsId(f.list[f.i])
+  }
+  useEffect(() => {
+    const done = () => (f => f && ((flip.current = null), visited(flipAt.current ?? f.list[f.i])))(flip.current) // where you are as ⌃ comes up (a click meanwhile too)
+    const up = (e: KeyboardEvent) => e.key === 'Control' && done()
+    addEventListener('keyup', up, true)
+    addEventListener('blur', done)
+    return () => (removeEventListener('keyup', up, true), removeEventListener('blur', done))
   }, [])
   const selectGroup = (g: Layout) => selectTab(mru.current.find(id => tabsOf(g).includes(id)) ?? tabsOf(g)[0])
   // narrow shows them flat: kept as they were. To the daemon a moment later (a divider's drag is many)
@@ -1725,6 +1746,17 @@ export function App() {
       </div>
     ) : null
   const onePane = !group || tabsOf(group).length < 2
+  // F6: a shell block's command into a new shell tab of the workspace, typed and not run: the tab shows, ⏎ there
+  // runs it (several lines: one paste, typeInto waits for the new shell's bracketed paste). same (⌥-click): into its
+  // last shell tab at its prompt (one running a program would take it as that program's keys), a new one when none
+  const runIn = async (workspace: string, text: string, same?: boolean) => {
+    const sh = (same && viewRef.current?.tabs.findLast(x => x.workspace === workspace && x.kind === 'shell' && x.status === 'idle' && !x.runs)) || (await call<TabView>('tabNew', { ws: workspace, preset: 'shell' }).catch(() => null))
+    if (!sh) return
+    await call('send', { target: sh.id, text, enter: false }).catch(() => {})
+    selectTab(sh)
+  }
+  // Laki AI's and a bot's chats (a page, the floating chat): the workspace open now, the page closed to show its tab
+  const chatRun = ws ? (text: string, same?: boolean) => void runIn(ws.id, text, same).then(() => setDialog(null)) : undefined
   const readerApi: ReaderApi = {
     next: sent => nextNeed(sent), // Send and next (nextNeed is made further down)
     nextKey: kh('sendNext'),
@@ -1739,15 +1771,7 @@ export function App() {
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
     send: (tab, text) => call('send', { target: tab, text, whenIdle: true, steer: true }),
     ...(hasCap(view, 'artifact.pick') && { artifacts: (t: TabView) => (view?.workspaces.find(w => w.id === t.workspace)?.host ? Promise.reject(new Error("Its agent runs on another machine: the artifacts on this Mac aren't there")) : api.call<ArtPick[]>('artifactPick', { ws: t.workspace })) }), // its box's Artifacts…: paths in the message, on this Mac
-    // F6: a shell block's command into a new shell tab of the workspace, typed and not run: the tab shows, ⏎ there
-    // runs it (several lines: one paste, typeInto waits for the new shell's bracketed paste). same (⌥-click): into its
-    // last shell tab at its prompt (one running a program would take it as that program's keys), a new one when none
-    run: async (t, text, same) => {
-      const sh = (same && viewRef.current?.tabs.findLast(x => x.workspace === t.workspace && x.kind === 'shell' && x.status === 'idle' && !x.runs)) || (await call<TabView>('tabNew', { ws: t.workspace, preset: 'shell' }).catch(() => null))
-      if (!sh) return
-      await call('send', { target: sh.id, text, enter: false }).catch(() => {})
-      selectTab(sh)
-    },
+    run: (t, text, same) => runIn(t.workspace, text, same),
     mentions: t => mentionsOf(viewRef.current, t.workspace), // @ in its box: your other workspaces, your projects
     proof: t => (p => (p?.tab === t.id ? p : undefined))(view?.workspaces.find(w => w.id === t.workspace)?.proof), // the Proof card: its last checked turn's
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),
@@ -1961,7 +1985,7 @@ export function App() {
     window.addEventListener('laki-browse', browse)
     return () => window.removeEventListener('laki-browse', browse)
   }, [])
-  const newIn = (p: Project) => (p.kind ? quickNew(p.kind) : newWs(p.id)) // a project head's +
+  const newIn = (p: Project) => (p.kind === 'shells' || p.kind === 'browsers' ? quickNew(p.kind) : newWs(p.id)) // No project's: the page on it // a project head's +
   // a project's or group's +: a workspace, or a terminal in the project's own folder (API 107; before: a workspace at once)
   const termsOk = hasCap(view, 'project.terminal')
   const termIn = (p: Project, place?: string) => quickNew('shells', undefined, true, { project: p.id, ...(place && { place }) })
@@ -1991,7 +2015,7 @@ export function App() {
   // the actions, once: the ⋯ menus and the palette show the same ones
   const newTabIn = (w: WorkspaceView | null): Action[] => [
     { label: 'Shell', icon: 'terminal', hint: w?.id === ws?.id ? kh('newTab') : undefined, tip: 'A terminal in the workspace\'s folder', run: () => newTab('shell', undefined, w), cmd: () => newTab('shell', undefined, w, true) }, // cmd: ⌘-click or ⌘⏎, a tab of its own, never a split
-    ...(view?.presets ?? []).filter(p => !p.off).map(p => ({ label: p.name, icon: 'agent', sub: p.agent === 'command' ? 'Command' : [AGENT_NAMES[p.agent], p.model].filter(Boolean).join(' · '), tip: `Starts ${p.name} in a new tab here (⌘-click: never in a split)`, run: () => newTab(p.name, undefined, w), cmd: () => newTab(p.name, undefined, w, true) }) as Action),
+    ...(view?.presets ?? []).filter(p => profileOn(settings, p)).map(p => ({ label: p.name, icon: 'agent', sub: p.agent === 'command' ? 'Command' : [AGENT_NAMES[p.agent], p.model].filter(Boolean).join(' · '), tip: `Starts ${p.name} in a new tab here (⌘-click: never in a split)`, run: () => newTab(p.name, undefined, w), cmd: () => newTab(p.name, undefined, w, true) }) as Action),
     { label: 'Command…', icon: 'terminal', tip: 'A tab that runs a command you type', run: () => (w && setWsId(w.id), setDialog('custom')) }, // the dialog is for the selected one
     // Recently closed: the tabs you closed here, newest first (ponytail: listed in the menu itself, no submenu)
     ...(w?.closed ?? []).map((c, i): Action => ({ label: `Reopen ${c.name}`, icon: 'undo', hint: i === 0 && w?.id === ws?.id ? kh('reopenTab') : undefined, sub: [c.kind === 'shell' ? 'Shell' : AGENT_NAMES[c.preset as Agent] ?? c.preset, ago(c.at)].filter(Boolean).join(' · '), tip: c.resumeId ? 'Back in a new tab, its chat resumed' : 'Back in a new tab', run: () => void reopenTab(w, i) })),
@@ -2110,7 +2134,7 @@ export function App() {
     going, group, groupMoves, groups, held, hereCtx, hist, histNav, historyOn, hotkey, quickKey, tellKey, talkKey, inBrowser, info, inReader,
     inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
     listOff, live, made, making, mark, markUnread, moveWs, narrow, needAfter, needing, needsYou, newFor, newImages,
-    newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, notesOn, onboard, onboardDone, openFile, openIn,
+    newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, flipWs, notesOn, onboard, onboardDone, openFile, openIn,
     openInItems, openMenu, wsTabMenu, openPort, openProject, openReview, reviewGo, order, overlapsAt, own, ownWidgets, pageZoom, panelApi,
     panelHost, panelOpen, panelShown, panelKept, panelTab, panelW, peek, peekBox, peekStat, peekTimer, picked, picking, pickKey, pinned,
     pinPlan, placeName, notices, answerNotice, pops, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
@@ -2151,15 +2175,17 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
 
       {narrow && !sideOpen && <div className="drawer-edge" aria-hidden="true" /> /* a swipe from the left edge opens the drawer (Phone.tsx) */}
       <main inert={narrow && sideOpen /* a phone's drawer over it */} className={`main ${wsTint ? 'ws-tint' : ''}`} data-ws-state={ws ? wsState(tabs, !!ws.setup) : undefined} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>
-        {mainOf(app)}
+        <RunCode.Provider value={dialog === 'ai' || botsOf(dialog) ? chatRun : undefined /* Laki AI's and a bot's pages only (a file's or a PR's Markdown: none); the Reader's own wins inside it */}>{mainOf(app)}</RunCode.Provider>
         {!wideBar && statusBar}
         {aiFab && (
           <>
             {aiFloat && (
               <AiFloat>
+                <RunCode.Provider value={chatRun}>
                 <Suspense fallback={null}>
                 <AiPage compact view={view ?? undefined} settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setAiFloat(false)} context={whereNow} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />
                 </Suspense>
+                </RunCode.Provider>
               </AiFloat>
             )}
             {!aiDock ? (

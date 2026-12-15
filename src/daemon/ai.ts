@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
-import { codexCost } from '../shared/types.ts'
+import { agentOffSaid, agentOn, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
@@ -1212,6 +1212,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const userCfg = !!o.perm
   const backend: AiBackend = o.preset?.agent ?? o.via?.backend ?? s.backend ?? 'openrouter' // via: Settings › AI › Backends' Test
   const fast = (!agent && o.fast && s.fastModels?.[backend]?.trim()) || undefined // a quick helper's model (Settings › AI › Fast model)
+  if (isAgent(backend) && !agentOn(state.settings, backend)) throw new Error(agentOffSaid(backend)) // a consult's, the Done check's, Laki AI's on it
   if (backend === 'openrouter' || backend === 'endpoint') return (r => (o.onCall?.({ at: Date.now(), backend, model: r.model ?? backend, in: 0, out: 0, ms: 0, tools: 0, ok: true, ask: o.ask.slice(0, 120), cost: r.cost }, r.text), r.text))(await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast, ...(o.via && { backend }) })) // onCall: its cost (R11's summary); ai-calls.jsonl has the rest
   const pre = o.preset ?? presetOf(o.via ? o.via.preset : s.preset, backend)
   const model = agent ? o.preset!.model : fast || pre?.model?.trim() || s.models?.[backend]

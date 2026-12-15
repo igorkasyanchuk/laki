@@ -746,13 +746,17 @@ export type PalKind = 'for' | 'needs' | 'ws' | 'tab' | 'action'
 const PAL_HEADS: Record<Exclude<PalKind, 'for'>, string> = { needs: 'Needs you', ws: 'Workspaces', tab: 'Tabs', action: 'Actions' }
 export const PAL_RECENT = 30 // laki.recent's length
 export const linkKey = (s: string) => /^\s*(https?:\/\/\S+?\/(?:pull|issues|merge_requests|pull-requests)\/\d+)(?:[/?#]\S*)?\s*$/i.exec(s)?.[1].toLowerCase() // GitHub's, GitLab's, Bitbucket's
-export function paletteGroups<T extends { label: string; hint?: string; kind?: PalKind; find?: string[] }>(items: T[], q: string, recent: string[], forName = 'this workspace', recentMax = 8): { head: string; items: T[] }[] {
+// visits: workspaces by when you last opened one (from anywhere: the sidebar, ⌘J, a link), newest first, the one you're in
+// left out: Recent's workspaces in that order, ahead of what ⌘K ran last; typed, a close call goes to the newer visit
+export function paletteGroups<T extends { label: string; hint?: string; kind?: PalKind; find?: string[]; ws?: string }>(items: T[], q: string, recent: string[], forName = 'this workspace', recentMax = 8, visits: string[] = []): { head: string; items: T[] }[] {
   const kind = (x: T): PalKind => x.kind ?? 'action'
   const head = (k: PalKind) => (k === 'for' ? `For ${forName}` : PAL_HEADS[k])
   const of = (k: PalKind, xs: T[]) => ({ head: head(k), items: xs.filter(x => kind(x) === k) })
   const top = (x: T) => kind(x) === 'for' || kind(x) === 'needs'
+  const visit = (x: T) => (kind(x) === 'ws' && x.ws ? visits.indexOf(x.ws) : -1)
   if (!q.trim()) {
-    const rec = recent.flatMap(l => items.filter(x => x.label === l && !top(x)).slice(0, 1)).slice(0, recentMax)
+    const been = visits.flatMap(id => items.filter(x => kind(x) === 'ws' && x.ws === id).slice(0, 1))
+    const rec = [...been, ...recent.flatMap(l => items.filter(x => x.label === l && !top(x) && !(visits.length && kind(x) === 'ws')).slice(0, 1))].slice(0, recentMax)
     const rest = items.filter(x => !rec.includes(x))
     return [of('for', items), of('needs', items), { head: 'Recent', items: rec }, of('ws', rest), of('tab', rest), of('action', rest)].filter(g => g.items.length)
   }
@@ -767,8 +771,9 @@ export function paletteGroups<T extends { label: string; hint?: string; kind?: P
     const all = `${x.label} ${x.hint ?? ''}`
     const s = fuzzy(q, all) && fuzzy(q, x.label) + 0.5 * fuzzy(q, all)
     const r = recent.indexOf(x.label)
+    const v = visit(x)
     const named = x.label.split(': ')[0].toLowerCase() === name // its name as typed: Board, not onboarding-screens
-    if (s > 0) score.set(x, s + (r < 0 ? 0 : PAL_RECENT - r) * 0.1 + (named ? 100 : 0)) // a recent one wins a close call, not a much better match
+    if (s > 0) score.set(x, s + Math.max(r < 0 ? 0 : PAL_RECENT - r, v < 0 ? 0 : PAL_RECENT - v) * 0.1 + (named ? 100 : 0)) // a recent one wins a close call, not a much better match
   }
   const hits = [...score.keys()].sort((a, b) => score.get(b)! - score.get(a)!)
   // the best match's group first (Enter picks it); the suggestions ahead of an equal one
@@ -1078,8 +1083,15 @@ export const turnFacts = (t: TurnLine, now = Date.now()) =>
   [`${t.count} file${t.count === 1 ? '' : 's'} +${t.add} −${t.del}`, saidTime(t.ended, now), t.started ? tookText(t.ended - t.started) : '', usd(t.cost)].filter(Boolean).join(' · ')
 // F6: a fenced block the Reader offers Run on: a shell's, with something in it and no hidden character (bidi marks,
 // zero-width ones, controls: what runs wouldn't be what's read; then Copy only)
+// A plain block (no language, text) too when it reads as commands (Laki AI and bots fence one as text): up to
+// PLAIN_MAX lines, each starting as a command does (lowercase, ./ ~ / $) and none ending as a sentence does.
+// ponytail: a guess by its look (Run only types it: a wrong one costs a click, nothing runs)
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'shell', 'console'])
-export const canRun = (lang: string | undefined, text: string) => SHELLS.has((lang ?? '').toLowerCase()) && !!runText(text).trim() && !HIDDEN.test(text)
+const PLAIN = new Set(['', 'text', 'txt', 'plaintext'])
+const PLAIN_MAX = 3
+const looksRun = (text: string) => (ls => ls.length <= PLAIN_MAX && ls.every(l => /^\s*[a-z.~/$_]/.test(l) && !/[.!?]\s*$/.test(l)))(text.trim().split('\n').filter(l => l.trim()))
+export const canRun = (lang: string | undefined, text: string) =>
+  (SHELLS.has((lang ?? '').toLowerCase()) || (PLAIN.has((lang ?? '').toLowerCase()) && looksRun(text))) && !!runText(text).trim() && !HIDDEN.test(text)
 // what Run types of a block: no prompt at a line's start (as GitHub's Copy leaves them out), no blank end. A session's
 // block (a `$ ` line and lines without one): its `$ ` lines only, what they printed left out, npm's `> name@1 build`
 // lines too; a command goes on while its line ends in a backslash (the shell's `> ` before the next one taken off).

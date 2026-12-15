@@ -1,7 +1,7 @@
 // The ⋯ and right-click menus of a workspace, a tab, a file and a project: App builds them each render (menusOf)
 // from what appCtx.ts says it reads.
 import { type AppBase, colorOf, WEB, wsName } from './appCtx'
-import { type TabView, type WorkspaceView, againOnEnter, capSpent, capText, FOLD_AFTER, HOME_ACCOUNT, type Project } from '../../shared/types'
+import { profileOn, type TabView, type WorkspaceView, againOnEnter, capSpent, capText, FOLD_AFTER, HOME_ACCOUNT, type Project } from '../../shared/types'
 import { AcctBadge, ask, type MenuItem, markOf, ON, iconItems, TAB_COLORS, askText, type IconName, lettersOf } from './ui'
 import { autoColor, isPage, pendingWords, shortPath } from './text'
 import { isIconName } from '../../shared/icons'
@@ -90,6 +90,13 @@ export function menusOf(app: AppBase) {
     ...runItems(w),
     ...flowMenu(w),
     null,
+    // No project's (a plain folder of its own): it made a project of its own, in place; archived as a worktree is
+    ...(view?.projects.find(p => p.id === w.project)?.kind === 'scratch'
+      ? [
+          { label: 'Make it a project…', icon: 'folder', key: 'p', tip: 'Its folder becomes a project of its own (a git one if it has git by now); the workspace stays, in it', run: () => void ask(`Make ${wsName(w)} a project?`, { text: `${shortPath(w.path)} becomes a project, this workspace its own. Its folder stays where it is.`, ok: 'Make it a project' }).then(y => void (y && call('wsToProject', { ws: w.id }).then(() => done(`${wsName(w)} is a project now`), fail))) } as MenuItem,
+          { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Stops its tabs, keeps its folder; restore it from the No project menu', run: () => archive(w) } as MenuItem,
+        ]
+      : []),
     ...(w.kind === 'worktree'
       ? [
           { label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree off its branch\'s last commit, its agent\'s chat forked too', run: () => forkWs(w) } as MenuItem,
@@ -161,7 +168,7 @@ export function menusOf(app: AppBase) {
         : []),
       ...((t => {
         const other = t?.kind === 'agent' && (t.preset === 'claude' ? 'codex' : t.preset === 'codex' ? 'claude' : undefined)
-        return other && view?.presets.some(p => p.agent === other && !p.off)
+        return other && view?.presets.some(p => p.agent === other && profileOn(view.settings, p))
           ? [{ label: `Continue in ${other === 'codex' ? 'Codex' : 'Claude Code'}`, icon: 'agent', tip: `A ${other === 'codex' ? 'Codex' : 'Claude Code'} tab beside it that reads this chat and the changes so far, then carries on: for a usage limit or a stuck agent. This one stays`, run: () => void call<{ tab: string; name: string }>('tabHandover', { tab: t!.id, to: other }).then(r => (selectTab({ id: r.tab, workspace: t!.workspace }), done(`${r.name} takes over from ${t!.name}`)), () => {}) } as MenuItem]
           : []
       })(ts.length === 1 ? ts[0] : undefined)),

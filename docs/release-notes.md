@@ -3,6 +3,17 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- *No project*: start a workspace for something that isn't in a repo yet, from the new workspace's project menu or `laki new --no-project "<prompt>"`; it gets a folder of its own, and ⋯ › *Make it a project…* turns it into one when it grows.
+- Events that come in together for one agent (a review's comments, a failed check, a push) reach it as one message listing each; while it works they wait as one queued row, *n events: …*.
+- ⌃Tab flips back to the workspace you were in before (press Tab again with ⌃ held to go further back), and ⌘K's *Recent* lists the workspaces you last opened from anywhere.
+- Turn an agent off in Settings › Agents & profiles: it leaves every menu and picker, its version isn't looked at, and nothing starts it.
+- After a restart, agents that didn't come back are told in one notice, with *Retry* and *Details*; each workspace's card says why.
+- `laki ask` and `laki consult` take `--schema f.json`: the answer comes back as JSON that matches it, with one follow-up naming what was wrong, or exit 1; `--quiet` prints the JSON alone.
+- *▷ Run* on a command in Laki AI's and a bot's chats too, and on a plain block that reads as a command: a shell tab opens with it typed, ⏎ there runs it.
+- Bots: closing *Search its chats* no longer leaves copies of it behind, which piled up and could break the page ("l is not a function").
+
 ## 0.96.0 · Dec 14, 2026
 
 - Notes and To-dos update live when Laki AI or a bot changes them; with an edit of yours not saved yet, a bar asks whether to load theirs or keep yours, so neither is lost unseen.

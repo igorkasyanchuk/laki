@@ -71,6 +71,7 @@
     - `laki.needsEarlier`: `1` while Needs you's Earlier row (stale finishes) is unfolded.
     - `laki.limitsTold`: each plan limit window's reset it was told for (`limitsCrossed`: once per reset).
     - `laki.recent`: the palette's last 30 picks, by label: first in it, and ahead of a close match.
+    - `laki.visits`: the workspaces opened, newest first: [visits](visits.md).
     - `laki.md`: the file preview's Markdown mode, `raw` or `rendered`.
     - `laki.zoom`: each tab's ⌘± text size, in points over `settings.fontSize` (App's `sizeOf`; ⌘0 drops it; closed tabs'
       go); Settings and Help zoom with `pageZoom` instead.

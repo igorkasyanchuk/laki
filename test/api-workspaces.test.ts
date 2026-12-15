@@ -3,7 +3,7 @@
 // policy (split from api.test.ts)
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
@@ -29,6 +29,40 @@ test('projects: a second folder of the same name, branches, removal takes local 
   const v = await rig.rpc('state')
   assert.deepEqual(v.projects.map((x: any) => x.id), ['repo-2'])
   assert.deepEqual([v.workspaces, v.tabs], [[], []])
+})
+
+test('No project: a plain folder of its own each, first in the sidebar, archived and restored, then made a project', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const r = await rig.cli('new', '--no-project', '--preset', 'shell', 'Try three CSV parsers')
+  assert.equal(r.code, 0, r.err)
+  const a = (await rig.rpc('state')).workspaces.find((w: { id: string }) => r.out.startsWith(w.id))
+  assert.equal(realpathSync(a.path), join(realpathSync(rig.data), 'scratch', a.id))
+  assert.ok(statSync(a.path).isDirectory())
+  assert.equal(a.kind, 'local')
+  assert.equal(a.branch, '')
+  const b = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'another idea' }) // the page's pick before it's made
+  assert.notEqual(b.path, a.path)
+  const v = await rig.rpc('state')
+  assert.deepEqual([v.projects[0].kind, v.projects[0].name], ['scratch', 'No project']) // the sidebar's first
+  assert.equal(v.projects.filter((p: { kind?: string }) => p.kind === 'scratch').length, 1)
+  const wsOf = async (id: string) => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === id)
+  writeFileSync(join(a.path, 'notes.md'), 'kept')
+  await rig.rpc('wsArchive', { id: a.id })
+  assert.equal((await wsOf(a.id)).archived, true)
+  assert.equal(readFileSync(join(a.path, 'notes.md'), 'utf8'), 'kept') // no git: its folder stays
+  await rig.rpc('wsRestore', { id: a.id })
+  assert.equal((await wsOf(a.id)).archived, false)
+  const p = await rig.rpc('wsToProject', { ws: a.id })
+  assert.equal(p.path, realpathSync(a.path))
+  assert.equal(p.git, false)
+  assert.equal((await wsOf(a.id)).project, p.id)
+  await assert.rejects(rig.rpc('wsToProject', { ws: a.id }), /in a project already/)
+  // a deleted one's folder stays: a new one of the same name gets a folder of its own, never its files
+  await rig.rpc('wsRm', { id: b.id, force: true }).catch(() => rig.rpc('wsRm', { id: b.id }))
+  const c = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'another idea' })
+  assert.notEqual(realpathSync(c.path), realpathSync(b.path))
+  await assert.rejects(rig.rpc('wsFan', { project: ':none', presets: ['claude', 'codex'], prompt: 'x' }), /a race needs worktrees: a git project, not No project/)
 })
 
 test('workspaces: a bad base, what only worktrees do, a failed restore, a gone base branch, a fork without claude', async t => {

@@ -54,6 +54,7 @@ export type Dialog = null | 'toolbar' | 'drafts' | 'chats' | 'scriptLogs' | 'new
   slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt } | { bots: string /* a bot's id, 'new', '': the first */ }
 // the rail layout's kinds (Settings › Appearance › Layout)
 export type RailKind = 'projects' | 'shells' | 'browsers'
+export const quickKind = (k?: string) => k === 'shells' || k === 'browsers' // Terminals' and Browsers': no tasks, steps or peek (No project's, scratch, has them)
 // a place back and forward go to (settings.history): a page (or none: the workspace view) and the workspace selected
 export type Place = { d: Dialog; ws: string | null }
 // a file open in the app (the preview's tabs): its workspace, path and line; an artifact's is read-only; ext: a file
@@ -258,6 +259,7 @@ export type AppBase = {
   newWord: (p: Project) => "New browser" | "New terminal" | "New workspace"
   newWs: (projectId?: string, init?: Partial<NewWsParams>) => void
   nextNeed: (sent?: string) => void
+  flipWs: () => void // ⌃Tab: the workspace before (App's laki.visits)
   notesOn: boolean
   onboard: { done: string[]; seen?: boolean | undefined; off?: boolean | undefined }
   onboardDone: Set<string>
@@ -312,7 +314,7 @@ export type AppBase = {
   rail: boolean
   railBar: false | React.JSX.Element
   railKind: RailKind
-  railOf: (k?: RailKind) => RailKind
+  railOf: (k?: string) => RailKind // a project's kind (scratch: projects)
   rawKind: (w: WorkspaceView) => RailKind
   readerOn: boolean
   readSwitch: (id?: string) => ReactNode // U2: Terminal | Reader for a tab (App)

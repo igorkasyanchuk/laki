@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { get } from 'node:http'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { INSTALL, notInstalled, tabAgent } from '../src/shared/install.ts'
 import { API, LABS } from '../src/shared/types.ts'
-import { fresh, running, sleep, until } from './helpers.ts'
+import { connect, fresh, running, sleep, until } from './helpers.ts'
 
 test('single instance: a second daemon exits', async t => {
   const rig = await fresh(t)
@@ -106,6 +106,40 @@ test('resume after a daemon restart: agents get --resume <id>, shells start fres
   assert.deepEqual(cx.args.slice(0, 2), ['resume', thread])
   const v = await rig.rpc('state')
   assert.deepEqual(v.tabs.map((t: any) => [t.name, t.status === 'exited']), [['claude', false], ['codex', false], ['shell', false]])
+})
+
+test("agents that didn't resume after a restart: one notice naming them, each a Needs you card with why; Retry starts them again", async t => {
+  const rig = await fresh(t, { env: { LAKI_RESUME_WATCH: '1500' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'api-fix' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'codex', name: 'docs' })
+  const ok = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fine' })
+  const claude = await until(async () => (t => t.resumeId && t)(await rig.tab(a.id)), 'session id')
+  await until(async () => (await rig.tab(ok.id)).resumeId, 'its session id')
+  await rig.tab(b.id)
+  await rig.stop()
+  // a chat the agent no longer has (it exits 1), and a folder gone meanwhile (its start throws)
+  const s = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8'))
+  s.tabs.find((x: { id: string }) => x.id === claude.id).resumeId = 'gone-1'
+  writeFileSync(join(rig.data, 'state.json'), JSON.stringify(s))
+  renameSync(b.path, `${b.path}.away`)
+  await rig.start()
+  const w = await connect(rig)
+  const n = (await until(() => w.events.find(e => e.ev === 'notice' && /didn't resume/.test(e.title)), 'the notice', 15000)) as { id: string; title: string; text: string; choices: string[] }
+  assert.equal(n.title, "2 agents didn't resume")
+  assert.match(n.text, /api-fix, docs|docs, api-fix/)
+  assert.deepEqual(n.choices, ['Retry', 'Details'])
+  assert.equal(w.events.filter(e => e.ev === 'notice').length, 1) // one, quiet till then
+  const tabs = (await rig.rpc('state')).tabs as { workspace: string; failed?: string }[]
+  assert.match(tabs.find(x => x.workspace === a.id)!.failed!, /Didn't resume after the restart: ended with code 1/)
+  assert.match(tabs.find(x => x.workspace === b.id)!.failed!, /is gone/)
+  assert.equal(tabs.find(x => x.workspace === ok.id)!.failed, undefined)
+  // Retry: its folder back, it starts (resumed) and its card goes
+  renameSync(`${b.path}.away`, b.path)
+  const runs = rig.fakeLog().filter(l => l.bin === 'codex').length
+  await w.call('alertAnswer', { id: n.id, choice: 'Retry' })
+  await until(() => rig.fakeLog().filter(l => l.bin === 'codex').length === runs + 1, 'codex started again')
+  await until(async () => !((await rig.rpc('state')).tabs as { workspace: string; failed?: string }[]).find(x => x.workspace === b.id)!.failed, 'its card gone')
 })
 
 test("a restart's tabs start in turn: the rest wait as asleep, a look, a message or a shown workspace starts one now", async t => {

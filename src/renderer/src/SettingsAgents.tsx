@@ -1249,7 +1249,9 @@ export function AgentVersions({ openTab }: { openTab?: (tab: string) => void }) 
             <input type="checkbox" aria-label={`Pick ${a.name}`} disabled={!can(a)} checked={picked.includes(a.id)} onChange={e => setPicked(p => (e.target.checked ? [...p, a.id] : p.filter(x => x !== a.id)))} />
             <span className="grow">
               <b>{a.name}</b>{' '}
-              {!a.path ? (
+              {a.off ? (
+                <span className="muted small">turned off</span>
+              ) : !a.path ? (
                 <span className="muted small">not installed</span>
               ) : (
                 <span className="small" data-tip={`${a.path}${a.cmd ? ` · updates with: ${a.cmd}` : ''}`}>

@@ -81,3 +81,11 @@ says so). A starter never sets args, env, cmd (but Cursor's and Copilot's own), 
 Settings edit (settingsSet, the window's only), each after its agent's last profile (`placed`); App's toast's Undo
 takes out only the ones it added (an edit since stays; through onSave once the page is closed). U27's rows: renderer/profile-rows.md. Not installed: only known while the daemon's own list is in
 use (no saved profiles). The old *Add a profile for…* select went: every agent it offered is a tab.
+
+An agent turned off (Settings › Agents & profiles › *On*, `settings.agentsOff`, kept by SETTINGS_KEPT, an agent may
+not set it: gates.ts AGENT_SETTINGS_NO): types.ts `agentOn`, `profileOn` (a profile's own switch and its agent's) keep it
+out of every picker (menus.ts, panels.tsx, Dialogs.tsx, Schedules.tsx, ExtCfg.tsx, Settings.tsx); agentCmd.ts refuses to
+start it (`agentOffSaid`: a tab, a host's, a resume), ai.ts `aiOnce` a backend on it (consult, Done check, Laki AI),
+accounts.ts `agentModels` asks it nothing and agentCli.ts `agentVersions` gives `{ off: true }` without running it;
+doctor leaves it out. Turning the default agent off picks another (Settings.tsx `agentSet`). Tested in
+`test/agents.test.ts` (codex).

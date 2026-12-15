@@ -11,7 +11,7 @@ import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '.
 import { Terminal } from '@xterm/xterm'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
-import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
+import { agentOn, profileOn, type Agent, CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
@@ -125,6 +125,7 @@ export type AppSettings = Paint & {
   customCss?: string // Appearance › Custom CSS: the user's rules over the app's (App's <style>)
   editorCmd?: string
   agent?: string | null // the preset new workspaces start (null: none set, claude's)
+  agentsOff?: Agent[] // Agents & profiles' On switches (shared/types.ts agentOn)
   branchPrefix?: string
   fontSize?: number
   fontFamily?: string
@@ -844,6 +845,14 @@ export function SettingsPage(p: {
   const [menuSlot, openMenu] = useMenu()
   const opening = (k: number) => (setOpened(o => [...o, k]), setJustMade(k))
   const emptyProfile = (agent: Preset['agent']) => (k => ((keys.current[presets.length] = k), opening(k), setPresets([...presets, { name: freeProfile(agent === 'command' ? 'command' : agent), agent, ...wrapNew(agent) }])))(Math.random())
+  // an agent's On switch: off, out of the pickers and never started (shared/types.ts agentOn); the default agent's
+  // turned off: the first profile of another that's on takes its place
+  const agentSet = (a: Agent, on: boolean) => {
+    const off = on ? (s.agentsOff ?? []).filter(x => x !== a) : [...new Set([...(s.agentsOff ?? []), a])]
+    const def = presets.find(x => x.name === (s.agent || 'claude'))?.agent ?? s.agent ?? 'claude'
+    const next = !on && def === a ? presets.find(x => x.agent !== 'command' && profileOn({ agentsOff: off }, x))?.name : undefined
+    set({ agentsOff: off, ...(next && { agent: next }) }) // [] when none: settingsSet merges, and an undefined key never gets there
+  }
   const profileGroups = [...new Set<Preset['agent']>([...ACCOUNT_AGENTS, ...presets.map(x => x.agent)])]
   // U28: Quick add's (QuickAdd.tsx) after their agent's profiles; Undo takes out only those (an edit since stays; saved at once, the page closed)
   const [quick, setQuick] = useState<string | null>(null)
@@ -1326,7 +1335,7 @@ export function SettingsPage(p: {
               <h2>General</h2>
               <Group title="New workspaces" hint="What starts in a new workspace's first tab" act={
                   <select aria-label="New workspaces start" value={s.agent || 'claude'} onChange={e => set({ agent: e.target.value })}>
-                    {presets.filter(p => !p.off || p.name === s.agent).map(p => (
+                    {presets.filter(p => profileOn(s, p) || p.name === s.agent).map(p => (
                       <option key={p.name}>{p.name}</option>
                     ))}
                     <option value="shell">shell</option>
@@ -2901,6 +2910,11 @@ export function SettingsPage(p: {
               </div>
               {profileGroups.map(agent => (
                 <Group key={agent} id={`profiles-${agent}`} title={agent === 'command' ? 'Commands' : AGENT_NAMES[agent]} act={hookSays(agent)} hint={isAccountAgent(agent) ? 'Accounts: its sign-ins. New sessions start on the default (a profile can pick one); a tab keeps its own, and its menu restarts it on another' : undefined}>
+                  {agent !== 'command' && (
+                    <Switch className="switch-row" on={agentOn(s, agent)} onChange={on => agentSet(agent, on)}>
+                      <Says title="On" hint="Off: out of every menu and picker, its version not looked at, and nothing starts it" />
+                    </Switch>
+                  )}
                   {(agent === 'claude' || agent === 'codex' || agent === 'pi') && p.typeIn && (
                     <details className="sees-box">
                       <summary>What it sees: its rules and MCP servers</summary>
@@ -2952,7 +2966,7 @@ export function SettingsPage(p: {
                 title="MCP servers"
                 hint="For every project's agents, given as they start (a project's own add to these; the same name: the project's); never written into the agents' own config"
                 list={s.mcp}
-                profiles={presets.filter(x => !x.off)}
+                profiles={presets.filter(x => profileOn(s, x))}
                 onChange={mcp => set({ mcp })} // [] is none (mcpOk): undefined would be left out of the call, the old list kept
                 onImport={p.call && { find: () => p.call!<{ found: McpFound[] }>('mcpImport', {}).then(r => r.found), copy: pick => p.call!<{ added: string[] }>('mcpImport', { pick }).then(r => r.added) }}
                 share={p.call && mcpShareOf(p.call)}

@@ -3,6 +3,7 @@
 // onto another column, makes one with the default agent; a click on a card opens its workspace, a right click (or ⋯)
 // is its menu: open, archive, delete; Done's ⋯ archives the merged ones. A to-do takes screenshots and files pasted or dropped
 // in: their paths go after its text as it starts.
+import { quickKind } from './appCtx'
 import { type DragEvent, type FormEvent, type MouseEvent, useEffect, useState } from 'react'
 import { AgentMap, type MapLook } from './AgentMap'
 import { hasCap } from '../../shared/caps'
@@ -51,7 +52,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
   }, [])
   const [pick, setPick] = useState('')
   const lift = useLift() // a to-do card dragged: lifted, a gap where it was (ui.tsx)
-  const projects = view.projects.filter(p => !p.kind) // Terminals and Browsers: no tasks
+  const projects = view.projects.filter(p => !quickKind(p.kind)) // Terminals and Browsers: no tasks
   const project = projects.some(p => p.id === pick) ? pick : (projects[0]?.id ?? '') // one picked, else the first (projects come and go)
   const [text, setText] = useState('')
   const [images, setImages] = useState<Img[]>([])

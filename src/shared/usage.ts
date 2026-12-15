@@ -38,6 +38,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
             [--race claude,codex]   a race: the same prompt to each, a worktree each (Compare in the app); --fan too
             [--no-setup]            without the project's setup script (.worktreeinclude's files still copied)
             [--mcp a,b] [--no-mcp c] [--no-skill d]  its MCP servers on or off, skills off (an agent's: its own workspace's choice)
+  laki new --no-project "<prompt>"     No project: the agent in a plain folder of its own (<data>/scratch/<name>), no git;
+                                    the app's ⋯ › Make it a project… turns it into one
             [--tab <agent[:model]|command>]   another tab there, again and again: an agent or profile (no prompt:
                                     laki send gives it one) or a command in a terminal tab (an agent's: asked in the
                                     app first); started now, so not with --at or --after-limit
@@ -78,10 +80,12 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki name <name>                            in an agent's tab: its @name, for other agents' send and ask
   laki bell <ws|tab> [--off]                  told once when it next finishes, asks, fails or hits a limit
   laki sleep <tab>                            its agent stops, its chat kept; a message wakes it (an agent: its own helpers)
-  laki consult <ws> [--preset p] [--model m] [--effort e] "<question>"   one answer from another agent there, read only, no tab
+  laki consult <ws> [--preset p] [--model m] [--effort e] [--schema f.json] [--quiet] "<question>"   one answer from another agent there, read only, no tab
   laki quiet [30m|1h|on|off]                  no notifications, sounds, cards or pushes for a while; on: until off; off: a summary
   laki agents [--json]                        the named agents, wherever they run
-  laki ask <@name|ws[/tab]> <question> [--wait min]   ask another agent; prints its reply (15 minutes at most)
+  laki ask <@name|ws[/tab]> <question> [--wait min] [--schema f.json] [--quiet]   ask another agent; prints its reply (15 minutes at most)
+                                    --schema: its answer as JSON that matches that JSON Schema, one follow-up naming what
+                                    was wrong, exit 1 if it still doesn't (laki consult too); --quiet: the JSON alone
   laki wait <ws>[/<tab>]… [--timeout 20m] [--json]   until none of their agents works, then a line each: idle (its
                                               last answer) or waiting (what it asks); exit 0 all idle, 2 one waits, 3 timed out
   laki wait-on "<what>" [--ws ws] | --done    your workspace waits on something (CI, a deploy, a reply): out of the
@@ -338,6 +342,7 @@ script (laki run <ws> setup runs it later). --at starts its agent later, --after
   laki new shop --pr 118 --prompt "Fix the failing test"
   laki new shop --link 118 --prompt "Review this PR"   about it, its branch not checked out
   laki new shop --race claude,codex --prompt "…"       a race: one worktree each
+  laki new --no-project "Try three ways to parse this CSV"   no project: a folder of its own
   laki new shop --no-setup --perm acceptEdits --fast --prompt "…"   no setup script; edits without asking, fast
   laki new . --name api --prompt "…" --tab codex --tab "npm run dev"   a worker with a second agent and its dev server
   laki new shop --group Reviews --template review --prompt "#118"   under Reviews, through your review template
