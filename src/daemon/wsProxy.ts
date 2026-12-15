@@ -8,8 +8,8 @@
 // ponytail: local workspaces only (an SSH host's or a codespace's port is forwarded elsewhere); a tab started before the
 // server listens (the daemon's first tick) has no $LAKI_URL; two workspace ids alike but for case or punctuation in
 // one project share an address (the oldest wins)
-import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { connect } from 'node:net'
+import { Agent, createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { connect, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { AddressInfo } from 'node:net'
 import type { Workspace } from '../shared/types.ts'
@@ -70,16 +70,31 @@ function target(req: IncomingMessage) {
   const w = host.endsWith('.localhost') ? state.workspaces.find(x => wsHost(x) === host) : undefined
   return w && !ownPorts().includes(w.port) && w.port !== port ? w.port : undefined
 }
+// R21: a connection to a port here, on the loopback address that answered last (a dev server on localhost may listen on
+// ::1 alone: Node's own do), else on the other one, before a byte of the request is sent
+const hosts = new Map<number, '127.0.0.1' | '::1'>()
+function dial(to: number, done: (e: Error | null, s?: Socket) => void) {
+  const first = hosts.get(to) ?? '127.0.0.1'
+  const at = (host: '127.0.0.1' | '::1') => {
+    const s = connect(to, host)
+    const no = (e: Error) => (host === first ? at(first === '::1' ? '127.0.0.1' : '::1') : done(e))
+    s.once('error', no).once('connect', () => (s.off('error', no), hosts.set(to, host), done(null, s)))
+  }
+  at(first)
+}
+const agent = Object.assign(new Agent({ keepAlive: true, timeout: 5000 }), { createConnection: (o: { port?: number | string | null }, done: (e: Error | null, s?: Socket) => void) => void dial(Number(o.port), done) }) // keepAlive as node's own agent
 const fwd = (req: IncomingMessage) => ({ 'x-forwarded-host': String(req.headers.host ?? ''), 'x-forwarded-proto': 'http', 'x-forwarded-for': req.socket.remoteAddress ?? '127.0.0.1' })
 const NONE = "No Laki workspace has this address (Settings › General › Workspace addresses lists how they're made)\n"
 
 function serve(req: IncomingMessage, res: ServerResponse) {
   const to = target(req)
   if (!to) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' }).end(NONE)
-  const up = request({ host: '127.0.0.1', port: to, method: req.method, path: req.url, headers: { ...req.headers, ...fwd(req) } }, r => {
+  const up = request({ agent, host: '127.0.0.1', port: to, method: req.method, path: req.url, headers: { ...req.headers, ...fwd(req) } }, r => {
     res.writeHead(r.statusCode ?? 502, r.statusMessage, r.rawHeaders) // as given: each Set-Cookie its own
+    r.on('error', () => res.destroy()) // its server went mid-answer: the browser's ends too, never left waiting
     r.pipe(res)
   })
+  res.on('close', () => res.writableEnded || up.destroy()) // the browser gone (a tab closed on an event stream): its server's end too
   up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end(`Nothing listens on its port ${to} ($PORT) yet: start its dev server\n`)))
   req.on('error', () => up.destroy())
   req.pipe(up)
@@ -90,13 +105,16 @@ function upgrade(req: IncomingMessage, sock: Duplex, head: Buffer) {
   sock.on('error', () => {})
   const to = target(req)
   if (!to) return void sock.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
-  const up = connect(to, '127.0.0.1', () => {
-    const h = Object.entries(fwd(req)).flat()
-    const raw = [...req.rawHeaders, ...h].reduce((s, v, i) => s + (i % 2 ? `${v}\r\n` : `${v}: `), '')
+  dial(to, (e, up) => {
+    if (e || !up) return void sock.destroy()
+    if (sock.destroyed) return void up.destroy()
+    up.on('error', () => sock.destroy())
+    sock.on('close', () => up.destroy())
+    const h = fwd(req)
+    const own = req.rawHeaders.filter((_, i, all) => !Object.hasOwn(h, all[i - (i % 2)].toLowerCase())) // what it says of its own address never reaches the server: ours alone
+    const raw = [...own, ...Object.entries(h).flat()].reduce((s, v, i) => s + (i % 2 ? `${v}\r\n` : `${v}: `), '')
     up.write(`${req.method} ${req.url} HTTP/1.1\r\n${raw}\r\n`)
     if (head.length) up.write(head)
     up.pipe(sock).pipe(up)
   })
-  up.on('error', () => sock.destroy())
-  sock.on('close', () => up.destroy())
 }

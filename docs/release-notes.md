@@ -10,6 +10,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A link in a block an answer draws (`laki-ui`) says where it goes as you point at it, and asks before it opens a site the block doesn't name.
 - Settings sync leaves out `.env` files, keys (`.pem`, `.key`) and links in extensions and workflows, and stops on a private key or an `API_KEY=…` line as it does on a token.
 - A sandboxed agent in *No project* reads its own folder, not the other ones there.
+- A workspace's own address reaches a dev server that listens on `::1` alone (as `localhost` in Node often does), and closing a page ends its event streams at the server.
 
 ## 0.97.0 · Dec 15, 2026
 

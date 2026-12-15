@@ -40,7 +40,8 @@
 - Workspace addresses (F5, `daemon/wsProxy.ts`): a server on 127.0.0.1 (`PREFERRED` 5254, else any port; core.ts `load`
   starts it, unref'd) maps a request's Host `<label(ws.id)>.<label(project name)>.localhost` (a project whose label
   another's has: `-<its id>`) to that live, local workspace's `$PORT` (never an SSH host's or a codespace's, nor one of
-  `ownPorts()`): HTTP (its own Host kept, `X-Forwarded-*` added, the answer's raw headers back) and upgrades (its
+  `ownPorts()`), on 127.0.0.1 or ::1 (R21, `dial`: the one that answered last, else the other): HTTP (its own Host kept, `X-Forwarded-*` Laki's
+  alone, the answer's raw headers back; a browser gone ends the request at the server) and upgrades (its
   request line and headers written to a socket, then piped both ways); any other Host a 404, a port with nothing on it a
   502 that says so. `WorkspaceView.url` and the tabs' `$LAKI_URL` are `http://<host>:<port>` once it listens;
   `settings.wsUrls` false closes it (`wsProxyOn`, on every view). main's `local` (guards.ts: the Preview's first page,

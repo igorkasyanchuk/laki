@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, request, type Server } from 'node:http'
 import { connect } from 'node:net'
+import type { Duplex } from 'node:stream'
 import { fresh, until } from './helpers.ts'
 
 const get = (port: number, host: string, path = '/') =>
@@ -83,4 +84,59 @@ test('workspace addresses: distinct hosts, HTTP and WebSocket to its $PORT, 404 
   await rig.rpc('settingsSet', { wsUrls: false })
   await until(async () => !(await rig.rpc('state')).workspaces.some((x: { url?: string }) => x.url), 'no addresses')
   await until(() => get(port, host).then(() => false, () => true), 'the port closed')
+})
+
+// R21: a dev server that listens on ::1 alone (Node's localhost), and one whose browser goes: an event stream's end
+test("a server on ::1 alone: HTTP and WebSocket through, its own forwarded headers replaced; a browser gone ends its stream", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'six' })
+  const url = (await until(async () => (await rig.rpc('state')).workspaces.find((x: { id: string }) => x.id === a.id)?.url, 'its address')) as string
+  const host = new URL(url).host
+  const port = Number(new URL(url).port)
+  const open = new Set<Duplex>()
+  let streams = 0
+  let up = ''
+  const srv = createServer((req, res) => {
+    if (req.url !== '/events') return void (async () => { let body = ''; for await (const d of req) body += d; res.end(`${req.method} ${body}`) })()
+    streams++
+    res.writeHead(200, { 'content-type': 'text/event-stream' }).write('data: hi\n\n')
+    res.on('close', () => streams--)
+  })
+  srv.on('connection', s => (open.add(s), s.on('close', () => open.delete(s))))
+  srv.on('upgrade', (req, sock, head) => {
+    up = req.rawHeaders.join('\n')
+    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n${head}`) // what came with the request, echoed too
+    sock.pipe(sock)
+  })
+  const on = (at: string) => new Promise<boolean>(ok => srv.once('error', () => ok(false)).listen(a.port, at, () => ok(true)))
+  if (!(await on('::1'))) return t.skip('no ::1 here, or its port is taken')
+  t.after(() => (open.forEach(s => s.destroy()), srv.close()))
+  assert.deepEqual(await get(port, host), { status: 200, body: 'GET ' })
+  // the first request's body isn't lost to the address that refused: a fresh proxy's first, on a port it hasn't met
+  const post = await new Promise<string>((ok, no) => {
+    const r = request({ host: '127.0.0.1', port, method: 'POST', headers: { host }, agent: false }, res => {
+      let body = ''
+      res.on('data', d => (body += d)).on('end', () => ok(body))
+    })
+    r.on('error', no).end('the body')
+  })
+  assert.equal(post, 'POST the body')
+  const said = await new Promise<string>((ok, no) => {
+    const s = connect(port, '127.0.0.1', () => s.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: echo\r\nConnection: Upgrade\r\nX-Forwarded-For: 203.0.113.9\r\nx-forwarded-host: evil.example\r\nX-Custom: kept\r\n\r\nping`))
+    let got = ''
+    s.on('data', d => (got += d, got.endsWith('ping') && (s.end(), ok(got)))).on('error', no)
+  })
+  assert.match(said, /^HTTP\/1\.1 101 /)
+  assert.ok(!/203\.0\.113\.9|evil\.example/.test(up) && up.includes('X-Custom\nkept') && up.includes(`x-forwarded-host\n${host}`), up)
+  // an event stream whose browser goes: its server sees it within a second
+  await new Promise<void>((ok, no) => {
+    const r = request({ host: '127.0.0.1', port, path: '/events', headers: { host }, agent: false }, res => res.once('data', () => (r.destroy(), ok())))
+    r.on('error', no).end()
+  })
+  await until(() => streams === 0, "the stream's end at its server", 1000)
+  // it listens on 127.0.0.1 now (restarted): the other address again
+  open.forEach(s => s.destroy())
+  await new Promise(ok => srv.close(ok))
+  if (await on('127.0.0.1')) assert.equal((await get(port, host)).status, 200)
 })
