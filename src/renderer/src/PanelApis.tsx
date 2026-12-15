@@ -45,6 +45,7 @@ export function panelApisOf(r: PanelApisIn) {
     openFile: file => void call('openIn', { ws: w.id, app: 'editor', file }).catch(() => {}),
     preview: (path, line) => openFile({ ws: w.id, path, line }),
     ...(hasCap(view, 'diff.space') && { noSpaceOk: true }),
+    paths: view?.projects.find(p => p.id === w.project)?.paths,
     changes: (uncommitted, noSpace, path) => api.call<Changes>('diff', { ws: w.id, uncommitted, ...(noSpace && { noSpace }), ...(path && { path }) }),
     prChanges: () => api.call<Changes>('prDiff', { ws: w.id }),
     sinceChanges: noSpace => api.call<Changes>('diff', { ws: w.id, since: true, ...(noSpace && { noSpace }) }),

@@ -19,7 +19,9 @@ import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact } from './share.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
-import { simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { schemaAgain } from '../shared/jsonSchema.ts'
+import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from './flowSchema.ts'
+import { answerAsk, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -38,6 +40,7 @@ import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { hostScript, hostUp, live as hostLive, sshOpts } from './hosts.ts'
 import { fetchPublic, localUrl, refuseOwnPort } from './netAddr.ts'
+import { wsDir } from './sparse.ts'
 
 const MAX_FILE = 256 << 10
 const FLOWS_KEPT = 100 // ended runs kept (live ones always)
@@ -45,7 +48,6 @@ const RUN_TIMEOUT = 10 // a run block's minutes, unless it says
 const CALL_TIMEOUT = 2 // an AI call's or a webhook's
 const BODY_MAX = 10 << 20 // a webhook's file
 const WAIT_TIMEOUT = 60 // a wait block's
-const ANSWER_MAX = 20000 // an agent's answer kept in a variable
 const BREAKS_MAX = 100 // a run's breakpoints
 // flowStart's breakpoints and step (the canvas's dots, the user's; never an agent's start): block ids; step: parked first
 const breaksOf = (o: { breakpoints?: unknown; step?: unknown }) => ({
@@ -425,10 +427,6 @@ const blockOf = (r: FlowRun, id?: string) => r.flow.blocks.find(b => b.id === id
 const hostOf = (r: FlowRun, id?: string) => (id ? [...r.flow.blocks, ...(r.inner ?? [])].find(b => b.kind === 'each' && b.children?.some(c => c.id === id)) : undefined)
 const scopeOf = (id?: string) => (id?.includes('/') ? id.slice(0, id.lastIndexOf('/')) : undefined) // a called block's call block
 const wsOf = (r: FlowRun) => state.workspaces.find(w => w.id === r.ws)
-const clip = (s: string, n = 100) => {
-  const l = String(s ?? '').trim().split('\n')[0]
-  return l.length > n ? `${l.slice(0, n - 1)}…` : l
-}
 
 export function flowGet(o: { id: string }): FlowRun {
   on()
@@ -683,12 +681,12 @@ function simWhat(r: FlowRun, b: Block, vars: Record<string, string>): string {
     case 'agent': {
       const acts = (l?: RunAction[]) => l?.filter(a => a.target !== 'shell')
       const action = findAction(acts(state.settings?.actions), acts(state.projects.find(p => p.id === r.project)?.config?.actions), b.use)
-      return [`${b.agent || 'claude'}${b.use && !action ? ` (no agent action “${b.use}” here)` : ''}:`, ...[action && stamp(action.text, Date.now()), b.text].filter(t => t?.trim()).map(t => dataFill(r, t!, vars)), b.out?.length ? outAsk(b.out) : b.json && jsonAsk].filter(Boolean).join('\n\n')
+      return [`${b.agent || 'claude'}${b.use && !action ? ` (no agent action “${b.use}” here)` : ''}:`, ...[action && stamp(action.text, Date.now()), b.text].filter(t => t?.trim()).map(t => dataFill(r, t!, vars)), answerAsk(b)].filter(Boolean).join('\n\n')
     }
     case 'run':
       return `$ ${f(b.cmd)}`
     case 'llm':
-      return [b.system && `system: ${dataFill(r, b.system, vars)}`, dataFill(r, b.text ?? '', vars), b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
+      return [b.system && `system: ${dataFill(r, b.system, vars)}`, dataFill(r, b.text ?? '', vars), (b.schema || b.out?.length) && answerAsk(b)].filter(Boolean).join('\n\n')
     case 'decide':
       return [...(b.qs ?? []).map(q => `${q.name}?`), f(b.text)].filter(Boolean).join('\n')
     case 'webhook':
@@ -828,6 +826,8 @@ function enter(r: FlowRun, b: Block, again = false, cut = false): void {
 function leave(r: FlowRun, b: Block, exit: string, why: string, you = false): void {
   if (r.meter?.block === b.id) counted(r) // its agent's turn, ended (or given up on): its cost, even when the run moved on
   if (!live(r) || r.cur !== b.id || r.wait?.kind === 'hold') return // a late event: the run moved on, ended, or is parked
+  why = scrub(r, why) // it quotes an answer: kept (a decision, a stuck card), so masked as the log is
+  if (b.schema && BAD_EXITS.includes(exit)) keepVars(r, b, {})
   const usd = spanClose(r, b.id)?.cost
   if (!you && BAD_EXITS.includes(exit) && retry(r, b, why, usd)) return
   decide(r, b, exit, why, you, usd)
@@ -1180,7 +1180,8 @@ function agent(r: FlowRun, b: Block) {
   const action = findAction(g, own, b.use)
   if (b.use && !action) throw new Error(`no agent action “${b.use}” here (Settings › Actions, or the project's)${(x => (x.length ? `: ${x.join(', ')}` : ''))(mergeActions(g, own).map(a => a.slug ?? a.name))}`)
   const vars = varsOf(r)
-  const prompt = [...[action && stamp(action.text, Date.now()), b.text].filter(t => t?.trim()).map(t => dataFill(r, t!, vars)), b.out?.length ? outAsk(b.out) : b.json && jsonAsk].filter(Boolean).join('\n\n')
+  const prompt = [...[action && stamp(action.text, Date.now()), b.text].filter(t => t?.trim()).map(t => dataFill(r, t!, vars)), answerAsk(b)].filter(Boolean).join('\n\n')
+  delete r.fixing // asked anew: both its tries again
   const preset = b.agent || 'claude'
   const ag = agentOf(preset)
   if (ag === 'command') throw new Error(`${preset} is a command, not an agent: it doesn't say when it's done`)
@@ -1339,17 +1340,44 @@ turnEnds.add((tab: Tab, o: { last?: string; limit?: number; failed: boolean }) =
     }
     if (tab.resumeId) for (const [k, id] of Object.entries(r.tabs)) if (id === tab.id && k.startsWith('run:')) (r.resume ??= {})[k] = tab.resumeId
     // JSON mode: its answer is the JSON it ended with (none: its words, and said)
-    const j = b.json ? lastJson(String(o.last ?? '')) : undefined
-    if (b.json && j === undefined && o.last && !o.failed) say(r, `${blockName(b)}: no JSON in its answer (its words kept)`)
-    const last = scrub(r, String(o.last ?? ''))
-    r.vars[`steps.${b.id}.answer`] = j !== undefined ? scrub(r, JSON.stringify(j)).slice(0, ANSWER_MAX) : last.slice(-ANSWER_MAX) // JSON: its start, as out:'s
-    if (b.out?.length) outs(r, b, last)
+    const a = agentAnswer(b, o, x => scrub(r, x))
+    if (a.noJson) say(r, `${blockName(b)}: no JSON in its answer (its words kept)`)
     if (o.last) say(r, `${tab.name} answered`, String(o.last))
     Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
+    if (a.errors.length && r.fixing !== b.id) {
+      setTimeout(() => fixTurn(r, b, tab.id, a.errors), AFTER_TURN)
+      continue
+    }
+    delete r.fixing
+    keepVars(r, b, a.vars)
+    if (b.out?.length) outs(r, b, scrub(r, String(o.last ?? '')))
+    const no = o.failed ? `${tab.name} failed: ${clip(o.last ?? '')}` : a.errors.length ? unmatched(b, a.errors, (line, detail) => say(r, line, detail)) : ''
     // on after core's deliver (800 ms: the agent redraws its prompt after the hook), so what was queued goes first
-    setTimeout(() => leave(r, b, o.failed ? 'error' : 'next', o.failed ? `${tab.name} failed: ${clip(o.last ?? '')}` : o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`), AFTER_TURN)
+    setTimeout(() => leave(r, b, no ? 'error' : 'next', no || (o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`)), AFTER_TURN)
   }
 })
+
+// X22: a block with a schema (shared/jsonSchema.ts): its answer's JSON checked, asked for once more when it doesn't match
+// (an agent's: a turn more in the same tab, naming what was wrong, one past the run's turns: at most), then its error way.
+// What it gives: flowSchema.ts
+function fixTurn(r: FlowRun, b: Block, tab: string, errors: string[]) {
+  if (!live(r) || r.cur !== b.id || r.wait) return // stopped, or moved on
+  const text = schemaAgain(errors)
+  try {
+    const queued = !!send(tab, text).queued
+    if (queued && r.meter) metered(r, b, tabOf(tab)!, false) // your turn goes first: the first answer's cost counted now
+    Object.assign(r, { fixing: b.id, turns: r.turns + 1, wait: { kind: 'agent', tab, ...(queued && { queued: text }), since: Date.now(), used: 0 } satisfies FlowWait })
+    say(r, `${blockName(b)}: its answer doesn't match its schema: asked once more`, text)
+    touch()
+  } catch (e) {
+    leave(r, b, 'error', `its answer doesn't match its schema (${clip(errors[0], 80)}), and it can't be asked again: ${(e as Error).message}`)
+  }
+}
+// what a request gave into the run's variables, a schema's fields from an earlier visit gone first ({}: it gave none)
+function keepVars(r: FlowRun, b: Block, vars: Record<string, string>) {
+  if (b.schema) for (const k of Object.keys(r.vars)) if (k.startsWith(`steps.${b.id}.json.`)) delete r.vars[k]
+  for (const [k, v] of Object.entries({ ...noFields(b), ...vars })) r.vars[k] = scrub(r, v) // a webhook's response, a model's answer
+}
 
 // its agent asks (a permission prompt, a question with a menu): the run waits too, with the agent's choices as its
 // buttons and Stop the run last. Core posts the tab's notification: the run posts none of its own
@@ -1438,7 +1466,7 @@ function hostFirst(r: FlowRun, b: Block, ws: Workspace, f: () => void) {
 function spawnIn(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, string>) {
   if (ws.host) return onHost(r, ws, cmd, vals)
   const storage = storageOf(ws)
-  return spawn(shell, ['-lc', cmd], { cwd: ws.path, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), ...vals, CI: '1' } })
+  return spawn(shell, ['-lc', cmd], { cwd: wsDir(ws), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), ...vals, CI: '1' } })
 }
 // an SSH host's workspace: the command there, on the host's connection (hosts.ts sshOpts), as a script on its stdin
 // (hostScript: its folder, then the project's env and the run's values exported, each quoted as data, never on a command
@@ -1515,7 +1543,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       if (got.cost) r.cost = (r.cost ?? 0) + got.cost // spent, even when it was stopped meanwhile
       spanEnd(r, sp, Date.now(), got.cost ?? 0)
       if (!mine()) return
-      for (const [k, v] of Object.entries(got.vars)) r.vars[k] = scrub(r, v)
+      keepVars(r, c, got.vars)
       if (c.out?.length && got.text !== undefined) outs(r, c, scrub(r, got.text))
       const ok = !BAD_EXITS.includes(got.exit)
       done[c.id] = got.exit
@@ -1553,7 +1581,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
       const preset = b.agent || 'claude'
       const ag = agentOf(preset)
       if (ag === 'command') return ok({ exit: 'error', why: `${preset} is a command, not an agent: it doesn't say when it's done`, vars: {} })
-      const prompt = [dataFill(r, b.text ?? '', vars), b.out?.length ? outAsk(b.out) : b.json && jsonAsk].filter(Boolean).join('\n\n')
+      const prompt = [dataFill(r, b.text ?? '', vars), answerAsk(b)].filter(Boolean).join('\n\n')
       const perm = permOf(r.flow, b, ag)
       const at = ((r.parAt ??= {})[par.id] ??= {})
       const same = chat !== undefined ? alive(at[b.id]) : undefined // back after a restart: its own tab
@@ -1618,6 +1646,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         go()
       }
       let ending = false // its end taken: done once core's deliver is past
+      let fixing = false // X22: asked once more
       parEnds.set(tab.id, o => {
         if (over || ending) return
         const t = alive(tab.id)
@@ -1631,16 +1660,25 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         }
         parLimit.delete(tab.id)
         ending = true
-        const j = b.json ? lastJson(String(o.last ?? '')) : undefined
-        const last = scrub(r, String(o.last ?? ''))
+        const a = agentAnswer(b, o, x => scrub(r, x))
         if (o.last) say(`${tab.name} answered`, String(o.last))
+        if (a.errors.length && !o.limit && !fixing)
+          return void setTimeout(() => {
+            if (over) return
+            const text = schemaAgain(a.errors)
+            try {
+              queued = send(tab.id, text).queued ? text : undefined
+            } catch (e) {
+              return done({ exit: 'error', why: (e as Error).message, vars: {} })
+            }
+            ;[fixing, ending] = [true, false]
+            r.turns++
+            say(`${blockName(b)}: its answer doesn't match its schema: asked once more`, text)
+            go()
+          }, AFTER_TURN)
+        const no = o.limit ? `${tab.name} hit its usage limit, and its tab is gone` : o.failed ? `${tab.name} failed: ${clip(o.last ?? '')}` : a.errors.length ? unmatched(b, a.errors, say) : ''
         // on after core's deliver (800 ms), as an agent block's turn
-        setTimeout(() => done({
-          exit: o.failed || o.limit ? 'error' : 'next',
-          why: o.limit ? `${tab.name} hit its usage limit, and its tab is gone` : o.failed ? `${tab.name} failed: ${clip(o.last ?? '')}` : o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`,
-          vars: { [`steps.${b.id}.answer`]: j !== undefined ? scrub(r, JSON.stringify(j)).slice(0, ANSWER_MAX) : last.slice(-ANSWER_MAX) },
-          text: last,
-        }), AFTER_TURN)
+        setTimeout(() => done({ exit: no ? 'error' : 'next', why: no || (o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`), vars: a.vars, text: scrub(r, String(o.last ?? '')) }), AFTER_TURN)
       })
     })
 }
@@ -1794,7 +1832,7 @@ async function sent(r: FlowRun, b: Block, send: Send) {
     const got = await send(q.signal, (line, detail) => say(r, line, detail))
     if (got.cost) r.cost = (r.cost ?? 0) + got.cost // spent, even when the run stopped meanwhile
     if (!q.mine()) return
-    for (const [k, v] of Object.entries(got.vars)) r.vars[k] = scrub(r, v) // a webhook's response, a model's answer
+    keepVars(r, b, got.vars)
     if (b.out?.length && got.text !== undefined) outs(r, b, scrub(r, got.text))
     if (got.unsure?.length) return unsure(r, b, got.unsure)
     leave(r, b, got.exit, got.why)
@@ -1805,11 +1843,16 @@ async function sent(r: FlowRun, b: Block, send: Send) {
 
 // an AI call: the prompt (and out:'s ask) to OpenRouter, its answer as {{steps.<id>.answer}}
 function llmSend(b: Block, vars: Record<string, string>, ask: string, f: (text: string, vars: Record<string, string>) => string = fill): Send { // f: a run's dataFill (W1); Test's: as typed
-  const prompt = [f(b.text ?? '', vars), b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
+  const prompt = [f(b.text ?? '', vars), !b.schema && b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
   return async (signal, say) => {
     say(`${blockName(b)}: asks ${b.model || 'Settings › AI’s model'}`, prompt)
-    const a = await aiComplete({ model: b.model, prompt, system: b.system && f(b.system, vars), temperature: b.temperature, json: b.json ?? !!b.out?.length, signal, ask, from: 'workflows' })
-    say(`${a.model} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, a.text)
+    const call = async (prompt: string) => {
+      const a = await aiComplete({ model: b.model, prompt, system: b.system && f(b.system, vars), temperature: b.temperature, json: b.schema ? b.schema.type === 'object' : (b.json ?? !!b.out?.length), signal, ask, from: 'workflows' }) // JSON mode answers with an object only
+      say(`${a.model} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, a.text)
+      return a
+    }
+    if (b.schema) return typedSend(b, prompt, true, call, say, e => why(e, b.timeout ?? CALL_TIMEOUT))
+    const a = await call(prompt)
     return { exit: 'ok', why: `${a.model}: “${clip(a.text, 80)}”`, vars: { [`steps.${b.id}.answer`]: a.text.slice(-ANSWER_MAX) }, text: a.text, cost: a.cost }
   }
 }
@@ -1819,7 +1862,7 @@ function llmSend(b: Block, vars: Record<string, string>, ask: string, f: (text: 
 // run's too. Off, paused, gone, past its spend a day: the block's error. W10: a timeout or a stop ends its turn too (one
 // still waiting never starts)
 function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
-  const text = [dataFill(r, b.text ?? '', vars), b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
+  const text = [dataFill(r, b.text ?? '', vars), !b.schema && b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
   return async (signal, say) => {
     const ref = (b.bot ?? '').trim().toLowerCase()
     const bot = state.bots?.find(x => x.id === ref || x.name.toLowerCase() === ref)
@@ -1827,9 +1870,17 @@ function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
     botMay(bot)
     if (botsPaused()) throw new Error('bots are paused: Resume on the Bots page')
     say(`${blockName(b)}: asks ${bot.name}`, text)
-    const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
-    const answer = (a.text ?? '').trim()
-    say(`${bot.name} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, answer)
+    const call = async (text: string) => {
+      const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
+      const answer = (a.text ?? '').trim()
+      say(`${bot.name} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, answer)
+      return { text: answer, cost: a.cost }
+    }
+    // X22: the second ask says which answer it's about: another's turn may have come between in its chat
+    let was = ''
+    if (b.schema) return typedSend(b, text, false, async t => (a => ((was = a.text), a))(await call(was ? `About your answer to this workflow that began “${clip(was.replace(/\s+/g, ' '), 120)}”: ${t}` : t)), say, e => why(e, b.timeout ?? CALL_TIMEOUT))
+    const a = await call(text)
+    const answer = a.text
     return { exit: 'ok', why: `${bot.name}: “${clip(answer, 80)}”`, vars: { [`steps.${b.id}.answer`]: answer.slice(-ANSWER_MAX) }, text: answer, cost: a.cost }
   }
 }
@@ -2201,7 +2252,7 @@ export async function flowAnswer(o: { id: string; n: number; text?: string }) {
       r.wait = { kind: 'agent', tab, since: Date.now(), used: w.used }
       return nudge(r, b, r.wait, Date.now()), r
     }
-    if (label === 'Skip it') return esc(r, b, tab, () => ((r.vars[`steps.${b.id}.answer`] = ''), leave(r, b, 'next', 'you skipped it', true))), r
+    if (label === 'Skip it') return esc(r, b, tab, () => (keepVars(r, b, { [`steps.${b.id}.answer`]: '' }), leave(r, b, 'next', 'you skipped it', true))), r
     decide(r, b, 'again', `you: ${label}`, true)
     return esc(r, b, tab, () => tryAgain(r, b)), r
   }

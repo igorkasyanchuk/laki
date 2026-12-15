@@ -24,6 +24,7 @@ import { changed, hook, presetOf, rtOf, save, state } from './core.ts'
 import { acpSignedOut, acpWaiting } from './signin.ts'
 import { chatTold } from './meters.ts' // A5: the Reader told as its chat grows
 import { toolGate } from './widgetEvents.ts'
+import { wsDir } from './sparse.ts'
 
 export const ACP_VERSION = 1
 // no fs, no terminal, said outright: the schema's defaults (gemini 0.4's ACP refuses an initialize without fs)
@@ -183,7 +184,7 @@ export class AcpPty implements Pty {
       const init = await this.call('initialize', { protocolVersion: ACP_VERSION, clientCapabilities: NONE, clientInfo: { name: 'laki', title: 'Laki', version: '1' } })
       if (init?.protocolVersion !== ACP_VERSION) throw new Error(`it speaks ACP ${init?.protocolVersion ?? '?'}; Laki speaks ${ACP_VERSION}`)
       const t = state.tabs.find(x => x.id === this.tab)
-      const cwd = state.workspaces.find(w => w.id === t?.workspace)?.path ?? process.cwd()
+      const cwd = (w => (w ? wsDir(w) : process.cwd()))(state.workspaces.find(w => w.id === t?.workspace))
       let s: Result | undefined
       // its chat, loaded: the agent replays it as updates (the Reader's), then answers
       if (this.resume && t?.resumeId && init.agentCapabilities?.loadSession) {

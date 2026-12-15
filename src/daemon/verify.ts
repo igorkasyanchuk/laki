@@ -33,12 +33,14 @@ import { failsLine, testFails } from '../shared/testFails.ts'
 import type { TestFails } from '../shared/testFails.ts'
 import { findingsOf, opinionAgent } from '../shared/opinion.ts'
 import type { Finding } from '../shared/opinion.ts'
+import { wsDir } from './sparse.ts'
 
 // a test's path as the worktree has it (the Check card opens it there): an absolute one inside it made relative
 function failsIn(ws: Workspace, f?: TestFails): TestFails | undefined {
   if (!f) return
   const roots = [ws.path, (() => { try { return realpathSync(ws.path) } catch { return ws.path } })()].map(r => `${r}/`)
-  return { ...f, tests: f.tests.map(t => (root => (root ? { ...t, file: t.file!.slice(root.length) } : t))(t.file && roots.find(r => t.file!.startsWith(r)))) }
+  const at = wsDir(ws) === ws.path ? '' : ws.paths![0] // F6: its script ran there, and names its files from there
+  return { ...f, tests: f.tests.map(t => (root => (root ? { ...t, file: t.file!.slice(root.length) } : at && t.file && existsSync(join(ws.path, at, t.file)) ? { ...t, file: `${at}/${t.file}` } : t))(t.file && roots.find(r => t.file!.startsWith(r)))) }
 }
 const STEP_MIN = Number(process.env.LAKI_CHECK_MIN) || 10 // a script's minutes (tests' fewer)
 const OUT_LINES = 60
@@ -114,7 +116,7 @@ function step(ws: Workspace, name: CheckStepName, cmd: string, own = true): Prom
     )
   }
   const storage = storageOf(ws)
-  return ran(ws, name, cmd, own, spawn(shell, ['-lc', cmd], { cwd: ws.path, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), CI: '1' } }))
+  return ran(ws, name, cmd, own, spawn(shell, ['-lc', cmd], { cwd: wsDir(ws), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), CI: '1' } }))
 }
 // its output, time limit and end; script: what goes to its stdin (a host's), else none
 function ran(ws: Workspace, name: CheckStepName, cmd: string, own: boolean, child: ChildProcess, script?: string): Promise<{ code: number; out: string; raw: string; late: boolean }> {

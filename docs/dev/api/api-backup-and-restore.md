@@ -100,7 +100,7 @@
   `<data>/consults/<ws>.json` (0600, the newest 50; the answer through share.ts `redact`), a `consult` event; `consultList` reads them, newest first (Info's
   *Consultations*, the `consults` cap; an agent its own workspace's only: `OWN_READS`).
   `schema` (`--schema f.json`, the file read by the CLI; API 365): `shared/jsonSchema.ts` `askJson` asks for JSON only, checks
-  it (`schemaErrors`: type, properties, required, additionalProperties, items, enum, const, bounds; `jsonIn` takes the
+  it (`schemaErrors`: type, properties, required, additionalProperties, items, enum, const, bounds, anyOf, oneOf, pattern (node's vm, 100 ms), format's date-time, uri and email; `jsonIn` takes the
   whole answer, a json fence, or the braces), and asks once more with what was wrong, the question again (a one-off has
   no chat); the result adds `json`, `errors` ([]: it matched), `tries`, `first`. `laki ask --schema` runs the same
   through `askAgent`, its follow-up naming only what was wrong (the agent's chat goes on); exit 1 when it still fails.

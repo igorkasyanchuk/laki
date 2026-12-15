@@ -554,6 +554,8 @@ export const GATES: Record<string, Gate> = {
   viewTick: { who: 'open', agent: 'ok', remote: 'answer', read: true, client: { scope: 'read', ws: null } },
   voiceModels: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   voiceLocalFind: { who: 'from', agent: { no: "read this Mac's programs for the user's voice settings" }, remote: 'full' },
+  voiceLiveChunk: { who: 'from', agent: { no: "use the user's voice transcription" }, remote: 'answer' }, // B5: as voiceText's, a piece at a time
+  voiceSpend: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   voiceSuggest: { who: 'from', agent: { no: "read words from the user's prompts" }, remote: 'no' },
   voiceText: { who: 'from', agent: { no: "use the user's voice transcription" }, remote: 'answer', telegram: 'answer' }, // answer: the mic on the phone's prompt boxes (Reader's too), your words written down, nothing sent; telegram: a voice note heard
   voiceWords: { who: 'from', agent: { no: "read the user's voice vocabulary" }, remote: 'no' },

@@ -51,7 +51,7 @@ export type Dialog = null | 'toolbar' | 'drafts' | 'chats' | 'scriptLogs' | 'new
   | { phoneAt: string; name: string } /* Continue on phone: the link (pwa.ts continueLink) and what it opens */ | { wsTools: string } | { sep: string;
   id?: string } | { logs: string; title: string; back?: Dialog } | { attachPr: string } | { importWt: string } | { importChats: string } | { ciLog: string;
   job: string; name: string; url?: string } | { notes: string } | { project: string; tab?: ProjectTab } | { specs: string; of?: string; kind?: PlanKind;
-  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt } | { bots: string /* a bot's id, 'new', '': the first */ }
+  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt } | { bots: string /* a bot's id, 'new', '': the first */; thread?: string /* that side thread of its open beside its chat */ }
 // the rail layout's kinds (Settings › Appearance › Layout)
 export type RailKind = 'projects' | 'shells' | 'browsers'
 export const quickKind = (k?: string) => k === 'shells' || k === 'browsers' // Terminals' and Browsers': no tasks, steps or peek (No project's, scratch, has them)

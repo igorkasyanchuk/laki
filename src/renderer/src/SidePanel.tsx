@@ -11,7 +11,7 @@ import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
-import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
+import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import type { Deck } from '../../daemon/slides'
@@ -55,6 +55,7 @@ export type PanelApi = {
   prChanges: () => Promise<Changes> // the PR's whole diff, as GitHub has it
   turnChanges: (n?: number, noSpace?: boolean) => Promise<Changes> // an agent's last turn's (turns.ts turnDiff); n: a kept turn's (F1)
   sinceChanges?: (noSpace?: boolean) => Promise<Changes> // R11: from your last review's mark to now (diff since)
+  paths?: string[] // F6: its project's folders in a monorepo: Changes and Review show those first (Diff.tsx useInPaths)
   noSpaceOk?: boolean // the daemon takes noSpace (cap diff.space): Hide whitespace shown
   commitChanges?: (sha: string, noSpace?: boolean) => Promise<Changes> // Changes' Since: only what changed after that commit of the branch (diff since <sha>)
   prHeadOf?: (sha: string) => string | undefined // the PR (#n, !n) of another workspace whose head that commit is: a stack's parent, marked in Since's list
@@ -396,8 +397,10 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const toggle = (p: string) => setOpen(o => (o.has(p) ? (o.delete(p), new Set(o)) : new Set(o.add(p))))
   const sp = useSplit() // side by side, as GitHub's split view; the last one picked, one column under 900px (T18)
   const split = sp.split
-  const ht = useHideTests(project, d?.files ?? []) // Hide tests: kept for the project, Review's too
-  const files = (d?.files ?? []).filter(ht.keep)
+  const ip = useInPaths(project, wsApi.paths, d?.files ?? []) // F6: the project's own folders first, Review's too
+  const ours = (d?.files ?? []).filter(ip.keep)
+  const ht = useHideTests(project, ours) // Hide tests: kept for the project, Review's too
+  const files = ours.filter(ht.keep)
   const gn = useGenerated(files) // generated files: out of Expand all; Show generated opens them
   useEffect(() => setOpen(o => new Set(gn.all ? [...o, ...gn.gens] : [...o].filter(p => !gn.gens.has(p)))), [gn.all])
   // expand arrows (the full review's): the worktree's file, or the PR head's for the PR's diff
@@ -549,8 +552,9 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
           </div>
         )}
         {vw.err && <div className="warn small pad">{vw.err}</div>}
+        <OutsideLine h={ip} />
         <OnlyTests h={ht} />
-        {d && !files.length && !ht.all && <div className="muted small pad">{inTurn ? 'That turn changed nothing.' : all ? `${prName(pr!)} changes nothing.` : scope === 'uncommitted' ? 'Nothing uncommitted: every change is in a commit. Branch shows them.' : `No changes: the branch is where ${d.base} is, and nothing is uncommitted.`}{!all && pr && pr.forge !== 'gitlab' ? ` ${prName(pr)} above shows the PR's.` : ''}</div>}
+        {d && !files.length && !ip.all && !ht.all && <div className="muted small pad">{inTurn ? 'That turn changed nothing.' : all ? `${prName(pr!)} changes nothing.` : scope === 'uncommitted' ? 'Nothing uncommitted: every change is in a commit. Branch shows them.' : `No changes: the branch is where ${d.base} is, and nothing is uncommitted.`}{!all && pr && pr.forge !== 'gitlab' ? ` ${prName(pr)} above shows the PR's.` : ''}</div>}
         {tree
           ? fileTree(files, dirsShut).map(r =>
               'dir' in r ? (

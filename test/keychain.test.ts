@@ -3,7 +3,7 @@
 // read with Laki closed (settings.allowHeadless) is kept plain in the Keychain and read with no window, wrapped again
 // once taken out. Through the daemon, on the fake security (test/fakes/keychain-security, LAKI_KEYCHAIN=1)
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_SETTINGS_NO, REMOTE_KEYS } from '../src/daemon/gates.ts'
@@ -106,4 +106,49 @@ test('key files in plain text: moved into the Keychain as the daemon starts; one
   assert.equal(readFileSync(join(rig.home, 'keychain', 'Laki AI__openrouter'), 'utf8'), KEY)
   assert.deepEqual((await rig.rpc('stateOwn')).secretsLeft.map((k: any) => k.name), ['telegram'])
   for (const said of [JSON.stringify(await rig.rpc('stateOwn')), JSON.stringify(await rig.rpc('doctor')), rig.out]) for (const s of [KEY, EP, 'fake-line-one']) assert.equal(said.includes(s), false, 'never a value')
+})
+
+// R27: secrets.ts keep() names a kept secret in the state only once keychain.ts has its value stored; a store that fails
+// (the Keychain refuses, then the disk) leaves both the state and the value in memory as they were
+test("a laki secret kept for next time: named only once its value is stored; a store that fails keeps the one before, and the ask open", async t => {
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), SECURITY, { mode: 0o755 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const app = await connect(rig)
+  t.after(() => app.ws.close())
+  let go = () => {}
+  const wraps: string[] = []
+  app.ws.on('message', raw => (m => m.ev === 'kcWrap' && (wraps.push(m.op), (go = () => void app.call('kcWrapped', { req: m.req, value: fake(m.op, m.value) }))))(JSON.parse(String(raw))))
+  await app.call('kcWrapper', { on: true })
+  const ask = async () => {
+    const asked = rig.rpc('secretAsk', { label: 'Stripe key', from: { tab: tab.id } }) as Promise<{ path: string }>
+    return { asked, id: (await until(async () => (await rig.tab(ws.id)).secret, 'the card')).id }
+  }
+  const kept = async () => (await rig.rpc('stateOwn')).secretsKept as { at: number }[] | undefined
+  const one = await ask()
+  let given = false
+  const give = rig.rpc('secretGive', { id: one.id, value: 'fake-secret-one', keep: 'project' }).then(() => (given = true))
+  await until(() => wraps.length, 'the app asked to wrap it')
+  assert.equal(await kept(), undefined, 'not named while its value is in memory only')
+  assert.equal(given, false, 'nor given yet')
+  go()
+  await give
+  assert.equal(readFileSync((await one.asked).path, 'utf8'), 'fake-secret-one')
+  const was = (await kept())!
+  assert.equal(was.length, 1)
+  // another value in its place: the Keychain refuses it and its folder can't be written
+  const two = await ask()
+  writeFileSync(join(rig.home, 'security-fails'), '')
+  chmodSync(join(rig.data, 'secrets'), 0o500)
+  const no = assert.rejects(rig.rpc('secretGive', { id: two.id, value: 'fake-secret-two', keep: 'project' }), /EACCES|permission/)
+  await until(() => wraps.length > 1, 'its wrap')
+  go()
+  await no.finally(() => chmodSync(join(rig.data, 'secrets'), 0o700))
+  assert.deepEqual(await kept(), was, 'the state as it was')
+  // the ask still waits, and the one kept before is what it gives
+  await rig.rpc('secretGive', { id: two.id, saved: true })
+  assert.equal(readFileSync((await two.asked).path, 'utf8'), 'fake-secret-one')
+  assert.ok(!rig.out.includes('fake-secret'), 'in no log')
 })

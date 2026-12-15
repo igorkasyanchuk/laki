@@ -9,6 +9,7 @@ import { taskTitle } from '../shared/types.ts'
 import { homeDir } from './accounts.ts'
 import { addTab, presets, state, wsNew } from './core.ts'
 import { chatOf } from './share.ts'
+import { wsDir } from './sparse.ts'
 import { sideSessions } from './turns.ts'
 
 export type OutsideChat = { agent: 'claude' | 'codex'; id: string; title: string; at: number; ws?: string }
@@ -59,7 +60,7 @@ export function chatList(p: { project: string }): OutsideChat[] {
   if (proj.host || proj.kind) return []
   // each folder the chats may have run in: the project's (no workspace: its own folder's) and its live workspaces'
   const at = new Map<string, string | undefined>()
-  for (const w of state.workspaces.filter(w => w.project === proj.id && !w.archived && !w.host)) at.set(w.path, w.id).set(real(w.path), w.id)
+  for (const w of state.workspaces.filter(w => w.project === proj.id && !w.archived && !w.host)) for (const d of new Set([w.path, wsDir(w)])) at.set(d, w.id).set(real(d), w.id)
   at.set(proj.path, at.get(proj.path)).set(real(proj.path), at.get(real(proj.path)))
   const open = new Set([...state.tabs.map(t => t.resumeId).filter(Boolean), ...sideSessions()]) // in Laki already, a side chat's fork too
   const out: OutsideChat[] = []

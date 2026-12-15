@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { aiRpc, findSessions, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
 import { aiTotals } from '../src/shared/types.ts'
+import { audioMs } from '../src/shared/voiceModels.ts'
 import { PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
 import { connect, fixtureWidgets, fresh, openrouter, reply, seen, sleep, tokenOf, until } from './helpers.ts'
 
@@ -263,6 +264,87 @@ test("voice: the cloud's recording goes to OpenRouter's speech-to-text with the 
   assert.equal(or.hits.length, 12) // 3 tries at most
 })
 
+// B5: what's written down in the cloud is in the AI log: its length, its model, its dollars, never a word or a sound of it
+// ms of quiet as a 16 kHz WAV, as the renderer's wavOf writes one
+const wavFor = (ms: number) => {
+  const b = Buffer.alloc(44 + ms * 32)
+  b.write('RIFF', 0)
+  b.writeUInt32LE(b.length - 8, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt32LE(32000, 28)
+  b.write('data', 36)
+  b.writeUInt32LE(b.length - 44, 40)
+  return b.toString('base64')
+}
+test("voice: a recording's length, off its WAV (chunks before its sound, a piped one's sizes) or its ogg", () => {
+  const chunk = (id: string, body: Buffer, size = body.length) => (h => (h.write(id, 0), h.writeUInt32LE(size >>> 0, 4), Buffer.concat([h, body])))(Buffer.alloc(8))
+  const fmt = Buffer.alloc(16)
+  fmt.writeUInt32LE(32000, 8)
+  const wav = (...parts: Buffer[]) => Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE', 'latin1'), ...parts]).toString('base64')
+  assert.equal(audioMs(wavFor(2500)), 2500)
+  assert.equal(audioMs(wav(chunk('JUNK', Buffer.alloc(28)), chunk('fmt ', fmt), chunk('FLLR', Buffer.alloc(4008)), chunk('data', Buffer.alloc(64000)))), 2000)
+  assert.equal(audioMs(wav(chunk('fmt ', fmt), chunk('LIST', Buffer.alloc(26)), chunk('data', Buffer.alloc(32000), 0xffffffff))), 1000, "ffmpeg's, piped")
+  const page = (ms: number) => (b => (b.write('OggS', 0), b.writeBigInt64LE(BigInt(ms * 48), 6), b))(Buffer.alloc(40))
+  assert.equal(audioMs(Buffer.concat([page(0), page(20), page(3400)]).toString('base64')), 3400)
+  for (const no of ['', 'x', Buffer.from('RIFF').toString('base64'), wav(), wav(chunk('data', Buffer.alloc(9))), Buffer.from('OggS').toString('base64')]) assert.equal(audioMs(no), 0)
+})
+test('voice: each cloud recording is counted (length, model, dollars; nothing said); Cloud live takes pieces, one at a time, called off by its end', async t => {
+  const or = await openrouter(t, [{ text: 'the pineapple password' }, { text: 'pineapple two', usage: { cost: 0.25 } }, { text: 'pineapple three' }, { text: ' Pineapple piece ' }, { text: 'pineapple local' }, { slow: true }, { status: 503, error: { message: 'busy' } }, { odd: 'no text' }])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_VOICE_AGAIN: '10,20' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-voice' })
+  await rig.rpc('settingsSet', { voice: { engine: 'cloud' } })
+  assert.deepEqual(await rig.rpc('voiceSpend'), { days: 30, ms: 0, cost: 0 })
+  const wav = wavFor(60_000)
+  await rig.rpc('voiceText', { audio: wav })
+  await rig.rpc('voiceText', { audio: wav }) // OpenRouter said its cost
+  await rig.rpc('settingsSet', { voice: { engine: 'cloud', model: 'someone/unknown' } }) // no price known: none guessed
+  await rig.rpc('voiceText', { audio: wavFor(3000) })
+  // pieces only with Cloud live on
+  const piece = (o: object) => rig.rpc('voiceLiveChunk', { id: 'r1', audio: wavFor(2500), ...o })
+  await assert.rejects(piece({}), /Cloud live is off/)
+  await rig.rpc('settingsSet', { voice: { engine: 'cloud', live: true } })
+  await assert.rejects(piece({}), /Cloud live is off/, 'hybrid: this Mac writes it live')
+  await rig.rpc('settingsSet', { voice: { engine: 'local', live: true, liveEngine: 'cloud' } })
+  await assert.rejects(piece({}), /Cloud live is off/, 'a Whisper here was picked')
+  await rig.rpc('settingsSet', { voice: { engine: 'cloud', live: true, liveEngine: 'cloud', liveModel: 'openai/whisper-large-v3-turbo', fixes: 'pineapple → Laki' } })
+  for (const bad of [{ audio: '' }, { audio: wavFor(10_500) }, { audio: Buffer.from('no wav').toString('base64') }, { audio: 5 }]) await assert.rejects(piece(bad), /up to 10 seconds of WAV/)
+  await assert.rejects(piece({ id: '../x' }), /id: the recording/)
+  assert.deepEqual(await piece({}), { text: 'Pineapple piece' }, 'as it was heard: cleaned once, whole')
+  assert.equal(or.hits.at(-1)!.body.model, 'openai/whisper-large-v3-turbo', 'a model of its own')
+  assert.equal((await rig.rpc('voiceText', { text: 'Pineapple piece' })).text, 'Laki piece', 'the whole: your word fixes, nothing sent')
+  await rig.rpc('voiceText', { audio: wavFor(1000) })
+  // Esc: the one on its way ends at once; a second meanwhile is refused; a busy provider isn't waited for
+  const sent = or.hits.length
+  const slow = piece({}).then(() => 'came', (e: Error) => e.message)
+  await until(() => or.hits.length === sent + 1, 'the piece under way')
+  await assert.rejects(piece({}), /one piece at a time/)
+  assert.deepEqual(await rig.rpc('voiceLiveChunk', { id: 'r1', end: true }), { text: '' })
+  assert.match(await slow, /Can't reach OpenRouter/)
+  await assert.rejects(piece({}), /OpenRouter 503: busy/)
+  assert.equal(or.hits.length, sent + 2, 'asked once')
+  await assert.rejects(piece({}), /broke off/, 'never taken for silence')
+  // the log
+  const log = readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8')
+  assert.ok(!/pineapple|password|Laki piece/i.test(log) && !log.includes(wav.slice(0, 200)), 'nothing said, no sound')
+  const rows = log.trim().split('\n').map(l => JSON.parse(l))
+  const near = (n: number) => Math.round(n * 1e6) / 1e6
+  assert.deepEqual(rows.map(r => [r.from, r.model, r.ms, r.cost === undefined ? undefined : near(r.cost), r.est]), [
+    ['voice', 'microsoft/mai-transcribe-2', 60_000, near(0.1 / 60), true],
+    ['voice', 'microsoft/mai-transcribe-2', 60_000, 0.25, undefined],
+    ['voice', 'someone/unknown', 3000, undefined, undefined],
+    ['voice', 'openai/whisper-large-v3-turbo', 2500, near((0.012 / 60) * (2.5 / 60)), true],
+    ['voice', 'microsoft/mai-transcribe-2', 1000, near(0.1 / 3600), true],
+  ])
+  assert.ok(rows.every(r => Object.keys(r).every(k => ['at', 'from', 'backend', 'model', 'in', 'out', 'ms', 'tools', 'ok', 'ask', 'cost', 'est'].includes(k)) && r.ask === (r.ms === 2500 ? 'voice: a live piece' : 'voice: a recording')))
+  assert.deepEqual((await rig.rpc('aiState')).calls.map((c: { ms: number }) => c.ms), [1000, 3000, 60_000, 60_000], "the AI page's list: no live pieces")
+  const spend = await rig.rpc('voiceSpend')
+  assert.equal(spend.ms, 126_500)
+  assert.ok(Math.abs(spend.cost - (0.25 + 0.1 / 60 + 0.1 / 3600)) < 1e-4, String(spend.cost))
+  // Usage has it as Voice
+  assert.ok((await rig.rpc('usageDays')).ai.some((r: { from: string; ms?: number }) => r.from === 'voice' && r.ms! > 0))
+})
+
 // Q11: Settings › Voice's prices: OpenRouter's speech-to-text list now, no key sent, kept an hour; odd entries left out
 test("voice: voiceModels lists OpenRouter's speech-to-text models with prices, no key, kept; offline an error", async t => {
   const asked: { url?: string; auth?: string }[] = []
@@ -286,9 +368,9 @@ test("voice: voiceModels lists OpenRouter's speech-to-text models with prices, n
   await rig.rpc('aiKey', { key: 'sk-or-v1-never-sent' })
   const r = await rig.rpc('voiceModels')
   assert.deepEqual(r.models, [
-    { id: 'microsoft/mai-transcribe-2', name: 'Microsoft AI: MAI-Transcribe 2', price: '$0.10/h' },
-    { id: 'nvidia/parakeet-tdt-0.6b-v3', name: 'NVIDIA: Parakeet TDT 0.6B v3', price: '$0.06/h' },
-    { id: 'openai/gpt-4o-transcribe', name: 'openai/gpt-4o-transcribe', price: '$2.50 / $10 per M tokens' },
+    { id: 'microsoft/mai-transcribe-2', name: 'Microsoft AI: MAI-Transcribe 2', price: '$0.10/h', perMin: { usdPerMin: 0.1 / 60, label: '$0.0017/min' } },
+    { id: 'nvidia/parakeet-tdt-0.6b-v3', name: 'NVIDIA: Parakeet TDT 0.6B v3', price: '$0.06/h', perMin: { usdPerMin: 0.0000166667 * 60, label: '$0.001/min' } },
+    { id: 'openai/gpt-4o-transcribe', name: 'openai/gpt-4o-transcribe', price: '$2.50 / $10 per M tokens', perMin: { usdPerMin: 0.0000025 * 1920 + 0.00001 * 200, label: '~$0.0068/min', estimated: true } },
   ])
   assert.equal(typeof r.at, 'number')
   assert.deepEqual(asked, [{ url: '/models?output_modalities=transcription', auth: undefined }], 'its public list: no key')

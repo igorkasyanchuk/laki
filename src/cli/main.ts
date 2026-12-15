@@ -1,6 +1,6 @@
 // laki: the command line for the daemon. `laki hook <state>` is hook.ts: it never fails or blocks the agent for more
 // than a second.
-import { askJson, schemaOf } from '../shared/jsonSchema.ts'
+import { askJson, schemaGiven } from '../shared/jsonSchema.ts'
 import { logSummaryText } from '../shared/logSummary.ts'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs'
@@ -133,7 +133,7 @@ async function dashText(what: string, none: string) {
 const out = (v: unknown, text?: string) => console.log(json || text === undefined ? JSON.stringify(v, null, 2) : text)
 // --schema (laki ask, laki consult): its file read as a schema (shared/jsonSchema.ts); the JSON that matched printed
 // (--quiet: that alone), else its last answer and exit 1 with what's still wrong
-const schemaFlag = () => (typeof flags.schema === 'string' ? schemaOf(readFileSync(flags.schema, 'utf8')) : undefined)
+const schemaFlag = () => (typeof flags.schema === 'string' ? schemaGiven(readFileSync(flags.schema, 'utf8')) : undefined)
 const jsonOut = (j: { value?: unknown; errors: string[]; answer: string; first?: string[] }) => {
   if (j.errors.length) {
     if (!flags.quiet) console.log(j.answer)

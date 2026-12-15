@@ -6,6 +6,7 @@ import type { Project, Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { exec, firstLine, git, log, SAFE_GIT, wsLog } from './core.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
+import { outOfCone } from './sparse.ts'
 
 // a new worktree's submodules (git worktree add leaves their folders empty), before its setup and agent: each cloned
 // into the worktree's own git folder (worktrees don't share the checkout's modules/: each has worktrees/<id>/modules),
@@ -21,11 +22,14 @@ export async function subsInit(proj: Project, ws: Workspace, step: (t: string) =
   try {
     const list = await git(ws, 'config', '-f', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$').catch(() => '')
     const common = resolve(proj.path, (await git(proj, 'rev-parse', '--git-common-dir')).trim())
-    for (const [, name, path] of list.split('\n').flatMap(l => (m => (m ? [m] : []))(/^submodule\.(.+)\.path (.+)$/.exec(l)))) {
+    const mods = list.split('\n').flatMap(l => (m => (m ? [m] : []))(/^submodule\.(.+)\.path (.+)$/.exec(l)))
+    const here = mods.filter(m => !outOfCone(ws, m[2])) // F6: the ones a monorepo project's worktree checks out
+    if (!here.length && mods.length) return
+    for (const [, name, path] of here) {
       const ref = join(common, 'modules', name)
       await sub(['update', '--init', ...(existsSync(join(ref, 'objects')) ? ['--reference', ref, '--dissociate'] : []), '--', path])
     }
-    await sub(['update', '--init', '--recursive'])
+    await sub(['update', '--init', '--recursive', ...(here.length < mods.length ? ['--', ...here.map(m => m[2])] : [])])
     const t = `submodules: checked out in ${secs()} s`
     step(t)
     wsLog(ws, t)

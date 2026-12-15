@@ -7,6 +7,7 @@ import { type Agent, eventOk, FAST, isAgent, neverAsks, PERMS, type Preset, WIDG
 import { fenced, plain, untrusted } from './fence.ts'
 import { parseAt } from './when.ts'
 import { SECRETS, secretsIn } from './secrets.ts'
+import { type Schema, schemaAsk, schemaFields, schemaOf, schemaProblems } from './jsonSchema.ts'
 import { lineDiff } from './ask.ts'
 
 export const BLOCKS = ['start', 'agent', 'llm', 'decide', 'run', 'choice', 'case', 'ask', 'popup', 'action', 'wait', 'save', 'webhook', 'extension', 'bot', 'parallel', 'each', 'call', 'end'] as const
@@ -71,6 +72,7 @@ export const METHODS = ['POST', 'PUT', 'PATCH', 'GET', 'DELETE'] as const // a w
 export const OUT_NAME = /^[a-z][\w-]{0,40}$/i
 export const OUT_TAKEN = ['answer', 'output', 'code', 'status', 'head']
 export const OUT_KINDS: BlockKind[] = ['agent', 'llm', 'bot', 'run', 'webhook']
+export const SCHEMA_KINDS: BlockKind[] = ['agent', 'llm', 'bot'] // X22: what schema: takes
 // parallel: its children run together (agents, each in a tab of its own; commands, AI calls, webhooks), join: all (every
 // one ok) or any (the first ok); each gives its own steps.<child>.*
 export const PAR_KINDS: BlockKind[] = ['run', 'llm', 'webhook', 'agent']
@@ -174,6 +176,7 @@ export type Block = {
   route?: string // decide: the question whose answer picks the way out (a line per answer: routesOf), else one way, ok
   json?: boolean // llm: JSON mode, its answer a JSON object (unset: when it has out:); agent: told to end with one JSON value, its answer that JSON
   out?: string[] // agent, llm, run, webhook: the names it gives (OUT_NAME)
+  schema?: Schema // agent, llm, bot (X22): its answer is JSON that matches it (asked for once more when it doesn't, else its error way): steps.<id>.json, and each field as steps.<id>.json.<field> (jsonSchema.ts)
   url?: string // webhook: where it goes ({{vars}} too)
   method?: (typeof METHODS)[number] // webhook (unset: POST)
   headers?: string[] // webhook: Name: value, {{env.NAME}} for a secret
@@ -387,7 +390,7 @@ export function exitsOf(b: Block): Exit[] {
 // are lines named after them (next:, ok:, fail:…), a choice's and an ask's options are - label → block; > lines are its
 // text; max: 3 → stuck limits it; at: x,y is where the canvas draws it.
 
-export const WHOLE = new Set(['inputs', 'name', 'ask', 'show', 'else', 'run', 'choice', 'if', 'case', 'from', 'link', 'webhook', 'header', 'question', 'system', 'popup', 'extension', 'workflow', 'each', 'bot']) // the rest of the line is the value: no · split
+export const WHOLE = new Set(['inputs', 'name', 'ask', 'show', 'else', 'run', 'choice', 'if', 'case', 'from', 'link', 'webhook', 'header', 'question', 'system', 'popup', 'extension', 'workflow', 'each', 'bot', 'schema']) // the rest of the line is the value: no · split
 const KIND_KEY: Record<string, BlockKind> = { input: 'start', agent: 'agent', llm: 'llm', bot: 'bot', decide: 'decide', popup: 'popup', webhook: 'webhook', run: 'run', choice: 'choice', if: 'choice', case: 'case', ask: 'ask', action: 'action', wait: 'wait', save: 'save', extension: 'extension', parallel: 'parallel', workflow: 'call', each: 'each', end: 'end' }
 
 export function parse(text: string, id = ''): { workflow: Workflow; problems: string[] } {
@@ -544,6 +547,12 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
       for (const n of names) if (!OUT_NAME.test(n) || OUT_TAKEN.includes(n)) problems.push(`${at}: out: ${n}? a name (letters, digits, - _), not ${OUT_TAKEN.join(', ')}`)
       return void (b.out = names.length ? names : undefined)
     }
+    case 'schema':
+      try {
+        return void (b.schema = schemaOf(v))
+      } catch (e) {
+        return void problems.push(`${at}: schema: ${(e as Error).message.replace(/^the schema:? /, '')}`)
+      }
     case 'webhook': return void (b.url = v)
     case 'extension': return void (b.extension = v)
     case 'parallel':
@@ -679,6 +688,7 @@ function blockFile(b: Block): string[] {
   }
   if (b.retry !== undefined || b.retryOn?.length) L.push([b.retry !== undefined && `retry: ${b.retry}`, b.retryOn?.length && `retry on: ${b.retryOn.join(', ')}`].filter(Boolean).join(' · '))
   if (b.out?.length && OUT_KINDS.includes(b.kind)) L.push(`out: ${b.out.join(', ')}`)
+  if (b.schema && SCHEMA_KINDS.includes(b.kind)) L.push(`schema: ${JSON.stringify(b.schema)}`) // one line: a text's own line break is \n in it
   if (b.text !== undefined && b.text !== '') for (const l of b.text.split('\n')) L.push(l ? `> ${l}` : '>')
   const routed = b.kind === 'decide' && !!b.route
   // a routed decision: its answers that go somewhere (the rest end the run there), in its question's order
@@ -816,6 +826,12 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     if (b.kind === 'webhook' && !/^(https?:\/\/|\{\{)\S+$/i.test(b.url?.trim() ?? '')) out.push(`${blockName(b)}: webhook: an http(s) URL`)
     if (b.kind === 'webhook' && b.from && b.text?.trim()) out.push(`${blockName(b)}: a body or a file (from:), not both`)
     if (b.out?.length && !OUT_KINDS.includes(b.kind)) out.push(`${blockName(b)}: out: is for agent, AI call, run and webhook blocks`)
+    if (b.schema) {
+      if (!SCHEMA_KINDS.includes(b.kind)) out.push(`${blockName(b)}: schema: is for agent, AI call and bot blocks`)
+      else out.push(...schemaProblems(b.schema).slice(0, 5).map(p => `${blockName(b)}: schema: ${p}`))
+      if (b.out?.includes('json')) out.push(`${blockName(b)}: out: json? that name is its schema's (the whole answer)`)
+      if (b.json === false) out.push(`${blockName(b)}: json: no, with a schema: its answer is JSON`)
+    }
     if (b.json !== undefined && b.kind !== 'agent' && b.kind !== 'llm') out.push(`${blockName(b)}: json: is for agent and AI call blocks`)
     if (b.retry !== undefined && !RETRY_KINDS.includes(b.kind)) out.push(`${blockName(b)}: retry: is for agent, run, AI call, AI decision and extension blocks`)
     else if (b.retry !== undefined && !(Number.isInteger(b.retry) && b.retry >= 1 && b.retry <= RETRY_MAX)) out.push(`${blockName(b)}: retry: ${b.retry}? 1 to ${RETRY_MAX} tries again`)
@@ -1114,13 +1130,14 @@ export function flowVars(wf: Workflow): FlowVar[] { // yours, {{vars.NAME}}, are
       out.push({ name: as, what: 'the item, inside it (a JSON object’s fields too: ' + `${as}.<field>)`, from: b.id })
     }
     if (b.kind === 'bot') at('answer', 'the bot’s answer: its turn’s last message')
-    if (b.kind === 'agent' || b.kind === 'llm') at('answer', (b.kind === 'llm' ? (b.json ?? !!b.out?.length) : b.json) ? 'its answer: one JSON object (JSON mode)' : b.kind === 'agent' ? 'the agent’s answer: its last message this turn' : 'the model’s answer')
+    if (b.kind === 'agent' || b.kind === 'llm') at('answer', (b.schema || (b.kind === 'llm' ? (b.json ?? !!b.out?.length) : b.json)) ? 'its answer: one JSON object (JSON mode)' : b.kind === 'agent' ? 'the agent’s answer: its last message this turn' : 'the model’s answer')
     if (b.kind === 'run') at('output', 'the command’s last 80 lines'), at('code', 'its exit code')
     if (b.kind === 'webhook') at('status', 'the HTTP status'), at('output', 'the response')
     if (b.kind === 'wait' && !b.pause) at('output', 'the checks that failed'), at('log', 'the end of the failed checks’ logs (GitHub Actions)')
     if (b.kind === 'save') at('output', 'the saved file’s path')
     if (b.kind === 'extension') at('data', `its data, fetched now, as JSON; each field of it: steps.${b.id}.<field>`)
     for (const n of OUT_KINDS.includes(b.kind) ? (b.out ?? []) : []) at(n, 'an output it names (out:)')
+    if (b.schema && SCHEMA_KINDS.includes(b.kind)) for (const f of schemaFields(b.schema)) at(f.name, f.what)
     if (b.kind === 'decide') {
       for (const q of b.qs ?? []) {
         at(q.name, q.type === 'yes/no' ? 'yes or no (empty: it asked you)' : q.type === 'choice' ? `one of ${q.opts.map(o => o.label).join(', ') || 'its options'}` : `a level’s number, 0 to ${Math.max(0, q.opts.length - 1)}`)
@@ -1188,6 +1205,8 @@ export function fromApi(j: unknown): DecideQ[] {
 export const outAsk = (out: string[]) => `End your answer with a JSON object (in a \`\`\`json block) with exactly these keys: ${out.join(', ')}. Each value a string, or JSON for a list or an object.`
 // an agent's JSON mode (json: yes) without out:: the JSON its answer ends with
 export const jsonAsk = 'End your answer with one JSON object or list (in a ```json block), the result of this step.'
+// what an agent's prompt ends with: how its answer must look (X22: its schema, else out:, else JSON mode)
+export const answerAsk = (b: Pick<Block, 'schema' | 'out' | 'json'>) => (b.schema ? schemaAsk(b.schema) : b.out?.length ? outAsk(b.out) : b.json ? jsonAsk : undefined)
 // the JSON a result ends with (that ok takes): its last ```json block, else all of it, else its last {…} that parses
 export function lastJson(text: string, ok: (j: unknown) => boolean = j => !!j && typeof j === 'object'): unknown {
   const t = String(text ?? '')
@@ -1398,6 +1417,7 @@ export type FlowRun = {
   tabs: Record<string, string> // run:<agent> and each agent block's id → its tab
   resume?: Record<string, string> // run:<agent> → its chat's id, for the next run's shared session
   turns: number
+  fixing?: string // X22: the agent block whose answer didn't match its schema, asked once more: its next answer is its last
   decisions: Decision[]
   log: string[]
   started: number
@@ -1523,6 +1543,7 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - extension: <an extension's id: laki_extensions lists them>: fetches it now (one that's turned on; a per-workspace one for the run's workspace), waits, then its data: {{steps.<id>.data}} as JSON, and each field of it as {{steps.<id>.<field>}} (a list or an object as JSON). Exits ok, error (off, no fetch, the fetch failed).
 - retry: <1 to 5> on an agent, run, llm, decide or extension block: a bad exit (fail, error) tries the block again that many times, 10 s after the first and 60 s after each later one, before it takes that way ("retry: 2 · retry on: 1, 75" on a run block: only those exit codes are tried again; unset: any but 0). An agent's next try goes to the same tab.
 - out: <name>, <name>… on an agent, llm, run or webhook block: what it gives the blocks after it, {{steps.<id>.<name>}}. An agent or an llm is told to end its answer with a JSON object of them; a command's output or a webhook's response is one.
+- schema: <a JSON Schema, on one line> on an agent, llm or bot block: its answer must be JSON that matches it: {{steps.<id>.json}} is all of it, {{steps.<id>.json.<field>}} each field (nested: json.user.name; a list as JSON: each: takes it), so a choice or a case routes on it with no guessing (choice: steps.triage.json.risk equals "high"). One that doesn't match is asked for once more, told what was wrong; still wrong: its error way, every mismatch in the log. It reads type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems, anyOf, oneOf, pattern, format (date-time, uri, email); no $ref, allOf or not. E.g. schema: {"type":"object","required":["risk","reason"],"properties":{"risk":{"enum":["low","medium","high"]},"reason":{"type":"string"}}}
 - popup: <title> (the whole line), then "notify: yes", "popover: yes", "modal: no" and "phone: yes" on lines of their own if wanted, its body as "> " lines: HTML when it starts with <, else Markdown ({{vars}} filled): a window in Laki the user reads and closes (scrollable; no buttons; modal: no, none), a card in the window's corner with popover: yes, and a macOS notification with notify: yes. It doesn't wait; exit next. For a run's result: "Job done", then {{steps.report.answer}}.
 - end: success|stopped|failed · notify: yes · phone: yes · popover: yes · modal: yes, its words as "> " lines ({{vars}}; none: the block's name). notify: a notification on the Mac (and the phone with phone: yes, when Settings › Phone pushes is set up) as the run ends there; popover: a card in the window's corner; modal: a window with them; a failed run always notifies.
 A workflow has ${MAX_BLOCKS} blocks at most. Exits are lines: "next: <block>", "ok: <block>", "fail: <block>"… "max: 3 → <block>" limits a block to 3 times, then goes there: every loop needs a max or an ask in it. Other variables: {{answer}}, {{pr.url}}, {{pr.number}}, {{ws.branch}}, {{base}}, {{project}}. "at: x,y" places a block on the canvas (optional).
@@ -1642,20 +1663,26 @@ export function varsPeek(vars: Record<string, string>, n = 4): string {
 }
 
 // the trust sheet's diff (flowTrustDiff's was and now) and History's (a version against the file now): each line with
-// its numbers, a changed one in a command (run:), an agent's prompt (its > lines) or a perm:, budget: or turns: risky;
+// its numbers, a changed one in a command (run:), an agent's prompt (its > lines, its schema:) or a perm:, budget: or turns: risky
+// (a parallel's or a for-each's blocks' too);
 // how many command blocks, agents' prompts and blocks' limits (the workflow's own line: '') changed. No was (never
 // allowed, or before its text was kept): every line new. Pure: test/workflow.test.ts
 export type TrustLine = { text: string; old?: number; new?: number; risky?: boolean }
 export function trustLines(was: string | undefined, now: string): { lines: TrustLine[]; cmds: number; prompts: number; limits: number } {
-  // each line's block (its ## heading's id) and whether it's a command's or an agent's prompt's
+  const unix = (t: string) => t.replace(/\r\n?/g, '\n') // as parse reads it
+  now = unix(now)
+  if (was !== undefined) was = unix(was)
+  // each line's block (its ## heading's id) and whether it's a command's or an agent's prompt's, by the keys lineOf reads in it
   const marks = (t: string) => {
     let block = ''
-    let agent = false
-    return t.split('\n').map(l => {
-      if (l.startsWith('## ')) (block = l.slice(3).trim()), (agent = false)
-      else if (/^agent:/.test(l)) agent = true
-      return { block, kind: /^run:/.test(l) ? 'cmd' : agent && l.startsWith('>') ? 'prompt' : /(^|· )(perm|budget|turns): /.test(l) ? 'limit' : undefined }
+    const ls = t.split('\n').map(raw => {
+      const l = raw.trim()
+      if (l.startsWith('## ')) block = l.slice(3).trim()
+      const key = /^([a-z][a-z ]*?):/i.exec(l)?.[1].toLowerCase()
+      return { block, text: l.startsWith('>'), keys: key && WHOLE.has(key) ? [key] : pairs(l).map(([k]) => k) }
     })
+    const agents = new Set(ls.filter(l => l.keys.includes('agent')).map(l => l.block))
+    return ls.map(({ block, text, keys }) => ({ block, kind: keys.includes('run') ? 'cmd' : agents.has(block) && (text || keys.includes('schema')) ? 'prompt' : keys.some(k => ['perm', 'budget', 'turns'].includes(k)) ? 'limit' : undefined }))
   }
   const a = marks(was ?? ''), b = marks(now)
   const diff = was === undefined ? now.split('\n').map(l => `+${l}`) : lineDiff(was, now)

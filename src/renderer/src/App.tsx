@@ -30,7 +30,7 @@ import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
 import { sayStore } from './announce'
 import { badgeOf, counted, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
-import { bounceOf, dockProgress, inboxOf, NEEDS, quietSummary, stateOf } from '../../shared/tray'
+import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
 import { RunCode } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
 import type { Heavy, SpendView } from './Spend'
@@ -711,7 +711,7 @@ export function App() {
   }, [resetAt])
   const dockBar = view ? dockProgress(view) : -1 // U15: a Ship or a workflow run at work: the Dock's progress bar
   const peekHidden = (project: string) => !!view?.settings.recording && !view.projects.some(p => p.id === project && !p.private) // Peek's: none for a private project's in Recording mode (its view drops them already)
-  const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
+  const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden, plainCards(view.settings)) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
   // the Inbox's Today line (costs on, not in Recording mode): its click opens Usage
   const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }) } : undefined // quiet: its Quiet buttons'
   const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked], trayQuiet, dockBar, inboxItems, inboxSum])
@@ -1776,7 +1776,7 @@ export function App() {
     proof: t => (p => (p?.tab === t.id ? p : undefined))(view?.workspaces.find(w => w.id === t.workspace)?.proof), // the Proof card: its last checked turn's
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
-    files: t => (w => (w ? api.call<FileList>('files', { ws: w.id }).then(r => ({ files: r.files, root: w.path })) : Promise.resolve({ files: [] })))(view?.workspaces.find(x => x.id === t.workspace)), // #8: its answers' paths
+    files: t => (w => (w ? api.call<FileList>('files', { ws: w.id }).then(r => ({ files: r.files, root: w.path, at: w.paths?.[0] })) : Promise.resolve({ files: [] })))(view?.workspaces.find(x => x.id === t.workspace)), // #8: its answers' paths
     openAt: (t, path, line, editor) => (w => w && (p => (editor ? panelApi(w).openFile(p) : panelApi(w).preview(p, line)))(path.startsWith(`${w.path}/`) ? path.slice(w.path.length + 1) : path))(view?.workspaces.find(x => x.id === t.workspace)), // an absolute one inside it (Glob's): as the panel reads it
     drag: bridge?.dragOut && ((t, path) => (w => w?.path && !w.host && bridge!.dragOut!(`${w.path}/${path}`, w.path))(view?.workspaces.find(x => x.id === t.workspace))),
     spend: hasCap(view, 'ws.spend') ? t => call<SpendView>('wsSpend', { ws: t.workspace }) : undefined,

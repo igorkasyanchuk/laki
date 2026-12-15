@@ -4,7 +4,7 @@
 // and pays, what it spent, what it can do. Off, or OpenRouter without a key: a note.
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
+import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals, VOICE_ASK } from '../../shared/types'
 import type { AiItem, View } from '../../shared/types'
 import { wsRiskRow } from './wsRow'
 import { api, bridge, openExternal } from './api'
@@ -436,7 +436,7 @@ export function AiPage({
                       <span className="ai-ask">{c.ask || '(an image)'}</span>
                       {cost && <span className="mono">{c.backend === 'codex' || c.backend === 'grok' || c.backend === 'gemini' || c.backend === 'opencode' ? 'plan' : money(c.cost)}</span>}
                       <span className="ai-meta">
-                        {AI_FROM[aiFromOf(c)]} · {BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · {(c.ms / 1000).toFixed(1)}s
+                        {AI_FROM[aiFromOf(c)]} · {BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {c.ask === VOICE_ASK ? 'talk: ' : <>{tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · </>}{(c.ms / 1000).toFixed(1)}s
                         · {ago(c.at)}
                       </span>
                     </div>

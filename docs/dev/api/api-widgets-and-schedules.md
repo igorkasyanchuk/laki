@@ -88,7 +88,7 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   microsoft/mai-transcribe-2), returns `{ text }` after `voice.fixes` (Word fixes: types.ts `voiceFix`, `heard → meant`
   lines, `VOICE_FIXES` at most, whole words in any case, the longest first; `fixed`: what changed, for the bar); a 429 or 5xx is tried again after `VOICE_AGAIN` (1 s, 2.5 s;
   `LAKI_VOICE_AGAIN`: tests' shorter waits), then refused with OpenRouter's message and the provider's `raw`; nothing kept. `LAKI_AI_API` is tests' fake, as for Laki AI.
-  **Project words** (#V1, `voice.vocab` unless false; shared/vocab.ts): ai.ts `voiceVocab` builds at most 100 terms
+  **Project words** (#V1, `voice.vocab` unless false; shared/vocab.ts): daemon/voice.ts `voiceVocab` builds at most 100 terms
   from the app window's focused workspace first (its name, branch, tabs, and the base names of `git diff --name-only -z
   <base>`), then the other live workspaces, the projects and the profiles; none Recording mode hides (phone.ts
   `hidden`, a private project's). Sent as the request's top-level `prompt` (OpenRouter's STT docs list one, context
@@ -97,9 +97,20 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   a spoken form (`spokenOf`), and that exact run of whole words becomes the term; `swaps { term, heard }[]` for the
   voice bar (voice.ts: underlined, a click puts `heard` back as a typed edit in the field it went into; not a terminal's).
   `voiceModels` (Q11, OPEN, no params): OpenRouter's public `GET /models?output_modalities=transcription` (no key sent),
-  each `{ id, name, price }` (types.ts `voicePrice`: per second said an hour's, MAI's per hour as given, by the token
+  each `{ id, name, price, perMin }` (types.ts `voicePrice`: per second said an hour's, MAI's per hour as given, by the token
   $/M in / out; no price or an odd id: left out), kept an hour (`STT_KEEP`); Settings › Voice's Model shows them, its
-  own list's prices as of `PRICED` until they come (or when OpenRouter can't be reached). The
+  own list's prices as of `PRICED` (shared/voiceModels.ts) until they come (or when OpenRouter can't be reached).
+  `perMin` (B5, types.ts `voicePerMinute`): the same pricing as dollars for a minute of talk, `{ usdPerMin, label, estimated? }`;
+  by the token it's a guess (1,920 tokens in, 200 out), `rateTimes` what Cloud live sends over it (talk.ts `LIVE_X`).
+  Each recording OpenRouter wrote down is a line in `ai-calls.jsonl` (voice.ts `logVoice`): `from: 'voice'`, `ask`
+  `VOICE_ASK`, `ms` the recording's length (`audioMs`, off its header), the model, `cost` (OpenRouter's `usage.cost`, else by
+  `perMin` with `est`): never its words or sound. `voiceSpend` (OPEN): the last 30 days' `{ ms, cost }` from `aiUsage`.
+  Cloud live (B5, `voice.liveEngine: 'cloud'`, types.ts `liveEngineOf`: only with `engine: 'cloud'` and `live`):
+  voiceCloudLive.ts cuts what the mic hears into pieces (talk.ts `pieceEnd`: a pause past 2.5 s, else mid-word at 4 s with
+  300 ms of overlap; a MediaRecorder each), leaves out the quiet (`speechSpan`), and sends them one at a time to
+  `voiceLiveChunk { id, audio }` (gated as `voiceText`; WAV, 10 s at most, one per id; `voice.liveModel`, else `model`; no
+  retry; `{ id, end: true }` aborts the one on its way: Esc), joined by `liveJoin`; the whole is then cleaned once by
+  `voiceText { text }`. A piece that fails, or 4 waiting: the whole recording goes to `voiceText` instead. The
   renderer's `voice.ts`: engine `device` (unset) is macOS dictation as before; `cloud` records (`getUserMedia`,
   `MediaRecorder`, decoded to 16 kHz mono, `text.ts` `wavOf`) from the prompt's mic or while Fn is held (its capture
   listeners from the module's load, before App's keys, `stopImmediatePropagation`; the mic opens after `HOLD_MS`, so a tap

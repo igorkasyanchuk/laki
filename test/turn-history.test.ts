@@ -3,7 +3,7 @@
 // files, the refs that keep the trees go with the workspace; agents rewind and fork nothing
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until } from './helpers.ts'
@@ -157,9 +157,19 @@ test("R3: a restart mid-turn (its terminal kept) keeps the turn's start: its car
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
   const ch = await until(async () => (await rig.tab(ws.id)).changes, 'its card')
   assert.deepEqual(ch.files.map((x: any) => `${x.status} ${x.path}`), ['M README.md'])
+  assert.equal(ch.risk, undefined, 'nothing risky in it')
   const kept = await rig.rpc('turnList', { ws: ws.id })
   assert.deepEqual(kept.map((x: any) => [x.prompt, x.files.map((y: any) => y.path)]), [['mid restart', ['README.md']]])
   assert.equal(flying()[tab.id], undefined, 'let go as it ended')
   assert.deepEqual(await rig.rpc('turnUndo', { tab: tab.id }), { files: 1 })
   assert.equal(readFileSync(join(ws.path, 'README.md'), 'utf8'), 'hello\n')
+  // B1: the next turn touches a sign-in: its card has the line, the password in it masked
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'sign in' } })
+  await sleep(300)
+  mkdirSync(join(ws.path, 'src'))
+  writeFileSync(join(ws.path, 'src', 'auth.ts'), "import { a } from './a'\nexport const ok = (p: string) => p === password || p === 'x'\nconst password = 'hunter2'\n")
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  const risky = await until(async () => (c => c?.risk && c)((await rig.tab(ws.id)).changes), 'its card, with its line')
+  assert.deepEqual([risky.risk?.file, risky.risk?.reason], ['src/auth.ts', 'auth'])
+  assert.ok(risky.risk.line.startsWith('+ ') && !JSON.stringify(await rig.rpc('state')).includes('hunter2'), 'no secret in the view')
 })

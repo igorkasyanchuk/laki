@@ -1720,7 +1720,7 @@ test("tipDelay: 350 ms, none within a second of the last tip going (the warm-up)
 test("aiFromOf: a Laki AI call's from, else by the words its makers give its ask; a chat's otherwise", () => {
   assert.equal(aiFromOf({ from: 'workflows', ask: 'extension x: y' }), 'workflows')
   const by = (ask: string) => aiFromOf({ ask })
-  assert.deepEqual(['extension links: hi', "Compact shop's memory (4)", 'next prompt: claude', 'side chat: why', 'check review: ws', 'Ask me first', 'what are my agents doing?', 'Compact this'].map(by), ['extensions', 'memory', 'next', 'side', 'check', 'questions', 'chat', 'chat'])
+  assert.deepEqual(['extension links: hi', "Compact shop's memory (4)", 'next prompt: claude', 'side chat: why', 'check review: ws', 'Ask me first', 'what are my agents doing?', 'Compact this', 'voice: fix the transcript', 'voice: a recording'].map(by), ['extensions', 'memory', 'next', 'side', 'check', 'questions', 'chat', 'chat', 'voice', 'voice'])
 })
 
 test("tipParts: a card tip's title, Label: value rows, section heads and the foot", () => {

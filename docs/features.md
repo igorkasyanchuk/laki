@@ -39,6 +39,7 @@ short version.
   sidebar's *No project* group; ⋯ › *Make it a project…* when it grows.
 - **Flip back**: ⌃Tab goes to the workspace you were in before (Tab again with ⌃ held: further back); ⌘K's *Recent* lists
   the workspaces you last opened from anywhere, and breaks ties in typed results.
+- **Part of a monorepo**: a project can be some folders of a repo (`apps/web`, `packages/ui`): its worktrees check out only those and the root files, agents and scripts start in the first, Changes and Review show them first with *Whole repo* a click away.
 - **Race**: one prompt to several agents, a worktree each; compare them side by side and keep the best.
 - **Message several workspaces**: pick rows in the sidebar (⌘-click, ⇧-click), then *Message them*: one follow-up to
   each one's agent, each with its status and an ✕; the ones that fail stay with why. `laki send --to ws1,ws2 "…"` too.
@@ -52,11 +53,12 @@ short version.
   same on two Macs through a private git repo of yours, only when you ask (*Sync now*, *Only bring in*, *Only send*);
   a conflict waits for you or an agent, a secret-looking value stops it (`laki sync`).
 - **JSON and JSONL**: a `.json` file opens as a tree to fold, a `.jsonl` log as a table to sort (its rows' shared keys),
-  a summary strip, a double click for one record as pretty JSON with *Copy JSON*; *Load all* past 512 KB, up to 32 MB.
+  a filter over either, *Fold all* and *Unfold*, a summary strip, a double click for one record as pretty JSON with *Copy JSON* and *Copy path* (its JSONPath); *Load all* past 512 KB, up to 32 MB.
 - **PowerPoint**: a `.pptx` opens as its slides (text, shapes, pictures, tables); click a box, write a note, and the
   agent gets it with the slide and the box's words.
 - **Drafts**: ⌘K › *Drafts* lists the text left unsent in every tab's box, this workspace's or all: edit it in its
-  tab, send it (queued behind a running turn) or delete it, one or the ticked ones (`laki drafts`).
+  tab, send it (queued behind a running turn) or delete it, one or the ticked ones (`laki drafts`). Under *All*, what's
+  left in your bots' and Laki AI's boxes too.
 - **Pinned links**: pin a link from an agent's answer (the pin beside it), from *Info*, or paste one in the workspace's
   ⋯ (a localhost dashboard, a preview deploy, a design file): it stays first in its Links, one click to open, one to
   unpin, through a restart and an archive.
@@ -81,7 +83,7 @@ short version.
 - **Workflows**: with Bots on, a *Bot* block asks one of your bots and takes its answer; a run a bot starts tells it when it asks you or ends, and `laki_workflow_runs` lets it read, stop, pause or resume a run. Blocks Laki runs for a task, drawn on a canvas or written as Markdown (say, a plan you
   approve, the build, tests until they pass, a PR, CI until green). Blocks can call a model on OpenRouter or a webhook,
   ask a decision model yes/no, choice or score questions (a way out per answer, or asking you when it isn't sure),
-show you what a run made (a window, a popover in the corner, a macOS notification), and name outputs (`{{steps.sum.title}}`) the next blocks use; your own
+show you what a run made (a window, a popover in the corner, a macOS notification), and name outputs (`{{steps.sum.title}}`) the next blocks use, or answer with JSON checked against a schema (`{{steps.triage.json.risk}}`), asked for once more when it doesn't match; your own
 variables (`{{vars.REPO}}`), a workflow's or global. A schedule can start one, and Laki AI makes or changes one with
 you (a change of only its settings, such as its budget or inputs' defaults, keeps it running). Each run keeps its decisions and log: run it again, or again from any block; pause it after the block it's on
 and resume later; a run in a workspace you have, its
@@ -348,6 +350,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   prompts, and an optional Laki AI fix of the heard text.
 - **Local Whisper**: Settings › Voice › Engine › *On this Mac: Whisper (local)*: your words written down by whisper.cpp or
   mlx_whisper on this Mac, no key and nothing sent; the hold-Fn bar, the talk key and the phone's mic work as with *Cloud*.
+- **What talking costs**: each speech-to-text engine and model with its price a minute, the last 30 days' minutes and dollars,
+  and a *Live engine* for Live transcription: this Mac (free), Hybrid or Cloud live.
 - **Sounds for talking**: a soft chime as Fn or the talk key starts listening and a tick as it sends (Settings › Voice ›
   *Sounds*; never in Quiet).
 - **Search everywhere** (⌥⌘F): chats, specs and brainstorms, notes and every live workspace's changes at once, or one kind by

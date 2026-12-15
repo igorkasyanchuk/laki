@@ -149,8 +149,21 @@ export function keyRead(name: string, path: string): string {
 // a read the Keychain didn't answer (keyRead gave the file's, likely ''): a store of several values written now would
 // lose the rest (widgets.ts' secrets)
 export const keyUnread = (name: string) => retry.has(name)
-// '': none (removed)
+// R27: a name whose value in memory (kept) isn't stored yet, keyWriteSafe's wrap under way: the stored one before it
+// (undefined: read again from its place), back in memory if the store then fails
+const unstored = new Map<string, string | undefined>()
+// '': none (removed). Throws when neither the Keychain nor the file took it: memory then has what's still stored
 export function keyWrite(name: string, path: string, key: string) {
+  try {
+    keyStore(name, path, key)
+  } catch (e) {
+    if (unstored.has(name)) (was => (was === undefined ? kept.delete(name) : kept.set(name, was)))(unstored.get(name))
+    throw e
+  } finally {
+    unstored.delete(name)
+  }
+}
+function keyStore(name: string, path: string, key: string) {
   writes.set(name, (writes.get(name) ?? 0) + 1) // a keyWriteSafe waiting on its wrap: this one is newer
   wrappedRaw.delete(name)
   warm.delete(name)
@@ -178,12 +191,13 @@ export async function keyWriteSafe(name: string, path: string, key: string) {
   const n = (writes.get(name) ?? 0) + 1
   writes.set(name, n)
   // read back as this at once, while its wrap is under way (a blob of many, widget-secrets: the next change builds on it)
+  if (!unstored.has(name)) unstored.set(name, retry.has(name) ? undefined : kept.get(name)) // has: one still waiting before this, its value never stored
   kept.set(name, key)
   retry.delete(name)
   const w = await wrapper('wrap', key).catch(() => undefined) // 3 s at most (main.ts' wrapVia)
   if (writes.get(name) !== n) return // a newer write meanwhile: its value stands
   if (!w || !ONE_LINE.test(w) || !kcSet(name, WRAP + w)) return keyWrite(name, path, key)
-  for (const m of [wrappedRaw, warm, retry]) m.delete(name)
+  for (const m of [wrappedRaw, warm, retry, unstored]) m.delete(name)
   plain.delete(name)
   rmSync(path, { force: true })
   kept.set(name, key)

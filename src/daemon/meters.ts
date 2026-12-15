@@ -20,6 +20,7 @@ export type { McpCall }
 import { claudeWindows } from './usage.ts'
 import { acpChat } from './acp.ts'
 import { agentDays, agentDaysTidy } from './agentUsage.ts'
+import { wsDir } from './sparse.ts'
 
 // ---------- transcripts: a claude or codex tab's (share.ts' transcriptOf), read as it grows, by shared tabs and the meters
 
@@ -846,7 +847,7 @@ export function meterTick() {
 function otherRead(t: Tab) {
   const ws = state.workspaces.find(w => w.id === t.workspace)
   if (!ws || ws.host) return false
-  return agentDays(t, ws.path, recs => {
+  return agentDays(t, wsDir(ws), recs => {
     for (const x of recs) ledger(x, t.workspace)
     changed()
   })
@@ -866,8 +867,8 @@ function claudeModelOf(f: string): string | undefined {
   return model
 }
 function claudeBig(tab: Tab) {
-  const path = state.workspaces.find(w => w.id === tab.workspace)?.path
-  const files = [...(path ? ['settings.local.json', 'settings.json'].map(f => join(path, '.claude', f)) : []), join(accountNamed(tab.account)?.dir ?? homeDir('claude'), 'settings.json')]
+  const ws = state.workspaces.find(w => w.id === tab.workspace)
+  const files = [...(ws ? [...new Set([wsDir(ws), ws.path])].flatMap(d => ['settings.local.json', 'settings.json'].map(f => join(d, '.claude', f))) : []), join(accountNamed(tab.account)?.dir ?? homeDir('claude'), 'settings.json')]
   for (const f of files) {
     const m = claudeModelOf(f)
     if (m) return /\[1m\]/i.test(m)
@@ -882,7 +883,7 @@ export async function skillOpen(p: { tab?: unknown; name?: unknown }) {
   if (!t || !s) throw new Error('not a skill its chat loaded')
   const ws = state.workspaces.find(w => w.id === t.workspace)
   const short = s.name.split(':').pop()!
-  const dirs = [s.path?.replace(/^~(?=\/)/, homedir()), ws && join(ws.path, `.${t.preset}`, 'skills', short), join(accountNamed(t.account)?.dir ?? homeDir(t.preset as 'claude' | 'codex'), 'skills', short)]
+  const dirs = [s.path?.replace(/^~(?=\/)/, homedir()), ...(ws ? [...new Set([wsDir(ws), ws.path])].map(d => join(d, `.${t.preset}`, 'skills', short)) : []), join(accountNamed(t.account)?.dir ?? homeDir(t.preset as 'claude' | 'codex'), 'skills', short)]
   const f = dirs.flatMap(d => (d ? [join(d, 'SKILL.md')] : [])).find(f => statSync(f, { throwIfNoEntry: false })?.isFile())
   if (!f) throw new Error(`${s.name}'s SKILL.md isn't where its chat said${s.path ? ` (${s.path})` : ''}`)
   await openPath(f, 'editor', ws?.project)

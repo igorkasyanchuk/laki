@@ -7,6 +7,7 @@ import type { McpServer } from './mcp.ts'
 import type { ElicitView } from './elicit.ts'
 import type { Collision } from './overlap.ts'
 import type { TabPlan } from './todos.ts'
+import type { RiskLine } from './walk.ts'
 import type { Layout, SavedLayout } from './layout.ts'
 import { type Rule, stamp } from './when.ts'
 import type { FlowRun, FlowStats, FlowView, PausedFlow } from './workflow.ts'
@@ -403,6 +404,7 @@ export type Project = { unanswered?: number /* Needs you › Unanswered: its age
   hasSetup?: boolean // the view's: it has a setup script (projectConfig's: the app's, or a trusted .laki.json's): the new-workspace page's New worktree, no setup
   color?: string // TAB_COLORS': an accent (its icon, its workspaces' bar where they have none of their own, rail pins, bubbles)
   allow?: { tool: string; pattern: string; addedAt: number; hits?: number }[] // F14: its auto-answer rules (shared/ask.ts allowRuleOf): the user's only
+  paths?: string[] // F6: a monorepo's folders that are this project (daemon/sparse.ts): its new worktrees check out only these, agents start in the first, Changes shows them first; unset: the whole repo
   alwaysAsk?: string[] // F15: path globs an ask that touches one is never auto-answered for (shared/ask.ts alwaysAskOf): the user's only, never a phone's
   icon?: string // an ICONS name or an emoji (icons.ts emojiOf): before its name in the sidebar, menus, the palette, the window's title
   letters?: string // #5: its badge's two letters, picked (none: text.ts badgeLetters' own, distinct across projects)
@@ -517,6 +519,7 @@ export type Workspace = {
   skillsOff?: string[] // #6: skills its agents don't get
   suspended?: boolean // #7: its project's Suspend script ran as its agents slept; Resume runs as one wakes (after a restart too)
   madeBranch?: true // its branch made by Laki (wsNew's -b, not a PR's checkout): deleted with it once merged (branchTidy.ts)
+  paths?: string[] // F6: its project's paths as it was made: what its worktree checks out, and where its tabs and scripts start (daemon/sparse.ts wsDir)
   imported?: boolean // a worktree made outside Laki (worktreeImport): a delete or archive leaves its folder to git worktree remove
   notesAt?: number // its Review tab's comments changed by the daemon (a sent one's turn ended: core.ts reviewNotesTurn): an open Review tab reads them again
   setupWait?: boolean // made while its project's .laki.json wasn't trusted: its copy and setup run as you trust it
@@ -920,7 +923,7 @@ export type TurnFile = { path: string; add: number; del: number; status: string 
 // F1: a turn kept on disk (turns.ts): n: its number in its workspace; before, after: the worktree's trees; count: how
 // many files (files: the first TURN_FILES); rewind: a rewind to before that turn (You, undone by rewinding this one)
 export type TurnKept = { n: number; tab: string; name: string; prompt?: string; started?: number; ended: number; before: string; after: string; add: number; del: number; count: number; files: TurnFile[]; cost?: number; rewind?: number }
-export type TurnChanges = { at: number; add: number; del: number; n: number; files: TurnFile[] } // n: how many files; files: the first TURN_FILES
+export type TurnChanges = { at: number; add: number; del: number; n: number; files: TurnFile[]; risk?: RiskLine /* B1: its riskiest changed line, masked (walk.ts topRiskLine) */ } // n: how many files; files: the first TURN_FILES
 export const WHEN_DONE = ['sleep', 'lock', 'shutdown'] as const
 export type WhenDone = (typeof WHEN_DONE)[number] | 'off'
 export const SECRET_WAIT = 15 * 60_000 // laki secret's wait for your answer, then no (daemon/secrets.ts)
@@ -1305,10 +1308,10 @@ export const LABS = ['specs', 'calendar', 'todoList', 'videoButton', 'fun', 'tim
 export const flowsOn = (s?: { workflows?: boolean }) => s?.workflows !== false
 
 // Settings › Voice: engine device, macOS dictation (the mic starts it; Fn Fn is macOS's own); cloud, Laki records and
-// OpenRouter's speech-to-text (daemon/ai.ts voiceText, the AI key) writes it down. model: an OpenRouter speech-to-text
+// OpenRouter's speech-to-text (daemon/voice.ts voiceText, the AI key) writes it down. model: an OpenRouter speech-to-text
 // model's id (unset: VOICE_MODEL). fn: cloud only, hold Fn to talk anywhere in Laki, let go to insert (unset: on)
 // on: experimental (Settings › General), off unless true: the mic is macOS dictation, no Voice section, no hold Fn
-export type VoiceSettings = { earcons?: boolean /* Sounds: a chime as Fn or the talk key starts listening, a tick as it sends (earconsOn) */; readOut?: Partial<Record<'ask' | 'diff' | 'command' | 'code' | 'long', 'whole' | 'two' | 'summary' | 'skip'>> /* Q15: What Conversation reads, per kind (shared/speak.ts READ_LEVELS; unset: READ_DEFAULT) */; speakOn?: 'always' | 'headphones' /* #H1: Out loud only on headphones (shared/speak.ts personalOutput; unset: always) */; vocab?: boolean /* #V1: the project's own words in the transcript (shared/vocab.ts; unset: on) */; words?: string /* #V9: your words, a line each (`term` or `term = heard as, …`: vocab.ts yourWords) */; aiFix?: boolean /* #V9: Laki AI fixes the transcript's misheard terms (the text only; on only if true) */; answers?: boolean /* the talk key answers a waiting ask with a spoken yes or no (unset: on) */; speak?: 'off' | 'short' /* Laki AI's answer to a talk-key question read out (shared/speak.ts; unset: off) */; speakAsks?: boolean /* an agent's ask read out (spokenNote; on only if true) */; speakDone?: boolean /* a finished turn read out (on only if true) */; selection?: boolean /* Q11: the talk key carries the selected text (on only if true) */; talkEngine?: 'mac' /* the talk key's: On this Mac (Laki Speech, on device); unset: Cloud */; locale?: string /* its language (unset: en-US) */; live?: boolean /* Live transcription: your words as you say them, by Laki Speech on this Mac (its language: locale), then the engine's exact text (liveOn; on only if true) */; on?: boolean; engine?: 'device' | 'local' | 'cloud' /* local: a Whisper of your own here (daemon/voiceLocal.ts) */; model?: string; localCmd?: string /* local: whisper-cli's or mlx_whisper's full path (unset: found on the PATH) */; localModel?: string /* local: whisper.cpp's model file, or mlx_whisper's model */; localLang?: string /* local: its language, a code (en, uk…) or auto (unset: auto; shared/whisper.ts) */; localUrl?: string /* local: a whisper-server of yours on this Mac, asked first (127.0.0.1, localhost or ::1 only) */; fn?: boolean; send?: boolean; fixes?: string; fillers?: boolean; route?: boolean; routeNote?: boolean /* Q5b: "Note: …" said first goes to the note named Voice (unset: on) */; routeTodo?: boolean /* "To-do: …" to a project's Backlog (unset: on) */; aiWord?: string; lock?: boolean; history?: boolean; silence?: number } // silence: Stop after silence, seconds (talk.ts SILENCES; unset: off). // lock: Q6's Lock by double tap (unset: on); history: Keep the last transcripts (unset: on); route: Q5's Route by first words (the bubbles' Say it, the talk pill; unset: on); aiWord: the word for Laki AI there (unset: Laki); send: Send as you stop talking (cloud, off unless true: voice.ts); fixes: Word fixes, a line each (voiceFix); fillers: Remove filler words (voiceFillers, unset: on)
+export type VoiceSettings = { earcons?: boolean /* Sounds: a chime as Fn or the talk key starts listening, a tick as it sends (earconsOn) */; readOut?: Partial<Record<'ask' | 'diff' | 'command' | 'code' | 'long', 'whole' | 'two' | 'summary' | 'skip'>> /* Q15: What Conversation reads, per kind (shared/speak.ts READ_LEVELS; unset: READ_DEFAULT) */; speakOn?: 'always' | 'headphones' /* #H1: Out loud only on headphones (shared/speak.ts personalOutput; unset: always) */; vocab?: boolean /* #V1: the project's own words in the transcript (shared/vocab.ts; unset: on) */; words?: string /* #V9: your words, a line each (`term` or `term = heard as, …`: vocab.ts yourWords) */; aiFix?: boolean /* #V9: Laki AI fixes the transcript's misheard terms (the text only; on only if true) */; answers?: boolean /* the talk key answers a waiting ask with a spoken yes or no (unset: on) */; speak?: 'off' | 'short' /* Laki AI's answer to a talk-key question read out (shared/speak.ts; unset: off) */; speakAsks?: boolean /* an agent's ask read out (spokenNote; on only if true) */; speakDone?: boolean /* a finished turn read out (on only if true) */; selection?: boolean /* Q11: the talk key carries the selected text (on only if true) */; talkEngine?: 'mac' /* the talk key's: On this Mac (Laki Speech, on device); unset: Cloud */; locale?: string /* its language (unset: en-US) */; live?: boolean /* Live transcription: your words as you say them, by Laki Speech on this Mac (its language: locale), then the engine's exact text (liveOn; on only if true) */; liveEngine?: LiveEngine /* B5: what writes them live (liveEngineOf; unset: hybrid with Cloud or Local, else mac) */; liveModel?: string /* Cloud live's own speech-to-text model (unset: model's) */; on?: boolean; engine?: 'device' | 'local' | 'cloud' /* local: a Whisper of your own here (daemon/voiceLocal.ts) */; model?: string; localCmd?: string /* local: whisper-cli's or mlx_whisper's full path (unset: found on the PATH) */; localModel?: string /* local: whisper.cpp's model file, or mlx_whisper's model */; localLang?: string /* local: its language, a code (en, uk…) or auto (unset: auto; shared/whisper.ts) */; localUrl?: string /* local: a whisper-server of yours on this Mac, asked first (127.0.0.1, localhost or ::1 only) */; fn?: boolean; send?: boolean; fixes?: string; fillers?: boolean; route?: boolean; routeNote?: boolean /* Q5b: "Note: …" said first goes to the note named Voice (unset: on) */; routeTodo?: boolean /* "To-do: …" to a project's Backlog (unset: on) */; aiWord?: string; lock?: boolean; history?: boolean; silence?: number } // silence: Stop after silence, seconds (talk.ts SILENCES; unset: off). // lock: Q6's Lock by double tap (unset: on); history: Keep the last transcripts (unset: on); route: Q5's Route by first words (the bubbles' Say it, the talk pill; unset: on); aiWord: the word for Laki AI there (unset: Laki); send: Send as you stop talking (cloud, off unless true: voice.ts); fixes: Word fixes, a line each (voiceFix); fillers: Remove filler words (voiceFillers, unset: on)
 // Settings › Voice's Word fixes on a cloud transcript: a line each, `heard → meant` (or -> or =; heard may be several
 // words, or several forms with commas: `lucky, lakey → Laki`), each heard form as a whole word in any case, the
 // longest first. What changed comes back for the bar to say. ponytail: VOICE_FIXES lines at most; no fuzzy matching
@@ -1377,15 +1380,38 @@ export const VOICE_MODEL = 'microsoft/mai-transcribe-2'
 // Q11: a speech-to-text model's price, from OpenRouter's pricing: by the second of audio, said an hour's; by the token
 // (GPT-4o Transcribe, Gemini), $ per million in / out. ponytail: OpenRouter gives most per second but Microsoft's MAI
 // per hour ($0.10, $0.36): over a cent a second ($36 an hour) is taken as an hour's. Nothing usable: undefined
-export function voicePrice(p?: { prompt?: unknown; completion?: unknown }): string | undefined {
+type SttPricing = { prompt?: unknown; completion?: unknown }
+const sttRate = (p?: SttPricing): [number, number] | undefined => {
   const a = Number(p?.prompt)
   const b = Number(p?.completion ?? 0)
-  if (p?.prompt == null || p.prompt === '' || !Number.isFinite(a) || a < 0 || !Number.isFinite(b) || b < 0) return undefined
+  return p?.prompt == null || p.prompt === '' || !Number.isFinite(a) || a < 0 || !Number.isFinite(b) || b < 0 ? undefined : [a, b]
+}
+export function voicePrice(p?: SttPricing): string | undefined {
+  const r = sttRate(p)
+  if (!r) return undefined
+  const [a, b] = r
   const usd = (x: number) => (n => `$${n >= 0.1 ? (Number.isInteger(n) ? String(n) : n.toFixed(2)) : String(Number(n.toPrecision(2)))}`)(Math.round(x * 1e6) / 1e6)
   if (b > 0) return `${usd(a * 1e6)} / ${usd(b * 1e6)} per M tokens`
   return a === 0 ? 'free' : `${usd(a > 0.01 ? a : a * 3600)}/h`
 }
-export type VoiceModel = { id: string; name: string; price: string }
+// B5: the same price as dollars for a minute of talk, so every model and live mode compares. By the token: a guess ("~"),
+// a minute taken as AUDIO_TOKENS in (Gemini's 32 a second; it puts GPT-4o Transcribe at OpenAI's own estimate) and
+// SAID_TOKENS out. multiplier: what Cloud live sends over what you said (talk.ts LIVE_X), a guess too
+export type VoiceRate = { usdPerMin: number; label: string; estimated?: boolean }
+const AUDIO_TOKENS = 1920
+const SAID_TOKENS = 200
+const minuteRate = (usdPerMin: number, estimated: boolean): VoiceRate =>
+  usdPerMin > 0 ? { usdPerMin, label: `${estimated ? '~' : ''}$${usdPerMin >= 0.1 ? usdPerMin.toFixed(2) : Number(usdPerMin.toPrecision(2))}/min`, ...(estimated && { estimated }) } : { usdPerMin: 0, label: 'Free ($0/min)' }
+export function voicePerMinute(p?: SttPricing, o: { multiplier?: number } = {}): VoiceRate | undefined {
+  const r = sttRate(p)
+  if (!r) return undefined
+  const [a, b] = r
+  const rate = minuteRate(b > 0 ? a * AUDIO_TOKENS + b * SAID_TOKENS : a > 0.01 ? a / 60 : a * 60, b > 0)
+  return o.multiplier === undefined ? rate : rateTimes(rate, o.multiplier)
+}
+export const rateTimes = (r: VoiceRate, x: number): VoiceRate => (x > 0 && Number.isFinite(x) && x !== 1 ? minuteRate(r.usdPerMin * x, true) : r)
+export type VoiceModel = { id: string; name: string; price: string; perMin?: VoiceRate /* B5: not from a daemon before API 368 */ }
+export type VoiceSpend = { days: number; ms: number; cost: number } // B5: the last days' recordings written down in the cloud: their length, their dollars (some estimated)
 export const voiceOn = (s?: { voice?: VoiceSettings }) => s?.voice?.on !== false // Settings › Voice: on unless turned off
 // Laki records you and the daemon's voiceText writes it down (Cloud, or Local's Whisper), not macOS dictation
 // Fn's and the talk key's sounds (renderer earcon.ts): Settings › Voice › Sounds, unset: on unless notifications' sound is
@@ -1393,7 +1419,12 @@ export const voiceOn = (s?: { voice?: VoiceSettings }) => s?.voice?.on !== false
 export const earconsOn = (s: { voice?: VoiceSettings; notifySound?: string } | undefined, quiet: boolean) => !quiet && (s?.voice?.earcons ?? s?.notifySound !== 'none')
 // Live transcription: on only if asked for, where this Mac's build has Laki Speech (can). What it hands voiceText as you
 // stop: the recording (Cloud, Local: their exact text takes the preview's place), else the words heard here
-export const liveOn = (v: VoiceSettings | undefined, can: boolean) => can && v?.on !== false && v?.live === true
+// B5: what writes the words live. mac: Laki Speech, its words the text too (free, nothing leaves this Mac); hybrid: its
+// words in the bar, the engine's text (Cloud or Local) once, as you stop; cloud: pieces of what you say go to a model on
+// OpenRouter as you talk (voiceCloudLive.ts), asked for by name and only with Engine: Cloud
+export type LiveEngine = 'mac' | 'hybrid' | 'cloud'
+export const liveEngineOf = (v?: VoiceSettings): LiveEngine => (v?.liveEngine === 'cloud' && v.engine === 'cloud' ? 'cloud' : v?.liveEngine === 'mac' || !voiceRecords(v) ? 'mac' : 'hybrid')
+export const liveOn = (v: VoiceSettings | undefined, can: boolean) => (can || liveEngineOf(v) === 'cloud') && v?.on !== false && v?.live === true
 export const liveFinal = (r: { text?: string; audio?: string; error?: string }): { audio: string } | { text: string } => {
   if (r.error && !r.text && !r.audio) throw new Error(r.error)
   return r.audio ? { audio: r.audio } : { text: r.text ?? '' }
@@ -1620,11 +1651,15 @@ export type AiCall = { at: number; backend: AiBackend; model: string; in: number
 // what made a Laki AI call (the Usage page's Where it went): a chat (the AI page's), a spec's or brainstorm's, an agent's
 // laki ai, an extension (its studio's chat, its AI source or action), a workflow's block, memory's compaction, the Done
 // check's review, the next prompt guessed, the side chat, Ask me first, an ask explained
-export const AI_FROM = { chat: 'Laki AI chats', specs: 'Specs & Brainstorms', agents: "Agents' laki ai", extensions: 'Extensions', workflows: 'Workflows', memory: 'Memory compaction', check: 'Done check reviews', next: 'Next prompt guesses', side: 'Side chats', questions: 'Ask me first', explain: 'Explain an ask', bots: 'Bots' } as const
+export const AI_FROM = { chat: 'Laki AI chats', specs: 'Specs & Brainstorms', agents: "Agents' laki ai", extensions: 'Extensions', workflows: 'Workflows', memory: 'Memory compaction', check: 'Done check reviews', next: 'Next prompt guesses', side: 'Side chats', questions: 'Ask me first', explain: 'Explain an ask', bots: 'Bots', voice: 'Voice' } as const
 export type AiFrom = keyof typeof AI_FROM
 // a call's from, or by its ask's words (the labels its makers give; a line logged before from). ponytail: an older
 // workflow block's call reads as a chat's
-export const aiFromOf = (c: Pick<AiCall, 'from' | 'ask'>): AiFrom => c.from ?? (/^extension /.test(c.ask) ? 'extensions' : /^Compact .*memory/.test(c.ask) ? 'memory' : c.ask.startsWith('next prompt: ') ? 'next' : c.ask.startsWith('side chat: ') ? 'side' : c.ask.startsWith('check review: ') ? 'check' : c.ask === 'Ask me first' ? 'questions' : c.ask === 'Explain an ask' ? 'explain' : 'chat')
+export const aiFromOf = (c: Pick<AiCall, 'from' | 'ask'>): AiFrom => c.from ?? (/^extension /.test(c.ask) ? 'extensions' : /^Compact .*memory/.test(c.ask) ? 'memory' : c.ask.startsWith('next prompt: ') ? 'next' : c.ask.startsWith('side chat: ') ? 'side' : c.ask.startsWith('check review: ') ? 'check' : c.ask === 'Ask me first' ? 'questions' : c.ask === 'Explain an ask' ? 'explain' : c.ask.startsWith('voice: ') ? 'voice' : 'chat')
+// B5: a recording written down in the cloud, as the log has it: its length as ms, the model, its dollars (est: by the
+// model's price, OpenRouter said none). Never a word of it, nor of the audio
+export const VOICE_ASK = 'voice: a recording'
+export const VOICE_PIECE = 'voice: a live piece' // Cloud live's: one every few seconds, so the AI page's list leaves them out (its totals and Usage count them)
 export type AiTotals = { today: AiSum; month: AiSum }
 export type AiSum = { calls: number; in: number; out: number; cost: number }
 // today's and this month's calls, on this Mac's clock
@@ -1806,7 +1841,7 @@ export type WsGone = { id: string; name?: string; project: string; created: numb
 // deleted then with none (how). cost: none when not known (a deleted one the ledger has no rows of); priced false: some
 // of its tokens have no price; part: made before the ledger's first day (USAGE_KEEP), its first days not in it
 export type PrCost = { ws: string; name: string; agent: string; cost?: number; priced: boolean; part?: true; took?: number; how?: 'archived' | 'deleted'; at: number }
-export type WsTrashed = { id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
+export type WsTrashed = { id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
 // its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
 // nothing sends on its own as it wakes; its Reader draft
 export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; queue?: string[]; draft?: string }
@@ -2199,7 +2234,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 367
+export const API = 368
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

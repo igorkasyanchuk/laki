@@ -1,5 +1,5 @@
 // #V1: speech-to-text that knows this project's words: the names of workspaces, tabs, projects, branches and agents, and
-// the files the focused workspace changed (their base names). The daemon (ai.ts voiceText) sends them to the model as
+// the files the focused workspace changed (their base names). The daemon (voice.ts voiceText) sends them to the model as
 // its prompt where the endpoint takes one, and fixes the transcript after: a term with a hyphen, an underscore, a dot or
 // camelCase has a spoken form (its words, lower case: checkout-flow → "checkout flow", useSession → "use session"),
 // and that run of words in the transcript, whole words only, becomes the term. Never by sound. Pure: test/vocab.test.ts

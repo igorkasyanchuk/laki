@@ -1,6 +1,8 @@
 // The Review tab's Walk through (R13): a diff's hunks in a guided order, 3 to 7 steps, by Laki AI (the daemon's
 // reviewSteps); the hunks, the answer's check and the fold that puts every hunk in exactly one step. Pure:
 // test/walk.test.ts
+import { maskSecrets } from './secrets.ts'
+import { RISK_LINE } from './tray.ts' // there, not here: the window's first load has tray.ts, and none of this
 
 // a hunk by its file and the first line its @@ head names on the new side (0: a deleted file's, or a file with no hunk:
 // binary, a rename, a mode)
@@ -67,6 +69,47 @@ export function risksOf(diff: string): Map<string, string[]> {
   const by = new Map<string, (HunkRef & { text: string })[]>()
   for (const h of hunksOf(diff)) if (h.file) (by.get(h.file) ?? by.set(h.file, []).get(h.file)!).push(h)
   return new Map([...by].flatMap(([f, hs]) => (r => (r.length ? [[f, r] as [string, string[]]] : []))(fileRisk(hs))))
+}
+
+// B1: the one changed line to look at first, for a finished turn's card (the menu bar's Inbox, the island): of the files
+// with a mark (risksOf; a test's last), the weightiest one's line with a word that decides something, its sign before it.
+// Its secrets are masked here, over the whole hunk (a key's block is several lines), then it's cut: nothing that calls
+// this can show one. ponytail: a guess by words, no parser; a lock file only when nothing else has a mark
+export type RiskLine = { file: string; reason: string; line: string }
+const WEIGHT = ['auth', 'migration', 'deletes', 'lockfile']
+const DECIDES = /pass(word|wd)|secret|token|session|cookie|permission|role|admin|allow|deny|grant|revoke|verif|sign|jwt|hash|crypt|drop|delete|truncate|alter|rename|exec|eval|sudo|cors|origin|true|false|return|if\b/i
+const DULL = /^(\W*|(import|export)\b.*\bfrom\b.*|import\b.*|(\/\/|\/\*|\*|#|--|<!--).*)$/ // only marks, an import, a comment
+// what a secret's shape doesn't say: a value by its name, weak or short (password: 'hunter2', IDENTIFIED BY '…'); with no
+// quotes, one named as a variable is (DB_PASSWORD=…) or in a file that isn't code (a .yml, an .env)
+const WORDS = 'pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|private[_-]?key|credentials?'
+const QUOTED = new RegExp(`((?:${WORDS}|identified by)\\w*['"]?[^'"\`]{0,30})(['"\`])(?:(?!\\2).)+(\\2|$)`, 'gi')
+const BARE = new RegExp(`((?:${WORDS})[\\w-]*\\s*[=:]\\s*)(?!['"\`$\\s]).+$`, 'i')
+// and with no name to go by: what follows Basic or Bearer, and a quoted word with a digit in it (login('admin', 'hunter2'),
+// a PIN, a row of INSERT); sha256 goes too, which is fine
+const BASIC = /\b(basic|bearer)(\s+)[\w.~+/=-]{6,}/gi
+const DIGITS = /(['"`])(?=[^'"`\s]*\d)[^'"`\s]{4,}\1/g
+const BARE_VAR = /((?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY)[A-Z0-9_]*\s*[=:]\s*)(?!['"`$\s]|process\.|import\.meta|os\.|Deno\.).+$/
+const CODE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|[ch](pp|c)?|cs|php|sql|vue|svelte|scala|exs?|dart|lua|html|s?css)$/i
+const hide = (file: string, code: string) => code.replace(QUOTED, '$1$2••••$3').replace(BASIC, '$1$2••••').replace(DIGITS, '$1••••$1').replace(CODE.test(file) ? BARE_VAR : BARE, '$1••••').replace(BLOB, '••••')
+const BLOB = /[A-Za-z0-9+/=_-]{40,}/g // a key's middle, with no head of its block in sight
+export const riskWeight = (reasons: string[]) => Math.min(...reasons.map(r => (WEIGHT.includes(r) ? WEIGHT.indexOf(r) : WEIGHT.length)))
+export function topRiskLine(diff: string): RiskLine | undefined {
+  const files = [...risksOf(diff)].map(([file, why]) => ({ file, n: riskWeight(why) })).sort((a, b) => Number(isTestPath(a.file)) - Number(isTestPath(b.file)) || a.n - b.n)
+  const hunks = files.length ? hunksOf(diff) : []
+  for (const { file, n } of files) {
+    const reason = WEIGHT[n]
+    const lines = hunks
+      .filter(h => h.file === file)
+      .slice(0, 50)
+      .flatMap(h => maskSecrets(h.text.slice(h.text.indexOf('\n') + 1).slice(0, 20_000)).split('\n'))
+      .flatMap(l => (l[0] === '+' || l[0] === '-' ? [{ sign: l[0], code: l.slice(1).replace(/\s+/g, ' ').trim() }] : []))
+      .filter(l => !DULL.test(l.code))
+    const score = (l: (typeof lines)[number]) => (DECIDES.test(l.code) ? 2 : 0) + (l.sign === (reason === 'deletes' ? '-' : '+') ? 1 : 0)
+    const top = lines.length ? lines.reduce((a, b) => (score(b) > score(a) ? b : a)) : undefined
+    if (!top) continue
+    const line = `${top.sign} ${hide(file, top.code.slice(0, 400))}`
+    return { file, reason, line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
+  }
 }
 
 // the model's answer, strictly: the first JSON object in it (a fenced one too), {"steps":[{title, why, hunks:[{file,

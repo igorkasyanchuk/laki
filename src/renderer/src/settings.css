@@ -356,3 +356,4 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .pr-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .pr-pill { display: inline-flex; gap: var(--sp-2); align-items: baseline; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); }
 @media (max-width: 640px) { .preset-head .profile-row .pr-badges { flex-basis: 100%; order: 1; } }
+.live-ask { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); } .live-ask p { margin: 0; } /* Voice: what Cloud live costs, before it's on */

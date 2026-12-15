@@ -45,7 +45,8 @@
   (`agentNo`) and remote access (`remoteNo`) and under a managed policy's `allowRules: false` (policy.ts; the view's
   `managed.allowRules`); F15's `alwaysAsk`: path globs (50 at most), the whole list, refused to agents and remote access
   (shared/ask.ts `alwaysAskOf`: a matching ask's runtime `held`, the view's `tab.held`, never `autoAllow`'s; `always.ask`
-  cap); `answer` (the user's: main.ts) counts toward askStreak.ts' suggestion, `turnUndo`, `turnRewind`, `hunkUndo`,
+  cap); F6's `paths`: a monorepo's folders that are this project (50 at most), the whole list, each a real folder of a git project on this Mac
+  (sparse.ts `pathsCheck`), refused to agents; `[]`: the whole repo; `project.paths` cap; `answer` (the user's: main.ts) counts toward askStreak.ts' suggestion, `turnUndo`, `turnRewind`, `hunkUndo`,
   `fileUndo` and a failed Done check (verify.ts) call core's `streakReset`; `notes`: the user's Markdown, the
   project's ⋯ › Notes (`ProjectNotes`, panels.tsx), its page and Settings, left out of MCP's and `ls --json`'s state; `memory`:
   the project page's Memory, the whole list (the user's `MEMORY_MAX`, refused past it unless it had more; agents'

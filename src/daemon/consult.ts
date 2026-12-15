@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { askJson, schemaOf } from '../shared/jsonSchema.ts'
+import { askJson, schemaGiven } from '../shared/jsonSchema.ts'
 import type { ConsultRecord, Preset } from '../shared/types.ts'
 import { aiOnce } from './ai.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
@@ -32,7 +32,7 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   if (ws.host) throw new Error(`${ws.name ?? ws.id} runs on an SSH host: consult an agent there with laki ask`)
   const prompt = typeof p.prompt === 'string' ? p.prompt.trim() : ''
   if (!prompt) throw new Error('what to ask (prompt)')
-  const schema = p.schema === undefined ? undefined : schemaOf(typeof p.schema === 'string' ? p.schema : JSON.stringify(p.schema))
+  const schema = p.schema === undefined ? undefined : schemaGiven(typeof p.schema === 'string' ? p.schema : JSON.stringify(p.schema))
   const name = typeof p.preset === 'string' && p.preset.trim() ? p.preset.trim() : 'claude'
   const pre: Preset | undefined = presetNamed(name) ?? presets().find(x => x.agent === name)
   const agent = (pre?.agent ?? name) as (typeof AGENTS)[number]

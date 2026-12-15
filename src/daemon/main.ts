@@ -12,7 +12,8 @@ import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
 import { chatCtx } from '../shared/promptHistory.ts'
-import { aiAllow, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
+import { aiAllow, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats } from './ai.ts'
+import { voiceLiveChunk, voiceModels, voiceSpend, voiceSuggest, voiceText, voiceWords } from './voice.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
 import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
@@ -616,6 +617,8 @@ const api = {
   voiceSuggest: () => voiceSuggest(), // #V9: Settings › Voice's Suggest: words for Your words
   voiceLocalFind: () => voiceLocalFind(), // Settings › Voice › Local: the Whisper found here, its model, or what's missing (voiceLocal.ts)
   voiceText: (p: In<typeof voiceText>) => voiceText(p), // Settings › Voice's cloud: { audio: WAV in base64 } → { text }
+  voiceLiveChunk: (p: In<typeof voiceLiveChunk>) => voiceLiveChunk(p), // B5: Cloud live: a piece of what you say → its words; end: the one under way called off
+  voiceSpend: () => voiceSpend(), // B5: Settings › Voice: the last 30 days' minutes and dollars
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
   send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byClient?: string }) => {
     stringOnly(p.text, 'text')

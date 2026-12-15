@@ -642,6 +642,7 @@ export function SettingsPage(p: {
   onSaveProject?: (id: string, o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string }) => unknown
   onAllowProject?: (id: string, allow: AllowRule[]) => Promise<unknown> // F14: a project's auto-answer rules (none under a policy that turns them off)
   onAlwaysAsk?: (id: string, globs: string[]) => Promise<unknown> // F15: a project's Always ask for
+  onPaths?: (id: string, paths: string[]) => Promise<unknown> // F6: a project's folders in a monorepo
   renameProjects?: boolean
   section?: string // where it opens: a section's id, or project:<id>
   script?: keyof Scripts // a project's script tab to show
@@ -1203,6 +1204,7 @@ export function SettingsPage(p: {
               onSave={o => p.onSaveProject?.(project.id, o)}
               onAllow={p.onAllowProject && (a => p.onAllowProject!(project.id, a))}
               onAlwaysAsk={p.onAlwaysAsk && (g => p.onAlwaysAsk!(project.id, g))}
+              onPaths={p.onPaths && (l => p.onPaths!(project.id, l))}
             />
           )}
           {on('git') && (

@@ -427,6 +427,7 @@ export function PanelWindow() {
     openFile: file => void api.call('openIn', { ws, app: 'editor', file }).catch(fail),
     preview: (path, line) => preview(path, line),
     ...(hasCap(view, 'diff.space') && { noSpaceOk: true }),
+    paths: view.projects.find(p => p.id === w.project)?.paths,
     changes: (uncommitted, noSpace, path) => api.call<Changes>('diff', { ws, uncommitted, ...(noSpace && { noSpace }), ...(path && { path }) }),
     prChanges: () => api.call<Changes>('prDiff', { ws }),
     sinceChanges: noSpace => api.call<Changes>('diff', { ws, since: true, ...(noSpace && { noSpace }) }),

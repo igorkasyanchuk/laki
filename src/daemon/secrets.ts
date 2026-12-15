@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { SECRET_WAIT } from '../shared/types.ts'
 import { broadcast, changed, log, rtOf, save, slug, state, storageRoot, tracked } from './core.ts'
 import { dir as dataDir } from './dir.ts'
-import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
+import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { phone } from './phone.ts'
 
 const SECRET_HOURS = 24
@@ -53,10 +53,13 @@ keyFiles(() => (state.secretsKept ?? []).map(k => (x => [x.name, x.file] as [str
 export const keptNames = (st?: { secretsKept?: { scope: string; label: string }[] }) => (Array.isArray(st?.secretsKept) ? st.secretsKept : []).filter(k => typeof k?.scope === 'string' && typeof k.label === 'string').map(k => keyOf(k).name) // R2: main.ts' kcWarm (state.json as read: never a throw at start)
 export const keptFor = (project: string | undefined, label: string) =>
   (l => (project && l.find(k => k.scope === project && norm(k.label) === norm(label))) || l.find(k => k.scope === '*' && norm(k.label) === norm(label)))(state.secretsKept ?? [])
-function keep(scope: string, label: string, value: string) {
+// its name goes into the state only once its value is stored (R27): a stop or a full disk meanwhile never leaves a name with no value
+async function keep(scope: string, label: string, value: string) {
   mkdirSync(join(dataDir, 'secrets'), { recursive: true, mode: 0o700 })
   const k = keyOf({ scope, label })
-  keySave(k.name, k.file, value) // wrapped first with the window there (keyWriteSafe): never in the Keychain plain
+  await keyWriteSafe(k.name, k.file, value) // wrapped first with the window there: never in the Keychain plain
+  if (scope !== '*' && !state.projects.some(p => p.id === scope)) return keyWrite(k.name, k.file, '') // its project was removed meanwhile (secretsDrop)
+  if (keyRead(k.name, k.file) !== value) return // forgotten, or given again, meanwhile: that one stands
   state.secretsKept = [...(state.secretsKept ?? []).filter(x => !(x.scope === scope && norm(x.label) === norm(label))), { scope, label, at: Date.now() }]
   resaved()
   save()
@@ -134,7 +137,7 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
 
 // your answer (the card's): the value into its file, or no. saved: the one kept for it (its card said so); keep: this
 // value kept for next time, for the ask's project or for all projects
-export function secretGive(o: { id?: string; value?: unknown; values?: unknown; refuse?: boolean; saved?: unknown; keep?: unknown }) {
+export async function secretGive(o: { id?: string; value?: unknown; values?: unknown; refuse?: boolean; saved?: unknown; keep?: unknown }) {
   const a = asks.get(String(o.id))
   if (!a) throw new Error('that ask is gone: the agent stopped waiting')
   if (o.refuse) return a.done({ refused: 'refused' }), { ok: true }
@@ -157,7 +160,8 @@ export function secretGive(o: { id?: string; value?: unknown; values?: unknown; 
   if (value.length > SECRET_MAX) throw new Error(`longer than ${SECRET_MAX >> 10} KB`)
   if (!k && (o.keep === 'project' || o.keep === 'all')) {
     if (o.keep === 'project' && !a.project) throw new Error('its workspace has no project: keep it for all projects')
-    keep(o.keep === 'all' ? '*' : a.project!, a.label, value)
+    await keep(o.keep === 'all' ? '*' : a.project!, a.label, value)
+    if (asks.get(String(o.id)) !== a) throw new Error('that ask is gone: the agent stopped waiting') // refused, answered or timed out meanwhile
   }
   const path = writeSecret(a.ws, a.label, value)
   log(`secret: ${a.label} for ${a.tab} in ${path}`) // the path, never the value

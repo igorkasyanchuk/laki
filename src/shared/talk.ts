@@ -202,6 +202,61 @@ export function levelOf(buf: ArrayLike<number>) {
   for (let i = 0; i < buf.length; i++) sum += (buf[i] - 128) ** 2
   return Math.min(1, (Math.sqrt(sum / (buf.length || 1)) * 3) / 100)
 }
+// B5: Cloud live (voiceCloudLive.ts). A piece of what you say ends at the first quiet moment past LIVE_CHUNK_MS ('gap',
+// LIVE_GAP_MS of it: a "t" or a "p" is quieter than that for less), or mid-word at LIVE_HARD_MS ('cut': the next one starts LIVE_OVERLAP_MS before it ends, so no word falls between).
+// LIVE_X: about what's sent over what was said, overlaps and a provider's least length per call together.
+// ponytail: one number for every provider
+export const LIVE_CHUNK_MS = 2500
+export const LIVE_HARD_MS = 4000
+const LIVE_GAP_MS = 160
+export const LIVE_OVERLAP_MS = 300
+export const LIVE_WAITING = 4 // pieces waiting to go: past it the network is behind, and the recording goes whole as you stop
+export const LIVE_X = 1.5
+export const pieceEnd = (ageMs: number, quietMs: number): 'gap' | 'cut' | undefined => (ageMs < LIVE_CHUNK_MS ? undefined : quietMs >= LIVE_GAP_MS ? 'gap' : ageMs >= LIVE_HARD_MS ? 'cut' : undefined)
+// where a piece's speech is, in samples, a little room around it: its quiet ends are never sent (nor billed). None in it
+// (silence, or a click shorter than VOICE_SHORT_MS): undefined. The level is levelOf's, 80 ms at a time
+export function speechSpan(pcm: ArrayLike<number>, rate: number): [from: number, to: number] | undefined {
+  const step = Math.round(rate * 0.08)
+  let first = -1
+  let last = -1
+  let loud = 0
+  for (let at = 0; at < pcm.length; at += step) {
+    const end = Math.min(pcm.length, at + step)
+    let sum = 0
+    for (let i = at; i < end; i++) sum += (pcm[i] * 128) ** 2
+    if ((Math.sqrt(sum / (end - at)) * 3) / 100 < FLAT) continue
+    if (first < 0) first = at
+    last = end
+    loud += end - at
+  }
+  const room = step * 2
+  return loud / rate >= VOICE_SHORT_MS / 1000 ? [Math.max(0, first - room), Math.min(pcm.length, last + room)] : undefined
+}
+// a piece's words after the ones before it. over: they share LIVE_OVERLAP_MS, so up to 3 words said twice go once. pause:
+// the quiet between them: under LIVE_PAUSE_MS it's one sentence, and the model's full stop and capital at the seam go
+// ponytail: a name at a seam loses its capital (Your words put theirs back)
+const LIVE_PAUSE_MS = 600
+const bareWord = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+export function liveJoin(had: string, next: string, o: { over?: boolean; pause?: number } = {}): string {
+  let a = had.trim()
+  let b = next.trim()
+  if (!a || !b) return a || b
+  if (o.over) {
+    const x = a.split(/\s+/).map(bareWord)
+    const y = b.split(/\s+/)
+    for (let n = Math.min(3, x.length, y.length); n > 0; n--)
+      if (y.slice(0, n).every((w, i) => bareWord(w) !== '' && bareWord(w) === x[x.length - n + i])) {
+        b = y.slice(n).join(' ')
+        break
+      }
+    if (!b) return a
+  }
+  if ((o.pause ?? 0) < LIVE_PAUSE_MS) {
+    a = a.replace(/(?<![.…])[.。]$/, '')
+    b = b.replace(/^(?!I\b)\p{Lu}(?=\p{Ll}|\s)/u, c => c.toLowerCase())
+  }
+  return `${a} ${b}`
+}
 // Stop after silence (settings.voice.silence: seconds, one of SILENCES; unset: off): a recording with nothing heard that
 // long ends by itself: what was said before typed (never sent: nobody let go of a key), or dropped when it heard nothing
 export const SILENCES: [number, string][] = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes']]

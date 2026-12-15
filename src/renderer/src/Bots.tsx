@@ -80,7 +80,7 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; view: View; onClose: () => void; onPick: (id: string) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }: { at: string; thread?: string; view: View; onClose: () => void; onPick: (id: string) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
@@ -92,7 +92,7 @@ export function BotsPage({ at, view, onClose, onPick, onSpec }: { at: string; vi
   const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page
   const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
   const [find, setFind] = useState(false) // K8: Search its chats, under its bar
-  useEffect(() => setThread(undefined), [b?.id]) // another bot: its chat alone
+  useEffect(() => setThread(b?.id === at ? threadAt : undefined), [b?.id, threadAt]) // another bot: its chat alone, or the thread asked for (⌘K's Drafts)
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
   // U9: List or Board, kept; ⌘K's Bots: Board opens it (laki-bots-board)

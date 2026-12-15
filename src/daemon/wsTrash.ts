@@ -14,7 +14,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { HOME_ACCOUNT, isAgent, type Tab, TRASH_FAILED, type TrashedTab, WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
-import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, prs, queued, save, state, uniqueWsId, worktreeAdd, wsLog, wsPeek } from './core.ts'
+import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, prs, queued, save, state, uniqueWsId, wsLog, wsPeek } from './core.ts'
+import { sparseAdd } from './sparse.ts'
 import { archiveBack, archivedRef, archiveKeep } from './files.ts'
 import { branchGone } from './branchTidy.ts'
 import { asleep } from './resources.ts'
@@ -52,7 +53,7 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
   }
   try {
     const tabs: TrashedTab[] = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent' && isAgent(t.preset ?? '')).map(t => ({ kind: 'agent', name: t.name, ...(t.preset && { preset: t.preset }), ...(t.profile && { profile: t.profile }), ...(t.account && { account: t.account }), ...(t.resumeId && { resumeId: t.resumeId }), ...(t.usedAt && { usedAt: t.usedAt }), ...kept(t) }))
-    const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }), ...(ws.madeBranch && { madeBranch: true }), ...(ws.imported && { imported: true }), ...((ws.merged || ws.mergedAt || prs.get(ws.id)?.state === 'MERGED') && { prMerged: true }) }
+    const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }), ...(ws.madeBranch && { madeBranch: true }), ...(ws.imported && { imported: true }), ...(ws.paths && { paths: ws.paths }), ...((ws.merged || ws.mergedAt || prs.get(ws.id)?.state === 'MERGED') && { prMerged: true }) }
     state.wsTrash = [...(state.wsTrash ?? []).filter(x => x.id !== ws.id), rec]
     wsLog(ws, `deleted: its files and commits kept at ${trashRef(ws.id)} for ${trashDays()} days`)
     return true
@@ -83,11 +84,11 @@ export async function wsTrashRestore(o: { id: string }) {
   if (existsSync(r.path)) throw new Error(`a folder is at ${r.path} now: Laki won't make the worktree over it`)
   // its branch, or made again at the commit it was on (a branch deleted since)
   if (!(await hasRef(proj, `refs/heads/${r.branch}`))) await git(proj, 'branch', r.branch, `${ref}^`)
-  await worktreeAdd(proj, r.path, r.branch).catch(e => {
+  await sparseAdd(proj, r.paths, r.path, r.branch).catch(e => {
     throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
   })
   const id = state.workspaces.some(w => w.id === r.id) ? await uniqueWsId(r.id, proj) : r.id
-  const ws: Workspace = { id, project: proj.id, path: r.path, branch: r.branch, base: r.base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(r.name && { name: r.name }), ...(r.madeBranch && { madeBranch: true }), ...(r.imported && { imported: true }) }
+  const ws: Workspace = { id, project: proj.id, path: r.path, branch: r.branch, base: r.base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(r.name && { name: r.name }), ...(r.madeBranch && { madeBranch: true }), ...(r.imported && { imported: true }), ...(r.paths && { paths: r.paths }) }
   state.workspaces.push(ws)
   await copyIncludes(proj, ws).catch(() => {}) // .env and the like: they went with the worktree
   await archiveBack(ws, ref).catch(e => wsLog(ws, `restore: its files didn't come back (${(e as Error).message}): git has them at ${ref}`)) // back: its ref goes too

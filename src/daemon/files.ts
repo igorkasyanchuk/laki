@@ -22,6 +22,7 @@ import { type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
 import { type Deck, SLIDES_MAX } from './slides.ts'
 import { type DbAsk, DB_MAX, isDb } from './db.ts'
 import { projectRoots } from './folderMove.ts'
+import { onlyHere, outOfCone } from './sparse.ts'
 
 // ---------- the worktree as a tree
 
@@ -56,21 +57,24 @@ export function treeOf(ws: Workspace, fresh = false) {
     const gi = (...args: string[]) => gAt(ws, idx, args)
     if (ws.host) await shOk(ws, 'mkdir -p "$1" && chmod 700 "$1"', dirname(idx))
     else mkdirSync(turnDir, { recursive: true, mode: 0o700 })
-    if (fresh || !(ws.host ? await shOk(ws, '[ -e "$1" ]', idx) : existsSync(idx)))
+    const cone = ws.kind === 'worktree' && !ws.host && !!ws.paths // F6: files outside its folders aren't there: only its own index knows they aren't deleted
+    let all = cone ? ['--sparse'] : [] // a new file an agent made outside them too
+    if (fresh || cone || !(ws.host ? await shOk(ws, '[ -e "$1" ]', idx) : existsSync(idx)))
       try {
         const src = resolve(ws.path, await git(ws, 'rev-parse', '--git-path', 'index')) // its stat data: add -A hashes only what changed (not gi: --git-path index would be Laki's)
         if (!ws.host) copyFileSync(src, idx)
         else if (!(await shOk(ws, 'cp "$1" "$2"', src, idx))) throw new Error('no index')
       } catch {
         await gi('read-tree', 'HEAD').catch(() => {}) // a repo with no commit yet: none
+        all = []
       }
     // a gitlink: add -A runs git status in it, under its config (core.ts' noNested), and takes no flag against it. Off
     // this index (Laki's, the agent can't touch it), add -A takes the folder back by its HEAD alone
     const links = (await gi('ls-files', '-s', '-z')).split('\0').filter(l => l.startsWith('160000 ')).map(l => ({ sha: l.split(' ')[1], path: l.slice(l.indexOf('\t') + 1) }))
     if (links.length) await gi('update-index', '--force-remove', '--', ...links.map(l => l.path))
-    await gi('add', '-A')
+    await gi('add', '-A', ...all)
     // a submodule never checked out (an empty folder, as git worktree add leaves it): nothing for add -A to take back
-    for (const l of links) if (ws.host ? await shOk(ws, '[ -d "$1" ] && [ -z "$(ls -A "$1")" ]', l.path) : emptyDir(join(ws.path, l.path))) await gi('update-index', '--add', '--cacheinfo', `160000,${l.sha},${l.path}`)
+    for (const l of links) if (ws.host ? await shOk(ws, '[ -d "$1" ] && [ -z "$(ls -A "$1")" ]', l.path) : emptyDir(join(ws.path, l.path)) || (outOfCone(ws, l.path) && !existsSync(join(ws.path, l.path)))) await gi('update-index', '--add', '--cacheinfo', `160000,${l.sha},${l.path}`)
     return (await gi('write-tree')).trim()
   }
   const p = (lines.get(ws.id) ?? Promise.resolve()).then(run1, run1)
@@ -842,7 +846,7 @@ export async function files(ref: string, project?: string, more: { ignored?: boo
     changed[path] = xy === '??' ? 'A' : xy.includes('D') ? 'D' : xy.includes('R') ? 'R' : xy.includes('A') ? 'A' : 'M'
     if (xy.includes('R') || xy.includes('C')) i++ // the old name follows
   }
-  const all = [...new Set(list.filter(Boolean))]
+  const all = onlyHere(ws, [...new Set(list.filter(Boolean))]) // F6: not the ones outside its folders
   return { files: all.slice(0, MAX_FILES), changed, cut: all.length > MAX_FILES, ...(more.ignored && { ignored: ign.filter(Boolean).slice(0, MAX_FILES) }) }
 }
 // fileSearch: the text of the workspace's files (the finder's Text): git grep, tracked and untracked files, not what git

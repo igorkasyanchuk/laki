@@ -14,6 +14,7 @@ import { dir } from './dir.ts'
 import { sharedFor } from './mcpShare.ts'
 import { claudeShared, sharedFor as skillsShared, sharedIndex, shareOn } from './shareSkills.ts'
 import { toolFlag } from './widgets.ts'
+import { besideDirs, partNote } from './sparse.ts'
 import { wrapCmd, wrapped } from './wrapBox.ts'
 
 // S8: claude tabs started with no tool gate on (their PreToolUse hook doesn't wait for one): once a gate is on, the view
@@ -64,7 +65,8 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   const cxFile = (tab.preset === 'codex' || tab.preset === 'grok') && h === localHooks
   const mine = cxFile ? [mem?.mem, sys, shareOn() && sharedIndex(tab.preset!)].filter(Boolean).join('\n\n') : mem?.mem // #5: Share my skills' index (shareSkills.ts)
   const memAt = mine && cxFile ? codexMemory(tab, mine) : mine
-  const told = [...(h === localHooks ? [pr?.laki !== false && LAKI_NOTE(), memAt, mem?.how, state.settings?.progress && PROGRESS_NOTE()] : []), !cxFile && sys].filter(Boolean).join('\n\n')
+  const at = h === localHooks && (w => w && partNote(w))(state.workspaces.find(w => w.id === tab.workspace)) // F6: it starts in a folder of the worktree
+  const told = [...(h === localHooks ? [pr?.laki !== false && LAKI_NOTE(), at, memAt, mem?.how, state.settings?.progress && PROGRESS_NOTE()] : []), !cxFile && sys].filter(Boolean).join('\n\n')
   // its permission mode and fast mode: the tab's (the new-workspace page's; '' and false: none over the profile's), else
   // its profile's; no mode when the profile's flags set one, or your shell's alias for it (this Mac's: ownArgs)
   const perm = permInArgs(tab.preset, h === localHooks ? ownArgs(tab.preset, pr?.args) : pr?.args) ? undefined : (tab.perm ?? pr?.perm)
@@ -73,13 +75,14 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   // git folders git commit writes in writable too (gitWrites: a worktree's live in the main repo's .git)
   const sandbox = sandboxed(tab)
   const gitDirs = sandbox && h === localHooks ? gitWrites(state.workspaces.find(w => w.id === tab.workspace)?.path, tab.preset === 'codex') : [] // ponytail: a host's aren't added (git commit there is refused in the sandbox)
+  const beside = h === localHooks ? (w => (w ? besideDirs(w, sandbox) : []))(state.workspaces.find(w => w.id === tab.workspace)) : [] // F6: it starts in a folder of the worktree: the rest of it
   // the project's MCP servers on for this profile (shared/mcp.ts): by flags as it starts; a host's tab none (the file is
   // this Mac's). claude's in a 0600 file; codex's by -c, an env's values in its own environment (codexMcpArgs)
   const mcp = h === localHooks ? sharedFor(mcpOf(tab), tab.id) : [] // #6: every project's, then its own; #5: a shared one as its URL on the daemon (mcpShare.ts)
   if (tab.preset === 'claude') {
     const gated = existsSync(toolFlag())
     gated ? ungated.delete(tab.id) : ungated.add(tab.id) // S8: a gate turned on later doesn't reach it until it starts again
-    argv = ['claude', ...skillsOffArgs('claude', state.workspaces.find(w => w.id === tab.workspace)?.skillsOff), ...gitDirs.flatMap(d => ['--add-dir', d]), '--settings', (sandbox && h === localHooks && netFile(tab, pr?.net, claudeFile({ fast, gated, sandbox }))) || join(h.dir, claudeFile({ fast, gated, sandbox })), ...(h === localHooks ? ['--plugin-dir', join(dir, 'claude-plugin'), ...(s => (s ? ['--plugin-dir', s] : []))(claudeShared())] : [])] // /laki:new; --add-dir first: it takes every word after it up to a flag (the prompt too)
+    argv = ['claude', ...skillsOffArgs('claude', state.workspaces.find(w => w.id === tab.workspace)?.skillsOff), ...[...gitDirs, ...beside].flatMap(d => ['--add-dir', d]), '--settings', (sandbox && h === localHooks && netFile(tab, pr?.net, claudeFile({ fast, gated, sandbox }))) || join(h.dir, claudeFile({ fast, gated, sandbox })), ...(h === localHooks ? ['--plugin-dir', join(dir, 'claude-plugin'), ...(s => (s ? ['--plugin-dir', s] : []))(claudeShared())] : [])] // /laki:new; --add-dir first: it takes every word after it up to a flag (the prompt too)
     if (again) argv.push('--resume', again)
     else if (tab.forkOf && !tab.resumeId) argv.push('--resume', tab.forkOf, '--fork-session')
     if (told && !pr?.args?.includes('--append-system-prompt')) argv.push(...(h === localHooks && agentCliMod.claudeNoteFile() ? ['--append-system-prompt-file', memoryFile(tab, told)] : ['--append-system-prompt', told])) // a preset's own wins; in a file when it takes one (ps shows argv), a host's as text
@@ -93,6 +96,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     argv = again ? ['codex', 'resume', again] : ['codex']
     // notify runs when a turn ends; a JSON string array is a TOML one too. ~/.codex stays untouched.
     argv.push('-c', 'notify=' + JSON.stringify([...h.argv, 'hook', 'done']))
+    if (!sandbox) argv.push(...beside.flatMap(d => ['--add-dir', d]))
     // ponytail: Laki's note goes on argv, which ps shows to every account (SECURITY.md); the user's memory and system
     // prompt don't (codexMemory). codex 0.171 has no env var or per-run file for developer_instructions: -p reads
     // $CODEX_HOME/<name>.config.toml (~/.codex, never written), model_instructions_file replaces its own prompt. Move
@@ -154,7 +158,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     const ownMcp = o.mcp && typeof o.mcp === 'object' && !Array.isArray(o.mcp) ? o.mcp : {}
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...o, ...(model && { model }), ...(ocNote && { instructions: [...(Array.isArray(o.instructions) ? o.instructions : []), ocNote] }), ...(mcp.length && { mcp: { ...ownMcp, ...openCodeMcp(mcp) } }) }) // #6: its MCP servers too (env: its environment, never argv)
   }
-  const flags = [...(model && tab.preset !== 'opencode' ? [tab.preset === 'claude' || tab.preset === 'gemini' || tab.preset === 'pi' ? '--model' : '-m', model] : []), ...(effort ? (tab.preset === 'claude' || tab.preset === 'gemini' ? ['--effort', effort] : tab.preset === 'pi' ? ['--thinking', effort] : ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]) : []), ...permArgs(tab.preset, perm), ...(fast && tab.preset === 'codex' ? ['-c', 'service_tier="fast"'] : []), ...(sandbox && tab.preset === 'codex' ? codexBox(perm, pr?.args, gitDirs, pr?.net) : [])] // claude's fast and sandbox: its settings file
+  const flags = [...(model && tab.preset !== 'opencode' ? [tab.preset === 'claude' || tab.preset === 'gemini' || tab.preset === 'pi' ? '--model' : '-m', model] : []), ...(effort ? (tab.preset === 'claude' || tab.preset === 'gemini' ? ['--effort', effort] : tab.preset === 'pi' ? ['--thinking', effort] : ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]) : []), ...permArgs(tab.preset, perm), ...(fast && tab.preset === 'codex' ? ['-c', 'service_tier="fast"'] : []), ...(sandbox && tab.preset === 'codex' ? codexBox(perm, pr?.args, [...gitDirs, ...beside], pr?.net) : [])] // claude's fast and sandbox: its settings file
   // a preset's args go in as written (a shell runs the line), before the prompt
   const line = [argv.map(arg).join(' '), pr?.args?.trim(), flags.map(arg).join(' '), ask.map(arg).join(' ')].filter(Boolean).join(' ')
   // S12: the values emptied for the agent itself (sh, bash, zsh: an assignment before a command takes effect after its
@@ -171,9 +175,9 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
 // codex's sandbox: workspace-write, unless its mode or its profile's flags pick a sandbox already (read-only is
 // stricter; an approval flag alone picks none); its network on, so laki (the daemon on 127.0.0.1), npm and git push
 // work; the git folders git commit writes in writable
-function codexBox(perm: string | undefined, args: string | undefined, gitDirs: string[], net?: Net) {
+function codexBox(perm: string | undefined, args: string | undefined, roots: string[], net?: Net) {
   const own = /(^|\s)(-s|--sandbox|--full-auto)(?=[\s=]|$)|\bsandbox_mode\s*=/.test(args ?? '') || perm === 'plan' || perm === 'acceptEdits'
-  return [...(own ? [] : ['-s', 'workspace-write']), '-c', `sandbox_workspace_write.network_access=${net !== 'off'}`, ...(gitDirs.length ? ['-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(gitDirs)}`] : [])] // a JSON array of strings is TOML's too
+  return [...(own ? [] : ['-s', 'workspace-write']), '-c', `sandbox_workspace_write.network_access=${net !== 'off'}`, ...(roots.length ? ['-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(roots)}`] : [])] // a JSON array of strings is TOML's too
 }
 
 // a sandboxed claude whose profile's network is its list (net: list): its settings file (the variant writeHooks wrote) with

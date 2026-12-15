@@ -59,7 +59,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; turnChips?: (tab: TabView,
-  marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string }>;
+  marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
   openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
   artifacts?: (tab: TabView) => Promise<ArtPick[]> /* its box's Artifacts…: the picked ones' paths in the message (ArtPick.tsx) */ } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
   // (P5): a turn's chips from turn place extensions; review, undo: its last turn's changes (the card); mentions: @'s workspaces and projects; run: F6, a shell
@@ -379,14 +379,14 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
   const runCode = useMemo(() => (api.run ? (text: string, same?: boolean) => api.run!(tab, text, same) : undefined), [tab.id])
   // #8: the workspace's files, for the paths in its answers (MarkdownView FileRefs): read again as it says more, every 15 s
   // at most, the last change's read at the end of that wait (its final answer names the files it just made)
-  const [known, setKnown] = useState<{ files: Set<string>; root?: string }>()
+  const [known, setKnown] = useState<{ files: Set<string>; root?: string; at?: string }>()
   const knownAt = useRef(0)
   const mounted = useRef(true)
   useEffect(() => ((mounted.current = true), () => void (mounted.current = false)), [])
   useEffect(() => {
     if (!api.files) return
     // a read in flight is kept as said grows (its messages load just after the first read), dropped only once it's gone
-    const read = () => ((knownAt.current = Date.now()), void api.files!(tab).then(r => mounted.current && setKnown({ files: new Set(r.files), root: r.root }), () => {}))
+    const read = () => ((knownAt.current = Date.now()), void api.files!(tab).then(r => mounted.current && setKnown({ files: new Set(r.files), root: r.root, at: r.at }), () => {}))
     const wait = 15000 - (Date.now() - knownAt.current)
     const t = wait > 0 ? setTimeout(read, wait) : (read(), undefined)
     return () => clearTimeout(t)
@@ -395,7 +395,8 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
   const pinLink = useMemo(() => api.pinLink && ((url: string, title: string) => api.pinLink!(tab, url, title)), [tab.id, !!api.pinLink])
   const fileRefs = useMemo(() => {
     if (!known || !api.openAt) return undefined
-    const has = (p: string) => (q => (known.files.has(q) ? q : undefined))(known.root && p.startsWith(`${known.root}/`) ? p.slice(known.root.length + 1) : p.replace(/^\.\//, ''))
+    const there = (q: string) => [q, `${known.at}/${q}`].find(f => known.files.has(f)) // F6: from the repo's root, else from the agent's folder of it
+    const has = (p: string) => there(known.root && p.startsWith(`${known.root}/`) ? p.slice(known.root.length + 1) : p.replace(/^\.\//, ''))
     return { has, open: (path: string, line?: number, editor?: boolean) => api.openAt!(tab, path, line, editor) }
   }, [known, tab.id])
   const line = (x: Said, i: number) => [
@@ -425,7 +426,7 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
           {(a => a.length > 0 && <span className="rd-allowed" data-tip={a.map(r => `${r.tool} ${r.what}: allowed by the project's rule ${r.rule}`).join('\n')}> · {a.length} allowed by rule</span>)((tab.allowed ?? []).filter(r => x.text.includes(r.what)))}
         </summary>
         <pre>{linkify(x.text)}</pre>
-        {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tab, path, line)} />)}
+        {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tab, known?.at && known.files.has(`${known.at}/${path}`) ? `${known.at}/${path}` : path, line) /* F6: a search's are from where it ran */} />)}
       </details>
     ) : (
       <div key={i} data-i={i} className={running && i === said!.length - 1 ? 'rd-agent rd-growing' : 'rd-agent'}>

@@ -36,3 +36,19 @@ export function dropDraft(id: string) {
   drafts.delete(id)
   globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from: id, to: '', text: '' } }))
 }
+
+// U35: the Laki AI boxes' own drafts (PromptInput.tsx useDraft: by chat, this window's storage, no daemon's), for ⌘K's
+// Drafts: the bots' ("bot:<id>", a thread's "bot:<id>:<thread>") and Laki AI's own ("ai:"); a removed bot's, a spec's
+// or an extension's chat: none. A picture with no words counts too
+export type ChatDraft = { text: string; images?: string[] }
+export type ChatDraftRow = { key: string; label: string; text: string; images: number; bot?: string; thread?: string }
+export const chatDraftRows = (all: Record<string, ChatDraft>, bots: { id: string; name: string; threads?: { id: string; title: string }[] }[], ai: boolean): ChatDraftRow[] =>
+  Object.entries(all).flatMap(([key, d]) => {
+    const row = { key, text: String(d?.text ?? ''), images: d?.images?.length ?? 0 }
+    if (!row.text.trim() && !row.images) return []
+    if (key === 'ai:') return ai ? [{ ...row, label: 'Laki AI' }] : []
+    const [, id, thread] = /^bot:([^:]+)(?::(.+))?$/.exec(key) ?? []
+    const b = bots.find(x => x.id === id)
+    const t = b && thread ? b.threads?.find(x => x.id === thread) : undefined
+    return b && (!thread || t) ? [{ ...row, label: `Bot · ${b.name}${t ? ` › ${t.title}` : ''}`, bot: b.id, ...(t && { thread: t.id }) }] : []
+  })

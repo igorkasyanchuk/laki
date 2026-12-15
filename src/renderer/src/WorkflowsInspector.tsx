@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { type Agent, effortsFor, FAST, findAction, neverAsks, PERMS, WIDGET_EVENTS, type Preset, type RunAction } from '../../shared/types'
 import { ago } from '../../shared/widget'
-import { EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, DONES, apiQuestions, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, PAR_KINDS, PAR_MAX, PAR_MIN, exitsOf, optioned, RESULTS, TESTS, METHODS, OUT_KINDS, RETRY_KINDS, RETRY_MAX, inputsOf, inputText, type Workflow, type WorkflowItem, whenProblem, pauseKeys, type WorkHours, WORK_HOURS, type Pause } from '../../shared/workflow'
+import { SCHEMA_STARTERS, schemaFields, schemaOf, schemaProblems } from '../../shared/jsonSchema'
+import { EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, DONES, apiQuestions, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, PAR_KINDS, PAR_MAX, PAR_MIN, exitsOf, optioned, RESULTS, TESTS, METHODS, OUT_KINDS, SCHEMA_KINDS, RETRY_KINDS, RETRY_MAX, inputsOf, inputText, type Workflow, type WorkflowItem, whenProblem, pauseKeys, type WorkHours, WORK_HOURS, type Pause } from '../../shared/workflow'
 import { Icon, IconButton, Switch } from './ui'
 import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 import { BudgetField, type CallLink, dropBlock, dur, type Ext, freeId, KIND_COLOR, NEW_BLOCK, outHint, PastLine, ref, StatChips, Typed, varsHint, type WorkflowsApi } from './Workflows'
@@ -297,10 +298,10 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
             b.use ? (used?.text.split('\n')[0].slice(0, 140) ?? 'No such action here: Settings › Actions, or the project’s') : actions.length ? 'One of Run ▾’s, by its slug: its prompt goes first' : 'Run ▾’s agent actions show here: Settings › Actions',
           )}
           {field(b.use ? 'More for it (after the action’s prompt)' : 'Prompt', text(b.text, (x, v) => (x.text = v || undefined), true), '{{task}}, {{answer}}, {{steps.<id>.answer}}, {{steps.<id>.output}}, {{pr.url}}')}
-          <Switch className="switch-row" on={!!b.json} onChange={v => set(x => void (x.json = v || undefined))}>
+          <Switch className="switch-row" on={!!b.json || !!b.schema} disabled={!!b.schema} onChange={v => set(x => void (x.json = v || undefined))}>
             JSON mode
           </Switch>
-          <span className="wf-hint">{b.json ? `It’s told to end with one JSON object or list (a \`\`\`json block); {{steps.${b.id}.answer}} is that JSON: bare in an AI decision’s state, json('steps.${b.id}.answer') in a Case’s JS. No JSON in it: its words, said in the log.` : 'Its answer is its last message. On: one JSON object or list, for the blocks after it to read.'}</span>
+          <span className="wf-hint">{b.schema ? 'Its answer is JSON that matches its output schema, below.' : b.json ? `It’s told to end with one JSON object or list (a \`\`\`json block); {{steps.${b.id}.answer}} is that JSON: bare in an AI decision’s state, json('steps.${b.id}.answer') in a Case’s JS. No JSON in it: its words, said in the log.` : 'Its answer is its last message. On: one JSON object or list, for the blocks after it to read.'}</span>
         </>
       )}
       {b.kind === 'run' && (
@@ -433,10 +434,10 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
           {field('Model', text(b.model, (x, v) => (x.model = v.trim() || undefined), false, 'Settings › AI’s'), 'An OpenRouter model, e.g. anthropic/claude-sonnet-4.5. Its key: Settings › AI')}
           {field('Prompt', text(b.text, (x, v) => (x.text = v || undefined), true), `One call, no tools: ${varsHint(wf, b)}`)}
           {field('System prompt', <Typed area rows={2} value={b.system ?? ''} placeholder="Optional: who it is, how it answers" onText={v => set(x => void (x.system = v.trim() ? v.replace(/\s*\n\s*/g, ' ') : undefined))} />)}
-          <Switch className="switch-row" on={b.json ?? !!b.out?.length} onChange={v => set(x => void (x.json = v === !!x.out?.length ? undefined : v))}>
+          <Switch className="switch-row" on={!!b.schema || (b.json ?? !!b.out?.length)} disabled={!!b.schema} onChange={v => set(x => void (x.json = v === !!x.out?.length ? undefined : v))}>
             JSON mode
           </Switch>
-          <span className="wf-hint">{b.json ?? !!b.out?.length ? `Its answer is one JSON object (OpenRouter’s response_format). Outputs below take its keys; a Case’s JS reads it with json('steps.${b.id}.answer').` : 'Its answer is text. On: one JSON object (on by itself with Outputs).'}</span>
+          <span className="wf-hint">{b.schema ? 'Its answer is JSON that matches its output schema, below.' : (b.json ?? !!b.out?.length) ? `Its answer is one JSON object (OpenRouter’s response_format). Outputs below take its keys; a Case’s JS reads it with json('steps.${b.id}.answer').` : 'Its answer is text. On: one JSON object (on by itself with Outputs).'}</span>
           <div className="wf-row2">
             {field('Temperature', <Typed type="number" min={0} max={2} value={b.temperature ?? ''} placeholder="its default" onText={v => set(x => void (x.temperature = v === '' || Number.isNaN(Number(v)) ? undefined : Math.min(2, Math.max(0, Number(v)))))} />)}
             {field('Timeout (minutes)', <Typed type="number" min={1} value={b.timeout ?? 2} onText={v => set(x => void (x.timeout = Number(v) || undefined))} />)}
@@ -498,6 +499,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
         </div>
       )}
       {OUT_KINDS.includes(b.kind) && field('Outputs', <Typed value={(b.out ?? []).join(', ')} placeholder="title, summary, files" onText={v => set(x => void (x.out = (n => (n.length ? n : undefined))(v.split(/[\s,]+/).filter(Boolean))))} />, outHint(b))}
+      {SCHEMA_KINDS.includes(b.kind) && <SchemaFields key={`s:${b.id}`} b={b} set={set} toast={api.toast} />}
       {b.kind === 'ask' && (
         <>
           {field('Question', text(b.question, (x, v) => (x.question = v)))}
@@ -787,6 +789,58 @@ export function VarsBody({ wf, toast }: { wf: Workflow; toast: (t: string) => vo
           ))}
         </section>
       ))}
+    </div>
+  )
+}
+
+// X22: an agent's, an AI call's or a bot's output schema: a starter or your own JSON Schema, and the variables it gives
+// the blocks after it ({{steps.<id>.json.<field>}}; a click copies one). What doesn't read stays in the field, said
+// under it: the block keeps the last one that did
+function SchemaFields({ b, set, toast }: { b: Block; set: (f: (x: Block) => void) => void; toast: (t: string) => void }) {
+  const now = b.schema ? JSON.stringify(b.schema, null, 2) : ''
+  const [bad, setBad] = useState<{ says: string; at: string } | null>(null) // at: the schema it was typed over: an undo, or the file changed, and it's gone with the text (Typed)
+  const err = bad?.at === now ? bad.says : ''
+  const setErr = (says: string) => setBad(says ? { says, at: now } : null)
+  const starter = SCHEMA_STARTERS.findIndex(s => JSON.stringify(s.schema) === JSON.stringify(b.schema))
+  const put = (schema: Block['schema']) => (setErr(''), set(x => void (x.schema = schema, schema && (x.json = undefined))))
+  const type = (v: string) => {
+    if (!v.trim()) return put(undefined)
+    try {
+      const s = schemaOf(v)
+      const wrong = schemaProblems(s)[0]
+      if (wrong) return setErr(wrong)
+      put(s)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+  return (
+    <div className="wf-field">
+      <label>Output schema (JSON)</label>
+      <select value={b.schema ? (starter < 0 ? 'own' : starter) : ''} aria-label="Start from" onChange={e => e.target.value !== 'own' && put(e.target.value ? structuredClone(SCHEMA_STARTERS[Number(e.target.value)].schema) : undefined)}>
+        <option value="">None</option>
+        {SCHEMA_STARTERS.map((s, i) => (
+          <option key={s.name} value={i}>{s.name}</option>
+        ))}
+        {b.schema && starter < 0 && <option value="own">Your own</option>}
+      </select>
+      <Typed area rows={b.schema || err ? 10 : 2} className="wf-mono" aria-label="JSON Schema" placeholder={'{"type": "object", "properties": {"risk": {"enum": ["low", "high"]}}}'} value={now} onText={type} />
+      {err && <span className="wf-err">{err}{b.schema ? ': the last one that reads is used' : ''}</span>}
+      {b.schema ? (
+        <>
+          <span className="wf-hint">Its answer must be JSON that matches. One that doesn’t is asked for once more, then it’s the error way. The blocks after it get:</span>
+          <div className="wf-vars">
+            {schemaFields(b.schema).map(f => ({ ...f, name: `{{steps.${b.id}.${f.name}}}` })).map(f => (
+              <button key={f.name} type="button" className="wf-var" data-tip={f.what} onClick={() => void navigator.clipboard.writeText(f.name).then(() => toast(`Copied ${f.name}`), () => toast('Not copied: the clipboard refused it'))}>
+                <code className="var">{f.name}</code>
+                <span>{f.what}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <span className="wf-hint">Its answer as fields an If or a Case can test, checked: pick one to start from, or paste a JSON Schema</span>
+      )}
     </div>
   )
 }

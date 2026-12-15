@@ -5,8 +5,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, phoneCall, routeOf, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
-import { liveFinal, liveOn, voicePrice, voiceRecords } from '../src/shared/types.ts'
+import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, liveJoin, phoneCall, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
+import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
+import { VOICE_MODELS } from '../src/shared/voiceModels.ts'
 import { liveStart, liveStop, speechRun, speechSweep } from '../src/main/speech.ts'
 import type { SpeechLine } from '../src/shared/speech.ts'
 import { earconsOn, voiceFix } from '../src/shared/types.ts'
@@ -402,4 +403,69 @@ test('live transcription: off unless turned on, and only where Laki Speech is in
   assert.equal(liveOn({ live: true, on: false }, true), false, 'Voice off')
   assert.equal(liveOn({ live: true }, true), true)
   assert.equal(voiceRecords({ live: true }), false, "macOS dictation's own engine: no recording to send")
+})
+
+// B5: one price for every speech-to-text model: dollars for a minute of talk
+test('voicePerMinute: by the second, by the hour, by the token (a guess), free; what Cloud live sends over it; junk none', () => {
+  const near = (a: number | undefined, b: number) => assert.ok(Math.abs(a! - b) < 1e-9, `${a} for ${b}`)
+  const hour = voicePerMinute({ prompt: '0.1', completion: '0' })!
+  near(hour.usdPerMin, 0.1 / 60)
+  assert.deepEqual([hour.label, hour.estimated], ['$0.0017/min', undefined])
+  const second = voicePerMinute({ prompt: '0.0000166667' })!
+  near(second.usdPerMin, 0.0000166667 * 60)
+  assert.equal(second.label, '$0.001/min')
+  const gpt = voicePerMinute({ prompt: '0.0000025', completion: '0.00001' })!
+  near(gpt.usdPerMin, 0.0000025 * 1920 + 0.00001 * 200)
+  assert.deepEqual([gpt.label, gpt.estimated], ['~$0.0068/min', true], "OpenAI's own estimate: $0.006")
+  assert.deepEqual(voicePerMinute({ prompt: '0', completion: '0' }), { usdPerMin: 0, label: 'Free ($0/min)' })
+  assert.deepEqual(voicePerMinute({ prompt: 0 }, { multiplier: 1.5 }), { usdPerMin: 0, label: 'Free ($0/min)' }, 'free pieces are free')
+  const live = voicePerMinute({ prompt: 0.1 }, { multiplier: 1.5 })!
+  near(live.usdPerMin, 0.15 / 60)
+  assert.deepEqual([live.label, live.estimated], ['~$0.0025/min', true], "what pieces add is a guess")
+  assert.deepEqual(rateTimes(hour, 1.5), live)
+  for (const x of [1, 0, -2, NaN, Infinity]) assert.deepEqual(rateTimes(hour, x), hour, `times ${x}`)
+  assert.equal(voicePerMinute({ prompt: 12 })!.label, '$0.20/min')
+  for (const no of [undefined, {}, { prompt: '' }, { prompt: '-1' }, { prompt: 'x' }, { prompt: 1, completion: 'x' }]) assert.equal(voicePerMinute(no), undefined)
+  assert.ok(VOICE_MODELS.every(m => voicePerMinute(m[2]) && voicePrice(m[2])), 'each model Laki comes with has both')
+})
+
+test('liveEngineOf: this Mac unless Cloud or Local has the text; Cloud live only asked for, with Cloud, and with no Laki Speech too', () => {
+  assert.equal(liveEngineOf(undefined), 'mac')
+  assert.equal(liveEngineOf({ live: true }), 'mac')
+  assert.equal(liveEngineOf({ live: true, engine: 'cloud' }), 'hybrid')
+  assert.equal(liveEngineOf({ live: true, engine: 'local' }), 'hybrid')
+  assert.equal(liveEngineOf({ live: true, engine: 'cloud', liveEngine: 'mac' }), 'mac')
+  assert.equal(liveEngineOf({ live: true, engine: 'cloud', liveEngine: 'cloud' }), 'cloud')
+  assert.equal(liveEngineOf({ live: true, engine: 'local', liveEngine: 'cloud' }), 'hybrid', 'a Whisper here was picked: nothing leaves for the cloud')
+  assert.equal(liveEngineOf({ live: true, liveEngine: 'hybrid' }), 'mac', 'nothing else to write it')
+  assert.equal(liveOn({ live: true, engine: 'cloud', liveEngine: 'cloud' }, false), true)
+  assert.equal(liveOn({ engine: 'cloud', liveEngine: 'cloud' }, true), false, 'the switch is live')
+  assert.equal(liveOn({ live: true, on: false, engine: 'cloud', liveEngine: 'cloud' }, true), false)
+})
+
+test('Cloud live: a piece ends at a pause past 2.5 s, else mid-word at 4; only its speech is sent, none of a silent one', () => {
+  assert.deepEqual([[1000, 900], [2500, 0], [2500, 80], [2500, 160], [3900, 40], [4000, 0], [4000, 500]].map(([age, quiet]) => pieceEnd(age, quiet)), [undefined, undefined, undefined, 'gap', undefined, 'cut', 'gap'])
+  const rate = 16000
+  const sound = (...parts: [ms: number, loud: number][]) => Float32Array.from(parts.flatMap(([ms, loud]) => Array.from({ length: (ms * rate) / 1000 }, (_, i) => loud * Math.sin(i / 8))))
+  assert.equal(speechSpan(sound([3000, 0]), rate), undefined)
+  assert.equal(speechSpan(sound([3000, 0.001]), rate), undefined, "a quiet room's hum")
+  assert.equal(speechSpan(sound([1000, 0], [40, 0.5], [1000, 0]), rate), undefined, 'a click')
+  assert.equal(speechSpan(new Float32Array(0), rate), undefined)
+  const [from, to] = speechSpan(sound([1000, 0], [800, 0.3], [1200, 0]), rate)!
+  assert.deepEqual([from, to].map(x => (x / rate) * 1000), [800, 2000], 'its quiet ends go, but for 160 ms or so')
+  assert.deepEqual(speechSpan(sound([500, 0.3]), rate), [0, 8000])
+})
+
+test('Cloud live: pieces joined: words said in both once, one sentence through a short pause, two over a long one', () => {
+  assert.equal(liveJoin('', ' Deploy the '), 'Deploy the')
+  assert.equal(liveJoin('Deploy the', ''), 'Deploy the')
+  assert.equal(liveJoin('Deploy the check out.', 'Check out flow to staging.', { over: true, pause: 0 }), 'Deploy the check out flow to staging.')
+  assert.equal(liveJoin('One two three four', 'four', { over: true }), 'One two three four')
+  assert.equal(liveJoin('It is very', 'very good', { pause: 100 }), 'It is very very good', 'nothing shared: said twice')
+  assert.equal(liveJoin('Run the tests.', 'Then push.', { pause: 900 }), 'Run the tests. Then push.')
+  assert.equal(liveJoin('Run the tests.', 'A quick one', { pause: 100 }), 'Run the tests a quick one')
+  assert.equal(liveJoin('So.', "I'm done", { pause: 100 }), "So I'm done")
+  assert.equal(liveJoin('Open the.', 'API docs', { pause: 100 }), 'Open the API docs')
+  assert.equal(liveJoin('Wait…', 'What?', { pause: 100 }), 'Wait… what?')
+  assert.equal(liveJoin('Зроби кнопку.', 'Кнопку синьою', { over: true, pause: 0 }), 'Зроби кнопку синьою')
 })

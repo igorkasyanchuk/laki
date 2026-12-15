@@ -1,9 +1,10 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
-import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
+import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend } from '../../shared/types'
+import { PRICED, VOICE_MODELS } from '../../shared/voiceModels'
 import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel, voiceLiveCan } from './voice'
-import { SILENCES } from '../../shared/talk'
+import { LIVE_CHUNK_MS, LIVE_X, SILENCES } from '../../shared/talk'
 import { older, TESTED } from '../../shared/agentTested'
 import { api, bridge } from './api'
 import { Group, Says } from './SettingsKit'
@@ -158,18 +159,92 @@ function OpenRouterKey({ has, save, label = 'OpenRouter API key', hint = 'sk-or-
 // OpenRouter's speech-to-text writes it down). The models: OpenRouter's speech-to-text ones, the first the default, each
 // with its price as of PRICED (Q11: OpenRouter's now when its list loads, voiceModels; its other models under them);
 // Another model… takes any id
-const PRICED = '11 Nov 2026'
-const VOICE_MODELS: [string, string, string][] = [
-  [VOICE_MODEL, 'MAI-Transcribe 2 · Microsoft: 60 languages, mixed in one sentence too', '$0.10/h'],
-  ['openai/whisper-large-v3-turbo', 'Whisper Large v3 Turbo · about 100 languages, fast and cheap', '$0.012/h'],
-  ['nvidia/parakeet-tdt-0.6b-v3', 'Parakeet TDT v3 · NVIDIA: 25 European languages', '$0.06/h'],
-  ['openai/gpt-4o-transcribe', 'GPT-4o Transcribe · OpenAI', '$2.50 / $10 per M tokens'],
-  ['openai/gpt-4o-mini-transcribe', 'GPT-4o mini Transcribe · OpenAI', '$1.25 / $5 per M tokens'],
-  ['elevenlabs/scribe-v2', 'Scribe v2 · ElevenLabs', '$0.22/h'],
-  ['deepgram/nova-3', 'Nova-3 · Deepgram', '$0.26/h'],
-  ['google/gemini-3.5-transcribe', 'Gemini 3.5 Transcribe · Google', '$2 / $12 per M tokens'],
-  ['mistralai/voxtral-mini-transcribe', 'Voxtral Mini Transcribe · Mistral', '$0.18/h'],
-]
+// (shared/voiceModels.ts). B5: each option says a minute's price first, so models and live modes compare
+const fixedRate = (id: string) => VOICE_MODELS.find(m => m[0] === id)?.[2]
+const rateIn = (now: VoiceModel[] | undefined, id: string) => (now ? now.find(m => m.id === id)?.perMin : voicePerMinute(fixedRate(id))) // one its list no longer has: none
+const priceWords = (now: VoiceModel[] | undefined, id: string, x = 1) => {
+  const rate = rateIn(now, id)
+  const price = now ? now.find(m => m.id === id)?.price : voicePrice(fixedRate(id))
+  return [rate && rateTimes(rate, x).label, price && price !== 'free' && `(${price})`].filter(Boolean).join(' ')
+}
+// the models as a select's options, each with its price; x: what Cloud live sends over what you said
+function ModelOptions({ now, x }: { now?: VoiceModel[]; x?: number }) {
+  const more = now?.filter(m => !VOICE_MODELS.some(v => v[0] === m.id)) ?? []
+  const opt = (id: string, says: string) => (
+    <option key={id} value={id}>
+      {[says, priceWords(now, id, x)].filter(Boolean).join(' · ')}
+    </option>
+  )
+  return (
+    <>
+      {VOICE_MODELS.map(([id, says]) => opt(id, `${says}${id === VOICE_MODEL ? ' (default)' : ''}`))}
+      {more.length > 0 && <optgroup label="More on OpenRouter">{more.map(m => opt(m.id, m.name))}</optgroup>}
+    </>
+  )
+}
+// B5: Live transcription's engine: what writes the words as you talk, each with its price up front; Cloud live says what it
+// costs and what it sends before it's on
+const FREE = voicePerMinute({ prompt: 0 })!.label
+function LiveEnginePick({ v, now, asking, setAsking, onChange }: { v: VoiceSettings; now?: VoiceModel[]; asking: boolean; setAsking: (on: boolean) => void; onChange: (v: VoiceSettings) => void }) {
+  const cloud = v.engine === 'cloud'
+  const by = liveEngineOf(v)
+  const model = v.model || VOICE_MODEL
+  const liveModel = v.liveModel || model
+  const rate = rateIn(now, model)
+  const liveRate = (r => r && rateTimes(r, LIVE_X).label)(rateIn(now, liveModel))
+  const pick = (liveEngine: LiveEngine) => onChange({ ...v, on: undefined, live: true, liveEngine: liveEngine === liveEngineOf({ ...v, liveEngine: undefined }) ? undefined : liveEngine })
+  const on = liveOn(v, voiceLiveCan())
+  return (
+    <>
+      {on && (
+        <div className="grid2">
+          <label>
+            Live engine
+            <select value={asking && cloud ? 'cloud' : by} onChange={e => (e.target.value === 'cloud' ? by !== 'cloud' && setAsking(true) : (setAsking(false), pick(e.target.value as LiveEngine)))}>
+              <option value="mac" disabled={!voiceLiveCan()}>On this Mac: its words are the text · {FREE}</option>
+              <option value="hybrid" disabled={!voiceLiveCan() || !voiceRecords(v)}>
+                Hybrid: live on this Mac, the text {cloud ? `from the model below · ${[rate?.label, '1× final'].filter(Boolean).join(', ')}` : v.engine === 'local' ? `from your Whisper · ${FREE}` : 'from Cloud or your Whisper (pick one above)'}
+              </option>
+              <option value="cloud" disabled={!cloud}>
+                Cloud live: written on OpenRouter as you talk{cloud ? ` · ${[liveRate, `about ${LIVE_X}× for its pieces`].filter(Boolean).join(', ')}` : ' (pick Cloud above)'}
+              </option>
+            </select>
+          </label>
+          {by === 'cloud' && (
+            <label>
+              Live model
+              <select value={v.liveModel ?? ''} onChange={e => onChange({ ...v, liveModel: e.target.value || undefined })}>
+                <option value="">Same as Model below{liveRate && !v.liveModel ? ` · ${liveRate}` : ''}</option>
+                <ModelOptions now={now} x={LIVE_X} />
+                {v.liveModel && !VOICE_MODELS.some(m => m[0] === v.liveModel) && !now?.some(m => m.id === v.liveModel) && <option value={v.liveModel}>{v.liveModel}</option>}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {asking && cloud && (
+        <div className="live-ask" role="group" aria-label="Turn on Cloud live?">
+          <p className="small warn">
+            Cloud live sends what you say to {liveModel} on OpenRouter in pieces of {LIVE_CHUNK_MS / 1000} seconds, as you talk. The pieces overlap and a provider may count each call as longer than it is, so it costs
+            about {LIVE_X}× a recording sent once{liveRate ? `: ${liveRate}${rate && v.liveModel === undefined ? `, not ${rate.label}` : ''}` : ''}. Silence isn't sent.
+          </p>
+          <div className="row">
+            <button type="button" className="primary" onClick={() => (setAsking(false), pick('cloud'))}>Use Cloud live</button>
+            <button type="button" onClick={() => setAsking(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+// B5: the last 30 days' recordings in the cloud: their minutes, about what they cost (the AI log's; Usage has them by day)
+function VoiceSpent() {
+  const [d, setD] = useState<VoiceSpend>()
+  useEffect(() => void api.call('voiceSpend').then(setD, () => {}), []) // a daemon from before it: no line
+  if (!d) return null
+  return <p className="muted small">{d.ms || d.cost ? `Last ${d.days} days: ${d.ms < 60e3 ? `${Math.round(d.ms / 1000)} s` : `${(d.ms / 60e3).toFixed(d.ms < 6e5 ? 1 : 0)} min`} of talk in the cloud, about ${money(d.cost)} (Usage has it by day, as Voice)` : `Last ${d.days} days: nothing written down in the cloud`}</p>
+}
+
 // Settings › Voice's Test: talk for up to 10 seconds with the level moving, hear it back, and (the cloud's) see what
 // the speech model wrote; a silent recording says so, with the input's name. On this Mac: the level and the playback
 // only (macOS writes what you dictate, Laki never sees it)
@@ -360,7 +435,7 @@ let priced: Promise<VoiceModel[] | undefined> | undefined
 export function useVoicePrice(id: string, on: boolean) {
   const [now, setNow] = useState<VoiceModel[]>()
   useEffect(() => void (on && (priced ??= api.call<{ models: VoiceModel[] }>('voiceModels').then(r => r.models, () => undefined)).then(setNow)), [on])
-  return now?.find(m => m.id === id)?.price ?? VOICE_MODELS.find(m => m[0] === id)?.[2]
+  return priceWords(now, id)
 }
 
 // #V9: your own words: a line each, `term` or `term = heard as, …` (a list pasted whole); Suggest offers the names your
@@ -400,13 +475,13 @@ export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSetti
   useEffect(() => void keyApi.state().then(st => setHas(st.key), () => {}), [])
   const cloud = v.engine === 'cloud' && v.on !== false // turned off before it was on by default: this Mac's until Cloud is picked again
   const local = v.engine === 'local' && v.on !== false // a Whisper of yours here (daemon/voiceLocal.ts)
-  const says = voiceLiveCan() && v.on !== false && v.live === true // Live transcription: Laki records you with macOS dictation picked too
+  const says = liveOn(v, voiceLiveCan()) // Live transcription: Laki records you with macOS dictation picked too
   const rec = cloud || local || says // Laki records you: hold Fn, Send as you stop and the rest below
   const model = v.model || VOICE_MODEL
   const [live, setLive] = useState<{ at: number; models: VoiceModel[] } | { error: string } | null>(null) // OpenRouter's list now
   useEffect(() => void (cloud && !live && api.call<{ at: number; models: VoiceModel[] }>('voiceModels').then(setLive, (e: Error) => setLive({ error: e.message }))), [cloud])
   const now = live && 'models' in live ? live.models : undefined
-  const priceOf = (id: string, was: string) => (now ? now.find(m => m.id === id)?.price : was)
+  const [asking, setAsking] = useState(false) // Cloud live, not on yet: what it costs first
   const more = now?.filter(m => !VOICE_MODELS.some(x => x[0] === m.id)) ?? []
   const [other, setOther] = useState(!VOICE_MODELS.some(m => m[0] === model)) // Another model…: a typed id
   const isMore = other && more.some(m => m.id === model)
@@ -422,9 +497,9 @@ export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSetti
           <label>
             Engine
             <select value={cloud ? 'cloud' : local ? 'local' : 'device'} onChange={e => onChange({ ...v, on: undefined, engine: e.target.value === 'cloud' || e.target.value === 'local' ? e.target.value : undefined })}>
-              <option value="device">On this Mac: macOS dictation</option>
-              <option value="local">On this Mac: Whisper (local)</option>
-              <option value="cloud">Cloud: OpenRouter</option>
+              <option value="device">On this Mac: macOS dictation · {FREE}</option>
+              <option value="local">On this Mac: Whisper (local) · {FREE}</option>
+              <option value="cloud">Cloud: OpenRouter{(r => (r ? ` · ${r.label}` : ''))(rateIn(now, model))}</option>
             </select>
           </label>
         </div>
@@ -436,15 +511,16 @@ export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSetti
             : 'Free, and on this Mac where macOS can (System Settings › Keyboard › Dictation: its languages and microphone). Press Fn twice anywhere to start it. Cloud adds a choice of model and hold Fn to talk.'}
         </p>
         <MicTest cloud={cloud || local} />
-        {voiceLiveCan() && (
+        {(voiceLiveCan() || cloud) && (
           <div className="setting-box">
-            <Switch className="switch-row" on={says} onChange={live => onChange({ ...v, live: live || undefined, ...(live && { on: undefined }) })}>
+            <Switch className="switch-row" on={says} onChange={live => (live && !voiceLiveCan() ? setAsking(true) : (setAsking(false), onChange({ ...v, live: live || undefined, ...(live && { on: undefined }) })))}>
               <Says
                 title="Live transcription"
-                hint={`Your words show in the bar as you say them: Apple's speech recognition writes them on this Mac, nothing leaves it. ${cloud || local ? `As you stop, the recording goes to ${cloud ? 'the model below' : 'your Whisper'} and its exact text is what's typed` : "As you stop, they're typed where your cursor is, in place of macOS dictation"}. macOS asks once for the microphone and speech recognition`}
+                hint={liveEngineOf(v) === 'cloud' || !voiceLiveCan() ? 'Your words show in the bar as you say them, written by a model on OpenRouter a piece at a time, and typed where your cursor is as you stop' : liveEngineOf(v) === 'mac' && (cloud || local) ? "Your words show in the bar as you say them, and are typed where your cursor is as you stop: Apple's speech recognition writes them on this Mac, nothing leaves it" : `Your words show in the bar as you say them: Apple's speech recognition writes them on this Mac, nothing leaves it. ${cloud || local ? `As you stop, the recording goes to ${cloud ? 'the model below' : 'your Whisper'} and its exact text is what's typed` : "As you stop, they're typed where your cursor is, in place of macOS dictation"}. macOS asks once for the microphone and speech recognition`}
               />
             </Switch>
-            {says && <SpeechLanguage v={v} onChange={onChange} />}
+            {(says || asking) && <LiveEnginePick v={v} now={now} asking={asking} setAsking={setAsking} onChange={onChange} />}
+            {says && liveEngineOf(v) !== 'cloud' && <SpeechLanguage v={v} onChange={onChange} />}
           </div>
         )}
       </Group>
@@ -460,31 +536,16 @@ export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSetti
                 value={isMore ? model : other ? '' : model}
                 onChange={e => (e.target.value ? (setOther(!VOICE_MODELS.some(m => m[0] === e.target.value)), onChange({ ...v, model: e.target.value === VOICE_MODEL ? undefined : e.target.value })) : (setOther(true), isMore && onChange({ ...v, model: undefined })))}
               >
-                {VOICE_MODELS.map(([id, says, was]) => (
-                  <option key={id} value={id}>
-                    {says}
-                    {id === VOICE_MODEL ? ' (default)' : ''}
-                    {(p => (p ? ` · ${p}` : ''))(priceOf(id, was))}
-                  </option>
-                ))}
-                {more.length > 0 && (
-                  <optgroup label="More on OpenRouter">
-                    {more.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} · {m.price}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
+                <ModelOptions now={now} />
                 <option value="">Another model…</option>
               </select>
             </label>
             <p className="muted small">
               {now
-                ? `Prices: OpenRouter's now (${clock((live as { at: number }).at)}); /h is an hour of audio`
+                ? `Prices: OpenRouter's now (${clock((live as { at: number }).at)}); /min is a minute of talk, ~ a guess for a model paid by the token`
                 : live
-                  ? `Prices as of ${PRICED}: OpenRouter's list didn't load (${(live as { error: string }).error}); /h is an hour of audio`
-                  : `Prices as of ${PRICED}, OpenRouter's now in a moment; /h is an hour of audio`}
+                  ? `Prices as of ${PRICED}: OpenRouter's list didn't load (${(live as { error: string }).error}); /min is a minute of talk, ~ a guess for a model paid by the token`
+                  : `Prices as of ${PRICED}, OpenRouter's now in a moment; /min is a minute of talk, ~ a guess for a model paid by the token`}
             </p>
             {other && !isMore ? (
               <label>
@@ -494,6 +555,7 @@ export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSetti
             ) : (
               <p className="muted small mono">{model}</p>
             )}
+            <VoiceSpent />
           </Group>
         </>
       )}

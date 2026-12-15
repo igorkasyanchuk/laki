@@ -21,6 +21,7 @@ import { Session } from './session.ts'
 import { widgetEvent } from './widgets.ts'
 import type { turnsDrop, turnsKept } from './turns.ts'
 import { safeOn } from './safe.ts'
+import { wsDir } from './sparse.ts'
 
 const KILL_AFTER = Number(process.env.LAKI_KILL_AFTER_MS) || 3000 // SIGKILL this long after a SIGTERM that's shrugged off (tests' shorter)
 // what an agent runs without a shell between (its browser bridge, an MCP server, the browser that one drives), any
@@ -365,7 +366,7 @@ export async function sleepTick(now = Date.now()) {
 function toSleep(t: Tab, s: Session) {
   const id = t.id
   // agy before it printed its id: its folder's latest now (another agy tab opened before it wakes would make -c a guess)
-  if (t.preset === 'gemini' && !t.resumeId) (c => c && ((t.resumeId = c), save()))(agyChat(state.workspaces.find(w => w.id === t.workspace)?.path ?? ''))
+  if (t.preset === 'gemini' && !t.resumeId) (c => c && ((t.resumeId = c), save()))(agyChat((w => (w ? wsDir(w) : ''))(state.workspaces.find(w => w.id === t.workspace))))
   asleep.add(id)
   s.end('\r\n\x1b[90m[asleep: ended to free memory · look at it, type or send it a message to resume it]\x1b[0m\r\n')
   suspendSync()
@@ -380,7 +381,7 @@ export async function wsScript(ws: Workspace, kind: 'suspend' | 'resume'): Promi
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   const at = Date.now()
   const ran = (code: number | null, text: string) => (scriptLog(ws, kind, cmd, at, code, text), code)
-  return run(shell, ['-lc', cmd], { cwd: ws.path, env: childEnv(ws, none), timeout: 120000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
+  return run(shell, ['-lc', cmd], { cwd: wsDir(ws), env: childEnv(ws, none), timeout: 120000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
 }
 // #7: a project's Suspend script (docker compose stop) runs once every agent of a worktree workspace is asleep, its
 // Resume as one is up again; one at a time per workspace, so a quick sleep then wake waits for the suspend.

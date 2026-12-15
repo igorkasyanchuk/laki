@@ -12,12 +12,13 @@ import { maskSecrets } from '../../shared/secrets'
 import { linesOf, longPaste, pastedFile, plainKey } from './paste'
 import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
+import type { ChatDraft } from './drafts'
 import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, said, type Trigger, triggerAt, withPaths } from './text'
 import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHistory'
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
 import { useSecretHint } from './secretHint'
-import { cloudVoice, fnOn, historyOpen, liveSet, voiceLive, voiceLiveCan, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
+import { cloudVoice, fnOn, historyOpen, liveSet, voiceLive, voiceLiveBy, voiceLiveHere, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
 
 // what an extension's action gives a prompt box: its insert at the cursor, its files attached
 export type Inserted = { text: string; files?: ActionFile[] }
@@ -26,10 +27,18 @@ export type Img = { path: string; url?: string; size?: number; text?: string; fa
 
 // a Laki AI composer's unsent text and pasted images, per chat (laki.aiDrafts, by key; images as their paths, shown again
 // through aiImage, one no longer kept left out): back as the chat opens again, after a restart too, until sent or emptied
-type Draft = { text: string; images?: string[] }
+type Draft = ChatDraft
 type Held = { key: string; text: string; images: Img[]; ready: boolean } // ready: its images are back (nothing written till then)
 const DRAFTS = 'laki.aiDrafts'
-const stored = (key: string): Draft => load<Record<string, Draft>>(DRAFTS, {})[key] ?? { text: '' }
+const stored = (key: string): Draft => chatDrafts()[key] ?? { text: '' }
+// ⌘K's Drafts (DraftsSheet.tsx): all of them, and one deleted there, its box emptied too if it's drawn
+export const chatDrafts = () => load<Record<string, Draft>>(DRAFTS, {})
+const DROPPED = 'laki-chat-draft-dropped'
+export function chatDraftDrop(key: string) {
+  const { [key]: _, ...rest } = chatDrafts()
+  keep(DRAFTS, Object.keys(rest).length ? rest : undefined)
+  dispatchEvent(new CustomEvent(DROPPED, { detail: key }))
+}
 const held = (key: string): Held => (d => ({ key, text: d.text ?? '', images: [], ready: !d.images?.length }))(stored(key))
 export function useDraft(key: string) {
   const [h, setH] = useState(() => held(key))
@@ -46,11 +55,16 @@ export function useDraft(key: string) {
   }, [key])
   useEffect(() => {
     if (h.key !== key || !h.ready) return
-    const all = load<Record<string, Draft>>(DRAFTS, {})
+    const all = chatDrafts()
     if (h.text.trim() || h.images.length) all[key] = { text: maskSecrets(h.text), ...(h.images.length && { images: h.images.map(i => i.path) }) } // a pasted secret kept masked (secretHint)
     else delete all[key]
     keep(DRAFTS, Object.keys(all).length ? all : undefined)
   }, [h])
+  useEffect(() => {
+    const on = (e: Event) => (e as CustomEvent<string>).detail === key && setH({ key, text: '', images: [], ready: true })
+    addEventListener(DROPPED, on)
+    return () => removeEventListener(DROPPED, on)
+  }, [key])
   const mine = (x: Held) => (x.key === key ? x : held(key))
   const setText = (text: string) => setH(x => ({ ...mine(x), text }))
   const setImages = (f: Img[] | ((imgs: Img[]) => Img[])) => setH(x => (y => ({ ...y, images: typeof f === 'function' ? f(y.images) : f, ready: true }))(mine(x)))
@@ -465,7 +479,7 @@ export function PromptInput(p: {
     if (dropped.removed) e.preventDefault(), box.current?.focus(), document.execCommand('insertText', false, dropped.text)
   }
   const live = cloud && voiceLive()
-  const liveItem = voiceLiveCan() ? [{ label: 'Live transcription', icon: 'mic' as const, toggle: voiceLive(), tip: 'Your words in the bar as you say them, heard on this Mac', run: () => liveSet(!voiceLive()) }] : []
+  const liveItem = voiceLiveHere() ? [{ label: 'Live transcription', icon: 'mic' as const, toggle: voiceLive(), tip: `Your words in the bar as you say them, ${voiceLiveBy() === 'cloud' ? 'written by a model on OpenRouter' : 'heard on this Mac'}`, run: () => liveSet(!voiceLive()) }] : []
   const mic = (cloud || p.dictate) && (
     <span className="mic-split">
       <button

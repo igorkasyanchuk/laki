@@ -12,6 +12,7 @@ import { askScope, letsSecret, optLabel, permVerb, secretText } from '../../shar
 import { dotsText, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
+import type { RiskLine } from '../../shared/walk'
 import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
@@ -664,6 +665,7 @@ function islandPage() {
     } else {
       parts.push(head(f, f.took ? `done in ${tookText(f.took)}` : 'done'))
       parts.push(el('div', plainLines(f.answer, 2).join('\n') || 'Finished', 'i-answer'))
+      if (f.peek?.risk) parts.push(riskEl(f.peek.risk))
       if (f.peek && peeked.has(f.tab)) parts.push(peekEl(f.peek))
       parts.push(replyBox(f, note, fit, draft))
     }
@@ -689,6 +691,13 @@ function peekEl(p: Peek) {
     box.append(row)
   }
   return box
+}
+// B1: its turn's riskiest changed line, as the Inbox's card has it (ask.ts riskEl)
+function riskEl(r: RiskLine) {
+  const row = el('div', '', 'i-risk')
+  row.title = `Read ${r.file} with care: ${r.reason}`
+  row.append(el('span', r.reason, 'i-risk-tag'), el('code', r.line))
+  return row
 }
 // a command ask's ? (E): Laki AI's words for what it will do (main's island-explain: the daemon's askExplain), under the
 // command, as the ask card's (ask.ts explainEl); kept for that command while its card shows again. It answers nothing

@@ -137,7 +137,7 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
   )
 }
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -589,26 +589,28 @@ function AllowRules({ rules, onSave }: { rules: AllowRule[]; onSave: (allow: All
   )
 }
 
-// F15: Always ask for: path globs no rule answers for (an Edit, Write or MultiEdit of a matching path, a command naming
-// one); the suggestions are only offered, none saved until you add it
-function AlwaysAsk({ globs, onSave }: { globs: string[]; onSave: (globs: string[]) => Promise<unknown> }) {
-  const [glob, setGlob] = useState('')
+// a short list a project keeps: a word a row with its Remove, a box to add one, the suggestions; saved as it changes, a
+// refusal said under it
+type WordListProps = { title: string; hint: string; items: string[]; label: string; placeholder: string; suggest?: string[]; note?: (i: number) => string | undefined; onSave: (items: string[]) => Promise<unknown> }
+function WordList({ title, hint, items, label, placeholder, suggest = [], note, onSave }: WordListProps) {
+  const [word, setWord] = useState('')
   const [err, setErr] = useState('')
   const save = (l: string[]) => onSave(l).then(() => (setErr(''), true), (e: Error) => (setErr(e.message), false))
-  const add = (g = glob.trim()) => g && !globs.includes(g) && void save([...globs, g]).then(ok => ok && setGlob(''))
-  const eg = ALWAYS_ASK_EG.filter(g => !globs.includes(g))
+  const add = (g = word.trim()) => g && !items.includes(g) && void save([...items, g]).then(ok => ok && setWord(''))
+  const eg = suggest.filter(g => !items.includes(g))
   return (
-    <Group title="Always ask for" hint="Paths no auto-answer rule answers for: an edit of a matching file, or a command that names one, is always asked, and its card says which glob held it (* and ** as in a glob; one without / matches that name in any folder). Only you change them">
+    <Group title={title} hint={hint}>
       <div className="setting-box">
-        {globs.map(g => (
+        {items.map((g, i) => (
           <div key={g} className="switch-row allow-rule">
             <code className="grow">{g}</code>
-            <IconButton icon="x" title="Remove" onClick={() => void save(globs.filter(x => x !== g))} />
+            {note?.(i) && <span className="muted small">{note(i)}</span>}
+            <IconButton icon="x" title="Remove" onClick={() => void save(items.filter(x => x !== g))} />
           </div>
         ))}
         <div className="switch-row allow-rule">
-          <input className="mono grow" value={glob} aria-label="Path glob" placeholder="**/migrations/**" onChange={e => (setGlob(e.target.value), setErr(''))} onKeyDown={e => e.key === 'Enter' && add()} />
-          <button type="button" disabled={!glob.trim()} onClick={() => add()}>
+          <input className="mono grow" value={word} aria-label={label} placeholder={placeholder} onChange={e => (setWord(e.target.value), setErr(''))} onKeyDown={e => e.key === 'Enter' && add()} />
+          <button type="button" disabled={!word.trim()} onClick={() => add()}>
             Add
           </button>
         </div>
@@ -627,6 +629,15 @@ function AlwaysAsk({ globs, onSave }: { globs: string[]; onSave: (globs: string[
     </Group>
   )
 }
+// F15: Always ask for: path globs no rule answers for (an Edit, Write or MultiEdit of a matching path, a command naming
+// one); the suggestions are only offered, none saved until you add it
+const AlwaysAsk = ({ globs, onSave }: { globs: string[]; onSave: (globs: string[]) => Promise<unknown> }) => (
+  <WordList title="Always ask for" hint="Paths no auto-answer rule answers for: an edit of a matching file, or a command that names one, is always asked, and its card says which glob held it (* and ** as in a glob; one without / matches that name in any folder). Only you change them" items={globs} label="Path glob" placeholder="**/migrations/**" suggest={ALWAYS_ASK_EG} onSave={onSave} />
+)
+// F6: the monorepo's folders that are this project (daemon/sparse.ts)
+const ProjectPaths = ({ paths, onSave }: { paths: string[]; onSave: (paths: string[]) => Promise<unknown> }) => (
+  <WordList title="Folders of the monorepo" hint="Only some folders of a big repo are this project: its new worktrees check out those and the repo's root files, agents and scripts start in the first one, and Changes and Review show them first (Whole repo shows the rest). Add .claude, .husky or .github too when agents or hooks need them. None: the whole repo. Workspaces made already stay as they are" items={paths} label="A folder of the repo" placeholder="apps/web" note={i => (i ? undefined : 'agents start here')} onSave={onSave} />
+)
 
 // its Skills: the ones its new workspaces' agents start without (Claude Code's and Codex's; deny) and the ones never
 // left out (allow wins: its .laki.json's deny too); a workspace's Tools… still picks its own. Turn off unused: every
@@ -731,6 +742,7 @@ export function ProjectSection(p: {
   onMemory?: () => void // Settings' Memory row: the project page's Memory
   onAllow?: (allow: AllowRule[]) => Promise<unknown> // F14: its auto-answer rules, the whole list (refused: the daemon says why)
   onAlwaysAsk?: (globs: string[]) => Promise<unknown> // F15: its Always ask for, the whole list
+  onPaths?: (paths: string[]) => Promise<unknown> // F6: its folders in a monorepo, the whole list
   onSave: (o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string; costWarn?: CostWarn | null; keepRunning?: boolean }) => unknown // color, icon, costWarn, keepRunning: saved as they're picked
   kept?: { list: SecretKept[]; forget: (k: SecretKept) => Promise<unknown> } // the secrets kept for this project (laki secret's Keep)
   mcpShare?: McpShare // its shared MCP servers' Logs, status and Restart
@@ -828,6 +840,7 @@ export function ProjectSection(p: {
           <textarea className="mono notes-field" rows={Math.min(16, Math.max(4, notes.split('\n').length + 1))} value={notes} aria-label="Notes" placeholder="# Links&#10;- Staging: https://…" onChange={e => setNotes(e.target.value)} />
         </Group>
       )}
+      {p.onPaths && p.project.git && !p.project.host && <ProjectPaths paths={p.project.paths ?? []} onSave={p.onPaths} />}
       {p.project.git && !p.project.host && (
         <Group title="Worktrees" hint="Where this project's new worktrees go (a path relative to the repo, ~, or a full one); empty: Settings › General's folder. Ones made already stay">
           <FolderField value={c.worktrees} label="This project's worktrees" placeholder={`<the worktrees folder>/${p.project.id}`} onChange={v => setC(y => ({ ...y, worktrees: v }))} />

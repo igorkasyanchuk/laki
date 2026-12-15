@@ -168,6 +168,7 @@ const statusLine = () => {
 statusLine()
 let turns = 0 // turns started: the scripted lines' own
 let busy = false // a turn under way: Esc interrupts it (no Stop hook, like the real one)
+let jsonBad = false // see fixed below
 let slow = false // a slow turn: a line typed meanwhile waits in it (the real one reads it then), no turn of its own
 let ticker // a tick turn's redraws
 // "menu": a permission prompt like the real one's, ↑↓ move its ❯, Enter picks
@@ -219,6 +220,7 @@ const turn = text => {
   if (text.startsWith('menu')) { process.stdout.write('Bash command\r\n\r\n  rm -rf build\r\n\r\nDo you want to proceed?\r\n'); menu = 1; drawMenu(); hook('Notification', { message: 'Claude needs your permission to use Bash' }); return }
   if (text.startsWith('ask')) { process.stdout.write('allow? (y/n)\r\n'); hook('Notification', { message: 'needs permission' }); return }
   busy = true
+  jsonBad ||= text.startsWith('jsonbad')
   if (text.startsWith('slow')) return void ((slow = true), process.stdout.write('✻ Working… (esc to interrupt)\r\n')) // until Esc
   if (text.startsWith('tick')) { // slow, its working line redrawn with its seconds, as the real one's: nothing else changes
     slow = true
@@ -251,8 +253,10 @@ const turn = text => {
     if (!busy) return
     busy = false
     // "verbatim <words>": its last answer is those words alone (a run's report: Nothing to report)
-    const said = script ? script.summary || 'Done.' : text.startsWith('verbatim ') ? text.slice(9) : `answer: ${text}`
-    process.stdout.write(script ? `⏺ ${said}\r\n\r\n> ` : `${text.startsWith('verbatim ') ? said : `answer: ${text}`}\r\n> `)
+    // a workflow's schema (X22): what was wrong named, it answers JSON that has a risk; a chat whose prompt began "jsonbad" never does
+    const fixed = text.startsWith("That didn't match the schema") && (jsonBad ? '{"risk": 3}' : 'Here it is:\n```json\n{"risk": "low", "files": ["a.ts", "b.ts"]}\n```')
+    const said = script ? script.summary || 'Done.' : fixed ? fixed : text.startsWith('verbatim ') ? text.slice(9) : `answer: ${text}`
+    process.stdout.write(script ? `⏺ ${said}\r\n\r\n> ` : `${said.replace(/\n/g, '\r\n')}\r\n> `)
     // "team…": an agent team's lead, its turn over with a teammate at work (background_tasks), that one idle
     // FAKE_TEAM_MS on (TeammateIdle, as claude 2.1.337 sends it)
     if (text.startsWith('team')) {

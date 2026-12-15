@@ -9,6 +9,7 @@ import type { Call } from '../../shared/api'
 import { type ChangeEvent, Fragment, type PointerEvent as PE, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { mergeActions, type Preset, type Project, type RunAction, type WorkspaceView } from '../../shared/types'
 import { ago } from '../../shared/widget'
+import { schemaFields } from '../../shared/jsonSchema'
 import { Grouped } from './Schedules'
 import { queueOrder, barsOf, EACH_MAX, ACTIONS, leftWords, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, bypassIn, permOf, permWords, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, blockName, branchLabel, type Block, type BlockKind, check, type Calls, hints, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, runOf, SESSIONS, toFile, WAITS, WHERES, OUT_NAME, OUT_TAKEN, RUNS_AT_ONCE, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, trustSays, type TrustLine, pauseText, type WorkHours, type PortableInput } from '../../shared/workflow'
 import { budgetFix, simTrace } from '../../shared/workflow'
@@ -652,7 +653,7 @@ function geo(a: [number, number], b: [number, number], i: number, k: number) {
 
 // what a block's prompt or body can use: the run's own, and what each other block gives
 export function varsHint(wf: Workflow, b: Block) {
-  const gives = wf.blocks.filter(x => x.id !== b.id).flatMap(x => [...(x.kind === 'agent' || x.kind === 'llm' || x.kind === 'bot' ? [`steps.${x.id}.answer`] : x.kind === 'run' || x.kind === 'webhook' ? [`steps.${x.id}.output`] : []), ...(x.out ?? []).map(n => `steps.${x.id}.${n}`), ...(x.qs ?? []).map(q => `steps.${x.id}.${q.name}`)])
+  const gives = wf.blocks.filter(x => x.id !== b.id).flatMap(x => [...(x.kind === 'agent' || x.kind === 'llm' || x.kind === 'bot' ? [`steps.${x.id}.answer`] : x.kind === 'run' || x.kind === 'webhook' ? [`steps.${x.id}.output`] : []), ...(x.out ?? []).map(n => `steps.${x.id}.${n}`), ...(x.schema ? schemaFields(x.schema).map(f => `steps.${x.id}.${f.name}`) : []), ...(x.qs ?? []).map(q => `steps.${x.id}.${q.name}`)])
   return ['task', 'answer', ...gives.slice(0, 12)].map(v => `{{${v}}}`).join(', ')
 }
 // an outputs field's words: what the block does to give them, and a bad name
@@ -663,13 +664,15 @@ export function outHint(b: Block) {
   return `Names the blocks after it use as {{steps.${b.id}.<name>}}: ${how}`
 }
 
+// what it names for the blocks after it: its schema's fields, its outputs
+const gives = (b: Block) => (n => n.length > 0 && `→ ${n.join(', ')}`)([...(b.schema ? schemaFields(b.schema).slice(1).map(f => f.name.slice(5)).filter(n => !n.includes('.')) : []), ...(b.out ?? [])])
 function subOf(b: Block, wf: Workflow) {
   switch (b.kind) {
     case 'start': return b.input === 'task' ? 'a task' : b.input === 'none' ? '' : 'a task, if given'
     case 'agent': return [b.agent || 'claude', b.use, b.model, b.effort, permWords(permOf(wf, b), b.fast, b.agent || 'claude')].filter(Boolean).join(' · ')
     case 'run': return b.cmd ?? ''
-    case 'llm': return [b.model || 'Settings › AI’s model', b.out?.length && `→ ${b.out.join(', ')}`].filter(Boolean).join(' · ')
-    case 'bot': return [b.bot || 'which bot?', b.out?.length && `→ ${b.out.join(', ')}`].filter(Boolean).join(' · ')
+    case 'llm': return [b.model || 'Settings › AI’s model', gives(b)].filter(Boolean).join(' · ')
+    case 'bot': return [b.bot || 'which bot?', gives(b)].filter(Boolean).join(' · ')
     case 'webhook': return `${b.method ?? 'POST'} ${(b.url ?? '').replace(/^https?:\/\//, '')}`
     case 'decide': return [DECIDE_MODELS.find(m => m.id === (b.model || DECIDE_MODELS[0].id))?.name.replace(/ \(.*\)$/, '') ?? b.model, (b.qs ?? []).map(q => `${q.name}?`).join(' '), b.route && `routes on ${b.route}`].filter(Boolean).join(' · ')
     case 'popup': return `${b.title || 'a window'}${shows(b, b.modal !== false)}`
@@ -1582,7 +1585,7 @@ A \`## id\` per block. Its first key says its kind: \`input: task\` (start), \`a
 a/file\`; none: the run's variables as JSON), \`decide: typesafe/jev-1.13 · sure: 0.7\` (an AI decision: the state as \`>\` lines, then \`question: urgent · yes/no|choice|score · what it asks\` lines (\`noul\` is yes/no), each with indented \`  yes: …\` / \`  <option>: …\` / \`  - <level>\` lines; each answer is \`{{steps.<id>.<name>}}\` with \`.p\` and \`.confidence\`; \`route: urgent\` then \`- \
 <answer> → id\` lines: a way out per answer, a score's by its level's number), \`popup: Done\`, \`notify: yes\`, \`popover: yes\`, \`modal: no\`, \`phone: yes\` (a window in Laki, its body as \`>\` lines: HTML or Markdown; a corner card; a macOS notification), \`end: success|stopped|failed · notify: yes · popover: yes · modal: yes · phone: yes\` (its \`>\` lines: what they say; \`phone\`: a push \
 too, Settings › Phone pushes). A case's branch may also be \`- steps.triage.urgent.p >= 0.8 → id\` or \`- js: num('steps.triage.urgency') >= 2 → id\` (vars, num(name), json(name)). \`out: title, summary\` on an agent, llm, run or webhook block: what it gives the blocks after it, \`{{steps.<id>.title}}\` (an agent or an llm ends its answer with a JSON object of them; a command's output or a \
-response is one). An agent block's \`use: <slug>\` sends one of Run ▾'s agent actions (its slug: Settings › Actions), the \`>\` lines after it.
+response is one). \`schema: {"type": "object", …}\` (a JSON Schema on one line) on an agent, llm or bot block: its answer must be JSON that matches it (asked for once more when it doesn't, then its error way); \`{{steps.<id>.json}}\` is all of it, \`{{steps.<id>.json.<field>}}\` a field of it. An agent block's \`use: <slug>\` sends one of Run ▾'s agent actions (its slug: Settings › Actions), the \`>\` lines after it.
 
 \`> lines\` are its prompt (or text). Exits: \`next: id\`, \`ok:\`, \`fail:\`, \`error:\`, \`pass:\`; a choice's and an ask's options: \`- Label → id\`. \`max: 3 → id\` limits a block (every loop needs one, or an ask). \`retry: 2\` on an agent, run, llm, decide or extension block tries it again after a fail or an error (10 s, then 60 s), before it goes that way; a run block's \`retry on: 1, 75\`: only those exit codes. \`at: x,y\`: where it's drawn.
 

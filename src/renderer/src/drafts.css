@@ -1,5 +1,6 @@
 /* ⌘K's Drafts (DraftsSheet.tsx) */
-.drafts { display: flex; flex-direction: column; gap: var(--sp-3); min-width: min(560px, 80vw); }
+.drafts { display: flex; flex-direction: column; gap: var(--sp-3); }
+.draft-row > .grow { min-width: 0; }
 .drafts .seg { align-self: flex-start; }
 .draft-row { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
 .draft-row input[type='checkbox'] { flex: none; width: auto; margin-top: var(--sp-1); }

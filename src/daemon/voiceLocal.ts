@@ -2,7 +2,7 @@
 // whisper.cpp's whisper-cli (brew install whisper-cpp) or mlx_whisper (pipx install mlx-whisper), never a network call.
 // Found on the PATH (and Homebrew's, ~/.local/bin), or the one Settings names (voice.localCmd: by its name only one of
 // LOCAL_BIN, so a setting never runs another program); run by execFile (no shell) on a temp file of its own (0600, in a
-// 0700 folder, gone in finally); its text then cleaned as the cloud's is (ai.ts voiceText: fillers, your words).
+// 0700 folder, gone in finally); its text then cleaned as the cloud's is (voice.ts voiceText: fillers, your words).
 // Its language: voice.localLang (auto unless a code). A whisper-server of your own on this Mac (voice.localUrl, localhost
 // only: shared/whisper.ts) is asked first, kept warm by you, so no model loads per recording; not there: the program.
 // B3: none of your own: whisper.cpp's whisper-server beside its whisper-cli (Homebrew installs both), started by Laki

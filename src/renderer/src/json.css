@@ -1,7 +1,9 @@
 /* #7: a JSON file's tree and a JSONL log's table (JsonView.tsx, its own chunk) */
 .jv { display: flex; flex-direction: column; min-height: 0; }
-.jv-sum { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.jv-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.jv-sum > .grow { flex-basis: 30ch; } /* a narrow pane: the filter under it, not beside a word a line */
 .jv-hint { opacity: 0.7; }
+.jv-find { flex: none; width: 24ch; max-width: 100%; height: var(--h-s); font-size: var(--fs-1); }
 .jv-scroll { overflow: auto; }
 .jv-table { border-collapse: collapse; font-family: var(--mono); font-size: var(--fs-1); }
 .jv-table th { position: sticky; top: 0; background: var(--bg); text-align: left; cursor: var(--cur-act); white-space: nowrap; }
@@ -16,6 +18,7 @@
 .jt-key { color: var(--accent-ink); }
 .jt-key::after { content: ':'; color: var(--muted); }
 .jt-string { color: var(--add); overflow: hidden; text-overflow: ellipsis; }
+.jt-hit { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: var(--r-xs); }
 .jt-number { color: var(--accent); }
 .jt-kids { padding-left: var(--sp-4); }
 .jv-pre { max-height: 60vh; overflow: auto; font-family: var(--mono); font-size: var(--fs-1); white-space: pre; }

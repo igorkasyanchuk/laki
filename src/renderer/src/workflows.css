@@ -202,7 +202,7 @@
 .wf-vars h4 .wf-id { margin-left: 0; }
 .wf-var { display: grid; grid-template-columns: minmax(180px, 1fr) 2fr; gap: 10px; width: 100%; text-align: left; padding: 4px 6px; border: none; border-radius: var(--r-s); background: none; color: var(--fg); cursor: pointer; }
 .wf-var:hover { background: var(--hover); }
-.wf-var code { font: 12px var(--mono); overflow-wrap: anywhere; }
+.wf-var code { justify-self: start; font: 12px var(--mono); white-space: normal; overflow-wrap: anywhere; }
 .wf-var span { color: var(--muted); font-size: var(--fs-3); }
 /* Workflows: Make it with Laki AI */
 .wf-make { display: grid; gap: var(--sp-3); min-width: min(560px, 80vw); }
@@ -219,9 +219,11 @@
 .wf-tile i { width: 8px; height: 8px; flex: none; border-radius: var(--r-xs); background: var(--kc); }
 .wf-tile b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-tile-pill { margin-left: auto; color: var(--muted); font-size: var(--fs-1); }
-.wf-palette .wf-vars { max-height: none; overflow: visible; gap: 10px; }
-.wf-palette .wf-var { grid-template-columns: 1fr; gap: 1px; cursor: grab; }
-.wf-palette .wf-var span { font-size: var(--fs-1); }
+.wf-palette .wf-vars, .wf-insp .wf-vars { max-height: none; overflow: visible; gap: 10px; }
+.wf-insp .wf-vars { gap: var(--sp-1); } /* an output schema's fields (X22) */
+.wf-palette .wf-var, .wf-insp .wf-var { grid-template-columns: 1fr; gap: 1px; }
+.wf-palette .wf-var { cursor: grab; }
+.wf-palette .wf-var span, .wf-insp .wf-var span { font-size: var(--fs-1); }
 .narrow .wf-palette { display: none; }
 
 /* blocks picked together: a box dragged on the canvas */

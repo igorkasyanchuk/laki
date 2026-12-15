@@ -8,7 +8,8 @@ export const RATE = 16000 // what speech models take; a minute is about 2 MB of 
 export const MIC = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }
 
 // a recording as the speech model takes it: decoding resamples to the context's rate, 16 kHz, its first channel
-export const wavB64 = async (audio: Blob) => base64(wavOf((await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await audio.arrayBuffer())).getChannelData(0), RATE))
+export const pcmOf = async (audio: Blob) => (await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await audio.arrayBuffer())).getChannelData(0)
+export const wavB64 = async (audio: Blob) => base64(wavOf(await pcmOf(audio), RATE))
 
 // the stream's level (levelOf: 0 to 1) every 80 ms, from an AnalyserNode; its stop (on isn't called again: the
 // caller puts its meter back to 0). No AudioContext: none, and the recording goes on all the same

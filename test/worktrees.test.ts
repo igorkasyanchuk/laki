@@ -734,7 +734,8 @@ test("Archive if clean: uncommitted work in a submodule and an ignored file of i
   const lib = join(rig.home, 'lib')
   git(rig.home, 'init', '-q', lib)
   writeFileSync(join(lib, 'a'), 'a\n')
-  git(lib, 'add', 'a')
+  writeFileSync(join(lib, '.gitignore'), 'node_modules/\n.env*\n')
+  git(lib, 'add', 'a', '.gitignore')
   git(lib, 'commit', '-qm', 'lib')
   git(rig.repo, 'submodule', 'add', '-q', lib, 'lib')
   writeFileSync(join(rig.repo, '.gitignore'), 'node_modules/\n.env*\n')
@@ -774,6 +775,16 @@ test("Archive if clean: uncommitted work in a submodule and an ignored file of i
   writeFileSync(join(ws.path, '.env'), 'A=2\n')
   assert.deepEqual(await archive(), { dirty: 1, ignored: ['.env'] })
   writeFileSync(join(ws.path, '.env'), 'A=1\n') // your checkout's bytes again, at another time
+  // R28: the same inside the submodule (its own .gitignore): what it builds again doesn't count, one of its own does, until your checkout's submodule has it
+  mkdirSync(join(ws.path, 'lib/node_modules/y'), { recursive: true })
+  writeFileSync(join(ws.path, 'lib/node_modules/y/index.js'), '1\n')
+  assert.deepEqual(await peek(), clean)
+  writeFileSync(join(ws.path, 'lib/.env'), 'LIB=1\n')
+  writeFileSync(join(ws.path, 'lib/.env.my own'), 'LIB=2\n')
+  assert.deepEqual(await peek(), { ...clean, ignored: ['lib/.env', 'lib/.env.my own'] })
+  assert.deepEqual(await archive(), { dirty: 2, ignored: ['lib/.env', 'lib/.env.my own'] })
+  for (const f of ['.env', '.env.my own']) writeFileSync(join(rig.repo, 'lib', f), readFileSync(join(ws.path, 'lib', f)))
+  assert.deepEqual(await peek(), clean)
   assert.ok(!existsSync(ran), `its config ran, in ${existsSync(ran) && readFileSync(ran, 'utf8')}`)
   assert.equal(await archive(), null) // node_modules alone: archived
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived, true)

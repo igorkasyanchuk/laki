@@ -4,7 +4,7 @@ import { aiOn, earconsOn, type Project, type TabView, type View, voiceRecords, t
 import { hasCap } from '../../shared/caps'
 import { emojiOf } from '../../shared/icons'
 import { floatChip, flowChip } from '../../shared/island'
-import { peekOf } from '../../shared/tray'
+import { peekOf, plainCards } from '../../shared/tray'
 import { bridge } from './api'
 import { wsName } from './appCtx'
 import { hc } from './clock'
@@ -36,7 +36,7 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
   // the island's cards (floaterAt notch) and the reply window: the agent, since when it needs you, its menu, its last
   // answer and how long its turn took (runs: each tab's last turn start, as the view gave it while it ran)
   for (const t of view?.tabs ?? []) if (t.runAt) turnAt.current[t.id] = t.runAt
-  const islandOf = (t: TabView) => ({ ...(t.done && (p => p && { peek: p })(peekOf(t.last, t.changes, peekHidden(view?.workspaces.find(w => w.id === t.workspace)?.project ?? '')))), agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
+  const islandOf = (t: TabView) => ({ ...(t.done && (p => p && { peek: p })(peekOf(t.last, t.changes, peekHidden(view?.workspaces.find(w => w.id === t.workspace)?.project ?? ''), plainCards(view?.settings)))), agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
   const talkOn = fs?.talkOn === true && fs?.voice?.on !== false && (voiceRecords(fs?.voice) || fs?.voice?.talkEngine === 'mac') // Q2: the talk key: its pill needs the cloud engine, or this Mac's (Laki Speech)
   // Settings' Recent sessions too: the workspaces whose agent worked last, one bubble each, after the ones at work
   // (finished ones you haven't seen first, then by when; one idle longer than floaterRecentHours drops out)

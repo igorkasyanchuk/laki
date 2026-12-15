@@ -20,7 +20,7 @@ import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -150,20 +150,21 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const nCare = files.filter(f => risks.has(f.path)).length
   const [care, setCare] = useState(false)
   const careOn = care && nCare > 0
-  const ht = useHideTests(project, files) // Hide tests: kept for the project, Changes' too
+  const ip = useInPaths(project, wsApi.paths, files) // F6: the project's own folders first, Changes' too
+  const ht = useHideTests(project, files.filter(ip.keep)) // Hide tests: kept for the project, Changes' too
   // find's word (DiffFind's onWord; '': the bar closed): each file's count of it, a number on its row; Matching files
   // only narrows the list to those, as the filter does (per window, not kept; the bar closed: every file again)
   const [findWord, setFindWord] = useState('')
   const hits = useMemo(() => findHits(files.map(f => ({ path: f.path, hunks: byFile.get(f.path)?.hunks })), findWord), [findWord, files, byFile])
   const [findOnly, setFindOnly] = useState(false)
   const findOn = findOnly && !!findWord
-  const narrowed = !!query || careOn || ht.hides || findOn
+  const narrowed = !!query || careOn || ip.hides || ht.hides || findOn
   const matched = useMemo(() => {
-    const ls = files.filter(f => matches(f.path) && (!careOn || risks.has(f.path)) && (!findOn || hits.has(f.path)) && ht.keep(f))
+    const ls = files.filter(f => matches(f.path) && (!careOn || risks.has(f.path)) && (!findOn || hits.has(f.path)) && ip.keep(f) && ht.keep(f))
     const at = (p: string) => pins.indexOf(p)
     const rest = ls.filter(f => at(f.path) < 0)
     return [...ls.filter(f => at(f.path) >= 0).sort((a, b) => at(a.path) - at(b.path)), ...(tree ? fileTree(rest).flatMap(r => ('file' in r ? [r.file] : [])) : rest)]
-  }, [files, matches, pins, tree, careOn, risks, ht.hides, findOn, hits])
+  }, [files, matches, pins, tree, careOn, risks, ip.hides, ip.where, ht.hides, findOn, hits])
   const [dirsShut, setDirsShut] = useState<Set<string>>(new Set())
   const shutDir = (d: string) => setDirsShut(o => (o.has(d) ? (o.delete(d), new Set(o)) : new Set(o.add(d))))
 
@@ -964,6 +965,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
               </button>
             )}
           </div>
+          <OutsideLine h={ip} />
           {tree
             ? [
                 ...listed.filter(f => pins.includes(f.path)).map(f => fileRow(f)),
@@ -984,7 +986,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                 }),
               ]
             : listed.map(f => fileRow(f))}
-          {ht.all && !query && !careOn ? <OnlyTests h={ht} /> : narrowed && !listed.length && <div className="muted small pad">{only && matched.length ? 'Every file it matches is viewed.' : 'No file matches.'}</div>}
+          {ht.all && !query && !careOn ? <OnlyTests h={ht} /> : narrowed && !listed.length && (query || careOn || findOn || !ip.all) && <div className="muted small pad">{only && matched.length ? 'Every file it matches is viewed.' : 'No file matches.'}</div>}
           {only && !narrowed && files.length > 0 && !listed.length && <div className="muted small pad">Every file viewed.</div>}
           </>
           )}

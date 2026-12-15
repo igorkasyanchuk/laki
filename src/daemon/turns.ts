@@ -17,6 +17,7 @@ import { phoneLong } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
+import { isTestPath, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
 import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
@@ -24,6 +25,7 @@ import { aiOnce, hasKey, sysArgs } from './ai.ts'
 import { accountEnv, accountFor, accountNamed, homeDir } from './accounts.ts'
 import { transcriptOf } from './share.ts'
 import { execGroup, own } from './resources.ts'
+import { wsDir } from './sparse.ts'
 
 const SUGGEST_SYSTEM = `You guess the next message a developer sends their coding agent (Claude Code or Codex), from their last message and the agent's answer. Answer with that message alone: one short line, at most 15 words, in their voice, an instruction or a question ("run the tests", "now add a test for it"). No quotes, no preamble. When the answer asks them to pick or confirm, the likely pick. When there is no clear next step, answer NONE.`
 const ANSWER_MAX = 6000 // the end of a long answer: what it asks is there
@@ -313,9 +315,24 @@ async function turnEnded(tab: Tab, ws: Workspace) {
     if (before) await reviewNotesTurn(ws, tab.id, at, paths => (files.some(f => paths.includes(f.path)) ? g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', before, after, '--', ...paths]) : Promise.resolve('')), kept?.n).catch(e => said(ws, e))
     r.changes = files.length ? { at: Date.now(), add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), n: files.length, files: files.slice(0, TURN_FILES) } : undefined
     changed()
+    // B1: its riskiest line, once it's read: the card and its Undo don't wait for it, nor does it land on the next turn's
+    const mine = r.changes
+    const risk = mine && (await riskOfTurn(ws, before!, after, files).catch(() => undefined)) // none is no harm
+    if (risk && r.changes === mine) (r.changes = { ...mine, risk }), changed()
   } catch (e) {
     said(ws, e)
   }
+}
+// B1: the turn's riskiest changed line, for its card in the menu bar and on the island (walk.ts topRiskLine: masked there,
+// before it's in the view): only the files their path or their deletes mark are read, the weightiest 40
+async function riskOfTurn(ws: Workspace, from: string, to: string, files: TurnFile[]) {
+  const marked = files
+    .filter(f => f.add + f.del > 0 && f.add + f.del <= 5000)
+    .map(f => ({ f, n: riskWeight([...riskWords({ file: f.path, start: 0 }), ...(f.del >= 20 || f.status === 'D' ? ['deletes'] : [])]) + (isTestPath(f.path) ? 10 : 0) }))
+    .filter(x => Number.isFinite(x.n))
+    .sort((a, b) => a.n - b.n)
+    .slice(0, 40)
+  return marked.length ? topRiskLine(await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', from, to, '--', ...marked.map(x => x.f.path)])) : undefined
 }
 // the files that differ between two trees: git's status (no renames: a rename is its delete and its add) and lines
 async function filesOf(ws: Workspace, from: string, to: string): Promise<TurnFile[]> {
@@ -603,7 +620,7 @@ export async function sideAsk(p: { tab: string; text: string }) {
       const args = ['-p', '--output-format', 'json', '--resume', from, ...(s.session ? [] : ['--fork-session']), '--tools', 'Read,Grep,Glob', '--strict-mcp-config', ...sys.args]
       const env = { ...process.env, ...state.settings?.env, ...accountEnv(accountFor(tab, tab.profile)) }
       const out = await new Promise<string>((ok, no) => {
-        const c = execGroup('claude', args, { cwd: ws.path, env, maxBuffer: 16 << 20, timeout: 600_000, stdin: q }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`claude: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so))) // aiOnce's words
+        const c = execGroup('claude', args, { cwd: wsDir(ws), env, maxBuffer: 16 << 20, timeout: 600_000, stdin: q }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`claude: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so))) // aiOnce's words
         own(c, `Side chat · ${tab.name}`)
       }).finally(() => sys.file && rmSync(sys.file, { force: true }))
       const j = JSON.parse(out)

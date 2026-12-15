@@ -4,7 +4,7 @@
 // in Laki to talk, let go to insert; the mic button starts and stops it the same way. The recorder is voiceRec.ts',
 // shared with the bubbles' Say it (floater.ts), which records the same way in the cloud
 import { useSyncExternalStore } from 'react'
-import { earconsOn, liveFinal, liveOn, type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
+import { earconsOn, liveEngineOf, liveFinal, liveOn, type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
 import { earcon } from './earcon'
 import { haptic } from './haptic'
 import type { SpeechLine } from '../../shared/speech'
@@ -26,6 +26,8 @@ api.on(m => void (m.ev === 'state' && ((settings = m.view?.settings?.voice ?? {}
 // (Cloud and Local: from its recording; else its own words, cleaned as theirs)
 let liveCan = false // this build has Laki Speech
 export const voiceLiveCan = () => liveCan
+export const voiceLiveHere = () => liveCan || liveEngineOf(settings) === 'cloud' // Cloud live needs no Laki Speech
+export const voiceLiveBy = () => liveEngineOf(settings)
 export const voiceLive = () => liveOn(settings, liveCan)
 export const liveSet = (on: boolean) => void api.call('settingsSet', { voice: { ...settings, live: on || undefined } }).catch(e => say((e as Error).message))
 export const cloudVoice = () => voiceRecords(settings) || voiceLive() // Laki records (Cloud, Local's Whisper, or live); off: the mic is macOS dictation
@@ -40,8 +42,9 @@ const WARN_MS = 20000 // Q6: the bar counts down this long before the cap
 // what the bar and the mic show: listening, writing it down, and a line to say (a failure, or where the text went).
 // Q6: locked (a double tap: Fn again stops it), ends (the cap is near: when), quiet (nothing heard: why), undo (what
 // it typed taken back)
-// partial: what live transcription has so far (liveMode: its exact text comes from the engine's, hybrid, or is its own, device)
-export type VoicePhase = { partial?: string; liveMode?: 'hybrid' | 'device'; swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void }
+// partial: what live transcription has so far (liveMode: its exact text comes from the engine's, hybrid, or is its own,
+// device; cloud: written a piece at a time on OpenRouter, B5)
+export type VoicePhase = { partial?: string; liveMode?: 'hybrid' | 'device' | 'cloud'; swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void }
 let now: VoicePhase = { phase: 'idle' }
 const subs = new Set<() => void>()
 const set = (v: VoicePhase) => ((now = v), subs.forEach(f => f()))
@@ -90,7 +93,8 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
   // the stream, if it comes, closed; a start meanwhile is a recording of its own
   let dropped = false
   rec = { stop: () => ((dropped = true), (rec = null), set({ phase: 'idle' })), at: target }
-  if (voiceLive()) return liveStart(target, () => dropped)
+  const byCloud = voiceLive() && liveEngineOf(settings) === 'cloud'
+  if (voiceLive() && !byCloud) return liveStart(target, () => dropped)
   let stream: MediaStream
   try {
     stream = await navigator.mediaDevices.getUserMedia(MIC)
@@ -103,6 +107,7 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
   let meterOff = () => {}
   const off = () => (meterOff(), stream.getTracks().forEach(t => t.stop()))
   if (dropped) return off()
+  if (byCloud) return cloudStart(stream, target)
   meterOff = meter(stream)
   try {
     const r = new MediaRecorder(stream)
@@ -141,7 +146,7 @@ function capped(stop: () => void) {
   return () => (clearTimeout(limit), clearTimeout(warn))
 }
 async function liveStart(target: HTMLElement | null, dropped: () => boolean) {
-  const hybrid = voiceRecords(settings)
+  const hybrid = liveEngineOf(settings) === 'hybrid'
   const id = ++liveN
   const r = await bridge!.voiceLiveStart!(settings.locale ?? 'en-US', hybrid, id).catch((e: Error): { none?: true; error?: string } => ({ error: e.message }))
   const drop = () => void bridge!.voiceLiveStop!(false, id)
@@ -173,6 +178,49 @@ async function liveStart(target: HTMLElement | null, dropped: () => boolean) {
   rec = { stop, at: target }
   set({ ...now, liveMode: hybrid ? 'hybrid' : 'device' })
   ear('start')
+}
+// Cloud live (B5): the words so far from OpenRouter, a piece at a time (voiceCloudLive.ts); Esc, while it listens or as it
+// writes the last one down, calls off the piece on its way
+let cloudOff: (() => void) | undefined
+async function cloudStart(stream: MediaStream, target: HTMLElement | null) {
+  let off = () => stream.getTracks().forEach(t => t.stop())
+  let gone = false
+  rec = { stop: () => ((gone = true), (rec = null), off(), set({ phase: 'idle' })), at: target }
+  try {
+    const { cloudLive } = await import('./voiceCloudLive') // its own chunk: most never turn it on
+    if (gone) return
+    const id = crypto.randomUUID()
+    const at = Date.now()
+    const l = cloudLive(stream, {
+      send: async audio => (await api.call('voiceLiveChunk', { id, audio })).text,
+      cancel: () => void api.call('voiceLiveChunk', { id, end: true }).catch(() => {}), // gone already, or the daemon is: nothing to call off
+      on: text => rec && set({ ...now, partial: text }),
+    })
+    const heard = hearing(stream.getAudioTracks()[0]?.label)
+    const meterOff = levels(stream, x => (heard(x), l.level(x)))
+    const uncap = capped(() => stop(true, true))
+    const mic = off
+    off = () => (uncap(), meterOff(), level.set(0), mic())
+    const stop = (send: boolean, only = false, why?: string, force = false) => {
+      if (!rec) return
+      rec = null
+      if (!send || Date.now() - at < SHORT_MS) return l.drop(), off(), send ? say('Too short: hold Fn, or the mic, while you talk') : why ? say(why) : set({ phase: 'idle' })
+      ear('send')
+      set({ phase: 'writing', partial: now.partial, liveMode: 'cloud' })
+      const mine = (cloudOff = () => l.drop())
+      const text = l.stop()
+      off()
+      void write(text, target, !only, force).finally(() => cloudOff === mine && (cloudOff = undefined))
+    }
+    rec = { stop, at: target }
+    set({ ...now, liveMode: 'cloud' })
+    ear('start')
+  } catch (e) {
+    off()
+    rec = null
+    ear('error')
+    say(`Live transcription: ${(e as Error).message}`)
+  }
 }
 // send: write it down and insert it; else drop it (Esc). only: insert it, never send it (Send as you stop talking).
 // force: send it where it goes (a box that sends), the setting or not: ⏎ there, its Send button
@@ -239,7 +287,9 @@ let writing = 0
 async function write(what: Promise<{ audio: string } | { text: string }>, target: HTMLElement | null, may: boolean, force = false) {
   const mine = ++writing
   try {
-    const { text, fixed, fillers, swaps } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[] }>('voiceText', await what)
+    const said = await what
+    if (mine !== writing) return // Esc as Cloud live's last piece was written: nothing of it is sent
+    const { text, fixed, fillers, swaps } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[] }>('voiceText', said)
     if (mine !== writing) return
     set({ phase: 'idle' })
     if (text) remember(text)
@@ -377,7 +427,7 @@ window.addEventListener(
     // ⏎ in the field it listens for (or, that one gone, the one with the focus): done talking; a box that sends, sent.
     // Shift's is a new line as ever
     else if (e.key === 'Enter' && rec && now.enter && !e.shiftKey && !e.altKey && !e.isComposing && isField(document.activeElement) && !isTerm(document.activeElement) && (document.activeElement === rec.at || !isField(rec.at ?? null))) eat(e), voiceStop(true, false, undefined, true)
-    else if (e.key === 'Escape' && now.phase === 'writing') eat(e), writing++, set({ phase: 'idle' })
+    else if (e.key === 'Escape' && now.phase === 'writing') eat(e), writing++, cloudOff?.(), set({ phase: 'idle' })
     else if (e.key === 'Escape' && hist.get().open) eat(e), historyOpen(false)
   },
   true,

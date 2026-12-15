@@ -236,6 +236,9 @@
       .i-peek { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .i-peek-said { margin-bottom: 4px; overflow-wrap: anywhere; color: #c0c4ce; }
       .i-peek-file { display: flex; gap: 6px; font-family: ui-monospace, monospace; font-size: 11px; } .i-peek-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
       .i-peek-file .a { color: #9ece6a; } .i-peek-file .d { color: #f7768e; }
+      /* B1: a finished turn's riskiest changed line, on one line */
+      .i-risk { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; } .i-risk code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #c0c4ce; }
+      .i-risk-tag { flex: none; padding: 0 5px; border-radius: 4px; color: var(--waiting); background: color-mix(in srgb, var(--waiting) 16%, transparent); }
       .i-sub, .i-note { color: #9aa0ad; font-size: 11px; }
       .i-note:empty { display: none; } .i-note.bad { color: var(--waiting); }
       .i-foot { display: flex; gap: 6px; align-items: center; }

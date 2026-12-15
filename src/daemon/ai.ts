@@ -26,14 +26,11 @@ import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
 import type { BotFallback, MemoryFrom, Workspace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
-import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
-import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
-import { hidden } from './phone.ts'
-import { VOCAB_MAX, vocabFix, vocabOf, vocabSuggest, yourWords } from '../shared/vocab.ts'
+import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
-import { voiceLocalText } from './voiceLocal.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { batchOf, batchPicks, batchReply, batchText } from './askBatch.ts'
 import { LAKI_OP, LAKI_WHY, PERM_WHY, permShows, toolKey, toolOk } from './permCard.ts'
@@ -73,14 +70,14 @@ const pastDir = join(dir, 'ai-chats') // the AI page's earlier chats: <at>-<hex>
 const PAST_MAX = 100 // ponytail: the newest kept; older ones go as a new one is kept
 const PAST_ID = /^\d+-[0-9a-f]{6}$/
 const callsPath = join(dir, 'ai-calls.jsonl')
-const logCall = (call: AiCall) => (rotateLog(callsPath), appendFileSync(callsPath, JSON.stringify({ ...call, from: aiFromOf(call) }) + '\n', { mode: 0o600 })) // R7: past 10 MB, the older ones in .1
+export const logCall = (call: AiCall) => (rotateLog(callsPath), appendFileSync(callsPath, JSON.stringify({ ...call, from: aiFromOf(call) }) + '\n', { mode: 0o600 })) // R7: past 10 MB, the older ones in .1
 const home = join(dir, 'ai') // the CLI agents' folder: no repo, no project's CLAUDE.md or AGENTS.md
 const KEEP = 600 // the conversation's messages kept, its tool lines too (the model's history is HISTORY_CHARS' own). ponytail: each change sends the whole chat to the windows; deltas if 600 grows
 const TOOL_TEXT = 4000 // what a tool's result may give the model; the page shows less
 const MAX_IMAGE = 8 << 20
 
 // tests: a fake OpenRouter on this Mac only (a session's env can reach a daemon the CLI starts)
-const api = () => {
+export const api = () => {
   const t = process.env.LAKI_AI_API
   return t && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(t) ? t : 'https://openrouter.ai/api/v1'
 }
@@ -107,8 +104,8 @@ type Usage = { prompt_tokens?: number; completion_tokens?: number; input_tokens?
 type ToolCall = { id: string; type: string; function: { name: string; arguments: string } }
 type Message = { role?: string; content?: string | null; reasoning?: string; reasoning_details?: Record<string, unknown>[]; tool_calls?: ToolCall[] }
 type Delta = { content?: string; reasoning?: string; reasoning_details?: Record<string, unknown>[]; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] }
-type Reply = { error?: ApiError; model?: string; usage?: Usage; text?: unknown; answers?: unknown; data?: { id?: unknown; name?: unknown; pricing?: { prompt?: unknown; completion?: unknown } }[]; choices?: { message?: Message; delta?: Delta }[] }
-const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
+export type Reply = { error?: ApiError; model?: string; usage?: Usage; text?: unknown; answers?: unknown; data?: { id?: unknown; name?: unknown; pricing?: { prompt?: unknown; completion?: unknown } }[]; choices?: { message?: Message; delta?: Delta }[] }
+export const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
 // a line of claude -p's stream-json or codex exec's --json, as it may come
 type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; cached_input_tokens?: number /* codex's: of input_tokens */ }
 type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; name?: unknown; input?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
@@ -221,7 +218,7 @@ const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc
 // ---------- the key: a file only you can read, never in state.json or the view
 
 export const hasKey = () => !!readKey()
-const readKey = () => keyRead('openrouter', keyPath)
+export const readKey = () => keyRead('openrouter', keyPath)
 export async function aiKey(o: { key?: string | null }) {
   const key = o.key?.trim()
   credits = undefined // Usage's credits: the next ask is the new key's, or none
@@ -237,7 +234,7 @@ export async function aiKey(o: { key?: string | null }) {
 // minutes (a failure 1), the next ask then. No key: null
 const CREDITS_TTL = 5 * 60_000
 let credits: { at: number; ttl: number; p: Promise<AiCredits | null> } | undefined
-const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
+export const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
 export function aiCredits(now = Date.now()): Promise<AiCredits | null> {
   if (credits && now - credits.at < credits.ttl) return credits.p
   const key = readKey()
@@ -268,122 +265,6 @@ export function aiCredits(now = Date.now()): Promise<AiCredits | null> {
 export function creditsLow(c: Pick<AiCredits, 'credits' | 'key'>) {
   const low = (left: number, of: number) => left < 1 || (of > 0 && left / of < 0.1)
   return (!!c.credits && c.credits.total > 0 && low(c.credits.total - c.credits.used, c.credits.total)) || (c.key?.left !== undefined && c.key.limit !== undefined && low(c.key.left, c.key.limit))
-}
-
-// ---------- voice (Settings › Voice, cloud): a recording, WAV in base64, written down by OpenRouter's speech-to-text
-// with the same key. Nothing is kept: not the audio, not the text
-const MAX_AUDIO = 24 << 20 // OpenRouter's 25 MB: about 9 minutes of the renderer's 16 kHz mono
-// format: the recording's (a Telegram voice note's ogg; else wav)
-const AUDIO_FORMATS = ['wav', 'mp3', 'ogg', 'oga', 'm4a', 'webm', 'flac']
-export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown }) {
-  if (!voiceOn(state.settings)) throw new Error('Voice is off: turn it on in Settings › Voice')
-  const terms = state.settings?.voice?.vocab === false ? [] : await voiceVocab().catch(() => []) // #V1: this project's words
-  if (typeof o.text === 'string') return voiceAi(voiceClean(o.text.slice(0, 20000), terms), terms) // the talk key's on-device engine wrote it down (main's laki-speech): Cloud's cleanup only
-  const audio = typeof o.audio === 'string' ? o.audio : ''
-  if (!audio) throw new Error('no audio')
-  if (audio.length > MAX_AUDIO) throw new Error('a recording up to 9 minutes')
-  if (state.settings?.voice?.engine === 'local') return voiceAi(voiceClean(await voiceLocalText(audio, String(o.format ?? 'wav'), terms), terms), terms) // a Whisper here (voiceLocal.ts): no key, no network
-  const key = readKey()
-  if (!key) throw new Error('no OpenRouter API key: Settings › Voice')
-  const m: unknown = state.settings?.voice?.model
-  const model = (typeof m === 'string' && m.trim()) || VOICE_MODEL
-  // rate-limited (429) or the provider busy (5xx): tried again after VOICE_AGAIN, then said so with OpenRouter's words
-  // ponytail: fixed waits, not Retry-After (OpenRouter's STT sends none)
-  // #V1: the terms as its prompt (OpenRouter's STT takes a prompt, context such as vocabulary, that a provider may
-  // ignore); a 400 about it: once more without
-  let prompt = terms.length ? terms.join(', ').slice(0, 1000) : ''
-  for (let n = 0; ; n++) {
-    const res = await fetch(`${api()}/audio/transcriptions`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'Laki' },
-      body: JSON.stringify({ model, input_audio: { data: audio, format: (f => (f === 'oga' ? 'ogg' : f))(AUDIO_FORMATS.includes(String(o.format)) ? String(o.format) : 'wav') }, ...(prompt && { prompt }) }),
-      signal: AbortSignal.timeout(90000),
-    }).catch((e: Error) => {
-      throw new Error(`Can't reach OpenRouter: ${e.name === 'TimeoutError' ? 'no answer in 90 seconds' : e.message}`)
-    })
-    const j: Reply = await res.json().catch(() => ({}))
-    if (res.ok && !j.error) {
-      return voiceAi(voiceClean(String(j.text ?? ''), terms), terms)
-    }
-    if (res.status === 400 && prompt && /prompt/i.test(JSON.stringify(j.error ?? ''))) { // the provider won't take a prompt: without it
-      prompt = ''
-      n--
-      continue
-    }
-    const busy = res.status === 429 || res.status >= 500
-    if (busy && n < VOICE_AGAIN.length) {
-      await new Promise(r => setTimeout(r, VOICE_AGAIN[n]))
-      continue
-    }
-    const raw = typeof j.error === 'string' ? undefined : j.error?.metadata?.raw // the provider's own error: words, or its JSON
-    const said = (errOf(j.error) ?? res.statusText) + (raw ? `: ${(typeof raw === 'string' ? raw : JSON.stringify(raw)).slice(0, 200)}` : '')
-    throw new Error(`OpenRouter ${res.status}: ${said}${busy ? ` (${model} is busy: try again in a moment, or another model in Settings › Voice)` : ''}`)
-  }
-}
-// a transcript's fillers out (unless Settings › Voice keeps them) and its word fixes in; what changed, for the bar
-function voiceClean(text: string, terms: string[] = []) {
-  const said = text.trim()
-  const c = state.settings?.voice?.fillers === false ? { text: said, n: 0 } : voiceFillers(said)
-  const f = voiceFix(c.text, [state.settings?.voice?.fixes, yourWords(state.settings?.voice?.words).fixes].filter(Boolean).join('\n')) // #V9: your words' heard-as forms too
-  const v = vocabFix(f.text, terms) // #V1: after your own fixes
-  return { text: v.text, ...(f.fixed.length && { fixed: f.fixed }), ...(v.swaps.length && { swaps: v.swaps }), ...(c.n && { fillers: c.n }) }
-}
-// #V9: Settings › Voice's Fix with Laki AI: the transcript, and only it (never the audio), to Laki AI with your words and
-// the project's, its misheard terms put right and nothing else; a failure or an answer far from it keeps it as heard
-const AI_FIX_SYSTEM = "You correct speech-to-text transcripts. Fix only words that were misheard, using the terms list (names, code identifiers, product names). Keep everything else exactly as it is: wording, order, punctuation, language. Answer with the corrected transcript only, nothing else."
-async function voiceAi<T extends { text: string; fixed?: string[] }>(r: T, terms: string[]): Promise<T> {
-  if (state.settings?.voice?.aiFix !== true || !r.text.trim() || !terms.length) return r
-  const a = await aiComplete({ system: AI_FIX_SYSTEM, prompt: `Terms: ${terms.join(', ').slice(0, 2000)}\n\nTranscript:\n${r.text}`, temperature: 0, ask: 'voice: fix the transcript', signal: AbortSignal.timeout(15000) }).catch(() => undefined)
-  const t = a?.text.trim()
-  if (!t || t === r.text || t.length > r.text.length * 1.5 + 20 || t.length < r.text.length * 0.5) return r // ponytail: by length, not by meaning
-  return { ...r, text: t, fixed: [...(r.fixed ?? []), 'Laki AI'] }
-}
-// #V9: your words and the project's (main's Laki Speech gets them as phrases to expect), and words to add to your list
-export async function voiceWords() {
-  const terms = state.settings?.voice?.vocab === false ? yourWords(state.settings?.voice?.words).terms : await voiceVocab().catch(() => [])
-  return { terms }
-}
-// (the project's own words go in by themselves while Your project's words is on: then only your prompts' names)
-export async function voiceSuggest() {
-  const mine = yourWords(state.settings?.voice?.words).terms
-  const project = state.settings?.voice?.vocab === false ? await voiceVocab().catch(() => [] as string[]) : []
-  return { words: vocabSuggest(promptList().map(p => p.text), project.slice(0, 30), mine) }
-}
-// #V1: the vocabulary, from what the app's window shows: the focused workspace first (its files changed against its
-// base), the rest after; none of what Recording mode hides
-async function voiceVocab() {
-  const c = [...clients].find(x => !x.remote && x.view?.focused) ?? [...clients].find(x => !x.remote && x.view)
-  const id = c?.view?.ws ?? state.tabs.find(t => t.id === c?.view?.tab)?.workspace
-  const w = state.workspaces.find(x => x.id === id && !x.archived && !hidden(x))
-  const files = w?.kind === 'worktree' && w.base && !w.host ? (await git(w, '--no-optional-locks', 'diff', '--name-only', '-z', w.base).catch(() => '')).split('\0').filter(Boolean).slice(0, 200) : []
-  const live = state.workspaces.filter(x => !x.archived)
-  const mine = yourWords(state.settings?.voice?.words).terms // #V9: yours first
-  return [...new Set([...mine, ...vocabOf({
-    focused: w?.id,
-    files,
-    workspaces: live.map(x => ({ id: x.id, name: x.name, branch: x.branch, project: x.project, hidden: hidden(x), tabs: state.tabs.filter(t => t.workspace === x.id).map(t => t.name) })),
-    projects: state.projects.map(p => ({ id: p.id, name: p.name, hidden: !!state.settings?.recording && !!p.private })),
-    agents: presets().map(p => p.name),
-  })])].slice(0, VOCAB_MAX)
-}
-const VOICE_AGAIN = (process.env.LAKI_VOICE_AGAIN ?? '1000,2500').split(',').map(Number) // ms before each try again (tests: shorter)
-
-// Q11: OpenRouter's speech-to-text models with their prices, as it lists them now (its public model list: no key, nothing
-// of yours sent), kept an hour; Settings › Voice shows them. Offline: an error, and the page shows the prices Laki came with
-let sttList: { at: number; models: VoiceModel[] } | undefined
-const STT_KEEP = 3600e3
-export async function voiceModels(): Promise<{ at: number; models: VoiceModel[] }> {
-  if (sttList && Date.now() - sttList.at < STT_KEEP) return sttList
-  const res = await fetch(`${api()}/models?output_modalities=transcription`, { headers: { 'x-title': 'Laki' }, signal: AbortSignal.timeout(15000) }).catch((e: Error) => {
-    throw new Error(`Can't reach OpenRouter: ${e.name === 'TimeoutError' ? 'no answer in 15 seconds' : e.message}`)
-  })
-  if (!res.ok) throw new Error(`OpenRouter ${res.status}: its model list`)
-  const j: Reply = await res.json().catch(() => ({}))
-  const models: VoiceModel[] = (Array.isArray(j?.data) ? j.data : []).slice(0, 300).flatMap(m => {
-    const price = voicePrice(m?.pricing)
-    return typeof m?.id === 'string' && /^[\w.-]+\/[\w.:-]+$/.test(m.id) && price ? [{ id: m.id.slice(0, 120), name: String(m.name ?? m.id).slice(0, 120), price }] : []
-  })
-  return (sttList = { at: Date.now(), models })
 }
 
 // laki_alert from Laki AI (alerts.ts): only when you asked for one in that chat's last message, Your instructions name
@@ -647,7 +528,7 @@ export function aiForget(id: string) {
 export function aiState(p: { chat?: string } = {}) {
   const t = thread(p.chat)
   const calls = readCalls()
-  return { chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.slice(-100).reverse(), totals: aiTotals(calls) }
+  return { chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
 }
 
 // ---------- asking
@@ -2638,7 +2519,7 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
 // the Usage page's Laki AI rows (main.ts usageDays): a day (this Mac's), what made it (aiFromOf) and model each, from the
 // call log and the one before it (rotateLog's .1), since a time
 export async function aiUsage(since: number) {
-  const sum = new Map<string, { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string; plan?: true }>()
+  const sum = new Map<string, { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string; plan?: true; ms?: number /* a recording's length (B5) */ }>()
   const text = (await Promise.all([`${callsPath}.1`, callsPath].map(f => readFileAsync(f, 'utf8').catch(() => '')))).join('\n') // off the event loop: up to two 10 MB logs
   for (const l of text.split('\n')) {
     let c: AiCall
@@ -2657,8 +2538,9 @@ export async function aiUsage(since: number) {
     const x = sum.get(key) ?? (sum.set(key, { day, from, model: String(c.model ?? c.backend), tokens: 0, cost: 0, ...(bot && { bot }), ...(plan && { plan: true as const }) }), sum.get(key)!)
     x.tokens += (Number(c.in) || 0) + (Number(c.out) || 0)
     x.cost += plan ? 0 : Number(c.cost) || 0 // a plan's: tokens, its cost "on your plan"
+    if (c.ask === VOICE_ASK || c.ask === VOICE_PIECE) x.ms = (x.ms ?? 0) + (Number(c.ms) || 0)
   }
-  return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e4) / 1e4 }))
+  return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e6) / 1e6 }))
 }
 // U12: each bot's Laki AI dollars since a time (its chat's calls; a plan's none)
 export const botsSpentSince = (since: number) => readCalls().reduce((m, c) => (c.bot && c.at >= since && !AI_CLIS.includes(c.backend) ? m.set(c.bot, (m.get(c.bot) ?? 0) + (Number(c.cost) || 0)) : m), new Map<string, number>())

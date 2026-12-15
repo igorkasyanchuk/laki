@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { FOUND_MAX, jsonFind, jsonPath, rowsWith, unfoldAll } from '../src/renderer/src/jsonTree.ts'
 import { jsonOf } from '../src/renderer/src/text.ts'
 import { fresh } from './helpers.ts'
 
@@ -33,4 +34,35 @@ test('fileRead all: a JSONL past 512 KB whole (up to 32 MB), other files their s
   assert.ok(!all.cut)
   assert.equal(all.text, big)
   assert.equal((await rig.rpc('fileRead', { ws: ws.id, path: 'log.txt', all: true })).cut, true, 'not JSON: its start only')
+})
+
+test("U35: a value's JSONPath, what a filter keeps of a tree and of a log's rows, what Unfold opens", () => {
+  assert.equal(jsonPath('$', 'dependencies', false), '$.dependencies')
+  assert.equal(jsonPath(jsonPath(jsonPath('$', 'a', false), 'b', false), '2', true), '$.a.b[2]')
+  assert.equal(jsonPath('$.deps', '@scope/a "b"', false), '$.deps["@scope/a \\"b\\""]')
+  assert.equal(jsonPath('$', '2', false), '$["2"]', "an object's number key is no index")
+  assert.equal(jsonPath('$', '', false), '$[""]')
+  const root = { name: 'laki', deps: { react: '19', next: { of: 'React DOM' } }, list: [1, { v: 'x' }, 'react'], none: null }
+  const f = jsonFind(root, ' REACT ')
+  assert.equal(f.hits, 3, 'a key, and two values')
+  assert.deepEqual([...f.keep.get(root)!], ['deps', 'list'])
+  assert.deepEqual([...f.keep.get(root.deps)!], ['react', 'next'], 'the way to a nested one kept')
+  assert.deepEqual([...f.keep.get(root.list)!], ['2'])
+  assert.equal(f.keep.has(root.list[1] as object), false)
+  assert.equal(jsonFind(root, 'nothing').hits, 0)
+  assert.equal(jsonFind({ a: 'a' }, 'a').hits, 1, 'one a row: its key or its value')
+  assert.deepEqual([...jsonFind({ deps: { x: 1 } }, 'deps').keep.values()].map(s => [...s]), [['deps']], "a key's own: what's under it isn't picked out")
+  const many = jsonFind(Array.from({ length: FOUND_MAX + 50 }, () => 'hit'), 'hit')
+  assert.equal(many.hits, FOUND_MAX + 50)
+  assert.equal([...many.keep.values()][0].size, FOUND_MAX, 'the first ones shown, all counted')
+  let deep: unknown = 'needle'
+  for (let i = 0; i < 5000; i++) deep = [deep]
+  assert.equal(jsonFind(deep, 'needle').hits, 0, 'very deep: not looked at, and no stack overflow')
+  const rows = [{ id: 1, msg: 'Hello' }, { id: 2, at: { city: 'Lviv' } }, { id: 31, msg: null }]
+  assert.deepEqual(rowsWith(rows, 'LVIV').map(r => r.id), [2])
+  assert.deepEqual(rowsWith(rows, '1').map(r => r.id), [1, 31])
+  assert.equal(rowsWith(rows, '  '), rows)
+  assert.equal(unfoldAll(root).size, 5)
+  assert.ok(unfoldAll(Array.from({ length: 100 }, () => Array.from({ length: 100 }, () => [1])), 2000).size < 30, 'a big one stops at about 2,000 rows')
+  assert.equal(unfoldAll(3).size, 0)
 })

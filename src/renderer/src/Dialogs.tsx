@@ -228,6 +228,7 @@ export function Pages({ app }: { app: AppCtx }) {
           projectFile={id => api.call<ProjectConfig>('projectFile', { id })}
           onSaveProject={(id, p) => call('projectSet', { id, ...p }).catch(() => {})}
           onAllowProject={view.managed?.allowRules === false ? undefined : (id, allow) => call('projectSet', { id, allow })}
+          onPaths={!hasCap(view, 'project.paths') ? undefined : (id, paths) => call('projectSet', { id, paths })}
           onAlwaysAsk={!bridge || !hasCap(view, 'always.ask') ? undefined : (id, alwaysAsk) => call('projectSet', { id, alwaysAsk })}
           onMemory={id => setDialog({ project: id, tab: 'memory' })}
           achievements={{ n: achN, of: achAll.length, hidden: achHidden.length, off: !!achKept.off, setOff: off => void achSet({ off }).catch(fail), unhide: () => void achSet({ hidden: [] }).catch(fail), open: () => setDialog('achievements') }}
@@ -472,7 +473,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       ))(view.projects.find(x => x.id === dialog.project && !x.kind))}
-      {(b => b && botsOn(settings) && <BotsPage at={b.bots} view={view} onClose={() => setDialog(null)} onPick={id => setDialog({ bots: id })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsOf(dialog))}
+      {(b => b && botsOn(settings) && <BotsPage at={b.bots} thread={b.thread} view={view} onClose={() => setDialog(null)} onPick={id => setDialog({ bots: id })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsOf(dialog))}
       {dialog === 'ai' && <AiPage view={view} settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />}
       {(o =>
         o &&

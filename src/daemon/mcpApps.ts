@@ -17,6 +17,7 @@ import { findTab, findWs, log, state } from './core.ts'
 import { bumpReader, callsOf, chatRead, type McpCall } from './meters.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { register } from './ticks.ts'
+import { wsDir } from './sparse.ts'
 
 const VERSION = '2025-06-18'
 const UI_MIME = 'text/html;profile=mcp-app'
@@ -133,13 +134,14 @@ function serversOf(tab: Tab): (name: string) => Found {
   const dir = accountNamed(tab.account)?.dir ?? process.env.CLAUDE_CONFIG_DIR
   const file = dir ? join(dir, '.claude.json') : join(homedir(), '.claude.json')
   const cfg = configOf(file)
-  const off = new Set(Array.isArray(cfg?.projects?.[ws.path]?.disabledMcpServers) ? cfg!.projects![ws.path].disabledMcpServers : [])
-  const all = Object.entries({ ...cfg?.mcpServers, ...cfg?.projects?.[ws.path]?.mcpServers }).filter(([k]) => !off.has(k))
+  const own = cfg?.projects?.[wsDir(ws)] ?? cfg?.projects?.[ws.path]
+  const off = new Set(Array.isArray(own?.disabledMcpServers) ? own.disabledMcpServers : [])
+  const all = Object.entries({ ...cfg?.mcpServers, ...own?.mcpServers }).filter(([k]) => !off.has(k))
   return name => {
     const [k, server] = all.find(([k]) => norm(k) === name) ?? []
     if (!k || !server || typeof server !== 'object') return
     if (!(typeof server.command === 'string' && server.command) && !(typeof server.url === 'string' && /^https?:\/\//.test(server.url) && server.type !== 'sse')) return
-    return { key: `${file}|${ws.path}|${k}`, server, cwd: ws.path }
+    return { key: `${file}|${ws.path}|${k}`, server, cwd: wsDir(ws) }
   }
 }
 

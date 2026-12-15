@@ -36,7 +36,8 @@ what the view shows on the tab's runtime:
   host's worktree included, there; `turnsTidy`,
   hourly: gone workspaces' indexes, closed tabs' turns), as a claude turn starts (the last turn's card and Undo go then) and as any claude or codex turn ends (codex: the
   last end, or Undo's tree, is its start); a tab's
-  `changes` (`TurnChanges`: `n`, `add`, `del`, the first `TURN_FILES` files, git's A/M/D, no renames). The Reader's
+  `changes` (`TurnChanges`: `n`, `add`, `del`, the first `TURN_FILES` files, git's A/M/D, no renames; `risk`: B1's riskiest changed line, `riskOfTurn` → walk.ts `topRiskLine`, masked over its
+  whole hunk before it's cut and before it's in the view; a finished card's Peek carries it, none past *Everything*: tray.ts `plainCards`). The Reader's
   `TurnCard` (Review: Changes' *This turn*, `Scope` `turn`, the `laki-scope` event, `turnDiff`, read only; Undo:
   `turnUndo`, after `ask`: refused while it runs or once one of its files changed since (`git diff --name-only` in
   chunks of argv: `gEach`), then `git restore --source=<before> --worktree --pathspec-from-file=- --pathspec-file-nul`,

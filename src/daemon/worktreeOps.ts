@@ -6,12 +6,13 @@ import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { chmod, copyFile, lstat, readFile, readdir, readlink, symlink } from 'node:fs/promises'
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import type { Project, Workspace } from '../shared/types.ts'
-import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeAdd, worktreeDo, worktreesOf, wsLog } from './core.ts'
+import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
 import { run } from './toolStop.ts'
 import { save } from './stateSave.ts'
 import { scanPRs } from './pr.ts'
+import { awayFrom, sparseAdd, sparseAs } from './sparse.ts'
 import { widgetEvent } from './widgets.ts'
 // worktrees made outside Laki (git worktree list): the project's ⋯ › Import worktrees… lists them, worktreeImport makes
 // each picked one a workspace as it is (no setup, nothing copied: it's set up already; archive and delete remove it as
@@ -76,13 +77,13 @@ export const within = (root: string, p: string) => p === root || p.startsWith(ro
 // folder git has files of is in the worktree already and is left; links inside stay links (cp -R doesn't follow them)
 // ponytail: its time in the workspace's log and daemon.log, not its size (a du of node_modules takes as long as the clone)
 export const CLONE_DIRS = ['node_modules', '.venv', 'venv', 'vendor/bundle', 'target', 'Pods', '.gradle']
-async function cloneDirs(proj: Project, ws: Workspace) {
+async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string) => boolean) {
   const own = projectConfig(ws).clone
   const list = [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(state.settings?.cloneDeps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))]
   for (const rel of list) {
     const began = Date.now()
     try {
-      if (isAbsolute(rel) || rel.split('/').includes('..')) continue
+      if (isAbsolute(rel) || rel.split('/').includes('..') || skip(rel)) continue
       const root = realpathSync(proj.path)
       const to = realpathSync(ws.path)
       const src = join(root, rel)
@@ -120,11 +121,12 @@ export async function spareMake(proj: Project) {
   sparing.add(proj.id)
   try {
     const head = await git(proj, 'rev-parse', 'HEAD')
+    if (existsSync(path)) await sparseAs(path, proj.paths) // F6: its project's folders as they are now
     if (existsSync(path)) return void ((await git({ path }, 'rev-parse', 'HEAD')) === head || (await git({ path }, ...SAFE_GIT, 'checkout', '--detach', head))) // the checkout moved on: there again
     if (!(await onPower())) return
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-    await worktreeAdd(proj, '--detach', path, head)
-    await copyIncludes(proj, { id: `${proj.id}.spare`, path, project: proj.id } as Workspace)
+    await sparseAdd(proj, proj.paths, path, '--detach', head)
+    await copyIncludes(proj, { id: `${proj.id}.spare`, path, project: proj.id, kind: 'worktree', paths: proj.paths } as Workspace)
     log(`spare worktree for ${proj.id}: ready`)
   } catch (e) {
     log(`spare worktree for ${proj.id}: ${firstLine(e)}`)
@@ -137,6 +139,7 @@ export async function spareTake(proj: Project, path: string, branch: string, bas
   const spare = sparePath(proj)
   if (!state.settings?.spareWorktree || proj.host || sparing.has(proj.id) || !existsSync(spare)) return false
   try {
+    await sparseAs(spare, proj.paths) // F6: changed since it was made
     await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'move', spare, path))
     await git({ path }, ...SAFE_GIT, 'switch', '-c', branch, ...(noTrack ? ['--no-track'] : []), base)
     return true
@@ -149,7 +152,8 @@ export async function spareTake(proj: Project, path: string, branch: string, bas
 export const spareTick = () => void state.projects.map(p => (state.settings?.spareWorktree ? spareMake(p) : spareDrop(p)).catch(() => {}))
 
 export async function copyIncludes(proj: Project, ws: Workspace) {
-  await cloneDirs(proj, ws)
+  const skip = await awayFrom(ws).catch(() => () => false) // F6
+  await cloneDirs(proj, ws, skip)
   const list = projectConfig(ws).copy
   const pats = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && !!p.trim()).map(p => `--exclude=${p.trim()}`)
   const file = join(proj.path, '.worktreeinclude')
@@ -166,7 +170,7 @@ export async function copyIncludes(proj: Project, ws: Workspace) {
       ...(pats.length ? await ls('--ignored', ...pats) : []), // .worktreeinclude's and copy's, ignored or not
       ...(copyIgnored ? await ls('--ignored', '--exclude-standard') : []),
       ...(copyUntracked ? await ls('--exclude-standard') : []),
-    ])
+    ].filter(rel => !skip(rel)))
     for (const rel of rels) {
       const dst = join(ws.path, rel)
       try {
@@ -226,18 +230,19 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
 //   flags over its config instead would leave its filter.<name>.clean, which status runs too. One that fails counts
 // - ignored: ignored files and folders, but the ones a setup script makes again (REBUILT, at any depth) and the ones your
 //   checkout has the same (copyIncludes' .env: nothing of the worktree's own). ponytail: on a host every one counts
-//   (nothing is copied there; a setup script's .env keeps Archive on merge off: archive it yourself), and an ignored
-//   file inside a submodule doesn't
+//   (nothing is copied there; a setup script's .env keeps Archive on merge off: archive it yourself). A submodule's
+//   count the same way (R28), under its path: by its .gitignore files and yours, not its own info/exclude (those are subs)
 const REBUILT = new Set(['node_modules', 'dist', 'build', '.next', 'target', '.venv', 'coverage', '__pycache__', '.cache', 'tmp', 'log', '.DS_Store'])
 const SUB_STATUS = [
   'set -e',
+  '[ -d "$2" ] || exit 0', // not checked out (F6: outside its folders); one deleted is git status' to say
   'cd -- "$2"',
   '[ -e .git ] || exit 0', // never checked out: nothing of yours in it
   `gd=.git; [ -d .git ] || gd=$(sed -n 's/^gitdir: //p' .git)`,
   `t=$(mktemp -d); trap 'rm -rf "$t"' EXIT`,
   'mkdir "$t/refs"; echo "$1" > "$t/HEAD"',
   'export GIT_DIR="$t" GIT_WORK_TREE="$PWD" GIT_OBJECT_DIRECTORY="$(cd "$gd" && pwd)/objects" GIT_INDEX_FILE="$t/index"',
-  'st() { git -c core.fsmonitor=false --no-optional-locks status --porcelain --untracked-files=normal --ignore-submodules=dirty; }', // fsmonitor: yours (global) would start its daemon on the temp git dir
+  'st() { git -c core.fsmonitor=false -c core.quotePath=false --no-optional-locks status --porcelain --untracked-files=normal --ignored=matching --ignore-submodules=dirty; }', // fsmonitor: yours (global) would start its daemon on the temp git dir
   '{ cp "$gd/index" "$t/index" && st; } 2>/dev/null || { rm -f "$t/index"; git read-tree HEAD; st; }',
 ].join('\n')
 // a worktree's file or folder that the checkout has too, the same (a folder: all that's in it; a file of another time: by
@@ -256,19 +261,29 @@ async function same(a: string, b: string, room = { left: 64 << 20 }): Promise<bo
     return false
   }
 }
+const isIgnored = (l: string) => l.startsWith('!! ')
+const ignoredPath = (l: string) => (p => { try { return p.startsWith('"') ? (JSON.parse(p) as string) : p } catch { return p } })(l.slice(3)).replace(/\/$/, '') // quoted: one with a space
 export async function unsaved(ws: Workspace) {
   const lines = (await git(ws, '-c', 'core.quotePath=false', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal', '--ignored=matching')).split('\n').filter(Boolean) // matching: pkg/node_modules/, not a pkg/ that has nothing else
-  const mine = lines.filter(l => l.startsWith('!! ')).map(l => l.slice(3).replace(/\/$/, ''))
+  const mine = lines.filter(isIgnored).map(ignoredPath)
   const root = ws.host ? '' : findProject(ws.project).path
   const ignored: string[] = []
   const room = { left: 64 << 20 }
-  for (const rel of mine) if (!rel.split('/').some(s => REBUILT.has(s)) && !(root && (await same(join(ws.path, rel), join(root, rel), room)))) ignored.push(rel)
+  const look = async (rels: string[], sub = '') => {
+    for (const rel of rels) if (!rel.split('/').some(s => REBUILT.has(s)) && !(root && (await same(join(ws.path, sub, rel), join(root, sub, rel), room)))) ignored.push(sub ? `${sub}/${rel}` : rel)
+  }
+  await look(mine)
   const subs: string[] = []
+  const seen = new Set<string>() // a submodule in a merge's conflict: a line per side
   for (const l of (await git(ws, 'ls-files', '-s', '-z')).split('\0').filter(l => l.startsWith('160000 '))) {
     const path = l.slice(l.indexOf('\t') + 1)
-    if (!subs.includes(path) && (await exec(ws, 'sh', ['-c', SUB_STATUS, 'sh', l.split(' ')[1], path], { timeout: 30000 }).then(r => r.stdout.trim(), () => '?'))) subs.push(path)
+    if (subs.includes(path)) continue
+    const out = await exec(ws, 'sh', ['-c', SUB_STATUS, 'sh', l.split(' ')[1], path], { timeout: 30000 }).then(r => r.stdout.split('\n').filter(x => x.trim()), () => ['?'])
+    if (out.some(x => !isIgnored(x))) subs.push(path)
+    if (!seen.has(path)) await look(out.filter(isIgnored).map(ignoredPath), path)
+    seen.add(path)
   }
-  const files = lines.filter(l => !l.startsWith('!! ')).map(l => l.replace(/^\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/\/$/, '')) // XY, then the path (git()'s trim took the first line's space); a rename's new name
+  const files = lines.filter(l => !isIgnored(l)).map(l => l.replace(/^\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/\/$/, '')) // XY, then the path (git()'s trim took the first line's space); a rename's new name
   return { dirty: lines.length - mine.length, subs, ignored, files }
 }
 // wsArchive's { dirty } in words, for a log: why it stays

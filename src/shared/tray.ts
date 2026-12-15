@@ -6,6 +6,7 @@ import { counted, heard } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
 import { maskSecrets } from './secrets.ts'
+import type { RiskLine } from './walk.ts'
 
 export const TRAY_STATES = ['idle', 'working', 'waiting', 'blocked'] as const
 export type TrayState = (typeof TRAY_STATES)[number]
@@ -131,7 +132,7 @@ export type InboxItem = { peek?: Peek; tab: string; title: string; body: string;
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
 export const INBOX_DONE = 3
-export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false): InboxItem[] {
+export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
   const ws = new Map(view.workspaces.map(w => [w.id, w]))
   const tabs = view.tabs.filter(t => t.kind === 'agent' && !t.muted && ws.has(t.workspace) && !ws.get(t.workspace)!.muted && !ws.get(t.workspace)!.archived)
   const title = (t: TabView) => (w => `${w.name || w.id} · ${t.name}`.slice(0, 90))(ws.get(t.workspace)!)
@@ -148,31 +149,43 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: str
     .filter(t => t.done && t.status !== 'running' && t.status !== 'waiting')
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
-    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project)))) }))
+    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
   return [...asks, ...working, ...done]
 }
 
 // Peek (the Inbox's finished card, the island's): its last answer in a line, any secret's shape masked, cut to
-// PEEK_MAX, and its turn's PEEK_FILES files with the most lines changed; hidden (Recording mode, a private project's):
+// PEEK_MAX, its turn's PEEK_FILES files with the most lines changed, and its riskiest changed line (B1: on the card
+// itself, masked by the daemon; none with plain: What a push says past Everything); hidden (Recording mode, a private project's):
 // none. The pages show it as text (textContent), never as HTML
 export const PEEK_MAX = 240
 export const PEEK_FILES = 5
-export type Peek = { summary: string; files: { path: string; add: number; del: number }[] }
-export function peekOf(last: string | undefined, c: TurnChanges | undefined, hidden = false): Peek | undefined {
+export type Peek = { summary: string; files: { path: string; add: number; del: number }[]; risk?: RiskLine }
+export function peekOf(last: string | undefined, c: TurnChanges | undefined, hidden = false, plain = false): Peek | undefined {
   if (hidden) return
   const t = maskSecrets((last ?? '').slice(0, 4000).replace(/\s+/g, ' ').trim()) // masked, then cut: never half a secret left bare (a private key's block too: masked to the end); its head only, each render
   const summary = t.length > PEEK_MAX ? `${t.slice(0, PEEK_MAX - 1).trimEnd()}…` : t
   const files = [...(c?.files ?? [])].sort((a, b) => b.add + b.del - (a.add + a.del)).slice(0, PEEK_FILES).map(f => ({ path: f.path, add: f.add, del: f.del }))
-  return summary || files.length ? { summary, files } : undefined
+  const risk = plain ? undefined : riskOk(c?.risk)
+  return summary || files.length ? { summary, files, ...(risk && { risk }) } : undefined
 }
+export const RISK_LINE = 90
+// a risk line as a card takes it: its words whole, masked again (a daemon's own already are), cut
+export function riskOk(r: unknown): RiskLine | undefined {
+  const o = r as { file?: unknown; reason?: unknown; line?: unknown } | null | undefined
+  if (typeof o?.file !== 'string' || typeof o.reason !== 'string' || typeof o.line !== 'string' || !o.line) return
+  return { file: o.file.slice(0, 300), reason: o.reason.slice(0, 20), line: maskSecrets(o.line).slice(0, RISK_LINE) }
+}
+// What a push says (Settings › Notifications) past Everything: no code on the cards either
+export const plainCards = (s: { webhook?: { detail?: string } } | undefined) => !!s?.webhook?.detail
 // main's check of a page's Peek (inboxCards)
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 export function peekOk(p: unknown): Peek | undefined {
   if (!p || typeof p !== 'object') return
-  const o = p as { summary?: unknown; files?: unknown }
+  const o = p as { summary?: unknown; files?: unknown; risk?: unknown }
   const files = (Array.isArray(o.files) ? o.files : []).slice(0, PEEK_FILES).flatMap(f => (f && typeof f.path === 'string' ? [{ path: f.path.slice(0, 300), add: num(f.add), del: num(f.del) }] : []))
   const summary = typeof o.summary === 'string' ? o.summary.slice(0, PEEK_MAX) : ''
-  return summary || files.length ? { summary, files } : undefined
+  const risk = riskOk(o.risk)
+  return summary || files.length ? { summary, files, ...(risk && { risk }) } : undefined
 }
 // a finished turn's files for its Inbox card (above its Reply): a line in all, then one a file, the first 12
 // ponytail: names and counts only (the view has no hunks); a snippet would need the daemon's git diff per turn

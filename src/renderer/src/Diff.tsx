@@ -8,6 +8,7 @@ import { ago, Avatar } from './Info'
 import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
 import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act } from './ui'
 import { askScope, denyOf, diffCounts, explainWhat, letsSecret, secretText } from '../../shared/ask'
+import { inPaths } from '../../shared/paths'
 import { isTestPath } from '../../shared/walk'
 import { ATTACH, attachments, forGitHub } from '../../shared/reviewNotes'
 import { keepFile } from './PromptInput'
@@ -95,16 +96,21 @@ export function ScopeSeg({ scope, onScope, pr, worktree, branch = 'Branch', turn
 // Hide tests (Changes, Review): test files (walk.ts isTestPath) out of the list, each project's choice kept here
 // (laki.hideTests: project → true); n: how many it hides, all: only tests changed (the list says so, Show tests)
 const HIDE_TESTS = 'laki.hideTests'
-export function useHideTests(project: string | undefined, files: { path: string }[]) {
-  const [on, setOn] = useState(() => !!project && (JSON.parse(localStore(HIDE_TESTS) || '{}') as Record<string, boolean>)[project] === true)
+// a switch each project keeps its own of in this window's storage (key: project → true)
+function useProjectOn(key: string, project: string | undefined) {
+  const [on, setOn] = useState(() => !!project && (JSON.parse(localStore(key) || '{}') as Record<string, boolean>)[project] === true)
   const pick = (v: boolean) => {
     setOn(v)
     if (!project) return
-    const all = JSON.parse(localStore(HIDE_TESTS) || '{}') as Record<string, boolean>
+    const all = JSON.parse(localStore(key) || '{}') as Record<string, boolean>
     if (v) all[project] = true
     else delete all[project]
-    localStore(HIDE_TESTS, JSON.stringify(all))
+    localStore(key, JSON.stringify(all))
   }
+  return { on, pick }
+}
+export function useHideTests(project: string | undefined, files: { path: string }[]) {
+  const { on, pick } = useProjectOn(HIDE_TESTS, project)
   const n = files.filter(f => isTestPath(f.path)).length
   const hides = on && n > 0
   return { on, pick, n, hides, all: hides && n === files.length, keep: <T extends { path: string }>(f: T) => !hides || !isTestPath(f.path) }
@@ -126,6 +132,28 @@ export const OnlyTests = ({ h }: { h: ReturnType<typeof useHideTests> }) =>
       </button>
     </div>
   ) : null
+// F6: a monorepo project's folders (project.paths) first, in Changes and Review: what changed outside them (the root's
+// lock file, another package) is a click away, Whole repo, and counted beside it; each project's choice kept
+const WHOLE = 'laki.wholeRepo'
+export function useInPaths(project: string | undefined, paths: string[] | undefined, files: { path: string }[]) {
+  const { on: whole, pick } = useProjectOn(WHOLE, project)
+  const mine = (p: string) => !paths?.length || inPaths(paths, p)
+  const n = files.filter(f => !mine(f.path)).length
+  const hides = !whole && n > 0
+  return { whole, pick, n, hides, all: hides && n === files.length, where: (l => (l.length > 3 ? `${l[0]} and ${l.length - 1} more folders` : l.join(', ')))(paths ?? []), keep: <T extends { path: string }>(f: T) => !hides || mine(f.path) }
+}
+// a line over the list, not a button in the head: the side panel's has no room for one, and files hidden must say so
+export const OutsideLine = ({ h }: { h: ReturnType<typeof useInPaths> }) => {
+  const files = `${h.n} changed file${h.n === 1 ? '' : 's'}`
+  return h.n ? (
+    <div className="muted small pad">
+      {h.whole ? `The whole repo: ${files} outside ${h.where} too.` : h.all ? `Nothing changed in ${h.where}; ${files} elsewhere.` : `${files} outside ${h.where} hidden.`}{' '}
+      <button type="button" className="link small" data-tip="Kept for this project" onClick={() => h.pick(!h.whole)}>
+        {h.whole ? `Only ${h.where}` : 'Whole repo'}
+      </button>
+    </div>
+  ) : null
+}
 
 // Hide whitespace (Changes, Review): git diff -w for each project's diffs (files.ts diff's noSpace; laki.hideSpace:
 // project → true), the head's toggle or ⌘K's item (laki-hide-space tells every diff on screen). A file whose changes

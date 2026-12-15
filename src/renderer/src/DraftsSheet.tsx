@@ -1,11 +1,14 @@
 // ⌘K's Drafts (laki drafts): the text left unsent in every tab's box (the daemon's draftList), this workspace's or all;
 // each one's workspace, tab, agent state and first line. Edit opens its tab (the box holds it); Send (queued behind a
-// running turn) and Delete one, or the ticked ones after a confirm that names each
+// running turn) and Delete one, or the ticked ones after a confirm that names each. Under All, what's left in the bots'
+// and Laki AI's boxes too (U35: this window's own, drafts.ts chatDraftRows), to edit there or delete
 import { useEffect, useState } from 'react'
 import type { AppCtx } from './appCtx'
-import { dropDraft, draftsDue, flushDraft } from './drafts'
+import { aiOn, botsOn } from '../../shared/types'
+import { chatDraftRows, dropDraft, draftsDue, flushDraft } from './drafts'
 import { Modal } from './panels'
-import { ask, IconButton } from './ui'
+import { chatDraftDrop, chatDrafts } from './PromptInput'
+import { ask, Icon, IconButton, keep } from './ui'
 import './drafts.css'
 
 type Draft = { tab: string; name: string; ws: string; wsName: string; preset?: string; status?: string; text: string }
@@ -13,11 +16,16 @@ type Done = { tab: string; error?: string; queued?: boolean }
 const firstLine = (t: string) => t.trim().split('\n')[0].slice(0, 160)
 
 export function DraftsSheet({ app, onClose }: { app: AppCtx; onClose: () => void }) {
-  const { call, ws, selectTab, toast } = app
+  const { call, ws, selectTab, setDialog, settings, toast, view } = app
   const [all, setAll] = useState(!ws)
   const [list, setList] = useState<Draft[] | null>(null)
   const [on, setOn] = useState<Set<string>>(new Set())
   const [errs, setErrs] = useState<Record<string, string>>({})
+  const [mine, setMine] = useState(chatDrafts)
+  const chats = all || !ws ? chatDraftRows(mine, botsOn(settings) ? (view.bots ?? []) : [], aiOn(settings)) : []
+  // its own chat: a bot's (its thread), not the Bots page's Board; or Laki AI's
+  const editChat = (c: (typeof chats)[number]) => (c.bot ? (keep('laki.botsBoard', false), setDialog({ bots: c.bot, ...(c.thread && { thread: c.thread }) })) : setDialog('ai'))
+  const dropChat = (c: (typeof chats)[number]) => (chatDraftDrop(c.key), setMine(chatDrafts()), toast('Deleted 1', undefined, undefined, true))
   const load = () =>
     void Promise.all([...draftsDue.keys()].map(flushDraft)) // what was typed a moment ago first
       .then(() => call<Draft[]>('draftList', all || !ws ? {} : { ws: ws.id }))
@@ -35,7 +43,7 @@ export function DraftsSheet({ app, onClose }: { app: AppCtx; onClose: () => void
   }
   const ids = [...on]
   return (
-    <Modal title={`Drafts${list ? ` (${list.length})` : ''}`} onClose={onClose}>
+    <Modal title={`Drafts${list ? ` (${list.length + chats.length})` : ''}`} onClose={onClose}>
       <div className="drafts">
         {ws && (
           <div className="seg" role="tablist">
@@ -47,7 +55,7 @@ export function DraftsSheet({ app, onClose }: { app: AppCtx; onClose: () => void
             </button>
           </div>
         )}
-        {list && !list.length && <p className="muted">No drafts: nothing typed and left unsent{all ? '' : ' here'}.</p>}
+        {list && !list.length && !chats.length && <p className="muted">No drafts: nothing typed and left unsent{all ? '' : ' here'}.</p>}
         {list?.map(d => (
           <div key={d.tab} className="draft-row">
             <input type="checkbox" aria-label={`Pick ${d.wsName} · ${d.name}`} checked={on.has(d.tab)} onChange={e => setOn(s => (e.target.checked ? new Set(s).add(d.tab) : new Set([...s].filter(x => x !== d.tab))))} />
@@ -63,6 +71,21 @@ export function DraftsSheet({ app, onClose }: { app: AppCtx; onClose: () => void
             <IconButton icon="pencil" title="Edit: open its tab, the draft in its box" onClick={() => (onClose(), selectTab({ id: d.tab, workspace: d.ws }))} />
             <IconButton icon="send" title={d.status === 'running' ? 'Send: queued behind its turn' : 'Send'} onClick={() => void act('send', [d.tab])} />
             <IconButton icon="trash" title="Delete" onClick={() => void act('delete', [d.tab])} />
+          </div>
+        ))}
+        {chats.map(c => (
+          <div key={c.key} className="draft-row">
+            <Icon name={c.bot ? 'robot' : 'ai'} size={14} />
+            <div className="grow">
+              <div className="small">
+                <b>{c.label}</b>
+              </div>
+              <div className="muted small draft-text" data-tip={c.text.length > 160 ? c.text.slice(0, 600) : undefined}>
+                {c.text.trim() && `“${firstLine(c.text)}”`} {c.images > 0 && `${c.images} picture${c.images > 1 ? 's' : ''}`}
+              </div>
+            </div>
+            <IconButton icon="pencil" title="Edit: open its chat, the draft in its box" onClick={() => editChat(c)} />
+            <IconButton icon="trash" title="Delete" onClick={() => dropChat(c)} />
           </div>
         ))}
         {!!list?.length && (

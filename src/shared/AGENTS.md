@@ -7,6 +7,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | file | what |
 |---|---|
 | `src/shared/hold.ts` | Q15's push to talk, pure: `flagsOf` (a flagsChanged mask as 1 Fn, 2 Right Option alone; floater.ts' JXA watch is built from its masks), `holdStep` (arm, open, send, close or nothing), `HOLD_MS` (`test/hold.test.ts`) |
+| `src/shared/voiceModels.ts` | Settings › Voice's speech-to-text models with OpenRouter's pricing as of `PRICED`: the page's till the live list loads, the daemon's for a recording's cost; `audioMs`, a recording's length |
 | `src/shared/vocab.ts` | #V1: speech-to-text's project words: `vocabOf` (the terms, the focused workspace's first, none Recording mode hides), `spokenOf`, `vocabFix` (whole spoken runs into the term, its `swaps`) |
 | `src/shared/elicit.ts` | #1: an MCP server's form or link as a card: `elicitOf` (the hook's payload to fields), `elicitContent` (the values checked and typed), `elicitOut` (claude's JSON) |
 | `src/shared/batchPrompt.ts` | U6: `parseBatchTasks` (a prompt that is only a checklist, bullets or a numbered list, 2 to 10 items: New workspace's *Create N workspaces*; anything else, a code block or a lead line, none) and `quickNew` (⌘K's `new <project> <prompt>`); pure (`test/batch-prompt.test.ts`) |
@@ -24,7 +25,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/env.ts` | `envSplit`: the secret-looking names hideSecrets keeps from agent tabs, `AGENT_KEY_ENV` (each agent's own sign-in key), `envAllowOf` |
 | `src/shared/plans.ts` | specs' and brainstorms' words for agents: the prompts, what a brainstorm writes, the diagram format |
 | `src/shared/workflow.ts` | workflows' model and Markdown file, `check`, the format in words (MCP's and Laki AI's) |
-| `src/shared/jsonSchema.ts` | `--schema` (laki ask, laki consult, laki_consult): `schemaErrors` (a small part of JSON Schema), `jsonIn` (the JSON in an answer), `askJson` (ask, check, one follow-up naming what was wrong) |
+| `src/shared/jsonSchema.ts` | `--schema` (laki ask, laki consult, laki_consult) and a workflow block's schema (X22): `schemaErrors` (a small part of JSON Schema), `schemaProblems` (of a schema itself; `schemaGiven`: `--schema`'s, refused before anyone's asked), `jsonIn` (the JSON in an answer), `askJson` (ask, check, one follow-up naming what was wrong), `jsonFields` and `schemaFields` (its fields as variables), the inspector's starters |
 | `src/shared/island.ts` | the bubbles' island (floaterAt notch): where the pill and its card go, which card shows next, when one folds; a reply's words |
 | `src/shared/widget.ts` | widgets' template language, views, base CSS (the UI kit's too), `uiBehave`, a JS widget's page |
 | `src/shared/widgetUi.ts` | the UI kit: its elements, `uiHtml`, `uiCheck`, `UI_SAMPLES` |
@@ -49,8 +50,9 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/shipTests.ts` | U3: tests a branch weakened, from a -U0 diff (`findWeakenedTests`: a deleted test file, a skip or only added, assertions gone not moved): Ship's sheet warns, the Proof card counts them |
 | `src/shared/split.ts` | X9: a plan to split one diff into a stack (`laki split --dry`, the daemon's `splitPlan`): `splitKind`, `importsIn`, `importPath`, `splitPlan` (layers by imports, docs and config first, tests last, `SPLIT_MAX`, `SPLIT_MIN`), `splitText`; pure |
 | `src/shared/overlap.ts` | Collision radar: a -U0 diff's base lines per file, where two diffs meet |
+| `src/shared/paths.ts` | F6: a project's folders in a monorepo: `pathsOf` (tidied, safe ones only), `inPaths` (Changes' and Review's filter), `inCone` (what git checks out for them) |
 | `src/shared/mdDiff.ts` | #3: a Markdown diff as it reads, pure: `oldOf` (the file before: the new one with the diff undone), `mdBlocks`, `mdDiff` (blocks matched, changed ones paired), `wordOps` |
-| `src/shared/walk.ts` | the Review tab's Walk through (R13): a diff's hunks (`hunksOf`, `hunkKey`), what the model reads (`walkInput`, 200 KB), its answer's strict check (`walkCheck`), the fold that puts every hunk in one step (`walkFold`, Everything else), `riskOf`; the daemon's `reviewSteps` (ai.ts) |
+| `src/shared/walk.ts` | the Review tab's Walk through (R13): a diff's hunks (`hunksOf`, `hunkKey`), what the model reads (`walkInput`, 200 KB), its answer's strict check (`walkCheck`), the fold that puts every hunk in one step (`walkFold`, Everything else), `riskOf`, a finished card's one line (`topRiskLine`, masked); the daemon's `reviewSteps` (ai.ts) |
 | `src/shared/achievements.ts` | the achievements (54): their groups, words, where each is done, and what earns each (a call, a page, the view) |
 | `src/shared/settingsMap.ts` | Settings' sections and each setting's title and words (`FIND`): the page's *Find a setting* and Laki AI's `laki_settings_find` (`skillTools`: where it is, a `laki://settings/<section>?spot=` link, matching plain values, never `SAID_NOT`'s) |
 | `src/shared/promptBlame.ts` | Prompt blame's input (the user's messages and a hunk, capped and fenced as data) and its answer checked (a quote word for word in a message): ai.ts `promptBlame` |
@@ -104,7 +106,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/shells.ts` | Settings › Terminal › Shell (settings.termShell): the shell Laki's shell tabs start, by its full path. Only shells whose quoting Laki knows (a {{variable}} typed into one: core.ts varsIn), each of which takes -l: the POSIX family, fish and nushell. Pure |
 | `src/shared/speech.ts` | Laki Speech's lines (native/laki-speech.swift, the talk key's on-device engine and Live transcription's): one JSON object a line on its stdout, read by main (src/main/speech.ts) and sent on to the talk pill or the window that asked. Pure: what isn't one of these is nothing |
 | `src/shared/spend.ts` | Where a task's tokens went (wsSpend, laki spend, Info's and the Proof card's "Where it went"): an agent's transcript as entries (spendEntries: claude's and codex's JSONL), then spendBreakdown |
-| `src/shared/talk.ts` | Q2: the talk key's pill (main's talkWin, floater.ts talkPage): who a recording goes to, pure (test/talk.test.ts) |
+| `src/shared/talk.ts` | Q2: the talk key's pill (main's talkWin, floater.ts talkPage): who a recording goes to, pure (test/talk.test.ts); Cloud live's pieces (`pieceEnd`, `speechSpan`, `liveJoin`) |
 | `src/shared/testFails.ts` | A test script's failed tests, read from its output by patterns only (the Done check's card and what goes back to the agent: daemon/verify.ts): node:test (TAP's not ok and its # counts, the spec reporter's failing tests), jest and vitest (FAIL |
 | `src/shared/title.ts` | A window's title (Mission Control, the Window menu, Stage Manager, a screen share's picker, Linux's title bar): what the page says it shows (App: "<workspace> — <project>" or the page; a floated tab "<tab> — <workspace>" |
 | `src/shared/usage.ts` | the CLI's usage (`USAGE`, `HELP`, `helpFor`; the agent skill, daemon/skill.ts, quotes it) and A4's options per command, read off its lines (`--json` and `--help` everywhere) |

@@ -128,6 +128,7 @@ import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
 import { OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } from './agentScripts.ts'
 import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
+import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
 export { fileSave, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
@@ -1387,7 +1388,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { keepRunning?: boolean; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1397,6 +1398,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
+  if (o.paths !== undefined) p.paths = pathsCheck(p, o.paths) // F6 (sparse.ts); none: the whole repo
   if (o.cap !== undefined) p.cap = (c => (c.usd || c.tokens ? c : undefined))(capParse(o.cap)) // its new workspaces' spend cap (cap.ts); not an agent's (main.ts)
   // F15: Always ask for, the whole list as Settings has it (main.ts refuses it to agents and remote access): path globs
   if (o.alwaysAsk !== undefined) {
@@ -1981,7 +1983,8 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   if (state.settings?.ptyHost) ptyWake() // none up since a failed start: tried now, for the next terminal
   const viaHost = !!state.settings?.ptyHost && ptyTakes() && tab.preset !== 'acp' // R6: its terminal in the pty host, where it outlives this daemon
   const ptyId = `${tab.id}.${randomBytes(6).toString('hex')}`
-  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : o.cwd && statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory() ? o.cwd : ws.path, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  const at = tab.kind === 'ship' ? ws.path : wsDir(ws) // F6: a monorepo project's first folder; Ship's git runs from the top
+  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : o.cwd && statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory() ? o.cwd : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {
     const id = s.pty.id
@@ -1989,7 +1992,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     ptySave()
     s.pty.onExit(() => ptyKept[tab.id]?.id === id && !ptyLost(id) && (delete ptyKept[tab.id], ptySave())) // told gone for a lost connection: kept, to take it back (ptyBack)
   }
-  wsLog(ws, () => `${tab.name}: ${[file, ...args].join(' ').slice(0, 600)} (in ${ws.host ? `${ws.host}:` : ''}${ws.path})`) // what it runs, as a shell line
+  wsLog(ws, () => `${tab.name}: ${[file, ...args].join(' ').slice(0, 600)} (in ${ws.host ? `${ws.host}:` : ''}${at})`) // what it runs, as a shell line
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
   s.onProgram = () => programSeen(tab, s)
   sessions.set(tab.id, s)
@@ -3146,7 +3149,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const scratch = proj.kind === 'scratch'
     let id = await uniqueWsId(o.another ? slug(o.name || (scratch ? taskTitle(o.prompt ?? '') : '')).slice(0, 40).replace(/-+$/, '') || (scratch ? 'scratch' : proj.id) : proj.id)
     while (scratch && existsSync(join(scratchDir(), id))) id = await uniqueWsId(`${id}-${tail()}`) // a deleted one's folder stays: never another's files
-    ws = { id, project: proj.id, path: scratch ? join(scratchDir(), id) : proj.path, ...(proj.host && { host: proj.host }), branch: current, base: current, kind: 'local', port: allocPort(), created: Date.now() }
+    ws = { id, project: proj.id, path: scratch ? join(scratchDir(), id) : proj.path, ...(proj.host && { host: proj.host }), ...(proj.paths && { paths: proj.paths }), branch: current, base: current, kind: 'local', port: allocPort(), created: Date.now() }
     if (scratch) mkdirSync(ws.path, { recursive: true, mode: 0o700 })
     // its id is the folder's (or a slug): named after what it's for, the name given or its prompt's words; with neither, its
     // agent's first prompt names it (untitled)
@@ -3170,11 +3173,12 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       if (!(await has(`origin/${base}^{commit}`))) throw new Error(`base ${o.base} not found in ${proj.name}`)
       base = `origin/${base}`
     }
-    const add = pr ? ['--detach', path] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), base] // --no-track: a push never goes to origin's base
+    const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
+    const add = pr ? [path, '--detach'] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), base] // --no-track: a push never goes to origin's base
     if (!pr && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
-      step(`git worktree add ${add.join(' ')} (in ${proj.path})`)
-      await worktreeAdd(proj, ...add).catch(e => {
+      step(`git worktree add ${add.join(' ')} (in ${proj.path})${paths ? `, only ${paths.join(', ')}` : ''}`)
+      await sparseAdd(proj, paths, path, ...add.slice(1)).catch(e => {
         throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
       })
     }
@@ -3191,7 +3195,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       // a base you have no branch of (a release branch): origin's, for the diff
       if (!(await has(`refs/heads/${base}`)) && (await has(`refs/remotes/origin/${base}`))) base = `origin/${base}`
     }
-    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : { madeBranch: true }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
+    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), ...(paths && { paths }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : { madeBranch: true }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
     if (nonLatin(words)) {
       // named in Cyrillic (or another script): the sidebar shows it as written, its id and branch transliterated
       const shown = o.name?.trim() ? Array.from(o.name.trim()).slice(0, 60).join('') : taskTitle(o.prompt ?? '')
@@ -3316,7 +3320,7 @@ async function teardown(ws: Workspace) {
       .then(h => sshIn(ws.host!, 'sh -s', hostScript(ws, lakiEnv(ws, none, {}, h.dir), `exec "$SHELL" -lc ${q(cfg.teardown!)}`)))
       .then(out => ran(0, out), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
   else if (cfg.teardown && ws.kind === 'worktree' && existsSync(ws.path))
-    await run(shell, ['-lc', cfg.teardown], { cwd: ws.path, env: childEnv(ws, none), timeout: 60000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
+    await run(shell, ['-lc', cfg.teardown], { cwd: wsDir(ws), env: childEnv(ws, none), timeout: 60000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
   if (ws.kind === 'worktree' && ws.codespace === undefined) {
     const proj = state.projects.find(p => p.id === ws.project)
     // one locked since lockNo looked: git refuses, and its folder stays (a failure for any other reason, a submodule's: removed below)
@@ -3458,7 +3462,7 @@ export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
     if (existsSync(w.path)) throw new Error(`a folder is at ${w.path} now: Laki won't make the worktree over it`)
     if (!(await hasRef(proj, `refs/heads/${w.branch}`))) throw new Error(`its branch ${w.branch} is gone too: nothing to check out`)
     await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'prune')).catch(gitErr('prune'))
-    await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'add', w.path, w.branch)).catch(gitErr('add'))
+    await sparseAdd(proj, w.paths, w.path, w.branch).catch(gitErr('add'))
     if (await archiveHas(proj.path, w.id)) await archiveBack(w).catch(e => (lost = `its saved files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${w.id}`))
     else lost = `uncommitted files, if it had any: it's back at ${w.branch}'s last commit`
   } else if (o.how === 'relink') {
@@ -3480,7 +3484,7 @@ export async function wsRestore(ref: string) {
   const proj = findProject(ws.project)
   if (proj.kind === 'scratch') mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // No project's: its folder, as it was
   else if (ws.codespace === undefined)
-    await worktreeAdd(proj, ws.path, ws.branch).catch(e => {
+    await sparseAdd(proj, ws.paths, ws.path, ws.branch).catch(e => {
       throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
     })
   if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
@@ -4187,7 +4191,7 @@ function hookWhy(t: Tab, ws: Workspace) {
   const acct = claude ? state.settings?.accounts?.find(a => a.id === t.account)?.dir : undefined
   const own = claude && !acct ? ([["its profile's env", pr?.env], ["the project's env", projectConfig(ws).env], ["Settings' env", state.settings?.env], ["Laki's own environment (where it was started)", process.env]] as const).find(([, e]) => e?.CLAUDE_CONFIG_DIR) : undefined
   const cfg = acct ?? own?.[1]?.CLAUDE_CONFIG_DIR
-  const files = claude ? [join(ws.path, '.claude/settings.local.json'), join(ws.path, '.claude/settings.json'), ...(cfg ? [join(cfg, 'settings.json')] : []), join(homedir(), '.claude/settings.json'), '/Library/Application Support/ClaudeCode/managed-settings.json', '/etc/claude-code/managed-settings.json'] : []
+  const files = claude ? [...[...new Set([wsDir(ws), ws.path])].flatMap(d => [join(d, '.claude/settings.local.json'), join(d, '.claude/settings.json')]), ...(cfg ? [join(cfg, 'settings.json')] : []), join(homedir(), '.claude/settings.json'), '/Library/Application Support/ClaudeCode/managed-settings.json', '/etc/claude-code/managed-settings.json'] : []
   return hookCause({ agent: t.preset!, cwd: ws.path, files, args: pr?.args, env: own && { where: own[0], dir: own[1]!.CLAUDE_CONFIG_DIR! }, argv: hookArgv })
 }
 // Settings › Agents & profiles: each agent's last hook, its live tabs and how many of them aren't heard

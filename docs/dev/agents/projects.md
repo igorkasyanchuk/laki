@@ -8,7 +8,12 @@ the repo's `.laki.json` (`projectConfig`: the project's own folder only, never a
 or a fork can't swap in its own setup, teardown, run, env, copy or ports). Its branch prefix (#5, core.ts `branchPrefix`):
 the project's own `config.branchPrefix`, else a trusted file's, else `settings.branchPrefix`, else `laki/`, each
 through shared/types.ts `prefixOk` (one git won't take is skipped, not an error); the view's project `branchPrefix`
-(`ownPrefix`) is what WsActions' `shortBranch` cuts. Its trust: a project's `trusted` (`cfgHash`,
+(`ownPrefix`) is what WsActions' `shortBranch` cuts. Some folders of a monorepo (F6, `paths`, daemon/sparse.ts): a new worktree
+checks out only those and the root's files (`sparseAdd`: `git worktree add --no-checkout`, `sparse-checkout set --cone`, `checkout`, all `SAFE_GIT`; the spare
+one too, `sparseAs`), and keeps them as its own `ws.paths`, so a change in Settings never moves a chat's folder. `wsDir(ws)` is where its tabs, setup,
+Run, checks, Suspend and Resume, workflow commands and teardown start: use it, not `ws.path`, for a process that stands for the agent or the project's
+scripts; git, the diff and paths in the app stay from `ws.path`. The agent is told so (`partNote`) and gets the rest by `--add-dir` (`besideDirs`;
+a sandboxed codex: `writable_roots`). Its trust: a project's `trusted` (`cfgHash`,
 sha256 of its JSON); a file that isn't that gives its `ports` only (`cfgWait`, the view's project `cfgWait`: App's
 status bar *.laki.json waits for you* and `cfgSheet`, also after the new-workspace page makes one); `projectTrust` (no
 `hash`: its text and hash; with the shown one: trusted, then each `setupWait` workspace (made meanwhile) gets

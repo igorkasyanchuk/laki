@@ -2,7 +2,19 @@
 // to its agent, the draft emptied) or deleted, several at once, each said; the user's alone
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { chatDraftRows } from '../src/renderer/src/drafts.ts'
 import { fresh, until } from './helpers.ts'
+
+test("U35: the bots' and Laki AI's unsent text as rows: named, a thread's by its title; a removed bot's, an extension's chat and an empty one left out", () => {
+  const bots = [{ id: 'b1', name: 'Ops', threads: [{ id: 't1', title: 'Release' }] }]
+  const all = { 'ai:': { text: 'sum up\nthe week' }, 'bot:b1': { text: ' ', images: ['/x.png'] }, 'bot:b1:t1': { text: 'ship it?' }, 'bot:b1:gone': { text: 'x' }, 'bot:b9': { text: 'x' }, 'widget:a': { text: 'x' }, 'side:t': { text: '' } }
+  assert.deepEqual(chatDraftRows(all, bots, true), [
+    { key: 'ai:', text: 'sum up\nthe week', images: 0, label: 'Laki AI' },
+    { key: 'bot:b1', text: ' ', images: 1, label: 'Bot · Ops', bot: 'b1' },
+    { key: 'bot:b1:t1', text: 'ship it?', images: 0, label: 'Bot · Ops › Release', bot: 'b1', thread: 't1' },
+  ])
+  assert.deepEqual(chatDraftRows(all, [], false), [], 'both off')
+})
 
 test('drafts: listed per workspace or all, sent to the agent and emptied, deleted; none for an archived one; never an agent', async t => {
   const rig = await fresh(t)

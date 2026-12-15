@@ -544,7 +544,9 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     'w="$LAKI_PARENT"', // what's pushed: the commit checked (or made on it), never what HEAD is by then
     'if [ "$(git rev-parse "$LAKI_PARENT^{tree}")" != "$LAKI_TREE" ]; then',
     '  m="$LAKI_INDEX.msg"; printf "%s\\n" "$LAKI_MSG" | git stripspace > "$m"',
-    '  export GIT_INDEX_FILE="$LAKI_INDEX.c"; git read-tree "$LAKI_TREE"; hook pre-commit',
+    '  export GIT_INDEX_FILE="$LAKI_INDEX.c"; git read-tree "$LAKI_TREE"',
+    '  if [ "$(git config --type=bool core.sparseCheckout || true)" = true ]; then git ls-files -z -d | git update-index -z --skip-worktree --stdin; fi', // F6: a file outside its folders isn't a deleted one to a hook
+    '  hook pre-commit',
     '  [ "$(git write-tree)" = "$LAKI_TREE" ] || { echo "Ship: your pre-commit hook changed what goes in the commit: ship again to check and send that"; exit 1; }',
     '  unset GIT_INDEX_FILE',
     '  hook prepare-commit-msg "$m" message',

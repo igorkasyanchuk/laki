@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A workflow's Agent, AI call or Bot block can have an output schema: its answer is JSON checked against it, asked for once more when it doesn't match, and an If or a Case tests its fields (`{{steps.triage.json.risk}}`). Pick one to start from in the inspector.
+- A project can be a part of a monorepo: list its folders in its settings (*Folders of the monorepo*), and its new worktrees check out only those and the root files, agents and scripts start in the first, and Changes and Review show them first, *Whole repo* a click away.
 - An agent's ask with a key, a token or a password in it says so over its choices (*Contains a secret: API key (sk_l••••)*), and only you answer it: no rule, *Allow N safe*, hotkey or spoken yes does.
 - Ship, Update and Restack look harder at what a sandboxed agent left in its worktree's git folder: every config key git would run as a program, in `config.worktree` and in submodules, and links out of it.
 - What you type for `laki secret` (and *Pass as a secret*) goes to a file in Laki's own data folder, not the workspace's storage folder: its sandboxed agents read it and can't change it. It works in *No project* too. (A sandboxed agent that ran through this update: restart its tab to read one.)
@@ -37,6 +39,13 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Stop while a bot works out where your message goes really stops it: the message stays in its chat, unanswered, instead of starting a turn there.
 - A bot's *Where does this go?* card still answers here after 10 minutes when Laki restarted meanwhile.
 - MCP servers started through a wrapper (`npx`, `sh -c`) end with everything they started, when a bot's turn ends, a shared server stops or Laki quits.
+- Voice says what a minute of talk costs, on every engine and model (Settings › Voice), and what the last 30 days cost; Usage has it by day, as *Voice*. Laki keeps a recording's length, model and cost, never what you said.
+- Live transcription has a *Live engine*: *On this Mac* (free), *Hybrid* (your words live here, the text from the cloud once) or *Cloud live* (written on OpenRouter as you talk, about 1.5 times the price; said before you turn it on).
+- A finished turn's card, in the menu bar's Inbox and on the island, shows its riskiest changed line when it touched a sign-in, a migration, a lock file or deleted a lot: why, then the line, secrets masked.
+- A JSON block's tree has a filter: type a key, a value or a part of one, and only the rows with it stay; *Copy path* copies a value's JSONPath, and *Fold all* and *Unfold* do the whole tree.
+- Drafts lists what you typed and didn't send to a bot or Laki AI too, each with *Edit* and *Delete*.
+- A secret you keep for a project (*Keep for this project*) is listed as kept only once its value is stored; when the Keychain or the disk refuses it, the one kept before stays.
+- *Archive if clean* looks for ignored files of their own inside submodules too, and names them.
 - Letters and emoji no longer break in long text: what agents send to shared MCP servers, hooks, command output and answers read from a CLI.
 - As a plan limit resets, an agent whose workspace is over its spend cap, or whose queue you held, isn't told to continue: *continue* waits first in its queue until you raise the cap or resume it.
 - Laki AI and bots ask up to four things at once on one card: pick or *Skip* each, then *Submit*. On Telegram they come one after another and go back as one answer.
@@ -44,6 +53,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A page in a bot's chat keeps where you were when you *Open* it big and come back; it has *Reload*, and you can drag it taller.
 - *Test* on a bot's own tool starts it and lists what it offers, or says why it couldn't.
 - A spec diagram's node whose PR is merged while its agent still works says so, and doesn't count as done yet.
+- The sheet that asks you to allow a repo's workflow marks changed commands and prompts inside a parallel or a for-each too, and an agent's changed output schema.
 
 ## 0.97.0 · Dec 15, 2026
 

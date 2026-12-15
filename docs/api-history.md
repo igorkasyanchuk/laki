@@ -374,3 +374,4 @@ needs no bump: `settingsSet` keeps any field.
 365: wsToProject, wsNew's noProject (project ':none'): No project's workspaces; settings' agentsOff (an off agent refused); tabConsult's schema (json, errors, tries); events for one tab sent as one message
 366: botBatchRetry's allow; BotBatchView.outside (R30); botRouteMove's stopped, AiMsg.withdrawn (U31); botSet's tools (A13); quickNew's project bot:<id>, Workspace.botTerm; Ask.secrets (X1)
 367: stateRescue and the view's unsavedRescue (a save that failed, put back or dropped); BotAskCard.open (an ask too long for the Board); laki_ask's `questions` (AiAsk.questions and picks; aiAnswer's `picks`); botProcOut, botToolTest
+368: projectSet's paths, Project.paths and Workspace.paths (F6: a project that is some folders of a monorepo; cap project.paths); voiceLiveChunk, voiceSpend, voiceModels' perMin (B5: Cloud live, a minute's price, what Voice cost); a workflow block's schema (X22: Block.schema, steps.<id>.json)

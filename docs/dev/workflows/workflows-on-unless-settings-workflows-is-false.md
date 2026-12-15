@@ -105,7 +105,19 @@ core's `flowFiles.at` (the view's `flowFiles`): the list refreshes, an open work
 takes the file. `workflowAsk` is *New workflow* ▾ › *With Laki AI…*'s ask (laki_ask questions first; the index keeps
 the list's keys then, `awaiting`, and opens the first new one as it's written); the Editor sets api.ts'
 `pageNow.workflow` (its id, source, unsaved changes, the file), App's `whereNow` sends it with the floating chat's asks.
-`out:` (`OUT_KINDS`: agent, llm, run, webhook; names `OUT_NAME`, not `OUT_TAKEN`): an agent's or llm's prompt gets
+`schema:` (X22; `SCHEMA_KINDS`: agent, llm, bot; one line of JSON, `schemaOf`; `check` refuses one `schemaProblems` names,
+over `SCHEMA_MAX`, or with a keyword Laki doesn't check, `UNREAD`): the answer must be JSON that matches. An llm's and a
+bot's go through `askJson` (daemon/flowSchema.ts `typedSend`; an llm's second ask has the first and its answer, a bot's
+names the answer it's about; each call's cost counts, the first's too when the second throws). An agent's prompt ends with `schemaAsk` (`answerAsk`: schema, else `out:`, else `json:`), its turn's
+end is checked by `agentAnswer`, and the follow-up is a turn more in the same tab (`fixTurn`, `r.fixing` so a restart or
+an ask between doesn't give it a third; in a parallel `agentSend`'s own). Then `keepVars`: `steps.<id>.answer` and
+`.json` the JSON, `.json.<field>` each field (`jsonFields`: nested objects' by dots, a list as JSON, 100 at most), `''` for
+one the schema names and the answer left out, an earlier visit's gone; no answer at all (a timeout, a refused request, *Skip it*: `noFields`, from `leave` too) or both
+wrong: the fields `''`; both wrong: `error`, every mismatch in the log (`unmatched`). Over `ANSWER_MAX` is a mismatch, never cut JSON. `out:` beside it reads the same answer (what a
+call or a for-each gives back). A `pattern` runs in node's vm, 100 ms, 500 ms for a check's patterns in all, then it's an error;
+a check stops at 100 mismatches. `leave` masks why a block was left (it quotes the answer) as the log is.
+The inspector's `SchemaFields` (starters `SCHEMA_STARTERS`, the variables from `schemaFields`, also in `flowVars`).
+`out:` (`OUT_KINDS`: agent, llm, bot, run, webhook; names `OUT_NAME`, not `OUT_TAKEN`): an agent's or llm's prompt gets
 `outAsk`, its result (answer, output, response) `outsOf` (the last ```json block, all of it, else the last `{…}` that
 parses; non-strings as JSON, a missing name `''` and said) into `steps.<id>.<name>`. An agent's ask (core's `turnWaits`, beside `turnEnds`,
 called with `turn()`'s waiting case 800 ms on, `askOf`'s options or none): a run waiting on that tab's turn (not one
@@ -270,8 +282,8 @@ says so in `refused` (reading a project's file again at each event, not the 10 s
 event it starts on, or that it changed; *Allow…*: the trust sheet, below), the index's *not allowed* / *changed* tag,
 StartRun's note. The trust sheet (Workflows.tsx' `trust`): `flowTrustDiff { source, id, project }` gives `was` (the
 kept text, only when its hash is still the trusted one; none for one never allowed, or allowed before 218) and `now`;
-`trustLines` (shared/workflow.ts, `lineDiff`) marks each changed line in a `run:` or an agent block's `>` prompt
-`risky` (the warn color) and counts the command blocks and agents' prompts that changed for the header (*1 command
+`trustLines` (shared/workflow.ts, `lineDiff`) marks each changed line in a `run:` or an agent block's `>` prompt or `schema:`
+(a parallel's and a for-each's blocks' too) `risky` (the warn color) and counts the command blocks and agents' prompts that changed for the header (*1 command
 changed*; no was: *First time: read it all*), drawn by Diff.tsx' `DiffRows`, no model asked; *Allow this workflow* is
 `flowTrust` as before (an older daemon: the plain dialog). `flowTrustDiff` is the user's (AGENT_NO: an agent would
 shape its change to it), remote access's at the answer level. StartRun's note. `refused(wf, on)` (only at the listener's `untrusted` refusal, with the event's name, and `flowStart`'s

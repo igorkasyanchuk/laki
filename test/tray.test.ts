@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
-import { PEEK_FILES, PEEK_MAX, peekOf, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
+import { topRiskLine } from '../src/shared/walk.ts'
+import { PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
 const view = (tabs: any[], workspaces: any[] = [{ id: 'w1' }]) => ({ tabs, workspaces }) as any
@@ -271,4 +272,59 @@ test("Peek: the last answer in a line, a secret's shape masked, cut to 240; the 
   const [card] = inboxCards([{ tab: 't1', kind: 'done', title: 'x', body: 'y', peek: { summary: 'z'.repeat(999), files: [{ path: 'a', add: -3, del: 'x' }, null, { path: 7 }] } }])
   assert.deepEqual(card.peek, { summary: 'z'.repeat(PEEK_MAX), files: [{ path: 'a', add: 0, del: 0 }] })
   assert.equal(inboxCards([{ tab: 't1', kind: 'ask', title: 'x', body: 'y', peek: { summary: 'z' } }])[0].peek, undefined, "an ask's: none")
+})
+
+// B1: a file's diff as git writes it, each change a line with its sign
+const fileDiff = (file: string, lines: string[], head = '@@ -1,3 +1,4 @@') => [`diff --git a/${file} b/${file}`, 'index 1..2 100644', `--- a/${file}`, `+++ b/${file}`, head, ...lines].join('\n')
+
+test('the riskiest changed line: auth before a migration before a delete before a lock file, a test last; a line that decides something, with its sign', () => {
+  const auth = fileDiff('src/auth/session.ts', [' const a = 1', "+import { x } from './x'", '+// allow admins', '+}', '+  const n = 2', '+  if (user.role === "admin") return true', '-  return false'])
+  const sql = fileDiff('db/migrate/2_drop.sql', ['+-- tidy', '+DROP TABLE users;'])
+  const gone = fileDiff('src/guard.ts', ['-export function guard() {', '-  return check()', '-}'], '@@ -1,3 +0,0 @@')
+  const lock = fileDiff('package-lock.json', ['+      "resolved": "https://registry.npmjs.org/left-pad"'])
+  const plain = fileDiff('src/view.ts', ['+const color = "red"'])
+  const inTest = fileDiff('test/auth.test.ts', ['+assert.ok(allow)'])
+  assert.deepEqual(topRiskLine([plain, lock, gone, sql, inTest, auth].join('\n')), { file: 'src/auth/session.ts', reason: 'auth', line: '+ if (user.role === "admin") return true' })
+  assert.deepEqual(topRiskLine([plain, lock, gone, sql, inTest].join('\n')), { file: 'db/migrate/2_drop.sql', reason: 'migration', line: '+ DROP TABLE users;' })
+  assert.deepEqual(topRiskLine([lock, gone].join('\n')), { file: 'src/guard.ts', reason: 'deletes', line: '- return check()' })
+  assert.equal(topRiskLine([plain, lock].join('\n'))!.reason, 'lockfile')
+  assert.equal(topRiskLine(inTest)!.file, 'test/auth.test.ts', 'a test when nothing else has a mark')
+  assert.equal(topRiskLine(plain), undefined)
+  assert.equal(topRiskLine(''), undefined)
+  assert.equal(topRiskLine(fileDiff('src/auth.ts', ['+}', '+', '+// a note'])), undefined, 'nothing to read in it')
+  const long = topRiskLine(fileDiff('src/auth.ts', [`+  return allow(${'user, '.repeat(60)})`]))!.line
+  assert.ok(long.length <= RISK_LINE && long.endsWith('…'), long)
+})
+
+test("the riskiest line shows no secret: a key's shape, a key's block, a weak password by its name", () => {
+  const key = `sk-ant-api03-${'a1B2'.repeat(10)}`
+  const line = (file: string, ...l: string[]) => topRiskLine(fileDiff(file, l))?.line ?? ''
+  assert.ok(!line('src/auth.ts', `+  return login("${key}")`).includes('a1B2a1B2'))
+  for (const [file, l] of [
+    ['src/auth.ts', "+  const password = 'hunter2'"], ['src/auth.ts', '+  return login({ "password": "hunter2" })'], ['src/auth.ts', '+  setPassword(`hunter2`)'],
+    ['db/migrate/1.sql', "+CREATE USER app IDENTIFIED BY 'hunter2';"], ['config/secrets.yml', '+  db_password: hunter2'], ['secrets/.env', '+API_KEY=hunter2'], ['src/auth.sh', '+export DB_PASSWORD=hunter2'], ['src/auth.ts', "+  token: 'hunter2 and a line that never ends"],
+    ['src/auth.ts', "+  return login('admin', 'hunter2')"], ['db/migrate/2.sql', "+INSERT INTO users VALUES ('a@b.c', 'hunter2');"], ['src/auth.ts', "+  headers: { authorization: 'Basic hunter2hunter2' }"], ['auth/nginx.conf', '+  proxy_set_header Authorization Basic hunter2hunter2;'],
+  ]) assert.ok(line(file, l).includes('••••') && !line(file, l).includes('hunter2'), `${file}: ${line(file, l)}`)
+  const body = Array.from({ length: 4 }, (_, i) => `+${String(i).repeat(2)}${'MIIEvQIBADANBg'.repeat(4)}`)
+  const fake = (w: string) => `+-----${w} PRIVATE KEY-----`
+  assert.ok(!line('secrets/server.pem', fake('BEGIN'), ...body, fake('END')).includes('MIIEv'))
+  assert.ok(!line('secrets/server.pem', ...body).includes('MIIEv'), "a block's middle alone")
+  assert.equal(line('src/auth.ts', '+  if (req.token === user.token) return next()'), '+ if (req.token === user.token) return next()', 'code that only names one is as it is')
+})
+
+test("a finished card has the turn's riskiest line, in the Inbox and on the island; none for a clean turn, a private project's, or with What a push says past Everything", () => {
+  const risk = { file: 'src/auth.ts', reason: 'auth', line: '+ return true' }
+  const c = { at: 1, add: 1, del: 0, n: 1, files: [{ path: 'src/auth.ts', status: 'M', add: 1, del: 0 }], risk } as any
+  assert.deepEqual(peekOf('Done', c)!.risk, risk)
+  assert.equal(peekOf('Done', c, true), undefined)
+  assert.deepEqual(peekOf('Done', c, false, true), { summary: 'Done', files: [{ path: 'src/auth.ts', add: 1, del: 0 }] })
+  assert.deepEqual(peekOf('Done', { ...c, risk: undefined }), { summary: 'Done', files: [{ path: 'src/auth.ts', add: 1, del: 0 }] }, 'a clean one as it was')
+  assert.deepEqual([undefined, {}, { webhook: {} }, { webhook: { detail: 'titles' } }, { webhook: { detail: 'none' } }].map(s => plainCards(s as any)), [false, false, false, true, true])
+  const view = { workspaces: [{ id: 'w1', project: 'p1', name: 'one' }], tabs: [{ id: 't1', workspace: 'w1', kind: 'agent', name: 'claude', status: 'idle', done: true, needAt: 2, last: 'Fixed it', changes: c }] } as any
+  assert.deepEqual(inboxCards(inboxOf(view))[0].peek!.risk, risk)
+  assert.equal(inboxCards(inboxOf(view, undefined, false, undefined, true))[0].peek!.risk, undefined)
+  // main's check: cut, masked again, junk dropped
+  assert.equal(riskOk({ file: 'a', reason: 'auth', line: `+ x sk-ant-api03-${'b2C3'.repeat(10)}` })!.line.includes('b2C3b2C3'), false)
+  assert.equal(riskOk({ file: 'a', reason: 'auth', line: 'x'.repeat(500) })!.line.length, RISK_LINE)
+  for (const no of [undefined, null, 'x', {}, { file: 'a', reason: 'b' }, { file: 'a', reason: 'b', line: '' }, { file: 1, reason: 'b', line: 'x' }]) assert.equal(riskOk(no), undefined)
 })

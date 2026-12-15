@@ -108,7 +108,8 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Drafts**: ⌘K › *Drafts* lists what's typed in each tab's box and not sent (*This workspace* or *All*): its workspace,
   tab, whether its agent is at work, the first line. *Edit* opens its tab, the draft in the box; *Send* sends it (queued
   behind a running turn); *Delete* empties it. Tick several to send or delete them at once, after a confirm naming each.
-  `laki drafts` lists them in a terminal (`--all`: every workspace's), `laki drafts send|delete <tab>…` acts on them.
+  *All* has what's left in your bots' boxes (their threads' too) and Laki AI's as well, to edit there or delete.
+  `laki drafts` lists the tabs' in a terminal (`--all`: every workspace's), `laki drafts send|delete <tab>…` acts on them.
 - **Notifications off in macOS**: with Laki's turned off in System Settings › Notifications, Settings › Notifications
   says *macOS doesn't show Laki's notifications* under its switch, with *Open System Settings*, and a toast says it
   once a run (macOS only).
@@ -774,6 +775,8 @@ selected workspace's PR is in the status bar.
   *Hide tests* (here and in Changes, kept per project) takes test files (`*.test.*`, `*.spec.*`, `test/`, `spec/`,
   `__tests__/`) out of the list to read the product code first, and says how many it hid; when only tests changed, it
   says so, with *Show tests*.
+  In a project that is some folders of a monorepo, both show the files in those folders first; a line over the
+  list says how many changed outside them, and its *Whole repo* shows those too (kept per project).
   *Hide whitespace* (the button beside one column or two, here and in Changes, kept per project; ⌘K's *Hide whitespace in
   diffs*) reads the diff as `git diff -w`: an indented block shows only what really changed, a file whose changes are all
   whitespace reads *whitespace only* (a click opens it), and the files' +/- stay as git counts them. Reverting a hunk or
@@ -1364,7 +1367,7 @@ A model with no price says *no price for <model>* with *Set price*: its rates (U
 as* a priced model; Settings › Usage › *Model prices* lists yours, and the days kept re-price at once. A bar a day
 (*$* or *Tokens*) stacked by agent, each in its color with a legend (Laki AI is one); the total, a day's average, and
 what used the most; *Where it went*: each workspace (its project, or *archived*, or *A deleted workspace*) and each of
-Laki AI's sources (its chats, Specs & Brainstorms, agents' `laki ai`, extensions, workflows, memory compaction, Done
+Laki AI's sources (its chats, Specs & Brainstorms, agents' `laki ai`, extensions, workflows, Voice, memory compaction, Done
 check reviews, next prompt guesses, side chats, *Ask me first*, *Explain an ask*), its bar split by agent; and each model's share. *All*
 or one agent, *All models* or one (a row's click too). *Cost per merged PR*: the PRs that merged in those days, the
 middle one's cost (its workspace's whole cost) and time from the workspace made to merged, and the workspaces archived or
@@ -1600,7 +1603,9 @@ A JSON file opens as a *Tree* (or *Raw*): each object and array folds, two level
 `.ndjson`: agent transcripts, eval output, events) opens as a *Table* when its lines are objects that share a key
 (otherwise *Table* is off, its tooltip says why): a column per key, a click on a head sorts it (up, down, as it was),
 numbers on the right, empty and nested cells dimmed. A strip over them says how many rows and keys and its size; a
-double click shows one value or row as pretty JSON with *Copy JSON*. Past 512 KB only the start is read (a log's whole
+double click shows one value or row as pretty JSON with *Copy JSON* (a tree's value has *Copy path* too, its JSONPath:
+`$.items[3].name`). Its *Filter* keeps a log's rows with the words in any value (*12 / 340 rows*), or a tree's keys and
+values that have them, the way to each opened; *Fold all* and *Unfold* (the outer levels first in a big file). Past 512 KB only the start is read (a log's whole
 lines): *Load all* reads up to 32 MB.
 A PowerPoint deck (`.pptx`, up to 50 MB) shows as its slides, read only: text, shapes, pictures, tables, and a
 label for a chart, SmartArt or an embedded object. A click picks a text box, shape or table (outlined); a note under the
@@ -1715,7 +1720,7 @@ refuses it.
 
 *Archive workspace when its PR merges* (Settings › *Git & worktrees*, off by default): the next check after a merge
 archives the workspace, if it's clean: nothing uncommitted (in a submodule too), no ignored file of its own (a `.env`
-your checkout hasn't got the same; `node_modules`, `dist` and other folders a setup makes again don't count), no commit
+your checkout hasn't got the same, in a submodule too; `node_modules`, `dist` and other folders a setup makes again don't count), no commit
 the PR doesn't have, no agent at work. Once per PR: *Undo* in the message brings it back for good. One that can't go
 says *merged* in the sidebar, and its log says why. Archiving by hand lists the same before you confirm.
 
@@ -1866,6 +1871,10 @@ then what's at work, then what just finished, each with *Reply* (a line to that 
 window; a mic too with Settings › Voice › Cloud or Local Whisper) and *Peek* (its last answer in a line, 240 characters
 at most with anything shaped like a secret masked, and the five files it changed most, there in the card; the island's
 finished card has it too; none for a private project's in Recording mode), and a *New task…* box (the quick bar with what you typed).
+A finished turn that touched a sign-in, a migration, a lock file or deleted a lot shows its riskiest changed line on the
+card, here and on the island, with why before it (*auth*, *migration*, *deletes*, *lockfile*): one line, 90 characters at
+most, secrets masked. It's a guess by the file's name and the line's words, to say where to look first; none with *What a
+push says* past *Everything*.
 ↑ and ↓ pick a card (ringed in the accent): 1–9, E (*?*), R (*Reply*), ⏎ (*Open tab*) and Esc go to it. Over them,
 *Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on; with two plain permission asks or more, *Allow N safe*
 (the ones Needs you's *Allow all* would take: a plain yes, nothing risky, none with a secret, none outside its worktree unless
@@ -2314,7 +2323,13 @@ decision or Webhook sends it once with sample values: its exit, outputs and log,
 `{{task}}`, `{{steps.plan.answer}}`, `{{steps.test.output}}`, `{{steps.hook.status}}`, `{{steps.ci.log}}` (a failed wait's CI logs), `{{pr.url}}`. An agent, AI
 call, command or webhook can also name its **outputs** (`out: title, files`): the agent or model is asked to end with a
 JSON object with those keys (a command or a response that prints one works too), and each becomes
-`{{steps.<block>.<name>}}` for the blocks after it (a list stays JSON). Every loop needs a limit (*at most 3 times,
+`{{steps.<block>.<name>}}` for the blocks after it (a list stays JSON). When the next step depends on it, give an Agent,
+AI call or Bot block an **output schema** instead (*Output schema (JSON)* in the inspector, `schema: {…}` on one line in
+the file): a JSON Schema its answer must match. Start from *Triage decision*, *Review findings* or *Yes or no, with a
+reason*, or paste your own; the variables it gives show under it as you edit: `{{steps.triage.json}}` is the whole
+answer, `{{steps.triage.json.risk}}` one field of it, so an If / else tests `steps.triage.json.risk equals "high"`. An
+answer that doesn't match is asked for once more, told exactly what was wrong; a second wrong one takes the block's
+*error* way, every mismatch in the run's log. Every loop needs a limit (*at most 3 times,
 then…*) or an *Ask you* in it.
 
 *Tries again* (`retry: 2` in the file) on an Agent, Run command, AI call, AI decision or Extension block runs it again
@@ -3905,8 +3920,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   (Fn twice starts it anywhere). *Cloud* has Laki record you and a speech-to-text model on OpenRouter write it down,
   with the OpenRouter key Laki AI uses (one key for both, set in either section): *Model* picks it (MAI-Transcribe 2
   by default: 60 languages, mixed in one sentence too, about $0.10 an hour of audio; Whisper, Parakeet, GPT-4o
-  Transcribe and others, or *Another model…* for any id), each with its price: OpenRouter's now when its list loads
+  Transcribe and others, or *Another model…* for any id), each with its price for a minute of talk (*~*: a guess, for a
+  model paid by the token) and as OpenRouter says it: OpenRouter's now when its list loads
   (its other speech-to-text models under *More on OpenRouter*), else as Laki last knew it, with the date. Neither the audio nor the text is kept.
+  Under it, the last 30 days: how long you talked to the cloud and about what it cost (Usage has it by day, as *Voice*;
+  Laki AI's calls list each recording's length, model and cost, never what was said).
   *On this Mac: Whisper (local)* has Laki record you and a Whisper of your own here write it down: whisper.cpp
   (`brew install whisper-cpp`, and a `ggml-*.bin` model) or mlx_whisper (`pipx install mlx-whisper`), found on your PATH
   and Homebrew's, or named under *Program* and *Model*; no key, nothing leaves the Mac, the recording's temp file gone
@@ -3918,7 +3936,12 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   with *Cloud*. *Live transcription* (off; macOS, in a build with Laki Speech): your words show in the bar, in grey
   italics, as you say them, written by Apple's speech recognition on this Mac (its *Language*; macOS asks once for the
   microphone and speech recognition). The box stays as it was till you stop: then the exact text goes in, *Cloud*'s or
-  your Whisper's from the recording, or with macOS dictation picked the words it heard. Esc drops it all. The mic's menu
+  your Whisper's from the recording, or with macOS dictation picked the words it heard. *Live engine* says who writes
+  them, with its price: *On this Mac* (its words are the text too: free), *Hybrid* (the above: the cloud's price once; the
+  default with *Cloud*) or *Cloud live* (with *Cloud*, off macOS too): what you say goes to a model on OpenRouter in pieces of
+  2.5 seconds as you talk, silence never, with a *Live model* of its own if you like. The pieces overlap, so it costs
+  about 1.5 times a recording sent once: Laki says how much before you turn it on. When a piece fails or the network
+  is slow, the whole recording goes as you stop instead. Esc drops it all. The mic's menu
   turns it on or off too. The recording is a file only you can read while you talk, deleted as it's read
   (one a crash left, as Laki next starts).
   *Hold Fn to talk*
@@ -4049,7 +4072,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   and closes the finished ones. `laki consult <ws> [--preset
   claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
   in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; another workspace's asks
-  you first; each one is under Info's *Consultations*. With `--schema f.json` (`laki ask` too) the answer is JSON that
+  you first; each one is under Info's *Consultations*. With `--schema f.json` (`laki ask` too; `anyOf`, `oneOf`, `pattern`, and `format`'s `date-time`, `uri` and `email` are checked too) the answer is JSON that
   matches that JSON Schema (type, properties, required, items, enum, bounds): one that doesn't gets one follow-up naming
   what was wrong, then exit 1 with it; `--quiet` prints the JSON alone. `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a
   workspace's menu and ⌘K, tells you once when it next finishes, asks, fails or hits a plan limit: a notification and
@@ -4217,6 +4240,14 @@ you trust it. Env that changes how programs start (`PATH`, `ZDOTDIR`, `BASH_ENV`
 ```json
 { "setup": "npm install", "teardown": "docker compose down", "run": "npm run dev -- --port $PORT", "expose": "*@team.com", "env": { "NODE_ENV": "development" }, "copy": [".env*", "config/master.key"], "ports": { "3000": "web", "5432": "db" } }
 ```
+
+**A part of a monorepo.** *Folders of the monorepo* in a project's settings (`apps/web`, `packages/ui`; up to 50) makes a
+project of only those: its new worktrees check out them and the files at the repo's root (git's sparse checkout), its
+agents, setup, Run, checks and teardown start in the first one, and Changes and Review show them first. A folder that isn't
+listed isn't there, so add `.claude`, `.husky` or `.github` when your agents or hooks need them; `git sparse-checkout add
+<folder>` in a worktree brings one more there. Nothing that's left out counts as deleted, and Ship commits what changed.
+Empty the list for the whole repo again; workspaces made already stay as they are. Not for a project on an SSH host, and a
+GitHub Codespace checks out the whole repo.
 
 Two of them live only there:
 - `clone`: folders cloned whole into a new worktree (`["node_modules", ".venv"]`): one `cp -c -R` each, on APFS a few
