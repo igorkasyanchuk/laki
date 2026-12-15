@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.97.0 · Dec 15, 2026
 
 - *No project*: start a workspace for something that isn't in a repo yet, from the new workspace's project menu or `laki new --no-project "<prompt>"`; it gets a folder of its own, and ⋯ › *Make it a project…* turns it into one when it grows.
 - Events that come in together for one agent (a review's comments, a failed check, a push) reach it as one message listing each; while it works they wait as one queued row, *n events: …*.
