@@ -4,9 +4,10 @@
 // in Laki to talk, let go to insert; the mic button starts and stops it the same way. The recorder is voiceRec.ts',
 // shared with the bubbles' Say it (floater.ts), which records the same way in the cloud
 import { useSyncExternalStore } from 'react'
-import { earconsOn, type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
+import { earconsOn, liveFinal, liveOn, type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
 import { earcon } from './earcon'
 import { haptic } from './haptic'
+import type { SpeechLine } from '../../shared/speech'
 import { api, bridge } from './api'
 import { wsShown } from './text'
 import { levels, MIC, wavB64 } from './voiceRec'
@@ -20,7 +21,14 @@ let soundNone = false // notifications' sound None: Sounds off unless turned on
 let quietTill = 0 // Do not disturb's end: no sound before it
 const ear = (k: Parameters<typeof earcon>[0]) => earconsOn({ voice: settings, ...(soundNone && { notifySound: 'none' }) }, quietTill > Date.now()) && earcon(k)
 api.on(m => void (m.ev === 'state' && ((settings = m.view?.settings?.voice ?? {}), (soundNone = m.view?.settings?.notifySound === 'none'), (quietTill = m.view?.dnd?.until ?? 0), (tabs = m.view?.tabs ?? []), (wss = m.view?.workspaces ?? []), (m.view?.settings?.recording || settings.history === false) && forget(), fnAsk())))
-export const cloudVoice = () => voiceRecords(settings) // Laki records (Cloud, or Local's Whisper); off: the mic is macOS dictation
+// Live transcription (Settings › Voice, off unless on): Laki Speech (main's speech.ts, on this Mac) listens instead of the
+// recorder; its words so far show in the bar, never in the box, and the engine's exact text is what's typed as you stop
+// (Cloud and Local: from its recording; else its own words, cleaned as theirs)
+let liveCan = false // this build has Laki Speech
+export const voiceLiveCan = () => liveCan
+export const voiceLive = () => liveOn(settings, liveCan)
+export const liveSet = (on: boolean) => void api.call('settingsSet', { voice: { ...settings, live: on || undefined } }).catch(e => say((e as Error).message))
+export const cloudVoice = () => voiceRecords(settings) || voiceLive() // Laki records (Cloud, Local's Whisper, or live); off: the mic is macOS dictation
 // Send as you stop talking (settings' send): where the text goes, it's sent too (insert, below)
 // ponytail: cloud only; macOS dictation's stop is macOS's, so its text is only typed
 export const voiceSends = () => cloudVoice() && settings.send === true
@@ -32,7 +40,8 @@ const WARN_MS = 20000 // Q6: the bar counts down this long before the cap
 // what the bar and the mic show: listening, writing it down, and a line to say (a failure, or where the text went).
 // Q6: locked (a double tap: Fn again stops it), ends (the cap is near: when), quiet (nothing heard: why), undo (what
 // it typed taken back)
-export type VoicePhase = { swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void }
+// partial: what live transcription has so far (liveMode: its exact text comes from the engine's, hybrid, or is its own, device)
+export type VoicePhase = { partial?: string; liveMode?: 'hybrid' | 'device'; swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void }
 let now: VoicePhase = { phase: 'idle' }
 const subs = new Set<() => void>()
 const set = (v: VoicePhase) => ((now = v), subs.forEach(f => f()))
@@ -61,6 +70,9 @@ export async function voiceSendTo(tab: string, t: string) {
   say(why ? `Not sent: ${why}` : `Sent to ${voiceAgents().find(a => a.id === tab)?.name ?? 'the agent'}`)
 }
 
+let live: ((x: SpeechLine | { kind: 'end' }) => void) | null = null // the live transcription under way: main's lines go to it
+bridge?.onVoiceLive?.(x => live?.(x))
+void bridge?.voiceLiveCan?.().then(y => y && ((liveCan = true), set({ ...now })), () => {}) // none (an older main): no live
 let rec: { stop: (send: boolean, only?: boolean, why?: string, force?: boolean) => void; at?: HTMLElement | null } | null = null // at: where its text goes; why: said as a dropped recording ends (Stop after silence heard nothing)
 let saidT: ReturnType<typeof setTimeout> | undefined
 
@@ -77,6 +89,7 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
   // the stream, if it comes, closed; a start meanwhile is a recording of its own
   let dropped = false
   rec = { stop: () => ((dropped = true), (rec = null), set({ phase: 'idle' })), at: target }
+  if (voiceLive()) return liveStart(target, () => dropped)
   let stream: MediaStream
   try {
     stream = await navigator.mediaDevices.getUserMedia(MIC)
@@ -99,19 +112,17 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
     let why: string | undefined
     let force = false // ⏎ or Send ended it: sent whatever Send as you stop talking says
     const stop = (s: boolean, o = false, w?: string, f = false) => ((send = s), (only = o), (why = w), (force = f), r.state !== 'inactive' && r.stop())
-    const limit = setTimeout(() => stop(true, true), MAX_MS)
-    const warn = setTimeout(() => now.phase === 'listening' && set({ ...now, ends: at + MAX_MS }), MAX_MS - WARN_MS)
+    const uncap = capped(() => stop(true, true))
     r.ondataavailable = e => chunks.push(e.data)
     r.onstop = () => {
-      clearTimeout(limit)
-      clearTimeout(warn)
+      uncap()
       off()
       rec = null
       if (!send) return why ? say(why) : set({ phase: 'idle' })
       if (Date.now() - at < SHORT_MS) return say('Too short: hold Fn, or the mic, while you talk')
       ear('send')
       set({ phase: 'writing' })
-      void write(new Blob(chunks, { type: r.mimeType }), target, !only, force)
+      void write(wavB64(new Blob(chunks, { type: r.mimeType })).then(audio => ({ audio })), target, !only, force)
     }
     rec = { stop, at: target }
     r.start()
@@ -122,6 +133,45 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
     say(`Microphone: ${(e as Error).message}`)
   }
 }
+// a recording's cap, and its countdown before it; its undo
+function capped(stop: () => void) {
+  const limit = setTimeout(stop, MAX_MS)
+  const warn = setTimeout(() => now.phase === 'listening' && set({ ...now, ends: Date.now() + WARN_MS }), MAX_MS - WARN_MS)
+  return () => (clearTimeout(limit), clearTimeout(warn))
+}
+async function liveStart(target: HTMLElement | null, dropped: () => boolean) {
+  const hybrid = voiceRecords(settings)
+  const r = await bridge!.voiceLiveStart!(settings.locale ?? 'en-US', hybrid).catch((e: Error): { none?: true; error?: string } => ({ error: e.message }))
+  const drop = () => void bridge!.voiceLiveStop!(false)
+  if (dropped()) return drop()
+  if (r.none || r.error) {
+    rec = null
+    ear('error')
+    return say(r.error ?? "Live transcription isn't in this build")
+  }
+  const at = Date.now()
+  const heard = hearing()
+  const uncap = capped(() => stop(true, true))
+  const off = () => (uncap(), (live = null), (rec = null), level.set(0))
+  const stop = (send: boolean, only = false, why?: string, force = false) => {
+    if (live !== on) return
+    off()
+    if (!send || Date.now() - at < SHORT_MS) return drop(), send ? say('Too short: hold Fn, or the mic, while you talk') : why ? say(why) : set({ phase: 'idle' })
+    ear('send')
+    set({ phase: 'writing', partial: now.partial, liveMode: now.liveMode })
+    void write(bridge!.voiceLiveStop!(true).then(liveFinal), target, !only, force)
+  }
+  const on = (x: SpeechLine | { kind: 'end' }) => {
+    if (x.kind === 'level') heard(x.level)
+    else if (x.kind === 'partial') set({ ...now, partial: x.text })
+    else if (x.kind === 'error') off(), drop(), ear('error'), say(x.error)
+    else if (x.kind === 'end') stop(true, true) // it ended by itself (another window's took the mic): what it heard is typed, never sent
+  }
+  live = on
+  rec = { stop, at: target }
+  set({ ...now, liveMode: hybrid ? 'hybrid' : 'device' })
+  ear('start')
+}
 // send: write it down and insert it; else drop it (Esc). only: insert it, never send it (Send as you stop talking).
 // force: send it where it goes (a box that sends), the setting or not: ⏎ there, its Send button
 export const voiceStop = (send = true, only = false, why?: string, force = false) => rec && (haptic('alignment'), rec.stop(send, only, why, force))
@@ -131,10 +181,13 @@ export const voiceIn = (el: HTMLElement | null) => !!el && rec?.at === el
 // Q6: the level meter while it listens (the bar's), and "I can't hear you" with the input's name after QUIET_MS of
 // nothing (gone as soon as it hears something); its stop. No AudioContext: it records all the same, no meter
 function meter(stream: MediaStream, onLevel?: (l: number) => void) {
-  const device = stream.getAudioTracks()[0]?.label
+  const off = levels(stream, hearing(stream.getAudioTracks()[0]?.label, onLevel))
+  return () => (off(), level.set(0))
+}
+function hearing(device?: string, onLevel?: (l: number) => void) {
   let loud = Date.now()
   let heard = false
-  const off = levels(stream, l => {
+  return (l: number) => {
     level.set(l)
     onLevel?.(l)
     if (l >= FLAT) (loud = Date.now()), (heard = true)
@@ -144,8 +197,7 @@ function meter(stream: MediaStream, onLevel?: (l: number) => void) {
     if (end) return void voiceStop(end === 'type', true, end === 'drop' ? quietSay(device) : undefined)
     const quiet = Date.now() - loud >= QUIET_MS ? quietSay(device) : undefined
     if (quiet !== now.quiet) set({ ...now, quiet })
-  })
-  return () => (off(), level.set(0))
+  }
 }
 
 // Settings › Voice's Test: the microphone for TEST_MS at most (stop ends it sooner), the level meter moving as it
@@ -182,10 +234,10 @@ export const heardText = async (audio: Blob) => (await api.call<{ text: string }
 
 // the write under way; Esc while it works makes it another's, so its text goes nowhere
 let writing = 0
-async function write(audio: Blob, target: HTMLElement | null, may: boolean, force = false) {
+async function write(what: Promise<{ audio: string } | { text: string }>, target: HTMLElement | null, may: boolean, force = false) {
   const mine = ++writing
   try {
-    const { text, fixed, fillers, swaps } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[] }>('voiceText', { audio: await wavB64(audio) })
+    const { text, fixed, fillers, swaps } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[] }>('voiceText', await what)
     if (mine !== writing) return
     set({ phase: 'idle' })
     if (text) remember(text)

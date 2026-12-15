@@ -21,6 +21,17 @@
   line on its stdin, its final text; else killed), then `talk-fix` (the daemon's `voiceText { text }`: Cloud's cleanup,
   fillers and word fixes, nothing to OpenRouter) and `heard` (routing, sending) as Cloud's. A locale the Mac doesn't
   recognize on device: its `no-on-device` error, and Settings says so with *Use Cloud*.
+  Live transcription (B4, `voice.live`, on only if true; types.ts `liveOn`: where main's `voice-live-can` says the build
+  has it): the same helper for a window's mic. Main's speech.ts `speechRun` runs it, one at a time, the pill's or a
+  window's (a new one stops the one before, which keeps what it heard); `voice-live-start` (locale, `wav`),
+  `voice-live-ev` (its lines, to the window that asked), `voice-live-stop` (keep: the final text and, with `--wav`, the
+  recording in base64; else dropped); its window closed, reloaded or crashed: stopped. `--wav`: 16 kHz mono 16-bit, a
+  0600 file in a 0700 folder of main's, read once as it ends and deleted in `finally`. voice.ts `liveStart` takes the
+  recorder's place in `voiceStart` (same Esc, Fn, cap, silence, Send): `VoicePhase.partial` shows in PromptInput.tsx
+  `VoiceBar` (`.voice-partial`), never in the box; as it stops `liveFinal` gives `voiceText` the recording (Cloud, Local)
+  or the text, so fillers, word fixes and Laki AI's fix apply as ever. `cloudVoice()` is true with it on, so every mic
+  (PromptInput, the Reader's, Review's) records. Linux, a dev run: `{ none: true }`, no switch, no menu item.
+  `test/talk.test.ts` runs `speechRun` on a fake helper.
   Q11, the selection (`voice.selection`, on only if true; App's floats `selection`): main's `grabSelection` runs as the
   key is pressed, before the pill takes the focus; the pill shows once it's back. Laki's main window focused: its
   `window.lakiSelection` (App: `getSelection()`, else the shown tab's xterm selection); another of Laki's windows:

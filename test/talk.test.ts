@@ -1,8 +1,13 @@
 // Q2: the talk key's pill: who a recording goes to by default, Tab's next, the time it shows (shared/talk.ts)
 import assert from 'node:assert/strict'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, phoneCall, routeOf, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
-import { voicePrice } from '../src/shared/types.ts'
+import { liveFinal, liveOn, voicePrice, voiceRecords } from '../src/shared/types.ts'
+import { speechRun } from '../src/main/speech.ts'
+import type { SpeechLine } from '../src/shared/speech.ts'
 import { earconsOn, voiceFix } from '../src/shared/types.ts'
 
 const list: TalkTo[] = [
@@ -245,4 +250,81 @@ test("earconsOn: Fn's and the talk key's sounds on by default, off with notifica
   assert.equal(earconsOn({ notifySound: 'none', voice: { earcons: true } }, false), true, 'turned on: on')
   assert.equal(earconsOn({ voice: { earcons: false } }, false), false)
   assert.equal(earconsOn({ voice: { earcons: true } }, true), false, 'Quiet: never')
+})
+
+// Live transcription: main's speechRun on a fake laki-speech: its arguments to args.json, a partial at once, its
+// recording written as it goes; a line on stdin: the final; SIGTERM: one too, as the real one
+function fakeSpeech(t: { after: (f: () => void) => void }, body = '') {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-speech-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const bin = join(dir, 'laki-speech')
+  writeFileSync(bin, `#!${process.execPath}
+const fs = require('node:fs'), a = process.argv.slice(2), say = o => console.log(JSON.stringify(o))
+fs.writeFileSync(${JSON.stringify(join(dir, 'args.json'))}, JSON.stringify(a))
+${body}
+if (a[0] === '--wav') fs.writeFileSync(a[1], Buffer.alloc(8000, 7))
+say({ level: 0.4 }); say({ partial: 'fix the' }); say({ partial: 'fix the bug' })
+const end = () => (say({ final: 'Fix the bug.' }), process.exit(0))
+process.stdin.once('data', end); process.on('SIGTERM', end)
+`)
+  chmodSync(bin, 0o755)
+  return { bin, args: () => JSON.parse(readFileSync(join(dir, 'args.json'), 'utf8')) as string[] }
+}
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 20))
+  assert.ok(ok())
+}
+
+test('live transcription: its words as you talk, then the final and its recording, gone from disk', async t => {
+  const fake = fakeSpeech(t)
+  const got: (SpeechLine | { kind: 'end' })[] = []
+  const run = speechRun(fake.bin, { locale: 'uk-UA', words: ['Laki', 'checkout-flow'], wav: true }, x => got.push(x))
+  await until(() => got.some(x => x.kind === 'partial' && x.text === 'fix the bug'))
+  const [flag, file, ...rest] = fake.args()
+  assert.deepEqual([flag, rest], ['--wav', ['uk-UA', 'Laki', 'checkout-flow']])
+  assert.deepEqual([statSync(dirname(file)).mode & 0o777, statSync(file).mode & 0o777], [0o700, 0o600])
+  run.stop(true)
+  const r = await run.done
+  assert.equal(r.text, 'Fix the bug.')
+  assert.equal(Buffer.from(r.audio!, 'base64').length, 8000)
+  assert.equal(existsSync(dirname(file)), false)
+  assert.deepEqual(got.map(x => x.kind), ['level', 'partial', 'partial', 'final', 'end'])
+  // Cloud and Local: the recording's exact text takes the preview's place; else the words heard here
+  assert.deepEqual(liveFinal(r), { audio: r.audio })
+  assert.deepEqual(liveFinal({ text: 'Fix the bug.' }), { text: 'Fix the bug.' })
+  assert.throws(() => liveFinal({ text: '', error: 'The microphone is off' }), /microphone is off/)
+})
+
+test('live transcription: Esc drops it: no words, no recording, nothing on disk', async t => {
+  const fake = fakeSpeech(t)
+  const got: string[] = []
+  const run = speechRun(fake.bin, { locale: 'en-US', wav: true }, x => got.push(x.kind))
+  await until(() => got.includes('partial'))
+  run.stop(false)
+  assert.deepEqual(await run.done, { text: '' })
+  assert.equal(existsSync(dirname(fake.args()[1])), false)
+})
+
+test('live transcription: one at a time; an engine that fails or is missing says why, its folder gone', async t => {
+  const fake = fakeSpeech(t)
+  const got: string[] = []
+  const one = speechRun(fake.bin, { locale: 'en-US' }, x => got.push(x.kind))
+  await until(() => got.includes('partial'))
+  const two = speechRun(fake.bin, { locale: 'en-US' }, () => {}) // the talk pill takes the mic: what the first heard is kept
+  assert.deepEqual(await one.done, { text: 'Fix the bug.' })
+  two.stop(false)
+  await two.done
+  const bad = fakeSpeech(t, "say({ error: 'The microphone is off for Laki', code: 'mic-denied' }); process.exit(3)")
+  assert.deepEqual(await speechRun(bad.bin, { locale: 'en-US', wav: true }, () => {}).done, { text: '', error: 'The microphone is off for Laki' })
+  assert.equal(existsSync(dirname(bad.args()[1])), false)
+  assert.match((await speechRun(join(dirname(bad.bin), 'nope'), { locale: 'en-US', wav: true }, () => {}).done).error!, /ENOENT/)
+})
+
+test('live transcription: off unless turned on, and only where Laki Speech is in the build; the engine stays as picked', () => {
+  assert.equal(liveOn(undefined, true), false)
+  assert.equal(liveOn({ engine: 'cloud' }, true), false)
+  assert.equal(liveOn({ live: true }, false), false, 'Linux, a dev run')
+  assert.equal(liveOn({ live: true, on: false }, true), false, 'Voice off')
+  assert.equal(liveOn({ live: true }, true), true)
+  assert.equal(voiceRecords({ live: true }), false, "macOS dictation's own engine: no recording to send")
 })

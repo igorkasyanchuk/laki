@@ -24,6 +24,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot has a terminal of its own: its Terminal tab, a shell in the bot's folder that keeps running till you end it.
 - A bot's chat marks what came since you last looked with a *New* line, and a long one opens there.
 - Fewer tabs on a bot: its routines are under its Tasks, its pages at the top of its Artifacts.
+- Live transcription (Settings › Voice, off until you turn it on; the mic's menu too): see your words as you say them, written on this Mac; the exact text of the engine you picked goes in as you stop.
 
 ## 0.97.0 · Dec 15, 2026
 

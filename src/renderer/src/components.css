@@ -235,3 +235,13 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 .srv-dot { flex: none; width: var(--sp-2); height: var(--sp-2); border-radius: var(--r-pill); background: var(--muted); }
 .srv-dot[data-s='running'] { background: var(--running); }
 .srv-dot[data-s='waiting'] { background: var(--waiting); }
+.voice-bar { background: linear-gradient(var(--panel) 0 0), var(--bg); } /* solid over a chat: a glass theme's --panel is see-through */
+/* Live transcription: the words so far over the bar's line, the newest always in sight; the box gets the exact text as it ends */
+.voice-bar.live { bottom: var(--toast-bottom, 36px) /* over a chat's box (useToastLift) */; flex-wrap: wrap; justify-content: center; border-radius: var(--r-xl); }
+.voice-partial { display: flex; flex-direction: column-reverse; flex: 1 0 100%; max-height: 4.2em; margin: 0; overflow: hidden; color: var(--muted); font-style: italic; line-height: 1.4; overflow-wrap: anywhere; }
+.voice-live { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--error); font-size: var(--fs-1); letter-spacing: 0.06em; }
+.voice-live::before, .live-dot { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--error); }
+.voice-live::before { animation: voice-pulse 1.2s ease-in-out infinite; }
+.mic-split .ib:has(> .live-dot) { position: relative; }
+.live-dot { position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; }
+@media (prefers-reduced-motion: reduce) { .voice-live::before { animation: none; } }

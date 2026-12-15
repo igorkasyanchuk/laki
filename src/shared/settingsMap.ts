@@ -246,6 +246,7 @@ export const FIND: [string, string, string?][] = [
   ['voice', 'Conversation', 'talk key hands-free conversation loop listen read out answer speak again stop bye voice'],
   ['voice', 'Include the selected text', 'talk key selection selected text copy clipboard quote context highlight frontmost app pill'],
   ['voice', 'Writes it down', 'talk key on this mac on device apple speech recognition offline local language locale cloud engine'],
+  ['voice', 'Live transcription', 'live words as you talk partial preview stream speech to text on this mac dictation apple recognition'],
   ['voice', 'Hold Fn to talk', 'push to talk fn globe key hold voice dictation'],
   ['voice', 'Test the microphone', 'mic test check input device level playback hear record speech model heard voice dictation'],
   ['voice', 'Stop after silence', 'silence quiet auto stop end recording timeout 30 seconds minute voice dictation'],

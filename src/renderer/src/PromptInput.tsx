@@ -17,7 +17,7 @@ import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHist
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
 import { useSecretHint } from './secretHint'
-import { cloudVoice, fnOn, historyOpen, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
+import { cloudVoice, fnOn, historyOpen, liveSet, voiceLive, voiceLiveCan, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
 
 // what an extension's action gives a prompt box: its insert at the cursor, its files attached
 export type Inserted = { text: string; files?: ActionFile[] }
@@ -464,6 +464,8 @@ export function PromptInput(p: {
     const dropped = hidden.clean(e.dataTransfer.getData('text/plain')) // text dragged in: its hidden characters go too
     if (dropped.removed) e.preventDefault(), box.current?.focus(), document.execCommand('insertText', false, dropped.text)
   }
+  const live = cloud && voiceLive()
+  const liveItem = voiceLiveCan() ? [{ label: 'Live transcription', icon: 'mic' as const, toggle: voiceLive(), tip: 'Your words in the bar as you say them, heard on this Mac', run: () => liveSet(!voiceLive()) }] : []
   const mic = (cloud || p.dictate) && (
     <span className="mic-split">
       <button
@@ -476,6 +478,7 @@ export function PromptInput(p: {
         onClick={cloud ? talk : dictate}
       >
         <Icon name="mic" />
+        {live && <i className="live-dot" aria-hidden />}
       </button>
       {(cloud || p.dictationSettings) && (
         <button
@@ -483,7 +486,7 @@ export function PromptInput(p: {
           className="ib caret"
           aria-label="Dictation options"
           aria-haspopup="menu"
-          data-tip={cloud ? 'Voice: cloud' : 'Dictation: microphone and language'}
+          data-tip={live ? 'Voice: live transcription' : cloud ? 'Voice: cloud' : 'Dictation: microphone and language'}
           onMouseDown={e => e.preventDefault()}
           onClick={e =>
             openMenu(
@@ -492,12 +495,14 @@ export function PromptInput(p: {
                 ? [
                     { head: 'Voice · cloud' },
                     { label: voice.phase === 'listening' ? 'Stop and insert' : 'Start dictating', icon: 'mic', hint: 'hold Fn', run: talk },
+                    ...liveItem,
                     ...(said ? [{ label: 'Last transcripts…', icon: 'history' as const, hint: '⌥Fn', run: () => (box.current?.focus(), historyOpen(true)) }] : []),
                     { label: 'Voice settings…', icon: 'settings', hint: 'Settings › Voice', run: () => openExternal('laki://settings/voice') },
                   ]
                 : [
                     { head: 'Dictation · macOS' },
                     { label: 'Start dictating', icon: 'mic', hint: 'Fn Fn', run: dictate },
+                    ...liveItem,
                     { label: 'Microphone and language…', icon: 'settings', hint: 'System Settings › Keyboard', run: p.dictationSettings! },
                     null,
                     { label: 'Voice settings…', icon: 'mic', hint: 'Settings › Voice', tip: 'macOS dictation or Laki’s cloud speech to text, Hold Fn, sending as you stop', run: () => openExternal('laki://settings/voice') },
@@ -606,7 +611,8 @@ export function VoiceBar() {
     <>
       {list && <VoiceHistory list={h.list} />}
       {(v.phase !== 'idle' || v.said) && (
-        <div className={`voice-bar ${v.phase}${v.quiet ? ' quiet' : ''}`} role="status" onMouseDown={keepFocus}>
+        <div className={`voice-bar ${v.phase}${v.quiet ? ' quiet' : ''}${v.liveMode ? ' live' : ''}`} role="status" onMouseDown={keepFocus}>
+          {v.partial && <p className="voice-partial" aria-hidden /* said already: the text typed as it ends is what a screen reader gets */><span>{v.partial}</span></p>}
           {v.phase === 'idle' ? (
             <>
               <span>{v.said}</span>
@@ -621,6 +627,7 @@ export function VoiceBar() {
           ) : (
             <>
               <Icon name="mic" />
+              {v.phase === 'listening' && v.liveMode && <b className="voice-live">LIVE</b>}
               {v.phase === 'listening' && <VoiceLevel />}
               <span>
                 {v.phase !== 'listening' ? 'Writing it down… Esc drops it' : v.quiet ?? (v.locked ? `Locked: Fn to ${how} · Esc drops it` : v.held ? `Listening… let go of Fn to ${how} · Esc drops it` : v.enter === 'send' ? `Listening… ⏎ sends${how === 'send' ? '' : ', the mic inserts'} · Esc drops it` : v.enter ? `Listening… ⏎ or the mic to ${how} · Esc drops it` : `Listening… ${fnOn() ? 'Fn or the mic' : 'the mic'} to ${how} · Esc drops it`)}

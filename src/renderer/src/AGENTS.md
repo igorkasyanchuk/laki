@@ -30,7 +30,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/botAsks.ts` | Bots: a notification when a bot asks you (`useBotAsks`) |
 | `src/renderer/src/say.ts` | speech out loud (`utter`, `sayQueued`); the default output's name (`outputLabel`, `onOutput`: Out loud's Only on headphones, shared/speak.ts `personalOutput`) |
 | `src/renderer/src/earcon.ts` | Fn's and the talk key's sounds: Web Audio sines, a chime as it listens, a tick as it sends, a low one on a failure (Settings › Voice › Sounds: shared/types.ts earconsOn) |
-| `src/renderer/src/voice.ts` | Settings › Voice's cloud: recording, hold Fn, the text typed where the cursor was |
+| `src/renderer/src/voice.ts` | Settings › Voice's cloud: recording (or Live transcription's, main's Laki Speech), hold Fn, the text typed where the cursor was |
 | `src/renderer/src/UiKit.tsx` | Settings › Extensions › UI kit: every element with its sample, at each size, its JSON |
 | `src/renderer/src/Widgets.tsx` | the sidebar's widget grid, a widget's dialog, the sanitizer |
 | `src/renderer/src/settingsBase.ts` | what the rest of the app reads of Settings (E8: the Settings page loads as it opens): `FONT_SIZE`, `fontStack`, `termLook`, `PAGE_ZOOMS`, `DESIGNS`, the rail's `RAIL_ITEMS`, the rows' `ROW_MARKS`, `isSection`; Settings.tsx re-exports it. `extMenu.ts`: an extension's menu (`extMenuItems`) |

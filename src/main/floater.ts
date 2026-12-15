@@ -9,13 +9,13 @@ import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { followDelay, FOLLOW_MS } from '../shared/island.ts'
 import { type CardEvent, type CardLife, cardQueue, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
 import { dirname, join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { rpc, writeAtomic } from '../shared/conn.ts'
 import { speakable } from '../shared/speak.ts'
 import { speechLine } from '../shared/speech.ts'
+import { speechRun, type SpeechRun } from './speech.ts'
 import { FN_MASK, type Hold, HOLD_MS, holdStep, OTHER_MASK, R_ALT_MASK } from '../shared/hold.ts'
 import type { View } from '../shared/types.ts'
 import { aiW, aiWin, earn, from, newWin, newWsWin, openLink, pageURL, privacySay, quickW, quickWin, screenOff, show, simWins, smoke, tabWins, tellShot, win } from './index.ts'
@@ -788,7 +788,7 @@ export function talk() {
   pin(w, url)
   guardFloat('talk', w)
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  w.on('closed', () => talkW === w && ((talkW = null), (talkUndo = null), (talkTakeBack = null), (talkSel = ''), listen?.kill(), (listen = null), wingOff()))
+  w.on('closed', () => talkW === w && ((talkW = null), (talkUndo = null), (talkTakeBack = null), (talkSel = ''), listen?.stop(false), (listen = null), wingOff()))
   w.webContents.on('did-finish-load', async () => {
     talkSel = await sel
     if (w.isDestroyed()) return
@@ -933,20 +933,45 @@ ipcMain.handle('talk-open', e => from(e) && !!floats.talkConvo && !!talkW && !ta
 // it, so its microphone and speech grants are Laki's; its lines (shared/speech.ts) go on to the pill. None (Linux, a dev
 // run, a build without swiftc): Cloud only
 const speechBin = () => (p => (mac && existsSync(p) ? p : undefined))(join(dirname(process.execPath), 'laki-speech'))
-let listen: ChildProcess | null = null
+// #V9: the words to expect (yours, the project's), a second at most: none, it listens without them
+const speechWords = () => Promise.race([rpc<{ terms: string[] }>('voiceWords').then(r => r.terms.filter(t => typeof t === 'string' && !t.startsWith('-')), () => []), new Promise<string[]>(r => setTimeout(() => r([]), 1000))])
+let listen: SpeechRun | null = null
 ipcMain.handle('talk-listen', async e => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   const bin = speechBin()
   if (!bin || !floats.speech) return { error: "On this Mac isn't in this build: Settings › Voice › Talk key, Cloud" }
-  // #V9: the words to expect (yours, the project's), a second at most: none, it listens without them
-  const words = await Promise.race([rpc<{ terms: string[] }>('voiceWords').then(r => r.terms.filter(t => typeof t === 'string' && !t.startsWith('-')), () => []), new Promise<string[]>(r => setTimeout(() => r([]), 1000))])
-  listen?.kill()
-  const p = (listen = spawn(bin, [floats.speech, ...words.slice(0, 100)], { stdio: ['pipe', 'pipe', 'ignore'] }))
-  const to = (x: object) => talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', x)
-  createInterface({ input: p.stdout! }).on('line', l => (x => x && to(x))(speechLine(l)))
-  p.on('error', err => to({ kind: 'error', error: err.message, code: 'start' }))
-  p.on('exit', () => (listen === p && (listen = null), to({ kind: 'end' })))
+  const words = await speechWords()
+  const run = (listen = speechRun(bin, { locale: floats.speech, words }, x => talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', x)))
+  void run.done.then(() => listen === run && (listen = null))
   return {}
+})
+// Settings › Voice › Live transcription: the same engine for a window's mic (voice.ts), its words so far as you talk.
+// start: in locale, wav: keep the recording for the exact text after ({ none }: not in this build); stop: what it heard
+// (keep), else dropped. Its window closed, reloaded or gone: stopped, the mic never left on
+const live = new WeakMap<Electron.WebContents, SpeechRun>() // each window's last, till it asks what it heard (it may have ended by itself)
+const fromVoice = (e: Electron.IpcMainInvokeEvent) => from(e, 'new', 'ai', 'quick')
+ipcMain.handle('voice-live-can', e => fromVoice(e) && !!speechBin())
+ipcMain.handle('voice-live-start', async (e, locale: unknown, wav: unknown) => {
+  if (!fromVoice(e)) return { error: "not Laki's window" }
+  const bin = speechBin()
+  if (!bin) return { none: true }
+  if (typeof locale !== 'string' || !/^[\w-]{2,20}$/.test(locale)) return { error: 'which language?' }
+  const by = e.sender
+  const words = await speechWords()
+  if (by.isDestroyed()) return { error: 'its window closed' }
+  const run = speechRun(bin, { locale, words, wav: wav === true }, x => !by.isDestroyed() && by.send('voice-live-ev', x))
+  const drop = () => run.stop(false)
+  live.set(by, run)
+  by.once('destroyed', drop).once('render-process-gone', drop).once('did-finish-load', drop)
+  void run.done.then(() => by.isDestroyed() || by.off('destroyed', drop).off('render-process-gone', drop).off('did-finish-load', drop))
+  return {}
+})
+ipcMain.handle('voice-live-stop', async (e, keep: unknown) => {
+  const run = fromVoice(e) ? live.get(e.sender) : undefined
+  if (!run) return { text: '' }
+  live.delete(e.sender)
+  run.stop(keep === true)
+  return keep === true ? run.done : { text: '' }
 })
 // a spoken yes or no to a waiting ask the pill offered (spokenMode said it may): the cards' answer, its option by n and label
 ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown) => {
@@ -958,7 +983,7 @@ ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown
   )
 })
 // stop it: keep, its final text (a line on its stdin); else dropped
-ipcMain.on('talk-listen-stop', (e, keep: unknown) => fromTalk(e) && listen && (keep === true ? listen.stdin?.end('\n') : (listen.kill(), (listen = null))))
+ipcMain.on('talk-listen-stop', (e, keep: unknown) => fromTalk(e) && listen && (listen.stop(keep === true), keep !== true && (listen = null)))
 // what it wrote down, cleaned as Cloud's is (the daemon's voiceText: fillers out, word fixes in)
 ipcMain.handle('talk-fix', (e, text: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }

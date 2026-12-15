@@ -3908,7 +3908,12 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   it's asked first and the program used when it doesn't answer (127.0.0.1 or localhost only). None set and whisper.cpp's
   `whisper-server` installed beside `whisper-cli` (Homebrew's is): Laki starts it on 127.0.0.1 at your first recording
   and stops it after 15 minutes without one, so only the first waits for the model. Everything below works as
-  with *Cloud*. *Hold Fn to talk*
+  with *Cloud*. *Live transcription* (off; macOS, in a build with Laki Speech): your words show in the bar, in grey
+  italics, as you say them, written by Apple's speech recognition on this Mac (its *Language*; macOS asks once for the
+  microphone and speech recognition). The box stays as it was till you stop: then the exact text goes in, *Cloud*'s or
+  your Whisper's from the recording, or with macOS dictation picked the words it heard. Esc drops it all. The mic's menu
+  turns it on or off too. The recording is a file only you can read while you talk, deleted as it's read.
+  *Hold Fn to talk*
   (on): hold Fn anywhere in Laki (the app's window, the new-workspace and AI windows), talk, let go, and the text is typed where your cursor is; another key while you
   hold it, or Esc, drops it. *Lock by double tap* (on): tap Fn twice and the mic stays on without holding it (the bar
   says *Locked*); Fn again stops it and types what you said, Esc drops it. A recording the mic button or a screenshot

@@ -6,6 +6,7 @@ import { viewPatch } from '../../shared/viewPatch'
 import type { Method, Out, ParamsOf } from '../../shared/api'
 import { outCall, outDesk, outFlush, outLoad, type OutMethod, reconnecting } from './outbox'
 import type { InboxItem, TrayInfo } from '../../shared/tray'
+import type { SpeechLine } from '../../shared/speech'
 import type { FlowStep } from '../../shared/browserRecord'
 import { quietLets } from '../../shared/tray'
 import type { UpdateState } from '../../shared/update'
@@ -83,6 +84,10 @@ type Bridge = {
   tellKey?(label: string): Promise<boolean> // Q7: show and tell's global keys ('' none)
   talkKey?(label: string): Promise<boolean> // Q2: the talk key ('' none)
   speechLocales?(): Promise<{ locales?: string[]; none?: true; error?: string }> // the talk key's on-device engine's languages (none: not in this build)
+  voiceLiveCan?(): Promise<boolean> // Live transcription: Laki Speech is in this build
+  voiceLiveStart?(locale: string, wav: boolean): Promise<{ none?: true; error?: string }> // it listens for this window; wav: the recording kept for the exact text (none: not in this build)
+  voiceLiveStop?(keep: boolean): Promise<{ text: string; audio?: string; error?: string }> // what it heard, and its recording; keep false: dropped
+  onVoiceLive?(cb: (x: SpeechLine | { kind: 'end' }) => void): void // its lines as it listens
   sidebarState?(shown: boolean): void // View's Hide Sidebar or Show Sidebar (menu.ts)
   selected?(tab: string, ws: string): void // this window's selection: main's show and openLink route to the window showing it
   newWindowOn?(on: boolean): void // Labs' New Window (settings.newWindow): File › New Window shown (menu.ts)

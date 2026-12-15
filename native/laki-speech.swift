@@ -4,8 +4,10 @@
 //
 //   laki-speech --version     {"version":"1"}
 //   laki-speech --locales     {"locales":[…]}: the ones this Mac recognizes on device
-//   laki-speech <locale>      listens: JSON lines {"level":0…1}, {"partial":"…"}, {"final":"…"}, {"error":"…","code":"…"}
+//   laki-speech [--wav <path>] <locale> [words…]   listens: JSON lines {"level":0…1}, {"partial":"…"}, {"final":"…"}, {"error":"…","code":"…"}
 //
+// --wav: what it hears goes to that file too, 16 kHz mono 16-bit (Settings › Voice › Live transcription: the cloud or a
+// Whisper writes the exact text from it; main makes its folder and deletes it).
 // A line on stdin (or its end), or SIGTERM, stops it: the final text, then exit 0. src/shared/speech.ts reads the lines
 import AVFoundation
 import Foundation
@@ -24,7 +26,7 @@ func fail(_ msg: String, _ code: String, _ status: Int32 = 1) -> Never {
   exit(status)
 }
 
-let args = Array(CommandLine.arguments.dropFirst())
+var args = Array(CommandLine.arguments.dropFirst())
 if args.first == "--version" {
   say(["version": VERSION])
   exit(0)
@@ -35,6 +37,11 @@ if args.first == "--locales" {
   exit(0)
 }
 
+var wavPath: String?
+if args.first == "--wav", args.count > 1 {
+  wavPath = args[1]
+  args.removeFirst(2)
+}
 let id = args.first ?? Locale.current.identifier
 guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: id)) else { fail("No speech recognition for \(id)", "locale", 2) }
 guard recognizer.supportsOnDeviceRecognition else { fail("\(id) isn't recognized on this Mac", "no-on-device", 2) }
@@ -68,8 +75,42 @@ let input = engine.inputNode
 var heard = "" // the best transcription so far
 var stopping = false
 var levelAt = Date.distantPast
+// the recording: written on the tap's thread, closed (its header's sizes filled in) before any exit
+let wavLock = NSLock()
+var wav: AVAudioFile?
+var toWav: AVAudioConverter?
+if let w = wavPath {
+  umask(0o077)
+  let pcm: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
+  wav = try? AVAudioFile(forWriting: URL(fileURLWithPath: w), settings: pcm)
+  toWav = wav.flatMap { AVAudioConverter(from: input.outputFormat(forBus: 0), to: $0.processingFormat) }
+}
+func record(_ b: AVAudioPCMBuffer) {
+  wavLock.lock()
+  defer { wavLock.unlock() }
+  guard let f = wav, let c = toWav, let out = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * 16000 / b.format.sampleRate) + 64) else { return }
+  var given = false
+  var e: NSError?
+  c.convert(to: out, error: &e) { _, status in
+    status.pointee = given ? .noDataNow : .haveData
+    defer { given = true }
+    return given ? nil : b
+  }
+  if e == nil, out.frameLength > 0 { try? f.write(from: out) }
+}
+func closeWav() {
+  wavLock.lock()
+  wav = nil
+  wavLock.unlock()
+}
+func finish() -> Never {
+  closeWav()
+  say(["final": heard])
+  exit(0)
+}
 input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
   request.append(buffer)
+  record(buffer)
   guard Date().timeIntervalSince(levelAt) > 0.08, let ch = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
   levelAt = Date()
   var sum: Float = 0
@@ -82,17 +123,11 @@ do { try engine.start() } catch { fail("The microphone: \(error.localizedDescrip
 let task = recognizer.recognitionTask(with: request) { result, error in
   if let r = result {
     heard = r.bestTranscription.formattedString
-    if r.isFinal {
-      say(["final": heard])
-      exit(0)
-    }
+    if r.isFinal { finish() }
     say(["partial": heard])
   }
   if let e = error {
-    if stopping || !heard.isEmpty {
-      say(["final": heard]) // stopped, or it ended with words: those
-      exit(0)
-    }
+    if stopping || !heard.isEmpty { finish() } // stopped, or it ended with words: those
     fail(e.localizedDescription, "recognition", 5)
   }
 }
@@ -105,8 +140,7 @@ func stop() {
   request.endAudio()
   DispatchQueue.main.asyncAfter(deadline: .now() + 3) { // no final in 3 s: what it had
     task.cancel()
-    say(["final": heard])
-    exit(0)
+    finish()
   }
 }
 signal(SIGTERM, SIG_IGN)

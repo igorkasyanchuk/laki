@@ -68,6 +68,11 @@ contextBridge.exposeInMainWorld('laki', {
   tellKey: (label: string): Promise<boolean> => ipcRenderer.invoke('tell-hotkey', label), // Q7: show and tell's global keys ('' none)
   talkKey: (label: string): Promise<boolean> => ipcRenderer.invoke('talk-hotkey', label), // Q2: the talk key ('' none)
   speechLocales: (): Promise<{ locales?: string[]; none?: true; error?: string }> => ipcRenderer.invoke('speech-locales'), // the talk key's on-device engine's languages (none: not in this build)
+  // Live transcription (voice.ts): Laki Speech for this window's mic, its lines as it listens (shared/speech.ts)
+  voiceLiveCan: (): Promise<boolean> => ipcRenderer.invoke('voice-live-can'),
+  voiceLiveStart: (locale: string, wav: boolean): Promise<{ none?: true; error?: string }> => ipcRenderer.invoke('voice-live-start', locale, wav),
+  voiceLiveStop: (keep: boolean): Promise<{ text: string; audio?: string; error?: string }> => ipcRenderer.invoke('voice-live-stop', keep),
+  onVoiceLive: (cb: (x: object) => void) => ipcRenderer.on('voice-live-ev', (_e, x) => cb(x)),
   // hold Fn (voice.ts): main watches Fn while this page asks (Chromium never gives a page Fn's own key events on macOS)
   fnWatch: (on: boolean) => ipcRenderer.send('fn-watch', on),
   sidebarState: (shown: boolean) => ipcRenderer.send('sidebar-state', shown), // View's Hide Sidebar or Show Sidebar

@@ -2,7 +2,7 @@
 // accounts in Agents & profiles. Settings.tsx re-exports it.
 import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
 import { useEffect, useRef, useState } from 'react'
-import { heardText, micTest, TEST_MS, useLevel } from './voice'
+import { heardText, micTest, TEST_MS, useLevel, voiceLiveCan } from './voice'
 import { SILENCES } from '../../shared/talk'
 import { older, TESTED } from '../../shared/agentTested'
 import { api, bridge } from './api'
@@ -295,6 +295,24 @@ const langName = (l: string) => {
     return undefined
   }
 }
+// what Laki Speech listens in (voice.locale): the talk key's On this Mac and Live transcription
+function SpeechLanguage({ v, onChange, locales }: { v: VoiceSettings; onChange: (v: VoiceSettings) => void; locales?: string[] }) {
+  const [got, setGot] = useState(locales)
+  useEffect(() => void (!locales && bridge?.speechLocales?.().then(r => setGot(r.locales), () => {})), []) // couldn't ask: the one picked alone
+  const locale = v.locale || 'en-US'
+  return (
+    <label>
+      Language
+      <select value={locale} onChange={e => onChange({ ...v, locale: e.target.value === 'en-US' ? undefined : e.target.value })}>
+        {[...new Set([...(locales ?? got ?? []), locale])].map(l => (
+          <option key={l} value={l}>
+            {(n => (n ? `${n} (${l})` : l))(langName(l))}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 export function TalkEngine({ v, onChange }: { v: VoiceSettings; onChange: (v: VoiceSettings) => void }) {
   const [got, setGot] = useState<{ locales?: string[]; none?: true; error?: string }>()
   useEffect(() => void bridge?.speechLocales?.().then(setGot, (e: Error) => setGot({ error: e.message })), [])
@@ -313,18 +331,7 @@ export function TalkEngine({ v, onChange }: { v: VoiceSettings; onChange: (v: Vo
             <option value="cloud">Cloud: Speech to text above</option>
           </select>
         </label>
-        {mac && (
-          <label>
-            Language
-            <select value={locale} onChange={e => onChange({ ...v, locale: e.target.value === 'en-US' ? undefined : e.target.value })}>
-              {[...new Set([...list, locale])].map(l => (
-                <option key={l} value={l}>
-                  {(n => (n ? `${n} (${l})` : l))(langName(l))}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        {mac && <SpeechLanguage v={v} onChange={onChange} locales={list} />}
       </div>
       {mac && (
         <p className={`small ${missing || got?.error ? 'warn' : 'muted'}`}>
@@ -393,7 +400,8 @@ export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSetti
   useEffect(() => void keyApi.state().then(st => setHas(st.key), () => {}), [])
   const cloud = v.engine === 'cloud' && v.on !== false // turned off before it was on by default: this Mac's until Cloud is picked again
   const local = v.engine === 'local' && v.on !== false // a Whisper of yours here (daemon/voiceLocal.ts)
-  const rec = cloud || local // Laki records you: hold Fn, Send as you stop and the rest below
+  const says = voiceLiveCan() && v.on !== false && v.live === true // Live transcription: Laki records you with macOS dictation picked too
+  const rec = cloud || local || says // Laki records you: hold Fn, Send as you stop and the rest below
   const model = v.model || VOICE_MODEL
   const [live, setLive] = useState<{ at: number; models: VoiceModel[] } | { error: string } | null>(null) // OpenRouter's list now
   useEffect(() => void (cloud && !live && api.call<{ at: number; models: VoiceModel[] }>('voiceModels').then(setLive, (e: Error) => setLive({ error: e.message }))), [cloud])
@@ -427,7 +435,18 @@ export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSetti
             ? 'Your recording goes to OpenRouter and the model you pick below, then is gone: Laki keeps neither the audio nor the text. Paid per minute of audio with your OpenRouter key, about $0.10 an hour with MAI-Transcribe 2.'
             : 'Free, and on this Mac where macOS can (System Settings › Keyboard › Dictation: its languages and microphone). Press Fn twice anywhere to start it. Cloud adds a choice of model and hold Fn to talk.'}
         </p>
-        <MicTest cloud={rec} />
+        <MicTest cloud={cloud || local} />
+        {voiceLiveCan() && (
+          <div className="setting-box">
+            <Switch className="switch-row" on={says} onChange={live => onChange({ ...v, live: live || undefined, ...(live && { on: undefined }) })}>
+              <Says
+                title="Live transcription"
+                hint={`Your words show in the bar as you say them: Apple's speech recognition writes them on this Mac, nothing leaves it. ${cloud || local ? `As you stop, the recording goes to ${cloud ? 'the model below' : 'your Whisper'} and its exact text is what's typed` : "As you stop, they're typed where your cursor is, in place of macOS dictation"}. macOS asks once for the microphone and speech recognition`}
+              />
+            </Switch>
+            {says && <SpeechLanguage v={v} onChange={onChange} />}
+          </div>
+        )}
       </Group>
       {cloud && (
         <>
