@@ -156,7 +156,7 @@ test("a PermissionRequest's phone push: the command in the body, a token in it m
   await rig.rpc('settingsSet', { webhook: { url, format: 'ntfy' } })
   await rig.rpc('send', { target: tab.id, text: 'perm bash :: curl -H "Authorization: Bearer abcdefghijklmnop0123456789" https://api.example.com' })
   const body = await until(() => posts[0], 'the push')
-  assert.match(body, /^Bash: curl -H "Authorization: Bearer ••••" https:\/\/api\.example\.com/)
+  assert.match(body, /^Contains a secret: Bearer token \(Bearer ••••\)\nBash: curl -H "Authorization: Bearer ••••" https:\/\/api\.example\.com/)
   assert.doesNotMatch(body, /abcdefghijklmnop/)
   await rig.rpc('answer', { tab: tab.id, n: 3, label: 'No' })
   await until(async () => (await rig.tab(ws.id)).status !== 'waiting', 'answered')

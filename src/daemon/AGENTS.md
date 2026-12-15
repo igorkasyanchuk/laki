@@ -100,7 +100,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgetTrust.ts` | what a Yes holds for: `filesHash`, a repo extension's whole folder (`repoFiles`, `dirHash`), `widgetWhat` |
 | `src/daemon/widgetFiles.ts` | an extension's files read and written, its history and undo, Remix, the trash |
 | `src/daemon/widgetDev.ts` | runs, mock data and fixtures, `laki widget dev`'s links, `widgetNew`, the checker |
-| `src/daemon/share.ts` | shared tabs: transcripts as what was said, its Markdown and the view-only page; the meters' `meterOf`: a transcript's context and tokens |
+| `src/daemon/share.ts` | shared tabs: transcripts as what was said, its Markdown and the view-only page; the meters' `meterOf`: a transcript's context and tokens; `permSecrets`: the secrets in a permission ask, masked (X1) |
 | `src/daemon/codespace.ts` | cloud workspaces' gh: a codespace made, waited for, started, stopped, deleted, listed; machine types; its ssh Host entry and `<data>/ssh/config` (`sshF`) |
 | `src/daemon/turns.ts` | what agents' turns leave: each turn's changes (Undo), every turn kept on disk (F1: list, diff, rewind, a workspace from one), the next prompt guessed, a chat handed to the other agent |
 | `src/daemon/claudeSignIn.ts` | a bot's sandboxed claude's sign-in: the sandbox hides your login Keychain, so it signs in with its own token (claude setup-token's, as CLAUDE_CODE_OAUTH_TOKEN; `claudeToken`: kept per claude account as Laki AI's key is, keychain.ts) or what its env has (`CLAUDE_AUTH_ENV`); `boxSignIn` before it starts (none: `BOX_SIGN_IN`, no macOS dialog; still wrapped: `BOX_LOCKED`), `boxSignInState` (the view's `claudeToken`), `signInWay` and `signInHelp` (claude's sign-in errors said with what to do) |

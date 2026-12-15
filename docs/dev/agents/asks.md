@@ -56,3 +56,16 @@ characters) isn't all of it, 2,000 characters at most (`cut` past them); `cwd`, 
 (`.` the workspace's root; only with a root, so in or out is known), `out` when it's outside the root. They ride in
 the view's `ask` (core's `{ ...menu, ...r.perm }`); Diff.tsx `AskCmd` draws them on Needs you and the Reader (amber
 `.ask-out`), the ask bar shows *outside this workspace* and the whole command in its tip.
+
+X1, a secret in an ask: at claude's PermissionRequest, `share.ts` `permSecrets(tool_input, prior)` looks through every
+text its tool is given (a command whole, an Edit's `new_string`, a Write's content, an MCP tool's arguments however
+deep; 500 KB at most) by `secrets.ts`' shapes, and puts `secrets: { kind, redacted }[]` on `Perm` (so on the view's
+`ask`): masked, never the match. None for one the file had already (`old_string`, a Write's `prior`), one read from the
+environment or a command (`ENV_READ`: `$TOKEN`, `$(…)`, `process.env.X`), nor for a type or a call in code (`API_KEY:
+string`, `readToken()`; what's inside the call is looked at). `secretText(ask)` says it (*Contains a secret: API key
+(sk_l••••)*) over the choices: Diff.tsx `AskSecretStrip` (Needs you, the Reader, the ask bar), the cards on screen, the
+island, a notification's first line and a phone push's. `letsSecret(ask, label)` marks the choices that let it through
+(`choiceProps`' `data-risk='secret'`, red). Only the user answers such an ask, on its card: `bulkOk`, `groupAsks`,
+`allowRuleOf` (through `ruleable`), `ruleFrom`, `streakOf`, `hotkeyAnswer`, `spokenMode` and talk.ts `cardPick` refuse
+it, and its Slack push has no buttons (`slTaps`); Telegram's stay: they're the user's own tap, with the line over them.
+The daemon's log has the command through `redact`. `test/perm-secrets.test.ts`.

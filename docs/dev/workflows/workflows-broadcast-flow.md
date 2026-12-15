@@ -149,6 +149,8 @@ Pause all and its spend a day hold it), `WAKE_MAX` a run. The run row says *by <
 `flowAnswer` stays the user's. **The Bot block** (`kind: 'bot'`, `bot:` a name or id, its text the ask, `out:` as an
 agent's, `timeout:`; no `retry:`; `PAR_NO` and `EACH_KINDS` keep it out of parallel and each): `botSend` fills its text
 with `dataFill` (the run's values fenced as data), checks `botMay` and `botsPaused`, then `bots.ts` `botRun` with the
-origin `the workflow "<name>"'s request`; `aiAsk` now returns its turn's `cost`, the run's too. An event an agent sent
+origin `the workflow "<name>"'s request` and the block's `signal`; `aiAsk` now returns its turn's `cost`, the run's too.
+Stopped, or past its `timeout:`, the signal takes its ask back (W10, `botRun`): one still waiting in the bot's line never
+goes, one it's answering is stopped with a line in its chat (*Stopped by the workflow "<name>"*), and what the user asked it goes on. An event an agent sent
 never starts one (`flowEvent`'s refusal names a bot). The palette shows it with Bots on (`view.bots`).
 `test/workflow-bots.test.ts`.
