@@ -21,7 +21,7 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimE
 // a hunk whose lines no longer match after that is only named
 function linesOf(diff: string) {
   return hunksOf(diff).flatMap((h, hunk) => {
-    const [head = '', ...raw] = h.text.split('\n')
+    const [head = '', ...raw] = h.text.slice(0, 200_000).split('\n')
     const at = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))?/.exec(head)
     if (!at || !h.file) return []
     const safe = maskSecrets(raw.join('\n')).split('\n')
@@ -29,7 +29,7 @@ function linesOf(diff: string) {
     const lines: Line[] = []
     if (safe.length === raw.length)
       raw.forEach((l, i) => {
-        const text = `${l[0] ?? ' '}${hide(h.file, safe[i].slice(1))}`
+        const text = `${l[0] ?? ' '}${hide(h.file, safe[i].slice(1, 400))}`
         if (l[0] === '+') lines.push({ text, new: n++, hunk })
         else if (l[0] === '-') lines.push({ text, old: o++, hunk })
         else if (l[0] !== '\\') lines.push({ text, old: o++, new: n++, hunk })

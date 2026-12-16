@@ -8,6 +8,7 @@
 // the bot's sandbox all the same
 // ponytail: an address speaks MCP's Streamable HTTP only (no old SSE endpoint, no messages it sends unasked, no OAuth)
 import type { ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { Duplex } from 'node:stream'
@@ -60,6 +61,17 @@ function linked(b: Bot, x: BotTool): BotTool & { env?: Record<string, string> } 
   const to = toolsOf(b, [{ name: x.name, ...(s.url ? { url: s.url } : { cmd: s.command, args }), token: x.token }])![0]
   return { ...to, ...(own.length && { env: Object.fromEntries(own) }) }
 }
+// what a linked one is now, for its picks: its command or address ('': out of reach)
+function linkAs(b: Bot, x: BotTool) {
+  try {
+    const { url, cmd, args } = linked(b, x)
+    return createHash('sha256').update(JSON.stringify([url, cmd, args])).digest('hex').slice(0, 16)
+  } catch {
+    return ''
+  }
+}
+// its picks as they count now: a link's whose project changed the server under them, each Allow asks again
+const policyNow = (b: Bot, x?: BotTool) => (x?.toolPolicy && x.fromProject && linkAs(b, x) !== x.fromProject.as ? (Object.fromEntries(Object.entries(x.toolPolicy).map(([k, v]) => [k, v === 'allow' ? 'ask' : v])) as Record<string, ToolPolicy>) : x?.toolPolicy)
 const sameLink = (a: BotTool, f: BotTool['fromProject'], token: string) => a.fromProject?.project === f?.project && a.fromProject?.server === f?.server && (a.token ?? '') === token
 // A29: its toolPolicy: names to allow, ask or off, POLICIES at most; {} too (each of its tools asks)
 const POLICIES = 300
@@ -87,8 +99,11 @@ export function toolsOf(b: Bot, v: unknown): BotTool[] | undefined {
       if (url || raw || typeof project !== 'string' || typeof server !== 'string') throw new Error(`${name}: an address, a command or a project's server, one of them`)
       const t: BotTool = { name, fromProject: { project, server }, ...(token && { token }) }
       // one already here stays while its project is out of reach: off, and it says why; the others can still be changed
-      if (!b.tools?.some(y => sameLink(y, t.fromProject, token))) linked(b, t)
-      out.push({ ...t, ...(policy && { toolPolicy: policy }) })
+      const was = b.tools?.find(y => sameLink(y, t.fromProject, token))
+      if (!was) linked(b, t)
+      // the same picks over a server that changed meanwhile (another tool was edited): they count as they do now
+      const picks = was && JSON.stringify(was.toolPolicy) === JSON.stringify(policy) ? policyNow(b, was) : policy
+      out.push({ ...t, ...(picks && { fromProject: { project, server, as: linkAs(b, t) }, toolPolicy: picks }) })
       continue
     }
     if (!url === !raw) throw new Error(`${name}: an address (https://…) or a command, one of them`)
@@ -207,7 +222,7 @@ export async function toolBridges(b: Bot, chat: string, box: ReturnType<typeof b
   const out: Record<string, Bridge> = {}
   for (const x of b.tools ?? [])
     try {
-      const now = () => state.bots?.find(y => y.id === b.id)?.tools?.find(y => y.name === x.name)?.toolPolicy
+      const now = () => (y => y && policyNow(y, y.tools?.find(z => z.name === x.name)))(state.bots?.find(y => y.id === b.id))
       out[x.name] = await toolBridge(b, x, box, keyFile, spawned, undefined, sock => toolGate(sock, now, async (tool, input) => aiPermission({ tool: `${x.name}__${tool}`, input, chat }, 'gate')))
     } catch (e) {
       said(`${x.name} isn't on in this turn: ${bareWhy(x, e)}`)

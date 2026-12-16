@@ -1153,6 +1153,7 @@ async function lockRead(ws: Workspace, abs: string, uncommitted: boolean, manife
 // F24: the workspace's LCOV report, for the diff's files: the trusted .laki.json's `coverage`, else the usual two; null:
 // none there. Only read, never run for. ponytail: this Mac's only, as lockRead
 const LCOV = ['coverage/lcov.info', 'lcov.info']
+const lcovs = new Map<string, { sig: string; found: ReturnType<typeof parseLcov> }>() // by workspace, its last: a diff asks every 15 s, and a report can be 32 MB
 export async function coverage(o: { ws: string; paths?: unknown }): Promise<Coverage | null> {
   const ws = findWs(o.ws)
   if (ws.host) return null
@@ -1163,7 +1164,11 @@ export async function coverage(o: { ws: string; paths?: unknown }): Promise<Cove
     if (!existsSync(abs)) continue
     const st = await stat(inside(ws, path))
     if (!st.isFile() || st.size > LCOV_MAX) continue
-    const found = parseLcov(await readFile(abs, 'utf8'), [...new Set([ws.path, realpathSync(ws.path)])], want, path)
+    const sig = JSON.stringify([path, st.mtimeMs, st.size, [...want]])
+    const had = lcovs.get(ws.id)
+    const found = had?.sig === sig ? had.found : parseLcov(await readFile(abs, 'utf8'), [...new Set([ws.path, realpathSync(ws.path)])], want, path)
+    lcovs.delete(ws.id), lcovs.set(ws.id, { sig, found })
+    if (lcovs.size > 8) lcovs.delete(lcovs.keys().next().value!)
     const files: Coverage['files'] = {}
     for (const [f, c] of found) {
       const at = await stat(join(ws.path, f)).then(s => s.mtimeMs, () => Infinity)

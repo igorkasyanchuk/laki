@@ -19,7 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Diagrams: *Copy Mermaid* and *Copy SVG*, a map of a big one, its tools in a bar over the drawing. The Canvas tab's frames line up as you drag, and take a Mac's, a tablet's or a phone's size.
 - My Desk: *Expand* a tile over the window; a dot says whether its data is fresh or late.
 - A bot's tool can be linked from a project's MCP server, instead of typed again. A workflow's harmless question has buttons in Slack, as in Telegram.
-- The phone's talk button starts a workflow (*run the fix CI workflow*) and answers one, and writes as you speak.
+- The phone's talk button starts a workflow (*Run fix CI*) and answers one, and writes as you speak.
 - Cloud live pays for each part of a recording once, shows what it has cost, and stops at a limit you set (*Limit a recording*).
 - A JSON file's tree goes by keys, keeps its folds while you filter, and copies the rows you see.
 - A scheduled task's event past its 10 runs a day is in the run log with *Run it*. The last event a workflow heard is kept across a restart, and a run that went on from another says so.

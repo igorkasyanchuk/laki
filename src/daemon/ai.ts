@@ -1119,6 +1119,7 @@ export async function aiHere(apple: string, o: { system: string; prompt: string;
     } catch {}
   }
 }
+
 // one question, one answer, outside any chat and with no tools (memory's compaction, Done check's review): Settings ›
 // AI's backend, OpenRouter through aiComplete, or claude -p / codex exec with nothing but the prompt: no tools, no MCP
 // server, not the user's config (their preset's account and env, as the chat's); logged among Laki AI's calls. preset:

@@ -1551,7 +1551,7 @@ export type Bot = { id: string; name: string; snooze?: number /* L7: Snooze: til
 export type ToolPolicy = 'allow' | 'ask' | 'off'
 export const TOOL_POLICIES: ToolPolicy[] = ['allow', 'ask', 'off']
 // fromProject (A32): a project's MCP server instead (its Settings › MCP), read there at each use, only of one the bot works in
-export type BotTool = { name: string; fromProject?: { project: string; server: string }; url?: string; cmd?: string; args?: string[]; pass?: string[]; token?: string; toolPolicy?: Record<string, ToolPolicy> }
+export type BotTool = { name: string; fromProject?: { project: string; server: string; as?: string /* what it was when its tools' picks were made (Laki's): another command or address, and what was allowed asks */ }; url?: string; cmd?: string; args?: string[]; pass?: string[]; token?: string; toolPolicy?: Record<string, ToolPolicy> }
 export const BOT_WIP = 3
 // W8: a bot's Map-Reduce batch (daemon/botBatch.ts, laki_bot_plan): its map steps at once (Bot.wip at most), each in a
 // worktree of its own and into a file of its own; then its one reduce step with every result. after: the steps it waits

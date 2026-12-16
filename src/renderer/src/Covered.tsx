@@ -18,23 +18,21 @@ export function useCoverage(api: Pick<PanelApi, 'coverage' | 'toPrompt'>, files:
     api.coverage(files.slice(0, 500).map(f => f.path)).then(r => live && setC(r), () => live && setC(null))
     return () => void (live = false)
   }, [files, on])
-  return useMemo(() => {
-    const by = new Map(Object.entries(c?.files ?? {}).map(([p, f]) => [p, { hit: new Set(f.hit), miss: new Set(f.miss), f }]))
-    return {
-      cls: (path, l) => (x => (!x || !added(l) ? '' : x.hit.has(l.new!) ? (x.f.old ? ' cov-old' : ' cov-hit') : x.miss.has(l.new!) ? (x.f.old ? ' cov-old' : ' cov-miss') : ''))(by.get(path)),
-      pill: (path, fd) => {
-        const f = by.get(path)?.f
-        const n = f && fd && covered(fd.lines.flatMap(l => (added(l) ? [l.new!] : [])), f)
-        if (!f || !n?.of) return null
-        const from = `${c!.path}, ${ago(c!.at)}`
-        if (f.old) return <span className="cov-pill old" data-tip={`${from}: older than this change, so run the tests again`}>old coverage</span>
-        if (!n.missed.length) return <span className="cov-pill" data-tip={`Every added line it knows, a test ran (${from})`}>{n.hit}/{n.of} tested</span>
-        return (
-          <button type="button" className="cov-pill miss" data-tip={`Ask for tests on these lines: into the agent's prompt, you send it (${from})`} onClick={e => (e.stopPropagation(), void api.toPrompt(askTests(path, n.missed)))}>
-            {n.hit}/{n.of} tested
-          </button>
-        )
-      },
-    }
-  }, [c, api])
+  const by = useMemo(() => new Map(Object.entries(c?.files ?? {}).map(([p, f]) => [p, { hit: new Set(f.hit), miss: new Set(f.miss), f }])), [c])
+  return {
+    cls: (path, l) => (x => (!x || !added(l) ? '' : x.hit.has(l.new!) ? (x.f.old ? ' cov-old' : ' cov-hit') : x.miss.has(l.new!) ? (x.f.old ? ' cov-old' : ' cov-miss') : ''))(by.get(path)),
+    pill: (path, fd) => {
+      const f = by.get(path)?.f
+      const n = f && fd && covered(fd.lines.flatMap(l => (added(l) ? [l.new!] : [])), f)
+      if (!f || !n?.of) return null
+      const from = `${c!.path}, ${ago(c!.at)}`
+      if (f.old) return <span className="cov-pill old" data-tip={`${from}: older than this change, so run the tests again`}>old coverage</span>
+      if (!n.missed.length) return <span className="cov-pill" data-tip={`Every added line it knows, a test ran (${from})`}>{n.hit}/{n.of} tested</span>
+      return (
+        <button type="button" className="cov-pill miss" data-tip={`Ask for tests on these lines: into the agent's prompt, you send it (${from})`} onClick={e => (e.stopPropagation(), void api.toPrompt(askTests(path, n.missed)))}>
+          {n.hit}/{n.of} tested
+        </button>
+      )
+    },
+  }
 }
