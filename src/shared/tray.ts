@@ -1,7 +1,7 @@
 // Q8: the menu bar icon's state, and its four pictures. Pure (no electron): main wraps a bitmap in a template image
 // (macOS tints it for a light or dark menu bar and for the highlight from its alpha alone: no color), test/tray.test.ts
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
-import { askScope, bulkOk, bulkPick, optLabel, secretText } from './ask.ts'
+import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
 import { FLOW_WHY, flowAsks, flowAsksOk } from './island.ts'
 import { counted, flowWaits, heard } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
@@ -200,6 +200,11 @@ export const changesText = (c: TurnChanges) => {
   return [`${c.n} file${c.n === 1 ? '' : 's'} · +${c.add} −${c.del}`, ...l.map(f => `${f.status} ${f.path}  +${f.add} −${f.del}`), ...(c.n > l.length ? [`… ${c.n - l.length} more`] : [])].join('\n').slice(0, 4000)
 }
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
+// B12: a card's choice that says no and takes words with it (an agent's ask's), its place among its actions; -1: none
+export const noAt = (c: { ask?: boolean; tab?: string; click?: boolean; actions: { text: string; label?: string }[] }) =>
+  c.ask && c.tab && !c.click ? (denyOf({ at: 0, options: c.actions.map((a, n) => ({ n, label: a.label ?? a.text })) })?.n ?? -1) : -1
+// a card's choice as the daemon's answer: the menu's number and words (a permission prompt whose menu wasn't read: its first or last)
+export const answerCall = (tab: string, a: { n?: number; label?: string; pick?: 'first' | 'last' }, say?: unknown) => ({ tab, ...(a.n ? { n: a.n, label: typeof a.label === 'string' ? a.label : undefined } : { pick: a.pick }), ...sayOf(say) })
 // the Inbox's items as main's cards (cards.ts), checked: each item as a card; diff (an Edit's or Write's, a finished
 // turn's files; cut), explain (a command's ?) and each choice's scope (the card warns on a
 // broad one) as the cards on screen have them. was: the list before, its explanations kept for the same ask

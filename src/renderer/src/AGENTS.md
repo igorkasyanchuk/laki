@@ -194,6 +194,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/popBig.css` | V36: the frame of an element opened over the window in the top layer (`.pop-big.big`: a My Desk tile, a bot's page card), its backdrop's fade |
 | `src/renderer/src/reviewFile.ts` | #C1: a file to open in the Review tab (the status bar's conflicts list): kept until that workspace's Review shows it (FullReview reads it as its files come), and said by an event to one open already |
 | `src/renderer/src/runs.ts` | a scheduled task's run in a glyph and words (the Schedules page's log, the Calendar): small, so neither page pulls in the other |
+| `src/renderer/src/sayWhy.ts` | *No, with a note* on the windows with no React (B12: the pinned card, the island, the reply window, the cards on screen, the menu bar's Inbox): ✎ beside the no, its line, N |
 | `src/renderer/src/secretHint.tsx` | A secret pasted into a prompt box (shared/secrets.ts secretsIn, in the window: nothing leaves it to look): a line under the box names its kind, the value masked, with Send as it is (this exact text |
 | `src/renderer/src/termPredict.ts` | #9: predicted typing on an SSH host's tab: an element over the screen with the keys the echo hasn't drawn, shown once an echo matched on that line, ended by Enter, arrows, a paste, a hidden cursor or the alternate screen; Auto by the echo's median time |
 | `src/renderer/src/termCursor.ts` | Settings › Terminal › Smooth cursor (termCursorGlide, off by default): an element over the terminal's screen, a cell in size |

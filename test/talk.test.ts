@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
+import { convoNext, convoTake, heldWord, spokenNo } from '../src/shared/talk.ts'
+import { heldSay, heldSpoken } from '../src/shared/speak.ts'
 import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
 import { VOICE_MODELS } from '../src/shared/voiceModels.ts'
 import { liveStart, liveStop, speechRun, speechSweep } from '../src/main/speech.ts'
@@ -592,4 +594,48 @@ test('livePieces: cut mid-word, the old recorder goes on a little; Esc ends it a
 test("the phone's Cloud live: on with Engine Cloud, Live transcription on and Live engine Cloud live", () => {
   assert.equal(liveOn({ engine: 'cloud', live: true, liveEngine: 'cloud' }, false), true)
   for (const v of [undefined, { engine: 'cloud' }, { engine: 'cloud', live: true }, { engine: 'cloud', liveEngine: 'cloud' }, { engine: 'local', live: true, liveEngine: 'cloud' }, { engine: 'cloud', live: true, liveEngine: 'cloud', on: false }] as Parameters<typeof liveOn>[0][]) assert.equal(liveOn(v, false), false, JSON.stringify(v))
+})
+
+test("B12 spokenNo: a no, a pause or a because, then its words; a sentence that only starts with no is a message", () => {
+  assert.equal(spokenNo('No, because the tests are slow. Use vitest'), 'because the tests are slow. Use vitest')
+  assert.equal(spokenNo('no because it touches main'), 'because it touches main')
+  assert.equal(spokenNo('Deny, use pnpm instead'), 'use pnpm instead')
+  assert.equal(spokenNo("Don't — run lint first"), 'run lint first')
+  assert.equal(spokenNo('Ні, бо тести повільні', 'uk-UA'), 'бо тести повільні')
+  for (const t of ['no', 'No.', 'no I meant the other file', 'nothing, because', 'yes, because', 'fix the no-op, please', '']) assert.equal(spokenNo(t), undefined, t)
+  assert.equal(spokenNo('Ні, бо тести', 'en'), undefined, "another language's no")
+})
+
+test('B11: a held turn said: its file and reason, never its line; keep or undo as the whole answer', () => {
+  const held = { file: 'src/deploy/ship.ts', reason: 'npm publish' }
+  assert.equal(heldSay(held), 'Turn held in ship.ts: npm publish. Keep or undo?')
+  const key = `sk-ant-${'a1B2'.repeat(12)}`
+  assert.ok(!heldSay({ file: 'x.ts', reason: `token ${key}` }).includes(key.slice(8)), 'no secret out loud')
+  // at once with Speak asks on; in a conversation whatever it says; never in Quiet, Recording mode, a private workspace or on speakers with Only on headphones
+  assert.equal(heldSpoken(held, { on: true }), heldSay(held))
+  assert.equal(heldSpoken(held, {}), '')
+  assert.equal(heldSpoken(held, {}, true), heldSay(held))
+  for (const no of ['quiet', 'recording', 'private', 'silent']) assert.equal(heldSpoken(held, { on: true, [no]: true }, true), '', no)
+  assert.equal(heldWord('Keep it.'), 'keep')
+  assert.equal(heldWord('undo'), 'undo')
+  assert.equal(heldWord('Undo the turn!'), 'undo')
+  for (const t of ['keep going with the tests', 'undo the last commit', 'yes', '']) assert.equal(heldWord(t), undefined, t)
+})
+
+test("B14 convoTake: with an agent at work another's ask waits, one a tab, the oldest first; its own and a held turn's are read; another's finish is nothing", () => {
+  const ask = (tab: string, text = `${tab} asks`) => ({ tab, kind: 'ask' as const, text })
+  let r = convoTake([], ask('b'), 'a')
+  assert.deepEqual([r.now, r.later.map(x => x.tab)], [undefined, ['b']])
+  r = convoTake(r.later, ask('c'), 'a')
+  r = convoTake(r.later, ask('b', 'b asks again'), 'a')
+  assert.deepEqual(r.later.map(x => x.text), ['b asks again', 'c asks'], 'one a tab, its place kept')
+  const later = r.later
+  assert.deepEqual(convoTake(later, ask('a'), 'a').now, ask('a'), "the current agent's: read")
+  assert.deepEqual(convoTake(later, { tab: 'b', kind: 'done', text: 'x' }, 'a'), { later }, "another's finish: nothing")
+  assert.deepEqual(convoTake(later, { tab: 'a', kind: 'done', text: 'x' }, 'a').now?.text, 'x')
+  const held = { tab: 'b', kind: 'ask' as const, text: 'Turn held', alert: 'h1' }
+  assert.deepEqual(convoTake(later, held, 'a'), { now: held, later }, 'a held turn is urgent')
+  assert.deepEqual(convoTake(later, ask('b')), { now: ask('b'), later: [later[1]] }, 'nobody waited on: read now, not twice')
+  for (const t of ['next', 'Next.', 'далі']) assert.ok(convoNext(t), t)
+  assert.ok(!convoNext('next add a test'))
 })

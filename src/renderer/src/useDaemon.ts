@@ -23,7 +23,7 @@ import { hc, argsBody, noteCut, noteWhole, said } from './text'
 import { settle } from './motion'
 import { viewShare } from './viewShare'
 import type { RiskLine } from '../../shared/walk'
-import { convoNote, type Heard, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
+import { convoNote, type Heard, heldSpoken, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
 import { outputLabel, sayInit } from './say'
 import { toolLine, toolOn } from './AppParts'
 const QUIET = new Set(['turn', 'long', 'loop', 'check', 'reminder', 'started', 'archived', 'tunnel', 'peek', 'flow'])
@@ -246,7 +246,15 @@ export function useDaemon(a: DaemonCtx) {
         // laki alert: what an agent or a script asked to show you as a card on screen, with its choices (each answers
         // it: alertAnswer); notifications off or not, as you asked for it
         const picks: string[] = m.choices ?? []
-        if (bridge) notify(String(m.title), String(m.text), m.tab ?? '', () => {}, viewRef.current?.settings.notifySound, picks.map(c => ({ text: c, alert: { id: m.id, choice: c } })), { alert: m.id, origin: m.origin })
+        // B11: a held turn's: said at once (its done is told only once it's kept), and to the pill's conversation
+        const hold = bridge && m.hold && typeof m.hold.file === 'string' ? (m.hold as { tab: string; file: string; reason: string }) : undefined
+        const says = (convo = false) => {
+          const v = viewRef.current
+          const w = v?.workspaces.find(w => w.id === v.tabs.find(t => t.id === hold?.tab)?.workspace)
+          return hold && w ? heldSpoken(hold, { on: v?.settings.voice?.speakAsks, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w.private || !!v?.projects.find(p => p.id === w.project)?.private, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()) }, convo) : ''
+        }
+        if (hold) setTimeout(() => bridge!.talkNote?.(hold.tab, 'ask', says(true), m.id), 0) // after its card: main knows its id by then
+        if (bridge) notify(String(m.title), String(m.text), m.tab ?? '', () => {}, viewRef.current?.settings.notifySound, picks.map(c => ({ text: c, alert: { id: m.id, choice: c } })), { alert: m.id, origin: m.origin, ...(hold && { held: true }) }, says() || undefined)
         else void choose(String(m.title), `${m.origin ? `${m.origin}\n\n` : ''}${m.text}`, picks.length ? picks.map((c, i) => ({ label: c, primary: i === 0 })) : [{ label: 'OK', primary: true }], undefined, `alert:${m.id}`).then(i => void api.call('alertAnswer', { id: m.id, ...(picks[i] !== undefined && { choice: picks[i] }) }).catch(() => {})) // a browser (remote access): the app's own dialog
       } else if (m.ev === 'alertDone') {
         if (bridge) bridge.cardGone?.(`alert:${m.id}`)

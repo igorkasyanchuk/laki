@@ -9,7 +9,7 @@ import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { cardPick } from '../shared/talk.ts'
 import type { Peek } from '../shared/tray.ts'
-import { changedPath, inboxCards } from '../shared/tray.ts'
+import { answerCall, changedPath, inboxCards } from '../shared/tray.ts'
 import { bulkOk, bulkPick } from '../shared/ask.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { tray } from './menu.ts'
@@ -19,6 +19,9 @@ import { tray } from './menu.ts'
 // Options, all under Options with Banners): each answers its menu straight through the daemon (the window may be
 // closed by then), by its number and words, or Allow / Deny by first and last. Kept until used or closed: a
 // collected Notification's events never come
+// B11: the held turns' cards up (Risk Hold), the newest last: what the talk pill's keep or undo answers
+export const heldAlerts = new Set<string>()
+export const heldTell = () => talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-held', [...heldAlerts].at(-1) ?? '')
 type NoteAction = { text: string; scope?: string /* a standing permission's choice in full: the card draws its rule */; reply?: boolean; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; flow?: { id: string; n: number; q: string } /* B8: a workflow run's choice */; tool?: { req: string; allow: string }; alert?: { id: string; choice: string } } // tool: an extension's tool call, answered (widgetToolAnswer); alert: laki alert's choice (alertAnswer)
 const notes = new Set<Notification>()
 // macOS showing none of Laki's notifications (turned off in System Settings › Notifications): a notification's
@@ -35,11 +38,14 @@ ipcMain.on('notify-settings', e => from(e) && mac && void shell.openExternal('x-
 // card: something marked important (a workspace, a timer, a reminder, laki alert) as a card on screen instead (addCard):
 // ask, a waiting agent's (its change's diff with it); alert, laki alert's id (its choices answer it, its × too); tone,
 // its edge's color
-type CardOpts = { diff?: unknown; ask?: unknown; alert?: unknown; tone?: unknown; origin?: unknown; explain?: unknown; secret?: unknown }
+type CardOpts = { held?: unknown /* B11: a held turn's alert */; diff?: unknown; ask?: unknown; alert?: unknown; tone?: unknown; origin?: unknown; explain?: unknown; secret?: unknown }
 ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: string, actions?: NoteAction[], card?: CardOpts, speak?: unknown) => {
   if (!fromApp(e) || isMore(e.sender)) return // a New Window's: the first window's notifications are the ones
   // Settings › Voice › Speak asks, Speak when done: the renderer's spokenNote, read out by the app window, never over the talk key
-  if (typeof speak === 'string' && speak && !(talkW && !talkW.isDestroyed()) && win && !win.isDestroyed()) win.webContents.send('speak', speak.slice(0, 400))
+  // B11: but a held turn's, urgent: though a pill is open (in a conversation the pill says it itself: talk-note)
+  const held = card?.held === true && typeof card.alert === 'string'
+  if (held) heldAlerts.add(card!.alert as string), heldTell()
+  if (typeof speak === 'string' && speak && (!(talkW && !talkW.isDestroyed()) || (held && !floats.talkConvo)) && win && !win.isDestroyed()) win.webContents.send('speak', speak.slice(0, 400))
   if (notifyLog) appendFileSync(notifyLog, JSON.stringify({ title, body, tab, sound, actions, ...(card && { card: true }) }) + '\n') // smoke tests
   const named = typeof sound === 'string' && /^[A-Za-z]+$/.test(sound) && sound !== 'none'
   const buttons = (Array.isArray(actions) ? actions : []).filter(a => typeof a?.text === 'string' && (a.reply === true || a.stop === true || Number.isInteger(a.n) || a.pick === 'first' || a.pick === 'last' || typeof a.tool?.req === 'string' || (typeof a.alert?.id === 'string' && typeof a.alert.choice === 'string'))).slice(0, 9).map(a => (a.scope === undefined || typeof a.scope === 'string' ? a : { ...a, scope: undefined }))
@@ -223,7 +229,7 @@ ipcMain.on('ask-size', (e, h: unknown) => {
   if (!cardWin!.isVisible()) cardWin!.showInactive()
 })
 // a choice: its menu answered as the notification's would be; refused (it moved on): said on the card
-ipcMain.handle('ask-act', async (e, key: unknown, i: unknown) => {
+ipcMain.handle('ask-act', async (e, key: unknown, i: unknown, say: unknown) => { // say: B12: a no's words
   const c = cardOf(e, key)
   const a = c && typeof i === 'number' ? c.actions[i] : undefined
   if (!c || !a) return
@@ -231,7 +237,7 @@ ipcMain.handle('ask-act', async (e, key: unknown, i: unknown) => {
   try {
     if (a.alert) await rpc('alertAnswer', { id: a.alert.id, choice: a.alert.choice })
     else if (a.flow) await rpc('flowAnswer', a.flow)
-    else await rpc('answer', { tab: c.tab, ...(a.n ? { n: a.n, label: typeof a.label === 'string' ? a.label : undefined } : { pick: a.pick }) })
+    else await rpc('answer', answerCall(c.tab, a, say))
     if (inboxSender(e)) (inboxList = inboxList.filter(x => x !== c)), sendInbox()
     else dropCards(x => x !== c)
   } catch (err) {
@@ -307,7 +313,11 @@ ipcMain.on('ask-open', (e, key: unknown, risk?: unknown) => {
   show(c.tab || undefined)
 })
 // a laki alert answered, timed out or gone (alertDone, the app window's): its card goes
-ipcMain.on('card-gone', (e, key: unknown) => e.sender === win?.webContents && typeof key === 'string' && dropCards(c => c.key !== key))
+ipcMain.on('card-gone', (e, key: unknown) => {
+  if (e.sender !== win?.webContents || typeof key !== 'string') return
+  if (heldAlerts.delete(key.replace(/^alert:/, ''))) heldTell()
+  dropCards(c => c.key !== key)
+})
 // the app window's tabs that wait: an agent's ask whose tab no longer does goes
 ipcMain.on('asking', (e, tabs: unknown) => e.sender === win?.webContents && Array.isArray(tabs) && dropCards(c => !c.ask || tabs.includes(c.tab)))
 

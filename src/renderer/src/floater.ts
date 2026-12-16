@@ -8,7 +8,8 @@
 // under the mouse. #voice: Say it's prompt, dictated (macOS's), sent to an agent of the list or a new session.
 // The bar opens the other three (window.open): one renderer process for all four.
 import './floater.css'
-import { askScope, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
+import { askScope, denyOf, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
+import { sayWhy, whyKey } from './sayWhy'
 import { dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowAsk, FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
@@ -17,6 +18,7 @@ import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
+import { type ConvoNote, convoNext, convoTake, heldWord, spokenNo } from '../../shared/talk'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
@@ -88,7 +90,7 @@ type Bridge = {
     voiceClose: () => void
     menuTab: (tab: string) => void
     reply: (tab: string) => void
-    answer: (tab: string, n: number, label: string) => Promise<{ error?: string }>
+    answer: (tab: string, n: number, label: string, say?: string) => Promise<{ error?: string }>
     onIsland: (cb: (c: IslandCard, colors: Colors, top: number, fresh: boolean) => void) => void
     islandSize: (h: number, solid?: number) => void
     islandEv: (ev: string) => void
@@ -109,7 +111,9 @@ type Bridge = {
     onTalkHeard: (cb: (x: SpeechLine | { kind: 'end' }) => void) => void
     talkListenStop: (keep: boolean) => void
     talkFix: (text: string) => Promise<{ text?: string; error?: string }>
-    talkAnswer: (tab: string, n: number, label: string) => Promise<{ error?: string }>
+    talkAnswer: (tab: string, n: number, label: string, say?: string) => Promise<{ error?: string }>
+    talkList?: () => Promise<TalkTab[]>
+    onTalkHeld?: (cb: (id: string) => void) => void
     talkCard?: (text: string) => Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }>
     talkCardStop?: () => void
     talkFlows?: () => Promise<TalkFlow[]>
@@ -119,8 +123,7 @@ type Bridge = {
 // Q2: what the talk pill opens with: who it may go to and who by default, the theme, the mic's state (macOS's), smoke:
 // npm run test:ui's (no microphone opened); ai: Laki AI is on (Tab goes to it too)
 // Q14: an agent's finish or ask in a conversation (main's talk-note: convoNote's words, '' when not read out), the agents now
-type TalkNote = { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: TalkTab[] } // end: Quiet, Recording mode or the switch off
-type Note = { tab: string; kind: 'done' | 'ask'; text: string }
+type TalkNote = { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: TalkTab[]; alert?: string /* B11: a held turn's */ } // end: Quiet, Recording mode or the switch off
 type Talk = { run?: FlowAsk; earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
 // a waiting one's ask (what a spoken yes or no answers) and held: its secret or plan (never answered from the pill)
 type TalkTab = RouteTab & { ask?: Ask; held?: boolean } // speech: the on-device engine's locale (main's Laki Speech), else Cloud
@@ -205,6 +208,7 @@ if (mode === 'card') {
   document.addEventListener('keydown', e => {
     if (!pinned || e.metaKey || e.ctrlKey) return
     if (e.key === 'Escape') bridge?.pin('esc')
+    else if ((e.target as HTMLElement).tagName !== 'INPUT' && whyKey(card, e)) return
     else if (/^[1-9]$/.test(e.key) && (e.target as HTMLElement).tagName !== 'INPUT') card.querySelector<HTMLButtonElement>(`[data-n="${e.key}"]`)?.click()
   })
   let grown = '' // the tab whose card last grew in: a new one grows (floater.html #card.grow), an update of it doesn't
@@ -506,14 +510,16 @@ function pinnedCard(f: Float, draft: string) {
     const opts = el('div', '', 'i-opts pin-opts')
     if (!cut && whole(a))
       for (const o of a!.options) {
-        const b = btn(`${o.n}  ${o.label}`, `i-opt${o.n === a!.options[0].n ? ' primary' : ''}`, async () => {
-          const r = await bridge?.answer(f.tab, o.n, o.label)
+        const go = async (say?: string) => {
+          const r = await bridge?.answer(f.tab, o.n, o.label, say)
           if (r?.error) bad(r.error)
-        })
+        }
+        const b = btn(`${o.n}  ${o.label}`, `i-opt${o.n === a!.options[0].n ? ' primary' : ''}`, () => void go())
         scoped(b, o.n, optLabel(a!, o), f.agent)
         if (letsSecret(a, o.label)) b.dataset.risk = 'secret'
         b.dataset.n = String(o.n)
         opts.append(b)
+        if (o.n === denyOf(a!)?.n) sayWhy(b, opts, whyOf(f), say => void go(say), fit)
       }
     else if (!cut) parts.push(el('div', "Can't show it whole here: answer in its tab", 'i-sub'))
     parts.push(opts)
@@ -627,6 +633,7 @@ function islandPage() {
   document.addEventListener('keydown', e => {
     if (!shown || e.metaKey || e.ctrlKey || (e.target as HTMLElement).tagName === 'TEXTAREA') return void (e.key === 'Escape' && (e.target as HTMLElement).tagName === 'TEXTAREA' && bridge?.islandEv('esc'))
     if (e.key === 'Escape') bridge?.islandEv('esc')
+    else if (shown.f?.ask && whyKey(box, e)) return
     else if (e.key === 'ArrowRight') bridge?.islandEv('next')
     else if (e.key === 'ArrowLeft') bridge?.islandEv('prev')
     else if (/^[1-9]$/.test(e.key) && (shown.f?.ask || shown.flow)) box.querySelector<HTMLButtonElement>(`[data-n="${e.key}"]`)?.click()
@@ -710,13 +717,15 @@ function islandPage() {
       if (secretText(a)) parts.push(el('div', secretText(a), 'i-secret')) // X1
       const opts = el('div', '', 'i-opts')
       for (const o of whole(a) ? (a?.options ?? []) : []) {
-        const b = btn(`${o.n}  ${o.label}`, `i-opt${o.n === a!.options[0].n ? ' primary' : ''}`, async () => {
-          const r = await bridge?.answer(f.tab, o.n, o.label)
+        const go = async (why?: string) => {
+          const r = await bridge?.answer(f.tab, o.n, o.label, why)
           if (r?.error) say(note, r.error)
-        })
+        }
+        const b = btn(`${o.n}  ${o.label}`, `i-opt${o.n === a!.options[0].n ? ' primary' : ''}`, () => void go())
         scoped(b, o.n, optLabel(a!, o), f.agent)
         b.dataset.n = String(o.n)
         opts.append(b)
+        if (o.n === denyOf(a!)?.n) sayWhy(b, opts, whyOf(f), w => void go(w), () => box.contains(opts) && fit())
       }
       parts.push(opts)
       if (!a?.options.length) parts.push(el('div', 'Its question is in its tab', 'i-sub'))
@@ -740,6 +749,7 @@ function islandPage() {
 // Peek's (the island's finished card): the tabs shown open, and its box: the last answer in a line, then the top files,
 // all as text
 const peeked = new Set<string>()
+const whyOf = (f: Float) => `${f.tab}\n${f.ask?.what ?? f.ask?.question ?? ''}` // B12: the ask its note line is for
 let islandDraw = () => {}
 function peekEl(p: Peek) {
   const box = el('div', '', 'i-peek')
@@ -965,20 +975,19 @@ function voicePage() {
     const perm = reply && replyOf(reply) === 'options' && reply.ask?.tool ? reply.ask : undefined // what a Yes here runs
     lastBox.textContent = perm ? `${permVerb(perm.tool!)} ${perm.what ?? ''}` : reply ? plainLines(reply.answer, 3).join('\n') : ''
     lastBox.hidden = !lastBox.textContent
+    const pick = async (o: { n: number; label: string }, why?: string) => {
+      const r = await bridge?.answer(reply!.tab, o.n, o.label, why)
+      if (r?.error) (note.textContent = r.error), note.classList.add('bad')
+      else bridge?.voiceClose()
+    }
     // a waiting one's menu: its options as buttons (answer, by n and label)
     opts.replaceChildren(
       ...(reply && replyOf(reply) === 'options' && whole(reply.ask)
-        ? reply.ask!.options.map(o =>
-            Object.assign(el('button', `${o.n}. ${o.label}`, 'v-opt'), {
-              onclick: async () => {
-                const r = await bridge?.answer(reply!.tab, o.n, o.label)
-                if (r?.error) (note.textContent = r.error), note.classList.add('bad')
-                else bridge?.voiceClose()
-              },
-            }),
-          )
+        ? reply.ask!.options.map(o => Object.assign(el('button', `${o.n}. ${o.label}`, 'v-opt'), { onclick: () => void pick(o) }))
         : []),
     )
+    const no = reply && opts.childElementCount ? denyOf(reply.ask!) : undefined
+    if (no) sayWhy(opts.children[reply!.ask!.options.findIndex(o => o.n === no.n)] as HTMLButtonElement, opts, whyOf(reply!), w => void pick(no, w), () => {})
     opts.hidden = !opts.childElementCount
     if (reply) {
       to.hidden = true
@@ -1066,7 +1075,8 @@ function talkPage() {
   // key, Esc, an end word (convoEnd) or CONVO_IDLE_MS of nothing. Its turns on the pill, the last thing it heard beside
   // its note; the mic shut while it speaks, but on headphones (personalOutput) it listens and your voice stops it.
   // Nothing kept here: each utterance is written down and sent as the pill's one would be
-  let convo: { turns: number; at: number; agent?: string; notes: Note[] } | undefined
+  let convo: { turns: number; at: number; agent?: string; notes: ConvoNote[]; later: ConvoNote[] /* B14: other agents' asks, kept */; pull?: boolean /* the oldest of them next */ } | undefined
+  let held = '' // B11: the held turn's card keep or undo answers
   let engine: 'mac' | 'cloud' = 'cloud'
   let smokeRun = false
   let ear = false // Settings › Voice › Sounds, not in Quiet: a chime as it listens, a tick as it sends
@@ -1098,7 +1108,32 @@ function talkPage() {
     phase = 'wait' // nothing's said any more (Laki AI's answer only on its page, a note shown): it listens
     toEl.classList.remove('moved')
     const n = convo.notes.shift()
+    if (!n && convo.later.length && (convo.pull || !convo.agent)) return void later()
     return n ? noteSay(n) : listenNow()
+  }
+  // B14: an ask of another agent's while this one works waits here: "next", the +N pill or its finish reads the oldest
+  // (one answered meanwhile is skipped), and the conversation is with that agent then
+  const waitEl = box.querySelector<HTMLButtonElement>('.t-wait')!
+  const waitsSay = () => ((waitEl.hidden = !convo?.later.length), (waitEl.textContent = `+${convo?.later.length ?? 0} waiting`))
+  async function later() {
+    if (!convo) return
+    convo.pull = undefined
+    const now = await bridge?.talkList?.().catch(() => undefined)
+    if (!convo) return
+    if (now) list = now
+    convo.later = convo.later.filter(x => list.some(t => t.tab === x.tab && t.status === 'waiting'))
+    const n = convo.later.shift()
+    waitsSay()
+    if (!n) return phase === 'agent' ? undefined : listenNow()
+    convo.agent = undefined
+    noteSay(n)
+  }
+  waitEl.onclick = () => {
+    if (!convo?.later.length) return
+    convo.pull = true
+    if (phase === 'speak') speechSynthesis.cancel() // its end goes on to the next
+    if (stopRec) stopRec(false)
+    else if (phase === 'agent') void later()
   }
   function endConvo(why?: string) {
     convo = undefined
@@ -1129,19 +1164,23 @@ function talkPage() {
     if (convo && personalOutput(outputLabel())) setTimeout(() => phase === 'speak' && listenNow(), 150) // headphones: the speakers can't be heard back
   }
   // an agent's finish (the one talked to) or ask, read out; '' (a private workspace's, Only on headphones on speakers): said so
-  function noteSay(n: Note) {
+  function noteSay(n: ConvoNote) {
     const name = talkName(list, n.tab)
-    if (n.kind === 'ask') (to = n.tab), show()
+    if (n.alert && !n.text) return void (say(`${name}'s turn is held: “keep” or “undo” (not read out)`), after(2000))
+    if (n.kind === 'ask' && !n.alert) (to = n.tab), convo && (convo.agent = n.tab), show() // its answer is what you talk about now: another's ask waits (B14)
     if (!n.text) return void (say(n.kind === 'ask' ? `${name} asks something: open it to see (not read out)` : `${name} finished (not read out)`), after(2000))
     speakOut(n.text, next)
   }
+  bridge?.onTalkHeld?.(id => (held = id))
   bridge?.onTalkNote?.(n => {
     if (!convo) return
     if (n.kind === 'end') return endConvo('Quiet or Recording mode is on: the conversation ended')
     list = n.list
-    if (n.kind === 'done' && n.tab !== convo.agent) return // another agent's finish: Speak when done's, not this conversation's
-    if (n.kind === 'done') convo.agent = undefined
-    const one: Note = { tab: n.tab, kind: n.kind, text: n.text }
+    const { now: one, later: kept } = convoTake(convo.later, { tab: n.tab, kind: n.kind, text: n.text, ...(n.alert && { alert: n.alert }) }, convo.agent) // another agent's finish: Speak when done's, not this conversation's
+    convo.later = kept
+    waitsSay()
+    if (!one) return
+    if (one.kind === 'done') convo.agent = undefined
     if (phase === 'agent') return noteSay(one)
     convo.notes.push(one)
     convo.notes.splice(0, convo.notes.length - 3) // the newest few
@@ -1215,7 +1254,8 @@ function talkPage() {
     engine = c.speech ? 'mac' : 'cloud'
     smokeRun = !!c.smoke
     ear = !!c.earcons && !c.smoke
-    convo = c.convo ? { turns: 0, at: Date.now(), notes: [] } : undefined
+    convo = c.convo ? { turns: 0, at: Date.now(), notes: [], later: [] } : undefined
+    waitsSay()
     mic = !!convo
     heardEl.hidden = true
     box.classList.toggle('convo', !!convo)
@@ -1368,7 +1408,10 @@ function talkPage() {
       const a = asking?.word ? asking : undefined
       asking = undefined
       if (a && spokenAnswer(text, lang) === a.word) return a.go()
+      if (convo.later.length && convoNext(text)) return void later()
     }
+    const keep = held && answers ? heldWord(text) : undefined
+    if (keep) return answerHeld(keep, text)
     // Answer cards: an ask card on screen takes the words (main's talk-card: talk.ts cardPick), not Laki AI or an agent
     const heard = cardsOn ? await bridge?.talkCard?.(text) : undefined
     if (heard?.card) {
@@ -1381,6 +1424,10 @@ function talkPage() {
     const waiting = list.filter(x => x.status === 'waiting' && x.ask)
     const t = yes && (waiting.find(x => x.tab === to) ?? waiting.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0])
     if (yes && t) return answerAsk(t, yes, text)
+    // B12: "no, because …" to the ask of who it goes to (in a conversation, the newest too): its no, with the words
+    const why = answers ? spokenNo(text, lang) : undefined
+    const asked = why ? (waiting.find(x => x.tab === to) ?? (convo ? waiting[0] : undefined)) : undefined
+    if (asked && why && denyOf(asked.ask!)) return answerAsk(asked, 'no', text, why)
     // B8: no agent asks: a workflow's question a word may answer
     const n = yes && runAsk && !list.some(x => x.status === 'waiting') ? flowSpoken(runAsk, yes) : undefined
     if (n !== undefined) return answerRun(runAsk!, n, text)
@@ -1440,7 +1487,26 @@ function talkPage() {
     say(`Answer ${w.options[n]} to workflow ${w.name}: ${w.q.replace(/\s+/g, ' ').slice(0, 120)} · in 2 s, ⏎ now · Tab: send it as a message · Esc drops it`)
     asking.t = setTimeout(() => asking?.go(), 2000)
   }
-  function answerAsk(t: TalkTab, yes: 'yes' | 'no', text: string) {
+  // B11: a held turn kept or undone, as its card's button: shown a moment first
+  function answerHeld(how: 'keep' | 'undo', text: string) {
+    phase = 'answer'
+    const id = held
+    asking = {
+      text,
+      go: async () => {
+        asking = undefined
+        phase = 'sending'
+        const r = await bridge?.talkAnswer(`alert:${id}`, 0, how)
+        phase = 'sent'
+        say(r?.error ? `Not ${how === 'keep' ? 'kept' : 'undone'}: ${r.error}` : how === 'keep' ? 'Kept: the turn goes on' : 'Undoing the turn', !!r?.error)
+        if (convo?.agent && !convo.notes.length) return void (phase = 'agent') // back to the agent it waits on
+        after(r?.error ? 4000 : 2000)
+      },
+    }
+    say(`${how === 'keep' ? 'Keep' : 'Undo'} the held turn · in 2 s, ⏎ now · Tab: send it as a message · Esc drops it`)
+    asking.t = setTimeout(() => asking?.go(), 2000)
+  }
+  function answerAsk(t: TalkTab, yes: 'yes' | 'no', text: string, why?: string) {
     const a = t.ask!
     const what = `${a.tool ?? ''}${a.tool && (a.what || a.question) ? ': ' : ''}${(a.what || a.question || '').split('\n')[0]}`.slice(0, 120)
     const mode = spokenMode({ status: 'waiting', ask: a, ...(t.held && { secret: true }) })
@@ -1453,23 +1519,24 @@ function talkPage() {
       asking = { text, go: () => void bridge?.talkClose() }
       return say(`${t.name} asks something to answer in Laki: ${what} · Tab: send “${text}” as a message · Esc`, true)
     }
-    const opt = yes === 'yes' ? a.options[0] : a.options.at(-1)!
+    const opt = yes === 'yes' ? a.options[0] : ((why && denyOf(a)) || a.options.at(-1)!)
     asking = {
       text,
       go: async () => {
         asking = undefined
         phase = 'sending'
-        const r = await bridge?.talkAnswer(t.tab, opt.n, opt.label)
+        const r = await bridge?.talkAnswer(t.tab, opt.n, opt.label, why)
         phase = 'sent'
-        say(r?.error ? `Not answered: ${r.error}` : `Answered ${word}: ${t.name}${convo ? ' · read out when it finishes' : ''}`, !!r?.error)
+        say(r?.error ? `Not answered: ${r.error}` : `Answered ${word}${why ? ', with why' : ''}: ${t.name}${convo ? ' · read out when it finishes' : ''}`, !!r?.error)
         if (convo && !r?.error) return void ((convo.agent = t.tab), (phase = 'agent')) // its finish: main's talk-note
         after(r?.error ? 4000 : 2000)
       },
     }
     // a conversation's: hands-free, the same word said again answers it (anything else drops it and goes on as usual)
-    if (convo && mode === 'enter') return void ((asking.word = yes), say(`Answer ${word} to: ${what} · say “${word.toLowerCase()}” again to answer · Esc ends`), listenNow())
-    say(`Answer ${word} to: ${what} · ${mode === 'auto' ? 'in a moment, ⏎ now' : '⏎ answers'} · Tab: send it as a message · Esc drops it`)
-    if (mode === 'auto') asking.t = setTimeout(() => asking?.go(), 1500)
+    if (convo && mode === 'enter' && !why) return void ((asking.word = yes), say(`Answer ${word} to: ${what} · say “${word.toLowerCase()}” again to answer · Esc ends`), listenNow())
+    const auto = mode === 'auto' || (convo && why) // a no said with its reason isn't asked again hands-free
+    say(`Answer ${word}${why ? ` (“${why.slice(0, 60)}${why.length > 60 ? '…' : ''}”)` : ''} to: ${what} · ${auto ? 'in a moment, ⏎ now' : '⏎ answers'} · Tab: send it as a message · Esc drops it`)
+    if (auto) asking.t = setTimeout(() => asking?.go(), 1500)
   }
   async function send(text: string) {
     if (phase === 'sending' || phase === 'sent') return

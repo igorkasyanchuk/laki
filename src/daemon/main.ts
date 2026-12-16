@@ -1612,7 +1612,7 @@ slackMod.slackHooks.call = (method, p) => {
 }
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
-// M12, M14: a reply in a card's thread: a held turn's Keep, or an ask's no with its words (the same gate as any call of Slack's)
+// M12, M14: a reply in a card's thread: a held turn's Keep, or an ask's no with its words (Slack's gate, as its every call's)
 slackMod.slackHooks.card = (channel, ts) => {
   const a = phoneMod.askOfSlack(channel, ts)
   if (!a) return

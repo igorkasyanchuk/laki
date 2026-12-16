@@ -293,6 +293,8 @@ export function bulkOk(t: { status?: string; ask?: Ask; secret?: unknown }, sand
 // codex's), else a no that's its menu's last (deny: the words go as the next message once it took the answer)
 export const TELL_WHY = /\btell \w+ what to do differently\b/i
 export const denyOf = (a: Ask) => a.options.find(o => TELL_WHY.test(o.label)) ?? (a.options.length >= 2 && NO.test(a.options.at(-1)!.label) && !standing(a.options.at(-1)!.label) ? a.options.at(-1) : undefined)
+// B12: a no's words as a window's IPC hands them on to core's answer (which takes them with a no only): none, the plain no
+export const sayOf = (v: unknown): { say?: string } => (typeof v === 'string' && v.trim() ? { say: v.trim().slice(0, 2000) } : {})
 export const sayable = (label: string) => TELL_WHY.test(label) || NO.test(label)
 // what Allow all / Deny all and the global hotkeys send: the first option (a plain yes: never a standing permission) or
 // the last (a no); none when the menu isn't a plain yes … no (then nothing is sent)

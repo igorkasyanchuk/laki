@@ -83,6 +83,15 @@ export function riskSay(r?: RiskLine): string {
   return `Look at ${speakable(baseOf(r.file), 60, { code: 'summary' }) || 'one file'}, ${r.reason}${words.length ? `: ${r.line[0] === '-' ? 'removed' : 'added'} ${words.slice(0, 12).join(' ').slice(0, 100).trim()}` : ''}.`
 }
 
+// B11: a turn Risk Hold holds (turns.ts heldCard's hold: its reason and file, masked as the card has them), as it's said:
+// with Speak asks on, at once, though the talk pill is open; convo: in its conversation, whatever Speak asks says
+export function heldSay(h: { file: string; reason: string }): string {
+  let why = h.reason
+  for (const [re] of SECRETS) why = why.replace(re, 'hidden')
+  return `Turn held in ${speakable(baseOf(h.file), 60, { code: 'summary' }) || 'a file'}: ${why.replace(/\s+/g, ' ').trim().slice(0, 80)}. Keep or undo?`
+}
+export const heldSpoken = (h: { file: string; reason: string }, n: Pick<Spoken, 'on' | 'quiet' | 'recording' | 'private' | 'silent'>, convo = false) => ((!n.on && !convo) || n.quiet || n.recording || n.private || n.silent ? '' : heldSay(h))
+
 // Q15: Settings › Voice › What Conversation reads (voice.readOut): how much of each kind of thing a conversation reads of
 // an agent's ask or finish. Where two meet the stricter wins: questions on Skip says only that it asks; a command or a
 // change an ask is about goes by its own level, code in a question by code's. Secrets are never read, whatever the levels

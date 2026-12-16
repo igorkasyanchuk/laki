@@ -1,0 +1,23 @@
+## The talk pill: held turns, a no with its reason, other agents' asks
+
+**A held turn out loud** (B11): turns.ts `heldCard`'s alert carries `hold` (`tab`, its file and reason; `alertShow` takes it
+from Laki only). useDaemon: with *Speak asks* on, shared/speak.ts `heldSpoken` says it at once, "Turn held in ship.ts: npm
+publish. Keep or undo?" (never the line, a secret's shape *hidden*; never in Quiet, Recording mode, a private workspace, or on
+speakers with Only on headphones). Main's `notify` reads it though the pill is open (`card.held`; any other speech waits for it to
+close); a conversation's pill says it itself (`talk-note` with `alert`), whatever *Speak asks* says. The turn's own *finished* comes as
+it's kept (phone.ts `riskTold`, as before). Main keeps the held cards' ids (`heldAlerts`, cards.ts: added by `notify`, gone with
+`card-gone`) and tells the pill the newest (`talk-held`): with one up, `heldWord` ("keep", "undo", the whole answer) shows
+2 s, then `talk-answer` `alert:<id>` sends `alertAnswer`. Off with *Answer asks by voice*.
+
+**No, and why** (B12): talk.ts `spokenNo`, a no word, a pause or a *because*, then its words ("no, because …", "deny, use
+vitest"; "no I meant the other file" stays a message): the ask of the agent it goes to (in a conversation, the newest too) gets
+its `denyOf` choice with `say`. The small windows (the pinned card, the island, the reply window, the cards on screen, the menu
+bar's Inbox) have `sayWhy.ts`: ✎ beside that choice, ⌥-click on it or N, a line, ⏎. `floater-answer`, `talk-answer` and `ask-act`
+pass `say` on (ask.ts `sayOf`, tray.ts `answerCall`); core's `answer` takes it with a no only. Windows are panels: typing there never
+brings Laki forward. The workers' dock and the plan strip use Diff.tsx `useSayWhy`.
+
+**Other agents' asks in a conversation** (B14): `convo.agent` is who it's with: the agent a message or an answer went to, or
+whose ask was read. talk.ts `convoTake` decides each `talk-note`: its finish or ask is read; another's finish is nothing; another's
+ask is kept (`convo.later`, one a tab, the oldest first; `+N waiting` on the pill); a held turn is read at once. "next", a click on
+`+N waiting`, or the agent's finish reads the oldest (`later`: one answered meanwhile is skipped, main's `talk-list`) and the conversation
+goes on with that agent.

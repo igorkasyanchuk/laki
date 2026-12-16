@@ -4,6 +4,7 @@
 // floater, card, menu, voice, talkW)
 import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef, talkDefault, type TalkFlow, talkFlows, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
 import { changedPath } from '../shared/tray.ts'
+import { sayOf } from '../shared/ask.ts'
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
@@ -22,7 +23,7 @@ import type { View } from '../shared/types.ts'
 import { aiW, aiWin, earn, from, newWin, newWsWin, openLink, pageURL, privacySay, quickW, quickWin, screenOff, show, simWins, smoke, tabWins, tellShot, win } from './index.ts'
 import { recording } from './menu.ts'
 import { agentEnd, agentWins } from './agentBrowser.ts'
-import { cardWin, inboxWin } from './cards.ts'
+import { cardWin, heldAlerts, heldTell, inboxWin } from './cards.ts'
 import { annot, screenPick, screenshot, shooting } from './shots.ts'
 
 const mac = process.platform === 'darwin' // index.ts' too: this module's own, read as it loads (before index.ts' body runs)
@@ -525,11 +526,12 @@ ipcMain.on('flow-open', (e, id: unknown) => {
   if (f) fold(), app.focus({ steal: true }), openLink(f.to)
 })
 // a card's or the reply window's choice of an agent's menu: its n and label (refused once the menu changed)
-ipcMain.handle('floater-answer', async (e, tab: unknown, n: unknown, label: unknown) => {
+// say: B12, a no's words
+ipcMain.handle('floater-answer', async (e, tab: unknown, n: unknown, label: unknown, say: unknown) => {
   if (!(card && e.sender === card.webContents) && !(voice && e.sender === voice.webContents)) return { error: 'not a bubble' }
   if (typeof tab !== 'string' || typeof n !== 'number' || typeof label !== 'string') return { error: 'no such choice' }
   if (!floats.items.some(x => x.tab === tab)) return { error: 'that tab is gone' } // only one the bubbles show
-  return rpc('answer', { tab, n, label }).then(
+  return rpc('answer', { tab, n, label, ...sayOf(say) }).then(
     () => (pinned.tab === tab && pinGo({ kind: 'answered' }), {}),
     (err: Error) => ({ error: err.message }),
   )
@@ -848,6 +850,7 @@ export function talk() {
     const list = talkList()
     talkTo = new Set(list.map(f => f.tab))
     talkReady = talkW === w
+    heldTell()
     w.webContents.send('talk', { ...(floats.speech && speechBin() && { speech: floats.speech }), ...(floats.talkConvo && { convo: true }), answers: !floats.noAnswers, ...((f => f && { run: f })(floats.flow?.ask?.find(x => x.kind === 'ask' && x.quick && x.options.length === 2))), ...(floats.talkCards && { cards: true }), ...(floats.earcons && { earcons: true }), list, to: (floats.talkAi || floats.talkConvo) && floats.ai ? AI_TO : talkDefault(list, talkLast), ai: floats.ai, colors: floats.colors, mic: mac ? systemPreferences.getMediaAccessStatus('microphone') : 'granted', smoke: !!smoke, route: routeFor(), ...(talkSel && { selection: { label: selLabel(talkSel), head: talkSel.split('\n')[0].slice(0, 120) } }) })
     w.show()
     w.focus() // its keys (Tab, ⏎, Esc) without bringing Laki's window forward (a panel)
@@ -967,11 +970,17 @@ ipcMain.on('talk-wing', (e, level: unknown, to: unknown) => {
 })
 // Q14: an agent's finish or ask while a conversation is open (the app window's: shared/speak.ts convoNote, '' when it
 // isn't read out), to the pill with the agents as they are now (an ask that came since may be answered by voice)
-ipcMain.on('talk-note', (e, tab: unknown, kind: unknown, text: unknown) => {
+ipcMain.on('talk-note', (e, tab: unknown, kind: unknown, text: unknown, alert: unknown) => {
   if (!from(e) || !floats.talkConvo || !talkW || talkW.isDestroyed() || typeof tab !== 'string' || (kind !== 'done' && kind !== 'ask')) return
   const list = talkList()
   for (const f of list) talkTo.add(f.tab)
-  talkW.webContents.send('talk-note', { tab, kind, text: typeof text === 'string' ? text.slice(0, 1200) : '', list }) // READ_MAX's question and its options (6 of 80), its workspace's name
+  talkW.webContents.send('talk-note', { tab, kind, text: typeof text === 'string' ? text.slice(0, 1200) : '', list, ...(typeof alert === 'string' && heldAlerts.has(alert) && { alert }) }) // READ_MAX's question and its options (6 of 80), its workspace's name
+})
+ipcMain.handle('talk-list', e => {
+  if (!fromTalk(e)) return []
+  const list = talkList()
+  for (const f of list) talkTo.add(f.tab)
+  return list
 })
 ipcMain.handle('talk-open', e => from(e) && !!floats.talkConvo && !!talkW && !talkW.isDestroyed()) // Q15: a long answer's Laki AI sum is asked only then
 // the talk key's on-device engine (native/laki-speech.swift, built by after-pack.cjs beside the app's binary): main runs
@@ -1012,10 +1021,16 @@ ipcMain.handle('voice-live-start', async (e, locale: unknown, wav: unknown, id: 
 })
 ipcMain.handle('voice-live-stop', (e, keep: unknown, id: unknown) => (fromVoice(e) ? liveStop(e.sender, id, keep === true) : { text: '' }))
 // a spoken yes or no to a waiting ask the pill offered (spokenMode said it may): the cards' answer, its option by n and label
-ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown) => {
+ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown, say: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
+  // B11: a held turn's card: keep or undo, as its button's click
+  const id = typeof tab === 'string' && tab.startsWith('alert:') ? tab.slice(6) : ''
+  if (id) {
+    if (!heldAlerts.has(id) || (label !== 'keep' && label !== 'undo')) return { error: "it isn't held any more" }
+    return rpc('alertAnswer', { id, choice: label === 'keep' ? 'Keep' : 'Undo turn' }).then(() => ({}), (err: Error) => ({ error: err.message }))
+  }
   if (typeof tab !== 'string' || !talkTo.has(tab) || typeof n !== 'number' || typeof label !== 'string') return { error: 'no such ask' }
-  return rpc('answer', { tab, n, label }).then(
+  return rpc('answer', { tab, n, label, ...sayOf(say) }).then(
     () => ({}),
     (err: Error) => ({ error: err.message }),
   )

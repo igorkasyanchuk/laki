@@ -464,6 +464,35 @@ export function spokenAnswer(text: string, lang?: string): 'yes' | 'no' | undefi
   }
 }
 
+// B12: a spoken no with its reason for a waiting ask: "no, because the tests are slow", "deny, use vitest": the no word, a pause
+// (the comma the recognizer writes, or "because" and its like), then the words as said. "No I meant the other file" is a
+// message, not an answer
+const WHY = /^(?:because|cause|since|бо|тому що|потому что|weil|porque|parce que)(?![\p{L}\p{N}'])/iu
+export function spokenNo(text: string, lang?: string): string | undefined {
+  const t = text.trim().replace(/[’`]/g, "'")
+  const l = lang?.toLowerCase().split(/[-_]/)[0]
+  const nos = Object.entries(SPOKEN).filter(([k]) => !l || k === l || !Object.hasOwn(SPOKEN, l)).flatMap(([, s]) => s.no).sort((x, y) => y.length - x.length)
+  for (const no of nos) {
+    const m = new RegExp(`^[^\\p{L}\\p{N}]*${no.split(' ').join('\\s+')}(?![\\p{L}\\p{N}'])(\\s*)([,.;:!—–-]*)\\s*`, 'iu').exec(t)
+    if (!m) continue
+    const rest = t.slice(m[0].length).trim()
+    return rest && (m[2] || WHY.test(rest)) ? rest.slice(0, 2000) : undefined
+  }
+}
+// B11: the whole transcript a word for a held turn (Risk Hold)
+const HELD_WORDS = { keep: ['keep', 'keep it', 'залиш', 'залишити', 'оставь', 'оставить', 'behalten', 'garder'], undo: ['undo', 'undo it', 'undo turn', 'undo the turn', 'скасуй', 'скасувати', 'отмени', 'отменить', 'rückgängig', 'annuler'] }
+export const heldWord = (text: string): 'keep' | 'undo' | undefined => (said => (HELD_WORDS.keep.includes(said) ? 'keep' : HELD_WORDS.undo.includes(said) ? 'undo' : undefined))(wordsOf(text).join(' '))
+// B14: what a conversation does with an agent's finish or ask (main's talk-note). agent: the one it waits on. Another's
+// finish: nothing; another's ask while it waits: later, one a tab, the oldest first; a held turn's (alert) is urgent. Else now
+export type ConvoNote = { tab: string; kind: 'done' | 'ask'; text: string; alert?: string }
+export function convoTake(later: readonly ConvoNote[], n: ConvoNote, agent?: string): { now?: ConvoNote; later: ConvoNote[] } {
+  if (n.kind === 'done') return n.tab === agent ? { now: n, later: [...later] } : { later: [...later] }
+  if (n.alert || !agent || n.tab === agent) return { now: n, later: later.filter(x => x.tab !== n.tab || !!n.alert) }
+  return { later: later.some(x => x.tab === n.tab) ? later.map(x => (x.tab === n.tab ? n : x)) : [...later, n] }
+}
+const NEXT = ['next', 'next one', 'go on', 'далі', 'наступний', 'наступне', 'дальше', 'следующий', 'weiter', 'nächste', 'suivant']
+export const convoNext = (text: string) => NEXT.includes(wordsOf(text).join(' '))
+
 // Settings › Voice › Answer cards (talkCards): the talk key's words for the newest ask card on screen (main's
 // cardHeard), one of its choices: its number ("2", "two", "option 2") or its exact words; a yes word: the first plain
 // allow (never a standing one); a no word and more: the no, the rest its reason (say: core's answer). Anything else:

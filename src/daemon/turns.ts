@@ -344,7 +344,7 @@ const heldWhat = (x: RiskHeld) => `${x.reason} · ${x.file}: ${x.line}`
 const UNDO = 'Undo turn'
 // its card: Keep, Undo turn (yours on the Mac or with Full access, as turnUndo); ×, no answer: still held
 function heldCard(tab: Tab, ws: Workspace, h: Hold, again = false) {
-  const card = { title: 'Keep this turn?', text: `${again ? 'Held before Laki restarted. ' : ''}It changed ${heldWhat(tab.riskHeld!)}`, choices: ['Keep', UNDO], to: tab.id, gone: h.done }
+  const card = { title: 'Keep this turn?', text: `${again ? 'Held before Laki restarted. ' : ''}It changed ${heldWhat(tab.riskHeld!)}`, choices: ['Keep', UNDO], to: tab.id, gone: h.done, hold: { tab: tab.id, file: tab.riskHeld!.file, reason: tab.riskHeld!.reason } }
   const ask = async (kind: 'alert' | 'notice') => (await alertShow({ ...card, ...(kind === 'notice' && { notify: true }) }, kind, 'Laki', undefined, [UNDO])) as { choice?: string }
   void ask('alert')
     .catch(() => ask('notice')) // the app isn't open: it waits there

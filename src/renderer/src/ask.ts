@@ -12,7 +12,9 @@
 import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
+import { noAt } from '../../shared/tray'
 import { askScope, sayable } from '../../shared/ask'
+import { sayWhy, whyKey } from './sayWhy'
 import { recordMic, wavB64 } from './voiceRec'
 import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
 type Action = { text: string; label?: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
@@ -22,7 +24,7 @@ type Bridge = {
   ask: {
     onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum, cycle?: string) => void): void
     size(h: number): void
-    act(key: string, i: number): Promise<void>
+    act(key: string, i: number, say?: string): Promise<void>
     explain(key: string): Promise<void>
     close(key: string): void
     closeAll(): void
@@ -270,11 +272,13 @@ function cardEl(c: Card, voice = false) {
       b.title = a.text
       scoped(b, a.scope)
       if (c.secret && !sayable(a.label ?? a.text)) b.dataset.risk = 'secret'
-      b.onclick = () => {
+      const go = (say?: string) => {
         for (const o of opts.querySelectorAll('button')) o.disabled = true
-        bridge?.act(c.key, i).finally(() => opts.querySelectorAll('button').forEach(o => (o.disabled = false)))
+        bridge?.act(c.key, i, say).finally(() => opts.querySelectorAll('button').forEach(o => (o.disabled = false)))
       }
+      b.onclick = () => go()
       opts.append(b)
+      if (i === noAt(c)) sayWhy(b, opts, `${c.key}\n${c.body}`, go, () => bridge?.size(document.body.scrollHeight))
     })
     box.append(opts)
   }
@@ -355,6 +359,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('a, button, select, textarea'))) return bridge.open(top.key) // a focused button's or link's ⏎ is its own
   if ((e.key === 'e' || e.key === 'E') && top.explain) return void bridge.explain(top.key)
   if ((e.key === 'r' || e.key === 'R') && inbox && top.reply) return void (e.preventDefault(), replyTo(top)) // its R not typed in the field
+  if (whyKey(boxOf(top.key), e)) return
   const i = Number(e.key) - 1
   if (i >= 0 && i < top.actions.length && !top.click) boxOf(top.key)?.querySelectorAll<HTMLButtonElement>('button.opt')[i]?.click()
 })

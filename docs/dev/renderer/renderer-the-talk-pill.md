@@ -85,8 +85,7 @@
   else listen) instead of `close`. Laki AI's answer: `speakOut` (say.ts `utter`); an agent's: phase `agent` until its
   finish, the app window's useDaemon `convoTell` on a turn's `done` (or `check`) and a `waiting` (800 ms on, still
   waiting) → preload `talkNote` → main's `talk-note` (only while a conversation's pill is open, with `talkList` as it is
-  now) → the pill's `onTalkNote`: the talked-to tab's finish (`convo.agent`), any tab's ask (its target then, so a yes
-  answers it), the newest three queued while busy. The words: shared/speak.ts `convoNote` (`spokenNote` read whatever
+  now) → the pill's `onTalkNote`: the talked-to tab's finish (`convo.agent`), its ask, or any tab's when it waits on none (B14), the newest three queued while busy. The words: shared/speak.ts `convoNote` (`spokenNote` read whatever
   Speak asks / Speak when done say: '' in Quiet, Recording mode, a private workspace's, Only on headphones on speakers,
   and the pill says *finished (not read out)*). `spokenMode`'s `laki` asks are said and left; its `enter` ones listen on
   (`asking.word`) and the same word said again answers (anything else drops it). A turn a usage limit or a sign-out

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
 import { topRiskLine } from '../src/shared/walk.ts'
-import { changedPath, PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
+import { answerCall, changedPath, noAt, PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
 const view = (tabs: any[], workspaces: any[] = [{ id: 'w1' }]) => ({ tabs, workspaces }) as any
@@ -350,4 +350,18 @@ test("B8: the Inbox has the workflow runs that wait on you, under the agents' as
 test('U44: a risk line opens its own file in Changes: a path inside the workspace, nothing that leads out of it', () => {
   assert.deepEqual(['src/auth.ts', 'a b/ü.ts', '..foo/bar..ts', '.env'].map(changedPath), ['src/auth.ts', 'a b/ü.ts', '..foo/bar..ts', '.env'])
   for (const bad of ['../x', 'a/../../x', 'a/..', '..', '/etc/passwd', '~/x', 'C:\\x', 'a\\..\\b', 'a\nb', 'a\0b', '', 'x'.repeat(301), 5, null, undefined, {}]) assert.equal(changedPath(bad), undefined, String(bad))
+})
+
+test("B12: an ask card's no takes words: which choice it is, and what its click sends", () => {
+  const opts = (...l: string[]) => l.map((label, i) => ({ n: i + 1, label }))
+  const [ask, question, done] = inboxCards([
+    { tab: 'a', kind: 'ask', title: 'fix-cart', body: 'npm test', options: opts('Yes', "Yes, and don't ask again", 'No, and tell Claude what to do differently (esc)') },
+    { tab: 'b', kind: 'ask', title: 'docs', body: 'Which?', options: opts('Postgres', 'SQLite') },
+    { tab: 'c', kind: 'done', title: 'x', body: 'done' },
+  ])
+  assert.deepEqual([noAt(ask), noAt(question), noAt(done)], [2, -1, -1])
+  assert.equal(noAt({ ...ask, click: true }), -1, "a workflow's confirm takes none")
+  assert.deepEqual(answerCall('a', ask.actions[2], '  use vitest '), { tab: 'a', n: 3, label: 'No, and tell Claude what to do differently (esc)', say: 'use vitest' })
+  for (const none of ['', '   ', undefined, 5]) assert.deepEqual(answerCall('a', ask.actions[2], none), { tab: 'a', n: 3, label: 'No, and tell Claude what to do differently (esc)' }, 'a plain no')
+  assert.deepEqual(answerCall('a', { pick: 'last' }, 'why'), { tab: 'a', pick: 'last', say: 'why' })
 })

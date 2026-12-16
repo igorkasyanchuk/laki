@@ -18,6 +18,7 @@ import { agentsOwn, type ArtChip, artPick, CHIPS, csvHead, lakiRows } from './ar
 import { recentGroups } from './fold'
 import { dockFleet, dockRows, dockSum } from './workers'
 import type { Worker } from './workers'
+import { useSayWhy } from './Diff'
 import { planCount, planNow } from '../../shared/todos'
 import { ago } from '../../shared/widget'
 import { Markdown, outlineItems } from './MarkdownView'
@@ -3506,7 +3507,23 @@ export function HookStrip({ tab, onCopy, onHide }: { tab: TabView; onCopy: (text
 // uncommitted) and Stop all (their turns under way): each only when there's some, each asking first (Body's)
 const DOCK_CLEARED = 'laki.dockCleared'
 const usdOf = (n: number) => `$${n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString('en-US')}`
-export function WorkersDock({ tab, workers, onAnswer, onOpen, onAllow, onStop, onArchive }: { tab: string; workers: Worker[]; onAnswer: (tab: string, n: number, label: string) => Promise<unknown>; onOpen: (ws: string, tab: string) => void; onAllow?: (ts: TabView[]) => Promise<unknown>; onStop?: (ts: TabView[]) => Promise<unknown>; onArchive?: (ws: string[]) => Promise<unknown> }) {
+// a worker's ask: its choices, the one that says no with its note (B12: Diff.tsx useSayWhy)
+function AskRow({ tab, busy, onAnswer }: { tab: TabView; busy: boolean; onAnswer: (n: number, label: string, say?: string) => void }) {
+  const why = useSayWhy(tab.ask, onAnswer)
+  return (
+    <>
+      <div className="plan-acts" onKeyDown={e => void why.key(e)}>
+        {tab.ask!.options.map(o => why.beside(o, (
+          <button key={o.n} type="button" className={o.n === tab.ask!.at ? 'primary' : ''} disabled={busy} data-tip={o.label} {...why.on(o)}>
+            {o.n}. {o.label.length > 60 ? `${o.label.slice(0, 58)}…` : o.label}
+          </button>
+        )))}
+      </div>
+      {why.box}
+    </>
+  )
+}
+export function WorkersDock({ tab, workers, onAnswer, onOpen, onAllow, onStop, onArchive }: { tab: string; workers: Worker[]; onAnswer: (tab: string, n: number, label: string, say?: string) => Promise<unknown>; onOpen: (ws: string, tab: string) => void; onAllow?: (ts: TabView[]) => Promise<unknown>; onStop?: (ts: TabView[]) => Promise<unknown>; onArchive?: (ws: string[]) => Promise<unknown> }) {
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(false)
   const [cleared, setCleared] = useState<string[]>(() => load<Record<string, string[]>>(DOCK_CLEARED, {})[tab] ?? [])
@@ -3516,16 +3533,7 @@ export function WorkersDock({ tab, workers, onAnswer, onOpen, onAllow, onStop, o
   const sum = dockSum(rows.map(w => w.state))
   const fleet = dockFleet(rows)
   const bulk = (what: string, f: () => Promise<unknown>) => (setBusy(what), void f().catch(() => {}).finally(() => setBusy('')))
-  const askRow = (t: TabView) =>
-    t.ask && (
-      <div className="plan-acts">
-        {t.ask.options.map(o => (
-          <button key={o.n} type="button" className={o.n === t.ask!.at ? 'primary' : ''} disabled={busy === t.id} data-tip={o.label} onClick={() => (setBusy(t.id), void onAnswer(t.id, o.n, o.label).catch(() => {}).finally(() => setBusy('')))}>
-            {o.n}. {o.label.length > 60 ? `${o.label.slice(0, 58)}…` : o.label}
-          </button>
-        ))}
-      </div>
-    )
+  const askRow = (t: TabView) => t.ask && <AskRow tab={t} busy={busy === t.id} onAnswer={(n, label, say) => (setBusy(t.id), void onAnswer(t.id, n, label, say).catch(() => {}).finally(() => setBusy('')))} />
   // a waiting tab's question: folded, under the head; open, under its worker's row
   const askOf = (w: (typeof rows)[number], t: TabView) => (
     <div key={t.id} className="plan-ask">
@@ -3603,7 +3611,8 @@ export function WorkersDock({ tab, workers, onAnswer, onOpen, onAllow, onStop, o
   )
 }
 
-export function PlanStrip({ tab, onAnswer, onSend }: { tab: TabView; onAnswer: (n: number) => Promise<unknown>; onSend: (text: string) => void }) {
+export function PlanStrip({ tab, onAnswer, onSend }: { tab: TabView; onAnswer: (n: number, label?: string, say?: string) => Promise<unknown>; onSend: (text: string) => void }) {
+  const why = useSayWhy(tab.planAsk ? tab.ask : undefined, (n, label, say) => void onAnswer(n, label, say)) // B12: its no with a note
   const [open, setOpen] = useState(true)
   const [draft, setDraft] = useState<string>()
   const ask = tab.status === 'waiting' ? tab.planAsk : undefined
@@ -3631,14 +3640,15 @@ export function PlanStrip({ tab, onAnswer, onSend }: { tab: TabView; onAnswer: (
                   <button onClick={() => setDraft(undefined)}>Undo changes</button>
                 </>
               ) : (
-                tab.ask.options.map(o => (
-                  <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} data-tip={o.label} onClick={() => void onAnswer(o.n)}>
+                tab.ask.options.map(o => why.beside(o, (
+                  <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} data-tip={o.label} {...why.on(o)}>
                     {o.label.length > 36 ? `${o.label.slice(0, 34)}…` : o.label}
                   </button>
-                ))
+                )))
               )}
             </div>
           )}
+          {!changed && why.box}
         </div>
       )}
       {plan && (

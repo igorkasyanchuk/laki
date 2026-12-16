@@ -457,7 +457,7 @@ selected workspace's PR is in the status bar.
   rail's) until it asks something new or works again (the agent still waits in its tab: an agent that says it waits
   when it doesn't, too), with Undo; its clock snoozes it for an hour, this evening, tomorrow 9:00 or next week: back on
   time, or sooner if it asks something new. The chevron at a card's end shows or hides its detail; anywhere else on it opens the
-  tab; with a card focused, 1–9 answer and Enter opens. *Deny with a note*: the note button beside the choice that says no (or N on the card, ⌥-click or a long press on that choice) opens a line under the choices, with a *Deny* of its own: ⏎ answers no and gives the agent your words, what to do instead (Claude Code's and Codex's own *tell it what to do differently*; else Laki denies first, then sends them into its turn), Esc closes it. Without a note a no is what it was. A plain *Allow* / *Deny* card, the Reader's ask and the bar under a tab have it too, a phone kept to *Answer only* as well (500 characters); on Telegram reply to the ask with your words, in Slack in its thread. ⌘J goes through the same list, and the floating bubbles also
+  tab; with a card focused, 1–9 answer and Enter opens. *Deny with a note*: the note button beside the choice that says no (or N on the card, ⌥-click or a long press on that choice) opens a line under the choices, with a *Deny* of its own: ⏎ answers no and gives the agent your words, what to do instead (Claude Code's and Codex's own *tell it what to do differently*; else Laki denies first, then sends them into its turn), Esc closes it. Without a note a no is what it was. A plain *Allow* / *Deny* card, the Reader's ask and the bar under a tab have it too, as do a worker's ask, a plan's, the island, the bubbles, the cards on screen and the menu bar's Inbox; aloud, say *no, because …* to the talk key. A phone kept to *Answer only* has it as well (500 characters); on Telegram reply to the ask with your words, in Slack in its thread. ⌘J goes through the same list, and the floating bubbles also
   take older finishes last (no green). Settings › *Needs you* turns it off and sets when a finish counts as older
   (5, 15, 30 or 60 minutes, or never). With two or more permission asks waiting, its head has *Allow all (n)* and
   *Deny all*: Allow all lists each first (the same command in several workspaces on one line, with their names) and
@@ -4112,8 +4112,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   and sent; the answer is read out (Laki AI's first sentences, or the agent's *finished: …* line when its turn ends)
   and the pill listens again. Routing by first words works as ever, and a spoken *yes* or *no* answers a waiting ask
   (one that would wait for ⏎, a chained command say, when you say the same word again);
-  an agent that asks meanwhile is read out, and your next words can answer it (what stays for Laki's window stays
-  there, and the pill says so). Laki AI keeps one chat for the whole conversation. The microphone is shut while Laki
+  an agent that asks is read out, and your next words can answer it (what stays for Laki's window stays
+  there, and the pill says so). While one agent works on what you said, another's ask waits: *+1 waiting* on the pill; say
+  "next", click it, or let the agent finish, and it's read. Laki AI keeps one chat for the whole conversation. The microphone is shut while Laki
   speaks; on headphones it stays open and talking over Laki stops it. It ends with the key, Esc, "stop", "that's all"
   or "bye" (*стоп*, *це все*, *бувай*, *пока*…), or after a minute of nothing heard. The pill says *Conversation · 3*,
   its red dot whenever the microphone is open, and the last thing it heard. Never in Quiet or Recording mode, never a
@@ -4129,7 +4130,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   *Out loud* (Settings › Voice, both off until on): *Speak asks* says "web asks: May I run the tests?" as an agent
   asks, *Speak when done* "web finished: Added the CSV export." as one finishes: the workspace and the first
   sentence, 20 words at most, without code, links, paths or anything secret-shaped. Never in Quiet or Recording mode,
-  for a private workspace, while the talk key's pill is open, or for the tab you're looking at; two at most wait their
+  for a private workspace, while the talk key's pill is open, or for the tab you're looking at (but a turn Risk Hold
+  holds is said at once with *Speak asks* on, the pill open or not: "Turn held in ship.ts: npm publish. Keep or undo?", and in
+  the pill *keep* or *undo* answers it); two at most wait their
   turn (older ones dropped), and Esc in Laki or the talk key stops it. An agent can't turn them on. *Only on
   headphones* speaks only when the Mac's output is headphones, AirPods, earbuds or a headset (by the name macOS gives
   it), never out of its speakers or a display's; Settings shows the output in use and whether Laki would speak. Its

@@ -60,6 +60,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Grok's and Antigravity's last answer is kept as their turn ends: `laki screen --reply`, bots, routines and workflows read it, asleep or restarted too. A long answer gives its last 20 KB (`--full`: all of it), and a bot hears how an answer ended, not only how it began.
 - A turn Risk Hold holds reaches your phone, Telegram and Slack with a Keep button. Undo stays on the Mac.
 - Say no, and why, from your phone with Answer only, from Telegram (reply to the ask) and from Slack (reply in its thread).
+- A turn Risk Hold holds is said out loud at once when Speak asks is on. In the talk pill, say keep or undo.
+- No, with a note, now on the island, the bubbles, the cards on screen, the menu bar's Inbox, a worker's ask and a plan. With the talk key, say "no, because …".
+- In a voice conversation, another agent's ask waits while the one you talk to works: say "next" or click +1 waiting to hear it.
 
 ## 0.98.0 · Dec 16, 2026
 

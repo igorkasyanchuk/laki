@@ -30,6 +30,8 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Native menus](renderer/native-menus.md): Settings › Layout › Menus (`settings.menus`:
 - [Start-up snapshot](renderer/start-up-snapshot.md): `snapshot.ts` `snapshotOf(view, ui)`:
 - [Skeleton rows](renderer/skeleton-rows.md): A list or table that loads (Usage, Workflows' list and history and a run, Specs, a project's settings, To-dos, Ship's files, the side …
+- [The talk pill: held turns, a no with its reason, other agents' asks](renderer/the-talk-pill-held-turns-and-other-asks.md): B11, B12, B14:
+  `heldSpoken`, `heldAlerts`, `spokenNo`, `sayWhy.ts`, `convoTake`.
 - [The menu bar's Inbox](renderer/the-menu-bar-s-inbox.md): Settings › General › Menu bar click (`settings.menuBarClick`:
 - [Density, cursors, scrollbars, edges](renderer/density-cursors-scrollbars-edges.md): - **Density** (Settings › Appearance, `settings.density`, themes.ts `applyTheme`:
 - [Toasts and submenus](renderer/toasts-and-submenus.md): - **A menu grows out of its control** (ui.tsx `growFrom`, `Opened.from`):

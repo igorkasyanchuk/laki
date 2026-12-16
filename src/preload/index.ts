@@ -4,7 +4,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 contextBridge.exposeInMainWorld('laki', {
   conn: (): Promise<{ port: number; token: string; refused?: string }> => ipcRenderer.invoke('conn'), // refused: another Laki's daemon won't take this window (why)
   title: (text: string, hide?: string[], doc?: { path?: string; dirty?: boolean }) => ipcRenderer.send('win-title', text, hide, doc), // this window's title (shared/title.ts): Mission Control, the Window menu, a screen share's picker; doc: its workspace's folder (macOS: ⌘-click the title) and uncommitted changes (the close button's dot)
-  talkNote: (tab: string, kind: 'done' | 'ask', text: string) => ipcRenderer.send('talk-note', tab, kind, text), // Q14: to the talk pill's conversation (main's: only while one is open)
+  talkNote: (tab: string, kind: 'done' | 'ask', text: string, alert?: string) => ipcRenderer.send('talk-note', tab, kind, text, alert), // Q14: to the talk pill's conversation (main's: only while one is open)
   talkOpen: (): Promise<boolean> => ipcRenderer.invoke('talk-open'), // Q15: a conversation is open (a long answer's Laki AI sum only then)
   notify: (title: string, body: string, tab: string, sound?: string, actions?: { text: string; n?: number; label?: string; pick?: string }[], card?: { diff?: string; ask?: boolean; alert?: string; tone?: string; origin?: string }, speak?: string) => ipcRenderer.send('notify', title, body, tab, sound, actions, card, speak), // speak: read out (shared/speak.ts spokenNote)
   onSpeak: (cb: (text: string) => void) => ipcRenderer.on('speak', (_e, t) => typeof t === 'string' && cb(t)), // notify's speak, back unless the talk key is down; '': stop
@@ -187,7 +187,7 @@ contextBridge.exposeInMainWorld('laki', {
     // a circle's right click (Reply…, Open tab, Seen) and ⌥-click (Reply…): main's menu and the reply window
     menuTab: (tab: string) => ipcRenderer.send('floater-menu-tab', tab),
     reply: (tab: string) => ipcRenderer.send('floater-reply', tab),
-    answer: (tab: string, n: number, label: string): Promise<{ error?: string }> => ipcRenderer.invoke('floater-answer', tab, n, label),
+    answer: (tab: string, n: number, label: string, say?: string): Promise<{ error?: string }> => ipcRenderer.invoke('floater-answer', tab, n, label, say),
     // the island (floaterAt notch): a card or the session list in, its height out; the pointer and keys (enter, leave,
     // esc, next, prev; focus: its keys; pill: a hover on the pill)
     onIsland: (cb: (c: object, colors: Record<string, string>, top: number, fresh: boolean) => void) => ipcRenderer.on('island', (_e, c, colors, top, fresh) => cb(c, colors, Number(top) || 0, fresh === true)),
@@ -202,7 +202,7 @@ contextBridge.exposeInMainWorld('laki', {
     onTalk: (cb: (c: object) => void) => ipcRenderer.on('talk', (_e, c) => cb(c)),
     onTalkKey: (cb: () => void) => ipcRenderer.on('talk-key', () => cb()),
     onTalkSpeak: (cb: (text: string) => void) => ipcRenderer.on('talk-speak', (_e, t) => typeof t === 'string' && cb(t)), // Laki AI's answer, to read out ('': none)
-    onTalkNote: (cb: (n: { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: object[] }) => void) => ipcRenderer.on('talk-note', (_e, n) => cb(n)), // Q14: an agent's finish or ask in a conversation; end: Quiet, Recording mode or the switch off
+    onTalkNote: (cb: (n: { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: object[]; alert?: string }) => void) => ipcRenderer.on('talk-note', (_e, n) => cb(n)), // Q14: an agent's finish or ask in a conversation; end: Quiet, Recording mode or the switch off
     talkText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-text', audio),
     talkSend: (tab: string, text: string, project?: string, selection?: boolean): Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }> => ipcRenderer.invoke('talk-send', tab, text, project, selection), // Q10: shot: the screen went with it to Laki AI; Q11: selection: with the selection main has (the pill's × leaves it out)
     talkUndo: (): Promise<{ error?: string }> => ipcRenderer.invoke('talk-undo'),
@@ -211,7 +211,9 @@ contextBridge.exposeInMainWorld('laki', {
     onTalkHeard: (cb: (x: object) => void) => ipcRenderer.on('talk-heard', (_e, x) => cb(x)),
     talkListenStop: (keep: boolean) => ipcRenderer.send('talk-listen-stop', keep),
     talkFix: (text: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-fix', text),
-    talkAnswer: (tab: string, n: number, label: string): Promise<{ error?: string }> => ipcRenderer.invoke('talk-answer', tab, n, label), // a spoken yes or no to a waiting ask
+    talkAnswer: (tab: string, n: number, label: string, say?: string): Promise<{ error?: string }> => ipcRenderer.invoke('talk-answer', tab, n, label, say), // a spoken yes or no (B12: and why) to a waiting ask; tab 'alert:<id>', label keep or undo: a held turn's (B11)
+    talkList: (): Promise<object[]> => ipcRenderer.invoke('talk-list'), // B14: the agents now, before a kept ask is read
+    onTalkHeld: (cb: (id: string) => void) => ipcRenderer.on('talk-held', (_e, id) => cb(id)), // B11: the held turn asked about now; '' none
     talkCard: (text: string): Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }> => ipcRenderer.invoke('talk-card', text), // Answer cards: its words to the newest ask card (cards.ts)
     talkCardStop: () => ipcRenderer.send('talk-card-stop'), // any key in the pill: that card's answer doesn't go
     talkClose: () => ipcRenderer.send('talk-close'),
@@ -223,7 +225,7 @@ contextBridge.exposeInMainWorld('laki', {
   ask: {
     onCards: (cb: (cards: object[], colors: Record<string, string>, sum?: { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }, cycle?: string) => void) => ipcRenderer.on('ask-cards', (_e, cards, colors, sum, cycle) => cb(cards, colors, sum, cycle)), // cycle: the app's hour cycle (ask.ts' times)
     size: (h: number) => ipcRenderer.send('ask-size', h),
-    act: (key: string, i: number): Promise<void> => ipcRenderer.invoke('ask-act', key, i),
+    act: (key: string, i: number, say?: string): Promise<void> => ipcRenderer.invoke('ask-act', key, i, say),
     explain: (key: string): Promise<void> => ipcRenderer.invoke('ask-explain', key), // a command ask's ? (Laki AI's words, on the card)
     close: (key: string) => ipcRenderer.send('ask-close', key),
     closeAll: () => ipcRenderer.send('ask-close-all'),

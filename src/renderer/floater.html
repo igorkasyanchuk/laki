@@ -128,6 +128,8 @@
       .t-sel { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; padding: 0 2px 0 7px; }
       .t-sel[hidden] { display: none; }
       .t-sel button { font: inherit; color: var(--muted); background: none; border: 0; padding: 0 4px; cursor: pointer; }
+      .t-wait { flex: none; font: inherit; font-size: 11px; color: var(--waiting); background: none; border: 1px solid color-mix(in srgb, var(--waiting) 45%, var(--line)); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+      .t-wait[hidden] { display: none; }
       .t-note.bad { color: var(--error, #f7768e); white-space: normal; }
       #voice { box-sizing: border-box; height: 186px; display: flex; flex-direction: column; gap: 7px; padding: 10px 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; user-select: text; -webkit-user-select: text; }
       .v-head { display: flex; align-items: center; justify-content: space-between; }
@@ -220,6 +222,11 @@
       .i-hidden { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; color: #f7768e; font: 11px system-ui, sans-serif; white-space: nowrap; }
       .i-diff { margin: 0; padding: 4px 0; max-height: 180px; overflow: auto; background: #15171c; border: 1px solid #262a33; border-radius: 8px; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
       .i-diff > div { padding: 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; } .i-diff .a { color: #9ece6a; background: rgba(158, 206, 106, 0.1); } .i-diff .d { color: #f7768e; background: rgba(247, 118, 142, 0.1); } .i-diff .m { color: #9aa0ad; }
+      .why-row { display: flex; gap: 4px; }
+      .why-row > :first-child { flex: 1; min-width: 0; }
+      .why-btn { flex: none; width: 30px; }
+      .why-line { display: flex; gap: 4px; }
+      .why-line input { flex: 1; min-width: 0; font: inherit; color: inherit; background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 8px; padding: 4px 8px; outline: none; }
       .i-opts { display: flex; flex-direction: column; gap: 4px; }
       #island button { font: inherit; color: #e8eaf0; background: #15171c; border: 1px solid #262a33; border-radius: 8px; padding: 5px 10px; cursor: pointer; text-align: left; }
       #island button:hover { border-color: #4a5060; }
@@ -296,7 +303,7 @@
       <div class="v-note">Dictation starts by itself · ⏎ sends · ⇧⏎ a new line · Esc closes</div>
     </div>
     <div id="talk" role="dialog" aria-label="Talk to an agent">
-      <div class="t-row"><i class="t-rec" title="Recording"></i><span class="t-level"><i></i><i></i><i></i><i></i><i></i></span><span class="t-time">0:00</span><b class="t-to"></b><span class="t-heard" title="What it heard last" hidden></span><button class="t-undo" hidden>Undo</button></div>
+      <div class="t-row"><i class="t-rec" title="Recording"></i><span class="t-level"><i></i><i></i><i></i><i></i><i></i></span><span class="t-time">0:00</span><b class="t-to"></b><span class="t-heard" title="What it heard last" hidden></span><button class="t-wait" title="Another agent asks: say “next”, or click, to hear it" hidden></button><button class="t-undo" hidden>Undo</button></div>
       <div class="t-row"><span class="t-sel" hidden><span></span><button aria-label="Leave the selection out" title="Leave it out">×</button></span><div class="t-note"></div></div>
     </div>
     <script type="module" src="/src/floater.ts"></script>
