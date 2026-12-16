@@ -311,13 +311,13 @@ button.bot-live-item:hover { background: var(--hover); }
 /* Open: the same card over the window, in the top layer (a popover: its own look undone) */
 .bot-page-card.big { position: fixed; inset: 0; display: flex; flex-direction: column; width: auto; height: auto; margin: 0; padding: 0; border: none; border-radius: 0; background: var(--bg); color: var(--fg); outline: none; -webkit-app-region: no-drag; }
 .bot-page-card.big .bot-page-head { padding: var(--sp-2) var(--sp-4); }
-:root:has(.app.electron:not(.full)) .bot-page-card.big .bot-page-head { min-height: 38px; padding-left: 84px; }
+.app.electron:not(.full) .bot-page-card.big .bot-page-head { min-height: 38px; padding-left: 84px; }
 .bot-page-card.big .bot-page-box { flex: 1; height: auto !important; max-height: none; padding: 0; resize: none; } /* its dragged height (inline) is the chat's */
 .bot-page-run { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; height: 260px; border: none; background: var(--hover); color: var(--muted); font-size: var(--fs-3); }
 .bot-page-run:hover { color: var(--fg); }
 .bot-page-modal { position: fixed; inset: 0; z-index: var(--z-ask); display: flex; flex-direction: column; background: var(--bg); -webkit-app-region: no-drag; }
 .bot-page-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); }
-:root:has(.app.electron:not(.full)) .bot-page-modal > .bot-page-bar { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
+.app.electron:not(.full) .bot-page-modal > .bot-page-bar { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
 .bot-page-frame.big { flex: 1; height: auto; }
 /* W8: a bot's batches over its chat's box */
 .bot-batches { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-2); }

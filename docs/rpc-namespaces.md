@@ -1,6 +1,6 @@
 # RPC namespaces and capabilities: the plan (H6.1)
 
-Written 2026-11-06 against API 149. H6.2 (capabilities) and H6.3 (`note.*` as the pilot) are done, in API 150.
+Written 2026-11-06. H6.2 (capabilities) and H6.3 (`note.*` as the pilot) are done, in API 150.
 What came out differently from the plan below:
 
 - One file, `src/shared/caps.ts`, holds `RPC_NAMES` (with `oldName`), `CAP_SINCE`, `CAPS` and `hasCap`: no
@@ -9,26 +9,6 @@ What came out differently from the plan below:
   namespaced name only when they list its namespace, else the old name (no view yet: the old name too). Notes.tsx just
   calls `note.*`.
 - No log line for an old name's use yet: every caller but Notes still uses old names, so it would say nothing useful.
-
-## Today
-
-- **269 flat methods** in `src/daemon/main.ts`' `api` table (`ping`, `wsNew`, `prThreads`, `widgetToolAnswer`…), called
-  from about 635 places: the renderer (App.tsx 184, Dialogs.tsx 95, Workflows.tsx 26, menus.ts 24, Specs.tsx 17…), the
-  CLI (101), MCP's and Laki AI's tools (`src/shared/tools.ts`, 83), main (12) and the daemon's own Laki AI (10).
-- **One version number**, `API` in `src/shared/types.ts` (149), in every `state` view. It's checked in **6 places**, all
-  in the renderer:
-  1. `App.tsx:175` `staleDaemon`: the yellow *restart Laki's daemon* bar (a lower `api`, or the same with an older
-     `built`); it also hides the skills note (`App.tsx:3308`).
-  2. `App.tsx:662` `layoutsOn`: `api >= 60` (the daemon keeps panes, `view.layouts`).
-  3. `App.tsx:1468` `peekWs`: `api >= 94` (`wsPeek`).
-  4. `App.tsx:1536` archive: `api < 12` (an old daemon archives whatever is there).
-  5. `App.tsx:2708` `termsOk`: `api >= 107` (a project's + opens a terminal in its folder).
-  6. `Dialogs.tsx:163` hooks: `api >= 146` (`hooksSeen`).
-  The CLI, MCP and main check nothing: they call and read the error.
-- **Checks keyed by a method's name** in main.ts: 21 `method === '…'` tests (`agentNo`, `remoteNo`, `hookWho`…) and the
-  sets `REMOTE_NO`, `FROM`, `CALLER`, `AGENT_NO`, plus `AGENT_SETTINGS_OK` for settings. This is the part a rename can break:
-  an alias that reaches a handler without passing the same checks would let an agent or remote access do what the old
-  name refuses.
 
 ## Namespaces
 

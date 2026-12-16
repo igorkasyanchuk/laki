@@ -18,6 +18,7 @@ import { agentVars, eventOk, findAction, flowsOn, isAgent, WAKE_MAX, type GateHe
 import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact, redactDeep } from './share.ts'
+import { FIXTURE_MAX, heard, heardNow } from './flowHeard.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
 import { schemaAgain } from '../shared/jsonSchema.ts'
 import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from './flowSchema.ts'
@@ -2721,38 +2722,11 @@ function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unkno
   const fails = whenFails(wf, payload) // a matches test: in the worker, so a Promise
   return fails instanceof Promise ? fails.then(rest) : rest(fails)
 }
-// the newest payload of each event per project (flowEvent's "the last one", Save as a fixture), and a copy on disk (W14:
-// <data>/workflow-heard, 0600, a file each, its strings redacted, FIXTURE_MAX at most, the HEARD_KEPT newest) read back
-// as Laki starts; each workflow's last FLOW_HEARD outcomes (its settings' Last events), the newest
-// EVENTS_KEPT of them all kept in <data>/workflow-events.json (0600, each why redacted) and read back as Laki starts
+// each workflow's last FLOW_HEARD outcomes (its settings' Last events), the newest EVENTS_KEPT of them all kept in
+// <data>/workflow-events.json (0600, each why redacted) and read back as Laki starts; the events' bodies: flowHeard.ts
 const FLOW_HEARD = 5
 const EVENTS_KEPT = 50
-const HEARD_MAX = 200 // custom.<name> takes any name (an agent's emit too): past this, the oldest go
-const heard = new Map<string, { at: number; payload: Record<string, unknown> }>()
-const heardDir = join(dir, 'workflow-heard')
-const HEARD_KEPT = 50
-const HEARD_MS = 2000 // the same event again and again: written once in this long, its last one then
-const heardDue = new Map<string, NodeJS.Timeout>()
-const heardFile = (k: string) => join(heardDir, `${createHash('sha256').update(k).digest('hex').slice(0, 32)}.json`)
-const heardAll = () => existsSync(heardDir) ? readdirSync(heardDir).filter(f => /^[0-9a-f]{32}\.json$/.test(f)).flatMap(f => (x => (typeof x?.k === 'string' && typeof x.at === 'number' && x.payload && typeof x.payload === 'object' ? [{ ...x, f }] : []))(readJson<{ k: string; at: number; payload: Record<string, unknown> }>(join(heardDir, f)))).sort((a, b) => a.at - b.at) : []
-function heardKeep(k: string, again = false) {
-  if (!again && heardDue.has(k)) return
-  const x = heard.get(k)
-  if (!x || k.startsWith(':')) return // no project: nothing asks for it
-  if (!again) heardDue.set(k, setTimeout(() => (heardDue.delete(k), (heard.get(k)?.at ?? 0) > x.at && heardKeep(k, true)), HEARD_MS).unref())
-  try {
-    const text = JSON.stringify({ k, at: x.at, payload: redactDeep(x.payload) })
-    if (text.length > FIXTURE_MAX) return rmSync(heardFile(k), { force: true }) // no older one in its place
-    mkdirSync(heardDir, { recursive: true, mode: 0o700 })
-    const more = !existsSync(heardFile(k))
-    writeAtomic(heardFile(k), text, 0o600)
-    if (more) for (const o of heardAll().slice(0, -HEARD_KEPT)) rmSync(join(heardDir, o.f), { force: true })
-  } catch (err) {
-    log(`workflow events: ${k} not kept: ${(err as Error).message}`)
-  }
-}
 const eventsFile = join(dir, 'workflow-events.json')
-for (const { k, at, payload } of heardAll()) heard.set(k, { at, payload })
 const lastEvents = new Map<string, FlowHeard[]>(Object.entries(readJson<Record<string, FlowHeard[]>>(eventsFile) ?? {}).filter(([, l]) => Array.isArray(l)))
 function eventsKeep() {
   const out: Record<string, FlowHeard[]> = {}
@@ -2778,10 +2752,7 @@ eventHooks.flows = (name, payload, wsId, agent, hops = 0) => {
   const ws = wsId ? state.workspaces.find(w => w.id === wsId) : undefined
   const pj = ws?.project ?? (payload.project as { id?: string } | undefined)?.id // issue.labeled's, a webhook's: a project only
   const k = `${pj ?? ''}:${name}`
-  heard.delete(k) // the newest last
-  heard.set(k, { at: Date.now(), payload })
-  if (heard.size > HEARD_MAX) heard.delete(heard.keys().next().value!)
-  heardKeep(k)
+  heardNow(k, payload)
   if (!listening || listening.files !== flowFiles.at || Date.now() - listening.at > 10_000) listening = { at: Date.now(), files: flowFiles.at, list: flowList().filter(w => w.on && w.source !== 'builtin') } // ponytail: the files read again every 10 s, not at each event
   for (const w of listening.list) {
     if (!onIt(w.on, name)) continue
@@ -2900,7 +2871,6 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
 // plain files in plain folders (projectMemory.ts repoRead, repoWrite: no link on the way followed, nothing outside the
 // repo), FIXTURE_MAX each; the names they may have: FIX_NAME. A repo's fixture is data: what a run would be told, never run
 const FIXTURES = FIXTURE_DIR
-const FIXTURE_MAX = 64 << 10
 const FIXTURES_LISTED = 100
 const FIX_NAME = /^[\w][\w.-]{0,79}$/
 const fixtureName = (v: unknown) => (n => (FIX_NAME.test(n) && !n.endsWith('.') ? n : (() => { throw new Error("a fixture's name: letters, digits, . _ or - (80 at most)") })()))(String(v ?? '').trim().replace(/\.json$/i, ''))

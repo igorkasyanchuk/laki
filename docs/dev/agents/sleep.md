@@ -15,7 +15,7 @@ takes as "attach again" (a wake, Enter on an ended agent).
 `suspend` script runs there (`wsScript`: its env, two minutes at most, development mode's log); `ws.suspended` is saved,
 and `resume` runs as one is up again (a wake, or a restart's tab started by a look: sleepTick checks). One at a time per
 workspace (`wsQ`). Not on SSH hosts or codespaces. A woken agent of a suspended workspace with a Resume script waits for
-it (`wake`: `waking` counts it up for `suspendSync`, which queues Resume; a gray line says so in its pane; `waitResume`, then
+it (`wake`: `waking` counts it up for `suspendSync`, which queues Resume; a gray line says so in its pane; `awaitResume`, then
 `spawnTab`): its services are up before it runs a command. A Resume that fails or passes its two minutes is logged and the
 agent starts all the same; a message sent meanwhile is queued (core's `send`) and goes once it's up: after `spawnTab`
 (whose resumed tab is idle) it's running again, as the other wake's, so sweepRunning types the queue once its screen

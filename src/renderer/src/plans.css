@@ -29,7 +29,6 @@
 .sd-modal { position: fixed; inset: 0; z-index: 1000; background: var(--sd-paper); display: flex; flex-direction: column; }
 dialog.sd-modal { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: none; color: var(--sd-ink); }
 dialog.sd-modal:not([open]) { display: none; }
-html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .sd-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--sd-surface); }
 .sd-toolbar .eyebrow { margin-right: 8px; color: var(--sd-ink); font-weight: 600; }
 .sd-toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
@@ -593,11 +592,11 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .sd-toolbar .hint { color: var(--muted); }
 .sd-toolbar kbd { font: 11px var(--mono); padding: 0 3px; border: 1px solid var(--line); border-radius: var(--r-s); }
 .sd-modal { z-index: 1000; -webkit-app-region: no-drag; } /* over the page's head, a drag region: its clicks would move the window */
-:root:has(.app.electron:not(.full)) .sd-modal > .sd-toolbar:first-child { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
+.app.electron:not(.full) .sd-modal > .sd-toolbar:first-child { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
 .narrow .plans-meta { display: none; }
 .narrow .page-body.wide > .plan.with-chat { grid-template-columns: minmax(0, 1fr); }
 .narrow .plan-chat { position: static; height: 70vh; }
-:root:has(.sd-modal) .overlay { z-index: 1001; } /* an ask (Close without saving?) over the diagram editor */
+.app:has(.sd-modal) .overlay { z-index: 1001; } /* an ask (Close without saving?) over the diagram editor */
 .plan-saved { color: var(--done); }
 
 /* U11: a ring the keyboard can see on the editor's own fields */

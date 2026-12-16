@@ -293,6 +293,24 @@ test('docs/dev: no file over 40 KB; every topic file linked from its index', () 
   assert.deepEqual(unlinked, [], 'a line for each in its part\'s index: - [Topic](<part>/<topic>.md): what is in it')
 })
 
+// a name in backticks in docs/dev and the AGENTS.md files is in the code: a renamed one is renamed there too
+const NOT_OURS = new Set(['effectiveAppearance' /* AppKit's */])
+test('docs/dev and AGENTS.md: every camelCase name in backticks is in the code', () => {
+  const root = new URL('..', import.meta.url).pathname
+  const walk = (d: string, re: RegExp): string[] => readdirSync(join(root, d), { withFileTypes: true }).flatMap(e => (e.name === 'node_modules' || e.name.startsWith('.') || ['dist', 'out'].includes(e.name) ? [] : e.isDirectory() ? walk(join(d, e.name), re) : re.test(e.name) ? [join(d, e.name)] : []))
+  const code = [...['src', 'scripts', 'native', 'test', 'build', 'bin'].flatMap(d => walk(d, /\.(tsx?|[mc]?js|swift|sh|css|json|html)$/)).filter(f => !f.endsWith('docs.test.ts')), 'electron.vite.config.ts', 'package.json', 'tsconfig.json']
+  const names = new Set(code.flatMap(f => read(f).match(/[A-Za-z_$][\w$]*/g) ?? []))
+  const gone = [...walk('docs/dev', /\.md$/), ...walk('.', /^AGENTS\.md$/)].flatMap(f =>
+    [...read(f).matchAll(/`([a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+)(?:\(\))?`/g)].map(m => m[1]).filter(n => !names.has(n) && !NOT_OURS.has(n)).map(n => `${f}: ${n}`))
+  assert.deepEqual(gone, [], "give it the name it has now, or leave it out (not Laki's own: NOT_OURS)")
+})
+
+test('docs/trust.md says what Cloud live sends while you speak, as long as there is one', () => {
+  if (!/liveEngine\?:.*'cloud'|LiveEngine = .*'cloud'/.test(read('src/shared/types.ts'))) return
+  const row = read('docs/trust.md').split('\n').find(l => l.startsWith('|') && l.includes('Cloud live')) ?? ''
+  for (const w of ['openrouter.ai', 'speaking', 'vocabulary', 'files', 'Live transcription']) assert.ok(row.includes(w), `its row names ${w}`)
+})
+
 // SECURITY.md's Telegram levels against gates.ts' TELEGRAM_OK: each method the chat may call has the words people say for
 // it, and none of them is in the list of what's never Telegram's (a new method there: give it its words here)
 const TG_WORDS: Record<string, RegExp> = {

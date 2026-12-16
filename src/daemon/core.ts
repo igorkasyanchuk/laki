@@ -73,7 +73,7 @@ import { helperBin } from '../shared/helper.ts'
 import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
-import { phone, phoneLong, prune, pushed, riskGate } from './phone.ts'
+import { phone, phoneLong, prune, pushed, riskTold } from './phone.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
 import { serversView } from './servers.ts'
@@ -3980,18 +3980,13 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       if (r.limit) stuck(tab, 'limit', { reset: r.limit }) // #3: its lead told (a worker's)
       else if (r.failed && !goesOn) stuck(tab, 'failed', { failed: r.failed })
       const checking = !r.limit && !out && p.state !== 'failed' && !!checkHooks.will?.(tab)
-      const tell = () => {
+      const clean = !r.limit && !out && p.state !== 'failed' && !checking
+      bgHold(tab, r, clean, () => riskTold(tab, clean, () => { // told now, or as its background work ends (settings.bgHold: bgHold.ts); X26: or once you keep it
         if (!viewed(tab.id)) r.done = true
         const bell = !checking && ring(tab) // a check follows: its end rings it (verify.ts say)
         broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: r.limit ? 'limit' : out && r.signedOut ? 'signedout' : 'done', text: out && r.signedOut ? `Signed out: sign in to ${tab.preset === 'codex' ? 'Codex' : 'Claude Code'}, and your message goes` : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `Goal ${GOAL_SAYS[goalEnd]}: ${goalOf(tab)?.text ?? ''}` : (r.last ?? ''), ...(checking && { checking }), ...(bell && { bell }) })
         if (!r.limit || bell) phone(tab, 'done', r.limit ? 'hit a usage limit' : out && r.signedOut ? 'is signed out' : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `goal ${GOAL_SAYS[goalEnd]}` : (r.last ?? ''), bell)
-      }
-      const clean = !r.limit && !out && p.state !== 'failed' && !checking
-      bgHold(tab, r, clean, () => { // told now, or as its background work ends (settings.bgHold: bgHold.ts); X26: or once you keep it
-        const held = clean ? riskGate.of?.(tab) : undefined
-        if (held) void held.then(ok => ok && rtOf(tab.id) === r && (tell(), changed()))
-        else tell()
-      }, pl.background_tasks)
+      }), pl.background_tasks)
       if (!r.limit && !out && p.state !== 'failed' && took !== undefined) turnTook(tab, took / 1000) // a clean end's
       if (r.limit || out || p.state === 'failed') widgetEvent('turn.failed', { error: (typeof err === 'string' ? err : JSON.stringify(err)).slice(0, 4000) || undefined, limit: r.limit }, tab.workspace, tab)
       else widgetEvent('turn.done', { last: last ? String(last).slice(0, 4000) : undefined, seconds: r.runAt ? Math.round((Date.now() - r.runAt) / 1000) : undefined }, tab.workspace, tab)

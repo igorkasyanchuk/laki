@@ -14,7 +14,7 @@
   On this Mac (Settings › Voice › Talk key's *Writes it down*, `voice.talkEngine: 'mac'`, `voice.locale`; SettingsAgents.tsx
   `TalkEngine`, its languages from main's `speech-locales`): App's floats `speech` (the locale), main's `talk` payload
   passes it on only while `speechBin()` (Contents/MacOS/laki-speech: native/laki-speech.swift, built by after-pack.cjs
-  `speechHelper` with swiftc; none on Linux, in a dev run or without swiftc). The pill's `listen` asks main
+  `swiftHelper` with swiftc; none on Linux, in a dev run or without swiftc). The pill's `listen` asks main
   (`talk-listen`): main spawns it with the locale (so the microphone and speech grants are Laki's, Info.plist's
   NSSpeechRecognitionUsageDescription), its stdout's JSON lines read by shared/speech.ts `speechLine` and sent as
   `talk-heard` (level, partial words in the note, final, error; `end` as it exits). Stopped: `talk-listen-stop` (keep: a

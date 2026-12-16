@@ -109,9 +109,14 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   Cloud live (B5, `voice.liveEngine: 'cloud'`, types.ts `liveEngineOf`: only with `engine: 'cloud'` and `live`):
   voiceCloudLive.ts cuts what the mic hears into pieces (talk.ts `pieceEnd`: a pause past 2.5 s, else mid-word at 4 s with
   300 ms of overlap; a MediaRecorder each), leaves out the quiet (`speechSpan`), and sends them one at a time to
-  `voiceLiveChunk { id, audio }` (gated as `voiceText`; WAV, 10 s at most, one per id; `voice.liveModel`, else `model`; no
-  retry; `{ id, end: true }` aborts the one on its way: Esc), joined by `liveJoin`; the whole is then cleaned once by
-  `voiceText { text }`. A piece that fails, or 4 waiting: the whole recording goes to `voiceText` instead. The
+  `voiceLiveChunk { id, audio }` (gated as `voiceText`; WAV, 10 s at most, one per id; `voice.liveModel`, else `model`; a
+  429 asked again once; `{ id, end: true }` aborts the one on its way: Esc), each answer with its `cost`, joined by
+  `liveJoin`; the whole is then cleaned once by `voiceText { text }`. A piece that fails, or 4 waiting: the words so far
+  are kept and only what's left (the tail, with its overlap) goes to `voiceText { audio, before, over, pause }`, whose
+  answer says in `cut` how much of `before` it wrote over (B7: nothing paid for twice). `voice.maxUtteranceUsd` (B10)
+  stops a recording once its pieces cost that; the running cost shows on the voice bar and the phone's pill (`liveUsd`).
+  The vocabulary (`termsFor`, kept a minute) leaves out private files' names (vocab.ts `PRIVATE_FILE`). The phone's talk
+  button records the same way (M10, Phone.tsx `liveRec`, talk.ts `liveQueue`). The
   renderer's `voice.ts`: engine `device` (unset) is macOS dictation as before; `cloud` records (`getUserMedia`,
   `MediaRecorder`, decoded to 16 kHz mono, `text.ts` `wavOf`) from the prompt's mic or while Fn is held (its capture
   listeners from the module's load, before App's keys, `stopImmediatePropagation`; the mic opens after `HOLD_MS`, so a tap
@@ -157,7 +162,7 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   keeps a kind out), `frame` (simctl's JPEG or adb's `screencap -p`, through `sips` to a JPEG at most `FRAME_MAX` tall on
   a Mac; the panel asks for the next as one comes, `SIM_GAP` apart, none while hidden: `visibilitychange` starts them again), `shot` (`imageSave`'s path, for
   the prompt), `tap`/`swipe` (`x`, `y`, `x2`, `y2`: fractions of the picture; iOS points by `simPoints` (simctl's `getenv` `SIMULATOR_MAINSCREEN_*`: pixels over scale; idb's `describe-all` names no app on iOS 27's home screen),
-  `iosPts`, Android pixels by the last frame's PNG header, `droidPx`), `type` (adb's `input text` single-quoted for the
+  Android pixels by the last frame's PNG header, `droidPx`), `type` (adb's `input text` single-quoted for the
   device's sh, spaces `%s`; a literal `%s` cut into calls of their own, the `%` ending one and the `s` starting the next:
   shared/types.ts `droidTexts`), `key` (`IOS_KEYS`, `DROID_KEYS`: back and apps Android's, the arrows HID codes or DPAD); an iOS `shot` in points, as laki screen's;
   `devices` (Settings › Simulators' `SimDevices`: `simDevices`, every `SimDev`: simctl's available devices of iOS

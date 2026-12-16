@@ -4003,8 +4003,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   them, with its price: *On this Mac* (its words are the text too: free), *Hybrid* (the above: the cloud's price once; the
   default with *Cloud*) or *Cloud live* (with *Cloud*, off macOS too): what you say goes to a model on OpenRouter in pieces of
   2.5 seconds as you talk, silence never, with a *Live model* of its own if you like. The pieces overlap, so it costs
-  about 1.5 times a recording sent once: Laki says how much before you turn it on. When a piece fails or the network
-  is slow, the whole recording goes as you stop instead. Esc drops it all. The mic's menu
+  about 1.5 times a recording sent once: Laki says how much before you turn it on, and the bar shows what this one has cost
+  so far (*Limit a recording* stops it at an amount you pick, keeping its words). When a piece fails or the network
+  is slow, only the part not written yet goes as you stop. The phone's talk button writes live too. Esc drops it all. The mic's menu
   turns it on or off too. The recording is a file only you can read while you talk, deleted as it's read
   (one a crash left, as Laki next starts).
   *Hold Fn to talk*

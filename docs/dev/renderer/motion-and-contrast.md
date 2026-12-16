@@ -42,4 +42,4 @@
   (`springAt`). slide.ts: a pick that moves while its fill still slides cancels the CSS transition the new place
   started and springs from where the fill is at its speed (`speedOf`: the transition stepped back a frame); a click at
   rest keeps the transition (`--spring`). swipe.ts: the let-go springs back over `translate` from where the row was
-  drawn at its last speed (`SPRING_SOFT`, `--spring-soft`'s), replacing `settleMs`. Motion: None or Reduce motion: none.
+  drawn at its last speed (`SPRING_SOFT`, `--spring-soft`'s). Motion: None or Reduce motion: none.

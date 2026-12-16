@@ -41,7 +41,7 @@ for Settings › Remote access › Activity (its last 200) and `laki remote log`
 (`http://127.0.0.1:<daemon port>`), with one `--allowed-mail` (`ONE_MAIL`: an address, never a
 `*@domain`; kept as `settings.remoteMail`), or none only with `open: true` and no mail (Settings asks for *confirm*
 typed, in a red box; `view.remote.open`, a red status bar badge: the token is then the only lock), for `REMOTE_HOURS` (1, 2, 4, 8, 12, 24, 48, 72, or 0: forever, no `until`; open: 24 at most, never 0). Each start makes a
-link key (`token`) and the page's token (`access`, `remoteToken`); `remoteView` (`view.remote`) gives the link, `<url>/#t=<token>` (S11: in the hash, which a browser never sends, so
+link key (`token`) and the page's token (`access`: its hash); `remoteView` (`view.remote`) gives the link, `<url>/#t=<token>` (S11: in the hash, which a browser never sends, so
 no proxy or Cloudflare log has it; Cloudflare's email sign-in sends the browser back without it, and the page then says
 to open the link again, which still works: only `/pin` uses it), which the renderer (`api.ts`: no port) reads on the page's own origin, takes out of the address bar
 (`pageToken`: `replaceState`; Cloudflare's sign-in page, an earlier history entry, still holds the link) and swaps once
@@ -230,7 +230,7 @@ after REMOTE_NO, at answer `answerNo` lets only `ANSWER`'s methods through, an a
 nothing sent, as Telegram's Answer), `send` to an agent tab only (`sendOk`:
 `resolveTarget` as `send` does, `tracked`, never `enter: false`, never a tab that `tabNeverAsks`, never a line that starts with `!`: the agents' shell
 mode, nor one that would once `typeInto` strips its controls: `bangLine`, `bangNo` and `noKeys`) and its draft (`tabDraft`),
-Laki AI (`aiAsk` and its chat's own), `wsNew` and `tabNew` with an agent profile (`agentPreset`: no `cmd`, no `kind`,
+Laki AI (`aiAsk` and its chat's own), `wsNew` and `tabNew` with an agent profile (`newOk`: no `cmd`, no `kind`,
 no key outside `NEW_KEYS`, no mode that `neverAsks` nor a profile that does (`startsAskless`, as `clientNo`), no `sandbox: false` nor a profile with it, a prompt as `sendOk`'s text; `agentOf`: tabNew with no profile is a shell), `wsSet`'s `name`, `color`, `pinned` and
 `railPin`, `timer`, the reminders; the rest refused (*answer only from here …: do that on the Mac itself, or give this
 device full access there*). Every api method is in `ANSWER` or `ANSWER_NO`, checked as the daemon loads, so a new one is

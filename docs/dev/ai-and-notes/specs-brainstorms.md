@@ -48,7 +48,7 @@ meanwhile; Laki AI off: Settings › AI). A `.diagram.json` file has *Edit* (`Ed
 through `planWrite`) and each file a trash (`planFileRm`). Either kind's chat is `PlanChat`, a panel on its right (`.plan.with-chat`, its
 toggle kept as `laki.planChat`, a spec's `laki.specChat`, hidden until asked for; mounted while hidden, so its ask is followed; Ai.tsx's `Message`, `Tools`, `turns`;
 `PLAN_ASKS`: the asks in a click over its box):
-*New chat*, Stop, an ended one's *Continue it*. New ▾ (`fromTemplate`) starts one from a template; the index's
+*New chat*, Stop, an ended one's *Continue it*. New ▾ (`newMenu`) starts one from a template; the index's
 *Templates* is a level of its own (`Templates`: name, kind, Markdown, saved 500 ms after typing through `settingsSet`
 `planTemplates`; *The ones Laki comes with*). `SpecEditor.tsx` is specdrop's `web/editor.tsx` (the diagram block, its slash items, files pasted and
 dropped; `resolveFileUrl` turns `files/…` into data URLs; a block just inserted opens its editor: `openers`, `openOnMount`);

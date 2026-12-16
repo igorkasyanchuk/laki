@@ -31,6 +31,17 @@ test('no * or :not() under a :has() in our stylesheets', () => {
   assert.ok(under.test('.page-body:has(.bn-container) :is(.notes-side > *'))
 })
 
+// E8: :has() on the document's root: each change anywhere weighs every element again
+test('no :has() on :root or html in our stylesheets', () => {
+  const dir = new URL('../src/renderer/src/', import.meta.url)
+  const root = /(?:^|[\s,>+~(])(?::root|html)(?:[.#[][^\s:,{]*)*:has\(/
+  const files = readdirSync(dir, { recursive: true }).map(String).filter(f => f.endsWith('.css'))
+  assert.ok(files.length > 20)
+  for (const f of files) for (const sel of readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{};]+(?=\{)/g) ?? []) assert.ok(!root.test(sel), `${f}: ${sel.trim()}: start at .app, or mark the frame`)
+  for (const bad of [':root:has(.app.electron:not(.full)) .x', 'html:has(dialog)', ".a, html.mac:has(.b)", ':root[data-x]:has(.y)']) assert.ok(root.test(bad), bad)
+  for (const ok of ['.app:has(.x) .y', ':root[data-look] .x:has(.y)']) assert.ok(!root.test(ok), ok)
+})
+
 // a pseudo-element inherits its element's drag and, last in tree order, drags over its no-drag buttons: Grain's ::after
 // made the rail's buttons a window drag in Electron (no click, no pointer)
 test('no pseudo-element is a drag region', () => {

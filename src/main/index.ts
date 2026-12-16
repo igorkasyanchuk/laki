@@ -18,7 +18,7 @@ import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import { certRefused } from './agentBrowser.ts' // its IPC (browse): registered as it loads
@@ -171,6 +171,12 @@ function googleSignIn(wc: Electron.WebContents) {
 }
 app.on('web-contents-created', (_e, wc) => {
   if (wc.session === session.fromPartition(BROWSER)) googleSignIn(wc)
+  // S40: the windows' offline frames stay where the app put them; and no WebRTC past a proxy (Laki's own pages have none):
+  // a CSP says nothing of either
+  if (wc.getType() === 'window') {
+    wc.on('will-frame-navigate', e => !e.isSameDocument && !allowFrameNavigate(e.frame?.url, e.url) && e.preventDefault())
+    if (![BROWSER, PREVIEW].some(p => wc.session === session.fromPartition(p))) wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp') // a sign-in popup of a page's: as its page
+  }
   wc.on('before-input-event', (_e, i) => holdKey(i)) // Q15: a key with Right Option held for talk is a chord, not talk
   wc.on('will-attach-webview', (e, prefs, params) => {
     delete prefs.preload

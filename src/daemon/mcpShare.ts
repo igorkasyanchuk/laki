@@ -44,6 +44,8 @@ import { register } from './ticks.ts'
 
 const PROTOCOL = '2025-03-26'
 const CALL_MS = 10 * 60_000 // a call's answer, at most (a browser's page load, a long query)
+const INIT_MS = Number(process.env.LAKI_MCP_INIT_MS) || 30_000 // R45: its handshake's: every agent's first call waits on it
+const BUF_MAX = Number(process.env.LAKI_MCP_BUF_MAX) || 10 << 20 // and what it may print with no line ended: past it, it's broken
 const BODY_MAX = 4 << 20
 const IDLE_MS = Number(process.env.LAKI_MCP_IDLE_MS) || 30 * 60_000
 
@@ -188,7 +190,9 @@ function child(s: McpServer): Child {
   const p = spawnOf(s, { ...base, ...(s.env ?? {}) })
   const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), owners: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox, at: Date.now(), id }
   p.stdout!.setEncoding('utf8')
+  let broken = '' // why Laki ended it
   p.stdout!.on('data', (d: string) => {
+    if (broken) return
     c.buf += d
     for (let i; (i = c.buf.indexOf('\n')) >= 0; ) {
       const line = c.buf.slice(0, i).trim()
@@ -205,6 +209,14 @@ function child(s: McpServer): Child {
       else if (m.method === 'notifications/tools/list_changed' || m.method === 'notifications/resources/list_changed') tell(id, s.name, m.method)
       else if (m.method === 'notifications/progress') c.streams.get(String((m.params as { progressToken?: unknown } | undefined)?.progressToken))?.(m)
       else if (m.method === 'notifications/message' && c.streams.size === 1) for (const f of c.streams.values()) f(m) // a log line names no call: only when one is running, never another agent's
+    }
+    if (c.buf.length > BUF_MAX) {
+      c.buf = ''
+      broken = `printed over ${BUF_MAX >= 1 << 20 ? `${BUF_MAX >> 20} MB` : `${BUF_MAX} characters`} with no line ended: Laki ended it`
+      logLine(id, s, `(it ${broken})`)
+      log(`mcp share ${s.name}: ${broken}`)
+      if (kids.get(id) === c) kids.delete(id) // the next call starts another
+      killGroup(p)
     }
   })
   let err = '' // a line not ended yet
@@ -223,13 +235,22 @@ function child(s: McpServer): Child {
     if (kids.get(id) === c) kids.delete(id)
   }
   p.on('exit', code => { // its stderr's last lines first (they come after exit), 500 ms at most (a child of its own may hold it open)
-    const go = () => gone(`ended (code ${code})`)
+    const go = () => gone(broken || `ended (code ${code})`)
     if (p.stderr!.readableEnded) return go()
     const t = setTimeout(go, 500)
     p.stderr!.once('end', () => (clearTimeout(t), go()))
   })
   p.on('error', e => (log(`mcp share ${s.name}: ${e.message}`), gone(`couldn't start: ${e.message}`)))
-  c.init = ask(c, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'laki', version: '1' } }).then(r => (r.error ? (killGroup(p), kids.get(id) === c && kids.delete(id)) : send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r)) // refused: stopped, the next call starts it again
+  c.init = ask(c, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'laki', version: '1' } }, undefined, INIT_MS).then(r => {
+    if (!r.error) return send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r
+    killGroup(p) // refused, or silent: stopped, the next call starts it again
+    if (kids.get(id) === c) kids.delete(id)
+    if (r.error.code !== -32001) return r
+    if (err.trim()) logLine(id, s, err), (err = '') // a prompt it waits at, with no line end
+    const last = (logs.get(id) ?? []).filter(l => !/\(Laki started it/.test(l)).slice(-5)
+    log(`mcp share ${s.name}: ${r.error.message} as it started: stopped`)
+    return { ...r, error: { ...r.error, message: `the shared MCP server ${s.name} gave ${r.error.message} as it started${last.length ? `; its last words:\n${last.join('\n')}` : ''}` } }
+  })
   kids.set(id, c)
   logLine(id, s, `(Laki started it: pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
   log(`mcp share ${s.name}: started (pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
@@ -258,7 +279,7 @@ function tell(id: string, name: string, method: string) {
 }
 const send = (c: Child, m: Rpc) => void c.p.stdin!.write(`${JSON.stringify(m)}\n`)
 // own: the agent's call (its tab and id) and the HTTP request's ids, so its cancel, or the request's end, reaches it (R23)
-function ask(c: Child, method: string, params: unknown, own?: { key: string; ids: Set<number> }): Promise<Rpc> {
+function ask(c: Child, method: string, params: unknown, own?: { key: string; ids: Set<number> }, most = CALL_MS): Promise<Rpc> {
   const id = c.next++
   const st = method === 'initialize' ? undefined : statOf(c.id) // an agent's call, not Laki's own initialize
   const t0 = Date.now()
@@ -266,7 +287,7 @@ function ask(c: Child, method: string, params: unknown, own?: { key: string; ids
   if (own) c.owners.set(own.key, id), own.ids.add(id)
   const done = (m: Rpc) => (own && (c.owners.get(own.key) === id && c.owners.delete(own.key), own.ids.delete(id)), st && ((st.ms += Date.now() - t0), m.error && m.error.code !== -32800 && st.errors++), m) // a cancel (R23): not the server's error
   return new Promise(ok => {
-    const t = setTimeout(() => c.waits.delete(id) && ok(done({ error: { code: -32001, message: `no answer in ${CALL_MS / 60000} minutes` } })), CALL_MS)
+    const t = setTimeout(() => c.waits.delete(id) && ok(done({ error: { code: -32001, message: `no answer in ${most < 60_000 ? `${Math.ceil(most / 1000)} s` : `${most / 60_000} minutes`}` } })), most)
     c.waits.set(id, m => (clearTimeout(t), ok(done(m))))
     send(c, { jsonrpc: '2.0', id, method, params })
   })

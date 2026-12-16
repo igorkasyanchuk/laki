@@ -1,4 +1,4 @@
-- **Phones** (`App.tsx`, `useMedia`): `narrow` (≤640px, under the window's minWidth) puts `.narrow` on `.app` (styles.css' last block: the
+- **Phones** (`App.tsx`, `NARROW`): `narrow` (≤640px, under the window's minWidth) puts `.narrow` on `.app` (styles.css' last block: the
   sidebar as a drawer, one pane per tab, panels and pages over the main area, terminal font at most 11px);
   `touch` (`pointer: coarse`) shows `KeyBar` (Esc, Tab, ⇧Tab, ⌃C, arrows, ⏎ to the focused pane, ⌨ focuses
   xterm's textarea; its buttons never take the focus). Traffic-light paddings are `.electron` only, and App leaves `.electron` off while narrow (a phone-sized window has no room to keep). The drawer:

@@ -257,7 +257,7 @@
     dialog, panels.tsx `MessageManyDialog`, each workspace's first agent tab (as `resolveTarget` picks one) sent `send
     { whenIdle, steer }` through `api.call` (no toast: the failed ones stay, with why, the text kept; no model picker:
     nothing switches a running agent's model); Archive: `wsArchive` `ifClean`
-    each, the dirty ones asked once, Undo restores all; Mute; Move to group, `pickedGroups`, when they share a project
+    each, the dirty ones asked once, Undo restores all; Mute; Move to group, `groupMoves`, when they share a project
     with groups; Delete, asked once, ⌫ or ⌦ too while any is picked outside a field, a terminal, a menu or a dialog, with
     *Also delete their artifacts* when they have some), a drag of a picked row moves them all (`moveIds`); Esc or a plain click clears.
   - Back and forward (`settings.history`, on unless false; Settings › Appearance › Rail): `hist` (a ref: `Place`s, `{ d: dialog, ws }`, `HISTORY_MAX`

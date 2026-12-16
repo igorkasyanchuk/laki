@@ -1,7 +1,7 @@
 ### Disk (Settings › Resources)
 
 `resources.ts` `diskScan`: for each project's workspaces (not a host's), `du -sk` under `nice -n 10`, one path a call
-and two at once at most (`duLimit`), 2 minutes each: a live worktree, the dependency folders in it (`CLONE_DIRS` and
+and two at once at most (`limited`), 2 minutes each: a live worktree, the dependency folders in it (`CLONE_DIRS` and
 .laki.json's `clone`; `shared` when core's `cloneDirs` cloned it, `ws.cloned`), its storage folder; and `git rev-list
 --objects --disk-usage` (git 2.38 on; else left out) of what only its kept turns' refs (`--glob=refs/laki/turns/<ws>/*`)
 or an archive's `refs/laki/archived/<ws>` hold (`--not --branches --tags --remotes`). A path gone meanwhile (du fails)

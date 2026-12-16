@@ -324,7 +324,7 @@ test('try it with an event: the last one heard, else a sample; its variables and
   assert.deepEqual([tr.from, tr.vars['event.data.y'], tr.last.ws, tr.start], ['last', 'later', 'here', false])
   // kept in <data>/workflow-events.json (0600), each why redacted, and back after a restart
   const kept = join(rig.home, 'data', 'workflow-events.json')
-  assert.equal(statSync(onDisk).mode & 0o777, 0o600)
+  assert.equal(statSync(kept).mode & 0o777, 0o600)
   assert.deepEqual(Object.values(JSON.parse(readFileSync(kept, 'utf8'))).flat().map((e: any) => e.event), ['custom.ship'])
   assert.equal((await rig.rpc('flowEvent', { id: 'ship', project: p.id, use: 'sample' })).from, 'sample', 'a sample when asked')
 
@@ -361,7 +361,7 @@ test('try it with an event: the last one heard, else a sample; its variables and
   const key = `ghp_${'a1B2'.repeat(9)}`
   await rig.rpc('widgetEmit', { name: 'ship', data: { y: 'secret', key }, ws: ws.id })
   const files = () => existsSync(join(rig.data, 'workflow-heard')) ? readdirSync(join(rig.data, 'workflow-heard')).map(f => join(rig.data, 'workflow-heard', f)) : []
-  const onDisk = await until(() => files().find(f => readFileSync(f, 'utf8').includes('"y":"secret"')), 'its body kept', 8000)
+  const onDisk = await until(() => files().find(f => readFileSync(f, 'utf8').includes('"y":"secret"')), 'its body kept', 8000) as string
   assert.ok(!readFileSync(onDisk, 'utf8').includes(key))
   assert.equal(statSync(onDisk).mode & 0o777, 0o600)
   await rig.rpc('widgetEmit', { name: 'big', data: { y: 'x'.repeat(70 << 10) }, ws: ws.id }).catch(() => {}) // over its size: not kept
@@ -371,7 +371,7 @@ test('try it with an event: the last one heard, else a sample; its variables and
   const back = await rig.cli('flow', 'run', 'ship', p.name, '--event', 'custom.ship', '--ws', ws.id, '--dry')
   assert.match(back.out, /^custom\.ship \(the last one heard\)$/m, back.err)
   assert.match(back.out, /secret/)
-  assert.deepEqual((await item()).events.map((e: any) => [e.event, e.why]), [['custom.ship', 'only when: event.data.y equals "go" doesn\'t hold']])
+  assert.deepEqual((await item()).events.map((e: any) => [e.event, e.why]), Array(2).fill(['custom.ship', 'only when: event.data.y equals "go" doesn\'t hold'])) // both
 })
 
 test("a worktree workflow on workspace.new, or on tab.new with a setup script, never starts itself on its own run's worktree", async t => {

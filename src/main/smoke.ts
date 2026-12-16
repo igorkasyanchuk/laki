@@ -2,12 +2,12 @@
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
 import { app, BrowserWindow, clipboard, nativeImage, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
-import { dataDir, rpc } from '../shared/conn.ts'
+import { daemonInfo, dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
@@ -320,6 +320,29 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(() => { const t = document.createElement('div'); t.className = 'toasts'; t.innerHTML = '<div class=\"toast\">A toast over the chat, long enough to reach across</div>'; document.body.append(t); const a = t.firstElementChild.getBoundingClientRect(), b = document.querySelector('.ai-composer .ai-send').getBoundingClientRect(); t.remove(); return a.height > 0 && b.height > 0 && (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) })()")],
     // X18: a page of its own on a line alone: a card with Run (no frame before it), a click makes its sandboxed frame;
     // the Artifacts tab opens it in the app's modal (never a file:// page in the browser); Esc closes it
+    ['offline-frame', async () => {
+      // S40: a bot's page that goes to a server of this Mac by itself (location.href, a data: page on the way): its script
+      // runs, and not one request comes
+      let hits = 0
+      const server = createServer((_q, r) => (hits++, r.end())).listen(0, '127.0.0.1')
+      await new Promise(ok => server.once('listening', ok))
+      const to = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+      const bot = (await rpc<View>('state')).bots![0]
+      const art = join(dataDir(), 'bots', bot.id, 'artifacts')
+      mkdirSync(art, { recursive: true })
+      const bad = `<title>ran</title><script>setTimeout(() => { location.href = ${q(`${to}?said=1`)}; setTimeout(() => { location.href = 'data:text/html,<script>location.href=' + ${q(q(to))} + '</' + 'script>' }, 200) }, 100)</script>`
+      writeFileSync(join(art, 'leaves.html'), bad)
+      const src = `http://127.0.0.1:${daemonInfo()!.port}${(await rpc('botPage', { id: bot.id, path: 'leaves.html' })).src}`
+      await js(`(f => { f.id = 'leaves'; f.sandbox = 'allow-scripts'; f.src = ${q(src)}; document.body.append(f) })(document.createElement('iframe'))`)
+      const frame = () => w.webContents.mainFrame.framesInSubtree.find(f => /\/bot-page\/.*leaves\.html/.test(f.url))
+      await waitFor(async () => (await frame()?.executeJavaScript('document.title')) === 'ran', "the page's script")
+      await nap(900)
+      const there = !!frame()
+      await js("document.getElementById('leaves').remove()")
+      server.close()
+      rmSync(join(art, 'leaves.html'), { force: true })
+      if (hits || !there) throw new Error(`an offline page left: ${hits} request${hits === 1 ? '' : 's'} came${there ? '' : ', its frame is elsewhere'}`)
+    }, async () => true],
     ['bots-page', async () => {
       if (!helper) throw new Error('bots-work made no bot')
       mkdirSync(join(dataDir(), 'bots', helper.bot, 'artifacts'), { recursive: true })

@@ -93,7 +93,7 @@ agent, message, ts}`. `https://` only (plain `http://` to localhost: tests' serv
 A workflow's waits (workflow.ts' `ask` and `unsure`: Ask you, confirm, stuck, a decision; not an agent's ask, its tab
 pushed) are `flowAsk(run, question, options, show)`: a `waiting` push titled *Workflow <name> in <ws> asks you*
 (`webhook.waiting`, a muted workspace's none), the question and `show` in 500 characters, `{ n: i + 1, label }`, and a
-nonce (`nonceFor`, the tab's rule) kept in `awaiting` as `flow` (the run) with its options' JSON; `phoneTick` (`stillAsks`)
+nonce (phone.ts `send`, the tab's rule) kept in `awaiting` as `flow` (the run) with its options' JSON; `phoneTick` (`stillAsks`)
 drops it once `flowHooks.waitKey(id)` (the run's wait's options, none past it) isn't that, and a tap is
 `flowHooks.answer({ id, n: n - 1 })` (`flowAnswer`). Past 3 choices ntfy's actions are the first 2 taps and a `view`
 *More (n)…* to `phone.ts` `remotePage` (main.ts: remote access's origin while it runs and isn't open to anyone with the
