@@ -162,3 +162,8 @@ when.ts `parseAt(…, tz)`, `hours` through `hoursEdge` (the working hours by th
 (`kind: 'timer'`) keeps `tz`; its log line, card and row say both clocks when they differ (`bothClocks`). The inspector shows *Time zone of its waits* for a
 workflow with such a wait. `test/workflow-blocks.test.ts`.
 
+**A call's answer taken along** (W19): `carryFromRun` (W13) held a call block's `steps.<id>.json` to the call block alone, unchanged when only the
+workflow it calls did. Now it finds the block inside that gave it (`jsonFrom`, jsonOf's own pick: the one that left last by the old run's decisions;
+a call in a call, the one at its end) and checks the answer against that block's schema as the files are now; the block or its schema gone, another
+workflow called: dropped, *not carried over: <call> schema changed*. `test/workflow-runs.test.ts`.
+

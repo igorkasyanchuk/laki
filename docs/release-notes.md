@@ -65,6 +65,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - In a voice conversation, another agent's ask waits while the one you talk to works: say "next" or click +1 waiting to hear it.
 - A workflow's waits go by a time zone: its scheduled task's, or the workflow's own (*Time zone of its waits*).
 - *Check first* works for a scheduled workflow and a bot's routine: nothing to do, nothing starts. *Test check* shows the exit, the output and what a run would do.
+- *Run from here* on a workflow that calls another: the called one's answer is left behind when its schema changed, and the log says so.
 
 ## 0.98.0 · Dec 16, 2026
 

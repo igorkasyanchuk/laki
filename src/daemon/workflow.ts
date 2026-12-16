@@ -611,11 +611,13 @@ export async function flowStart(o: Start) {
   for (const k of yours) r.tabs[k] = mine!.id
   if (budget) (r.budget = { ...budget }), (r.flow.budget = { ...budget }) // the run's copy: Give it more raises it by half of this
   else delete r.flow.budget
-  const kept = old && o.from ? carryFromRun({ vars: old.vars, visits: old.visits, blocks: [...old.flow.blocks, ...(old.inner ?? [])] }, [...r.flow.blocks, ...lined.inner]) : undefined // W13: what still fits the file as it is now
+  const kept = old && o.from ? carryFromRun({ vars: old.vars, visits: old.visits, left: old.decisions, blocks: [...old.flow.blocks, ...(old.inner ?? [])] }, [...r.flow.blocks, ...lined.inner]) : undefined // W13: what still fits the file as it is now
   if (old && o.from && kept) Object.assign(r, { first: o.from.block, vars: { ...kept.vars, ...r.vars }, visits: kept.visits, tabs: { ...old.tabs }, ...(old.resume && { resume: { ...old.resume } }) }) // its state, that block next
   runs().push(r)
   say(r, `${wf.name}${r.dry ? ' (dry run)' : ''}: ${task || 'started'}${old ? (o.from ? ` (from run ${old.id}, at ${blockName(blockOf(r, o.from.block)!)})` : ` (again: run ${old.id})`) : ''}`)
-  if (kept?.dropped.length) say(r, `not carried over, as their blocks or schemas changed since: ${kept.dropped.join(', ')}`)
+  const [calls, others] = [true, false].map(c => (kept?.dropped ?? []).filter(k => (blockOf(r, k.slice(6, -5))?.kind === 'call') === c)) // steps.<id>.json; W19: a call's, its workflow's schema
+  for (const k of calls) say(r, `not carried over: ${k.slice(6, -5)} schema changed`)
+  if (others.length) say(r, `not carried over, as their blocks or schemas changed since: ${others.join(', ')}`)
   if (r.dry && never.length) say(r, `dry run: ${never.join(', ')} would run with bypass permissions (never asks)`)
   if (r.budget) say(r, `budget: ${budgetText(r.budget)}${r.dry ? " (a dry run doesn't stop for it)" : ''}`)
   if (yours.length) say(r, `its ${yours.map(k => k.slice(4)).join(', ')} blocks in your tab ${mine!.name}`)

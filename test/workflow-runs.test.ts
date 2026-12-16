@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { barsOf, carryFromRun, check, fill, FLOW_ENDED, flowVars, itemsOf, itemVars, lastJson, outsideVar, parse, toFile } from '../src/shared/workflow.ts'
-import { fresh, until } from './helpers.ts'
+import { fresh, openrouter, reply, until } from './helpers.ts'
 import { FLOW } from './flows.ts'
 
 const TWICE = `# Twice
@@ -687,16 +687,16 @@ test('carryFromRun: a JSON answer only where it fits its block’s schema now, a
   const schema = { type: 'object', required: ['risk'], properties: { risk: { enum: ['low', 'high'] } } }
   const llm = (id: string, more = {}) => ({ id, kind: 'llm' as const, text: 'go', schema, ...more })
   const old = {
-    blocks: [llm('triage'), llm('gone'), { id: 'fix', kind: 'agent' as const, text: 'fix' }, { id: 'list', kind: 'each' as const, children: [llm('one')] }, { id: 'sub', kind: 'call' as const }],
-    vars: { 'inputs.who': 'bob', branch: 'x', 'steps.triage.output': 'words', 'steps.triage.json': '{"risk":"low"}', 'steps.triage.json.risk': 'low', 'steps.gone.json': '{"risk":"low"}', 'steps.gone.json.risk': 'low', 'steps.list.items[0].json': '{"risk":"high"}', 'steps.list.items[0].json.risk': 'high', 'steps.sub.json': '{"a":1}', 'steps.sub.json.a': '1' },
+    blocks: [llm('triage'), llm('gone'), { id: 'fix', kind: 'agent' as const, text: 'fix' }, { id: 'list', kind: 'each' as const, children: [llm('one')] }, { id: 'sub', kind: 'call' as const, workflow: 'Other' }, llm('sub/in')],
+    vars: { 'inputs.who': 'bob', branch: 'x', 'steps.triage.output': 'words', 'steps.triage.json': '{"risk":"low"}', 'steps.triage.json.risk': 'low', 'steps.gone.json': '{"risk":"low"}', 'steps.gone.json.risk': 'low', 'steps.list.items[0].json': '{"risk":"high"}', 'steps.list.items[0].json.risk': 'high', 'steps.sub/in.json': '{"risk":"high"}', 'steps.sub/in.json.risk': 'high', 'steps.sub.json': '{"risk":"high"}', 'steps.sub.json.risk': 'high' },
     visits: { triage: 2, gone: 1, fix: 3, list: 1 },
   }
   const now = (blocks: object[]) => carryFromRun(old as never, blocks as never)
   assert.deepEqual(now(old.blocks), { vars: old.vars, visits: old.visits, dropped: [] }, 'nothing changed: all of it')
   // another schema: the answer that no longer matches goes with its fields; a block taken out or changed counts from 0
-  const r = now([llm('triage', { schema: { ...schema, required: ['risk', 'why'] } }), { id: 'fix', kind: 'agent', text: 'fix it' }, old.blocks[3], { id: 'sub', kind: 'call', call: 'other' }])
+  const r = now([llm('triage', { schema: { ...schema, required: ['risk', 'why'] } }), { id: 'fix', kind: 'agent', text: 'fix it' }, old.blocks[3], { id: 'sub', kind: 'call', workflow: 'Another' }, llm('sub/in')])
   assert.deepEqual(r.dropped, ['steps.triage.json', 'steps.gone.json', 'steps.sub.json'])
-  assert.deepEqual(Object.keys(r.vars), ['inputs.who', 'branch', 'steps.triage.output', 'steps.list.items[0].json', 'steps.list.items[0].json.risk'])
+  assert.deepEqual(Object.keys(r.vars), ['inputs.who', 'branch', 'steps.triage.output', 'steps.list.items[0].json', 'steps.list.items[0].json.risk', 'steps.sub/in.json', 'steps.sub/in.json.risk'])
   assert.deepEqual(r.visits, { list: 1 })
   // a schema it still fits: kept, its block's visits not (it's another block now)
   const wider = now([llm('triage', { schema: { type: 'object', properties: { risk: { type: 'string' } } } })])
@@ -706,4 +706,54 @@ test('carryFromRun: a JSON answer only where it fits its block’s schema now, a
   assert.equal(now([llm('sort')]).vars['steps.triage.json'], undefined)
   assert.equal(now([{ id: 'triage', kind: 'llm', text: 'go' }]).vars['steps.triage.json.risk'], undefined)
   assert.deepEqual(carryFromRun({ ...old, vars: { 'steps.triage.json': '{' } } as never, old.blocks as never).dropped, ['steps.triage.json'])
+})
+
+// W19: a call block's answer came from a block of its workflow: held against that block's schema now, though the call
+// block itself ("workflow: Review") is as it was
+test("W19 carryFromRun: a call's JSON goes when the schema that made it, inside its workflow, changed a type or an enum; kept when it still fits", () => {
+  const schema = (risk: object) => ({ type: 'object', required: ['risk'], properties: { risk } })
+  const llm = (id: string, s: unknown) => ({ id, kind: 'llm', text: 'go', ...(s ? { schema: s } : {}) })
+  const call = { id: 'review', kind: 'call', workflow: 'Review' }
+  const levels = schema({ enum: ['low', 'high'] })
+  const old = (json: string, blocks: object[], more = {}) => ({ blocks, visits: {}, vars: { 'steps.review.output': 'done', 'steps.review.json': json, 'steps.review.json.risk': 'x', 'steps.review/judge.json': json, 'steps.review/judge.json.risk': 'x' }, ...more })
+  const keeps = (was: object, now: object[]) => (r => [r.vars['steps.review.json'] !== undefined, r.vars['steps.review.json.risk'] !== undefined, r.vars['steps.review.output']])(carryFromRun(was as never, now as never))
+  const one = old('{"risk":"high"}', [call, llm('review/judge', levels)])
+  assert.deepEqual(keeps(one, [call, llm('review/judge', levels)]), [true, true, 'done'])
+  assert.deepEqual(keeps(one, [call, llm('review/judge', schema({ enum: ['low', 'high', 'none'] }))]), [true, true, 'done'], 'a wider enum: it fits')
+  assert.deepEqual(keeps(one, [call, llm('review/judge', schema({ enum: ['ok', 'bad'] }))]), [false, false, 'done'], 'another enum')
+  assert.deepEqual(keeps(one, [call, llm('review/judge', schema({ type: 'number' }))]), [false, false, 'done'], 'another type')
+  assert.deepEqual(keeps(one, [call, llm('review/judge', undefined)]), [false, false, 'done'], 'no schema now')
+  assert.deepEqual(keeps(one, [call, llm('review/other', levels)]), [false, false, 'done'], 'that block gone')
+  assert.deepEqual(keeps(one, [{ ...call, workflow: 'Audit' }, llm('review/judge', levels)]), [false, false, 'done'], "another workflow's")
+  // two blocks with answers inside: the one that left last made it
+  const two = old('{"risk":"high"}', [call, llm('review/judge', levels), llm('review/first', schema({ type: 'number' }))])
+  Object.assign(two.vars, { 'steps.review/first.json': '{"risk":1}' })
+  Object.assign(two, { left: [{ block: 'review/first' }, { block: 'review/judge' }] })
+  assert.deepEqual(keeps(two, [call, llm('review/judge', levels)]), [true, true, 'done'])
+  // a call in a call: the block at its end
+  const nested = { blocks: [call, { ...call, id: 'review/in' }, llm('review/in/judge', levels)], visits: {}, vars: Object.fromEntries(['review', 'review/in', 'review/in/judge'].map(x => [`steps.${x}.json`, '{"risk":"low"}'])) }
+  const left = (risk: object) => Object.keys(carryFromRun(nested as never, [...nested.blocks.slice(0, 2), llm('review/in/judge', schema(risk))] as never).vars)
+  assert.deepEqual(left({ enum: ['low'] }), ['steps.review.json', 'steps.review/in.json', 'steps.review/in/judge.json'])
+  assert.deepEqual(left({ type: 'number' }), [])
+})
+
+test('W19: Continue from here after the called workflow changed its schema: its answer is left behind, and the log says so', async t => {
+  const or = await openrouter(t, ['{"risk":"high"}'].map(content => reply({ content }, { prompt_tokens: 1, completion_tokens: 1, cost: 0.001 })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const review = (risk: string) => rig.rpc('flowSave', { id: 'review', text: `# Review\nruns in: main\n\n## start\ninput: none\nnext: judge\n\n## judge\nllm: x/fast\nschema: {"type":"object","required":["risk"],"properties":{"risk":${risk}}}\n> judge\nok: done\nerror: done\n\n## done\nend: success\n` })
+  await review('{"enum":["low","high"]}')
+  await rig.rpc('flowSave', { id: 'main', text: '# Main\nruns in: main\n\n## start\ninput: none\nnext: check\n\n## check\nworkflow: Review\nok: say\nfail: say\n\n## say\nrun: echo "{{steps.check.json.risk}}"\nok: e\nfail: e\n\n## e\nend: success\n' })
+  const ended = async (id: string) => until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id })), 'the end', 20000)
+  const first = await ended((await rig.rpc('flowStart', { workflow: 'main', project: p.id })).id)
+  assert.equal(first.vars['steps.say.output'], 'high')
+  const from = async () => ended((await rig.rpc('flowStart', { from: { run: first.id, block: 'say' } })).id)
+  const same = await from()
+  assert.equal(same.vars['steps.say.output'], 'high')
+  assert.doesNotMatch(same.log.join('\n'), /not carried over/)
+  await review('{"enum":["ok","bad"]}')
+  const r = await from()
+  assert.equal(r.vars['steps.check.json'], undefined)
+  assert.match(r.log.join('\n'), /not carried over: check schema changed/)
 })

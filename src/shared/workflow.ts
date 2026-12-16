@@ -1300,24 +1300,31 @@ export const unmetered = (wf: Workflow, presets: { name: string; agent?: string 
 // W11: the JSON answer (json and json.<field>: X22) the last of these blocks that has one gave, under another's name too
 // (to: a for-each item's steps.<id>.items[n], a call's steps.<id>), as variables to add; left: the run's decisions, the last
 // of them by when each left (a loop back runs an earlier block again)
-export function jsonOf(vars: Record<string, string>, blocks: Pick<Block, 'id' | 'kind' | 'schema'>[], to: string, left: Pick<Decision, 'block'>[] = []): Record<string, string> {
+const jsonFrom = (vars: Record<string, string>, blocks: Pick<Block, 'id' | 'kind' | 'schema'>[], left: Pick<Decision, 'block'>[] = []) => {
   const leftAt = (id: string) => left.findLastIndex(d => d.block === id)
-  const b = [...blocks].sort((x, y) => leftAt(x.id) - leftAt(y.id)).findLast(x => (x.schema || x.kind === 'call') && vars[`steps.${x.id}.json`])
+  return [...blocks].sort((x, y) => leftAt(x.id) - leftAt(y.id)).findLast(x => (x.schema || x.kind === 'call') && vars[`steps.${x.id}.json`])
+}
+export function jsonOf(vars: Record<string, string>, blocks: Pick<Block, 'id' | 'kind' | 'schema'>[], to: string, left: Pick<Decision, 'block'>[] = []): Record<string, string> {
+  const b = jsonFrom(vars, blocks, left)
   if (!b) return {}
   const at = `steps.${b.id}.`
   return Object.fromEntries(Object.entries(vars).flatMap(([k, v]) => (k === `${at}json` || k.startsWith(`${at}json.`) ? [[`${to}.${k.slice(at.length)}`, v]] : [])))
 }
 // W13: what a run goes on with from an ended one, its workflow as it is now (blocks: its calls' too). Its variables as they
 // were, but a schema's JSON answer (steps.<id>.json and its fields, an item's too) only when that block is still there
-// and the answer matches its schema now (a call's: when the block is as it was); and a block's visits (its max: counts
-// them) only when it's as it was. dropped: which answers weren't, for the run's log
-export function carryFromRun(old: { vars: Record<string, string>; visits: Record<string, number>; blocks: Block[] }, now: Block[]): { vars: Record<string, string>; visits: Record<string, number>; dropped: string[] } {
+// and the answer matches its schema now (a call's: W19, the schema now of the block inside it that gave it, while it calls
+// the same workflow); and a block's visits (its max: counts them) only when it's as it was. left: the old run's decisions
+// (jsonOf's). dropped: which answers weren't, for the run's log
+export function carryFromRun(old: { vars: Record<string, string>; visits: Record<string, number>; blocks: Block[]; left?: Pick<Decision, 'block'>[] }, now: Block[]): { vars: Record<string, string>; visits: Record<string, number>; dropped: string[] } {
   const flat = (l: Block[]): Block[] => l.flatMap(x => [x, ...flat(x.children ?? [])])
   const [was, is] = [old.blocks, now].map(l => new Map(flat(l).map(b => [b.id, b])))
   const same = (id: string) => is.has(id) && JSON.stringify(was.get(id)) === JSON.stringify(is.get(id))
-  const ok = (id: string, json: string) => {
+  const ok = (id: string, json: string): boolean => {
     const b = is.get(id)
-    if (b?.kind === 'call') return same(id)
+    if (b?.kind === 'call') {
+      const from = was.get(id)?.workflow === b.workflow ? jsonFrom(old.vars, [...was.values()].filter(x => x.id.startsWith(`${id}/`) && !x.id.slice(id.length + 1).includes('/')), old.left) : undefined
+      return !!from && old.vars[`steps.${from.id}.json`] === json && ok(from.id, json)
+    }
     const schema = (b?.kind === 'each' ? flat(b.children ?? []).findLast(x => x.schema) : b)?.schema
     try {
       return !!schema && !schemaErrors(schema, JSON.parse(json)).length
