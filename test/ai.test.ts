@@ -1872,6 +1872,20 @@ test("shipDraftAi: the branch's diff (secrets masked) and the repo's PR template
   assert.equal(or.hits.length, 2)
 })
 
+test('A35: a tool\'s text cut for the model says so, and how much there is', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  writeFileSync(join(ws.path, 'long.txt'), 'a line of it\n'.repeat(3000))
+  or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_diff', arguments: JSON.stringify({ ws: ws.id }) } }] }), reply({ content: 'Read.' }))
+  await rig.rpc('aiAsk', { text: 'what changed?' })
+  const said = or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'tool').content as string
+  const m = /\n\[truncated: shown 20000 of (\d+) chars\]$/.exec(said)
+  assert.ok(m && Number(m[1]) > 20000 && said.length === 20000 + m[0].length, said.slice(-80))
+})
+
 test("ai: Stop ends a read tool's commands at once (laki_diff's git, SIGTERM), not when they're done; Fast model goes to the quick helpers", async t => {
   const or = await openrouter(t, [])
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })

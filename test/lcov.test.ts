@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { askTests, covered, LCOV_MAX, parseLcov, spans } from '../src/shared/lcov.ts'
+import { DIFF_SHOWN, diffText, statText } from '../src/shared/diffText.ts'
+import { addedIn, untestedText, askTests, covered, LCOV_MAX, parseLcov, spans } from '../src/shared/lcov.ts'
 import { fresh } from './helpers.ts'
 
 const rec = (f: string, ...da: string[]) => `TN:\nSF:${f}\nFN:1,x\n${da.map(d => `DA:${d}`).join('\n')}\nLF:2\nend_of_record\n`
@@ -67,4 +68,29 @@ test('F24: coverage reads the report that is there: the usual places, .laki.json
     await cfg(out)
     assert.equal(await read().catch(e => /inside the workspace/.test(e.message) && null), null, out)
   }
+})
+
+test('A38: the added lines no test ran, by file; a stale report said and not counted; none there', () => {
+  const diff = ['diff --git a/src/cart.ts b/src/cart.ts', '--- a/src/cart.ts', '+++ b/src/cart.ts', '@@ -1,2 +1,4 @@', ' a', '+b', '-c', '+d', ' e', '@@ -38,0 +40,4 @@ x', '+f', '+g', '+h', '+i', 'diff --git a/src/old.ts b/src/old.ts', '@@ -1 +1,2 @@', '+x', ' y', 'diff --git a/README.md b/README.md', '@@ -0,0 +1 @@', '+hi', 'diff --git a/gone.ts b/gone.ts', 'deleted file mode 100644', '@@ -1 +0,0 @@', '-z'].join('\n')
+  assert.deepEqual([...addedIn(diff)], [['src/cart.ts', [2, 3, 40, 41, 42, 43]], ['src/old.ts', [1]], ['README.md', [1]], ['gone.ts', []]])
+  const cov = { path: 'coverage/lcov.info', at: 1, files: { 'src/cart.ts': { hit: [2, 3], miss: [40, 41, 42, 43, 50] }, 'src/old.ts': { hit: [1], miss: [], old: true as const } } }
+  assert.equal(untestedText(diff, cov), 'coverage/lcov.info is older than the latest edit of src/old.ts: run the tests with coverage again for it.\nsrc/cart.ts: 2/6 covered, untested 40-43\nnot in coverage/lcov.info (no test loads them, or they have no code): README.md')
+  assert.equal(untestedText(diff.split('diff --git a/src/old')[0], { ...cov, files: { 'src/cart.ts': { hit: [2, 3, 40, 41, 42, 43], miss: [] } } }), 'src/cart.ts: 6/6 covered')
+  assert.match(untestedText(diff, null), /^No coverage report here: .*coverage\/lcov\.info/)
+  assert.equal(untestedText('', cov), 'no added lines')
+})
+
+test('A35: a diff for a model: its table; whole while it fits; past it the table, what is shown of how much, then its start; one file is whole', () => {
+  const f = (path: string, status = 'M') => ({ path, add: 12, del: 3, status })
+  assert.equal(statText([f('a.ts'), f('b.ts', 'A')]), 'M  a.ts  +12 −3\nA  b.ts  +12 −3\n2 files changed, +24 −6')
+  assert.equal(statText(Array.from({ length: 500 }, (_, i) => f(`${i}.ts`))).split('\n').at(-2), '… 100 more files')
+  const small = { files: [f('a.ts')], diff: 'diff --git a/a.ts b/a.ts' }
+  assert.equal(diffText(small), small.diff)
+  assert.equal(diffText(small, { stat: true }), statText(small.files))
+  const big = { files: [f('a.ts'), f('z.ts')], diff: `diff --git a/a.ts b/a.ts\n${'+x\n'.repeat(60_000)}` }
+  const t = diffText(big)
+  assert.ok(t.startsWith('M  a.ts  +12 −3\nM  z.ts  +12 −3\n2 files changed, +24 −6\n\nShowing 60 KB of 176 KB — call laki_diff with path to inspect a specific file.\n\ndiff --git a/a.ts'), t.slice(0, 200))
+  assert.ok(t.length < DIFF_SHOWN + 300)
+  assert.equal(diffText(big, { path: 'a.ts' }), big.diff)
+  assert.deepEqual([diffText({ files: [], diff: '' }), diffText({ files: [], diff: '' }, { path: 'x.ts' })], ['no changes', 'no changes in x.ts'])
 })

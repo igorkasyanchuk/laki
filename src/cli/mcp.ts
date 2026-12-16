@@ -91,7 +91,7 @@ const more: Tool = {
 // takes, then every daemon method its run calls (test/client-gates.test.ts holds them to gates.ts' CLIENT_READ and
 // CLIENT_SCOPE, and to its run in shared/tools.ts). No extension tools
 export const CLIENT_TOOLS: Record<string, [scope: string, ...methods: string[]]> = {
-  laki_state: ['read', 'state'], laki_screen: ['read', 'screen'], laki_wait: ['read', 'state'], laki_diff: ['read', 'diff', 'overlapCheck', 'state'],
+  laki_state: ['read', 'state'], laki_screen: ['read', 'screen'], laki_wait: ['read', 'state'], laki_diff: ['read', 'diff', 'overlapCheck', 'state', 'coverage'],
   laki_memory: ['read', 'state'], laki_schedules: ['read', 'state'],
   laki_new_workspace: ['create', 'wsNew', 'wsFan'], laki_new_tab: ['create', 'state', 'tabNew'],
   laki_send: ['send', 'send'], laki_ask_agent: ['send', 'state', 'send'],
@@ -295,7 +295,7 @@ async function readResource(uri: unknown) {
   const [, , id, what] = m
   let text: string
   if (what === 'diff') {
-    const d = String(await toolRun('laki_diff', { ws: id }))
+    const d = String(await toolRun('laki_diff', { ws: id, whole: true }))
     const bytes = Buffer.byteLength(d)
     text = bytes > DIFF_MAX ? `${Buffer.from(d).subarray(0, DIFF_MAX).toString('utf8').replace(/\uFFFD$/, '')}\n… cut at 200 KB of ${Math.round(bytes / 1024)} KB: laki diff ${id} has all of it` : d
   } else if (what === 'plan') {

@@ -820,7 +820,9 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
   try {
     if (!tool) throw new Error(`no tool ${name}`)
     const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(args ?? {}))
-    return (typeof r === 'string' ? r : JSON.stringify(r)).slice(0, tool.max ?? TOOL_TEXT)
+    const text = typeof r === 'string' ? r : JSON.stringify(r)
+    const max = tool.max ?? TOOL_TEXT
+    return text.length > max ? `${text.slice(0, max)}\n[truncated: shown ${max} of ${text.length} chars]` : text
   } catch (e) {
     return `failed: ${(e as Error).message}`
   }

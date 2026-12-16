@@ -1,6 +1,8 @@
 // F24: an LCOV report (c8's, nyc's, vitest's, coverage.py's, cargo llvm-cov's, SimpleCov's…) against a diff: which of the
 // lines it adds a test ran. The daemon reads the file (files.ts coverage), the window marks the lines (Covered.tsx). Pure:
 // test/lcov.test.ts. Its paths are whatever wrote it: only ones inside the workspace, and asked for, are kept
+import { diffPath } from './diffPath.ts'
+
 export const LCOV_MAX = 32 << 20
 export type FileCov = { hit: number[]; miss: number[]; old?: true } // old: the file changed after the report: its lines may have moved
 export type Coverage = { path: string; at: number; files: Record<string, FileCov> }
@@ -61,4 +63,39 @@ export function spans(lines: number[]): string {
 export function askTests(file: string, missed: number[]): string {
   const one = new Set(missed).size === 1
   return `Write tests for line${one ? '' : 's'} ${spans(missed)} of ${file}: no test runs ${one ? 'it' : 'them'} yet. Test what the code does, not only that it runs.`
+}
+
+// A38: a diff's added lines, by file, as the new side numbers them
+export function addedIn(diff: string): Map<string, number[]> {
+  const out = new Map<string, number[]>()
+  let now: number[] | undefined
+  let n = 0 // the next line's number; 0: in a file's header
+  for (const l of diff.split('\n')) {
+    if (l.startsWith('diff --git ')) (now = []), (n = 0), out.set(diffPath(l) ?? '', now)
+    else if (l.startsWith('@@')) n = Number(/\+(\d+)/.exec(l)?.[1] ?? 0)
+    else if (!n) continue
+    else if (l[0] === '+') now?.push(n++)
+    else if (l[0] === ' ') n++
+  }
+  return out
+}
+// A38: laki diff --untested, laki_diff's untested: what no test ran of the lines a branch adds, a line a file, by the
+// report that's there (c: files.ts coverage; null: none). A file changed after it has moved lines: said, never counted
+export function untestedText(diff: string, c: Coverage | null): string {
+  const added = new Map([...addedIn(diff)].filter(([, l]) => l.length))
+  if (!added.size) return 'no added lines'
+  if (!c) return `No coverage report here: Laki reads coverage/lcov.info or lcov.info (or the path in .laki.json's "coverage"). Run the tests with coverage as LCOV, then ask again.`
+  const all = [...added.keys()]
+  const old = all.filter(f => c.files[f]?.old)
+  const out = all.filter(f => !c.files[f])
+  const rows = all.flatMap(f => {
+    if (!c.files[f] || c.files[f].old) return []
+    const r = covered(added.get(f)!, c.files[f])
+    return r.of ? [`${f}: ${r.hit}/${r.of} covered${r.missed.length ? `, untested ${spans(r.missed)}` : ''}`] : []
+  })
+  return [
+    ...(old.length ? [`${c.path} is older than the latest edit of ${old.slice(0, 10).join(', ')}${old.length > 10 ? ` and ${old.length - 10} more` : ''}: run the tests with coverage again for ${old.length === 1 ? 'it' : 'them'}.`] : []),
+    ...rows,
+    ...(out.length ? [`not in ${c.path} (no test loads them, or they have no code): ${out.slice(0, 20).join(', ')}${out.length > 20 ? ` and ${out.length - 20} more` : ''}`] : []),
+  ].join('\n') || 'no added line has code a report counts'
 }

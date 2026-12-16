@@ -541,7 +541,8 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki screen <ws>[/<tab>] --lines 200                  # read what an agent shows, nothing typed
     laki wait <ws>… [--timeout 10m]                       # until none of them works: a line each, idle (its answer's start), waiting (what it asks) or stuck (why, the next step); exit 0, 2 (one waits or is stuck), 3 (timed out)
     laki send <ws>[/<tab>] '…'                            # a follow-up, queued until its turn ends (--steer: into the turn; --interrupt: stop it, then send)
-    laki diff <ws> [--uncommitted]                        # what it changed
+    laki diff <ws> [--uncommitted]                        # what it changed (--stat: its files first, when it's big; -- <file>: one file's)
+    laki diff . --untested                                # (your own) the added lines no test ran, from the coverage report (LCOV): before you say done
     laki overlaps .                                       # (a worker's own) who else edits the same lines now: before a wide edit, and before it says done
     laki limits [--agent claude] [--json]                 # how much of each plan is used and when it resets: before long work, pick the agent or account with room left
     laki limits --use-reset [account]                     # a Codex account's plan-limit reset spent: the user says yes on Laki's card first; only when they asked for it

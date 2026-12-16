@@ -8,6 +8,8 @@ import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_FORMAT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { type Collision, overlapLines } from './overlap.ts'
+import { diffText } from './diffText.ts'
+import { untestedText } from './lcov.ts'
 import { AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
@@ -431,14 +433,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Message an agent',
     does: 'write', world: true,
     description: "Type a message into an agent's tab, as if the user typed it and pressed Enter. mode: queue (the default: after its turn, now when it's idle), steer (into its running turn, where the agent reads messages while it works; else its turn is stopped first) or interrupt (its turn stopped, then sent). The result says which happened. Agents only, and never into a question one asks the user. Another workspace's tab: the user is asked first.",
-    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'], description: 'queue (default), steer or interrupt' }, files: { type: 'array', items: { type: 'string' }, description: "a bot's only: files of its artifacts or folders, copied where the agent reads them (their paths after the text)" } }, ['target', 'text']),
+    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: { type: 'array', items: { type: 'string' }, description: "a bot's only: files of its artifacts or folders, copied where the agent reads them (their paths after the text)" } }, ['target', 'text']),
     run: async a => sentLine(await rpc('send', { target: a.target, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)), // another workspace's: the user is asked first
   },
   {
     name: 'laki_suggest',
     title: 'Suggest a task',
     does: 'write',
-    description: "Suggest a task you noticed outside your own (a flaky test, a bug next door) instead of starting it: a card in Laki under your tab, which the user starts as a workspace of its own, edits first or dismisses; nothing starts without them. title: a few words; prompt: what an agent doing it would get, whole; why: what you saw. The same title while open is the same card; one the user dismissed is refused. withdraw: an id of yours they haven't answered. Work the user asked you for goes to laki_new_workspace instead.",
+    description: "Suggest a task you noticed outside your own (a flaky test, a bug next door) instead of starting it: a card under your tab, which the user starts as a workspace of its own, edits first or dismisses; nothing starts without them. The same title while open is the same card; one the user dismissed is refused. Work the user asked you for goes to laki_new_workspace instead.",
     inputSchema: obj({ title: str('a few words'), prompt: str('the task, whole, for an agent of its own'), why: str('what you saw that makes it worth doing'), withdraw: str('instead: the id of a suggestion of yours to take back') }),
     run: a => rpc('suggest', a.withdraw ? { withdraw: a.withdraw, ws: process.env.LAKI_WORKSPACE } : { title: a.title, prompt: a.prompt, why: a.why, ws: process.env.LAKI_WORKSPACE }),
   },
@@ -547,7 +549,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_alert',
     title: 'Alert the user',
     does: 'write',
-    description: "An important alert for the user: a card at the bottom right of their screen, over every app, until they close it. Only when they ask for one (\"show me an important alert\", \"ask me with a Laki alert\") or their instructions say when; never for routine news (a PR reviewed, a task done: Laki shows those). Its text is Markdown. With choices (up to 6) it waits for their pick, up to 30 minutes, and returns it (choice), or closed / timedOut; without, it shows and returns.",
+    description: "An important alert for the user: a card at the bottom right of their screen, over every app, until they close it. Only when they ask for one or their instructions say when; never for routine news (a PR reviewed, a task done: Laki shows those). Its text is Markdown. With choices (up to 6) it waits for their pick, up to 30 minutes, and returns it (choice), or closed / timedOut; without, it shows and returns.",
     inputSchema: obj({ text: str('what it says, up to 600 characters: the question or the news'), title: str('a few words over it (default: your workspace and tab)'), choices: { type: 'array', items: { type: 'string' }, description: 'the answers to pick from, up to 6: Ship, Wait' } }, ['text']),
     run: a => rpc('alertShow', { text: a.text, title: a.title, choices: a.choices, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000),
   },
@@ -936,9 +938,16 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_diff',
     title: "A workspace's diff",
     does: 'read',
-    description: "A workspace's changes against its base, a unified diff; uncommitted: against HEAD; overlaps: who else edits those lines.",
-    inputSchema: obj({ ws: str('a workspace id'), uncommitted: { type: 'boolean' }, overlaps: { type: 'boolean' } }, ['ws']),
-    run: async a => a.overlaps === true ? overlapLines(await rpc<Collision[]>('overlapCheck', { ws: a.ws }), await rpc<View>('state'), to => `laki_send to ${to}`) : (await rpc('diff', { ws: a.ws, uncommitted: a.uncommitted === true })).diff || 'no changes',
+    max: 20000,
+    description: "A workspace's changes against its base, a unified diff (a big one: its files, then its start); uncommitted: against HEAD; stat: each file's + and −; path: one file's; untested: added lines no test ran (LCOV); overlaps: who else edits those lines.",
+    inputSchema: obj({ ws: str('a workspace id'), path: { type: 'string' }, stat: { type: 'boolean' }, uncommitted: { type: 'boolean' }, untested: { type: 'boolean' }, overlaps: { type: 'boolean' } }, ['ws']),
+    run: async a => {
+      if (a.overlaps === true) return overlapLines(await rpc<Collision[]>('overlapCheck', { ws: a.ws }), await rpc<View>('state'), to => `laki_send to ${to}`)
+      const path = typeof a.path === 'string' && a.path ? a.path : undefined
+      const d = await rpc('diff', { ws: a.ws, uncommitted: a.uncommitted === true, ...(path && { path }) })
+      if (a.whole === true) return d.diff || 'no changes' // mcp.ts' laki://ws/<id>/diff: its own cut
+      return a.untested === true ? untestedText(d.diff, await rpc('coverage', { ws: a.ws, paths: d.files.map((f: { path: string }) => f.path) })) : diffText(d, { stat: a.stat === true, path })
+    },
   },
   {
     name: 'laki_schedules',
@@ -1403,7 +1412,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_stop',
     title: "Stop an agent's turn",
     does: 'write',
-    description: "Stop an agent's turn, as the user's Stop (Esc): it stops what it's doing and waits for them; its chat and work stay, messages queued for it are held (its tab's Resume sends them), and a message (laki_send) starts it again. Only when the user asks you to stop it. target: a workspace id (its agent) or <ws>/<tab>.",
+    description: "Stop an agent's turn, as the user's Stop (Esc): its chat and work stay, messages queued for it are held (its tab's Resume sends them), and a message (laki_send) starts it again. Only when the user asks you to stop it.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>') }, ['target']),
     run: async a => {
       const v: View = await rpc('state')
@@ -1517,7 +1526,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_find',
     title: 'Find sessions',
     does: 'read',
-    description: "Find sessions (workspaces with their tabs) by what the user calls them, best match first: words matched against each one's name, branch, project, group, tab names and @names, its PR's title and its agent's last answer. Filters: project, group, status (running, waiting, idle, done: finished unseen), agent, pr (its PR merged, open or closed; none: no PR). With no words: the newest first (last: how many, for \"the last 3 sessions\"); with a filter and no words, every one that fits. found: how many fit (more than listed: the rest exist). Several close matches, or none: ask the user which (laki_ask) instead of guessing.",
+    description: "Find sessions (workspaces with their tabs) by what the user calls them, best match first: by name, branch, project, group, tab names and @names, the PR's title and the agent's last answer. status done: finished unseen. With no words: the newest first (last: how many); with a filter and no words, every one that fits. found: how many fit. Several close matches, or none: ask the user which (laki_ask) instead of guessing.",
     inputSchema: obj({ query: str('the words the user used (empty: by time)'), project: str('a project id or name'), group: str("a sidebar group's name"), status: { type: 'string', enum: ['running', 'waiting', 'idle', 'done'] }, agent: str('claude, codex…'), pr: { type: 'string', enum: ['merged', 'open', 'closed', 'none', 'any'], description: "its PR's state (none: no PR; any: has one)" }, last: { type: 'number', description: 'how many (default 10; with a filter and no words: all, 50 at most)' } }),
     max: 12000,
     run: async a => findSessions(await state(rpc), a),

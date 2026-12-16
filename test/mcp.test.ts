@@ -3,7 +3,7 @@
 // unsubscribe; memory can't be subscribed to. Over stdio: the extensions' tools by a look every LAKI_MCP_WATCH_MS, the
 // resources by the daemon's viewTick (told within 500 ms with no looks at all)
 import assert from 'node:assert/strict'
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
@@ -159,6 +159,29 @@ test('laki mcp: structuredContent for a read; notifications/progress for a slow 
   assert.equal(c.said('notifications/progress').length, n, 'none without a progressToken, none after an answer')
   c.send({ id: 4, method: 'tools/call', params: { name: 'laki_diff', arguments: { ws: ws.id } } })
   assert.equal((await c.answer(4)).result.structuredContent, undefined, 'a text answer: text only')
+
+  // A35, A38: its table, one file's, a big one's start, and the added lines no test ran; as the CLI's
+  let id = 10
+  const diff = async (args: object) => (c.send({ id: ++id, method: 'tools/call', params: { name: 'laki_diff', arguments: { ws: ws.id, ...args } } }), (await c.answer(id)).result.content[0].text as string)
+  mkdirSync(join(ws.path, 'src'), { recursive: true })
+  writeFileSync(join(ws.path, 'src/cart.ts'), 'a\nb\nc\nd\n')
+  writeFileSync(join(ws.path, 'big.txt'), 'a line of it\n'.repeat(9000))
+  assert.match(await diff({ stat: true }), /^A  src\/cart\.ts  \+4 −0$/m)
+  const all = await diff({})
+  assert.match(all, /files? changed, .*\n\nShowing 60 KB of 1\d\d KB — call laki_diff with path to inspect a specific file\.\n\ndiff --git /)
+  const one = await diff({ path: 'src/cart.ts' })
+  assert.ok(/\+d$/m.test(one) && !one.includes('big.txt'), one)
+  assert.match(await diff({ path: '../x' }), /a file of the workspace/)
+  assert.match(await diff({ untested: true }), /^No coverage report here/)
+  mkdirSync(join(ws.path, 'coverage'), { recursive: true })
+  writeFileSync(join(ws.path, 'coverage/lcov.info'), 'SF:src/cart.ts\nDA:1,1\nDA:2,1\nDA:3,0\nDA:4,0\nend_of_record\n')
+  assert.match(await diff({ untested: true }), /^src\/cart\.ts: 2\/4 covered, untested 3-4$/m)
+  assert.match((await rig.cli('diff', ws.id, '--untested')).out, /^src\/cart\.ts: 2\/4 covered, untested 3-4$/m)
+  assert.match((await rig.cli('diff', ws.id, '--stat')).out, /files? changed/)
+  const cli = (await rig.cli('diff', ws.id, '--', 'src/cart.ts')).out
+  assert.ok(/\+d$/m.test(cli) && !cli.includes('big.txt'))
+  utimesSync(join(ws.path, 'src/cart.ts'), new Date(), new Date(Date.now() + 5000))
+  assert.match(await diff({ untested: true }), /^coverage\/lcov\.info is older than the latest edit of src\/cart\.ts/)
 })
 
 test('A5: laki mcp tells tools/list_changed by the daemon (viewTick on tools), with no look between; completion/complete fills a template\'s {id} and a prompt\'s arguments', async t => {

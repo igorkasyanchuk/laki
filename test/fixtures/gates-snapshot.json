@@ -2628,6 +2628,7 @@
  },
  "CLIENT_READ": [
   "clientWho",
+  "coverage",
   "diff",
   "overlapCheck",
   "ping",
@@ -2670,6 +2671,7 @@
   "botAnswer": null,
   "botAsk": null,
   "clientWho": null,
+  "coverage": "ws",
   "diff": "ws",
   "overlapCheck": "ws",
   "ping": null,
