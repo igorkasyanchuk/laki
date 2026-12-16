@@ -29,7 +29,7 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote } from './text'
+import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
@@ -602,6 +602,30 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
     </section>
   )
 }
+// A42: the tabs it waits on together: each done or not, till when, and its one wake now
+function BotJoins({ b, view, thread, onErr }: { b: BotView; view: View; thread?: string; onErr: (e: string) => void }) {
+  const list = b.joins?.filter(j => j.thread === thread)
+  return list?.map(j => (
+    <div key={j.id} className="bot-held bot-join small" role="status">
+      <span className="bot-join-tabs">
+        Waits for {j.done.length + (j.lost?.length ?? 0)} of {j.tabs.length}
+        {j.tabs.map(t => {
+          const s = j.done.includes(t.id) ? 'done' : j.lost?.includes(t.id) ? 'stopped' : 'not done yet'
+          const name = `${t.agent} in ${(w => (w ? wsShown(w) : t.ws))(view.workspaces.find(w => w.id === t.ws))}`
+          return (
+            <button key={t.id} type="button" className="link" data-s={s} data-tip={`${name}: ${s}`} aria-label={`${name}: ${s}`} onClick={() => openExternal(wsLink(t.ws, t.id))}>
+              {s === 'done' ? '✓' : s === 'stopped' ? '✕' : '◌'} {t.name}
+            </button>
+          )
+        })}
+      </span>
+      <span className="muted">till {dayClock(j.by)}</span>
+      <button type="button" className="link" data-tip="Its wake-up now, with what is done" onClick={() => (onErr(''), api.call('botShowNow', { id: b.id, join: j.id }).catch(fail(onErr)))}>
+        Wake now
+      </button>
+    </div>
+  ))
+}
 function BotProcLog({ bot, p }: { bot: string; p: NonNullable<BotView['procs']>[number] }) {
   const [log, setLog] = useState<BotProcOut>()
   const [err, setErr] = useState('')
@@ -1170,6 +1194,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
       <div className="ai-dock">
         {!thread && <BotBatches b={b} presets={view.presets} />}
         <BotLiveStrip b={b} view={view} thread={thread?.id} onTasks={onTasks} onErr={setErr} />
+        <BotJoins b={b} view={view} thread={thread?.id} onErr={setErr} />
         {!!d?.queue?.length && (
           <div className="ai-queue" aria-label="Waiting to be sent">
             <span className="muted small">{d.busy ? 'Sent together when this answer ends:' : 'Sending…'}</span>

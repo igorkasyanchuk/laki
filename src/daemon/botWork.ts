@@ -32,7 +32,7 @@ import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { botsNewDay, botsWake, botAdd, botDraft, botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -75,14 +75,16 @@ function mine(bot: unknown): Bot {
 
 // ---------- check-ins: a one-off wake-up at its time, into its chat as Laki's line (bots.ts botReport, as a workspace's
 // event is); BOT_WAKES at most. Listed in the Tasks tab with Cancel (botSet wakes)
-export function botWake(o: { bot?: string; in?: string; at?: string; note?: string; cancel?: string }) {
+export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: string; note?: string; cancel?: string; tabs?: unknown; by?: unknown }) {
   const b = mine(o.bot)
+  if (o.tabs !== undefined) return joinSet(b, { tabs: o.tabs, by: o.by, note: line(o.note, 200), chat: o.botChat }) // A42
   if (o.cancel) {
+    if (joinCancel(b, o.cancel)) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
     b.wakes = b.wakes?.filter(w => w.id !== o.cancel)
     if (!b.wakes?.length) delete b.wakes
     return done({ wakes: b.wakes ?? [] })
   }
-  if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [] }
+  if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
   const at = parseAt(o.at ?? `in ${String(o.in).replace(/^in /, '')}`, now())
   if (typeof at !== 'number') throw new Error(at.error)
   if (at <= now()) throw new Error('a time to come')
@@ -98,6 +100,7 @@ const WAIT_CHECK = 3 * 86400e3
 const quietWas = new Set<string>() // K5: the bots quiet at the last tick
 export function botsTick(t = now()) {
   let moved = false
+  joinTick(t) // A42
   for (const b of state.bots ?? []) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
     if (due.length) {

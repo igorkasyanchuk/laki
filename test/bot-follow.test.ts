@@ -302,3 +302,74 @@ test("A41: a bot reuses only tabs it opened; closes its own done helper with no 
   await sleep(400)
   assert.ok(await has(four), 'touched: stays')
 })
+
+test('A42: four tabs, one wake with what came of each; an error at once, the rest waited on; its time up, Wake now; a restart; done already: said, nothing waited on', async t => {
+  const { or, rig, bot, agent, send, turn, end, hook, heard, lakis, waits, chatOf } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const four = [await agent('claude', 'one'), await agent('claude', 'two'), await agent('claude', 'three'), await agent('claude', 'four')]
+  const joins = async () => (await rig.rpc('state')).bots[0].joins
+  const work = async (xs = four) => {
+    for (const x of xs) await send(x.tab, 'hush: your part'), await turn(x.tab)
+  }
+  const join = async (args: object) => {
+    or.answers.push(call('laki_bot_wake', args), reply({ content: 'I wait.' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'wait for them' })
+    return (await joins())?.at(-1)
+  }
+  const tool = () => JSON.stringify(or.hits.at(-1))
+  // all four: one turn of its, the last of them starting it
+  await work()
+  const j = await join({ tabs: four.map(x => x.ws), by: '2h', note: 'the parts' })
+  assert.deepEqual([j.tabs.map((x: any) => x.id), j.done, j.note], [four.map(x => x.tab), [], 'the parts'])
+  assert.ok(Math.abs(j.by - Date.now() - 2 * 3600_000) < 60_000)
+  const before = or.hits.length
+  for (const [i, x] of four.slice(0, 3).entries()) await end(x.tab, `part ${i + 1} is in`)
+  await sleep(900)
+  assert.equal(or.hits.length, before, 'no wake yet')
+  assert.deepEqual((await joins())[0].done.length, 3)
+  // a restart in between: the three kept
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await rig.start()
+  await sleep(700)
+  assert.deepEqual([(await joins())?.[0]?.done.length, (await lakis()).length], [3, 0])
+  await end(four[3].tab, 'part 4 is in')
+  const said = await heard(1)
+  assert.match(said, /The tabs you wait on together \(the parts\): 4 of 4 done\. What came of them is below/)
+  for (const n of [1, 2, 3, 4]) assert.match(said, new RegExp(`part ${n} is in`))
+  assert.equal((await lakis()).length, 1)
+  assert.deepEqual([await joins(), await waits()], [undefined, []])
+
+  // one stops on an error: told at once; the rest still waited on; then its time is up
+  await work()
+  await join({ tabs: four.map(x => x.tab) })
+  await end(four[0].tab, 'fine')
+  await hook(four[1].tab, 'failed', { hook_event_name: 'StopFailure', error: 'invalid_request', last_assistant_message: 'API Error: 400' })
+  const bad = await heard(2)
+  assert.match(bad, /stopped on an error/)
+  assert.doesNotMatch(bad, /fine/)
+  assert.deepEqual([(await joins())[0].done, (await joins())[0].lost], [[four[0].tab], [four[1].tab]])
+  await rig.rpc('scheduleTick', { now: Date.now() + 25 * 3600_000 })
+  const late = await heard(3)
+  assert.match(late, /time is up, 1 of 4 done, claude in "two" \(repo\) didn't end well, claude in "three" \(repo\) still working, claude in "four" \(repo\) still working/)
+  assert.match(late, /fine/)
+  for (const x of four.slice(2)) await end(x.tab, 'late')
+  await heard(4)
+  await until(async () => !(await waits()).length && !(await chatOf()).busy, 'read')
+
+  // Wake now, yours; done already: said as the tool's answer; what it may not wait on
+  const n = (await lakis()).length
+  await work(four.slice(0, 2))
+  const k = await join({ tabs: [four[0].ws, four[1].ws] })
+  await end(four[0].tab, 'half')
+  await assert.rejects(rig.rpc('botShowNow', { id: bot.id, join: 'nope' }), /that wait is over/)
+  await rig.rpc('botShowNow', { id: bot.id, join: k.id })
+  assert.match(await heard(n + 1), /the user woke you now, 1 of 2 done[^]*half/)
+  await end(four[1].tab, 'the other half')
+  assert.match(await heard(n + 2), /the other half/)
+  assert.equal(await join({ tabs: [four[0].ws, four[1].ws] }), undefined)
+  assert.match(tool(), /claude ended its turn/)
+  await work(four.slice(0, 1))
+  for (const [args, why] of [[{ tabs: Array(9).fill(four[0].ws) }, /1 to 8/], [{ tabs: [four[0].ws], by: '3d' }, /within 24 hours/], [{ tabs: ['nope'] }, /nope/]] as const) {
+    assert.equal(await join(args), undefined)
+    assert.match(tool(), why)
+  }
+})

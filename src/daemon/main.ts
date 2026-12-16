@@ -1858,7 +1858,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if ((method === 'tabNew' || method === 'send') && params && typeof params === 'object') params = { ...params, byBot: bot } // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
-    if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')) // its own close: nothing to tell it
+    if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")

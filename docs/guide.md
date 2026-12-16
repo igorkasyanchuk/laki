@@ -3062,6 +3062,9 @@ by its instructions and memory, does what a card would have asked as its turn en
 a failing PR's merge and your words passed to an agent it leaves to you, and a secret is still yours to type. Your
 words to an agent go verbatim, once, marked as yours. A tab it opened for a helper of its own it closes without asking,
 once the helper is done and only if you never wrote in it; a tab of yours it never reuses, and asks before closing.
+With work handed to several agents it can wait on them together: a line over its box shows each one (✓ done, ◌ not yet, ✕
+stopped) and till when, and it wakes once with what came of them all; an error or a question wakes it at once. *Wake now*
+wakes it with what is done.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
 new kind of action asked once: *Allow once*, *Always: …*, *Deny*) or *Full* (type FULL to turn it on). *Always* says what

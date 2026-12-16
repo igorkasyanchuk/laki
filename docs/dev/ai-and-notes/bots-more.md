@@ -324,3 +324,14 @@ bot still waiting on it but with its end told. `laki_remove` (ai.ts `aiQuestion`
 (botActs.ts `helperClose`, kept as a tab you closed), any other is the card; the Activity row (`BotAct` `tab`, `closed`: its ClosedTab's
 `at`) has *Reopen* while it's kept. `laki_new_tab`'s `close` sets `closeRead`: the same close once the bot's wake with its result was
 answered (bots.ts, after `evDone`).
+
+### One wake for several tabs (A42)
+
+`laki_bot_wake` with `tabs` (8 at most, agents' tabs in the bot's projects) and `by` (a day at most, the default): `joinSet` puts a
+`BotJoin` on `Bot.joins` (5 at most; state.json), and follows each tab it follows no other way. bots.ts `event` gives each event its
+`calm` (a turn that ended as it should, a Done check passed, a PR opened, passed, reviewed or merged): one of a join's tab (a PR's: its
+workspace) is kept with `hold`, in events.json as any, its `to` the chat the join was asked in. `joinEnd` counts the tab (`done`,
+or `lost`: an error, a close, a stop: those, an ask and a limit go at once). The last tab, `by` (`joinTick`, botsTick's) or *Wake now*
+(`botShowNow { id, join }`): `joinOver` lets them go under one line of Laki's, so the bot takes one turn for them all.
+`botsCatchUp` hears a restart's ends for the joins first; its own close of a tab (`joinLeave`) and `cancel` drop it quietly.
+The strip over its box is Bots.tsx `BotJoins`.

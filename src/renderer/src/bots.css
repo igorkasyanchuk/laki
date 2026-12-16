@@ -383,3 +383,8 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-disk i:nth-child(2n) { opacity: 0.6; }
 .bot-disk i:nth-child(3n) { opacity: 0.35; }
 .bot-disk-row { padding: 0; }
+/* A42: the tabs it waits on together */
+.bot-join-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.bot-join-tabs > button { color: var(--muted); }
+.bot-join-tabs > [data-s='done'] { color: var(--done); }
+.bot-join-tabs > [data-s='stopped'] { color: var(--error); }

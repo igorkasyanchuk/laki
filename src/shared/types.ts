@@ -1552,6 +1552,7 @@ export type Bot = { id: string; name: string; snooze?: number /* L7: Snooze: til
   tidy?: { at: number; plan: TidyPlan } // W5: Tidy memory's plan waiting for your Yes (its chat's card: botTidyAnswer)
   never?: true // Never ask: no cards and no questions, it decides by its instructions and memory (ai.ts neverAsks); unset, it ships, merges a green PR and archives on its own and asks for the rest
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
+  joins?: BotJoin[] // A42: tabs it waits on together (laki_bot_wake's tabs), BOT_JOINS at most
   tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most
   router?: true // A26: Entry point: Dispatch decides where the user's message to its main chat goes first (botRoute.ts)
@@ -1603,6 +1604,11 @@ export type BotWaitOn = (typeof BOT_WAIT_ON)[number]
 export type BotFolder = { path: string; write?: true }
 export const BOT_LEVELS = ['laki', 'ask', 'full'] as const
 export type BotLevel = (typeof BOT_LEVELS)[number]
+// A42: one wake-up for several tabs' turns: done: the ones that ended as they should (their ends held in its events till the
+// last), lost: an error, a close, a stop (told at once); by: told then anyway; thread: the side thread it asked in
+export type BotJoin = { id: string; at: number; by: number; tabs: { id: string; name: string; agent: string; ws: string }[]; done: string[]; lost?: string[]; thread?: string; note?: string }
+export const BOT_JOINS = 5
+export const JOIN_TABS = 8
 export const BOT_WAKES = 10
 export const BOT_TASKS = 100
 export const BOT_FOLDERS = 10

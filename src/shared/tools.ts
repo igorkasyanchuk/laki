@@ -769,9 +769,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_wake',
     title: 'A check-in (a bot)',
     does: 'write',
-    description: `Only in a bot's chat: a check-in later, into your chat as Laki's line with your note ("in 2h: look at PR #17's checks"). in: 30m, 2h, 3d; or at: tomorrow at 9am, fri at 5pm. ${BOT_WAKES} at most; cancel: one's id; none given: the list.`,
-    inputSchema: obj({ in: str('how long from now: 30m, 2h, 3d'), at: str('or when: tomorrow at 9am'), note: str('what to look at then'), cancel: str("a check-in's id to cancel") }),
-    run: a => rpc('botWake', { in: a.in, at: a.at, note: a.note, cancel: a.cancel }),
+    description: `Only in a bot's chat: a check-in later, into your chat as Laki's line with your note ("in 2h: look at PR #17's checks"). in: 30m, 2h, 3d; or at: tomorrow at 9am, fri at 5pm. ${BOT_WAKES} at most; cancel: one's id; none given: the list. Or tabs: one wake-up once all these agents' turns end (an error or a question at once).`,
+    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or when: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids or <ws>/<tab>' }, by: str('tabs: wake by then anyway: 2h (24h at most)') }),
+    run: a => rpc('botWake', { in: a.in, at: a.at, note: a.note, cancel: a.cancel, tabs: a.tabs, by: a.by }),
   },
   {
     name: 'laki_bot_tasks',
@@ -1000,7 +1000,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_extension_set',
     title: 'Change how an extension shows',
     does: 'write',
-    description: `Change how one of the user's extensions shows (laki_extensions has each one's now): places, where it sits (any of: side, the sidebar; top, the tab bar; status, the status bar; rail and foot, a button on the rail or at the sidebar's foot; desk, a tile on the Desk; panel, a tab of the right panel; row, a mark on each workspace's row, per-workspace ones only), its size in cells, how often it fetches, its full view's size, its refresh button and when it was fetched (hide), and its settings by key. Only what's given changes. Not its network access, its source or a secret setting, and never turning it on: that's the user's (Settings › Extensions, or Laki AI's laki_extension_on).`,
+    description: `Change how one of the user's extensions shows (laki_extensions has each one's now): places, where it sits (side: the sidebar; top: the tab bar; status: the status bar; rail, foot: a button there; desk: a tile; panel: a tab of the right panel; row: a mark on each workspace's row, per-workspace ones only), its size in cells, how often it fetches, its full view's size, its refresh button and when it was fetched (hide), and its settings by key. Only what's given changes. Not its network access, its source or a secret setting, and never turning it on: that's the user's (Settings › Extensions, or Laki AI's laki_extension_on).`,
     inputSchema: obj(
       {
         id: str('its id, from laki_extensions'),
@@ -1390,7 +1390,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_profiles',
     title: 'Agent profiles',
     does: 'write',
-    description: 'The user\'s agent profiles (Settings › Agents & profiles: how each agent starts, picked in every agent menu): list them, or add some or change them by name. Adding: the user sees them with Yes / No and Laki saves them at Yes, not you; end your turn after it. A profile is an agent (claude, codex, gemini, grok, opencode) with an optional model (claude: fable, opus, sonnet, haiku), effort (claude: low…max; codex: minimal…xhigh), perm (claude and codex: auto, acceptEdits, plan, bypassPermissions: "yolo" is bypassPermissions) and fast. Name each as the user called it ("claude yolo").',
+    description: 'The user\'s agent profiles (how each agent starts): list them, or add or change some by name: Laki saves them at the user\'s Yes, not you; end your turn after it. A profile is an agent (claude, codex, gemini, grok, opencode) with an optional model (claude: fable, opus, sonnet, haiku), effort (claude: low…max; codex: minimal…xhigh), perm (claude and codex: auto, acceptEdits, plan, bypassPermissions: "yolo" is bypassPermissions) and fast. Name each as the user called it ("claude yolo").',
     inputSchema: obj({ set: { type: 'array', items: { type: 'object' }, description: 'the profiles to add or change: { "name", "agent", "model"?, "effort"?, "perm"?, "fast"? } each; left out: the list' } }),
     run: async a => (Array.isArray(a.set) && a.set.length ? rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: JSON.stringify(a.set) } }) : (await rpc<View>('state')).presets.map(({ env: _e, args: _a, cmd: _c, ...p }) => p)), // its env, args and command may hold secrets (a token, --api-key): never the model's
   },
@@ -1478,7 +1478,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_open_app',
     title: 'Open an app',
     does: 'write', world: true,
-    description: 'Open an app on the Mac by its name as Applications has it (Safari, Xcode, Simulator, Docker, Slack…), a web address in the browser, or a web address in that app. Only when the user asks you to open or start it, and only a site they named (or localhost): another one, give them the link to click, or ask first with laki_ask. A workspace in their editor, Finder or terminal is laki_open_in; a project\'s own app (its dev server) is laki_script.',
+    description: 'Open an app on the Mac by its name (Safari, Xcode, Docker…), a web address in the browser, or in that app. Only when the user asks you to open or start it, and only a site they named (or localhost): another one, give them the link to click, or ask first with laki_ask. A workspace in their editor, Finder or terminal is laki_open_in; a project\'s own app (its dev server) is laki_script.',
     inputSchema: obj({ app: str("the app's name"), url: str('a web address (http or https)') }),
     run: a => rpc('aiOpenApp', { app: a.app, url: a.url }, 20000),
   },
