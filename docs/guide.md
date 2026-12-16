@@ -4450,7 +4450,7 @@ laki secret "QA sign-in" --field email:plain --field password   # several on one
 laki alert "Ship it?" --choice Ship --choice Wait       # an important card on your screen; prints your pick
 laki notice "fix-login is ready" --to fix-login         # a card in Laki's window, on any page; Open goes to fix-login
 laki screen fix-the-login/claude
-laki screen fix-the-login --reply                       # its agent's whole last answer, from its chat (a TUI's screen cuts a long one); Grok's, Antigravity's: its turn as the terminal kept it
+laki screen fix-the-login --reply                       # its agent's last answer, from its chat (a TUI's screen cuts a long one), its last 20 KB; --full: all of it, --offset <byte>: 20 KB from there; Grok's, Antigravity's: its turn as the terminal kept it, asleep or restarted since too
 laki split [fix-the-login] --dry   # (in a Laki tab: its own workspace) a plan to split its diff into a stack of small ones: up to 5 layers by imports (each builds on the ones before), docs and config first, tests last, none under 40 changed lines; nothing is changed
 laki split [fix-the-login] --apply # makes it: a stacked workspace per layer (no agent, setup skipped), each branch one commit on the one below, the last one the same as its HEAD (checked first); it must be committed; asks unless --yes; Ship opens each one's PR on the one below
 laki diff fix-the-login --stat                          # each changed file's + and −; -- src/login.ts: that file's diff alone; --untested: the added lines no test ran, from the LCOV report there (coverage/lcov.info)

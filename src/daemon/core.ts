@@ -74,6 +74,7 @@ import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, wi
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { phone, phoneLong, prune, pushed, riskTold } from './phone.ts'
+import { lastKeep, screenSaid } from './reply.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
 import { serversView } from './servers.ts'
@@ -3809,7 +3810,7 @@ function loopCount(tab: Tab, r: Runtime, pl: { hook_event_name?: unknown; tool_i
 // newest hook taken (hookAt: a PreToolUse or PostToolUse run in the background, come after the turn's Stop or the next
 // ask) changes no state, only what it says of the plan and links
 const ASYNC_SKEW = 500 // ponytail: a busy Mac's node start; an answer within it (rare) waits for the tool's next hook
-export function turn(p: { tab: string; state: string; payload?: any; at?: number }) {
+export function turn(p: { tab: string; state: string; payload?: any; at?: number; said?: string /* A43: sweepRunning's: an answer read off its screen */ }) {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) return
   const r = rtOf(tab.id)
@@ -3957,10 +3958,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         save()
       }
       const last = pl.last_assistant_message ?? pl['last-assistant-message'] // claude's, codex's
-      if (last) {
-        r.last = String(last)
-        writeFileSync(join(runDir, `${tab.id}.last`), r.last)
-      }
+      if (last) lastKeep(tab.id, (r.last = String(last)))
       const err = pl.error_details ?? pl.error ?? '' // a message as it is: quoted, a limit notice isn't read
       if (p.state === 'failed' || tab.preset !== 'claude') checkLimit(tab, p.state === 'failed' ? `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}` : '')
       // a model the installed claude is too old for (the API's claude_code_version_too_old): kept, said in words
@@ -3993,7 +3991,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       if (state.settings?.contextMeter !== false || state.settings?.costs !== false) setTimeout(() => meterRead(tab, true) && changed(), 1000) // its answer's usage, written by now (both off: none, as meterTick)
       for (const f of turnEnds)
         try {
-          f(tab, { last: last ? String(last) : undefined, limit: r.limit, failed: (p.state === 'failed' || out) && !r.limit, ...(r.failed && goesOn && { again: CONTINUE_MS }) }) // this turn's answer: r.last may be an earlier one's
+          f(tab, { last: last ? String(last) : p.said, limit: r.limit, failed: (p.state === 'failed' || out) && !r.limit, ...(r.failed && goesOn && { again: CONTINUE_MS }) }) // this turn's answer: r.last may be an earlier one's
         } catch (e) {
           log(`turn ${tab.id}: ${(e as Error).message}`)
         }
@@ -4160,7 +4158,7 @@ export function sweepRunning(now = Date.now()) {
     if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) continue // its report outranks what's left on screen
     if (r.bg && t.preset === 'codex') { turn({ tab: t.id, state: 'done' }); continue } // #2: its subagents ended, no turn after them, its screen not busy: done now
     if (screen && now - (r.since ?? 0) > 2 * QUIET) {
-      turn({ tab: t.id, state: 'idle' })
+      turn({ tab: t.id, state: 'idle', said: screenSaid(t.id, s) })
       continue
     }
     if (((r.status = 'idle'), r.escAt)) (r.escAt = undefined), followStopped(t) // an Esc its screen said nothing of

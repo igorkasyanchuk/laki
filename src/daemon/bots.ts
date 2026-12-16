@@ -22,6 +22,7 @@ import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
 import { BOT_JOINS, JOIN_TABS } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
+import { lastKept } from './reply.ts'
 import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -852,10 +853,10 @@ function nextOf(b: Bot): BotNext | undefined {
 // free (several while it worked: one). The daemon's own: each wake counts in Laki AI's AI_AT_ONCE and its spend a day;
 // at most WAKE_MAX per workspace, then one line and no more until your next message (botHeard). Stop, off, Done: none
 const EVENTS_MAX = 20 // queued per bot: the oldest go
-const QUOTE_MAX = 400
+const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how it ended (what's done, what's left)
 // an ask's command, an answer, a check's output, as data under a line: a model reads it and the chat's file keeps it, so
 // secrets' shapes masked
-const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_MAX ? `${t.slice(0, QUOTE_MAX)}…` : t)}`)(redact(text ?? '').trim())
+const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
 export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
@@ -1212,7 +1213,7 @@ function standing(ws: Workspace, tabs: Tab[], whole: boolean) {
       quotes.push(r.perm ? `${r.perm.tool}: ${r.perm.what}` : [ask?.question ?? '', ...(ask?.options ?? []).map(x => `${x.n}. ${x.label}`)].join('\n'))
     } else if (r.failed) says.push(`${a} stopped on an error`), quotes.push(r.failed)
     else {
-      const last = r.last ?? (() => { try { return chatRead({ tab: t.id }).said?.findLast(x => x.who === 'agent')?.text } catch { return undefined } })()
+      const last = r.last ?? (() => { try { return chatRead({ tab: t.id }).said?.findLast(x => x.who === 'agent')?.text } catch { return undefined } })() ?? lastKept(t.id)
       says.push(`${a} ended its turn`)
       if (last?.trim()) quotes.push(`${idle.length > 1 ? `${a}: ` : ''}${last.trim()}`)
     }

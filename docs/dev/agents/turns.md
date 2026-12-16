@@ -156,3 +156,12 @@ waited for. Its PR is scanned once a minute meanwhile, the background refresh of
 first, one `send` `whenIdle` (so behind a queue, a held turn, a spend cap), names from GitHub fenced; nothing in Safe mode till it's
 left. `wakeOff` (rpcGates.ts: your send, or ⏎ typed in its idle terminal) and the strip's × (WakeStrip.tsx) end it, with the workspace's
 `waitingOn` it set. No command of anyone's runs for it.
+
+### A turn's answer, kept (A43, `daemon/reply.ts`)
+
+Each turn's end leaves its answer in `run/<tab>.last` (`lastKeep`: 0600, `redact`ed; gone with the tab): what the hook said, or for
+an agent with no hooks and no chat Laki reads (Grok, Antigravity) its turn off the terminal (`screenSaid`, from `sweepRunning`, as its
+quiet screen ends it), which `turnEnds` now has as `last` too, so a routine, a workflow, a batch and a bot get an answer of theirs.
+`screenReply` (`laki screen --reply`, `laki_screen`'s `reply`) takes its chat first; with none: that file while it's asleep, then the
+turn's rows, then the file again (woken, no turn since), then the screen. `lastCut`: its last 20 KB, said on its first line;
+`full` and `offset` (bytes) ask for more. A bot's quote (bots.ts `quoteOf`) is an answer's first 200 and last 600 characters.

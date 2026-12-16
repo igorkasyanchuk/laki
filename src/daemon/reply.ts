@@ -3,9 +3,51 @@
 // answer scrolls away. No chat to read: opencode's answer as its plugin last reported it (a turn ended); else the turn
 // as the terminal's mirror kept it (session.ts turnLines: from the Enter that began it, the rows a full-screen agent
 // scrolled off too), its frame taken off (turnClean), source 'turn-buffer'; none (no turn begun since it started, a
-// shell): the screen as it is, source 'pty'. ponytail: agy's and grok's own chat files aren't read (none Laki knows of)
-import { resolveTarget, rtOf, screen, sessions } from './core.ts'
+// shell): the screen as it is, source 'pty'. A43: asleep, or woken with no turn since: what its last turn's end left in
+// run/<tab>.last (lastKeep: 0600, secrets' shapes out), source 'kept'. LAST_MAX of it, its end, unless all of it (full) or
+// a place in it (offset) is asked. ponytail: agy's and grok's own chat files aren't read (none Laki knows of)
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeAtomic } from '../shared/conn.ts'
+import { HOOKED, log, resolveTarget, rtOf, runDir, screen, sessions } from './core.ts'
 import { chatRead } from './meters.ts'
+import type { Session } from './session.ts'
+import { asleep } from './resources.ts'
+import { redact } from './share.ts'
+
+// A43: a turn's answer as it ended (core's turn): the hook's, or the one read off its terminal (screenSaid)
+const lastFile = (id: string) => join(runDir, `${id}.last`)
+export function lastKeep(id: string, text: string) {
+  try {
+    writeAtomic(lastFile(id), redact(text), 0o600)
+  } catch (e) {
+    log(`last ${id}: ${(e as Error).message}`) // its turn's end goes on
+  }
+}
+export const lastKept = (id: string) => {
+  try {
+    return readFileSync(lastFile(id), 'utf8').trim()
+  } catch {
+    return '' // no turn ended in it yet
+  }
+}
+// an agent with no hooks and no chat to read (Grok, Antigravity), its turn over: its answer, off its terminal, its prompt's row off
+export function screenSaid(id: string, s: Session) {
+  const rows = s.turnLines()
+  const text = rows && redact(turnClean(rows).replace(/^\s*[>❯›] [^\n]*\n+/, '').trim())
+  if (text) lastKeep(id, text)
+  return text || undefined
+}
+export const LAST_MAX = 20 << 10
+// its last LAST_MAX, said; full: all of it; offset: LAST_MAX from that byte
+export function lastCut(text: string, o: { full?: boolean; offset?: number } = {}) {
+  const b = Buffer.from(text)
+  if (o.full || (b.length <= LAST_MAX && !o.offset)) return text
+  const kb = (n: number) => `${Math.ceil(n / 1024)} KB`
+  const from = o.offset === undefined ? b.length - LAST_MAX : Math.min(Math.max(0, Math.floor(o.offset)), b.length)
+  const part = b.subarray(from, from + LAST_MAX).toString().replace(/^\uFFFD+|\uFFFD+$/g, '') // a character cut in two
+  return `[shown ${o.offset === undefined ? `last ${kb(LAST_MAX)}` : `bytes ${from}-${Math.min(from + LAST_MAX, b.length)}`} of ${o.offset === undefined ? kb(b.length) : b.length}]\n${part}`
+}
 
 const FRAME = /^[\s─━│┃║╭╮╯╰┌┐└┘├┤┬┴┼═╔╗╚╝╠╣╦╩╬▔▁▏▕]*$/ // a box's rows, a rule, nothing
 const SIDE = /^\s*[│┃║▏▕] ?|\s*[│┃║▏▕]\s*$/g // a box's sides around a row
@@ -22,7 +64,12 @@ export function turnClean(rows: string[]): string {
   return out.join('\n').replace(/^\n+/, '')
 }
 
-export async function screenReply(target: string, lines?: number, by?: string): Promise<{ text: string; source: 'transcript' | 'turn-buffer' | 'pty' }> {
+type Reply = { text: string; source: 'transcript' | 'turn-buffer' | 'kept' | 'pty' }
+export async function screenReply(target: string, lines?: number, by?: string, o: { full?: boolean; offset?: number } = {}): Promise<Reply> {
+  const r = await replyOf(target, lines, by)
+  return r.source === 'pty' ? r : { ...r, text: lastCut(r.text, o) }
+}
+async function replyOf(target: string, lines?: number, by?: string): Promise<Reply> {
   const tab = resolveTarget(target)
   const said = (() => {
     try {
@@ -40,8 +87,10 @@ export async function screenReply(target: string, lines?: number, by?: string): 
   if (text) return { text, source: 'transcript' }
   const r = tab.kind === 'agent' ? rtOf(tab.id) : undefined
   if (tab.preset === 'opencode' && r?.last && (r.status === 'idle' || r.status === 'exited')) return { text: r.last, source: 'transcript' } // waiting: mid-turn, r.last the turn before's
+  const last = r && (!HOOKED.has(tab.preset ?? '') || (r.status !== 'running' && r.status !== 'waiting')) ? lastKept(tab.id) : '' // not a turn under way's: its hooks say, or its terminal has that turn's rows below
+  if (last && asleep.has(tab.id)) return { text: last, source: 'kept' }
   const s = tab.kind === 'agent' ? sessions.get(tab.id) : undefined
   const turn = s && (await s.flushed(), s.turnLines())
   const said2 = turn && turnClean(turn)
-  return said2 ? { text: said2, source: 'turn-buffer' } : { text: String(await screen(target, lines, by)), source: 'pty' }
+  return said2 ? { text: said2, source: 'turn-buffer' } : last ? { text: last, source: 'kept' } : { text: String(await screen(target, lines, by)), source: 'pty' }
 }

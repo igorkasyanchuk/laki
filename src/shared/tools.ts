@@ -922,9 +922,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_screen',
     title: "A tab's screen",
     does: 'read',
-    description: "The last lines of a tab's terminal: what the agent or command shows now; reply: its agent's whole last answer from its chat instead (a long one its screen cuts). Another workspace's tab: the user is asked first.",
-    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), lines: { type: 'number', description: 'how many lines (default 40)' }, reply: { type: 'boolean', description: "its agent's whole last answer, from its chat (none: the screen)" } }, ['target']),
-    run: a => (a.reply === true ? rpc<{ text: string; source: string }>('screen', { target: a.target, lines: Number(a.lines) || 40, reply: true }, 150000).then(r => (r.source === 'pty' ? `${r.text}\n[its screen: no chat to read]` : r.text)) : rpc('screen', { target: a.target, lines: Number(a.lines) || 40 }, 150000)),
+    description: "The last lines of a tab's terminal; reply: its agent's last answer from its chat instead (20 KB of its end). Another workspace's tab: the user is asked first.",
+    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), lines: { type: 'number', description: 'how many lines (default 40)' }, reply: { type: 'boolean', description: "none: the screen" }, offset: { type: 'number', description: 'reply: 20 KB from this byte' } }, ['target']),
+    run: a => (a.reply === true ? rpc<{ text: string; source: string }>('screen', { target: a.target, lines: Number(a.lines) || 40, reply: true, ...(a.offset !== undefined && { offset: Number(a.offset) }) }, 150000).then(r => (r.source === 'pty' ? `${r.text}\n[its screen: no chat to read]` : r.text)) : rpc('screen', { target: a.target, lines: Number(a.lines) || 40 }, 150000)),
   },
   {
     name: 'laki_wait',

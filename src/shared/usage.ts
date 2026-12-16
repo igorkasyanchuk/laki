@@ -100,9 +100,10 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki show <text> [--open <folder|file|url>…] [--title t]   in a tab: a card under it in Laki, a button per --open
                                               (a folder in Finder, a file in its app, a page in the browser)
   laki screen <ws>[/<tab>] [--lines n]        the bottom of a tab's screen
-  laki screen <ws>[/<tab>] --reply            its agent's whole last answer, from its chat (a long one a TUI's screen
-                                              cuts); no chat (Grok's, Antigravity's): its turn as the terminal kept it,
-                                              the rows a full-screen one scrolled off too; else the screen (--json: source)
+  laki screen <ws>[/<tab>] --reply [--full | --offset <byte>]   its agent's last answer, from its chat (a long one a TUI's
+                                              screen cuts): its last 20 KB, --full all of it, --offset 20 KB from there;
+                                              no chat (Grok's, Antigravity's): its turn as the terminal kept it, or as its
+                                              last turn ended when it slept since; else the screen (--json: source)
   laki screen shot [app] | windows            a screenshot of the iOS Simulator, or of an app's window (its PNG's path)
   laki screen tap <x> <y> | swipe <x1> <y1> <x2> <y2> | type <text> | describe
                                               the simulator's hands, in points (needs idb); describe: its elements

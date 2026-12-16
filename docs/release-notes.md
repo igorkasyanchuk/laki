@@ -57,6 +57,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Spec's item can have a check: the project's test script with words of yours. Laki runs it as the agent says it's done, and ticks it only if it passes.
 - A bot closes the helper tabs it opened itself once they're done, with Reopen in its Activity. It never takes over a tab of yours, and still asks before closing one you wrote in.
 - A bot that handed work to several agents can wait on them together, up to 8 tabs: one wake-up with what came of each, not one per agent. A line over its box shows how far they are, with Wake now.
+- Grok's and Antigravity's last answer is kept as their turn ends: `laki screen --reply`, bots, routines and workflows read it, asleep or restarted too. A long answer gives its last 20 KB (`--full`: all of it), and a bot hears how an answer ended, not only how it began.
 
 ## 0.98.0 · Dec 16, 2026
 
