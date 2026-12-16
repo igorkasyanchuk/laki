@@ -46,6 +46,18 @@ export function pillRect(d: Display, notchWidth?: number): Rect {
 export const CARD_W = 400
 export const cardRect = (pill: Rect, h: number, flush = false): Rect => (w => ({ x: Math.round(pill.x + pill.width / 2 - w / 2), y: flush ? pill.y : pill.y + pill.height + 4, width: w, height: Math.round(h) }))(Math.max(CARD_W, pill.width))
 
+// V41: the card under a notch going from one height to another: its window as tall as the taller all the way (win), the
+// shape drawn in it by a clip from its bottom (clip0 to clip1), the content never scaled. Meanwhile only what is drawn
+// for sure takes clicks (solid: from the top down); a change under GROW_MIN is made at once (undefined)
+export const GROW_MIN = 24
+export const GROW_MS = 350
+export function islandGrow(from: number, to: number, radius = 22) {
+  if (!(from > 0) || Math.abs(to - from) < GROW_MIN) return
+  const win = Math.max(from, to)
+  const clip = (h: number) => `inset(0px 0px ${Math.round((win - h) * 10) / 10}px 0px round 0px 0px ${radius}px ${radius}px)`
+  return { win, solid: Math.min(from, to), clip0: clip(from), clip1: clip(to) }
+}
+
 // the cards to show, one at a time: those that ask first, then the finished ones, each newest first (at: since when)
 export type Needs = { tab: string; status?: string; at?: number }
 export const cardQueue = <F extends Needs>(items: F[]) =>

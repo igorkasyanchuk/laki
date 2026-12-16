@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLine, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { islandGrow, followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLine, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -44,6 +44,17 @@ test('island: a notch from the menu bar, the pill in it or under the menu bar, t
   assert.deepEqual([f.y, f.height, f.x + f.width / 2], [p.y, 180, p.x + p.width / 2])
   const g = cardRect(q, 180, hasNotch(external))
   assert.equal(g.y, q.y + q.height + 4)
+})
+
+test('V41: the card going to another height: a window as tall as the taller, the shape clipped in it, clicks on what is drawn only', () => {
+  const g = islandGrow(32, 232)!
+  assert.deepEqual([g.win, g.solid], [232, 32])
+  assert.match(g.clip0, /^inset\(0px 0px 200px 0px round 0px 0px 22px 22px\)$/)
+  assert.match(g.clip1, /^inset\(0px 0px 0px 0px /)
+  const s = islandGrow(232, 120)!
+  assert.deepEqual([s.win, s.solid, /0px 0px (\d+)px/.exec(s.clip0)![1], /0px 0px (\d+)px/.exec(s.clip1)![1]], [232, 120, '0', '112'], 'smaller: from whole to clipped, then the window follows')
+  assert.equal(islandGrow(200, 210), undefined, 'a line more: at once')
+  assert.equal(islandGrow(0, 200), undefined, 'nothing drawn before')
 })
 
 test('island: asks first, then finished ones, each newest first; the dots', () => {

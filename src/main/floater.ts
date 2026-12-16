@@ -8,7 +8,7 @@ import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { followDelay, FOLLOW_MS } from '../shared/island.ts'
-import { type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
+import { GROW_MIN, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
@@ -387,7 +387,7 @@ function fold() {
   islSent = ''
   if (!isl) return
   isl = null
-  if (floats.at === 'notch' && card && !card.isDestroyed()) card.hide(), card.setFocusable(false)
+  if (floats.at === 'notch' && card && !card.isDestroyed()) card.hide(), card.setFocusable(false), islSolid()
 }
 // the card for a tab (list: the sessions), sent to its window, which says its size (island-size), then shown under the pill
 function island(tab: string, list = false) {
@@ -415,7 +415,7 @@ function islSend(msg: object, same: boolean) {
   islSent = JSON.stringify(msg)
   clearInterval(islTick)
   islTick = setInterval(() => islandEv('tick'), 500)
-  card.webContents.send('island', msg, floats.colors, flush && pill ? pill.height : 0) // flush: the room its top keeps for the notch
+  card.webContents.send('island', msg, floats.colors, flush && pill ? pill.height : 0, !card.isVisible()) // flush: the room its top keeps for the notch; hidden till now: it grows out of the pill
 }
 function islandEv(ev: CardEvent | 'next' | 'prev') {
   if (!isl) return
@@ -460,11 +460,32 @@ function islandFloats() {
   if (next) island(next.tab)
   else fold()
 }
-ipcMain.on('island-size', (e, h: unknown) => {
+// V41: its window taller than what's drawn (it grows or shrinks under the notch): a click under the shape goes to what's
+// under it, by where the pointer is, till its page says it landed (no solid); never longer than a second
+let islHit: ReturnType<typeof setInterval> | undefined
+function islSolid(h?: number) {
+  clearInterval(islHit)
+  islHit = undefined
+  if (!card || card.isDestroyed()) return
+  if (h === undefined) return card.setIgnoreMouseEvents(false)
+  const till = Date.now() + 1000
+  const look = () => {
+    if (!card || card.isDestroyed()) return clearInterval(islHit)
+    const b = card.getBounds()
+    if (Date.now() > till) islSolid()
+    else card.setIgnoreMouseEvents(screen.getCursorScreenPoint().y >= b.y + h, { forward: true })
+  }
+  look()
+  islHit = setInterval(look, 30)
+}
+ipcMain.on('island-size', (e, h: unknown, solid: unknown) => {
   if (!card || e.sender !== card.webContents || !isl || !pill || typeof h !== 'number' || !(h > 0 && h < 900)) return
-  card.setIgnoreMouseEvents(false)
   card.setFocusable(true)
-  card.setBounds(cardRect(pill, h, flush))
+  const r = cardRect(pill, h, flush)
+  // no notch: the card under the pill, its window going to its new height as macOS animates one
+  const glide = !flush && process.platform === 'darwin' && card.isVisible() && !floats.still && !systemPreferences.getAnimationSettings().prefersReducedMotion && Math.abs(card.getBounds().height - r.height) >= GROW_MIN
+  card.setBounds(r, glide)
+  islSolid(typeof solid === 'number' && solid > 0 && solid < h ? solid : undefined)
   if (!card.isVisible()) card.showInactive()
 })
 ipcMain.on('island-ev', (e, ev: unknown) => {

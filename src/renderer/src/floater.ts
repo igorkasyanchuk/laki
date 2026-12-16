@@ -9,7 +9,7 @@
 // The bar opens the other three (window.open): one renderer process for all four.
 import './floater.css'
 import { askScope, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
-import { dotsText, FLOW_WHY, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
+import { dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowAsk, FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
@@ -89,8 +89,8 @@ type Bridge = {
     menuTab: (tab: string) => void
     reply: (tab: string) => void
     answer: (tab: string, n: number, label: string) => Promise<{ error?: string }>
-    onIsland: (cb: (c: IslandCard, colors: Colors, top: number) => void) => void
-    islandSize: (h: number) => void
+    onIsland: (cb: (c: IslandCard, colors: Colors, top: number, fresh: boolean) => void) => void
+    islandSize: (h: number, solid?: number) => void
     islandEv: (ev: string) => void
     flowPick?: (id: string, n: number, q: string) => Promise<{ error?: string }>
     flowOpen?: (id: string) => void
@@ -592,8 +592,35 @@ function pillRender(items: Float[], flow?: FlowChip) {
 function islandPage() {
   const box = document.getElementById('island')!
   let shown: IslandCard | null = null
-  // measured at once: the window is hidden until main has its size, and a hidden page gets no animation frames
-  const fit = () => bridge?.islandSize(box.offsetHeight)
+  // measured at once: the window is hidden until main has its size, and a hidden page gets no animation frames. V41: under
+  // a notch the shape grows or shrinks by a clip (shared/island.ts islandGrow) in a window already as tall as it gets,
+  // which main shrinks as it lands; the new content fades in, never scaled. Motion: None or Reduce motion: at once
+  let tall = 0 // how tall the shape is, or is going to be
+  let opens = 0 // its window was hidden: it grows out of the pill, this tall
+  let flight: { a: Animation; full: number } | undefined
+  const drawn = () => (flight ? flight.full - Number(/inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(box).clipPath)?.[1] ?? 0) : tall)
+  const fit = (fade = false) => {
+    const from = opens || drawn()
+    opens = 0
+    flight?.a.cancel()
+    flight = undefined
+    box.style.minHeight = ''
+    const to = (tall = box.offsetHeight)
+    const calm = document.body.hasAttribute('data-still') || matchMedia('(prefers-reduced-motion: reduce)').matches
+    const g = calm || !box.classList.contains('flush') ? undefined : islandGrow(from, to)
+    if (!g) return bridge?.islandSize(to)
+    if (from > to) box.style.minHeight = `${from}px`
+    bridge?.islandSize(g.win, g.solid)
+    const a = box.animate([{ clipPath: g.clip0 }, { clipPath: g.clip1 }], { duration: GROW_MS, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring-soft').trim() || 'ease-out' })
+    flight = { a, full: g.win }
+    a.onfinish = () => {
+      if (flight?.a !== a) return
+      flight = undefined
+      box.style.minHeight = ''
+      bridge?.islandSize(to)
+    }
+    if (fade) for (const c of box.children) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
+  }
   box.onpointerenter = () => bridge?.islandEv('enter')
   box.onpointerdown = () => bridge?.islandEv('focus') // a press, not a pass: the app in front keeps the keyboard until then
   box.onpointerleave = () => bridge?.islandEv('leave')
@@ -638,10 +665,11 @@ function islandPage() {
     const foot = el('div', '', 'i-foot')
     foot.append(btn('Open its run', '', () => bridge?.flowOpen?.(w.id)), dots)
     box.replaceChildren(h, el('div', w.q, 'i-q long'), ...(FLOW_WHY[w.kind] ? [el('div', FLOW_WHY[w.kind], 'i-sub')] : []), opts, note, foot)
-    fit()
+    fit(true)
   }
-  const onIsland = (c: IslandCard, colors: Colors, top: number) => {
+  const onIsland = (c: IslandCard, colors: Colors, top: number, fresh = false) => {
     islandDraw = () => onIsland(c, colors, top)
+    if (fresh) (opens = top), (tall = 0)
     paint(colors)
     box.classList.toggle('flush', top > 0) // a notch: one shape with the pill, its top clear of the notch
     box.style.setProperty('--top', `${top}px`)
@@ -705,7 +733,7 @@ function islandPage() {
     const peek = f.status === 'done' && f.peek ? [btn(peeked.has(f.tab) ? 'Less' : 'Peek', '', () => (peeked.has(f.tab) ? peeked.delete(f.tab) : peeked.add(f.tab), islandDraw()))] : []
     foot.append(...peek, ...(f.status === 'done' ? [btn('Review changes', '', () => bridge?.open(f.tab, 'changes'))] : []), btn('Open tab', '', () => bridge?.open(f.tab)), dots)
     box.replaceChildren(...parts, note, foot)
-    fit()
+    fit(true)
   }
   bridge?.onIsland(onIsland)
 }

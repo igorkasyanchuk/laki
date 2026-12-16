@@ -190,8 +190,8 @@ contextBridge.exposeInMainWorld('laki', {
     answer: (tab: string, n: number, label: string): Promise<{ error?: string }> => ipcRenderer.invoke('floater-answer', tab, n, label),
     // the island (floaterAt notch): a card or the session list in, its height out; the pointer and keys (enter, leave,
     // esc, next, prev; focus: its keys; pill: a hover on the pill)
-    onIsland: (cb: (c: object, colors: Record<string, string>, top: number) => void) => ipcRenderer.on('island', (_e, c, colors, top) => cb(c, colors, Number(top) || 0)),
-    islandSize: (h: number) => ipcRenderer.send('island-size', h),
+    onIsland: (cb: (c: object, colors: Record<string, string>, top: number, fresh: boolean) => void) => ipcRenderer.on('island', (_e, c, colors, top, fresh) => cb(c, colors, Number(top) || 0, fresh === true)),
+    islandSize: (h: number, solid?: number) => ipcRenderer.send('island-size', h, solid), // solid: while it grows, how far down it takes clicks
     islandEv: (ev: string) => ipcRenderer.send('island-ev', ev),
     flowPick: (id: string, n: number, q: string): Promise<{ error?: string }> => ipcRenderer.invoke('flow-pick', id, n, q), // B8: a workflow run's choice, from its card or said
     flowOpen: (id: string) => ipcRenderer.send('flow-open', id), // its run's page

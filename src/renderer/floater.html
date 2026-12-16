@@ -184,10 +184,8 @@
       #island { box-sizing: border-box; width: 400px; padding: 12px 14px; background: #000; color: #e8eaf0; border-radius: 0 0 18px 18px; display: flex; flex-direction: column; gap: 8px; user-select: text; -webkit-user-select: text; }
       body:not([data-mode='card']) #island, body[data-mode='card'] #island:empty { display: none; }
       /* with a notch the card grows out of the pill (main's cardRect flush): one deep black shape from the screen's top,
-         its top padding clearing the notch, a hairline at its bottom, a spring down from the top */
-      #island.flush { padding-top: calc(12px + var(--top, 0px)); background: #050608; border-radius: 0 0 22px 22px; corner-shape: squircle; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08); transform-origin: top center; animation: isl-grow 350ms var(--spring-soft); background: linear-gradient(#050608, #050608) padding-box, linear-gradient(135deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04) 30%, rgb(255 255 255 / 0.04) 70%, rgb(255 255 255 / 0.12)) border-box; border: 1px solid transparent; border-top: 0; } /* a 135° rim: light caught at its corners */
-      @keyframes isl-grow { from { scale: 1 0.7; opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) { #island.flush { animation: none; } }
+         its top padding clearing the notch, a hairline at its bottom; it grows on a clip (floater.ts fit) */
+      #island.flush { padding-top: calc(12px + var(--top, 0px)); background: #050608; border-radius: 0 0 22px 22px; corner-shape: squircle; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08); background: linear-gradient(#050608, #050608) padding-box, linear-gradient(135deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04) 30%, rgb(255 255 255 / 0.04) 70%, rgb(255 255 255 / 0.12)) border-box; border: 1px solid transparent; border-top: 0; } /* a 135° rim: light caught at its corners */
       body[data-mode='card'] #card:empty { display: none; }
       /* Q4: a waiting circle's card pinned to answer from: clickable, its options and a reply line as the island's */
       #card.pinned { width: 320px; display: flex; flex-direction: column; gap: 7px; user-select: text; -webkit-user-select: text; }
