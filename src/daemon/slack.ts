@@ -32,7 +32,7 @@ export const BOT_TOKEN = /^xoxb-[\w-]{20,200}$/
 export const slackScrub = (s: string) => s.replace(/xox[a-z]-[\w-]+|xapp-[\w-]+/g, '•••')
 // main.ts: call (Telegram's gate at Answer), ai (a bot's chat: aiAsk), botsView (/bots)
 type Rpc = (method: string, params?: Record<string, unknown>) => Promise<any>
-export const slackHooks: { call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string }, rpc: Rpc) => Promise<{ text?: string }>; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
+export const slackHooks: { card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string }, rpc: Rpc) => Promise<{ text?: string }>; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
 
 export const slackOn = () => !!state.slack?.keyed && !!state.slack.users?.length && !state.slack.off
 const paired = (u?: string) => !!u && !!state.slack?.users?.some(x => x.id === u)
@@ -61,13 +61,14 @@ export type SlackRef = { channel: string; ts: string }
 const ALWAYS = /always|don't ask|do not ask|for (this|the) session|all edits|bypass/i
 export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): Promise<SlackRef[]> {
   if (!slackOn()) return []
-  const { title, body } = pushText({ ...p, options: undefined })
+  const { title, body } = pushText({ ...p, options: undefined, note: undefined })
   const text = `*${redact(title)}*${body ? `\n${redact(body).slice(0, 2500)}` : ''}`
   const opts = p.nonce && p.taps !== false ? (p.options ?? []).filter(o => !ALWAYS.test(o.label)).slice(0, 5) : []
   const more = p.event === 'waiting' && (p.options?.length ?? 0) > opts.length
   const blocks = [
     { type: 'section', text: { type: 'mrkdwn', text } },
     ...(opts.length ? [{ type: 'actions', elements: opts.map(o => ({ type: 'button', action_id: `laki_tap_${o.n}`, value: `${p.nonce}:${o.n}`, text: { type: 'plain_text', text: `${o.n}. ${o.label}`.slice(0, 70) }, ...(o.n === 1 && { style: 'primary' }) })) }] : []),
+    ...(p.note && opts.length ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.note }] }] : []),
     ...(more ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.taps === false ? `${p.tab ? 'A risky command: answer' : 'Answer'} it in Laki on your Mac.` : 'Its other choices (always allow…): in Laki on your Mac.' }] }] : []),
   ]
   const refs: SlackRef[] = []
@@ -214,6 +215,9 @@ async function message(ev: Ev) {
   }
   if (!paired(u)) return refuse(u, channel, thread)
   if (/^\/?bots$/i.test(text)) return void quiet(say(channel, botsList(), thread))
+  // a reply in an ask's card's thread (M14): its no, with these words; a held turn's (M12): keep
+  const card = ev.thread_ts ? slackHooks.card?.(channel, ev.thread_ts) : undefined
+  if (card) return void (await card(text).then(r => quiet(say(channel, r, thread)), e => quiet(say(channel, `Not done: ${slackScrub((e as Error).message)}`, thread))))
   const b = botNamed(text)
   if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))
   if (!slackHooks.ai) return

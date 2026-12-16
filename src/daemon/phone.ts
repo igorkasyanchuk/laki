@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { secretText, type WaitKind, waitKind } from '../shared/ask.ts'
+import { denyOf, secretText, type WaitKind, waitKind } from '../shared/ask.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
 import { answerOk, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
@@ -17,6 +17,7 @@ import { dir } from './dir.ts'
 import { stats } from './files.ts'
 import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webPush } from './push.ts'
 import { flowHooks } from './schedule.ts'
+import { saysNo } from './rpcGates.ts'
 import { redact } from './share.ts'
 import { tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
 import { type SlackRef, slackDone, slackOn, slackPush } from './slack.ts'
@@ -64,21 +65,22 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
-function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean } = {}) {
+function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
   const sl = !!t.sl && !!(ask?.tab || ask?.flow) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
   const nonce = ask && p.options?.length && (hook || tg || sl) ? randomBytes(8).toString('hex') : undefined
   if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
   const what = o.what ?? p.tab
-  if (t.hook) pushTo(t.hook, { ...p, ...(nonce && hook && { nonce, key: tapKey() }) }).catch(e => log(`push ${what}: ${e.message}`))
+  if (t.hook) pushTo(t.hook, { ...p, ...(nonce && hook ? { nonce, key: tapKey() } : ask?.held !== undefined && { options: undefined, note: undefined }) }) // M12: no tap comes back: no Keep to read as one
+     .catch(e => log(`push ${what}: ${e.message}`))
   if (t.tg)
     tgPush({ ...p, ...o.tg, ...(nonce && tg && { nonce }) }).then(
       msg => void (nonce && msg && (a => a && (a.msg = msg))(awaiting.get(nonce))),
       e => log(`telegram ${what}: ${e.message}`),
     )
   if (t.sl)
-    slackPush({ ...p, ...(nonce && sl && { nonce }), taps: o.slTaps !== false }).then(
+    slackPush({ ...p, ...o.sl, ...(nonce && sl && { nonce }), taps: o.slTaps !== false }).then(
       refs => void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce))), // answered before its cards were up: their buttons gone at once
       e => log(`slack ${what}: ${e.message}`),
     )
@@ -93,7 +95,7 @@ const RISK_MS = 2000
 // 'keep' (nothing in it to hold, too), 'undone', 'next' (it works again: that turn's end tells). held: now, while it's read and
 // after, till you say: its queue waits (queue.ts deliver)
 export type HoldEnd = 'keep' | 'undone' | 'next'
-export const riskGate: { of?: (tab: Tab) => Promise<HoldEnd> | undefined; held?: (tab: string) => boolean } = {}
+export const riskGate: { of?: (tab: Tab) => Promise<HoldEnd> | undefined; held?: (tab: string) => boolean; keep?: (o: { tab: string; at?: number }) => unknown /* M12: riskKeep */ } = {}
 // a turn's end, told on once it's kept: the notification, and what goes on from it (a workflow, a bot, a schedule: R49). A
 // turn that ended on an error or a limit is never held (clean false); undone: what you did instead, for who waited
 export function unheld(tab: Tab, clean: boolean, go: () => void, undone?: () => void) {
@@ -141,7 +143,8 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     // Telegram's ask: an Edit's change too (tgDiff; titles only and none drop it, plainPush), its file to number it by
     const file = perm?.diff && ws && !ws.host ? (perm.what.startsWith('~/') ? join(homedir(), perm.what.slice(2)) : isAbsolute(perm.what) ? perm.what : join(ws.path, perm.what)) : undefined
     const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : '', risk].filter(Boolean).join('\n') || undefined } : perm?.diff ? { diff: { text: perm.diff, file } } : undefined
-    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: [says, risk].filter(Boolean).join('\n') || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg, slTaps: !(perm?.secrets?.length || (perm?.tool === 'Bash' && risky(perm.what))) })
+    const no = ask && denyOf(ask) // M14: words go with it
+    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: [says, risk].filter(Boolean).join('\n') || undefined, options: ask?.options, ...(no && { deny: no.n }) }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg: no ? { ...tg, note: 'Or reply with words: a no, and why.' } : tg, ...(no && { sl: { note: 'Reply in its thread to say no, and why.' } }), slTaps: !(perm?.secrets?.length || (perm?.tool === 'Bash' && risky(perm.what))) })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
   if (kind === 'waiting') setTimeout(() => go(), hold ? Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000 : Number(process.env.LAKI_PUSH_WAIT_MS) || 800) // tests' shorter
@@ -157,6 +160,17 @@ export function phoneLong(tab: Tab, text: string, event: 'long' | 'loop' = 'long
   if ((!t.hook && !t.tg) || tab.muted || mutedWs(ws) || hidden(ws) || quiet(ws)) return
   if (event === 'loop' && holding()) return void log(`push held: ${tab.name} loops, you're at the Mac`)
   send(t, { event, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, title: text, ...(question && { question }) }) // question: a loop's command (titles only drops it)
+}
+
+// M12: a turn Risk Hold holds (turns.ts hold): its line (masked), Keep where taps come back; not Undo (it writes files: the
+// Mac's, or Full access's on its card). Its done push goes once it's kept (riskTold). Slack too
+export const UNDO_SAYS = 'Undo in Laki on your Mac'
+export const HELD_SAYS = /^(1|keep|undo)\b[.!]*$/i // a reply to its card
+export function phoneHeld(tab: Tab, text: string, what: string) {
+  const ws = state.workspaces.find(x => x.id === tab.workspace)
+  const t = { ...to('any'), sl: slackOn() }
+  if ((!t.hook && !t.tg && !t.sl) || !tab.riskHeld || tab.muted || mutedWs(ws) || hidden(ws) || quiet(ws, true)) return
+  send(t, { event: 'waiting', workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, title: text, question: what, options: [{ n: 1, label: 'Keep' }], note: `${UNDO_SAYS}.` }, { tab: tab.id, held: tab.riskHeld.at, key: 'held' })
 }
 
 // what signs ntfy's taps (push.ts tapSig): Laki's own, in its data folder (0600), never in settings or state.json
@@ -176,7 +190,7 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
+type Awaits = { held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
@@ -185,8 +199,17 @@ const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
   if (a?.msg && a.push) tgDone(a.msg, a.push, said)
   if (a?.slMsg && a.push) slackDone(a.slMsg, a.push, said)
 }
+// M14: the ask a Slack card is, by its message (a reply in its thread)
+export const askOfSlack = (channel: string, ts: string) => [...awaiting].flatMap(([nonce, a]) => (a.sl && a.tab && a.slMsg?.some(r => r.channel === channel && r.ts === ts) ? [{ nonce, ...a }] : []))[0]
+// M14: words that answer an ask's own card: its no, with them; a short yes is none (the buttons are)
+export function noOf(a: { tab?: string; key: string; held?: number } | undefined, text: string) {
+  const s = a?.tab !== undefined && a.held === undefined ? sessions.get(a.tab) : undefined
+  const ask = s && !s.exited && rtOf(a!.tab!).status === 'waiting' ? s.ask() : undefined
+  const no = ask && JSON.stringify(ask.options) === a!.key ? denyOf(ask) : undefined
+  return no && text.trim() && !/^(y|yes|yep|ok|okay|sure|fine|go|go ahead|allow|do it|так|да|ок)\b[.!]*$/iu.test(text.trim()) ? no : undefined
+}
 // the ask a Telegram message is (its buttons', still waiting): its tab and choices as pushed (key); a reply to it may pick one
-export const askOfMsg = (msg: number) => [...awaiting.values()].find(a => a.msg === msg && a.tab && a.tg)
+export const askOfMsg = (msg: number) => [...awaiting].flatMap(([nonce, a]) => (a.msg === msg && a.tab && a.tg ? [{ nonce, ...a }] : []))[0]
 // unpaired, another person paired, another bot: Telegram's message ids mean nothing now (another chat's could match);
 // the webhook's asks stay
 export const tgDrop = () => awaiting.forEach((a, k) => (a.hook ? Object.assign(a, { msg: undefined, tg: false }) : awaiting.delete(k)))
@@ -196,8 +219,8 @@ export const pickedFor = (tab: string, said: string) => awaiting.forEach((a, k) 
 const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && !w.detail && (w.format === 'webpush' || ((w.format ?? 'ntfy') === 'ntfy' && !!w.replyTopic))
 // still asking what it pushed: a tab's menu on screen, a run's wait (workflow.ts' waitKey); remote access's Keep until
 // its until (15 minutes)
-const stillAsks = (a: { tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
-  !!a.keep || (a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
+const stillAsks = (a: { held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
+  !!a.keep || (a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
 let tapCursor = '' // replies()'s: ntfy's last message (a unix time at first)
 let tapStop: (() => void) | undefined // ticks.ts' phoneTick, while any ask waits for a tap
 let tapping = false
@@ -271,14 +294,28 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
     )
   }
   if (!a.tab) return
+  if (a.held !== undefined) {
+    // M12: a held turn: Keep, as riskKeep's. Undo writes files: never from here (turnUndo: the Mac, or Full access)
+    if (tap.n !== 1) return awaiting.set(tap.nonce, a), UNDO_SAYS
+    try {
+      riskGate.keep!({ tab: a.tab, at: a.held })
+      log(`held turn of ${a.tab} kept from the phone`)
+      return done('Kept')
+    } catch (e) {
+      return void (log(`Keep from the phone, ${a.tab}: ${(e as Error).message}`), done(undefined))
+    }
+  }
   const s = sessions.get(a.tab)
   const now = s && !s.exited && rtOf(a.tab).status === 'waiting' ? s.ask() : undefined
   const o = now && JSON.stringify(now.options) === a.key ? now.options.find(x => x.n === tap.n) : undefined
   if (!o) return done(undefined) // it moved on
+  const say = tap.say?.trim()
+  const no = say ? saysNo({ tab: a.tab, n: o.n, label: o.label, say }) : '' // M14: words with a no only
+  if (no) return void (awaiting.set(tap.nonce, a), log(`answer from the phone ${a.tab}: not taken: ${no}`))
   const perm = rtOf(a.tab).perm // the ask as it was, for F15's count (askStreak.ts), as main.ts' answer does
   unansweredHeard(a.tab) // answered: not a question it moved past (unanswered.ts), as main.ts' answer does
-  return answer({ tab: a.tab, n: o.n, label: o.label }).then(
-    r => (answered(state.tabs.find(t => t.id === a.tab)?.workspace, perm, r.picked), touched(a.tab), log(`answered ${a.tab} from the phone: ${o.label}`), done(`Picked: ${r.picked}`)), // touched: yours, as main.ts' answer has it
+  return answer({ tab: a.tab, n: o.n, label: o.label, ...(say && { say }) }).then(
+    r => (answered(state.tabs.find(t => t.id === a.tab)?.workspace, perm, r.picked), touched(a.tab), log(`answered ${a.tab} from the phone: ${o.label}`), done(`Picked: ${r.picked}${say ? `: “${redact(say).slice(0, 80)}”` : ''}`)), // touched: yours, as main.ts' answer has it
     e => void (log(`answer from the phone ${a.tab}: ${e.message}`), done(undefined)),
   )
 }
@@ -338,9 +375,11 @@ export const webhookTest = (w: Webhook) => pushTo(w ?? {}, { event: 'test', work
 
 // M4: Web Push's taps (the service worker's action, POST /tap: main.ts), signed as ntfy's are
 export async function tapIn(body: string) {
-  const t = tapOf(body, tapKey())
+  const [first, ...rest] = body.split('\n') // M14: the notification's reply field: why not
+  const t = tapOf(first, tapKey())
   if (!t) throw new Error('not a tap')
-  await takeTap(t)
+  const say = rest.join('\n').trim()
+  await takeTap({ ...t, ...(say && { say }) })
 }
 // Web Push: this Mac's VAPID keys (<data>/vapid.json, 0600, made once), the paired devices' subscriptions (remote.ts
 // keeps one on each device: unexpired ones only), one the push service says is gone dropped

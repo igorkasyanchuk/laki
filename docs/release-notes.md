@@ -58,6 +58,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot closes the helper tabs it opened itself once they're done, with Reopen in its Activity. It never takes over a tab of yours, and still asks before closing one you wrote in.
 - A bot that handed work to several agents can wait on them together, up to 8 tabs: one wake-up with what came of each, not one per agent. A line over its box shows how far they are, with Wake now.
 - Grok's and Antigravity's last answer is kept as their turn ends: `laki screen --reply`, bots, routines and workflows read it, asleep or restarted too. A long answer gives its last 20 KB (`--full`: all of it), and a bot hears how an answer ended, not only how it began.
+- A turn Risk Hold holds reaches your phone, Telegram and Slack with a Keep button. Undo stays on the Mac.
+- Say no, and why, from your phone with Answer only, from Telegram (reply to the ask) and from Slack (reply in its thread).
 
 ## 0.98.0 · Dec 16, 2026
 

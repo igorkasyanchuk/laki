@@ -14,7 +14,7 @@ import { AGENT_NAMES, aiOn, type RiskHeld, type Tab, type TurnFile, type TurnKep
 import { branchTurnEnd } from './pr.ts'
 import { addTab, broadcast, changed, deliver, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
 import { alertShow } from './alerts.ts'
-import { type HoldEnd, phoneLong, riskGate, turnRisk } from './phone.ts'
+import { type HoldEnd, phoneHeld, phoneLong, riskGate, turnRisk } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
@@ -289,6 +289,7 @@ type Hold = { done: Promise<HoldEnd>; end: (how: HoldEnd) => void }
 const holds = new Map<string, Hold>() // by tab, while its turn is read and while it's held
 const phrasesOf = () => (state.settings?.riskHold ?? []).filter(p => typeof p === 'string' && p.trim())
 riskGate.held = id => holds.has(id)
+riskGate.keep = o => riskKeep(o) // M12: the phone's, Telegram's, Slack's Keep
 // a tick later: turnEnds, where its hold starts, runs right after the one who asks
 riskGate.of = tab => (holds.has(tab.id) || (phrasesOf().length && wsFor(tab)) ? new Promise(setImmediate).then(() => cuts.get(tab.id)?.held ?? 'keep') : undefined)
 function holdNew(tab: Tab): Hold {
@@ -336,7 +337,7 @@ async function hold(tab: Tab, ws: Workspace, phrases: string[], h: Hold) {
   changed()
   const what = heldWhat(tab.riskHeld)
   wsLog(ws, `${tab.name}'s turn held: ${what}`)
-  phoneLong(tab, `${ws.name ?? ws.id}: a finished turn is held. Keep it or undo it in Laki`, 'long', what)
+  phoneHeld(tab, `${ws.name ?? ws.id}: a finished turn is held. Keep it?`, what) // M12
   heldCard(tab, ws, h)
 }
 const heldWhat = (x: RiskHeld) => `${x.reason} · ${x.file}: ${x.line}`

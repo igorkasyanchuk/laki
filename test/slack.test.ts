@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -187,4 +187,49 @@ test("M11: a run's harmless question has buttons in Slack, a paired person's tap
   for (const v of [value, `${'0'.repeat(16)}:1`]) s.tap('U1', v) // the one used, one made up
   await sleep(300)
   assert.deepEqual([await status(ship.id), await status(conf.id)], ['waiting', 'waiting'])
+})
+
+test("M12, M14: a held turn's card in Slack has Keep alone, Undo the Mac's; a reply in an ask's thread is its no, with why", async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '150', LAKI_ANSWER_HOLD_MS: '200' } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  const dm = (text: string, thread?: string, user = 'U1') => s.event({ type: 'message', channel_type: 'im', channel: `D${user}`, user, text, ts: `${Date.now()}.0`, ...(thread && { thread_ts: thread }) })
+  dm(`pair ${code}`)
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const of = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  await rig.rpc('settingsSet', { riskHold: ['DROP TABLE'] })
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
+  await sleep(300)
+  writeFileSync(join(ws.path, 'clean.ts'), "db.run('DROP TABLE users')\n")
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Cleaned.' } })
+  const posts = () => s.of('chat.postMessage')
+  const card = (await until(() => posts().find(c => /a finished turn is held/.test(c.body.text)), 'its card'))!
+  const [, acts, note] = card.body.blocks
+  assert.deepEqual([acts.elements.map((e: any) => e.text.text), note.type, note.elements[0].text], [['1. Keep'], 'context', 'Undo in Laki on your Mac.'])
+  const nonce = acts.elements[0].value.split(':')[0]
+  s.tap('U1', `${nonce}:2`)
+  s.tap('U2', `${nonce}:1`)
+  await sleep(400)
+  assert.ok((await of()).riskHeld, 'neither Undo nor another person')
+  s.tap('U1', `${nonce}:1`)
+  await until(async () => !(await of()).riskHeld, 'kept')
+  await until(() => s.of('chat.update').some(c => /_Kept_$/.test(c.body.text)), 'its card says so')
+  await rig.rpc('settingsSet', { riskHold: [] })
+
+  await rig.rpc('send', { target: tab.id, text: 'perm bash :: npm test' })
+  const ask = (await until(() => posts().find(c => /npm test/.test(c.body.text)), 'the ask'))!
+  assert.ok(ask.body.blocks.some((b: any) => b.type === 'context' && b.elements[0].text === 'Reply in its thread to say no, and why.'))
+  const ts = `${100 + posts().indexOf(ask) + 1}.0` // the fake's: one a post
+  dm('what is this', ts, 'U2')
+  dm('!rm -rf /tmp/x', ts)
+  await until(() => posts().some(c => /^Not done: .*a command/.test(c.body.text)), 'no shell line')
+  assert.equal((await of()).status, 'waiting')
+  dm('use vitest, not jest', ts)
+  await until(async () => /use vitest, not jest/.test(await rig.screen(tab.id)), 'its agent has the words')
+  await until(() => posts().some(c => c.body.text === 'Said no, with your words.'), 'said')
 })

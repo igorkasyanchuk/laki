@@ -19,7 +19,7 @@ import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sess
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
 import { lockedNotice } from './alerts.ts'
-import { askOfMsg, hidden, pickedFor, takeTap, tgDrop } from './phone.ts'
+import { askOfMsg, HELD_SAYS, hidden, noOf, pickedFor, takeTap, tgDrop } from './phone.ts'
 import { activity, activityList, clip80 } from './remoteLog.ts'
 import { plainPush, type Push, pushText, tapOf } from './push.ts'
 import { redact } from './share.ts'
@@ -183,11 +183,11 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 // buttons go (choices)
 export function tgHtml(p: Push, choices = false) {
   const w = state.workspaces.find(x => x.id === p.workspace && !x.name) // never named: its words, here only (a webhook's JSON keeps its id)
-  const { title, body } = pushText({ ...p, ...(!choices && { options: undefined }), ...(w && { workspace: wsWordsOf(w) }) })
+  const { title, body } = pushText({ ...p, note: undefined, ...(!choices && { options: undefined }), ...(w && { workspace: wsWordsOf(w) }) })
   const b = redact(cut(body, 3000))
   const h = mdToTg(b)
   const fold = (b.length > 300 || b.split('\n').length > 6) && !/<(pre|blockquote)>/.test(h)
-  return `<b>${esc(redact(title))}</b>${b ? (fold ? `\n<blockquote expandable>${h}</blockquote>` : `\n${h}`) : ''}${p.diff ? `\n${tgDiff(p.diff.text, fileText(p.diff.file))}` : ''}`
+  return `<b>${esc(redact(title))}</b>${b ? (fold ? `\n<blockquote expandable>${h}</blockquote>` : `\n${h}`) : ''}${p.diff ? `\n${tgDiff(p.diff.text, fileText(p.diff.file))}` : ''}${p.note && !choices ? `\n<i>${esc(p.note)}</i>` : ''}`
 }
 const fileText = (f?: string) => {
   try {
@@ -265,7 +265,7 @@ export async function tgPush(p: Push): Promise<number | undefined> {
 // an ask answered (said: what was picked) or gone: its message says so, its buttons gone (an empty keyboard)
 export function tgDone(msg: number, p: Push, said: string) {
   if (!state.telegram?.user) return
-  out('editMessageText', { chat_id: chat(), message_id: msg, text: `${tgHtml(shown(p))}\n<i>${esc(said)}</i>`, parse_mode: 'HTML', reply_markup: { inline_keyboard: [] } }).catch(e => log(`telegram: ${(e as Error).message}`))
+  out('editMessageText', { chat_id: chat(), message_id: msg, text: `${tgHtml({ ...shown(p), note: undefined })}\n<i>${esc(said)}</i>`, parse_mode: 'HTML', reply_markup: { inline_keyboard: [] } }).catch(e => log(`telegram: ${(e as Error).message}`))
 }
 const say = (text: string, thread?: number) => out('sendMessage', { chat_id: chat(), text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(thread && { message_thread_id: thread }) }).catch(e => log(`telegram: ${(e as Error).message}`))
 // an answer where the message was: its topic (P4), else the chat
@@ -493,9 +493,12 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   // a choice only in a reply to that ask's own push, still the same menu, where Telegram answers (not titles only): "yes"
   // to an older one is words, never an Allow
   const a = m.reply_to_message && askOfMsg(m.reply_to_message.message_id)
+  if (a?.held !== undefined && !f && HELD_SAYS.test(text)) return void sayIn(m, esc((await takeTap({ nonce: a.nonce, n: /^undo/i.test(text) ? 2 : 1 }, true)) ?? "It isn't held any more")) // M12
   const own = !f && !!ask && tgAnswers() && a?.tab === tab && a.key === JSON.stringify(ask.options)
   const o = own ? ask.options.find(x => String(x.n) === text || x.label.toLowerCase() === text.toLowerCase()) : undefined
   if (o) return void (await act('answer', { tab, n: o.n, label: o.label }), pickedFor(tab, `Picked: ${o.label}`))
+  const no = own ? noOf(a, text) : undefined // M14, other words to its card: its no, and why
+  if (no) return void (await act('answer', { tab, n: no.n, label: no.label, say: text }), pickedFor(tab, `Picked: ${no.label}: “${clip80(redact(text))}”`))
   if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name, t.workspace)}`
   if (!text) throw new Error('nothing to send')
   await act('send', { target: tab, text, whenIdle: true })

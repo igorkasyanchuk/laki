@@ -9,7 +9,7 @@ import { type PushDetail, type Webhook, webhookUrl } from '../shared/types.ts'
 import { uiWords } from '../shared/uiBlock.ts'
 
 export type Option = { n: number; label: string }
-export type Push = { event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'remote'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number; diff?: { text: string; file?: string } } // diff: Telegram's, an Edit, MultiEdit or Write ask's change (ask.ts permDiff; file: its path, to number its lines: telegram.ts tgDiff); badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
+export type Push = { deny?: number /* M14: the choice that takes words: a no */; note?: string /* under its buttons: what they don't do (Undo, your own words) */; event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'remote'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number; diff?: { text: string; file?: string } } // diff: Telegram's, an Edit, MultiEdit or Write ask's change (ask.ts permDiff; file: its path, to number its lines: telegram.ts tgDiff); badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
 
 // an ntfy tap is nonce:n:<sig>, signed with a key in Laki's data folder (never in settings): a tap made up without it
 // is ignored. ponytail: anyone who reads the pushed topic sees the taps too, so answers need a topic only you read (answerOk)
@@ -17,7 +17,7 @@ export const tapSig = (key: string, nonce: string, n: number) => createHmac('sha
 
 export function pushText(p: Push) {
   const title = p.title ?? (p.event === 'test' ? 'Laki: pushes reach you' : `${p.agent} in ${p.workspace} is ${p.event === 'waiting' ? 'waiting for you' : 'done'}`)
-  const body = [p.question && uiWords(p.question) /* F15 */, ...(p.options ?? []).map(o => `${o.n}. ${o.label}`)].filter(Boolean).join('\n')
+  const body = [p.question && uiWords(p.question) /* F15 */, ...(p.options ?? []).map(o => `${o.n}. ${o.label}`), p.note].filter(Boolean).join('\n')
   return { title, body, text: body ? `${title}\n${body}` : title }
 }
 
@@ -38,7 +38,7 @@ export const ntfyReplies = (w: Webhook) => {
 // (an opaque id: Web Push's tag) stays
 export function plainPush(detail: PushDetail | undefined, p: Push): Push {
   if (!detail) return p
-  const cut = { ...p, question: undefined, options: undefined, nonce: undefined, diff: undefined }
+  const cut = { ...p, question: undefined, options: undefined, nonce: undefined, diff: undefined, note: undefined }
   if (detail === 'titles' || p.event === 'remote' || p.event === 'test') return cut
   const who = p.tab ? 'An agent' : 'Laki' // a workflow's, a schedule's, a cap's: no tab
   return { ...cut, workspace: '', agent: '', title: p.event === 'waiting' ? `${who} needs you` : p.event === 'done' ? (p.tab ? 'An agent is done' : 'Laki has news for you') : 'An agent needs a look' }
@@ -119,7 +119,7 @@ export function webPushPayload(w: Webhook, p: Push) {
   p = shown(w, p)
   const { title, body } = pushText(p)
   const taps = buttons(p)
-  const o = { title: cut(title, 200), body: cut(body, 1500), tag: p.tab || title, ...(p.url && { url: p.url }), ...(p.workspace && { ws: p.workspace }), ...(p.tab && { tab: p.tab }), ...(p.badge !== undefined && { badge: p.badge }), actions: (taps.length > 2 ? [taps[0], taps.at(-1)!] : taps).map(o => ({ title: cut(o.label, 40), tap: `${p.nonce}:${o.n}:${tapSig(p.key ?? '', p.nonce!, o.n)}` })) }
+  const o = { title: cut(title, 200), body: cut(body, 1500), tag: p.tab || title, ...(p.url && { url: p.url }), ...(p.workspace && { ws: p.workspace }), ...(p.tab && { tab: p.tab }), ...(p.badge !== undefined && { badge: p.badge }), actions: (taps.length > 2 ? [taps[0], taps.at(-1)!] : taps).map(o => ({ title: cut(o.label, 40), ...(o.n === p.deny && { say: true }), tap: `${p.nonce}:${o.n}:${tapSig(p.key ?? '', p.nonce!, o.n)}` })) }
   while (Buffer.byteLength(JSON.stringify(o)) > PAYLOAD_MAX && o.body.length > 1) o.body = cut(o.body, Math.floor(o.body.length * 0.8))
   return o
 }
@@ -150,7 +150,7 @@ export async function pushTo(w: Webhook, p: Push) {
 
 // taps on the buttons since the last look: ntfy's messages on the reply topic (since: a message id or a unix time).
 // The cursor moves on whatever they say; only nonce:n:sig bodies count (Telegram's come with its long poll: telegram.ts)
-export type Tap = { nonce: string; n: number }
+export type Tap = { nonce: string; n: number; say?: string /* M14: why not, with a no */ }
 const TAP = /^([0-9a-f]{16}):(\d{1,2})(?::([0-9a-f]{16}))?$/
 // a tap's text (nonce:n, signed: nonce:n:sig with key's tapSig): ntfy's from its reply topic, Web Push's from /tap,
 // Telegram's callback_data (unsigned: only the paired user's private chat counts)

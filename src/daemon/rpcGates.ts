@@ -3,6 +3,7 @@
 // them; the load-time checks that every method is classed (they need api) stay there.
 import * as core from './core.ts'
 import * as phoneMod from './phone.ts'
+import { denyOf } from '../shared/ask.ts'
 import { alertMacOnly } from './alerts.ts'
 import { capRaises } from './cap.ts'
 import { fromTab, type Params } from './agentAsks.ts'
@@ -119,17 +120,30 @@ const sendOk = (p: Params) => {
   if (core.tabNeverAsks(t)) return `${t.name} runs in a mode that never asks` // clientNo's without yolo
   return bangLine(String(p?.text ?? '')) ? "a command (a line that starts with ! is the agent's shell)" : '' // any line: without bracketed paste each goes as its own
 }
+// M14: No, and say why, at Answer only (a phone, Telegram, Slack): words to the agent, so only with the no its menu shows now
+// (the choice named: core.answer refuses another by then), SAY_MAX of them, none its shell would run
+export const SAY_MAX = 500
+export function saysNo(p: { tab?: unknown; n?: unknown; label?: unknown; say?: unknown }): string {
+  if (p?.say === undefined || p.say === null || p.say === '') return ''
+  if (typeof p.say !== 'string') return 'say: words'
+  if (!p.say.trim()) return ''
+  const ask = core.sessions.get(String(p.tab ?? ''))?.ask()
+  const no = ask && denyOf(ask)
+  if (!no || p.n !== no.n || p.label !== no.label) return 'words go with a no only (anything else is a message to the agent)'
+  if (p.say.trim().length > SAY_MAX) return `${SAY_MAX} characters at most`
+  return bangLine(p.say) ? "a command (a line that starts with ! is the agent's shell)" : ''
+}
 const WS_SET = new Set(['id', 'name', 'color', 'pinned', 'railPin', 'from', 'asked'])
 // what some say, checked (the rest of gates.ts' ANSWER_OK as they are)
 export const ANSWER_SAYS: Record<string, (p: Params) => string> = {
   send: sendOk,
   laterAdd: p => sendOk({ target: p?.tab, text: p?.text }), // a send's, later
   laterSet: p => (l => (l ? sendOk({ target: p?.tab ?? l.tab, text: p?.text ?? l.text }) : ''))(core.state.laters?.find(x => x.id === p?.id)),
-  answer: p => (typeof p?.say === 'string' && p.say.trim() ? 'say why (a message to the agent)' : ''), // No, and say why: a full device's
+  answer: saysNo, // M14
   wsNew: newOk(false),
   tabNew: newOk(true),
   wsSet: p => Object.keys(p ?? {}).find(k => !WS_SET.has(k)) ?? '',
-  alertAnswer: p => (alertMacOnly(p) ? 'raise a spend cap or use a plan-limit reset' : ''), // the Mac's choices: cap.ts' that raise it, accounts.ts usageReset's Use reset
+  alertAnswer: p => (alertMacOnly(p) ? (p?.choice === 'Undo turn' ? 'Undo in Laki on your Mac' : 'raise a spend cap or use a plan-limit reset') : ''), // the Mac's choices: cap.ts' that raise it, accounts.ts usageReset's Use reset
   // Needs you › Unanswered: Dismiss, or one of its choices; your own words are a message to the agent, a project's days its setting
   unanswered: p => (p?.project !== undefined ? "a project's setting" : p?.dismiss === true || core.state.unanswered?.find(u => u.id === p?.id)?.options.some(o => o.replace(/\s+/g, ' ').trim() === String(p?.answer ?? '').replace(/\s+/g, ' ').trim()) ? '' : 'your own words (a message to the agent)'),
 }

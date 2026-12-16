@@ -244,3 +244,14 @@ Notifications' three rows) over `notifyOn.waiting` and `needsSound` in useDaemon
 its `waiting` in phone.ts (`rowOf`; a workflow's ask goes by `ask`; the phone's kind reads the tab's secret and
 elicit too, as the Mac's). Unset, each row is as the old one. *CI keeps failing* (pr.ts `overToYou`, a `wait`) is
 the `wait` row's macOS switch.
+
+**A held turn on the phone** (M12): turns.ts `hold` calls phone.ts `phoneHeld` (the webhook, Telegram, Slack): an `Awaits` with `held`
+(its `riskHeld.at`), one choice, *Keep* (`riskGate.keep`: turns.ts `riskKeep`), and a `note` that Undo is the Mac's (`UNDO_SAYS`;
+`turnUndo` is Full's: a second choice is refused and the push stays). Where no tap comes back it goes with no choice to read.
+The done push comes as it's kept (`riskTold`). A Telegram reply, or one in the Slack card's thread, that says keep or undo is the same tap.
+
+**No, and why** (M14): words go with a no from an *Answer only* page, Telegram, Slack and a Web Push notification's reply field
+(`Push.deny`; `/tap`'s lines after the first). rpcGates.ts `saysNo` is the one check, at each of those gates: the choice is the one
+`denyOf` gives for the menu on screen now, named by its label too (core's `answer` refuses another by then), 500 characters at most
+(`SAY_MAX`), no line its shell would run. On Telegram and in a Slack card's thread any words in reply to the ask are that (phone.ts
+`noOf`; a short yes is not). ntfy's buttons take none.

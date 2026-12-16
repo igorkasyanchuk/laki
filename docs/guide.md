@@ -457,7 +457,7 @@ selected workspace's PR is in the status bar.
   rail's) until it asks something new or works again (the agent still waits in its tab: an agent that says it waits
   when it doesn't, too), with Undo; its clock snoozes it for an hour, this evening, tomorrow 9:00 or next week: back on
   time, or sooner if it asks something new. The chevron at a card's end shows or hides its detail; anywhere else on it opens the
-  tab; with a card focused, 1–9 answer and Enter opens. *Deny with a note*: the note button beside the choice that says no (or N on the card, ⌥-click or a long press on that choice) opens a line under the choices, with a *Deny* of its own: ⏎ answers no and gives the agent your words, what to do instead (Claude Code's and Codex's own *tell it what to do differently*; else Laki denies first, then sends them into its turn), Esc closes it. Without a note a no is what it was. A plain *Allow* / *Deny* card, the Reader's ask and the bar under a tab have it too; a phone kept to *Answer only* doesn't. ⌘J goes through the same list, and the floating bubbles also
+  tab; with a card focused, 1–9 answer and Enter opens. *Deny with a note*: the note button beside the choice that says no (or N on the card, ⌥-click or a long press on that choice) opens a line under the choices, with a *Deny* of its own: ⏎ answers no and gives the agent your words, what to do instead (Claude Code's and Codex's own *tell it what to do differently*; else Laki denies first, then sends them into its turn), Esc closes it. Without a note a no is what it was. A plain *Allow* / *Deny* card, the Reader's ask and the bar under a tab have it too, a phone kept to *Answer only* as well (500 characters); on Telegram reply to the ask with your words, in Slack in its thread. ⌘J goes through the same list, and the floating bubbles also
   take older finishes last (no green). Settings › *Needs you* turns it off and sets when a finish counts as older
   (5, 15, 30 or 60 minutes, or never). With two or more permission asks waiting, its head has *Allow all (n)* and
   *Deny all*: Allow all lists each first (the same command in several workspaces on one line, with their names) and
@@ -1924,7 +1924,8 @@ session.ts, auth: added …*.
 *Risk Hold* (Settings › Notifications › *Hold a finished turn that adds a line with one of these*: `DROP TABLE`, `rm -rf`, a
 phrase a line) asks *Keep* or *Undo turn* before it says the turn is done (Claude Code and Codex); a test's file never counts.
 It also waits in Needs you, the Board's *Answer* and over the Ship sheet's files: the line it adds, *Open the line* (the Review tab, there), *Keep* and
-*Undo turn*. Closing the card keeps it held.
+*Undo turn*. Closing the card keeps it held. Your phone, Telegram and Slack get it too, with *Keep*; *Undo turn* is the Mac's (or a
+device with full access).
 ↑ and ↓ pick a card (ringed in the accent): 1–9, E (*?*), R (*Reply*), ⏎ (*Open tab*) and Esc go to it. Over them,
 *Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on; with two plain permission asks or more, *Allow N safe*
 (the ones Needs you's *Allow all* would take: a plain yes, nothing risky, none with a secret, none outside its worktree unless

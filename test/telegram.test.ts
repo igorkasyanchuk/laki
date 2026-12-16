@@ -898,3 +898,68 @@ test("M7: a turn that changed src/auth.ts: its push has one line of it, secrets 
   const fine = await turn(2, () => writeFileSync(join(ws.path, 'notes.md'), 'hello\n'))
   assert.doesNotMatch(fine, / · notes\.md|auth · /)
 })
+
+test("M12, M14: a held turn's Keep from Telegram, its done push only then, Undo the Mac's; words in reply to an ask are its no, with why; a yes, or a command, isn't", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const of = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  await rig.rpc('telegramSet', { done: true })
+  await rig.rpc('settingsSet', { riskHold: ['DROP TABLE'] })
+  const turn = async (name: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
+    await sleep(300)
+    writeFileSync(join(ws.path, 'clean.ts'), `db.run('DROP TABLE ${name}', 'ghp_${'a'.repeat(36)}')\n`)
+    await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Cleaned.' } })
+  }
+  const sent = (re: RegExp) => b.of('sendMessage').filter(c => re.test(c.body.text))
+  await turn('users')
+  const held = (await until(() => sent(/a finished turn is held/)[0], 'its push'))!
+  assert.match(held.body.text, /^<b>cart: a finished turn is held\. Keep it\?<\/b>\n[^]*DROP TABLE · clean\.ts[^]*\n<i>Undo in Laki on your Mac\.<\/i>$/)
+  assert.ok(!held.body.text.includes('ghp_a'), 'masked')
+  assert.deepEqual(held.body.reply_markup.inline_keyboard.map((r: any) => r.map((x: any) => x.text)), [['1. Keep']])
+  await sleep(500)
+  assert.equal(sent(/is done/).length, 0, 'not told as done')
+  // a made-up second choice, and the words: refused, still held
+  const nonce = held.body.reply_markup.inline_keyboard[0][0].callback_data.split(':')[0]
+  b.tap(`${nonce}:2`)
+  await until(() => b.of('answerCallbackQuery').some(c => c.body.text === 'Undo in Laki on your Mac'), 'refused')
+  b.message('undo', { reply: held.id })
+  await until(() => sent(/^Undo in Laki on your Mac$/)[0], 'refused in words too')
+  assert.ok((await of()).riskHeld)
+  b.tap(`${nonce}:1`)
+  await until(async () => !(await of()).riskHeld, 'kept')
+  await until(() => sent(/is done/)[0], 'its done push, now')
+  assert.match((await until(() => b.of('editMessageText').find(c => c.body.message_id === held.id), 'its message edited'))!.body.text, /<i>Kept<\/i>$/)
+  // kept in words; kept on the Mac: its message says it moved on
+  await turn('carts')
+  const two = (await until(() => sent(/a finished turn is held/)[1], 'again'))!
+  b.message('Keep', { reply: two.id })
+  await until(async () => !(await of()).riskHeld, 'kept by a word')
+  await rig.rpc('settingsSet', { riskHold: [] })
+
+  // an ask: a reply's words
+  const ask = async (what: string) => {
+    const n = sent(/waiting for you/).length
+    await rig.rpc('send', { target: tab.id, text: what })
+    return (await until(() => sent(/waiting for you/)[n], `${what}: its push`))!
+  }
+  const one = await ask('perm bash :: npm run build')
+  assert.match(one.body.text, /\n<i>Or reply with words: a no, and why\.<\/i>$/)
+  b.message('yes', { reply: one.id }) // its choice, as before
+  await until(async () => (await of()).status !== 'waiting', 'answered')
+  await until(async () => (await of()).status === 'idle', 'idle')
+  const next = await ask('perm bash :: npm test')
+  b.message('ok', { reply: next.id })
+  await until(() => sent(/^Queued: /)[0], 'a yes of another kind says nothing')
+  assert.equal((await of()).status, 'waiting')
+  for (const [bad, why] of [['!rm -rf /tmp/x', /a command/], ['x'.repeat(501), /500 characters at most/]] as const) {
+    b.message(bad, { reply: next.id })
+    await until(() => sent(why)[0], `refused: ${why}`)
+  }
+  assert.equal((await of()).status, 'waiting')
+  b.message('use vitest, not jest', { reply: next.id })
+  await until(async () => /use vitest, not jest/.test(await rig.screen(tab.id)), 'its agent has the words')
+  assert.match((await until(() => b.of('editMessageText').find(c => c.body.message_id === next.id), 'edited'))!.body.text, /Picked: No[^]*use vitest/)
+})

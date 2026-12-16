@@ -1612,6 +1612,20 @@ slackMod.slackHooks.call = (method, p) => {
 }
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
+// M12, M14: a reply in a card's thread: a held turn's Keep, or an ask's no with its words (the same gate as any call of Slack's)
+slackMod.slackHooks.card = (channel, ts) => {
+  const a = phoneMod.askOfSlack(channel, ts)
+  if (!a) return
+  return async text => {
+    const t = text.trim()
+    if (a.held !== undefined) return phoneMod.HELD_SAYS.test(t) ? ((await phoneMod.takeTap({ nonce: a.nonce, n: /^undo/i.test(t) ? 2 : 1 }, false, true)) ?? "It isn't held any more") : `Keep, or nothing: ${phoneMod.UNDO_SAYS}.`
+    const no = phoneMod.noOf(a, t)
+    if (!no) return 'Its buttons answer it. Any other words here say no, and why.'
+    await slackMod.slackHooks.call!('answer', { tab: a.tab, n: no.n, label: no.label, say: t })
+    phoneMod.pickedFor(a.tab!, `Picked: ${no.label}`)
+    return 'Said no, with your words.'
+  }
+}
 slackMod.slackHooks.botsView = () => botsMod.botsView() ?? []
 const answerNo = (method: string, p: Params) => {
   const ok = Object.hasOwn(ANSWER, method) ? ANSWER[method] : undefined

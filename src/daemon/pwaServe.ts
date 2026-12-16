@@ -161,11 +161,11 @@ self.addEventListener('push', e => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch {}
   const n = navigator.setAppBadge && typeof d.badge === 'number' ? (d.badge > 0 ? navigator.setAppBadge(d.badge) : navigator.clearAppBadge()).catch(() => {}) : undefined // the icon's count: what waits for you
-  e.waitUntil(Promise.all([self.registration.showNotification(d.title || 'Laki', { body: d.body || '', tag: d.tag, renotify: !!d.tag, icon: '/icon-192.png', data: d, actions: (d.actions || []).map(a => ({ action: a.tap, title: a.title })) }), n]))
+  e.waitUntil(Promise.all([self.registration.showNotification(d.title || 'Laki', { body: d.body || '', tag: d.tag, renotify: !!d.tag, icon: '/icon-192.png', data: d, actions: (d.actions || []).map(a => ({ action: a.tap, title: a.title, ...(a.say && { type: 'text', placeholder: 'Why not (optional)' }) })) }), n]))
 })
 self.addEventListener('notificationclick', e => {
   e.notification.close()
-  if (e.action) return e.waitUntil(fetch('/tap', { method: 'POST', body: e.action, credentials: 'same-origin' }))
+  if (e.action) return e.waitUntil(fetch('/tap', { method: 'POST', body: e.action + (typeof e.reply === 'string' && e.reply.trim() ? '\\n' + e.reply.trim().slice(0, 500) : ''), credentials: 'same-origin' }))
   const d = e.notification.data || {}
   const at = typeof d.ws === 'string' ? '#ws=' + encodeURIComponent(d.ws) + (typeof d.tab === 'string' ? '&tab=' + encodeURIComponent(d.tab) : '') : typeof d.tab === 'string' ? '#tab=' + encodeURIComponent(d.tab) : ''
   const u = typeof d.url === 'string' && d.url.startsWith('https://') ? d.url : '/' + at // D4: remote access's link; else its workspace and tab

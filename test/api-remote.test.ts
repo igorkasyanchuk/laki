@@ -474,6 +474,16 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
   // what it may: read, an agent's message, a new agent, a name and a pin, a reminder
   for (const [m, p] of [['state', {}], ['screen', { target: agent }], ['diff', { ws: ws.id }], ['send', { target: agent, text: 'hi', whenIdle: true }], ['voiceText', { text: 'hi' }], ['wsSet', { id: ws.id, name: 'from the phone', pinned: true }], ['reminderAdd', { text: 'look', at: Date.now() + 3600e3 }]] as const)
     assert.doesNotMatch((await far(m, p)).error ?? '', /answer only/, m)
+  // M14: No, and say why: its words only with the no its menu shows, short, and no shell line; M12: Keep, never Undo
+  await rig.rpc('send', { target: agent, text: 'perm bash :: npm test', whenIdle: true })
+  const menu = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === agent).ask, 'its ask')) as { options: { n: number; label: string }[] }
+  const [yes, no] = [menu.options[0], menu.options.at(-1)!]
+  for (const p of [{ ...yes, say: 'and push it' }, { n: no.n, say: 'no label' }, { n: no.n, label: yes.label, say: 'x' }, { ...no, say: '!rm -rf ~' }, { ...no, say: 'ok\n !id' }, { ...no, say: 'x'.repeat(501) }, { ...no, say: ['x'] }]) assert.match((await far('answer', { tab: agent, ...p })).error ?? '', /answer only from here/, JSON.stringify(p).slice(0, 80))
+  assert.equal((await far('answer', { tab: agent, ...no, say: 'use vitest' })).result?.picked, no.label)
+  await until(async () => /use vitest/.test(await rig.screen(agent)), 'its agent has the words')
+  assert.match((await far('turnUndo', { tab: agent })).error ?? '', /answer only from here/)
+  assert.match((await far('riskKeep', { tab: agent })).error ?? '', /isn't held any more/)
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === agent).status === 'idle', 'idle again')
   // a terminal's stream (attach): read, never a wake (tabWake is Full's) nor its queries' answers; in Recording mode a
   // private workspace's is none, as a missing one
   await until(() => rig.rpc('tabSleep', { tab: agent }).catch(() => false), 'asleep', 15000)

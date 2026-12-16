@@ -620,7 +620,7 @@ export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: strin
   const [open, setOpen] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const long = useRef(false)
-  const no = bare ? BARE : ask ? denyOf(ask) : undefined
+  const no = bare ? (daemon.answerOnly ? undefined : BARE) : ask ? denyOf(ask) : undefined // at answer only its words go with a no its menu shows (rpcGates.ts saysNo)
   const clear = () => clearTimeout(timer.current)
   useEffect(() => clear, [])
   const which = ask && `${bare}\n${ask.question ?? ''}\n${ask.what ?? ''}\n${ask.options.map(o => o.label).join('\n')}`
@@ -640,9 +640,8 @@ export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: strin
   })
   const key = (e: KeyEvent) => !!no && !open && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'n' || e.key === 'N') && (e.preventDefault(), setOpen(true), true)
   const box = open && no ? <SayWhy label={no.label} onSend={t => (setOpen(false), answer(no.n, no.label, t || undefined))} onClose={() => setOpen(false)} /> : null
-  // a phone at answer only may say no, not why (rpcGates.ts ANSWER_SAYS)
   const beside = (o: { n: number }, button: ReactNode): ReactNode =>
-    !no || o.n !== no.n || daemon.answerOnly ? button : (
+    !no || o.n !== no.n ? button : (
       <span key={o.n} className="opt-no">
         {button}
         <button type="button" className="opt-note" aria-expanded={open} aria-label="No, with a note" data-tip="No, with a note: it gets your words with the no, and goes on from there (N)" onClick={() => setOpen(x => !x)}>
@@ -660,6 +659,7 @@ function SayWhy({ label, onSend, onClose }: { label: string; onSend: (text: stri
         autoFocus
         aria-label={`${label}: say why`}
         placeholder="Why not, or what to do instead (optional)"
+        maxLength={daemon.answerOnly ? 500 : undefined}
         value={text}
         onChange={e => setText(e.target.value)}
         onKeyDown={e => {
