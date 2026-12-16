@@ -17,11 +17,11 @@ import { tabAgent } from '../shared/install.ts'
 import { agentVars, eventOk, findAction, flowsOn, isAgent, WAKE_MAX, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
-import { redact } from './share.ts'
+import { redact, redactDeep } from './share.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
 import { schemaAgain } from '../shared/jsonSchema.ts'
 import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from './flowSchema.ts'
-import { answerAsk, jsonOf, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { answerAsk, carryFromRun, jsonOf, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -608,9 +608,11 @@ export async function flowStart(o: Start) {
   for (const k of yours) r.tabs[k] = mine!.id
   if (budget) (r.budget = { ...budget }), (r.flow.budget = { ...budget }) // the run's copy: Give it more raises it by half of this
   else delete r.flow.budget
-  if (old && o.from) Object.assign(r, { first: o.from.block, vars: { ...old.vars, ...r.vars }, visits: { ...old.visits }, tabs: { ...old.tabs }, ...(old.resume && { resume: { ...old.resume } }) }) // its state, that block next
+  const kept = old && o.from ? carryFromRun({ vars: old.vars, visits: old.visits, blocks: [...old.flow.blocks, ...(old.inner ?? [])] }, [...r.flow.blocks, ...lined.inner]) : undefined // W13: what still fits the file as it is now
+  if (old && o.from && kept) Object.assign(r, { first: o.from.block, vars: { ...kept.vars, ...r.vars }, visits: kept.visits, tabs: { ...old.tabs }, ...(old.resume && { resume: { ...old.resume } }) }) // its state, that block next
   runs().push(r)
   say(r, `${wf.name}${r.dry ? ' (dry run)' : ''}: ${task || 'started'}${old ? (o.from ? ` (from run ${old.id}, at ${blockName(blockOf(r, o.from.block)!)})` : ` (again: run ${old.id})`) : ''}`)
+  if (kept?.dropped.length) say(r, `not carried over, as their blocks or schemas changed since: ${kept.dropped.join(', ')}`)
   if (r.dry && never.length) say(r, `dry run: ${never.join(', ')} would run with bypass permissions (never asks)`)
   if (r.budget) say(r, `budget: ${budgetText(r.budget)}${r.dry ? " (a dry run doesn't stop for it)" : ''}`)
   if (yours.length) say(r, `its ${yours.map(k => k.slice(4)).join(', ')} blocks in your tab ${mine!.name}`)
@@ -2719,14 +2721,38 @@ function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unkno
   const fails = whenFails(wf, payload) // a matches test: in the worker, so a Promise
   return fails instanceof Promise ? fails.then(rest) : rest(fails)
 }
-// heard since Laki started (ponytail: in memory, a restart forgets them): the newest payload of each event per project
-// (flowEvent's "the last one"); each workflow's last FLOW_HEARD outcomes (its settings' Last events), the newest
+// the newest payload of each event per project (flowEvent's "the last one", Save as a fixture), and a copy on disk (W14:
+// <data>/workflow-heard, 0600, a file each, its strings redacted, FIXTURE_MAX at most, the HEARD_KEPT newest) read back
+// as Laki starts; each workflow's last FLOW_HEARD outcomes (its settings' Last events), the newest
 // EVENTS_KEPT of them all kept in <data>/workflow-events.json (0600, each why redacted) and read back as Laki starts
 const FLOW_HEARD = 5
 const EVENTS_KEPT = 50
 const HEARD_MAX = 200 // custom.<name> takes any name (an agent's emit too): past this, the oldest go
 const heard = new Map<string, { at: number; payload: Record<string, unknown> }>()
+const heardDir = join(dir, 'workflow-heard')
+const HEARD_KEPT = 50
+const HEARD_MS = 2000 // the same event again and again: written once in this long, its last one then
+const heardDue = new Map<string, NodeJS.Timeout>()
+const heardFile = (k: string) => join(heardDir, `${createHash('sha256').update(k).digest('hex').slice(0, 32)}.json`)
+const heardAll = () => existsSync(heardDir) ? readdirSync(heardDir).filter(f => /^[0-9a-f]{32}\.json$/.test(f)).flatMap(f => (x => (typeof x?.k === 'string' && typeof x.at === 'number' && x.payload && typeof x.payload === 'object' ? [{ ...x, f }] : []))(readJson<{ k: string; at: number; payload: Record<string, unknown> }>(join(heardDir, f)))).sort((a, b) => a.at - b.at) : []
+function heardKeep(k: string, again = false) {
+  if (!again && heardDue.has(k)) return
+  const x = heard.get(k)
+  if (!x || k.startsWith(':')) return // no project: nothing asks for it
+  if (!again) heardDue.set(k, setTimeout(() => (heardDue.delete(k), (heard.get(k)?.at ?? 0) > x.at && heardKeep(k, true)), HEARD_MS).unref())
+  try {
+    const text = JSON.stringify({ k, at: x.at, payload: redactDeep(x.payload) })
+    if (text.length > FIXTURE_MAX) return rmSync(heardFile(k), { force: true }) // no older one in its place
+    mkdirSync(heardDir, { recursive: true, mode: 0o700 })
+    const more = !existsSync(heardFile(k))
+    writeAtomic(heardFile(k), text, 0o600)
+    if (more) for (const o of heardAll().slice(0, -HEARD_KEPT)) rmSync(join(heardDir, o.f), { force: true })
+  } catch (err) {
+    log(`workflow events: ${k} not kept: ${(err as Error).message}`)
+  }
+}
 const eventsFile = join(dir, 'workflow-events.json')
+for (const { k, at, payload } of heardAll()) heard.set(k, { at, payload })
 const lastEvents = new Map<string, FlowHeard[]>(Object.entries(readJson<Record<string, FlowHeard[]>>(eventsFile) ?? {}).filter(([, l]) => Array.isArray(l)))
 function eventsKeep() {
   const out: Record<string, FlowHeard[]> = {}
@@ -2755,6 +2781,7 @@ eventHooks.flows = (name, payload, wsId, agent, hops = 0) => {
   heard.delete(k) // the newest last
   heard.set(k, { at: Date.now(), payload })
   if (heard.size > HEARD_MAX) heard.delete(heard.keys().next().value!)
+  heardKeep(k)
   if (!listening || listening.files !== flowFiles.at || Date.now() - listening.at > 10_000) listening = { at: Date.now(), files: flowFiles.at, list: flowList().filter(w => w.on && w.source !== 'builtin') } // ponytail: the files read again every 10 s, not at each event
   for (const w of listening.list) {
     if (!onIt(w.on, name)) continue
@@ -2899,8 +2926,6 @@ function fixtureRead(project: string | undefined, name: unknown): Record<string,
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`${n}.json: an event, a JSON object`)
   return v as Record<string, unknown>
 }
-// each string in it redacted (share.ts redact: a token's or a key's shape masked), as the events' log keeps a why
-const redactDeep = (v: unknown): unknown => (typeof v === 'string' ? redact(v) : Array.isArray(v) ? v.map(redactDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x)])) : v)
 // the project's fixtures, by name, with the event each says it is
 const flowFixtures = (o: { project?: string }) => {
   const p = fixtureRoot(o?.project)
@@ -2912,14 +2937,14 @@ const flowFixtures = (o: { project?: string }) => {
   }
   return { fixtures: names.flatMap(name => { try { const v = fixtureRead(p.id, name); return [{ name, ...(typeof v.event === 'string' && { event: v.event }) }] } catch { return [] } }) }
 }
-// Save the last one as a fixture: the newest payload of that event heard in the project (since Laki started), its
+// Save the last one as a fixture: the newest payload of that event heard in the project, its
 // strings redacted, into the checkout; a fixture of that name is replaced
 const flowFixtureSave = (o: { project?: string; name?: unknown; event?: unknown }) => {
   const p = fixtureRoot(o?.project)
   const name = fixtureName(o.name)
   const ev = String(o.event ?? '')
   const last = heard.get(`${p.id}:${ev}`)
-  if (!ev || !last) throw new Error(`no ${ev || 'event'} heard in ${p.name} since Laki started: nothing to save`)
+  if (!ev || !last) throw new Error(`no ${ev || 'event'} heard in ${p.name} yet: nothing to save`)
   const text = `${JSON.stringify(redactDeep({ ...last.payload, event: ev }), null, 2)}\n`
   if (text.length > FIXTURE_MAX) throw new Error(`that ${ev} is over ${FIXTURE_MAX >> 10} KB: not saved`)
   repoWrite(p.path, `${FIXTURES}/${name}.json`, text)

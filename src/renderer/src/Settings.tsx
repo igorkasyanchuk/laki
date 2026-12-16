@@ -205,6 +205,7 @@ export type AppSettings = Paint & {
   needsSound?: string // an ask's, a permission's or a question's (a turn that waits): a macOS sound, 'none', or unset: notifySound's
   quietMinutes?: number // U8: Quiet's default length in minutes (unset: 60)
   longTurn?: number // minutes: a turn working that long notifies (unset, 0: off)
+  riskHold?: string[]
   cap?: Cap | string | null // a workspace's spend cap when it, its profile and its project have none ($5, 2M tokens; daemon cap.ts)
   dayCap?: number | null // dollars: every agent's spend today past it stops their turns till tomorrow or a raise
   costWarn?: CostWarn // #3: a workspace's cost past these dollars: colored, told once each (on only if true)

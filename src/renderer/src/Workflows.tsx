@@ -1756,7 +1756,7 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
             <span>As if on an event</span>
             <div className="seg wf-ev">
               <button type="button" className={ev === '' ? 'on' : ''} onClick={() => setEv('')}>No, a task</button>
-              <button type="button" className={ev === 'last' ? 'on' : ''} disabled={!last} onClick={() => setEv('last')} data-tip={last ? undefined : `No ${item.on} heard since Laki started`}>
+              <button type="button" className={ev === 'last' ? 'on' : ''} disabled={!last} onClick={() => setEv('last')} data-tip={last ? undefined : `No ${item.on} heard yet`}>
                 {last ? `The last one, ${ago(last.at)}${last.ws ? ` in ${last.ws}` : ''}` : 'The last one'}
               </button>
               <button type="button" className={ev === 'sample' ? 'on' : ''} onClick={() => setEv('sample')}>A sample</button>
@@ -1998,6 +1998,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
             <Icon name={w.kind === 'worktree' ? 'fork' : 'folder'} size={12} /> {w.name ?? w.id}
           </button>
         )}
+        {!r.sim && r.of && r.trigger.startsWith('from ') && <span className="tag" data-tip={`It went on from run ${r.of}, in its workspace: the answers that still fit the workflow as it is came with it`}>Continued from {r.of}</span>}
         {r.sim?.fixture && (
           <button className="btn" data-tip={`Its way into ${r.sim.fixture}.json's expect: laki flow check --fixtures fails when it changes`} onClick={() => void api.call<{ path: string[] }>('flowFixtureExpect', { project: r.project, name: r.sim!.fixture, workflow: r.workflow, source: r.source }).then(x => api.toast(`Saved as expected: ${x.path.join(' → ')}`), e => api.toast((e as Error).message))}>
             Save as expected

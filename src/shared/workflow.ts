@@ -7,7 +7,7 @@ import { type Agent, eventOk, FAST, isAgent, neverAsks, PERMS, type Preset, WIDG
 import { fenced, plain, untrusted } from './fence.ts'
 import { parseAt } from './when.ts'
 import { SECRETS, secretsIn } from './secrets.ts'
-import { type Schema, schemaAsk, schemaFields, schemaOf, schemaProblems } from './jsonSchema.ts'
+import { type Schema, schemaAsk, schemaErrors, schemaFields, schemaOf, schemaProblems } from './jsonSchema.ts'
 import { lineDiff } from './ask.ts'
 import { type BlockKind, EXITS, type FlowStatus, WHOLE } from './flowWords.ts'
 
@@ -1270,12 +1270,15 @@ export const fill = (text: string, vars: Record<string, string | undefined>) => 
 const AGENT_WORDS = ['event.last', 'event.question', 'event.error', 'event.why']
 export const GH_EVENTS = ['issue.labeled', 'pr.labeled', 'pr.unlabeled', 'pr.review_requested', 'pr.new_commits', 'base.failed', 'base.fixed'] // #3, W2: read from GitHub (inbound.ts): anyone's words (a commit's title, a CI log)
 export const outsideOn = (on?: string) => GH_EVENTS.includes(on ?? '') || on === 'webhook' || !!on?.startsWith('custom.')
+const JSON_VAR = /^steps\.[^.]+\.(?:items\[\d+\]\.)?json(?:\.|$)/
 export function outsideVar(k: string, on: string | undefined, blocks: Pick<Block, 'id' | 'kind' | 'as'>[]): string | undefined {
   if (blocks.some(x => x.kind === 'each' && (k === (x.as || 'item') || k.startsWith(`${x.as || 'item'}.`)))) return 'an item of a for-each block’s list'
   if (k.startsWith('event.')) return GH_EVENTS.includes(on ?? '') ? 'from GitHub, where anyone can write it' : on === 'webhook' ? "from a webhook's sender" : outsideOn(on) ? 'from an extension or an agent' : AGENT_WORDS.includes(k) ? "an agent's own words" : undefined
   // a for-each block's items' outputs (steps.<id>.items[n].*): a command's, a webhook's or the item's own words
   const it = /^steps\.(.+?)\.items\[\d+\]\./.exec(k)
   if (it && blocks.some(x => x.id === it[1] && x.kind === 'each')) return "a for-each block's item's output"
+  // W12: a schema's JSON answer and its fields (a call's and an item's too): a model wrote it, off a ticket, a page, a diff
+  if (JSON_VAR.test(k)) return "a model's answer, made from what it read"
   const m = /^steps\.(.+)\.(output|log)$/.exec(k)
   if (!m) return
   if (m[2] === 'log') return "a CI log, the PR's own code's output"
@@ -1308,6 +1311,31 @@ export function jsonOf(vars: Record<string, string>, blocks: Pick<Block, 'id' | 
   const at = `steps.${b.id}.`
   return Object.fromEntries(Object.entries(vars).flatMap(([k, v]) => (k === `${at}json` || k.startsWith(`${at}json.`) ? [[`${to}.${k.slice(at.length)}`, v]] : [])))
 }
+// W13: what a run goes on with from an ended one, its workflow as it is now (blocks: its calls' too). Its variables as they
+// were, but a schema's JSON answer (steps.<id>.json and its fields, an item's too) only when that block is still there
+// and the answer matches its schema now (a call's: when the block is as it was); and a block's visits (its max: counts
+// them) only when it's as it was. dropped: which answers weren't, for the run's log
+export function carryFromRun(old: { vars: Record<string, string>; visits: Record<string, number>; blocks: Block[] }, now: Block[]): { vars: Record<string, string>; visits: Record<string, number>; dropped: string[] } {
+  const flat = (l: Block[]): Block[] => l.flatMap(x => [x, ...flat(x.children ?? [])])
+  const [was, is] = [old.blocks, now].map(l => new Map(flat(l).map(b => [b.id, b])))
+  const same = (id: string) => is.has(id) && JSON.stringify(was.get(id)) === JSON.stringify(is.get(id))
+  const ok = (id: string, json: string) => {
+    const b = is.get(id)
+    if (b?.kind === 'call') return same(id)
+    const schema = (b?.kind === 'each' ? flat(b.children ?? []).findLast(x => x.schema) : b)?.schema
+    try {
+      return !!schema && !schemaErrors(schema, JSON.parse(json)).length
+    } catch {
+      return false
+    }
+  }
+  const dropped = Object.keys(old.vars).filter(k => (id => id && !ok(id, old.vars[k]))(/^steps\.([^.]+)\.(?:items\[\d+\]\.)?json$/.exec(k)?.[1]))
+  return {
+    vars: Object.fromEntries(Object.entries(old.vars).filter(([k]) => !dropped.some(d => k === d || k.startsWith(`${d}.`)))),
+    visits: Object.fromEntries(Object.entries(old.visits).filter(([id]) => same(id))),
+    dropped,
+  }
+}
 // W16: yes and no in the languages Laki hears them in (talk.ts): a schema's true-or-false field is never one of them
 const SAID: Record<'true' | 'false', string[]> = { true: ['yes', 'y', 'так', 'да', 'ja', 'sí', 'si', 'oui', 'tak', 'sim', 'はい', '是'], false: ['no', 'n', 'ні', 'нет', 'nein', 'non', 'nie', 'não', 'いいえ', '否', '不'] }
 // the If's and Case's tests of such a field against one of those words: none ever holds (or always doesn't)
@@ -1338,8 +1366,19 @@ export function hints(wf: Workflow, presets: (Pick<Preset, 'name' | 'perm'> & { 
     if (writers.length > 1) out.push(`${blockName(p)}: ${writers.map(blockName).join(', ')} may all edit the same worktree at once: give all but one perm: plan (read only)`)
   }
   const all = [...wf.blocks, ...wf.blocks.flatMap(x => (x.kind === 'parallel' ? (x.children ?? []) : []))] // a parallel's agents too
+  // a schema's field that can only be one of a list, a number or true or false: no words of anyone's in it
+  const fixed = (k: string) => {
+    const [, id, field] = /^steps\.([^.]+)\.(?:items\[\d+\]\.)?(json\..+)$/.exec(k) ?? []
+    const b = wf.blocks.flatMap(x => [x, ...(x.children ?? [])]).find(x => x.id === id)
+    const schema = (b?.kind === 'each' ? b.children?.findLast(x => x.schema) : b)?.schema
+    return !!schema && /^(one of |true or false|a (whole )?number)/.test(schemaFields(schema).find(f => f.name === field)?.what ?? '')
+  }
   for (const b of all.filter(x => x.kind === 'agent' && ['auto', 'acceptEdits', 'bypassPermissions'].includes(permIn(x) ?? ''))) {
-    const used = [...new Set([...(b.text ?? '').matchAll(/\{\{\s*([\w.?[\]-]+)\s*\}\}/g)].map(m => m[1]).filter(k => outsideVar(k, wf.on, all)))]
+    const out1 = [...new Set([...(b.text ?? '').matchAll(/\{\{\s*([\w.?[\]-]+)\s*\}\}/g)].map(m => m[1]).filter(k => outsideVar(k, wf.on, all) && !fixed(k)))]
+    // W12: a model's answer to an agent that never asks: what it read (a ticket, a page) may speak through it
+    const json = permIn(b) === 'bypassPermissions' ? out1.filter(k => JSON_VAR.test(k)) : []
+    if (json.length) out.push(`${blockName(b)}: {{${json[0]}}}${json.length > 1 ? ` and ${json.length - 1} more` : ''} is a model's answer, and this agent never asks: text a stranger wrote may reach it through there (prompt injection). Give it another perm, or only fields that are one of a list, a number or true/false`)
+    const used = out1.filter(k => !json.includes(k))
     if (used.length) out.push(`${blockName(b)}: {{${used[0]}}}${used.length > 1 ? ` and ${used.length - 1} more` : ''}: this text comes from outside: the agent is told it is data`)
   }
   return out

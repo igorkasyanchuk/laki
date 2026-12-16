@@ -24,7 +24,7 @@ import { dir } from './dir.ts'
 import { diff, treeOf } from './files.ts'
 import { weakenedIn } from './ship.ts'
 import { killGroup } from './resources.ts'
-import { phone } from './phone.ts'
+import { phone, riskGate } from './phone.ts'
 import { goalOf, meterView, outcomeAdd } from './meters.ts'
 import { aiOnce } from './ai.ts'
 import { isolationEnv } from '../shared/isolation.ts'
@@ -369,10 +369,15 @@ export function proofShot(o: { ws: string; turn: number; png: string }) {
 function say(ws: Workspace, tab: Tab, status: 'skipped' | 'passed' | 'failed' | 'over', text: string) {
   if (status !== 'skipped') wsLog(ws, `check: ${status}: ${text}`)
   for (const f of checkEnds) f(ws, tab, status, text)
-  const bell = status !== 'failed' && ring(tab) // T16: a turn whose check failed works again: its next end rings it
-  broadcast({ ev: 'check', ws: ws.id, tab: tab.id, status, text, ...(bell && { bell }) })
-  if (status === 'over') phone(tab, 'waiting', `${tab.name}: ${text}`, bell)
-  else if (bell) phone(tab, 'done', text, true)
+  const tell = () => {
+    const bell = status !== 'failed' && ring(tab) // T16: a turn whose check failed works again: its next end rings it
+    broadcast({ ev: 'check', ws: ws.id, tab: tab.id, status, text, ...(bell && { bell }) })
+    if (status === 'over') phone(tab, 'waiting', `${tab.name}: ${text}`, bell)
+    else if (bell) phone(tab, 'done', text, true)
+  }
+  const held = status === 'passed' || status === 'skipped' ? riskGate.of?.(tab) : undefined // X26: its turn's end waits for your Keep
+  if (held) void held.then(ok => ok && tell())
+  else tell()
 }
 
 // the app's Check again (the strip's): now, its tries from 0

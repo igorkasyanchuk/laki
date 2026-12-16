@@ -92,6 +92,20 @@ test("T4: on an event: CI red on main runs once; again within the gap, none; a f
   r = await runsOf(rig, opened.id)
   assert.deepEqual(r.slice(0, 2).map(x => x.what.replace(/,.*/, '')), ['skipped: PR #3 opened', 'held: PR #4 opened'])
   assert.match(r[0].what, /2 today already \(its most\)/)
+  // W15: one past the day's most keeps its event, to start by hand, whatever the count
+  assert.deepEqual([r[0].skipped, r[0].held.words, r[0].held.fork], [true, 'PR #3 opened', true])
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  for (let n = 5; n <= 11; n++) {
+    prs([pr(1), ...Array.from({ length: n - 4 }, (_, i) => ({ ...pr(5 + i), title: `PR with ${key} ${'x'.repeat(9000)}` }))])
+    await rig.rpc('eventTick', { now: t0 + 420e3 + (n - 4) * 1000 })
+  }
+  r = await runsOf(rig, opened.id)
+  const capped = r.filter(x => x.skipped && x.held)
+  assert.deepEqual(capped.map(x => x.held.number), [11, 10, 9, 8, 7], 'the 5 newest')
+  assert.ok(!JSON.stringify(capped).includes(key) && capped.every(x => x.held.title.length <= 8000), 'redacted and cut')
+  await rig.rpc('scheduleRelease', { run: capped[0].id })
+  r = await runsOf(rig, opened.id)
+  assert.match(r[0].what, /^you started it, past its runs a day, PR #11 opened: started in a new workspace/)
   assert.equal(app.events.filter(e => e.ev === 'scheduled' && /from a fork, held/.test(e.text)).length, 2, 'the first one, then #4 (past the gap of the first)')
   // not on GitHub: refused, there's nothing to hear
   const plain = join(rig.home, 'plain')

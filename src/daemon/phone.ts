@@ -89,6 +89,8 @@ const mutedWs = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find
 // most RISK_MS: the push says it when there is one, and never waits longer for it. None: nothing tracks that tab's turns
 export const turnRisk: { of?: (tab: string) => Promise<RiskLine | undefined> | undefined } = {}
 const RISK_MS = 2000
+// X26: a finished turn held until you say (turns.ts): undefined: nothing to hold it for; else whether it's told after all
+export const riskGate: { of?: (tab: Tab) => Promise<boolean> | undefined } = {}
 const riskSays = (r?: RiskLine) => (r ? redact(`${r.reason} · ${r.file}: ${r.line.trim()}`).replace(/\s+/g, ' ').slice(0, 240) : '')
 export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = false) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)

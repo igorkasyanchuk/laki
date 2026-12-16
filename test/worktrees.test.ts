@@ -417,6 +417,49 @@ test('worktrees made outside Laki: listed (not the repo, Laki\'s own or a detach
   assert.equal(readFileSync(join(docs, 'keep.txt'), 'utf8'), 'mine\n')
 })
 
+// X26: Risk Hold: a turn that added a line with one of your phrases isn't told as done until you keep it
+test('Risk Hold: the finish waits for Keep or Undo turn, its line on the card; a turn without one, and off, is told at once', async t => {
+  const rig = await fresh(t)
+  const app = await connect(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const turn = async (edit: () => void) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
+    await sleep(300)
+    edit()
+    await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  }
+  const told = () => app.events.filter((e: any) => e.ev === 'turn' && e.kind === 'done').length
+  const cards = () => app.events.filter((e: any) => e.ev === 'alert' && e.title === 'Keep this turn?')
+  const clean = (dir: string) => writeFileSync(join(ws.path, 'clean.sh'), `set -e\nrm -rf ${dir}\n`)
+  await rig.rpc('settingsSet', { riskHold: ['DROP TABLE', 'rm -rf'] })
+  await assert.rejects(rig.rpc('settingsSet', { riskHold: [], from: { tab: tab.id } }), /./, 'an agent never turns it off')
+  await turn(() => clean('"$DIR"'))
+  const card = await until(() => cards()[0], 'its card')
+  assert.match(card.text, /It changed rm -rf · clean\.sh: \+ rm -rf "\$DIR"/)
+  assert.deepEqual([card.choices, told()], [['Keep', 'Undo turn'], 0])
+  const t1 = await rig.rpc('turnTold', { tab: tab.id })
+  assert.deepEqual([t1.n, t1.files], [1, ['clean.sh']])
+  await rig.rpc('alertAnswer', { id: card.id, choice: 'Keep' })
+  await until(() => told() === 1, 'told once kept')
+  // undone: the file as it was, and never told
+  await turn(() => clean('/tmp/x'))
+  const second = await until(() => cards()[1], 'its card')
+  await rig.rpc('alertAnswer', { id: second.id, choice: 'Undo turn' })
+  await until(() => readFileSync(join(ws.path, 'clean.sh'), 'utf8').includes('"$DIR"'), 'its file back')
+  // held, and you send on: the card goes, the next turn's end is told
+  await turn(() => clean('/tmp/y'))
+  const third = await until(() => cards()[2], 'its card')
+  await turn(() => writeFileSync(join(ws.path, 'a.txt'), 'a\n'))
+  await until(() => app.events.some((e: any) => e.ev === 'alertDone' && e.id === third.id), 'the card gone')
+  await until(() => told() === 2, 'the clean turn told')
+  await rig.rpc('settingsSet', { riskHold: [] })
+  await turn(() => clean('/tmp/z'))
+  await until(() => told() === 3, 'off: at once')
+  assert.equal(cards().length, 3)
+})
+
 test("a turn's changes: the worktree as it starts and ends; This turn's diff; Undo while they're as it left them", async t => {
   const rig = await fresh(t)
   writeFileSync(join(rig.repo, 'gone.txt'), 'bye\n')

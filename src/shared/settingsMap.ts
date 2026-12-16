@@ -59,6 +59,7 @@ export const FIND: [string, string, string?][] = [
   ['presets', 'Nudge an agent that stops with open to-dos', 'todo to-do list plan unfinished stopped early continue finish follow-up auto'],
   ['general', 'Continue after an API error by itself', 'retry overloaded 500 connection dropped auto resume failed'],
   ['notifications', 'An agent loops', 'loop looping stuck failing same command error again repeat nudge notify macos phone push'],
+  ['notifications', 'Hold a finished turn', 'risk hold stop phrases words drop table rm -rf force push keep undo turn before done dangerous line'],
   ['notifications', 'A turn runs longer than', 'tell me when long stuck loop hours hung alert notification time'],
   ['presets', 'MCP servers', 'mcp server tools import claude codex opencode antigravity config every project global'],
   ['presets', "Only Laki's MCP servers", 'mcp strict config claude only laki servers'],

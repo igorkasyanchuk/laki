@@ -2,6 +2,7 @@
 // AI's answer to a question you asked by the talk key: its first two sentences of plain prose, no code, Markdown, paths,
 // URLs or anything secrets.ts' shapes flag, 240 characters at most (cut at a sentence's or a word's end). langOf: the
 // answer's language by its script, for a voice that speaks it (the user's languages first). Pure: test/speak.test.ts
+import type { RiskLine } from './walk.ts'
 import { SECRETS } from './secrets.ts'
 
 export const SPEAK_MAX = 240
@@ -63,13 +64,23 @@ export function langOf(text: string, prefer: readonly string[] = []): string | u
 // Recording mode, a private workspace, the user dictating, or Laki in front with that tab in view
 export const SPOKEN_WORDS = 20
 // silent: Out loud's Only on headphones, and the default output isn't (personalOutput) or can't be told
-export type Spoken = { kind: 'ask' | 'done'; ws: string; text: string; on?: boolean; quiet?: boolean; recording?: boolean; private?: boolean; dictating?: boolean; inView?: boolean; silent?: boolean }
+export type Spoken = { risk?: RiskLine /* B9: a finish's riskiest changed line, after its words */; kind: 'ask' | 'done'; ws: string; text: string; on?: boolean; quiet?: boolean; recording?: boolean; private?: boolean; dictating?: boolean; inView?: boolean; silent?: boolean }
 export function spokenNote(n: Spoken): string {
   if (!n.on || n.quiet || n.recording || n.private || n.dictating || n.inView || n.silent) return ''
   const first = speakable(n.text).match(/^[^.!?。！？]+[.!?。！？]*/)?.[0].trim() ?? ''
   const said = `${speakable(n.ws, 60).replace(/[.!?…]+$/, '') || 'An agent'} ${n.kind === 'ask' ? 'asks' : 'finished'}${first ? `: ${first}` : '.'}`
   const words = said.split(' ')
-  return words.length > SPOKEN_WORDS ? `${words.slice(0, SPOKEN_WORDS).join(' ').replace(/[,;:]$/, '')}…` : said
+  const risk = n.kind === 'done' ? riskSay(n.risk) : ''
+  return `${words.length > SPOKEN_WORDS ? `${words.slice(0, SPOKEN_WORDS).join(' ').replace(/[,;:]$/, '')}…` : said}${risk && ` ${risk}`}`
+}
+// B9: a turn's riskiest changed line (walk.ts topRiskLine: masked) in one sentence: "Look at session.ts, auth: added if
+// user.role is …". Its secrets' shapes once more, what's masked as "hidden", its marks as spaces, 12 words at most
+export function riskSay(r?: RiskLine): string {
+  if (!r) return ''
+  let line = r.line
+  for (const [re] of SECRETS) line = line.replace(re, '••••')
+  const words = line.replace(/^[+-]\s*/, '').replace(/[•…]+/g, ' hidden ').replace(/[^\p{L}\p{N}_.=-]+/gu, ' ').replace(/(^|\s)[.=-]+(?=\s|$)/g, ' ').trim().split(/\s+/).filter(Boolean)
+  return `Look at ${speakable(baseOf(r.file), 60, { code: 'summary' }) || 'one file'}, ${r.reason}${words.length ? `: ${r.line[0] === '-' ? 'removed' : 'added'} ${words.slice(0, 12).join(' ').slice(0, 100).trim()}` : ''}.`
 }
 
 // Q15: Settings › Voice › What Conversation reads (voice.readOut): how much of each kind of thing a conversation reads of
@@ -97,7 +108,7 @@ export function cmdWords(cmd: string): string {
 // private workspace's, not on speakers with Out loud's Only on headphones ('': the pill says it finished or asks).
 // An ask: its question (text) and options, or the command (Bash) or the file and diff counts it asks for; a finish: its
 // answer (text; sum: Laki AI's one sentence of it, for long answers on Summary) and the files its turn changed
-export type Heard = Omit<Spoken, 'on' | 'dictating' | 'inView'> & { options?: string[]; command?: string; file?: string; diff?: { add: number; del: number }; changes?: { n: number; files: string[] }; sum?: string }
+export type Heard = Omit<Spoken, 'on' | 'dictating' | 'inView'> & { options?: string[]; command?: string; file?: string; diff?: { add: number; del: number }; changes?: { n: number; files: string[]; risk?: RiskLine }; sum?: string }
 // an answer long enough for Long answers' level: past two sentences or SPEAK_MAX
 export const isLong = (text: string) => (t => t.length > SPEAK_MAX || (t.match(/[.!?。！？]+(\s|$)/g)?.length ?? 0) > 2)(speakable(text, 10_000, { sentences: Infinity, code: 'summary' }))
 export function convoNote(n: Heard, r?: ReadOut): string {
@@ -116,7 +127,7 @@ export function convoNote(n: Heard, r?: ReadOut): string {
   }
   const long = lv('long')
   const said = !isLong(n.text) ? speakable(n.text, SPEAK_MAX, { code }) : long === 'skip' ? '' : long === 'summary' && n.sum ? speakable(n.sum, SPEAK_MAX, { code }) : speakable(n.text, SPEAK_MAX, { code })
-  const ch = lv('diff') === 'summary' && n.changes?.n ? changeWords(n.changes) : ''
+  const ch = lv('diff') === 'summary' && n.changes?.n ? [changeWords(n.changes), riskSay(n.changes.risk)].filter(Boolean).join(' ') : ''
   return `${ws} finished${said ? `: ${said}` : '.'}${ch ? ` ${ch}` : ''}`
 }
 // a turn's changes in a line: "It changed 3 files in src/cart." (the folder its files share, two deep at most)

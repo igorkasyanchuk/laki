@@ -13,11 +13,12 @@ import { basename, join, sep } from 'node:path'
 import { AGENT_NAMES, aiOn, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
 import { branchTurnEnd } from './pr.ts'
 import { addTab, broadcast, changed, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
-import { phoneLong, turnRisk } from './phone.ts'
+import { alertShow } from './alerts.ts'
+import { phoneLong, riskGate, turnRisk } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { isTestPath, type RiskLine, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
+import { holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
 import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
@@ -267,7 +268,60 @@ const fly = (f: (m: Record<string, Flight>) => void) => {
   } catch {}
 }
 turnRisk.of = tab => cuts.get(tab)?.risk
+// B9: a finished turn's changes with their riskiest line, for what's read out: waited for TOLD_MS at most (none: it changed
+// nothing, its project has no git)
+const TOLD_MS = 1500
+const within = <T>(p: Promise<T> | undefined, ms: number) => Promise.race([p, new Promise<undefined>(ok => setTimeout(() => ok(undefined), ms).unref())])
+export async function turnTold(o: { tab?: string }): Promise<{ n: number; files: string[]; risk?: RiskLine }> {
+  const id = String(o.tab ?? '')
+  await within(cuts.get(id)?.risk, TOLD_MS).catch(() => undefined)
+  const c = rtOf(id).changes
+  return c ? { n: c.n, files: c.files.map(f => f.path), ...(c.risk && { risk: c.risk }) } : { n: 0, files: [] }
+}
+// X26: Risk Hold (settings.riskHold, off with none): a turn that ended with one of your phrases in a line it added (its
+// riskiest, else the first one) isn't told as done until you say: a card with the line, Keep or Undo turn. Anything that
+// can't be read in HOLD_MS, or no such line: told as ever. false: not told (undone, or it works again)
+const HOLD_MS = 4000
+const holds = new Map<string, () => void>() // a held tab's card: closed as its next turn starts
+riskGate.of = tab => {
+  const phrases = (state.settings?.riskHold ?? []).filter(p => typeof p === 'string' && p.trim())
+  const ws = phrases.length ? wsFor(tab) : undefined
+  return ws && heldFor(tab, ws, phrases)
+}
+async function heldLine(tab: Tab, ws: Workspace, phrases: string[]): Promise<RiskLine | undefined> {
+  const risk = await cuts.get(tab.id)?.risk
+  const t = cuts.get(tab.id)?.turn
+  if (!t) return
+  const hit = matchesRiskHold(risk, phrases)
+  if (risk && hit) return { ...risk, reason: hit }
+  const paths = t.files.filter(f => f.add > 0 && f.add <= 5000 && !isTestPath(f.path)).slice(0, 200).map(f => f.path)
+  return paths.length ? holdLine(await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', t.before, t.after, '--', ...paths]), phrases) : undefined
+}
+async function heldFor(tab: Tab, ws: Workspace, phrases: string[]): Promise<boolean> {
+  await new Promise(setImmediate) // turnEnds, its changes' start, runs right after the one who asks
+  const t = cuts.get(tab.id)
+  const line = await within(heldLine(tab, ws, phrases), HOLD_MS).catch(e => (said(ws, e), undefined))
+  if (!line) return true
+  if (cuts.get(tab.id) !== t || rtOf(tab.id).status !== 'idle') return false // it works again: that turn's end says
+  const gone = new Promise<void>(ok => holds.set(tab.id, ok))
+  const what = `${line.reason} · ${line.file}: ${line.line}`
+  wsLog(ws, `${tab.name}'s turn held: ${what}`)
+  phoneLong(tab, `${ws.name ?? ws.id}: a finished turn is held. Keep it or undo it in Laki`, 'long', what)
+  const card = { title: 'Keep this turn?', text: `It changed ${what}`, choices: ['Keep', UNDO], to: tab.id, gone }
+  const ask = (kind: 'alert' | 'notice') => alertShow({ ...card, ...(kind === 'notice' && { notify: true }) }, kind, 'Laki', undefined, [UNDO]) // Undo turn: yours on the Mac or with Full access, as turnUndo
+  try {
+    const a = (await Promise.resolve().then(() => ask('alert')).catch(() => ask('notice') /* the app isn't open: it waits there */)) as { choice?: string; closed?: true }
+    if (a.choice === UNDO) return await turnUndo({ tab: tab.id }).then(() => false, e => (void alertShow({ title: 'Not undone', text: (e as Error).message, to: tab.id }, 'notice', 'Laki'), true))
+    return !a.closed || rtOf(tab.id).status === 'idle'
+  } catch (e) {
+    return said(ws, e), true
+  } finally {
+    holds.delete(tab.id)
+  }
+}
+const UNDO = 'Undo turn'
 turnStarts.add(tab => {
+  holds.get(tab.id)?.()
   const was = cuts.get(tab.id)
   if (was) was.risk = undefined
   const ws = wsFor(tab)

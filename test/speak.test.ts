@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeWords, cmdWords, convoNote, langOf, personalOutput, readLevel, speakable, spokenNote } from '../src/shared/speak.ts'
+import { changeWords, cmdWords, convoNote, langOf, personalOutput, readLevel, riskSay, speakable, spokenNote } from '../src/shared/speak.ts'
+import { holdLine, matchesRiskHold } from '../src/shared/walk.ts'
 
 test('speakable: two sentences of plain prose, no code, links, paths, URLs or secrets, 240 at most', () => {
   assert.equal(speakable('**Done.** The tests pass now. I also renamed the helper.'), 'Done. The tests pass now.')
@@ -100,4 +101,41 @@ test("Q15 What Conversation reads: each kind's level, the stricter where two mee
   assert.equal(cmdWords('deploy a3f9c0d2e8b14f6a9c7e5d3b1a0f2e4c'), 'deploy', 'a token of no known shape: not read')
   assert.equal(changeWords({ n: 1, files: ['README.md'] }), 'It changed README.md.')
   assert.equal(readLevel({ diff: 'whole' }, 'diff'), 'summary', "a level a kind doesn't have: its default")
+})
+
+// B9: a finish's riskiest changed line, said after its words; X26: your phrases in a turn's changes
+test('riskSay: a finish names the file, why and its line, in words; no secret, no code marks; none: as before', () => {
+  const risk = { file: 'src/auth/session.ts', reason: 'auth', line: '+ if (user.role === "admin") return true' }
+  const done = { kind: 'done' as const, ws: 'fix-cart', text: 'Done. The cart is fixed.' }
+  assert.equal(riskSay(risk), 'Look at session.ts, auth: added if user.role admin return true.')
+  assert.equal(spokenNote({ ...done, on: true, risk }), `${spokenNote({ ...done, on: true })} ${riskSay(risk)}`)
+  assert.equal(spokenNote({ ...done, on: true }), 'fix-cart finished: Done.')
+  assert.equal(spokenNote({ ...done, kind: 'ask', on: true, risk }), 'fix-cart asks: Done.', 'a finish only')
+  assert.equal(spokenNote({ ...done, on: true, risk, recording: true }), '')
+  const changes = { n: 2, files: ['src/auth/session.ts', 'src/auth/x.ts'] }
+  assert.equal(convoNote({ ...done, changes }), 'fix-cart finished: Done. The cart is fixed. It changed 2 files in src/auth.')
+  assert.equal(convoNote({ ...done, changes: { ...changes, risk } }), 'fix-cart finished: Done. The cart is fixed. It changed 2 files in src/auth. Look at session.ts, auth: added if user.role admin return true.')
+  assert.equal(convoNote({ ...done, changes: { ...changes, risk }, recording: true }), '')
+  assert.equal(convoNote({ ...done, changes: { ...changes, risk } }, { diff: 'skip' }), 'fix-cart finished: Done. The cart is fixed.')
+  const said = riskSay({ file: 'a/.env', reason: 'auth', line: `- TOKEN=ghp_${'a1B2'.repeat(9)} ••••` })
+  assert.match(said, /^Look at .*, auth: removed /)
+  assert.ok(!/ghp_|a1B2/.test(said), said)
+  assert.equal(riskSay(undefined), '')
+})
+test('Risk Hold: your phrases in a line, any case, whole words, never a test file; the first such line of a diff, its secrets masked', () => {
+  const at = (line: string, phrases: string[], file = 'db/x.sql') => matchesRiskHold({ file, line }, phrases)
+  assert.equal(at('+ drop   table users;', ['rm -rf', 'DROP TABLE']), 'DROP TABLE')
+  assert.equal(at('+ git push --force origin', ['push --force']), 'push --force')
+  assert.equal(at('+ sh -c "rm -rf $DIR"', ['rm -rf']), 'rm -rf')
+  for (const [line, phrases] of [['+ a dropdown', ['drop']], ['+ ok', []], ['+ ok', ['', '  ']], ['+ alarm -rf', ['rm -rf']], ['+ a.c', ['a.*c']]] as [string, string[]][]) assert.equal(at(line, phrases), undefined, line)
+  for (const file of ['test/db.sql', 'src/db.test.ts', 'spec/a.rb']) assert.equal(at('+ DROP TABLE x', ['DROP TABLE'], file), undefined, file)
+  assert.equal(matchesRiskHold(undefined, ['x']), undefined)
+  const diff = (file: string, ...lines: string[]) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1,${lines.length} @@\n${lines.join('\n')}\n`
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  const d = diff('test/a.test.sh', '+rm -rf /') + diff('docs/a.md', '-rm -rf old') + diff('bin/clean.sh', '+set -e', `+  rm -rf "$DIR" # ${key}`)
+  const hit = holdLine(d, ['DROP TABLE', 'rm -rf'])!
+  assert.deepEqual([hit.file, hit.reason], ['bin/clean.sh', 'rm -rf'], 'what it took out, and a test, are not held')
+  assert.match(hit.line, /^\+ rm -rf "\$DIR" #/)
+  assert.ok(!hit.line.includes(key))
+  assert.equal(holdLine(d, ['truncate']), undefined)
 })

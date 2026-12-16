@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { barsOf, check, fill, FLOW_ENDED, flowVars, itemsOf, itemVars, lastJson, outsideVar, parse, toFile } from '../src/shared/workflow.ts'
+import { barsOf, carryFromRun, check, fill, FLOW_ENDED, flowVars, itemsOf, itemVars, lastJson, outsideVar, parse, toFile } from '../src/shared/workflow.ts'
 import { fresh, until } from './helpers.ts'
 import { FLOW } from './flows.ts'
 
@@ -316,9 +316,10 @@ test('workflow Run again and Run from here: the task and inputs again on the fil
   assert.equal(from.turns, 0, 'no agent turn')
   assert.equal(rig.fakeLog().filter(l => l.bin === 'claude').length, before, 'no agent started')
   assert.equal(from.vars['steps.check.output'], 'checked: answer: plan x for bob')
-  assert.equal(from.visits.plan, 1)
+  assert.equal(from.visits.plan, undefined, 'plan was changed since: its visits count anew (W13)')
   assert.match(from.log[0], new RegExp(`\\(from run ${first.id}, at check\\)$`))
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === first.ws).flow, from.id, 'its worktree’s mark: the newest run')
+  assert.equal(from.of, first.id)
 
   // the CLI; then archived: Run from here is refused, Run again isn't
   const cli = await rig.cli('flow', 'again', first.id, '--from', 'check')
@@ -680,3 +681,29 @@ test("workflow js: an expression that hangs fails alone; one asked beside it, in
 // a run block in an SSH host's workspace (fakes/ssh: the host is this Mac; FAKE_SSH_SESSION: its command in a group of
 // its own, as sshd's): its connection made first when it's down, and Stop ends the command's group there, not only the
 // ssh here (a command that ignores the connection's end ran on)
+
+// W13: what Run from here takes along, held against the workflow as it is now
+test('carryFromRun: a JSON answer only where it fits its block’s schema now, a block’s visits only where it’s as it was; inputs and out: always', () => {
+  const schema = { type: 'object', required: ['risk'], properties: { risk: { enum: ['low', 'high'] } } }
+  const llm = (id: string, more = {}) => ({ id, kind: 'llm' as const, text: 'go', schema, ...more })
+  const old = {
+    blocks: [llm('triage'), llm('gone'), { id: 'fix', kind: 'agent' as const, text: 'fix' }, { id: 'list', kind: 'each' as const, children: [llm('one')] }, { id: 'sub', kind: 'call' as const }],
+    vars: { 'inputs.who': 'bob', branch: 'x', 'steps.triage.output': 'words', 'steps.triage.json': '{"risk":"low"}', 'steps.triage.json.risk': 'low', 'steps.gone.json': '{"risk":"low"}', 'steps.gone.json.risk': 'low', 'steps.list.items[0].json': '{"risk":"high"}', 'steps.list.items[0].json.risk': 'high', 'steps.sub.json': '{"a":1}', 'steps.sub.json.a': '1' },
+    visits: { triage: 2, gone: 1, fix: 3, list: 1 },
+  }
+  const now = (blocks: object[]) => carryFromRun(old as never, blocks as never)
+  assert.deepEqual(now(old.blocks), { vars: old.vars, visits: old.visits, dropped: [] }, 'nothing changed: all of it')
+  // another schema: the answer that no longer matches goes with its fields; a block taken out or changed counts from 0
+  const r = now([llm('triage', { schema: { ...schema, required: ['risk', 'why'] } }), { id: 'fix', kind: 'agent', text: 'fix it' }, old.blocks[3], { id: 'sub', kind: 'call', call: 'other' }])
+  assert.deepEqual(r.dropped, ['steps.triage.json', 'steps.gone.json', 'steps.sub.json'])
+  assert.deepEqual(Object.keys(r.vars), ['inputs.who', 'branch', 'steps.triage.output', 'steps.list.items[0].json', 'steps.list.items[0].json.risk'])
+  assert.deepEqual(r.visits, { list: 1 })
+  // a schema it still fits: kept, its block's visits not (it's another block now)
+  const wider = now([llm('triage', { schema: { type: 'object', properties: { risk: { type: 'string' } } } })])
+  assert.equal(wider.vars['steps.triage.json.risk'], 'low')
+  assert.equal(wider.visits.triage, undefined)
+  // renamed: gone with its name; no schema any more, or JSON that isn't: gone
+  assert.equal(now([llm('sort')]).vars['steps.triage.json'], undefined)
+  assert.equal(now([{ id: 'triage', kind: 'llm', text: 'go' }]).vars['steps.triage.json.risk'], undefined)
+  assert.deepEqual(carryFromRun({ ...old, vars: { 'steps.triage.json': '{' } } as never, old.blocks as never).dropped, ['steps.triage.json'])
+})

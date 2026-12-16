@@ -545,6 +545,8 @@ export function daysRows(chats: Record<string, { ws: string; bot?: string; agent
 }
 
 export const redact = (t: string) => SECRETS.reduce((s, [re, to]) => s.replace(re, to), t)
+// each string in it redacted, whatever it's in (an event's body kept for later)
+export const redactDeep = <T>(v: T): T => (typeof v === 'string' ? redact(v) : Array.isArray(v) ? v.map(redactDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x)])) : v) as T
 // Ship's secret check (core.ts shipSecrets): each of SECRETS' shapes in the text, by its line (1-based, where it starts),
 // with its kind and itself masked (one masked whole keeps its first 4 characters: sk_l••••), and hash, salt's and its
 // sha-256 (a "Not a secret" is remembered by it); S10: with a scope (its file), the value's half and the scope's, so one

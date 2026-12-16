@@ -1203,6 +1203,7 @@ export type Settings = {
   todoNudge?: boolean // an agent that ends its turn with its own to-dos open is sent one line that names them (on unless false): daemon/nudge.ts
   continueOnError?: boolean // a turn ended on an API error is continued by itself, once, after a minute (unset: off)
   longTurn?: number // minutes: a turn working that long notifies, once (unset, 0: off)
+  riskHold?: string[] // X26: phrases: a turn that adds a line with one isn't told as done until you keep it or undo it (turns.ts riskGate; unset, empty: off)
   costWarn?: CostWarn // #3: a workspace's agents past yellow or red dollars: its cost colored, told once each (unset: off)
   backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week (dataBackup.ts backupTick; unset: off, offered once after your first)
   backupDir?: string // its folder (~ is home); BACKUP_DIR when you turn it on without one

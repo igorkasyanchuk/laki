@@ -843,7 +843,7 @@ test('bot routines on an event: woken from an event, its body fenced; its projec
   await until(async () => (await runs()).filter((r: any) => r.skipped).length === 2, 'the 21st and 22nd dropped')
   const rs = await runs()
   assert.equal(rs.filter((r: any) => !r.skipped).length, 20, '20 a day')
-  assert.ok(rs.filter((r: any) => r.skipped).every((r: any) => /^dropped: webhook gh/.test(r.what)))
+  assert.ok(rs.filter((r: any) => r.skipped).every((r: any) => /^dropped: webhook gh/.test(r.what) && r.held?.body), 'W15: its body kept, to start by hand')
   const chat = (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
   assert.equal(chat.filter((m: any) => /heard 20 events today, its most/.test(m.text ?? '')).length, 1, 'said once')
 })

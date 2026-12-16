@@ -89,6 +89,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .nt-table thead th:first-child { color: var(--muted); }
 .nt-table .toggle { justify-content: center; }
 .nt-when { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+.nt-hold { display: flex; flex-direction: column; gap: var(--sp-2); }
 .nt-when :is(select, input) { width: auto; flex: none; } /* the form's full-width fields: here, in the row's words */
 .nt-table td select { width: auto; }
 /* Settings › Telegram (SettingsConnect.tsx TelegramSection): its steps, a row of a status and buttons, the pairing QR */

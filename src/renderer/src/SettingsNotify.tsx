@@ -201,6 +201,12 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
             </span>,
           ],
           [
+            <label className="nt-hold">
+              Hold a finished turn that adds a line with one of these, until you keep it or undo it
+              <textarea className="mono" rows={3} spellCheck={false} maxLength={4000} aria-label="Risk Hold phrases" defaultValue={(s.riskHold ?? []).join('\n')} placeholder={'DROP TABLE\nrm -rf\npush --force'} data-tip="A phrase a line, any case, whole words; a test's file never counts. Laki then asks Keep or Undo turn before it says the turn is done (Claude Code and Codex)" onBlur={e => (l => set({ riskHold: l.length ? l : undefined }))([...new Set(e.target.value.split('\n').map(x => x.trim()).filter(Boolean))].slice(0, 50))} />
+            </label>,
+          ],
+          [
             'A timer ended',
             <Switch on={s.timerAlert === 'notification'} tip="A timer ended: macOS (off: Laki's own dialog, which stays until you close it)" onChange={v => set({ timerAlert: v ? 'notification' : 'dialog' })} />,
             undefined,

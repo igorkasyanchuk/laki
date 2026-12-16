@@ -18,7 +18,7 @@ import { addTab, branches, broadcast, resolveTarget, byTab, cfgWait, changed, cl
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
-import { redact } from './share.ts'
+import { redact, redactDeep } from './share.ts'
 import { dir, inRig } from './dir.ts'
 import { usage } from './usage.ts'
 import { meterView, statusLimits } from './meters.ts'
@@ -727,6 +727,7 @@ export const EVENTS: TaskEvent[] = ['ci.failed', 'pr.opened', 'pr.review', 'issu
 const HEARD: TaskEvent[] = ['webhook', 'away', 'back']
 const EVENT_GAP = 30 // minutes between a task's runs (unset)
 const EVENT_DAY = 10 // runs a day at most (unset)
+const CAPPED_KEPT = 5 // W15: past it, a rule's newest events kept with their log entry, to start by hand
 const BOT_EVENT_DAY = 20 // W7: a bot's routine's, at most (its perDay up to it): the rest that day dropped, said once in its chat
 const SEEN_KEPT = 50
 const COMMENT_PAGES = 5 // a comment task's pages of 100 a kind a tick, at most
@@ -909,7 +910,10 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
   if (mine.length >= most) {
     const said = s.askBot && (state.runs ?? []).some(r => r.schedule === s.id && r.skipped && r.at >= day && r.what.startsWith('dropped:'))
     if (s.askBot && !said) botHooks.say?.(s.askBot, `My routine “${titleOf(s)}” heard ${mine.length} events today, its most: I skip the rest until tomorrow.`)
-    return void logRun({ ...base, skipped: true, what: `${s.askBot ? 'dropped' : 'skipped'}: ${ev.words}, ${mine.length} today already (its most)` })
+    // W15: its event kept for a click (Run it), the rule's CAPPED_KEPT newest alone; redacted and cut first: state.json keeps it
+    const held = Object.fromEntries(Object.entries(redactDeep(ev)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, HOOK_BODY) : v])) as TaskEventIn
+    for (const r of (state.runs ?? []).filter(r => r.schedule === s.id && r.skipped && r.held).slice(CAPPED_KEPT - 1)) delete r.held
+    return void logRun({ ...base, skipped: true, held, what: `${s.askBot ? 'dropped' : 'skipped'}: ${ev.words}, ${mine.length} today already (its most)` })
   }
   if (ev.fork) {
     // a fork's PR (or a CI run of one): its text and code are a stranger's, so no agent starts on it until you say;
@@ -1046,7 +1050,7 @@ export async function eventTick(now = clock()) {
   }
 }
 
-// a held run (a fork's): started now, as you asked (Run it, on its log entry)
+// a held run (a fork's, or one past its runs a day: W15): started now, as you asked (Run it, on its log entry)
 export async function scheduleRelease(o: { run: string }) {
   const r = state.runs?.find(x => x.id === o.run && x.held)
   if (!r) throw new Error(`no held run ${o.run}`)
@@ -1056,7 +1060,7 @@ export async function scheduleRelease(o: { run: string }) {
   state.runs = state.runs!.filter(x => x !== r) // its run's entry says it instead (one event, one entry)
   save()
   changed()
-  return runSchedule(s, clock(), { event: { ...ev, fork: false }, asked: true, late: 'you started it, from a fork' })
+  return runSchedule(s, clock(), { event: { ...ev, fork: false }, asked: true, late: ev.fork ? 'you started it, from a fork' : 'you started it, past its runs a day' })
 }
 
 const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.prompt ? `${widgetName(s.widget)}: ${s.action ?? 'fetch'}` : s.prompt.split(/\s+/).slice(0, 6).join(' ')), at)

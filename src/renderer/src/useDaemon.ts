@@ -22,6 +22,7 @@ import { hasCap } from '../../shared/caps'
 import { hc, argsBody, noteCut, noteWhole, said } from './text'
 import { settle } from './motion'
 import { viewShare } from './viewShare'
+import type { RiskLine } from '../../shared/walk'
 import { convoNote, type Heard, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
 import { outputLabel, sayInit } from './say'
 import { toolLine, toolOn } from './AppParts'
@@ -148,8 +149,10 @@ export function useDaemon(a: DaemonCtx) {
           const actions: NotifyAction[] | undefined =
             m.kind !== 'waiting' || cut ? undefined : t.ask ? t.ask.options.map(o => ({ text: scopes.has(o) ? 'Allow always' : `${o.n}. ${o.label}`, n: o.n, label: o.label, ...(scopes.has(o) && { scope: optLabel(t.ask!, o) }) })) : /permission/i.test(m.text ?? '') ? [{ text: 'Allow', pick: 'first' }, { text: 'Deny', pick: 'last' }] : [{ text: 'Reply', reply: true }] // U15: a free-text question: a Reply field
           const card = !w?.important && !m.bell ? undefined : m.kind === 'waiting' ? { ask: true, ...(secret && { secret }), ...(perm?.diff && { diff: perm.diff }), ...(perm?.tool === 'Bash' && aiOn(s) && hasCap(viewRef.current, 'ask.explain') && { explain: true }) } : { tone: m.kind === 'limit' || m.kind === 'signedout' ? ('bad' as const) : ('ok' as const) } // an important workspace's: a card on screen (main's addCard)
-          const speak = m.kind === 'waiting' || m.kind === 'done' ? spoken(viewRef.current, m.kind === 'waiting' ? 'ask' : 'done', w, (m.kind === 'waiting' && perm?.what) || m.text || '', shown) : undefined
-          notify(`${w ? wsName(w) : t.workspace} · ${t.name}${perm ? ` ${permVerb(perm.tool!)}` : ''}`, noteCut(told), t.id, () => selectTab(t.id), (m.kind === 'waiting' && (row?.sound ?? s?.needsSound)) || s?.notifySound, actions, card, speak) // an ask: its own sound, if set
+          const speak = (risk?: RiskLine) => (m.kind === 'waiting' || m.kind === 'done' ? spoken(viewRef.current, m.kind === 'waiting' ? 'ask' : 'done', w, (m.kind === 'waiting' && perm?.what) || m.text || '', shown, risk) : undefined)
+          const say = (speak?: string) => notify(`${w ? wsName(w) : t.workspace} · ${t.name}${perm ? ` ${permVerb(perm.tool!)}` : ''}`, noteCut(told), t.id, () => selectTab(t.id), (m.kind === 'waiting' && (row?.sound ?? s?.needsSound)) || s?.notifySound, actions, card, speak) // an ask: its own sound, if set
+          if (m.kind === 'done' && speak()) void changesOf(t.id).then(c => say(speak(c.risk))) // B9: read out with its riskiest line
+          else say(speak())
         }
         // Q14: to the talk pill's conversation too (main passes it on only while one is open), mutes and notify aside; a
         // turn a usage limit or a sign-out ended is its finish too, said so (the pill waits for it)
@@ -183,7 +186,10 @@ export function useDaemon(a: DaemonCtx) {
         if (!t || m.status === 'failed' || (!m.bell && (s?.notify === false || t.muted || w?.muted))) return
         if (m.status !== 'over' && ((!m.bell && s?.notifyOn?.done === false) || (document.hasFocus() && shownTabs.current.includes(m.tab)))) return
         const body = m.status === 'skipped' ? t.last || 'finished' : m.status === 'passed' ? `done and checked: ${m.text}` : `over to you: ${m.text}`
-        notify(`${w ? wsName(w) : t.workspace} · ${t.name}`, noteCut(String(body)), t.id, () => selectTab(t.id), s?.notifySound, undefined, w?.important || m.bell ? { tone: m.status === 'over' ? 'bad' : 'ok' } : undefined, spoken(viewRef.current, 'done', w, m.status === 'skipped' ? t.last || '' : String(m.text ?? ''), document.hasFocus() && shownTabs.current.includes(m.tab)))
+        const speak = (risk?: RiskLine) => spoken(viewRef.current, 'done', w, m.status === 'skipped' ? t.last || '' : String(m.text ?? ''), document.hasFocus() && shownTabs.current.includes(m.tab), risk)
+        const say = (speak?: string) => notify(`${w ? wsName(w) : t.workspace} · ${t.name}`, noteCut(String(body)), t.id, () => selectTab(t.id), s?.notifySound, undefined, w?.important || m.bell ? { tone: m.status === 'over' ? 'bad' : 'ok' } : undefined, speak)
+        if (speak()) void changesOf(t.id).then(c => say(speak(c.risk)))
+        else say(speak())
       } else if (m.ev === 'prStuck') {
         // #3: a PR that just sits (the daemon's PR scan, once per kind): a notification to its workspace
         const s = viewRef.current?.settings
@@ -362,6 +368,8 @@ export function useDaemon(a: DaemonCtx) {
 // Q15: by Settings › Voice › What Conversation reads (voice.readOut): an ask's options, its command or its file and
 // change, a finish's changed files; a long answer on Summary: Laki AI's sentence (speakSum), asked only while a
 // conversation is open, else its two sentences
+// B9: the finished turn's changes and riskiest line, once the daemon has read them (1.5 s at most); an older one: none
+const changesOf = (tab: string) => api.call('turnTold', { tab }).catch((): NonNullable<Heard['changes']> => ({ n: 0, files: [] }))
 const convoTell = (v: View | null | undefined, kind: 'ask' | 'done', t: TabView, text: string) => {
   const w = v?.workspaces.find(w => w.id === t.workspace)
   const r = v?.settings.voice?.readOut
@@ -371,14 +379,14 @@ const convoTell = (v: View | null | undefined, kind: 'ask' | 'done', t: TabView,
     ...(a?.options.length && { options: a.options.map(o => optLabel(a, o)) }),
     ...(a?.tool === 'Bash' && { command: a.what ?? '' }),
     ...(a?.tool && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(a.tool) && { file: a.what ?? '', ...(a.diff && { diff: diffCounts(a.diff) }) }),
-    ...(kind === 'done' && t.changes?.n && { changes: { n: t.changes.n, files: t.changes.files.map(f => f.path) } }),
   }
-  const tell = (sum?: string) => bridge?.talkNote?.(t.id, kind, convoNote({ ...heard, ...(sum && { sum }) }, r))
+  const say = (sum?: string) => bridge?.talkNote?.(t.id, kind, convoNote({ ...heard, ...(sum && { sum }) }, r))
+  const tell = (sum?: string) => (bridge?.talkNote && kind === 'done' && readLevel(r, 'diff') === 'summary' && convoNote(heard, r) ? void changesOf(t.id).then(c => ((heard.changes = c), say(sum))) : say(sum))
   if (kind !== 'done' || readLevel(r, 'long') !== 'summary' || !isLong(text) || !aiOn(v?.settings) || !convoNote(heard, r) || !bridge?.talkOpen) return void tell()
   void bridge.talkOpen().then(open => (open ? api.call<{ text: string }>('speakSum', { tab: t.id }).then(x => tell(x.text), () => tell()) : undefined), () => tell())
 }
 // Settings › Voice › Speak asks, Speak when done: what an ask or a finish says out loud (shared/speak.ts spokenNote;
 // main reads it out unless the talk key is down), the app window's own speaker (say.ts) listening for it
-const spoken = (v: View | null | undefined, kind: 'ask' | 'done', w: WorkspaceView | undefined, text: string, inView: boolean) =>
-  spokenNote({ kind, ws: w ? wsName(w) : '', text, on: kind === 'ask' ? v?.settings.voice?.speakAsks : v?.settings.voice?.speakDone, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w?.private || !!v?.projects.find(p => p.id === w?.project)?.private, inView, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()) })
+const spoken = (v: View | null | undefined, kind: 'ask' | 'done', w: WorkspaceView | undefined, text: string, inView: boolean, risk?: RiskLine) =>
+  spokenNote({ kind, risk, ws: w ? wsName(w) : '', text, on: kind === 'ask' ? v?.settings.voice?.speakAsks : v?.settings.voice?.speakDone, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w?.private || !!v?.projects.find(p => p.id === w?.project)?.private, inView, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()) })
 if (bridge?.onSpeak) sayInit(bridge.onSpeak)

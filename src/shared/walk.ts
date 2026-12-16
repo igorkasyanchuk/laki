@@ -92,6 +92,29 @@ const BARE_VAR = /((?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY)[A-Z0-9_]*\s*[=:]\s*
 const CODE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|[ch](pp|c)?|cs|php|sql|vue|svelte|scala|exs?|dart|lua|html|s?css)$/i
 const hide = (file: string, code: string) => code.replace(QUOTED, '$1$2••••$3').replace(BASIC, '$1$2••••').replace(DIGITS, '$1••••$1').replace(CODE.test(file) ? BARE_VAR : BARE, '$1••••').replace(BLOB, '••••')
 const BLOB = /[A-Za-z0-9+/=_-]{40,}/g // a key's middle, with no head of its block in sight
+// X26: Risk Hold: your stop phrases (settings.riskHold) in a changed line: any case, spaces as one, whole words (drop isn't
+// in dropdown). A test's file never counts
+export function matchesRiskHold(risk: Pick<RiskLine, 'file' | 'line'> | undefined, phrases: readonly string[] | undefined): string | undefined {
+  if (!risk || isTestPath(risk.file)) return
+  const line = risk.line.replace(/\s+/g, ' ')
+  return phrases?.map(p => p.trim().replace(/\s+/g, ' ')).find(p => {
+    if (!p) return false
+    const word = (c: string) => /[\p{L}\p{N}_]/u.test(c)
+    return new RegExp(`${word(p[0]) ? '(?<![\\p{L}\\p{N}_])' : ''}${p.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}${word(p.at(-1)!) ? '(?![\\p{L}\\p{N}_])' : ''}`, 'iu').test(line)
+  })
+}
+// the first line a diff adds that one of them is in, masked as topRiskLine's
+export function holdLine(diff: string, phrases: readonly string[]): RiskLine | undefined {
+  for (const h of hunksOf(diff)) {
+    if (!h.file || isTestPath(h.file)) continue
+    const raw = h.text.slice(h.text.indexOf('\n') + 1).slice(0, 200_000)
+    const at = raw.split('\n').findIndex(l => l[0] === '+' && matchesRiskHold({ file: h.file, line: l.slice(1) }, phrases))
+    if (at < 0) continue
+    const code = (maskSecrets(raw).split('\n')[at] ?? '').slice(1).replace(/\s+/g, ' ').trim() // a secret over several lines is masked as one: then nothing of it
+    const line = `+ ${hide(h.file, code.slice(0, 400))}`
+    return { file: h.file, reason: matchesRiskHold({ file: h.file, line: raw.split('\n')[at].slice(1) }, phrases)!, line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
+  }
+}
 export const riskWeight = (reasons: string[]) => Math.min(...reasons.map(r => (WEIGHT.includes(r) ? WEIGHT.indexOf(r) : WEIGHT.length)))
 export function topRiskLine(diff: string): RiskLine | undefined {
   const files = [...risksOf(diff)].map(([file, why]) => ({ file, n: riskWeight(why) })).sort((a, b) => Number(isTestPath(a.file)) - Number(isTestPath(b.file)) || a.n - b.n)
