@@ -862,6 +862,8 @@ export function Dialogs({ app }: { app: AppCtx }) {
           busy={checking === `ship:${ws.id}` ? 'Checking…' : undefined}
           land={prAllows(projOf(ws)?.config, 'land')}
           merge={prAllows(projOf(ws)?.config, 'merge')}
+          held={view.tabs.filter(t => t.workspace === ws.id && t.riskHeld)}
+          onLine={t => (reviewGo(ws), reviewFileGo(ws.id, t.riskHeld!.file, t.riskHeld!.n))}
           onMerge={() => void prAct(ws, 'merge')}
           onLand={() => void setAuto(ws, 'autoLand', true)}
           onUpdate={() => updateWs(ws)}

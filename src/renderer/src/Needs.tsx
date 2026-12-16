@@ -19,6 +19,7 @@ import { wsName } from './appCtx'
 import { AskArgs, AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, hiddenChips, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
+import { HeldTurn } from './HeldTurn'
 import { Glyph } from './Glyph'
 import { hc, clock, isStale, STALE_AFTER } from './text'
 import { probablyDone, snoozeTimes } from '../../shared/nextStep'
@@ -31,6 +32,7 @@ export type NeedsApi = {
   keep: (t: TabView) => void // a turn that ended on an API error: goes on
   capRaise?: (w: WorkspaceView) => void // over its spend cap or today's: Raise $5 and continue (wsCapRaise)
   useReset?: (t: TabView) => void // #1: at its plan limit with a reset its account may use (t.resets): Use reset (usageReset, a card first)
+  heldLine: (t: TabView) => void // U50: a held turn's Open the line: the Review tab, there
   dismiss: (t: TabView) => void // a failed turn's Dismiss; a loop's Let it work (core's failDismiss: no mark again this turn)
   nudge?: (t: TabView) => void // a loop's Nudge: a message to it, yours to change first
   stop?: (t: TabView) => void // a loop's Stop: its interrupt (stopAll's tab)
@@ -78,7 +80,7 @@ export type NeedsApi = {
 // Done check), then the finished ones
 export const failedNeed = ({ t, w }: Need) => t.status !== 'waiting' && (!!t.failed || !!t.loop || !!t.limit || !!t.boxed || (w.proof?.tab === t.id && w.proof.checks.some(c => !c.ok)))
 export function phoneGroups(items: Need[]) {
-  const asks = items.filter(x => x.t.status === 'waiting')
+  const asks = items.filter(x => x.t.status === 'waiting' || x.t.riskHeld)
   const fails = items.filter(failedNeed)
   return { asks, fails, done: items.filter(x => !asks.includes(x) && !fails.includes(x)) }
 }
@@ -512,7 +514,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const flip = `${t.id}@${t.needAt ?? 0}${stale ? ':old' : ''}` // its key in the list: Sidebar's useFlip
   const [, grow] = useState(0)
   const swipe = useSwipe(() => api.seenUndo?.(t))
-  const plain = !waiting && !failedNeed({ t, w })
+  const held = !waiting && !!t.riskHeld // U50: Risk Hold's: Keep or Undo turn, in place of a finish's
+  const plain = !waiting && !held && !failedNeed({ t, w })
   const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (!!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
   const useReset = !!t.limit && !!t.resets && !!api.useReset // #1: its account has a plan-limit reset: Use reset (Reply then waits for room: off)
   const canReply = !!api.reply && !waiting && !t.loop && !t.failed && t.kind === 'agent' && !useReset
@@ -539,9 +542,9 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
     )
   }
   return (
-    <div className={`need ${waiting ? 'need-wait' : 'need-done'}${stale ? ' need-stale' : ''}${shown ? ' need-shown' : ''}`} data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} data-newest={newest || undefined} tabIndex={0} role="group" aria-label={`${api.name(w)} · ${t.name}: ${waiting ? `asks ${(t.secret ? `for a secret: ${t.secret.label}` : t.ask?.question || t.ask?.what || (allow ? 'for permission' : 'for you')).slice(0, 160)}` : t.loop ? 'looping' : 'done'}`} onClick={e => api.open(t, e.currentTarget)} onKeyDown={key}>
+    <div className={`need ${waiting || held ? 'need-wait' : 'need-done'}${stale ? ' need-stale' : ''}${shown ? ' need-shown' : ''}`} data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} data-newest={newest || undefined} tabIndex={0} role="group" aria-label={`${api.name(w)} · ${t.name}: ${waiting ? `asks ${(t.secret ? `for a secret: ${t.secret.label}` : t.ask?.question || t.ask?.what || (allow ? 'for permission' : 'for you')).slice(0, 160)}` : t.loop ? 'looping' : 'done'}`} onClick={e => api.open(t, e.currentTarget)} onKeyDown={key}>
       <div className="need-head">
-        <Glyph s={waiting ? 'waiting' : t.loop ? 'running' : 'done'} />
+        <Glyph s={waiting || held ? 'waiting' : t.loop ? 'running' : 'done'} />
         <b className="need-ws">
           <MidText text={api.name(w)} />
         </b>
@@ -604,6 +607,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           )}
           {why.box}
         </>
+      ) : held ? (
+        <HeldTurn t={t} onLine={api.heldLine} onFail={e => api.toast?.(e.message)} />
       ) : t.loop ? (
         <>
           <div className="need-q">

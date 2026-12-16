@@ -32,6 +32,8 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   const waits = mine.find(t => t.status === 'waiting')
   if (waits?.planAsk) return { id: 'plan', label: 'Approve the plan', tip: `${waits.name} asks you to approve its plan, or change it`, tab: waits.id, tone: 'ask' }
   if (waits) return { id: 'answer', label: `Answer ${waits.name}`, tip: waits.ask?.question || waits.ask?.options.map(x => x.label).join(' / ') || 'It waits for you', tab: waits.id, tone: 'ask' }
+  const held = mine.find(t => t.riskHeld) // U50: Risk Hold's: its queue and what goes on from it wait for you
+  if (held?.riskHeld) return { id: 'answer', label: `Keep or undo ${held.name}'s turn`, tip: `Held by Risk Hold: it adds ${held.riskHeld.reason} in ${held.riskHeld.file}`, tab: held.id, tone: 'ask' }
   const loops = mine.find(t => t.loop) // failing the same command (shared/loop.ts): Needs you's Nudge, Stop, Let it work
   if (loops?.loop) return { id: 'answer', label: `${loops.name} loops`, tip: `Ran ${loops.loop.cmd} ${loops.loop.n} times with the same error: open it to nudge or stop it`, tab: loops.id, tone: 'bad' }
   const runs = mine.find(t => t.status === 'running' && (t.kind === 'agent' || t.runs))
@@ -100,7 +102,7 @@ export function waitsElsewhere(v: Pick<View, 'workspaces' | 'tabs' | 'projects' 
   if (!focused || v.dnd) return false
   const w = veiled(v as View)
   const live = new Set(w.workspaces.filter(heard).map(x => x.id))
-  return w.tabs.some(t => (t.status === 'waiting' || !!t.secret) && t.id !== focusedTab && !t.muted && live.has(t.workspace))
+  return w.tabs.some(t => (t.status === 'waiting' || !!t.secret || !!t.riskHeld) && t.id !== focusedTab && !t.muted && live.has(t.workspace))
 }
 // the remote page's icon badge (navigator.setAppBadge: the page's, and Web Push's payload for its service worker): what
 // Needs you counts, as the Dock's: Recording mode's hidden workspaces (veiled), a muted tab, a muted or archived workspace
@@ -118,7 +120,7 @@ export function flowWaits(v: Pick<View, 'flows' | 'workspaces'>): FlowView[] {
 }
 // U5: the Board's columns, from the same rules: what the sidebar's Needs you counts (needsTab) is always in Answer, Review
 // or Fix, never in Working, Merge or Done. setup: its setup script runs
-export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.failed || !!t.loop || (!!t.done && t.status === 'idle')) && !snoozedNow(t)
+export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.riskHeld || !!t.failed || !!t.loop || (!!t.done && t.status === 'idle')) && !snoozedNow(t)
 // Needs you's ✕ and Snooze (core.ts tabSnooze): out of the list and every count till then. Probably done: a finished
 // turn nobody opened for a day, folded under Needs you's Probably done, counted nowhere (counted: the Dock's, the menu
 // bar's, the rail's, the page's badge)
@@ -126,7 +128,7 @@ export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret ||
 export const heard = (w: Pick<WorkspaceView, 'muted' | 'archived' | 'waitingOn'>) => !w.muted && !w.archived && !w.waitingOn
 export const snoozedNow = (t: Pick<TabView, 'snoozed'>, now = Date.now()) => (t.snoozed ?? 0) > now
 export const DONE_DAY = 864e5
-export const probablyDone = (t: TabView, now = Date.now()) => t.status !== 'waiting' && !t.secret && !t.failed && !!t.done && !!t.needAt && now - t.needAt > DONE_DAY
+export const probablyDone = (t: TabView, now = Date.now()) => t.status !== 'waiting' && !t.secret && !t.failed && !t.riskHeld && !!t.done && !!t.needAt && now - t.needAt > DONE_DAY
 export const counted = (t: TabView, now = Date.now()) => needsTab(t) && !probablyDone(t, now)
 // Snooze's times (Needs you's ⋯): an hour, this evening (18:00, before 17:00 only), tomorrow 9:00, next Monday 9:00
 export function snoozeTimes(now = new Date()): { label: string; at: number }[] {
@@ -143,7 +145,7 @@ export type BoardCol = (typeof BOARD)[number][0]
 export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean } = {}): BoardCol {
   const mine = tabs.filter(t => t.workspace === w.id)
   if (w.waitingOn) return 'waiting' // Waiting on…: its line on the card; a new ask or turn clears it
-  if (mine.some(t => t.status === 'waiting' || t.secret || t.failed || t.loop)) return 'answer' // loop: an agent failing the same command
+  if (mine.some(t => t.status === 'waiting' || t.secret || t.failed || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo
   const needs = mine.some(needsTab) // a finish you haven't looked at
   const st = nextStep(w, tabs, o)
   if (!needs && (w.setup || st?.id === 'working')) return 'working'

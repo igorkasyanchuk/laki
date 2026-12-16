@@ -148,6 +148,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/recent.ts` | U41: the last 20 toasts of half an hour with an Undo, and errors' (`recentAdd`, pure), and this window's store of them (`recent`: `useToasts` adds, undoes once) |
 | `src/renderer/src/RecentActions.tsx` | ⌘K › Recent actions (lazy, `drafts.css`): `recent.ts`' list, an Undo after its toast is gone |
 | `src/renderer/src/DraftsSheet.tsx` | ⌘K › Drafts (lazy, `drafts.css`): every tab's unsent text, this workspace's or all, to edit, send or delete, one or the ticked ones |
+| `src/renderer/src/HeldTurn.tsx` | U50: a turn Risk Hold holds: its phrase and line, Open the line (Review), Keep (`riskKeep`), Undo turn; on its Needs you card and over the Ship sheet's files |
 | `src/renderer/src/JsonView.tsx` | a `.json` file's tree and a `.jsonl` log's sortable table in the file preview (lazy, `json.css`), a filter, Fold all and Unfold, a double click: one record as pretty JSON, its JSONPath |
 | `src/renderer/src/jsonTree.ts` | JsonView's finding and paths, with no React: `jsonPath`, `jsonFind` (what a filter keeps of a tree), `rowsWith`, `unfoldAll` |
 | `src/renderer/src/PairWifi.tsx` | the Simulator's Pair a phone over Wi-Fi (lazy): the QR code for Android's Wireless debugging, its steps and state (`sim` pair, paired, unpair) |

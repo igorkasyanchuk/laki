@@ -1921,6 +1921,8 @@ look first; none with *What a push says* past *Everything*. Read out (Settings �
 session.ts, auth: added …*.
 *Risk Hold* (Settings › Notifications › *Hold a finished turn that adds a line with one of these*: `DROP TABLE`, `rm -rf`, a
 phrase a line) asks *Keep* or *Undo turn* before it says the turn is done (Claude Code and Codex); a test's file never counts.
+It also waits in Needs you, the Board's *Answer* and over the Ship sheet's files: the line it adds, *Open the line* (the Review tab, there), *Keep* and
+*Undo turn*. Closing the card keeps it held.
 ↑ and ↓ pick a card (ringed in the accent): 1–9, E (*?*), R (*Reply*), ⏎ (*Open tab*) and Esc go to it. Over them,
 *Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on; with two plain permission asks or more, *Allow N safe*
 (the ones Needs you's *Allow all* would take: a plain yes, nothing risky, none with a secret, none outside its worktree unless

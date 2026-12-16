@@ -331,7 +331,7 @@ async function hold(tab: Tab, ws: Workspace, phrases: string[], h: Hold) {
   const t = cuts.get(tab.id)?.turn
   if (!read?.line || !t) return h.end('keep')
   if (rtOf(tab.id).status === 'running') return h.end('next')
-  tab.riskHeld = { file: read.line.file, line: redact(read.line.line), reason: read.line.reason, at: Date.now(), before: t.before, after: t.after }
+  tab.riskHeld = { file: read.line.file, line: redact(read.line.line), reason: read.line.reason, ...(read.line.n && { n: read.line.n }), at: Date.now(), before: t.before, after: t.after }
   save()
   changed()
   const what = heldWhat(tab.riskHeld)
@@ -352,6 +352,15 @@ function heldCard(tab: Tab, ws: Workspace, h: Hold, again = false) {
       else if (a.choice === UNDO) await turnUndo({ tab: tab.id }).catch(e => void alertShow({ title: 'Not undone', text: (e as Error).message, to: tab.id }, 'notice', 'Laki'))
     })
     .catch(e => said(ws, e))
+}
+// U50: Keep from Needs you or the Ship sheet (the user's: gates.ts); at: the held turn it was drawn for, so a late click
+// never keeps another one
+export function riskKeep(o: { tab: string; at?: number }) {
+  const held = state.tabs.find(t => t.id === o.tab)?.riskHeld
+  const h = holds.get(o.tab)
+  if (!h || !held || (o.at !== undefined && o.at !== held.at)) throw new Error("that turn isn't held any more")
+  h.end('keep')
+  return { ok: true }
 }
 // main.ts, right after turnsAdopt: the turns held as the last daemon went asked about again, their Undo as it was (R50); one whose files or
 // trees moved on since is let go

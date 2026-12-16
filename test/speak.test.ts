@@ -135,6 +135,7 @@ test('Risk Hold: your phrases in a line, any case, whole words, never a test fil
   const d = diff('test/a.test.sh', '+rm -rf /') + diff('docs/a.md', '-rm -rf old') + diff('bin/clean.sh', '+set -e', `+  rm -rf "$DIR" # ${key}`)
   const hit = holdLine(d, ['DROP TABLE', 'rm -rf'])!
   assert.deepEqual([hit.file, hit.reason], ['bin/clean.sh', 'rm -rf'], 'what it took out, and a test, are not held')
+  assert.equal(hit.n, 2, 'its line in the file')
   assert.match(hit.line, /^\+ rm -rf "\$DIR" #/)
   assert.ok(!hit.line.includes(key))
   assert.equal(holdLine(d, ['truncate']), undefined)

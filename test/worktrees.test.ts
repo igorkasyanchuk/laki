@@ -514,8 +514,14 @@ test('Risk Hold: the queue and a bot\'s or workflow\'s go-on wait for Keep; Undo
   sql('orders')
   await rig.rpc('send', { target: tab.id, text: 'next-three', whenIdle: true })
   await end()
-  const third = await until(() => cards().find((c: any) => /orders/.test(c.text)), 'its card')
-  await rig.rpc('alertAnswer', { id: third.id, choice: 'Keep' })
+  await until(() => cards().find((c: any) => /orders/.test(c.text)), 'its card')
+  // U50: Keep without the card (Needs you, the Ship sheet): the user's, and only the turn it was drawn for
+  const held = (await of()).riskHeld
+  assert.deepEqual([held.file, held.n, (await of()).needAt], ['clean.ts', 1, held.at])
+  await assert.rejects(rig.rpc('riskKeep', { tab: tab.id, from: { ws: ws.id, tab: tab.id } }), /keep a turn Risk Hold holds/)
+  await assert.rejects(rig.rpc('riskKeep', { tab: tab.id, at: held.at - 1 }), /isn't held any more/)
+  assert.ok((await of()).riskHeld, 'still held')
+  await rig.rpc('riskKeep', { tab: tab.id, at: held.at })
   await until(async () => (await screen()).includes('next-three'), 'typed once kept')
   assert.equal((await of()).riskHeld, undefined)
   // a workflow's next block waits for it too

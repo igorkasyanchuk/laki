@@ -548,6 +548,7 @@ export const GATES: Record<string, Gate> = {
   turnList: { who: 'from', agent: 'own', remote: 'answer', read: true },
   turnRewind: { who: 'from', agent: { no: "rewind a workspace's files (the user does, from a turn's menu)" }, remote: 'full' },
   turnTold: { who: 'from', agent: { no: "read a turn's riskiest line (the app does, to read it out)" }, remote: 'answer', read: true }, // B9
+  riskKeep: { who: 'from', agent: { no: "keep a turn Risk Hold holds (the user looks at it first)" }, remote: 'answer' }, // U50
   turnUndo: { who: 'from', agent: { no: "undo an agent's turn (the user does, from its card)" }, remote: 'full' },
   fileShow: { who: 'from', agent: 'ok', remote: 'full' },
   uiDo: { who: 'open', agent: 'ok', remote: 'answer', read: true },

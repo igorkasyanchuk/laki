@@ -799,7 +799,7 @@ export type TabGoal = { text: string; check: 'format' | 'lint' | 'test'; maxTurn
 export const GOAL_SAYS: Record<GoalState, string> = { working: 'working', paused: 'paused', budget: 'out of budget', limit: 'at a usage limit', blocked: 'blocked', reached: 'reached', failed: "can't be met" }
 export type SignedOutView = { agent: string; step: 'out' | 'opened' | 'in'; account?: string; waiting?: boolean; at: number }
 // X26: a finished turn held until you say (turns.ts): the line, masked, why; its trees before and after, for Undo turn
-export type RiskHeld = { file: string; line: string; reason: string; at: number; before: string; after: string }
+export type RiskHeld = { file: string; line: string; n?: number /* U50: its line in the file */; reason: string; at: number; before: string; after: string }
 // R56: a bot waits for the end of the turn its message starts here (daemon/botFollow.ts). msg: the queued message (a hash of it); woke: it waits for
 // the tab to wake; notes: its agent's laki_tell_bot so far
 export type BotFollow = { id: string; bot: string; name: string; thread?: string; state: 'queued' | 'armed' | 'told'; msg?: string; woke?: true; at: number; notes?: number }

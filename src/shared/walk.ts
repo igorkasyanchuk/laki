@@ -81,7 +81,9 @@ export function risksOf(diff: string): Map<string, string[]> {
 // with a mark (risksOf; a test's last), the weightiest one's line with a word that decides something, its sign before it.
 // Its secrets are masked here, over the whole hunk (a key's block is several lines), then it's cut: nothing that calls
 // this can show one. ponytail: a guess by words, no parser; a lock file only when nothing else has a mark
-export type RiskLine = { file: string; reason: string; line: string }
+export type RiskLine = { file: string; reason: string; line: string; n?: number /* its line in the file now: an added one's (holdLine, topRiskLine) */ }
+// a hunk's line at i (its lines after the head): its number in the new file; a line taken out: none
+const newLine = (head: string, lines: string[], i: number) => (lines[i]?.[0] === '+' ? Number(/\+(\d+)/.exec(head)?.[1]) + lines.slice(0, i).filter(l => l[0] !== '-' && l[0] !== '\\').length : NaN) || undefined
 const WEIGHT = [HIDDEN_RISK, 'auth', 'migration', 'deletes', 'lockfile']
 const DECIDES = /pass(word|wd)|secret|token|session|cookie|permission|role|admin|allow|deny|grant|revoke|verif|sign|jwt|hash|crypt|drop|delete|truncate|alter|rename|exec|eval|sudo|cors|origin|true|false|return|if\b/i
 const DULL = /^(\W*|(import|export)\b.*\bfrom\b.*|import\b.*|(\/\/|\/\*|\*|#|--|<!--).*)$/ // only marks, an import, a comment
@@ -118,7 +120,8 @@ export function holdLine(diff: string, phrases: readonly string[]): RiskLine | u
     if (at < 0) continue
     const code = showHidden((maskSecrets(raw).split('\n')[at] ?? '').slice(1)).replace(/\s+/g, ' ').trim() // a secret over several lines is masked as one: then nothing of it
     const line = `+ ${hide(h.file, code.slice(0, 400))}`
-    return { file: h.file, reason: matchesRiskHold({ file: h.file, line: raw.split('\n')[at].slice(1) }, phrases)!, line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
+    const n = newLine(h.text.split('\n', 1)[0], raw.split('\n'), at)
+    return { file: h.file, reason: matchesRiskHold({ file: h.file, line: raw.split('\n')[at].slice(1) }, phrases)!, ...(n && { n }), line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
   }
 }
 export const riskWeight = (reasons: string[]) => Math.min(...reasons.map(r => (WEIGHT.includes(r) ? WEIGHT.indexOf(r) : WEIGHT.length)))
@@ -131,14 +134,15 @@ export function topRiskLine(diff: string): RiskLine | undefined {
     const lines = hunks
       .filter(h => h.file === file)
       .slice(0, 50)
-      .flatMap(h => maskSecrets(h.text.slice(h.text.indexOf('\n') + 1).slice(0, 20_000)).split('\n'))
-      .flatMap(l => (l[0] === '+' || l[0] === '-' ? [{ sign: l[0], code: showHidden(l.slice(1)).replace(/\s+/g, ' ').trim(), hidden: hiddenIn(l.slice(1)).length > 0 }] : []))
+      .flatMap(h => maskSecrets(h.text.slice(h.text.indexOf('\n') + 1).slice(0, 20_000)).split('\n').map((l, i, all) => ({ l, n: () => newLine(h.text.split('\n', 1)[0], all, i) })))
+      .flatMap(({ l, n }) => (l[0] === '+' || l[0] === '-' ? [{ n, sign: l[0], code: showHidden(l.slice(1)).replace(/\s+/g, ' ').trim(), hidden: hiddenIn(l.slice(1)).length > 0 }] : []))
       .filter(l => (odd ? l.sign === '+' && l.hidden : !DULL.test(l.code)))
     const score = (l: (typeof lines)[number]) => (DECIDES.test(l.code) ? 2 : 0) + (l.sign === (reason === 'deletes' ? '-' : '+') ? 1 : 0)
     const top = lines.length ? lines.reduce((a, b) => (score(b) > score(a) ? b : a)) : undefined
     if (!top) continue
     const line = `${top.sign} ${hide(file, top.code.slice(odd ? Math.max(0, top.code.indexOf('<U+') - 60) : 0).slice(0, 400))}`
-    return { file, reason, line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
+    const at = top.n()
+    return { file, reason, ...(at && { n: at }), line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
   }
 }
 

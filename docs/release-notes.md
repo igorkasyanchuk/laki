@@ -44,6 +44,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki consult` on claude signs in from its sandbox on a Mac: a Claude account takes a `claude setup-token` (Settings › Agents & profiles › Accounts › *Setup-token…*), which its process never sees. With none, and no key, it says so at once. [Try it](laki://settings/agents)
 - Quick check's notes open their line in the sheet, go to the agent on a click (*Send to agent*, or all of them), and dim once you edit or tick something after: *Changed since: check again*.
 - Another tab's question is answered where you are: click it in the status bar's pill, over the Reader's box or in a bot's live strip. The whole command, hidden characters as their codes, every choice and *No, with a note*; your draft and the cursor stay.
+- A turn Risk Hold holds waits in Needs you, the Board's Answer and over the Ship sheet's files till you say: the line it adds, *Open the line*, *Keep* and *Undo turn*.
 
 ## 0.98.0 · Dec 16, 2026
 

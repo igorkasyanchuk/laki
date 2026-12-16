@@ -669,13 +669,14 @@ export function spinsUntil(tabs: TabView[], now = Date.now()) {
 // Needs you (Needs.tsx), ⌘J and the bubbles: a done tab is stale once it's been done (needAt) staleAfter minutes
 // (settings.staleAfter; unset STALE_AFTER; 0 never); a waiting one never is, nor one looping (it's at work)
 export const STALE_AFTER = 30
-export const isStale = (t: TabView, after = STALE_AFTER, now = Date.now()) => t.status !== 'waiting' && !t.loop && after > 0 && !!t.needAt && now - t.needAt >= after * 60e3
+export const isStale = (t: TabView, after = STALE_AFTER, now = Date.now()) => t.status !== 'waiting' && !t.loop && !t.riskHeld && after > 0 && !!t.needAt && now - t.needAt >= after * 60e3
 // waiting first, the oldest first (one with no time yet last); then done, the newest first: fresh ones, then stale ones
 export function needsSorted(tabs: TabView[], after = STALE_AFTER, now = Date.now()) {
   const oldest = (a: TabView, b: TabView) => (a.needAt ?? Infinity) - (b.needAt ?? Infinity)
   const newest = (a: TabView, b: TabView) => (b.needAt ?? 0) - (a.needAt ?? 0)
-  const done = tabs.filter(t => t.status !== 'waiting').sort(newest)
-  return [...tabs.filter(t => t.status === 'waiting').sort(oldest), ...done.filter(t => !isStale(t, after, now)), ...done.filter(t => isStale(t, after, now))]
+  const asks = (t: TabView) => t.status === 'waiting' || !!t.riskHeld // U50: a held turn waits for you as a question does
+  const done = tabs.filter(t => !asks(t)).sort(newest)
+  return [...tabs.filter(asks).sort(oldest), ...done.filter(t => !isStale(t, after, now)), ...done.filter(t => isStale(t, after, now))]
 }
 
 // dialogs one at a time (extension tools' asks): the first is on screen; drop: answered or gone, true when it was the

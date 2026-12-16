@@ -2,7 +2,8 @@
 // to you, a closed PR, conflicts, CI, a review, the radar, merge, look, ship; busy while an agent or CI works.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { nextStep, boardCol, needsTab, overUsual, reviewQueue, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
+import { needsSorted } from '../src/renderer/src/text.ts'
+import { nextStep, boardCol, needsTab, overUsual, probablyDone, reviewQueue, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
 import type { TabView, WorkspaceView } from '../src/shared/types.ts'
 
 const ws = (o: object = {}) => ({ id: 'w', kind: 'worktree', ...o }) as unknown as WorkspaceView
@@ -132,4 +133,20 @@ test('quick replies on a selection: none unless you set them, five at most, an e
   assert.deepEqual(selReplies([{ icon: ' 🔧 ', text: ' Fix this ' }, { text: 'Why?', icon: '' }]), [{ text: 'Fix this', icon: '🔧' }, { text: 'Why?' }])
   assert.equal(selReplies([...SEL_EXAMPLES, ...SEL_EXAMPLES]).length, SEL_REPLIES_MAX)
   assert.equal(selReplies([{ icon: '👩‍👩‍👧‍👦', text: 'x' }])[0].icon, '👩‍👩‍👧‍👦', 'a joined emoji whole')
+})
+
+test("U50: a turn Risk Hold holds waits for you: after a question, before what works or a PR; in Needs you and the Board's Answer, seen or not, till you keep or undo it", () => {
+  const held = { file: 'db/x.sql', line: '+ DROP TABLE users', n: 3, reason: 'DROP TABLE', at: 5, before: 'a', after: 'b' }
+  const t = tab({ riskHeld: held, done: false, needAt: 5 })
+  const st = nextStep(ws({ pr: pr() }), [tab({ id: 'u', status: 'running' }), t], { merge: true })!
+  assert.deepEqual([st.id, st.tab, st.tone, st.label], ['answer', 't', 'ask', "Keep or undo claude's turn"])
+  assert.match(st.tip!, /DROP TABLE in db\/x\.sql/)
+  assert.equal(nextStep(ws(), [t, tab({ id: 'q', status: 'waiting' })])!.tab, 'q', 'a question first')
+  assert.equal(boardCol(ws({ pr: pr() }), [t], { merge: true }), 'answer')
+  assert.equal(needsTab(t), true, 'its finish seen: still held')
+  assert.equal(probablyDone({ ...t, done: true } as TabView, 5 + 2 * 864e5), false, 'not folded away after a day')
+  assert.equal(waitsElsewhere({ workspaces: [ws()], tabs: [t], projects: [], settings: {} } as never, 'other', true), true)
+  // the list: with the questions, the oldest first, over the finished ones
+  const l = [tab({ id: 'd', done: true, needAt: 90 }), tab({ id: 'q', status: 'waiting', needAt: 7 }), t]
+  assert.deepEqual(needsSorted(l, 60, 100).map(x => x.id), ['t', 'q', 'd'])
 })

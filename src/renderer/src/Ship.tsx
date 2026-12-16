@@ -3,7 +3,8 @@
 // asked) and the PR's switches; a line on top with what to know first (Done check, Collision radar, behind its base)
 import type { Call } from '../../shared/api'
 import { Fragment, type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { SecretFound, WorkspaceView } from '../../shared/types'
+import type { SecretFound, TabView, WorkspaceView } from '../../shared/types'
+import { HeldTurn } from './HeldTurn'
 import type { SplitLayer } from '../../shared/split'
 import { clipHash } from '../../shared/osc52'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
@@ -48,7 +49,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; title: string; busy?: string; land: boolean; merge: boolean; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [d, setD] = useState<Draft | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -432,6 +433,12 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             ))}
           </div>
         )}
+        {held.map(t => (
+          <div key={t.id} className="ship-secrets small" role="alert">
+            <b>{t.name}</b>
+            <HeldTurn t={t} onLine={onLine} onFail={e => setErr(e.message)} />
+          </div>
+        ))}
         <div className="ship-cols">
           <div className="ship-files">
             {!d && !err && <Ghosts loading={3} />}

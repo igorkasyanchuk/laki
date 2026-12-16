@@ -747,7 +747,7 @@ function tabView(t: Tab, status: Status): TabView {
   const u = status === 'running' && tracked(t) ? usual(state.turnTimes?.[turnKey(t)] ?? []) : undefined
   const planOn = state.settings?.livePlan !== false
   const looping = status === 'running' ? r.loop : undefined // the same command failing: Needs you's while it runs
-  const needAt = waiting ? r.waitAt : r.done && idle ? r.idleAt : looping?.since
+  const needAt = waiting ? r.waitAt : idle && t.riskHeld ? t.riskHeld.at : r.done && idle ? r.idleAt : looping?.since
   const signedOut = signedOutView(r)
   const mcpAuth = (a => a?.names.length ? { names: a.names, ...(a.login && { login: a.login.name }) } : undefined)(r?.mcpAuth) // the servers waiting, the one whose login runs (mcpAuth.ts)
   const card = cardOf(t.id)

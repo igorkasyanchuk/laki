@@ -527,7 +527,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     let t = 0
     const look = (n = 0) => {
       if (reviewFile.ws !== ws || !reviewFile.path) return
-      if (body.current?.querySelector(`[data-file="${CSS.escape(reviewFile.path)}"]`)) return go(reviewFile.path), (reviewFile.path = '')
+      if (body.current?.querySelector(`[data-file="${CSS.escape(reviewFile.path)}"]`)) return reviewFile.n ? goLine(reviewFile.path, reviewFile.n) : go(reviewFile.path), (reviewFile.path = '')
       if (n < 50) t = window.setTimeout(() => look(n + 1), 100)
     }
     const on = () => (clearTimeout(t), look())

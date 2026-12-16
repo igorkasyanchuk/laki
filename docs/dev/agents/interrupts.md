@@ -30,7 +30,9 @@ nothing queued, `send` with whenIdle queues (your own message, `steer`, goes on 
 waits (phone.ts `unheld`: the notification, `turn.done`, a workflow, a batch, a schedule's run, a bot's event). A hit is `Tab.riskHeld`
 (its line masked, its trees; state.json) and a card: *Keep* tells and delivers, *Undo turn* (`turnUndo`, also from the turn's
 card or a rewind) leaves a queue held (`queueHeld`), × leaves it held. Its next turn lets it go. A restart asks again
-(`restoreHeldTurns`, R50), unless its files moved on. A workflow's agent timeout stands still meanwhile.
+(`restoreHeldTurns`, R50), unless its files moved on. U50: it waits for you as a question does (nextStep.ts: Needs you,
+counted, the Board's Answer, the next step), on its card and over the Ship sheet's files (HeldTurn.tsx): `riskKeep { tab, at }`
+(GATES: the user's, at Answer only too; `at` the held turn it was drawn for), Undo turn (`turnUndo`), and its line (`RiskHeld.n`) in Review. A workflow's agent timeout stands still meanwhile.
 
 Wait for background work (`settings.bgHold`, off unless true; bgHold.ts): a claude turn that ends cleanly (not failed, a limit, a sign-out, nor a Done check to follow) with its Stop's `background_tasks` still running (not a teammate's) ends, but its telling (the ●, the `turn` done event's notification and sound, the phone push: core's closure) waits in `Runtime.bgHold` (the tab view's `bgHold`, its start: the renderer's `shownStatus` says running, the Words row *Working in the background*). `bgHoldScan` (sweepRunning's) tells it once the meters' background (its transcript, `meterRead` as it's held) has none running, or `BG_MS` (stuck.ts, 20 minutes) past it; a new turn drops it (that turn's end tells).
 
