@@ -32,6 +32,7 @@ test('F24: what of the added lines a test ran, and the ask for the rest', () => 
   assert.deepEqual(covered([1], undefined), { hit: 0, of: 0, missed: [] })
   assert.equal(spans([9, 3, 4, 5, 4, 11]), '3-5, 9, 11')
   assert.match(askTests('src/a.ts', [3, 4, 8]), /^Write tests for lines 3-4, 8 of src\/a\.ts: /)
+  assert.match(askTests('src/a.ts', [3]), /^Write tests for line 3 of src\/a\.ts: no test runs it yet/)
 })
 
 test('F24: coverage reads the report that is there: the usual places, .laki.json’s, older than a file, no link out', async t => {

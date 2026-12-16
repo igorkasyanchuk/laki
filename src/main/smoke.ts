@@ -273,6 +273,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.palette-item', 'Calendar'), 'Calendar in ⌘K')
       await clickText('.palette-item', 'Calendar')
     }, '.cal-main'],
+    // V29: My Desk: an extension's tile, expanded over the window in the top layer (its frame the same one), and back
+    ['desk-expand', async () => {
+      const root = join(dataDir(), 'smoke-ext')
+      const d = join(root, 'smoke-tile')
+      mkdirSync(d, { recursive: true })
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke tile', size: [4, 3] }))
+      writeFileSync(join(d, 'widget.html'), '<p>Hello from a tile</p>')
+      await rpc('settingsSet', { widgetDirs: [root] })
+      await waitFor(async () => !!(await rpc<View>('state')).widgets?.some(x => x.id === 'smoke-tile'), 'the extension found', 20_000)
+      const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
+      await rpc('widgetSet', { id: 'smoke-tile', place: ['desk'], on: true, seen: hash })
+      await key('Escape')()
+      await click('[data-rail="desk"]')()
+      await waitFor(() => has('.desk-tile [aria-label^="Expand"]'), 'its tile')
+      await click('.desk-tile [aria-label^="Expand"]')()
+    }, () => js<boolean>("(t => !!t && t.matches(':popover-open') && t.getBoundingClientRect().width > innerWidth * 0.8 && !t.querySelector('.desk-size'))(document.querySelector('.desk-tile.big'))")],
+    ['desk-back', key('Escape'), async () => (await has('.desk-tile')) && !(await has('.desk-tile.big'))],
+    ['desk-off', () => rpc('settingsSet', { widgetDirs: [] }), async () => !(await has('.desk-tile'))],
     // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
     ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],
     ['ai', link('laki://ai'), '.ai-page'],
@@ -392,6 +410,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bot-art-open', 'Map page')
       await waitFor(() => has('.bot-pages-open .plan-title'), 'the editor')
     }, async () => (await js<boolean>("document.querySelector('.bot-pages-open .plan-title')?.value === 'Map page'")) && (await has('.bot-pages-open .react-flow__node')) && (await has('.bot-pages-open .sd-state')) && (await has('.bot-pages-open .out-file .mermaid'))],
+    // V33, F23: its diagram read in the whole window: the Copy buttons, and the map by its button (it has two shapes)
+    ['bots-diagram', async () => {
+      await js("[...document.querySelectorAll('.bot-pages-open .out-file')].find(e => e.querySelector('.react-flow'))?.querySelector('[aria-label^=\"Open it big\"]')?.click()")
+      await waitFor(() => has('.sd-modal .react-flow__controls [aria-label="Map"]'), 'the diagram, its map button')
+      await click('.sd-modal [aria-label="Map"]')()
+    }, async () => (await has('.sd-modal .sd-map')) && (await hasText('.sd-modal button', 'Copy Mermaid')) && (await hasText('.sd-modal button', 'Copy SVG'))],
+    ['bots-diagram-off', () => clickText('.sd-modal .sd-toolbar button', 'Close'), async () => !(await has('.sd-modal'))],
     ['bots-pages-back', async () => (await clickText('.bot-pages-open .link', '← Artifacts'), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-pages-open'))],
     // its chat opened again: at its very end, its bottom padding too (no last few px to scroll)
     ['bots-chat-end', () => nap(300), () => js<boolean>("(el => !!el && el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 2)(document.querySelector('.bots-page .ai-thread'))")],

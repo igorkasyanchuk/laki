@@ -58,4 +58,7 @@ export function spans(lines: number[]): string {
   for (const n of [...new Set(lines)].sort((a, b) => a - b)) (last => (last && n === last[1] + 1 ? (last[1] = n) : out.push([n, n])))(out.at(-1))
   return out.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ')
 }
-export const askTests = (file: string, missed: number[]) => `Write tests for lines ${spans(missed)} of ${file}: no test runs them yet. Test what they do, not only that they run.`
+export function askTests(file: string, missed: number[]): string {
+  const one = new Set(missed).size === 1
+  return `Write tests for line${one ? '' : 's'} ${spans(missed)} of ${file}: no test runs ${one ? 'it' : 'them'} yet. Test what the code does, not only that it runs.`
+}
