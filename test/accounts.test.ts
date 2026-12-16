@@ -77,7 +77,7 @@ test('accounts: shared folder, a tab keeps its account, restart on another, prof
   writeFileSync(join(a.dir, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'work@example.com' } }))
   await rig.rpc('accountSet', { id: a.id, name: 'Day job' })
   views = await rig.rpc('accounts')
-  assert.deepEqual(views[1], { id: a.id, agent: 'claude', name: 'Day job', dir: a.dir, color: 'red', email: 'work@example.com', plan: 'max', signedIn: true, default: false }) // #9: its color picked as it was added, kept
+  assert.deepEqual(views[1], { id: a.id, agent: 'claude', name: 'Day job', dir: a.dir, color: 'red', email: 'work@example.com', plan: 'max', signedIn: true, default: false, ...(process.platform === 'darwin' && { boxToken: false }) }) // #9: its color picked as it was added, kept
   // #9: its badge on tabs: letters and a color, yours (checked), '' back to picked
   await rig.rpc('accountSet', { id: a.id, letters: 'dj', color: 'teal' })
   assert.deepEqual((x => [x.letters, x.color])((await rig.rpc('accounts'))[1]), ['DJ', 'teal'])
