@@ -228,7 +228,8 @@ export function nextRun(r: Rule, after: number): number | undefined {
 // a reminder's moment (Calendar): ms, a date (2026-10-20: 9am that day; 2026-10-20 14:30; an ISO time), a length from now
 // (in 30m, in 2 hours, in 3 days, in 1w) or a day and time parseWhen reads (tomorrow at 9am, fri at 5pm, at 18:30): its
 // next time after now
-export function parseAt(text: string | number, now = Date.now()): number | { error: string } {
+// tz: the zone its day and time are in (W17)
+export function parseAt(text: string | number, now = Date.now(), tz?: string): number | { error: string } {
   const say = { error: 'When? (tomorrow at 9am, in 2h, fri at 5pm, 2026-10-20 14:30)' }
   if (typeof text === 'number') return Number.isFinite(text) ? text : say
   const s = String(text ?? '').trim().toLowerCase()
@@ -236,11 +237,11 @@ export function parseAt(text: string | number, now = Date.now()): number | { err
   if (rel) return now + Number(rel[1]) * { m: 60000, h: 3600000, d: 86400000, w: 604800000 }[rel[2][0] as 'm' | 'h' | 'd' | 'w']
   const day = /^(\d{4})-(\d{2})-(\d{2})(?:[ t](\d{1,2}):(\d{2}))?$/.exec(s)
   if (day) {
-    const at = new Date(+day[1], +day[2] - 1, +day[3], day[4] ? +day[4] : 9, day[5] ? +day[5] : 0)
-    return at.getMonth() === +day[2] - 1 && at.getDate() === +day[3] && (!day[4] || (+day[4] < 24 && +day[5] < 60)) ? at.getTime() : say // no 2026-02-31
+    const on = dayOn({ y: +day[1], m: +day[2] - 1, d: +day[3], dow: 0 }, 0)
+    return on.m === +day[2] - 1 && on.d === +day[3] && (!day[4] || (+day[4] < 24 && +day[5] < 60)) ? momentsOf(on, [(day[4] ? +day[4] : 9) * 60 + (day[5] ? +day[5] : 0)], tz).next().value! : say // no 2026-02-31
   }
   if (/^\d{4}-\d{2}-\d{2}t/.test(s) && !Number.isNaN(Date.parse(text))) return Date.parse(text)
-  const r = parseWhen(s, now)
+  const r = parseWhen(s, now, tz)
   if ('error' in r) return { error: `${r.error.replace(/\(.*\)/, '').trim()} (tomorrow at 9am, in 2h, 2026-10-20 14:30)` }
   return nextRun(r, now) ?? say
 }
@@ -293,6 +294,20 @@ export function inHours(h: Hours, now = Date.now()) {
   const t = d.getHours() * 60 + d.getMinutes()
   if (h.from < h.to) return h.days.includes(d.getDay()) && t >= h.from && t < h.to
   return (h.days.includes(d.getDay()) && t >= h.from) || (h.days.includes((d.getDay() + 6) % 7) && t < h.to)
+}
+
+// W9, W17: when a day's working hours (from, to: minutes after midnight, on those days) begin next ('work') or today's end
+// ('off'), by tz's clock (none: the Mac's); now when it's so already; undefined: no such day
+export function hoursEdge(h: Hours, want: 'work' | 'off', now: number, tz?: string): number | undefined {
+  const at = (a: Day, t: number) => momentsOf(a, [t], tz).next().value as number
+  const d = dayOf(now, tz)
+  const inside = h.days.includes(d.dow) && now >= at(d, h.from) && now < at(d, h.to)
+  if ((want === 'work') === inside) return now
+  if (want === 'off') return at(d, h.to)
+  for (let i = 0; i < 8; i++) {
+    const day = dayOn(d, i)
+    if (h.days.includes(day.dow) && at(day, h.from) > now) return at(day, h.from)
+  }
 }
 
 const hhmm = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`

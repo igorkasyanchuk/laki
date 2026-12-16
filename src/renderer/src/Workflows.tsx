@@ -11,6 +11,7 @@ import { mergeActions, type Preset, type Project, type RunAction, type Workspace
 import { ago } from '../../shared/widget'
 import { schemaFields } from '../../shared/jsonSchema'
 import { Grouped } from './Schedules'
+import { bothClocks } from '../../shared/when'
 import { queueOrder, barsOf, EACH_MAX, ACTIONS, leftWords, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, bypassIn, permOf, permWords, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, blockName, branchLabel, type Block, type BlockKind, check, type Calls, hints, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, runOf, SESSIONS, toFile, WAITS, WHERES, OUT_NAME, OUT_TAKEN, RUNS_AT_ONCE, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, trustSays, type TrustLine, pauseText, type WorkHours, type PortableInput } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
 import { budgetFix, simTrace } from '../../shared/workflow'
@@ -56,9 +57,9 @@ const H = 58
 const RUNS_SHOWN = 12
 export const KIND_COLOR: Record<BlockKind, string> = { start: 'teal', agent: 'purple', llm: 'red', bot: 'pink', decide: 'yellow', popup: 'teal', webhook: 'brown', run: 'blue', choice: 'yellow', case: 'yellow', ask: 'orange', action: 'green', wait: 'pink', save: 'lime', extension: 'teal', parallel: 'blue', each: 'blue', call: 'teal', end: 'gray' }
 const STATUS_WORDS: Record<string, string> = { queued: 'queued', running: 'running', waiting: 'asks you', paused: 'paused', done: 'done', stopped: 'stopped', failed: 'failed' }
-const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until)}` : r.wait?.kind === 'slot' ? 'waiting for a slot' : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
-// W9: a wait block's end, short: Thu 18:00 (today's: 18:00)
-const untilWords = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : dayClock(t))
+const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until, r.wait.tz)}` : r.wait?.kind === 'slot' ? 'waiting for a slot' : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
+// W9: a wait block's end, short: Thu 18:00 (today's: 18:00); W17: by its zone's clock and this one's when they differ
+const untilWords = (t: number, tz?: string) => (both => (both !== dayClock(t) ? both : new Date(t).toDateString() === new Date().toDateString() ? clock(t) : both))(bothClocks(t, tz, dayClock, t => clock(t)))
 export const asksYou = (r: { status: string; wait?: FlowRun['wait'] }) => r.status === 'waiting' && r.wait?.kind !== 'timer' && r.wait?.kind !== 'slot' // a wait for a time or a slot asks nothing
 const atEnd = (r: { wait?: FlowRun['wait'] }) => r.wait?.kind === 'hold' && r.wait.end !== undefined // parked before the run's end: cur is the block it finished
 export const same = (a: Sel | null | undefined, w: { id: string; source: WorkflowSource; project?: string }) => !!a && a.id === w.id && a.source === w.source && (a.project ?? '') === (w.project ?? '')
@@ -2048,7 +2049,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
         <div className="wf-ask">
           <div className="wf-ask-q">
             <Icon name="clock" size={14} />
-            <b>Waits until {untilWords(r.wait.until)}</b>
+            <b>Waits until {untilWords(r.wait.until, r.wait.tz)}</b>
             <span className="wf-hint">it holds no agent, tab or budget meanwhile</span>
           </div>
           <div className="wf-ask-btns">

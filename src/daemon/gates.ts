@@ -460,6 +460,7 @@ export const GATES: Record<string, Gate> = {
   scheduleRm: { who: 'from', agent: 'own', remote: 'full' },
   scheduleRun: { who: 'from', agent: { no: 'run a scheduled task now' }, remote: 'full' },
   scheduleSet: { who: 'from', agent: 'own', remote: 'no' }, // remote no: S11
+  scheduleTestCheck: { who: 'from', agent: { no: "try a scheduled task's check (it runs as the user)" }, remote: 'no' }, // W18
   scheduleTestOnlyIf: { who: 'from', agent: { no: "test a scheduled task's run condition (a command runs as the user)" }, remote: 'no' }, // W3
   scheduleTrust: { who: 'from', agent: { no: "trust a scheduled task's check script" }, remote: 'no' }, // as scheduleSet
   scheduleSkip: { who: 'from', agent: 'ok', remote: 'answer' }, // its next run only, undone as easily: the phone's too; an agent may, as it may change tasks (scheduleSet), nothing of it to refuse

@@ -824,6 +824,7 @@ const api = {
     return scheduleMod.scheduleSet(core.agentCaller(from) ? { ...p, on: false, ...(!p.id && { madeBy: core.agentTab(from)?.id }) } : p)
   }, // an agent's: off, until you turn it on (M5); a new one's maker (#5 Report to's default), never the caller's to say
   scheduleRm: async (p: { id: string; dependents?: 'off'; from?: unknown }) => (await rmAsk(p, `remove the scheduled task ${String(p.id ?? '')}`, 'It runs no more.'), scheduleMod.scheduleRm(p.id, p.dependents)),
+  scheduleTestCheck: (p: In<typeof scheduleMod.scheduleTestCheck>) => scheduleMod.scheduleTestCheck(p), // W18: Schedules' Test check
   scheduleTestOnlyIf: (p: In<typeof scheduleMod.scheduleTestOnlyIf>) => scheduleMod.scheduleTestOnlyIf(p), // W3: Schedules' Test now (gates.ts: the user's)
   scheduleTrust: (p: In<typeof scheduleMod.scheduleTrust>) => scheduleMod.scheduleTrust(p), // its check's changed files looked at, then trusted (the user's)
   scheduleRun: (p: { id: string; from?: unknown }) => (notAgent(p, 'run a scheduled task now'), scheduleMod.scheduleRun(p.id)),
@@ -1874,6 +1875,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
+    if ((bot || ai) && method === 'scheduleSet' && params?.check !== undefined) throw new Error("only the user sets or drops a scheduled task's check: its script runs as them") // W18
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)

@@ -322,7 +322,6 @@ test('check first: what it prints is {{check.output}}, fenced; nothing printed o
   const tab = r1.tab
   await assert.rejects(task('true', { from: { ws: r1.ws, tab } }), /an agent can't set or drop a scheduled task's check/)
   await assert.rejects(rig.rpc('scheduleSet', { id: yes.id, check: '', from: { ws: r1.ws, tab } }), /an agent can't set or drop/)
-  await assert.rejects(rig.rpc('scheduleSet', { project: p.id, askBot: 'x', prompt: 'x', when: 'every day at 2am', check: 'true' }), /Bots are off|agent's task/)
   // the CLI
   const cli = await rig.cli('schedule', 'add', p.id, '--when', 'weekdays at 9:00', '--tz', 'new york', '--check', 'echo hi', '--json', 'look: {{check.output}}')
   assert.equal(cli.code, 0, cli.err)

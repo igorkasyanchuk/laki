@@ -7,7 +7,7 @@
 // host's on that host: onHost)
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { Worker } from 'node:worker_threads'
+import { held, js } from './flowJs.ts'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -15,14 +15,14 @@ import { VERSION } from '../shared/version.ts'
 import { fileURLToPath } from 'node:url'
 import { tabAgent } from '../shared/install.ts'
 import { agentVars, eventOk, findAction, flowsOn, isAgent, WAKE_MAX, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
-import { stamp } from '../shared/when.ts'
+import { bothClocks, stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact, redactDeep } from './share.ts'
 import { FIXTURE_MAX, heard, heardNow } from './flowHeard.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
 import { schemaAgain } from '../shared/jsonSchema.ts'
 import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from './flowSchema.ts'
-import { answerAsk, carryFromRun, jsonOf, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { answerAsk, carryFromRun, jsonOf, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -506,7 +506,7 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   return ws
 }
 
-type Start = { fromBot?: string /* W9: main.ts' call sets it, a bot's only */; workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]>; fixture?: string }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
+type Start = { tz?: string /* W17: its schedule's time zone */; check?: string /* W18: what its schedule's Check first printed: {{check_output}} */; fromBot?: string /* W9: main.ts' call sets it, a bot's only */; workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]>; fixture?: string }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
 
 // the tab you picked in Run: an agent tab of the run's workspace, alive (picked() refuses a workspace a live run has);
 // its agent's blocks that run in the run's session (session: run) go to it, as `run:<preset>` keys. Never an agent's
@@ -536,7 +536,7 @@ function rerun(o: Start, old: FlowRun): Start {
   const now = flowFind({ id: old.workflow, source: old.source, project: old.project })
   const ws = state.workspaces.find(w => w.id === old.ws)
   const inputs = Object.fromEntries((now.blocks.find(b => b.kind === 'start')?.inputs ?? []).filter(i => `inputs.${i.name}` in old.vars).map(i => [i.name, old.vars[`inputs.${i.name}`]]))
-  const base = { ...o, workflow: old.workflow, source: old.source, project: old.project, task: old.task, dry: o.dry ?? old.dry, inputs }
+  const base = { ...o, ...(old.tz !== old.flow.tz && { tz: old.tz }) /* its schedule's */, ...(old.vars.check_output && { check: old.vars.check_output }), workflow: old.workflow, source: old.source, project: old.project, task: old.task, dry: o.dry ?? old.dry, inputs }
   if (!o.from) return { ...base, ws: o.ws ?? (now.where === 'here' && ws && !ws.archived ? ws.id : undefined), trigger: `again ${old.id}` }
   if (!ws) throw new Error('its workspace is gone: Run again instead')
   if (ws.archived) throw new Error(`its workspace ${ws.name ?? ws.id} is archived: Restore it (the sidebar's Archived), or Run again`)
@@ -603,6 +603,8 @@ export async function flowStart(o: Start) {
   const { source, project, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, ...flow } = wf
   const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, ...(pick && { pick: pick.id }), where: wf.where, session: wf.session, ...(o.dry && { dry: true }), task, trigger: o.trigger || 'you', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), ...(o.evWs && { evWs: o.evWs }), ...(o.hops && { hops: o.hops }), status: queue ? 'queued' : 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (old) r.of = old.id
+  if (o.tz || wf.tz) r.tz = o.tz || wf.tz // W17
+  if (typeof o.check === 'string' && o.check) r.vars.check_output = scrub(r, o.check.slice(0, ANSWER_MAX + 100)) // W18
   if (o.fromBot) (b => b && (r.fromBot = { id: b.id, name: b.name }))(state.bots?.find(x => x.id === o.fromBot))
   if (o.by !== 'agent') Object.assign(r, breaksOf(o))
   if (lined.inner.length) Object.assign(r, { inner: lined.inner, calls: lined.calls })
@@ -1006,11 +1008,11 @@ async function work(r: FlowRun, b: Block) {
 // W9: a wait for a time: its end computed once, as it's reached (in state: a restart keeps it); the run waits holding no
 // agent, tab, slot or budget (sample counts running only), then flowTick's timers go on by pass
 function pause(r: FlowRun, b: Block) {
-  const until = waitEnd(b.pause!, Date.now(), state.settings?.workHours)
+  const until = waitEnd(b.pause!, Date.now(), state.settings?.workHours, r.tz)
   if (typeof until !== 'number') return leave(r, b, 'fail', until.error)
   if (until <= Date.now()) return leave(r, b, 'pass', `wait ${pauseText(b.pause!)}: now`)
-  Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind: 'timer', until, from: Date.now() } })
-  say(r, `${blockName(b)}: waits until ${new Date(until).toLocaleString()} (${pauseText(b.pause!)})`)
+  Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind: 'timer', until, from: Date.now(), ...(r.tz && { tz: r.tz }) } })
+  say(r, `${blockName(b)}: waits until ${bothClocks(until, r.tz, (t, tz) => new Date(t).toLocaleString(undefined, tz ? { timeZone: tz } : {}))} (${pauseText(b.pause!)})`)
   touch()
   freed()
 }
@@ -1054,62 +1056,6 @@ async function extension(r: FlowRun, b: Block) {
 // what a choice or a case tests: a variable, else a block's answer, else its output (none: empty)
 const sawOf = (v: string) => clip(redact(v).replace(/\s+/g, ' ').trim() || 'empty', 60) // a tested value, as the log says it
 const valueOf = (_r: FlowRun, vars: Record<string, string>, of = '') => vars[of] ?? vars[`steps.${of}.answer`] ?? vars[`steps.${of}.output`] ?? '' // vars: varsOf's, a call's own inside it
-
-// a case's js: branch: a JS expression over the run's variables (vars, num(name): NaN when it's empty, json(name)), 200
-// ms at most; one that throws stops the run on that block (Try again or Stop), saying why. Run in a worker
-// (flowEvalWorker.ts: no env, none of the daemon's memory), one kept for every run's, one question in it at a time (jsQ,
-// first come first asked): past JS_KILL (or out of memory) that one fails alone, the worker is terminated (a loop vm's
-// timeout didn't end) and the next question starts another; the ones queued behind it never shared its worker
-// holds; a matches test in the js: worker (flowEvalWorker.ts kind 'regex', 200 ms there: a pattern that backtracks for
-// ever, (a+)+$, ends in its thread, never holding up the daemon's), so a Promise then; every other test at once
-function held(v: string, test: string | undefined, want: string): boolean | Promise<boolean> {
-  if (test !== 'matches') return holds(v, test, want)
-  return inWorker({ kind: 'regex', v, want }).catch(e => Promise.reject(new Error(`matches "${clip(want, 60)}": ${(e as Error).message}`)))
-}
-const JS_KILL = 400 // vm's own 200 ms inside, then the worker's end
-type JsWorker = { w: Worker; ready: Promise<void>; waits: Map<number, { ok: (v: boolean) => void; no: (e: Error) => void }> }
-let jsW: JsWorker | undefined
-let jsN = 0
-function evalWorker(): JsWorker {
-  if (jsW) return jsW
-  const here = dirname(fileURLToPath(import.meta.url))
-  const file = [join(here, 'flowEvalWorker.js'), join(here, '../flowEvalWorker.js'), join(here, 'flowEvalWorker.ts')].find(f => existsSync(f))
-  if (!file) throw new Error('js: its worker (flowEvalWorker) not found')
-  const w = new Worker(file, { env: {}, resourceLimits: { maxOldGenerationSizeMb: 64 } })
-  w.unref() // never what keeps the daemon up
-  const me: JsWorker = { w, ready: new Promise((ok, no) => (w.once('online', () => ok()), w.once('error', no), w.once('exit', () => no(new Error('its worker ended'))))), waits: new Map() }
-  me.ready.catch(() => {}) // js() says it, when one waits
-  const end = (why: string) => {
-    if (jsW === me) jsW = undefined
-    for (const x of me.waits.values()) x.no(new Error(why))
-    me.waits.clear()
-  }
-  w.on('message', (m: { id: number; ok: boolean; result?: boolean; error?: string }) => (x => x && (me.waits.delete(m.id), m.ok ? x.ok(!!m.result) : x.no(new Error(m.error))))(me.waits.get(m.id)))
-  w.once('error', e => end((e as NodeJS.ErrnoException).code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'it used too much memory' : (e as Error).message))
-  w.once('exit', () => end('its worker ended'))
-  return (jsW = me)
-}
-// one question for the worker (a js: expression, or a matches test's regex): its answer, or why not; asked after the
-// one before it has its answer (its time starts as it's asked, not as it waits)
-type Ask = { expr: string; vars: Record<string, string> } | { kind: 'regex'; v: string; want: string }
-let jsQ: Promise<unknown> = Promise.resolve()
-function inWorker(m: Ask): Promise<boolean> {
-  const turn = jsQ.then(() => asked(m))
-  jsQ = turn.catch(() => {})
-  return turn
-}
-async function asked(m: Ask): Promise<boolean> {
-  const me = evalWorker()
-  await me.ready // its start isn't the expression's time
-  if (jsW !== me) throw new Error('its worker ended') // meanwhile (another's overrun)
-  const id = ++jsN
-  return new Promise<boolean>((ok, no) => {
-    const t = setTimeout(() => (no(new Error('Script execution timed out after 200ms')), me.waits.delete(id), jsW === me && (jsW = undefined), void me.w.terminate()), JS_KILL) // the next call: a new worker, never this one ending
-    me.waits.set(id, { ok: v => (clearTimeout(t), ok(v)), no: e => (clearTimeout(t), no(e)) })
-    me.w.postMessage({ id, ...m })
-  })
-}
-const js = (expr: string, vars: Record<string, string>) => inWorker({ expr, vars: { ...vars } }).catch(e => Promise.reject(new Error(`js: ${clip(expr, 60)}: ${(e as Error).message}`)))
 
 // a save block: text, a file or folder of the workspace into its storage folder (its Artifacts), or a link into its links
 async function keep(r: FlowRun, b: Block, vars: Record<string, string>) {

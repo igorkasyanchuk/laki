@@ -63,6 +63,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A turn Risk Hold holds is said out loud at once when Speak asks is on. In the talk pill, say keep or undo.
 - No, with a note, now on the island, the bubbles, the cards on screen, the menu bar's Inbox, a worker's ask and a plan. With the talk key, say "no, because …".
 - In a voice conversation, another agent's ask waits while the one you talk to works: say "next" or click +1 waiting to hear it.
+- A workflow's waits go by a time zone: its scheduled task's, or the workflow's own (*Time zone of its waits*).
+- *Check first* works for a scheduled workflow and a bot's routine: nothing to do, nothing starts. *Test check* shows the exit, the output and what a run would do.
 
 ## 0.98.0 · Dec 16, 2026
 

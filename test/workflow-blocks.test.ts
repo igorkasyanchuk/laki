@@ -427,3 +427,55 @@ test("W11: a for-each block's items and a called workflow give their blocks' JSO
   assert.deepEqual(hints(wf).filter(h => /never/.test(h)), ['sure: steps.last.json.ok is true or false, never "yes": test it with equals "true"'])
   assert.ok(flowVars(wf).some(x => x.name === 'steps.loop.items[0].json.risk'))
 })
+
+test('W17: a wait by a time zone: until and working hours in New York and Kyiv, over their clock changes; its schedule\'s zone, else the workflow\'s', () => {
+  const ny = 'America/New_York'
+  const kyiv = 'Europe/Kyiv'
+  const t = (iso: string) => Date.parse(iso)
+  const now = t('2026-11-19T20:00:00Z') // Thursday: 15:00 in New York, 22:00 in Kyiv
+  assert.equal(waitEnd({ until: '18:00' }, now, undefined, ny), t('2026-11-19T23:00:00Z'))
+  assert.equal(waitEnd({ until: '18:00' }, now, undefined, kyiv), t('2026-11-20T16:00:00Z')) // past there: tomorrow's
+  assert.equal(waitEnd({ until: 'tomorrow 9am' }, now, undefined, ny), t('2026-11-20T14:00:00Z'))
+  assert.equal(waitEnd({ until: '2026-11-20 14:30' }, now, undefined, kyiv), t('2026-11-20T12:30:00Z'))
+  assert.match((waitEnd({ until: '2026-02-31 10:00' }, now, undefined, ny) as { error: string }).error, /a time/)
+  assert.equal(waitEnd({ for: '2h' }, now, undefined, ny), now + 2 * 3600000, 'a length has no zone')
+  // working hours, 09:00 to 18:00 on weekdays there
+  assert.equal(waitEnd({ hours: 'work' }, now, undefined, ny), now, 'inside them')
+  assert.equal(waitEnd({ hours: 'off' }, now, undefined, ny), t('2026-11-19T23:00:00Z'))
+  assert.equal(waitEnd({ hours: 'off' }, now, undefined, kyiv), now, 'over there already')
+  assert.equal(waitEnd({ hours: 'work' }, now, undefined, kyiv), t('2026-11-20T07:00:00Z'))
+  // Friday evening in Kyiv, before its clocks go back on Sunday 25 October: Monday 09:00 is an hour later by UTC
+  assert.equal(waitEnd({ hours: 'work' }, t('2026-10-23T16:00:00Z'), undefined, kyiv), t('2026-10-26T07:00:00Z'))
+  // New York's clocks go forward on Sunday 8 March 2026: 02:30 isn't there, an hour later is
+  assert.equal(waitEnd({ until: '02:30' }, t('2026-03-08T05:00:00Z'), undefined, ny), t('2026-03-08T07:30:00Z'))
+  assert.equal(waitEnd({ until: '18:00' }, t('2026-03-08T05:00:00Z'), undefined, ny), t('2026-03-08T22:00:00Z'))
+  // the file's
+  const text = WAIT('wait: until 18:00').replace('runs in: main', 'runs in: main · time zone: new york')
+  const { workflow, problems } = parse(text, 'pause')
+  assert.deepEqual([workflow.tz, problems, check(workflow)], [ny, [], []])
+  assert.match(toFile(workflow), /^runs in: main · session: new · time zone: America\/New_York$/m)
+  assert.equal(parse(toFile(workflow), 'pause').workflow.tz, ny)
+  assert.match(check(parse(text.replace('new york', 'Mars'), 'pause').workflow).join(), /time zone: Mars\?/)
+})
+
+test("W17: a run's zone: its schedule's first, else the workflow's; its wait and its log say both clocks", { timeout: 60000 }, async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const [far, other] = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].map(z => (z === here ? 'Asia/Tokyo' : z)) // never this machine's
+  const soon = (tz: string) => new Date(Date.now() + 3 * 3600000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz })
+  const run = async (tz?: string) => {
+    await rig.rpc('flowSave', { id: 'pause', text: WAIT(`wait: until ${soon(tz ?? other)}`).replace('runs in: main', `runs in: main · time zone: ${other}`) })
+    const s = await rig.rpc('scheduleSet', { project: p.id, workflow: 'pause', prompt: 'x', when: 'every day at 9am', ...(tz && { tz }) })
+    await rig.rpc('scheduleRun', { id: s.id })
+    const r = await until(async () => (await rig.rpc('state')).flows?.find((f: any) => f.trigger === `schedule ${s.id}` && f.wait?.kind === 'timer'), 'it waits')
+    return rig.rpc('flowGet', { id: r.id })
+  }
+  for (const [given, zone] of [[far, far], [undefined, other]] as const) {
+    const r = await run(given)
+    assert.deepEqual([r.tz, r.wait.tz], [zone, zone])
+    assert.ok(Math.abs(r.wait.until - Date.now() - 3 * 3600000) < 61000, `in 3 hours by ${zone}`)
+    assert.match(r.log.join('\n'), new RegExp(`waits until .* ${zone.split('/')[1].replace('_', ' ')} · .* here`))
+    await rig.rpc('flowWaitEnd', { id: r.id, act: 'cancel' })
+  }
+})

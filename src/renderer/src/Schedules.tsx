@@ -9,6 +9,7 @@ import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
+import { CheckFirst, type CheckTest } from './CheckFirst'
 import { runIcon, runLine } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
@@ -22,7 +23,8 @@ export type SchedulesApi = {
   rm(id: string, dependents?: 'off'): Promise<unknown> // Delete permanently: an archived one's; dependents (T9): the tasks after it turned off
   toast?: (text: string, undo?: () => void) => void // Archive's, with Undo
   run(id: string): Promise<ScheduleRun>
-  testOnlyIf?(s: { id?: string; project: string; onlyIf?: OnlyIf; preset?: string; base?: string; check?: string }): Promise<{ ok: boolean; check: string; why?: string }> // W3: Test now (scheduleTestOnlyIf); check: its script tried instead
+  testOnlyIf?(s: { id?: string; project: string; onlyIf?: OnlyIf; preset?: string; base?: string }): Promise<{ ok: boolean; check: string; why?: string }> // W3: Test now (scheduleTestOnlyIf)
+  testCheck?(s: { id?: string; project: string; check: string }): Promise<CheckTest> // W18: Test check (scheduleTestCheck) tried instead
   trust?(id: string, hash?: string): Promise<{ hash: string; check: string; moved: string[]; files: { path: string; text: string }[] }> // Check first: its changed files looked at, then (the hash) trusted and on again; none: a daemon before it
   open(ws: string, tab?: string): void
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
@@ -272,7 +274,6 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   }
   const [err, setErr] = useState('')
   const [tested, setTested] = useState<'busy' | { ok: boolean; check: string; why?: string }>() // W3: Test now's answer, for the condition as it was
-  const [tried, setTried] = useState<'busy' | { ok: boolean; check: string; why?: string }>() // Check first's Try it, for the script as it was
   const [shown1, setShown1] = useState<string>() // the run whose check's output is open in the log
   const [busy, setBusy] = useState<string[]>([]) // tasks whose Run now is starting
   const [, tick] = useState(0)
@@ -285,16 +286,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const [hideSkips, setHideSkips] = useState(() => load<boolean>('laki.hideSkips', false)) // T3: skipped runs out of the log
   const [menu, openMenu] = useMenu()
   useEffect(() => setTested(undefined), [JSON.stringify(form?.onlyIf), form?.project, form?.id]) // another condition: its own test
-  useEffect(() => setTried(undefined), [form?.check, form?.project, form?.id])
   const set = (k: Partial<Form>) => setForm(f => f && { ...f, ...k })
-  const tryN = useRef(0) // the script tried last: an answer for one changed since isn't shown
-  useEffect(() => void tryN.current++, [form?.check, form?.project, form?.id])
-  const tryCheck = (f: Form) => {
-    const n = ++tryN.current
-    const said = (v: { ok: boolean; check: string; why?: string }) => n === tryN.current && setTried(v)
-    setTried('busy')
-    api.testOnlyIf!({ id: f.id, project: f.project, check: f.check }).then(said, e => said({ ok: false, check: '', why: (e as Error).message }))
-  }
   const project = view.projects.find(p => p.id === form?.project)
   const checkOn = !!api.trust // a daemon with Check first and time zones
   const tz = checkOn && form?.tz?.trim() ? zoneOf(form.tz) : undefined
@@ -328,7 +320,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const bots = botOn && botsOn(view.settings) ? (view.bots ?? []) : []
   const botName = (id: string) => view.bots?.find(b => b.id === id)?.name ?? 'a bot that’s gone'
   const newEach = form?.ws === 'new' && !form.workflow && !form.widget && !form.askBot // T5: a worktree each run: how many it keeps
-  const checks = checkOn && !form?.workflow && !form?.widget && !form?.askBot // an agent's task: a script may run first
+  const checks = checkOn && !!api.testCheck && !form?.widget // a script may run first (not an extension's: it decides for itself)
   const ready = !!form && !saving && !badZone && (!!form.prompt.trim() || !!form.widget) && (evented || aftered || (!!rule && !('error' in rule))) && !!form.ws && (!scopedExt || !WHERE.some(x => x[0] === form.ws))
   const save = async () => {
     if (!form || !ready) return
@@ -810,36 +802,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           )}
         </section>
         {checks && (
-          <section className="sched-field">
-            <h4>Check first</h4>
-            <div className="nw-chips">
-              <span className="nw-chip sched-when">
-                <Icon name="terminal" />
-                <input className="nw-chip-input mono" data-field="check" value={form.check ?? ''} aria-label="Check first" placeholder={'A script (optional): gh pr list --search "review-requested:@me"'} spellCheck={false} onChange={e => set({ check: e.target.value })} />
-                {!!form.check?.trim() && api.testOnlyIf && (
-                  <button type="button" className="link small" disabled={tried === 'busy'} data-tip="Run it now in the project's folder: no agent starts, nothing is logged" onClick={() => tryCheck(form)}>
-                    {tried === 'busy' ? 'Trying…' : 'Try it'}
-                  </button>
-                )}
-              </span>
-            </div>
-            {tried && tried !== 'busy' && (
-              <>
-                <div className={tried.ok ? 'schedule-preview' : 'field-err'} role="status">
-                  <Icon name={tried.ok ? 'check' : 'minus'} /> {tried.ok ? `It would run: ${(n => `${n} ${n === 1 ? 'line' : 'lines'}`)(tried.check.split('\n').length)} in the prompt` : `No agent: ${tried.why ?? 'nothing to do'}`}
-                  {/trust it first/.test(tried.why ?? '') && editing && <button type="button" className="link small" onClick={() => void trust(editing)}>Look at it…</button>}
-                </div>
-                {tried.check && <pre className="sched-out">{tried.check}</pre>}
-              </>
-            )}
-            {!!form.check?.trim() && (
-              <div className="schedule-preview muted">
-                <span>
-                  What it prints is {'{{check.output}}'} in the prompt{form.prompt.includes('{{check.output}}') ? '' : <> (it isn't there yet: <button type="button" className="link small" onClick={() => set({ prompt: `${form.prompt.trimEnd()}${form.prompt.trim() ? '\n\n' : ''}{{check.output}}` })}>Add it</button>)</>}. Nothing printed, or exit 78: no agent starts.
-                </span>
-              </div>
-            )}
-          </section>
+          <CheckFirst id={form.id} project={form.project} check={form.check ?? ''} prompt={form.prompt} kind={form.workflow ? 'workflow' : form.askBot ? 'bot' : 'agent'} set={set} test={api.testCheck!} onTrust={editing && (() => void trust(editing))} />
         )}
         <section className="sched-field">
           <h4>Where</h4>

@@ -2,6 +2,7 @@
 // share (a wait's, a Show you's, a decision's questions, a block's id, its Test)
 import { useState } from 'react'
 import { type Agent, effortsFor, FAST, findAction, neverAsks, PERMS, WIDGET_EVENTS, type Preset, type RunAction } from '../../shared/types'
+import { zoneOf } from '../../shared/when'
 import { ago } from '../../shared/widget'
 import { SCHEMA_STARTERS, schemaFields, schemaOf, schemaProblems } from '../../shared/jsonSchema'
 import { EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, DONES, apiQuestions, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, PAR_KINDS, PAR_MAX, PAR_MIN, exitsOf, optioned, RESULTS, TESTS, METHODS, OUT_KINDS, SCHEMA_KINDS, RETRY_KINDS, RETRY_MAX, inputsOf, inputText, type Workflow, type WorkflowItem, whenProblem, pauseKeys, type WorkHours, WORK_HOURS, type Pause } from '../../shared/workflow'
@@ -170,6 +171,14 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
           <BudgetField budget={wf.budget} onBudget={b => edit(w => void (w.budget = b))} />
           <span className="wf-hint">A run’s working time (not while it waits for you) and its cost at API prices (AI calls, Claude’s and Codex’s turns); past either it asks: more, or stop.</span>
         </div>
+        {(wf.tz !== undefined || wf.blocks.some(b => b.pause?.until !== undefined || b.pause?.hours)) && (
+          <div className="wf-field">
+            <label>Time zone of its waits</label>
+            <Typed list="wf-zones" placeholder="this Mac's, or its schedule's" aria-label="Time zone of its waits" className={wf.tz && !zoneOf(wf.tz) ? 'bad' : ''} value={wf.tz ?? ''} onText={v => edit(w => void (w.tz = v.trim() ? (zoneOf(v) ?? v.trim()) : undefined))} />
+            <datalist id="wf-zones">{Intl.supportedValuesOf('timeZone').map(z => <option key={z} value={z} />)}</datalist>
+            <span className="wf-hint">Whose clock “until 18:00” and the working hours go by. A scheduled task’s own zone comes first.</span>
+          </div>
+        )}
         <div className="wf-field">
           <label>When a run is done</label>
           <select value={wf.done ?? ''} onChange={e => edit(w => void (w.done = e.target.value || undefined))}>

@@ -676,8 +676,8 @@ function checkSet(s: Schedule, o: ScheduleIn, old?: Schedule) {
   if (s.check != null && typeof s.check !== 'string') throw new Error('check first? a command')
   s.check = s.check?.trim()
   if (s.check && s.check.length > 4000) throw new Error(`check first: ${s.check.length} characters, 4,000 at most: put it in a script`)
-  if (!s.check || s.workflow || s.widget || s.askBot) {
-    if (o.check?.trim()) throw new Error("check first: that's for an agent's task (a workflow, an extension or a bot decides for itself)")
+  if (!s.check || s.widget) {
+    if (o.check?.trim()) throw new Error("check first: that's for an agent's, a workflow's or a bot's task (an extension decides for itself)")
     return void (delete s.check, delete s.checkTrust)
   }
   const p = findProject(s.project)
@@ -685,7 +685,7 @@ function checkSet(s: Schedule, o: ScheduleIn, old?: Schedule) {
   if (s.check !== old?.check || (o.check !== undefined && s.project !== old.project)) s.checkTrust = namedIn(p, s.check) // yours, as you typed it now, or moved it to another project (an agent can't give check)
   else if (o.on === true && checkMoved(s).length) throw new Error(`${movedWords(checkMoved(s))}: look at it in Scheduled tasks and trust it first`)
 }
-async function checkRun(s: Schedule): Promise<{ moved?: string[]; fail?: string; skip?: string; out: string; code?: number | 'timeout' }> {
+async function checkRun(s: Schedule): Promise<{ moved?: string[]; fail?: string; skip?: string; out: string; err?: string; code?: number | 'timeout' }> {
   const moved = checkMoved(s)
   if (moved.length) return { moved, out: '' }
   const r = await shCheck(findProject(s.project), s.check!)
@@ -695,8 +695,9 @@ async function checkRun(s: Schedule): Promise<{ moved?: string[]; fail?: string;
   if (r.code !== 0) return { ...r, fail: `its check failed (${r.code === 'timeout' ? 'over 60 s' : `exit ${r.code}`})${said(r.err || r.out)}` }
   return r.out ? r : { ...r, skip: 'its check found nothing to do (it printed nothing)' }
 }
+const cutOut = (out: string) => (out.length > CHECK_OUT ? `${out.slice(0, CHECK_OUT)}\n… (cut: ${out.length} characters in all)` : out)
 const fillCheck = (prompt: string, out: string) =>
-  prompt.includes('{{check.output}}') ? `${prompt.replaceAll('{{check.output}}', "(its check's output, below)")}\n\n${untrusted('What its check printed')}\n${fenced(out.length > CHECK_OUT ? `${out.slice(0, CHECK_OUT)}\n… (cut: ${out.length} characters in all)` : out)}` : prompt
+  prompt.includes('{{check.output}}') ? `${prompt.replaceAll('{{check.output}}', "(its check's output, below)")}\n\n${untrusted('What its check printed')}\n${fenced(cutOut(out))}` : prompt
 // a file's text for the trust dialog: what's cut said first, characters you wouldn't see (direction marks) written out
 const asRead = (t: string) => `${t.length > TRUST_SHOWN ? `NOT ALL OF IT: ${t.length - TRUST_SHOWN} more characters aren't shown. Read the file itself before you trust it.\n\n` : ''}${t.slice(0, TRUST_SHOWN).replace(new RegExp(HIDDEN.source, 'gu'), c => (c === '\r' ? '' : `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}⟩`))}`
 // Trust (the page's, on a task its check's change turned off): no hash, its script and those files as they are now; with
@@ -715,6 +716,19 @@ export function scheduleTrust(o: { id: string; hash?: string }) {
   return { hash, check: s.check, moved: [], files: [] }
 }
 
+// W18: Schedules' Test check: the form's script (saved or not) run as a run's would be, and what that run would do: run
+// (exit 0 and something printed), skip (exit 78, or nothing), fail (any other, over 60 s, or not run at all). Nothing is
+// started or logged. A saved one whose files changed isn't run until you trust it. The user's alone (gates.ts)
+export async function scheduleTestCheck(p: { id?: string; project?: string; check?: string }): Promise<{ would: 'run' | 'skip' | 'fail'; code?: number | 'timeout'; out: string; err?: string; why?: string }> {
+  const check = typeof p.check === 'string' ? p.check.trim() : ''
+  if (!check) throw new Error('no check to try: type a command')
+  const was = p.id ? state.schedules?.find(x => x.id === p.id) : undefined
+  const proj = findProject(p.project || was?.project || '')
+  const c = await checkRun({ ...was, project: proj.id, check, checkTrust: was?.check === check && was.project === proj.id ? was.checkTrust : namedIn(proj, check) } as Schedule)
+  const why = c.moved ? `${movedWords(c.moved)}: trust it first` : (c.fail ?? c.skip)
+  return { would: c.moved || c.fail ? 'fail' : c.skip ? 'skip' : 'run', ...(c.code !== undefined && { code: c.code }), out: c.out.slice(0, CHECK_OUT), ...(c.err && { err: c.err.slice(0, CHECK_OUT) }), ...(why && { why }) }
+}
+
 // W3: Schedules' Test now: a run condition (the form's, saved or not) checked as its next run would, nothing more: no
 // agent, no run in the log, its last head and runs as they were. A command's: 60 s at most, as a run's (the user's
 // alone: gates.ts)
@@ -723,14 +737,7 @@ export async function scheduleTestOnlyIf(p: { id?: string; project?: string; onl
   const was = p.id ? state.schedules?.find(x => x.id === p.id) : undefined
   const s = { ...(was ?? {}), project: p.project || was?.project, preset: p.preset || was?.preset, base: p.base ?? was?.base } as Schedule
   findProject(s.project)
-  if (typeof p.check === 'string') {
-    const check = p.check.trim()
-    if (!check) throw new Error('no check to try: type a command')
-    const same = was?.check === check && was.project === s.project
-    const c = await checkRun({ ...s, check, checkTrust: same ? was.checkTrust : namedIn(findProject(s.project), check) })
-    const why = c.moved ? `${movedWords(c.moved)}: trust it first` : (c.fail ?? c.skip)
-    return { ok: !why, check: c.out.slice(0, CHECK_OUT), ...(why && { why }) }
-  }
+  if (typeof p.check === 'string') return scheduleTestCheck(p).then(t => ({ ok: t.would === 'run', check: t.out, ...(t.why && { why: t.why }) }))
   s.onlyIf = onlyIfOf(p.onlyIf === undefined ? was?.onlyIf : p.onlyIf, s)
   if (!s.onlyIf) throw new Error('no run condition to test: pick one under Options')
   const c = await onlyIfCheck(s, Date.now())
@@ -1333,7 +1340,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       const going = state.flows?.find(f => !FLOW_ENDED.includes(f.status) && f.workflow === s.workflow && f.source === (s.source ?? 'yours') && f.project === s.project && f.trigger === `schedule ${s.id}`)
       if (going) throw new Error(`skipped: its last run (${going.id}) is still going`)
       if (!flowHooks.start || !flowsOn(state.settings)) throw new Error('Workflows are off: Settings › General › Pages')
-      const run = await flowHooks.start({ workflow: s.workflow, source: s.source, project: s.project, task: prompt, trigger: `schedule ${s.id}` })
+      const run = await flowHooks.start({ workflow: s.workflow, source: s.source, project: s.project, task: prompt, trigger: `schedule ${s.id}`, ...(s.tz && { tz: s.tz }), ...(found && { check: cutOut(found) }) })
       Object.assign(r, { ws: run.ws, flow: run.id, state: 'running' }) // T1: its end, scheduleFlowEnded
       r.what = `${run.status === 'queued' ? 'queued' : 'started'} a run of ${s.workflow} (${run.id})` // past its at once: it waits its turn
     } else if (!prWs && (s.ws === 'new' || s.ws === 'local-new' || (s.ws === 'same' && !sameOf(s)))) {

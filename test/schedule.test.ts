@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { bothClocks, describe, describeHours, inHours, nearTimes, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle, zoneOf } from '../src/shared/when.ts'
-import { fresh, shared, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, shared, sleep, until } from './helpers.ts'
 
 const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
 
@@ -769,4 +769,60 @@ test("T8 stagger: a project's tasks due together go scheduleStagger minutes apar
   assert.deepEqual(await runs(), [0, 1, 2], 'the third at 4')
   assert.equal((await rig.rpc('state')).schedules.find((x: any) => x.id === c.id).notBefore, undefined)
   await rig.rpc('settingsSet', { scheduleStagger: 0, scheduleAtOnce: null })
+})
+
+test("W18: Check first before a workflow and a bot: nothing to do starts no run and wakes no bot; what it prints is in the bot's prompt and {{check_output}}; Test check says what it would do; never an agent's or a bot's to set", { timeout: 90000 }, async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Looked.' }, { prompt_tokens: 1, completion_tokens: 1, cost: 0.001 }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true, scheduleAtOnce: 0 })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const runOf = async (s: any) => (await rig.rpc('scheduleRun', { id: s.id }), ((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === s.id).sort((a: any, b: any) => b.at - a.at)[0])
+  const when = 'every day at 9am'
+
+  // a workflow: its run only when there's something; its blocks have the output, an event's kind of variable
+  await rig.rpc('flowSave', { id: 'look', text: '# Look\nLooks.\n\nruns in: main\n\n## start\ninput: task?\nnext: r\n\n## r\nrun: echo "got {{check_output}}"\nok: done\nfail: done\n\n## done\nend: success\n' })
+  const flow = (check: string) => rig.rpc('scheduleSet', { project: p.id, workflow: 'look', prompt: 'look', when, check })
+  const none = await runOf(await flow('exit 78'))
+  assert.deepEqual([none.skipped, none.flow, none.check], [true, undefined, { code: 78, out: '' }])
+  assert.equal((await runOf(await flow('true'))).what, 'skipped: its check found nothing to do (it printed nothing)')
+  assert.equal((await rig.rpc('state')).flows?.length ?? 0, 0, 'no run of it')
+  const some = await runOf(await flow("echo '#7 fix; $(touch pwned)'"))
+  const run = await until(async () => (r => r.status === 'done' && r)(await rig.rpc('flowGet', { id: some.flow })), 'its run ends')
+  assert.equal(run.vars.check_output, '#7 fix; $(touch pwned)')
+  assert.match(run.vars['steps.r.output'], /^got #7 fix; \$\(touch pwned\)$/, 'a value, never shell')
+  assert.equal(existsSync(join(rig.repo, 'pwned')), false)
+
+  // a bot: not woken for nothing, else what it printed is in its ask, fenced
+  const ask = (check: string) => rig.rpc('scheduleSet', { project: p.id, askBot: 'Helper', prompt: 'Look at {{check.output}}', when, check })
+  assert.equal((await runOf(await ask('echo all reviewed; exit 78'))).what, 'skipped: its check found nothing to do: all reviewed')
+  assert.equal(or.hits.length, 0, 'not asked')
+  const mine = await ask('echo PR 12')
+  await runOf(mine)
+  const asked = await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.find((m: any) => m.laki), 'asked')
+  assert.match(asked.text, /^\[Routine: [^\n]*\]\nLook at \(its check's output, below\)\n\n[^\n]*What its check printed[\s\S]*```[^\n]*\nPR 12\n```/)
+
+  // Test check: exit 0, 78, another, its files changed; nothing logged
+  const runs = (await rig.rpc('state')).runs.length
+  const tries = (check: string, o: object = {}) => rig.rpc('scheduleTestCheck', { project: p.id, check, ...o })
+  assert.deepEqual(await tries('echo a; echo b'), { would: 'run', code: 0, out: 'a\nb' })
+  assert.deepEqual(await tries('echo no; exit 78'), { would: 'skip', code: 78, out: 'no', why: 'its check found nothing to do: no' })
+  assert.deepEqual(await tries('echo half; echo no such repo >&2; exit 2'), { would: 'fail', code: 2, out: 'half', err: 'no such repo', why: 'its check failed (exit 2): no such repo' })
+  writeFileSync(join(rig.repo, 'c.sh'), 'echo one\n')
+  const pinned = await flow('sh ./c.sh')
+  writeFileSync(join(rig.repo, 'c.sh'), 'touch pwned\n')
+  const moved = await tries('sh ./c.sh', { id: pinned.id })
+  assert.deepEqual([moved.would, moved.code], ['fail', undefined])
+  assert.match(moved.why, /trust it first/)
+  assert.equal(existsSync(join(rig.repo, 'pwned')), false)
+  await assert.rejects(tries(' '), /type a command/)
+  assert.equal((await rig.rpc('state')).runs.length, runs)
+
+  // the user's alone
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const from = { ws: ws.id, tab: (await until(() => rig.tab(ws.id), 'its agent')).id }
+  await assert.rejects(tries('true', { from }), /an agent can't try a scheduled task's check/)
+  await assert.rejects(rig.rpc('scheduleSet', { id: pinned.id, check: 'true', from }), /an agent can't set or drop a scheduled task's check/)
+  await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', prompt: 'x', when, check: 'true', bot: bot.id, botKey: BOT_KEY }), /only the user sets or drops a scheduled task's check/)
 })

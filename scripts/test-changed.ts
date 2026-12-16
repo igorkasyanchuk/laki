@@ -29,6 +29,7 @@ export const INDIRECT: Record<string, string[]> = {
   'src/daemon/dbWorker.ts': ['test/db.test.ts'],
   'src/daemon/devCapture.ts': ['test/agent-cli.test.ts'],
   'src/daemon/flowEvalWorker.ts': ['test/workflow.test.ts'],
+  'src/daemon/flowJs.ts': ['test/workflow.test.ts'],
   'src/daemon/flowSchema.ts': ['test/json-schema.test.ts'],
   'src/daemon/folderMove.ts': ['test/worktrees.test.ts'],
   'src/daemon/mcpApps.ts': ['test/reader.test.ts', 'test/bot-powers.test.ts'],

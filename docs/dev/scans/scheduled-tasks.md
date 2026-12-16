@@ -222,7 +222,7 @@ city's words (*new york*), `bothClocks` says both places' times (the row, the fo
 the Mac's. CLI `--tz`, `laki_schedule_add` and `laki_schedule_set`'s `tz`.
 
 Check first (`check`, cap `schedule.check`, API 370): a command in the project's folder (`shCheck`: `/bin/sh -c`, 60 s, its
-output cut at `CHECK_OUT`, 20,000), only for an agent's task on this Mac, after Only if, the plan limit and locked
+output cut at `CHECK_OUT`, 20,000), for an agent's, a workflow's (W18) or a bot's task on this Mac, never an extension's, after Only if, the plan limit and locked
 secrets, before a workspace is made; ▷ (Run now) runs it too. Exit 78, or 0 with nothing printed: *skipped: its check
 found nothing to do*; another exit: a failed run with its last lines; else `{{check.output}}` in the prompt
 (`fillCheck`: fenced, marked as the command's own output, not the user's words; a prompt without it gets nothing: the form's
@@ -232,5 +232,9 @@ the project the command names (`namedIn`, `wordsIn`: quoted words whole, under t
 shell or an interpreter is given it), set as you save it; one that differs as it's due (`checkMoved`) turns the task
 off (`turnedOff`, *Look at it…*), and `scheduleTrust { id }` gives the command and files to read, `{ id, hash }` (what you
 read) trusts them and turns it on. Yours only: an agent's `scheduleSet` can't give or drop `check` (rpcGates.ts), nor call
-`scheduleTrust`. ponytail: what a script runs in turn isn't watched. *Try it* is `scheduleTestOnlyIf` with `check`.
+`scheduleTrust`. ponytail: what a script runs in turn isn't watched. W18: a workflow's run gets the output as
+`{{check_output}}` too (`flowStart`'s `check`; outsideVar: a command's output, fenced in a prompt), a bot's ask the filled prompt; a skip starts
+no run and wakes no bot. *Test check* is `scheduleTestCheck { project, check, id? }` (`would`: run, skip, fail; `code`, `out`, `err`,
+`why`; the user's alone, cap `schedule.testCheck`; `scheduleTestOnlyIf` with `check` is the same, for older windows): `CheckFirst.tsx`. Laki AI's
+and a bot's calls can't give `check` either (main.ts `call`).
 `test/schedule.test.ts`, `test/schedule-runs.test.ts`.

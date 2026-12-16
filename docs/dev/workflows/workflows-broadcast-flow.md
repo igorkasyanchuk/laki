@@ -155,3 +155,10 @@ Stopped, or past its `timeout:`, the signal takes its ask back (W10, `botRun`): 
 goes, one it's answering is stopped with a line in its chat (*Stopped by the workflow "<name>"*), and what the user asked it goes on. An event an agent sent
 never starts one (`flowEvent`'s refusal names a bot). The palette shows it with Bots on (`view.bots`).
 `test/workflow-bots.test.ts`.
+
+**A wait's time zone** (W17): `Workflow.tz` (`time zone: Europe/Kyiv` in the head line, any name `zoneOf` knows; check() refuses another) and
+`FlowRun.tz`, set as a run starts: its schedule's `tz` (`flowStart`'s), else the file's; Run again keeps a schedule's. `waitEnd` takes it: `until` through
+when.ts `parseAt(…, tz)`, `hours` through `hoursEdge` (the working hours by that zone's clock; a DST day as schedules have it). The wait
+(`kind: 'timer'`) keeps `tz`; its log line, card and row say both clocks when they differ (`bothClocks`). The inspector shows *Time zone of its waits* for a
+workflow with such a wait. `test/workflow-blocks.test.ts`.
+
