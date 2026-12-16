@@ -3,6 +3,9 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 - Characters you can't see in an added line (a direction override, a zero-width space: Trojan Source) show as their codes in every diff, are the first thing to read with care, and Ship names the files that have them.
+- Risk Hold holds everything: what you queued for the agent, and a workflow, a bot or a scheduled task that goes on from the turn, wait for *Keep* too. *Undo turn* keeps the queue held, closing the card keeps the turn held, and a restart asks again.
+- Resolving conflicts by hand keeps your picks and what you typed in *Edit* when the window closes (Esc, ×) or reloads.
+- Check first and a run condition's command get none of Laki's own environment but PATH, HOME and their like; *Check first* also watches `package.json`, a Makefile and a script named without its extension.
 
 ## Next
 

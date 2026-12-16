@@ -16,6 +16,7 @@ import { hhmm } from './schedule.ts'
 import { hostUp, toHost } from './hosts.ts'
 import { limitReset } from './limits.ts'
 import { memoryFirst } from './agentCmd.ts'
+import { riskGate } from './phone.ts'
 import { save } from './stateSave.ts'
 import { widgetEvent } from './widgets.ts'
 // ---------- typing into agents, queue
@@ -112,7 +113,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
       changed()
       return { tab: tab.id, sent: true, steered: true }
     }
-    if (r.status !== 'idle' || r.limit || tab.queue?.length) {
+    if (r.status !== 'idle' || r.limit || tab.queue?.length || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
       if (!tab.queue?.length) delete tab.queueHeld // a new queue: not held by an old Stop all
       tab.queue = [...(tab.queue ?? []), p.text]
       save()
@@ -169,7 +170,7 @@ export function deliver(id: string) {
   const tab = state.tabs.find(t => t.id === id)
   const s = sessions.get(id)
   const r = rt.get(id)
-  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace) || inFlight.has(id)) return false
+  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace) || inFlight.has(id) || riskGate.held?.(id)) return false // held: Risk Hold's Keep delivers (turns.ts)
   const msg = tab.queue.shift()!
   if (!tab.queue.length) delete tab.queue
   save()
@@ -303,6 +304,7 @@ export async function queueNow(target: string) {
   const r = rtOf(tab.id)
   if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`) // Esc would answer it
   if (r.limit) throw new Error(`${tab.name} is at its plan limit: it goes as that resets`)
+  if (riskGate.held?.(tab.id)) throw new Error(`${tab.name}'s last turn is held (Risk Hold): keep it or undo it first`)
   // asleep, or a restart's not started yet: woken, the first one goes as it settles (sweepRunning delivers)
   if (asleep.has(tab.id)) {
     if (!wake(tab.id)) throw new Error(`${tab.name} can't be woken: open it`)

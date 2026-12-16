@@ -798,7 +798,10 @@ export type Goal = { text: string; state: GoalState; at: number; own?: true; che
 export type TabGoal = { text: string; check: 'format' | 'lint' | 'test'; maxTurns: number; maxUsd?: number; state: GoalState; at: number; turns: number; cost0?: number; outHash?: string; same?: number; why?: string; skip?: true } // skip: set while its agent was mid-turn, that turn's end isn't the goal's
 export const GOAL_SAYS: Record<GoalState, string> = { working: 'working', paused: 'paused', budget: 'out of budget', limit: 'at a usage limit', blocked: 'blocked', reached: 'reached', failed: "can't be met" }
 export type SignedOutView = { agent: string; step: 'out' | 'opened' | 'in'; account?: string; waiting?: boolean; at: number }
+// X26: a finished turn held until you say (turns.ts): the line, masked, why; its trees before and after, for Undo turn
+export type RiskHeld = { file: string; line: string; reason: string; at: number; before: string; after: string }
 export type Tab = {
+  riskHeld?: RiskHeld // R50: kept across a restart; gone as you keep or undo it, or its next turn starts
   id: string
   workspace: string
   name: string

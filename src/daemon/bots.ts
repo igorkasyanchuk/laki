@@ -27,6 +27,7 @@ import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, doneOk } from '../shared/botDone.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
+import { unheld } from './phone.ts'
 import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, rtOf, save, sessions, state, turnEnds, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpent } from './cap.ts'
@@ -976,16 +977,16 @@ const artGrew = (id?: string) => (n => (id && n > (artTold.get(id) ?? 0) ? (artT
 // work, a line said in a chat); the moments that wake one
 export function botsWire(w: BotWake) {
   wake = w
-  turnEnds.add((tab, o) => {
+  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => {
     if (o.failed && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6
     if (!followed(tab.workspace)) return
     if (!o.limit && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void lasts.set(tab.id, o.last) // its Done check tells (checkEnds): it runs on a clean end only, never on a goal's tab (verify.ts wants)
     event(tab.workspace, `${agentOf(tab)} ${o.limit ? 'hit its usage limit' : o.failed ? 'stopped on an error' : 'ended its turn'}${artGrew(tab.workspace)}${o.last ? '. Its last answer:' : ''}`, o.last, undefined, 'done', tab.id)
-  })
+  }, () => event(tab.workspace, `${agentOf(tab)}'s turn was held for the user (Risk Hold) and they undid it: its files are as they were before it`, undefined, undefined, 'done', tab.id)))
   turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, [o.question, ...o.options.map(x => `${x.n}. ${x.label}`)].join('\n'), undefined, 'ask', tab.id))
   // a tick later: a check said at once (settingUp) is said inside verify's turnEnds listener, before this one's lasts
   checkEnds.add((ws, tab, status, text) =>
-    setImmediate(() => {
+    setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => {
       const last = lasts.get(tab.id)
       lasts.delete(tab.id)
       if (status === 'over') blockerFailed(ws.id, 'its Done check failed again and is over to you') // W6
@@ -994,7 +995,7 @@ export function botsWire(w: BotWake) {
       const said = status === 'skipped' ? `${a} ended its turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
       const q = [out && `Check: ${out}`, last && `Answer: ${last}`].filter(Boolean).join('\n\n')
       event(ws.id, `${said}${artGrew(ws.id)}${q ? `. Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, undefined, status === 'failed' ? 'working' : 'done', tab.id)
-    }),
+    })),
   )
   prChanges.add((ws, ev, pr, extra) => {
     const n = `PR #${pr.number}`

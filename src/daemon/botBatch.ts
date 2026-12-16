@@ -33,6 +33,7 @@ import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
 import { changed, exec, findProject, input, log, presets, send, settingUp, state, turnEnds, wsNew } from './core.ts'
+import { unheld } from './phone.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 
@@ -479,7 +480,7 @@ const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all
 
 // main.ts, once every module is loaded: each bot's batches back (the running ones go on), its turn ends heard
 export function batchesWire() {
-  turnEnds.add(onTurnEnd)
+  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o))) // a held one's once it's kept (Risk Hold)
   setBatchesOf(viewOf)
   let ids: string[] = []
   try {

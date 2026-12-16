@@ -1,7 +1,7 @@
 // F17: a conflicted file's markers (shared/conflict.ts): read into places, written back with each one's pick
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseConflict, placesIn, type Take, takeParts, takeText } from '../src/shared/conflict.ts'
+import { conflictDrafts, parseConflict, placesIn, type Take, takeParts, takeText } from '../src/shared/conflict.ts'
 
 const take = (text: string, ...t: Take[]) => takeParts(parseConflict(text)!, t)
 
@@ -48,4 +48,38 @@ test('parseConflict: a >>>>>>> that is the file\'s own text (R46): before the fi
   assert.equal(parseConflict(inside, false, ['>>>>>>> quote']), undefined)
   assert.equal(parseConflict(`${place}x\n>>>>>>> main\n`, false, ['>>>>>>> main']), undefined, "git's label and the file's own line are the same")
   assert.equal(parseConflict('<<<<<<< HEAD\nx\n=======', false, ['>>>>>>> quote']), undefined, 'one not closed')
+})
+
+// R51
+test('conflictDrafts: picks and Edit text by workspace and file, for the file as it was read; on disk too; saved or over: gone', () => {
+  let text = ''
+  const disk = { read: () => text, write: (s: string) => void (text = s) }
+  const a = conflictDrafts(disk)
+  a.set('w1', 'a.ts', { was: 'x', takes: ['mine', undefined, { text: 'mine\n' }] })
+  a.set('w2', 'a.ts', { was: 'x', takes: ['theirs'] })
+  assert.deepEqual(a.get('w1', 'a.ts', 'x'), ['mine', undefined, { text: 'mine\n' }])
+  // a reload: from the disk; each workspace and file its own
+  const b = conflictDrafts(disk)
+  assert.deepEqual(b.get('w1', 'a.ts', 'x'), ['mine', undefined, { text: 'mine\n' }])
+  assert.deepEqual(b.get('w2', 'a.ts', 'x'), ['theirs'])
+  assert.equal(b.get('w1', 'b.ts', 'x'), undefined)
+  // the file changed since: forgotten, there too
+  assert.equal(b.get('w2', 'a.ts', 'y'), undefined)
+  assert.equal(b.get('w2', 'a.ts', 'x'), undefined)
+  // another window's kept as this one writes; saved, or the merge over: gone
+  b.set('w1', 'b.ts', { was: 'x', takes: ['both'] })
+  a.set('w3', 'c.ts', { was: 'x', takes: ['mine'] })
+  assert.deepEqual(conflictDrafts(disk).get('w1', 'b.ts', 'x'), ['both'])
+  a.drop('w3', 'c.ts')
+  b.drop('w1')
+  assert.deepEqual([b.get('w1', 'a.ts', 'x'), b.get('w1', 'b.ts', 'x'), text], [undefined, undefined, ''])
+  a.set('w1', 'a.ts', { was: 'x', takes: [undefined] })
+  assert.equal(text, '', 'nothing picked: nothing kept')
+  // past the cap the oldest goes from the disk, not from memory; a broken or refused disk: memory alone
+  a.set('w', 'old', { was: 'x', takes: ['mine'] }, 1)
+  a.set('w', 'big', { was: 'x', takes: [{ text: 'b'.repeat(399_990) }] }, 2)
+  assert.deepEqual([conflictDrafts(disk).get('w', 'old', 'x'), a.get('w', 'old', 'x')], [undefined, ['mine']])
+  const c = conflictDrafts({ read: () => '{"w\\u0000a":{"was":1}', write: () => {} })
+  c.set('w', 'a', { was: 'x', takes: ['mine'] })
+  assert.deepEqual(c.get('w', 'a', 'x'), ['mine'])
 })

@@ -2,11 +2,12 @@
 // over the agent's prompt, ⌘K): its conflicted files, each place with Mine, Theirs, Both, Edit, or that one to the
 // agent; a file with every place picked is written and git added (daemon conflicts.ts), and Continue goes on once none
 // is left. Mine is always your branch, in a rebase too
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { GitOp } from '../../shared/types'
-import { type ConflictFile as File, parseConflict, type Place, placesIn, type Take, takeParts, takeText } from '../../shared/conflict'
+import { conflictDrafts, type ConflictFile as File, parseConflict, type Place, placesIn, type Take, takeParts, takeText } from '../../shared/conflict'
 import { opLeft, opWords } from '../../shared/nextStep'
 import type { AppCtx } from './appCtx'
+import { localStore } from './Diff'
 import { Modal } from './panels'
 import { Icon } from './ui'
 import './conflicts.css'
@@ -25,7 +26,7 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
   const at = left.includes(path) ? path : (left[0] ?? '')
   useEffect(() => setGone([]), [op?.conflicts.join('\0')])
   const [busy, setBusy] = useState(false)
-  const kept = useRef<Kept>({})
+  useEffect(() => void (!op && ws && drafts.drop(id)), [!op, id]) // aborted or done: nothing to come back to
   // a rebase may stop again on the same file: read as new
   const go = () => (setBusy(true), void gitOpAct(ws!, 'continue').finally(() => (setBusy(false), setGone([]), setN(x => x + 1))))
   return (
@@ -40,7 +41,7 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
           ))}
         </div>
       )}
-      {op && at && <ConflictFile key={`${at}#${n}`} ws={id} path={at} op={op} call={call} kept={kept.current} again={() => setN(x => x + 1)} done={() => setGone(g => [...g, at])} toast={toast} />}
+      {op && at && <ConflictFile key={`${at}#${n}`} ws={id} path={at} op={op} call={call} again={() => setN(x => x + 1)} done={() => setGone(g => [...g, at])} toast={toast} />}
       {op && !left.length && <p>Every conflict is resolved. Continue finishes the {op.kind}{op.kind === 'rebase' && ', or stops at the next commit that conflicts'}.</p>}
       {op && (
         <div className="row">
@@ -58,26 +59,27 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
   )
 }
 
-// each file's picks while the sheet is open, for the file as it was read (its was): another tab and back keeps them
-type Kept = Record<string, { was: string; takes: (Take | undefined)[] }>
-function ConflictFile({ ws, path, op, call, kept, again, done, toast }: { kept: Kept; ws: string; path: string; op: GitOp; call: AppCtx['call']; again: () => void; done: () => void; toast: AppCtx['toast'] }) {
+// R51: each file's picks and Edit's text till it's saved: another tab, the sheet closed (Esc, ×) or a reload keeps them
+const drafts = conflictDrafts({ read: () => localStore('laki.conflicts'), write: s => void localStore('laki.conflicts', s) })
+function ConflictFile({ ws, path, op, call, again, done, toast }: { ws: string; path: string; op: GitOp; call: AppCtx['call']; again: () => void; done: () => void; toast: AppCtx['toast'] }) {
   const [f, setF] = useState<File | null>(null)
   const [err, setErr] = useState('')
   const [takes, setTakes] = useState<(Take | undefined)[]>([])
   const [sent, setSent] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
+  const [before, setBefore] = useState(false) // its picks came back from an earlier look
   useEffect(() => {
     let on = true
-    call<File>('conflictRead', { ws, path }).then(r => on && (setF(r), kept[path]?.was === r.was && setTakes(kept[path].takes)), (e: Error) => on && setErr(e.message))
+    call<File>('conflictRead', { ws, path }).then(r => on && (setF(r), (t => t && (setTakes(t), setBefore(true)))(drafts.get(ws, path, r.was))), (e: Error) => on && setErr(e.message))
     return () => void (on = false)
   }, [ws, path])
-  useEffect(() => void (f && (kept[path] = { was: f.was, takes })), [f, takes])
+  const take = (f2: (x: (Take | undefined)[]) => (Take | undefined)[]) => setTakes(x => (n => (drafts.set(ws, path, { was: f!.was, takes: n }), n))(f2(x)))
   const parts = useMemo(() => (f?.text === undefined ? undefined : parseConflict(f.text, f.swap, f.own)), [f])
   if (!f) return err ? <Failed err={err} again={again} /> : <p className="muted">Loading…</p>
   const places = parts ? placesIn(parts) : []
   const open = places.filter((_, i) => !takes[i]).length
-  const apply = (o: { text?: string; side?: 'mine' | 'theirs' }) => (setBusy(true), setErr(''), void call('conflictApply', { ws, path, was: f.was, ...o }).then(done, (e: Error) => (setErr(e.message), setBusy(false))))
-  const pick = (i: number, t?: Take) => setTakes(x => Object.assign([...x], { [i]: t }))
+  const apply = (o: { text?: string; side?: 'mine' | 'theirs' }) => (setBusy(true), setErr(''), void call('conflictApply', { ws, path, was: f.was, ...o }).then(() => (drafts.drop(ws, path), done()), (e: Error) => (setErr(e.message), setBusy(false))))
+  const pick = (i: number, t?: Take) => take(x => Object.assign([...x], { [i]: t }))
   const send = (p: Place) => void call('conflictAsk', { ws, path, line: p.line }).then(() => (setSent(s => [...s, p.line]), toast('Its agent has this one: read the file again once it is done')), (e: Error) => setErr(e.message))
   let i = -1
   return (
@@ -85,6 +87,14 @@ function ConflictFile({ ws, path, op, call, kept, again, done, toast }: { kept: 
       <div className="small">
         <span className="mono">{path}</span> · <b>Mine</b> is {f.labels.mine}, <b>Theirs</b> is {f.labels.theirs}
       </div>
+      {before && takes.some(Boolean) && (
+        <div className="small muted">
+          Kept from before.{' '}
+          <button type="button" className="link small" onClick={() => (take(() => []), setBefore(false))}>
+            Start over
+          </button>
+        </div>
+      )}
       {f.lock && <div className="small warn">A lock file: take one side, then let your package manager write it again (its install command) before you go on.</div>}
       {f.whole ? (
         <div className="cf-place">
@@ -114,7 +124,7 @@ function ConflictFile({ ws, path, op, call, kept, again, done, toast }: { kept: 
             {open ? `${open} of ${places.length} to pick` : 'Save and mark resolved'}
           </button>
           {places.length > 1 && open > 0 && (['mine', 'theirs'] as const).map(s => (
-            <button type="button" key={s} className="link small" onClick={() => setTakes(places.map((_, j) => takes[j] ?? s))}>
+            <button type="button" key={s} className="link small" onClick={() => take(x => places.map((_, j) => x[j] ?? s))}>
               {s === 'mine' ? 'Mine' : 'Theirs'} for the rest
             </button>
           ))}

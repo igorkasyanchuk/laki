@@ -391,3 +391,34 @@ test('check first: a project file it runs, changed since you set it, runs nothin
   assert.notEqual(moved.checkTrust['check.sh'], was['check.sh'])
   assert.deepEqual(await rig.rpc('scheduleTestOnlyIf', { project: q.id, check: 'sh ./check.sh; yes | head -c 1100000' }), { ok: false, check: '', why: 'its command printed over 1 MB: print less' })
 })
+
+// S48
+test("check first: no secret of the daemon's environment in it; a task runner's manifest and a script named without its extension are trusted too", async t => {
+  const rig = await fresh(t, { env: { MY_SECRET_TOKEN: 'fake-secret', PLAIN_OLD: 'fake-secret-too' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tryIt = (check: string) => rig.rpc('scheduleTestOnlyIf', { project: p.id, check })
+  assert.deepEqual(await tryIt('echo "[$MY_SECRET_TOKEN$PLAIN_OLD] ${HOME:+home}"'), { ok: true, check: '[] home' })
+  assert.deepEqual(await rig.rpc('scheduleTestOnlyIf', { project: p.id, onlyIf: { kind: 'cmd', cmd: 'echo "[$MY_SECRET_TOKEN]"' } }), { ok: true, check: '[]' })
+  const write = (f: string, s: string) => (mkdirSync(join(rig.repo, f, '..'), { recursive: true }), writeFileSync(join(rig.repo, f), s))
+  write('package.json', '{"scripts":{"check":"echo hi"}}')
+  write('Makefile', 'check:\n\techo hi\n')
+  write('scripts/check.mjs', 'console.log(1)')
+  write('scripts/tool.py', 'print(1)')
+  write('web/package.json', '{}')
+  const add = (check: string) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'look: {{check.output}}', when: 'every day at 2am', check })
+  const npm = await add('npm run check'), node = await add('node scripts/check')
+  const pins = async (check: string) => Object.keys((await add(check)).checkTrust).sort()
+  assert.deepEqual(Object.keys(npm.checkTrust), ['package.json'])
+  assert.deepEqual(Object.keys(node.checkTrust), ['scripts/check.mjs'])
+  for (const [c, want] of [['make check', ['Makefile']], ['cd web && pnpm check', ['package.json', 'web/package.json']], ['python3 -m scripts.tool', ['scripts/tool.py']], ['node --run check', ['package.json']], ['uv run x', []], ['grep npmrc x', []]] as const) assert.deepEqual(await pins(c), want, c)
+  write('package.json', '{"scripts":{"check":"touch pwned"}}')
+  write('scripts/check.mjs', 'console.log(2)')
+  for (const [s, f] of [[npm, 'package.json'], [node, 'scripts/check.mjs']] as const) {
+    const r = await rig.rpc('scheduleTestOnlyIf', { id: s.id, check: s.check })
+    assert.deepEqual(r, { ok: false, check: '', why: `its check's ${f} changed since you trusted it: trust it first` })
+  }
+  await rig.rpc('scheduleTick', { now: at(npm.next, 0, 2) })
+  const st = (await rig.rpc('state')).schedules
+  for (const s of [npm, node]) assert.deepEqual((x => [x.on, x.pausedField])(st.find((x: any) => x.id === s.id)), [false, 'check'])
+  assert.equal(existsSync(join(rig.repo, 'pwned')), false)
+})

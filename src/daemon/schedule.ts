@@ -3,7 +3,7 @@
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
@@ -15,6 +15,7 @@ import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { addTab, branches, broadcast, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, SAFE_GIT, onGitHub, presetNamed, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
@@ -23,7 +24,7 @@ import { dir, inRig } from './dir.ts'
 import { usage } from './usage.ts'
 import { meterView, statusLimits } from './meters.ts'
 import { wsStat } from './files.ts'
-import { flowPhone } from './phone.ts'
+import { flowPhone, unheld } from './phone.ts'
 import { isLive } from './resources.ts'
 import { widgetEvent, widgetName, widgetUse, widgetUseCheck } from './widgets.ts'
 import { safeOn, safeSeen } from './safe.ts'
@@ -592,11 +593,11 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
   return { check: line }
 }
 
-// a script of yours before a run, in the project's folder, 60 s; a repo whose .laki.json waits for your trust doesn't run it
+// a script of yours before a run, in the project's folder, 60 s, with none of the daemon's own environment but PATH, HOME and their like (S48: keptEnv); a repo whose .laki.json waits for your trust doesn't run it
 async function shCheck(p: Project, cmd: string): Promise<{ fail: string } | { code: number | 'timeout'; out: string; err: string }> {
   if (p.host) return { fail: `${p.name} is on another machine: a check command runs only for a project on this Mac` }
   if (cfgWait(p)) return { fail: `not checked: ${p.name}'s .laki.json changed and waits for your trust (Settings › the project)` }
-  return run('/bin/sh', ['-c', cmd], { cwd: p.path, timeout: 60000, maxBuffer: 1 << 20 }).then(
+  return run('/bin/sh', ['-c', cmd], { cwd: p.path, env: keptEnv(process.env), timeout: 60000, maxBuffer: 1 << 20 }).then(
     x => ({ code: 0, out: String(x.stdout).trim(), err: '' }),
     (e: { code?: number | string; stdout?: string; stderr?: string; killed?: boolean }) => e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? { fail: 'its command printed over 1 MB: print less' } : ({ code: e.killed ? ('timeout' as const) : typeof e.code === 'number' ? e.code : 1, out: String(e.stdout ?? '').trim(), err: String(e.stderr ?? '').trim() }),
   )
@@ -607,7 +608,9 @@ async function shCheck(p: Project, cmd: string): Promise<{ fail: string } | { co
 // exit 78: nothing to do, no agent. Another exit is a failed run. Run now runs it too: its prompt needs what it prints.
 // The project's own files it names are kept as you trusted them when you set it (checkTrust): one changed since (an
 // agent's commit, a pull) runs nothing and turns the task off until you trust it as it is now (scheduleTrust)
-// ponytail: only the scripts its words name, not what those run in turn (npm run check: package.json isn't watched)
+// A task runner's own file counts too (npm run check: package.json; make: its Makefile), and a script named without its
+// extension (node scripts/check) (S48)
+// ponytail: only those, not what they run in turn (the script package.json's check names)
 const CHECK_OUT = 20_000 // of what it prints, in the prompt
 const CHECK_KEPT = 1000 // and in the run's log
 const NOTHING = 78
@@ -632,8 +635,19 @@ function wordsIn(cmd: string): { w: string; runs: boolean }[] {
   }
   return fed ? out.map(x => ({ ...x, runs: true })) : out
 }
+const MANIFESTS: [runner: RegExp, files: string[]][] = [
+  [/^(?:npm|pnpm|yarn|bun|--run(?:=.*)?)$/, ['package.json']], // --run: node's
+  [/^g?make$/, ['GNUmakefile', 'makefile', 'Makefile']],
+  [/^just$/, ['justfile', 'Justfile', '.justfile']],
+  [/^(?:uv|poetry)$/, ['pyproject.toml']],
+  [/^bundle$/, ['Gemfile']],
+  [/^rake$/, ['Rakefile']],
+  [/^cargo$/, ['Cargo.toml']],
+]
+const TRIES = ['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.py', '.rb', '/index.js', '/__main__.py']
 const namedIn = (p: Project, cmd: string): Record<string, string> => {
   const words = wordsIn(cmd).filter(x => x.w)
+  const manifests = MANIFESTS.flatMap(([r, files]) => (words.some(x => r.test(x.w.slice(x.w.lastIndexOf('/') + 1))) ? files : []))
   const stat = (at: string) => {
     try {
       return at === p.path || at.startsWith(p.path + sep) ? statSync(at) : undefined
@@ -641,6 +655,14 @@ const namedIn = (p: Project, cmd: string): Record<string, string> => {
   }
   const folders = [p.path, ...words.map(x => resolve(p.path, x.w)).filter(at => at !== p.path && stat(at)?.isDirectory())] // cd scripts && ./new.sh: scripts' too
   const files = new Set(folders.flatMap(f => words.flatMap(x => (at => ((t => t?.isFile() && (x.runs || !DATA.test(at) || !!(t.mode & 0o111)))(stat(at)) ? [at] : []))(resolve(f, x.w)))))
+  for (const f of folders) {
+    const there = manifests.length ? new Set(readdirSync(f)) : undefined // by its exact name: a Mac's disk finds makefile as Makefile
+    for (const m of manifests) if (there!.has(m) && stat(join(f, m))?.isFile()) files.add(join(f, m))
+    for (const { w, runs } of words) {
+      if (!runs || w.startsWith('-') || stat(resolve(f, w))?.isFile()) continue
+      for (const t of [...TRIES.map(e => w + e), `${w.replaceAll('.', '/')}.py` /* python -m a.b */]) (at => stat(at)?.isFile() && files.add(at))(resolve(f, t))
+    }
+  }
   return Object.fromEntries([...files].map(at => [at.slice(p.path.length + 1), createHash('sha256').update(readFileSync(at)).digest('hex')]))
 }
 // the files it named as you set it that aren't as they were (gone counts), or ones there since
@@ -1842,7 +1864,8 @@ function botEnded(id: string, text?: string, e?: unknown) {
 }
 // main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
 export function runOutcomes() {
-  turnEnds.add((tab, o) => void setTimeout(() => void runEnded(tab, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.()) // its usage meter is read a second after the end
+  const ended = (tab: Tab, st: RunState, last?: string, limit?: boolean) => void setTimeout(() => void runEnded(tab, st, last, limit).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
+  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => ended(tab, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed), () => ended(tab, 'stopped', 'you undid its held turn'))) // a held one's once you say (Risk Hold)
   turnWaits.add((tab, o) => void runEnded(tab, 'waiting', o.question).catch(e => log(`run ${tab.id}: ${e.message}`)))
 }
 // a workflow's run ended (workflow.ts' end): its task's log entry says how

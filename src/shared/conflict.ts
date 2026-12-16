@@ -76,3 +76,53 @@ export function takeText(p: Place, t: Take) {
   const gap = p.mine && p.theirs && !p.mine.endsWith('\n') ? (p.mine.includes('\r\n') || p.theirs.includes('\r\n') ? '\r\n' : '\n') : ''
   return p.mine + gap + p.theirs
 }
+
+// R51: the picks and Edit's text of files not saved yet, by workspace and path, for the file as it was read (its was):
+// another by now, they're forgotten. In memory, and on disk (the window's localStorage, its errors swallowed there) so a
+// reload keeps them: DRAFTS_MAX characters in all, the oldest going first; one too big for it, in memory alone
+export type ConflictDraft = { was: string; takes: (Take | undefined)[] }
+const DRAFTS_MAX = 400_000
+export function conflictDrafts(disk: { read: () => string | null | undefined; write: (s: string) => void }) {
+  type Kept = ConflictDraft & { at: number }
+  const key = (ws: string, path: string) => `${ws}\0${path}`
+  const isTake = (t: unknown) => t == null || t === 'mine' || t === 'theirs' || t === 'both' || typeof (t as { text?: unknown }).text === 'string'
+  const onDisk = (): Record<string, Kept> => {
+    try {
+      const all = JSON.parse(disk.read() || '{}') as Record<string, Kept>
+      return Object.fromEntries(Object.entries(all).filter(([, d]) => typeof d?.was === 'string' && Array.isArray(d.takes) && d.takes.every(isTake)))
+    } catch {
+      return {}
+    }
+  }
+  const here = new Map<string, Kept>()
+  // read again before each write: another window keeps its own
+  const write = (f: (all: Record<string, Kept>) => void) => {
+    const all = onDisk()
+    f(all)
+    let left = Object.entries(all).sort(([, a], [, b]) => b.at - a.at)
+    let size = 0
+    left = left.filter(([k, d]) => (size += k.length + JSON.stringify(d).length) <= DRAFTS_MAX)
+    disk.write(left.length ? JSON.stringify(Object.fromEntries(left)) : '')
+  }
+  const gone = (is: (k: string) => boolean) => {
+    for (const k of here.keys()) if (is(k)) here.delete(k)
+    write(all => Object.keys(all).filter(is).forEach(k => delete all[k]))
+  }
+  return {
+    get(ws: string, path: string, was: string): (Take | undefined)[] | undefined {
+      const k = key(ws, path)
+      const d = here.get(k) ?? onDisk()[k]
+      if (!d) return
+      if (d.was !== was) return void gone(x => x === k)
+      return d.takes.map(t => t ?? undefined) // JSON's null
+    },
+    set(ws: string, path: string, d: ConflictDraft, at = Date.now()) {
+      const k = key(ws, path)
+      if (!d.takes.some(Boolean)) return gone(x => x === k)
+      here.set(k, { ...d, at })
+      write(all => void (all[k] = { ...d, at }))
+    },
+    // one file's (saved), or all of a workspace's (its merge or rebase is over)
+    drop: (ws: string, path?: string) => gone(path === undefined ? k => k.startsWith(`${ws}\0`) : k => k === key(ws, path)),
+  }
+}

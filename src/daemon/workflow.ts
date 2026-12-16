@@ -31,7 +31,7 @@ import { flowFiles, flowHooks, scheduleFlowEnded } from './schedule.ts'
 import { ciLogs, prAct, scanPRs } from './pr.ts'
 import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
-import { flowAsk, flowBreakPush, flowPhone } from './phone.ts'
+import { flowAsk, flowBreakPush, flowPhone, riskGate, unheld } from './phone.ts'
 import { aiComplete, aiDecide } from './ai.ts'
 import { botMade, botMay, botReport, botRun, botsPaused } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
@@ -1236,6 +1236,7 @@ function agentTick(r: FlowRun, b: Block, w: AgentWait, now: number) {
   const t = tabOf(w.tab)
   // still in its tab's queue (behind your turn, over a spend cap): its clock starts once it's typed in
   if (w.queued !== undefined && t?.queue?.includes(w.queued)) return void ((w.since = now), quiet.delete(r.id))
+  if (riskGate.held?.(w.tab)) return void (w.since = now) // its turn is done and held (Risk Hold): your time, not its
   const used = (w.used ?? 0) + now - (w.since ?? r.at ?? now)
   if (used > min * 60000) return esc(r, b, w.tab, () => leave(r, b, 'error', `no answer after ${min} min`))
   const s = sessions.get(w.tab)
@@ -1325,7 +1326,9 @@ function counted(r: FlowRun) {
 const costNow = (r: FlowRun) => (r.cost ?? 0) + (turnCost(r) ?? 0) + parCost(r) // a parallel's agents' turns under way too
 const budgetAsked = (w?: FlowWait) => w?.kind === 'stuck' && !!w.options[0]?.startsWith('Give it ')
 
-turnEnds.add((tab: Tab, o: { last?: string; limit?: number; failed: boolean }) => {
+// a held one's (Risk Hold) once it's kept; undone, its run waits for the agent's next turn
+turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => turnOver(tab, o), () => runs().filter(r => live(r) && r.wait?.kind === 'agent' && r.wait.tab === tab.id).forEach(r => (say(r, `${tab.name}'s turn was held and you undid it: the run waits for its next one`), touch()))))
+function turnOver(tab: Tab, o: { last?: string; limit?: number; failed: boolean }) {
   const par = parEnds.get(tab.id)
   if (par) return void par(o) // a parallel block's agent (agentSend)
   for (const r of runs()) {
@@ -1359,7 +1362,7 @@ turnEnds.add((tab: Tab, o: { last?: string; limit?: number; failed: boolean }) =
     // on after core's deliver (800 ms: the agent redraws its prompt after the hook), so what was queued goes first
     setTimeout(() => leave(r, b, no ? 'error' : 'next', no || (o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`)), AFTER_TURN)
   }
-})
+}
 
 // X22: a block with a schema (shared/jsonSchema.ts): its answer's JSON checked, asked for once more when it doesn't match
 // (an agent's: a turn more in the same tab, naming what was wrong, one past the run's turns: at most), then its error way.

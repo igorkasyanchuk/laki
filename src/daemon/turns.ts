@@ -10,11 +10,11 @@ import { chmodSync, copyFileSync, createReadStream, existsSync, mkdirSync, readd
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { basename, join, sep } from 'node:path'
-import { AGENT_NAMES, aiOn, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
+import { AGENT_NAMES, aiOn, type RiskHeld, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
 import { branchTurnEnd } from './pr.ts'
-import { addTab, broadcast, changed, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
+import { addTab, broadcast, changed, deliver, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
 import { alertShow } from './alerts.ts'
-import { phoneLong, riskGate, turnRisk } from './phone.ts'
+import { type HoldEnd, phoneLong, riskGate, turnRisk } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
@@ -24,7 +24,7 @@ import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
 import { aiOnce, hasKey, sysArgs } from './ai.ts'
 import { accountEnv, accountFor, accountNamed, homeDir } from './accounts.ts'
-import { transcriptOf } from './share.ts'
+import { redact, transcriptOf } from './share.ts'
 import { execGroup, own } from './resources.ts'
 import { wsDir } from './sparse.ts'
 
@@ -246,7 +246,7 @@ const rmIn = (ws: Workspace, rel: string) => {
   return exec(ws, 'sh', ['-c', 'root=$(cd "$2" && pwd -P) && d=$(cd "$(dirname -- "$1")" 2>/dev/null && pwd -P) || exit 0; case "$d/" in "$root"/*) rm -f -- "$d/$(basename -- "$1")" ;; esac', 'sh', abs, ws.path]).then(() => {})
 }
 type Turn = { before: string; after: string; files: TurnFile[] }
-const cuts = new Map<string, { start?: Promise<string | undefined>; at?: number; last?: string; turn?: Turn; risk?: Promise<RiskLine | undefined> }>() // by tab; at: when its turn started; risk (M7): its last turn's riskiest line, while it's read and after, for its push (phone.ts)
+const cuts = new Map<string, { start?: Promise<string | undefined>; at?: number; last?: string; turn?: Turn; risk?: Promise<RiskLine | undefined>; held?: Promise<HoldEnd> }>() // by tab; at: when its turn started; risk (M7): its last turn's riskiest line, while it's read and after, for its push (phone.ts); held: its last turn's hold, till you say and after
 const wsFor = (tab: Tab) => {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   const ok = ws && !ws.archived && state.settings?.turnChanges !== false && tracked(tab) && (tab.preset === 'claude' || tab.preset === 'codex') && state.projects.find(p => p.id === ws.project)?.git !== false && (!!ws.host || existsSync(ws.path))
@@ -278,15 +278,39 @@ export async function turnTold(o: { tab?: string }): Promise<{ n: number; files:
   const c = rtOf(id).changes
   return c ? { n: c.n, files: c.files.map(f => f.path), ...(c.risk && { risk: c.risk }) } : { n: 0, files: [] }
 }
-// X26: Risk Hold (settings.riskHold, off with none): a turn that ended with one of your phrases in a line it added (its
-// riskiest, else the first one) isn't told as done until you say: a card with the line, Keep or Undo turn. Anything that
-// can't be read in HOLD_MS, or no such line: told as ever. false: not told (undone, or it works again)
+// X26: Risk Hold (settings.riskHold, off with none): a clean turn with one of your phrases in a line it added (its riskiest,
+// else the first one) is held until you say: a card with the line, Keep or Undo turn. Held, it isn't told as done, its
+// queue waits and nothing goes on from it (phone.ts unheld: a workflow, a bot, a schedule). It's read from the turn's end,
+// its Done check running or not; what can't be read in HOLD_MS, or has no such line: kept, and told as ever. The card's ×
+// keeps it held (Tab.riskHeld: in Needs you, on the disk: a restart asks again, R50); your next message lets it go
 const HOLD_MS = 4000
-const holds = new Map<string, () => void>() // a held tab's card: closed as its next turn starts, or ends (codex says no start): its Undo is the last turn's
-riskGate.of = tab => {
-  const phrases = (state.settings?.riskHold ?? []).filter(p => typeof p === 'string' && p.trim())
-  const ws = phrases.length ? wsFor(tab) : undefined
-  return ws && heldFor(tab, ws, phrases)
+const RELEASE_MS = 800 // a kept one's queue, as core's deliver after a hook: what waits for the turn's end goes first
+type Hold = { done: Promise<HoldEnd>; end: (how: HoldEnd) => void }
+const holds = new Map<string, Hold>() // by tab, while its turn is read and while it's held
+const phrasesOf = () => (state.settings?.riskHold ?? []).filter(p => typeof p === 'string' && p.trim())
+riskGate.held = id => holds.has(id)
+// a tick later: turnEnds, where its hold starts, runs right after the one who asks
+riskGate.of = tab => (holds.has(tab.id) || (phrasesOf().length && wsFor(tab)) ? new Promise(setImmediate).then(() => cuts.get(tab.id)?.held ?? 'keep') : undefined)
+function holdNew(tab: Tab): Hold {
+  holds.get(tab.id)?.end('next')
+  let ok!: (how: HoldEnd) => void
+  const h: Hold = {
+    done: new Promise<HoldEnd>(r => (ok = r)),
+    end: how => {
+      if (holds.get(tab.id) !== h) return
+      holds.delete(tab.id)
+      const was = tab.riskHeld
+      delete tab.riskHeld
+      if (how === 'undone' && tab.queue?.length) tab.queueHeld = true // yours to look at first: Resume queue
+      if (was || how === 'undone') save()
+      ok(how)
+      if (how === 'keep') setTimeout(() => deliver(tab.id), RELEASE_MS)
+      changed()
+    },
+  }
+  holds.set(tab.id, h)
+  cutOf(tab.id).held = h.done
+  return h
 }
 async function heldLine(tab: Tab, ws: Workspace, phrases: string[]): Promise<RiskLine | undefined> {
   const risk = await cuts.get(tab.id)?.risk
@@ -294,37 +318,68 @@ async function heldLine(tab: Tab, ws: Workspace, phrases: string[]): Promise<Ris
   if (!t) return
   const hit = risk?.line[0] === '+' ? matchesRiskHold(risk, phrases) : undefined // the riskiest may be one it took out
   if (risk && hit) return { ...risk, reason: hit }
+  const big = t.files.filter(f => f.add > 5000 && !isTestPath(f.path)).map(f => f.path)
+  if (big.length) wsLog(ws, `Risk Hold didn't read ${big.slice(0, 5).join(', ')}${big.length > 5 ? ` and ${big.length - 5} more` : ''} in ${tab.name}'s turn: over 5,000 added lines each`)
   const paths = t.files.filter(f => f.add > 0 && f.add <= 5000 && !isTestPath(f.path)).slice(0, 200).map(f => f.path)
-  return paths.length ? holdLine(await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', t.before, t.after, '--', ...paths]), phrases) : undefined
+  return paths.length ? holdLine(await g(ws, ['diff', ...PLAIN, '-U0', t.before, t.after, '--', ...paths]), phrases) : undefined
 }
-async function heldFor(tab: Tab, ws: Workspace, phrases: string[]): Promise<boolean> {
-  await new Promise(setImmediate) // turnEnds, its changes' start, runs right after the one who asks
-  const t = cuts.get(tab.id)
-  const line = await within(heldLine(tab, ws, phrases), HOLD_MS).catch(e => (said(ws, e), undefined))
-  if (!line) return true
-  if (cuts.get(tab.id) !== t || rtOf(tab.id).status !== 'idle') return false // it works again: that turn's end says
-  let over = false // another turn since: that one's end tells
-  const gone = new Promise<void>(ok => holds.set(tab.id, () => ((over = true), ok())))
-  const what = `${line.reason} · ${line.file}: ${line.line}`
+// as a clean turn ends: its queue waits from now; kept at once when there's nothing in it to hold
+async function hold(tab: Tab, ws: Workspace, phrases: string[], h: Hold) {
+  const read = await Promise.race([heldLine(tab, ws, phrases).then(line => ({ line })), new Promise<undefined>(ok => setTimeout(() => ok(undefined), HOLD_MS).unref())])
+  if (holds.get(tab.id) !== h) return // its next turn started, or it's undone
+  if (!read) wsLog(ws, `${tab.name}'s turn wasn't checked for Risk Hold: its changes took over ${HOLD_MS / 1000} s to read`)
+  const t = cuts.get(tab.id)?.turn
+  if (!read?.line || !t) return h.end('keep')
+  if (rtOf(tab.id).status === 'running') return h.end('next')
+  tab.riskHeld = { file: read.line.file, line: redact(read.line.line), reason: read.line.reason, at: Date.now(), before: t.before, after: t.after }
+  save()
+  changed()
+  const what = heldWhat(tab.riskHeld)
   wsLog(ws, `${tab.name}'s turn held: ${what}`)
   phoneLong(tab, `${ws.name ?? ws.id}: a finished turn is held. Keep it or undo it in Laki`, 'long', what)
-  const card = { title: 'Keep this turn?', text: `It changed ${what}`, choices: ['Keep', UNDO], to: tab.id, gone }
-  const ask = (kind: 'alert' | 'notice') => alertShow({ ...card, ...(kind === 'notice' && { notify: true }) }, kind, 'Laki', undefined, [UNDO]) // Undo turn: yours on the Mac or with Full access, as turnUndo
-  try {
-    const a = (await Promise.resolve().then(() => ask('alert')).catch(() => ask('notice') /* the app isn't open: it waits there */)) as { choice?: string; closed?: true }
-    if (a.choice === UNDO) return await turnUndo({ tab: tab.id }).then(() => false, e => (void alertShow({ title: 'Not undone', text: (e as Error).message, to: tab.id }, 'notice', 'Laki'), true))
-    return !over
-  } catch (e) {
-    return said(ws, e), true
-  } finally {
-    holds.delete(tab.id)
+  heldCard(tab, ws, h)
+}
+const heldWhat = (x: RiskHeld) => `${x.reason} · ${x.file}: ${x.line}`
+const UNDO = 'Undo turn'
+// its card: Keep, Undo turn (yours on the Mac or with Full access, as turnUndo); ×, no answer: still held
+function heldCard(tab: Tab, ws: Workspace, h: Hold, again = false) {
+  const card = { title: 'Keep this turn?', text: `${again ? 'Held before Laki restarted. ' : ''}It changed ${heldWhat(tab.riskHeld!)}`, choices: ['Keep', UNDO], to: tab.id, gone: h.done }
+  const ask = async (kind: 'alert' | 'notice') => (await alertShow({ ...card, ...(kind === 'notice' && { notify: true }) }, kind, 'Laki', undefined, [UNDO])) as { choice?: string }
+  void ask('alert')
+    .catch(() => ask('notice')) // the app isn't open: it waits there
+    .then(async a => {
+      if (a.choice === 'Keep') h.end('keep')
+      else if (a.choice === UNDO) await turnUndo({ tab: tab.id }).catch(e => void alertShow({ title: 'Not undone', text: (e as Error).message, to: tab.id }, 'notice', 'Laki'))
+    })
+    .catch(e => said(ws, e))
+}
+// main.ts, right after turnsAdopt: the turns held as the last daemon went asked about again, their Undo as it was (R50); one whose files or
+// trees moved on since is let go
+export function restoreHeldTurns() {
+  for (const tab of state.tabs) {
+    const x = tab.riskHeld
+    if (!x) continue
+    const ws = wsFor(tab)
+    if (!ws || typeof x.before !== 'string' || typeof x.after !== 'string') {
+      delete tab.riskHeld
+      save()
+      continue
+    }
+    const h = holdNew(tab)
+    void (async () => {
+      const files = await filesOf(ws, x.before, x.after)
+      const same = turnList({ tab: tab.id }).at(-1)?.after === x.after || (await treeOf(ws)) === x.after
+      if (holds.get(tab.id) !== h) return // it works again
+      if (!same) throw new Error('its files moved on')
+      cutOf(tab.id).turn = { before: x.before, after: x.after, files }
+      heldCard(tab, ws, h, true)
+    })().catch(e => (wsLog(ws, `${tab.name}'s held turn let go after the restart: ${(e as Error).message}`), h.end('keep')))
   }
 }
-const UNDO = 'Undo turn'
 turnStarts.add(tab => {
-  holds.get(tab.id)?.()
+  holds.get(tab.id)?.end('next')
   const was = cuts.get(tab.id)
-  if (was) was.risk = undefined
+  if (was) was.risk = was.held = undefined
   const ws = wsFor(tab)
   if (!ws) return
   const c = cutOf(tab.id)
@@ -333,10 +388,17 @@ turnStarts.add(tab => {
   c.start = treeOf(ws).then(before => (before && c.at === at && fly(m => void (m[tab.id] = { ws: ws.id, before, at, asked: firstLine(rtOf(tab.id).asked) })), before)).catch(e => said(ws, e))
   c.turn = rtOf(tab.id).changes = undefined // the card is the last turn's: not while the next one works or asks
 })
-turnEnds.add(tab => {
-  holds.get(tab.id)?.()
+turnEnds.add((tab, o) => {
+  holds.get(tab.id)?.end('next') // codex says no start: the card was the turn's before
   const ws = wsFor(tab)
-  if (ws) cutOf(tab.id).risk = turnEnded(tab, ws)
+  if (!ws) return
+  const c = cutOf(tab.id)
+  c.held = undefined
+  c.risk = turnEnded(tab, ws)
+  const phrases = o.failed || o.limit ? [] : phrasesOf()
+  if (!phrases.length) return
+  const h = holdNew(tab)
+  void hold(tab, ws, phrases, h).catch(e => (said(ws, e), h.end('keep')))
 })
 // main.ts, right after core.ptyAdopt: a kept terminal's turn still running or asking takes its start back; the rest let go
 export function turnsAdopt() {
@@ -533,6 +595,7 @@ export async function turnRewind(o: { ws?: string; tab?: string; n?: number }) {
     const c = cuts.get(x.id)
     if (c) (c.turn = undefined), (c.last = last)
     rtOf(x.id).changes = undefined
+    holds.get(x.id)?.end('undone')
   }
   wsLog(ws, `rewound to before turn ${t.n}: ${files.length} file${files.length === 1 ? '' : 's'}`)
   changed()
@@ -578,6 +641,7 @@ export async function turnUndo(o: { tab?: string }) {
   c.turn = undefined
   c.last = await treeOf(ws).catch(() => undefined) // codex's next turn starts from here (it has no start of its own)
   rtOf(tab.id).changes = undefined
+  holds.get(tab.id)?.end('undone')
   wsLog(ws, `${tab.name}'s last turn undone: ${paths.length} file${paths.length === 1 ? '' : 's'}`)
   changed()
   return { files: paths.length }

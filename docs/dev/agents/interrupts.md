@@ -23,6 +23,15 @@ it `started` with the workspace New workspace made (Edit first: the renderer's `
 `SUGGEST_MAX` of each, so neither comes back. The card: panels.tsx `SuggestStrip` under the tab that suggested it (gone:
 the workspace's first agent's), a bulb on its row.
 
+Risk Hold (`settings.riskHold`, phrases; X26, turns.ts): as a clean claude or codex turn ends, `hold` reads the lines it added
+(`heldLine`: its riskiest, else `holdLine`'s first; a file over 5,000 added lines and a read past `HOLD_MS`, 4 s, are said in
+the workspace's log). From the turn's end till that's read, and while it's held after, `riskGate.held` is true: `deliver` types
+nothing queued, `send` with whenIdle queues (your own message, `steer`, goes on from it), and what goes on from a turn's end
+waits (phone.ts `unheld`: the notification, `turn.done`, a workflow, a batch, a schedule's run, a bot's event). A hit is `Tab.riskHeld`
+(its line masked, its trees; state.json) and a card: *Keep* tells and delivers, *Undo turn* (`turnUndo`, also from the turn's
+card or a rewind) leaves a queue held (`queueHeld`), × leaves it held. Its next turn lets it go. A restart asks again
+(`restoreHeldTurns`, R50), unless its files moved on. A workflow's agent timeout stands still meanwhile.
+
 Wait for background work (`settings.bgHold`, off unless true; bgHold.ts): a claude turn that ends cleanly (not failed, a limit, a sign-out, nor a Done check to follow) with its Stop's `background_tasks` still running (not a teammate's) ends, but its telling (the ●, the `turn` done event's notification and sound, the phone push: core's closure) waits in `Runtime.bgHold` (the tab view's `bgHold`, its start: the renderer's `shownStatus` says running, the Words row *Working in the background*). `bgHoldScan` (sweepRunning's) tells it once the meters' background (its transcript, `meterRead` as it's held) has none running, or `BG_MS` (stuck.ts, 20 minutes) past it; a new turn drops it (that turn's end tells).
 
 A turn that ends on an API error (`turn`'s `failed`, not a limit, a refused model or an Esc) keeps its line in `r.failed` (the view's `failed`, only while idle) until a new turn or `failDismiss`: the Reader, Needs you, One next step and the palette offer Continue, which is `send`'s `continue`. `settings.continueOnError`: `continueLater`, once per turn (`autoContinued`, `contSent`: a UserPromptSubmit that isn't its continue starts over), `LAKI_CONTINUE_MS` later, never in a workflow's tab.

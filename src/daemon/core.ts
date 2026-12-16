@@ -3989,7 +3989,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       }), pl.background_tasks)
       if (!r.limit && !out && p.state !== 'failed' && took !== undefined) turnTook(tab, took / 1000) // a clean end's
       if (r.limit || out || p.state === 'failed') widgetEvent('turn.failed', { error: (typeof err === 'string' ? err : JSON.stringify(err)).slice(0, 4000) || undefined, limit: r.limit }, tab.workspace, tab)
-      else widgetEvent('turn.done', { last: last ? String(last).slice(0, 4000) : undefined, seconds: r.runAt ? Math.round((Date.now() - r.runAt) / 1000) : undefined }, tab.workspace, tab)
+      else riskTold(tab, true, () => widgetEvent('turn.done', { last: last ? String(last).slice(0, 4000) : undefined, seconds: r.runAt ? Math.round((now - r.runAt) / 1000) : undefined }, tab.workspace, tab))
       if (!r.limit && !out) setTimeout(() => deliver(tab.id), 800) // after the hook returns: the agent redraws its prompt (signed out: the queue waits for the sign-in)
       if (state.settings?.contextMeter !== false || state.settings?.costs !== false) setTimeout(() => meterRead(tab, true) && changed(), 1000) // its answer's usage, written by now (both off: none, as meterTick)
       for (const f of turnEnds)

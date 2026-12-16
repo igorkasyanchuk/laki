@@ -89,13 +89,19 @@ const mutedWs = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find
 // most RISK_MS: the push says it when there is one, and never waits longer for it. None: nothing tracks that tab's turns
 export const turnRisk: { of?: (tab: string) => Promise<RiskLine | undefined> | undefined } = {}
 const RISK_MS = 2000
-// X26: a finished turn held until you say (turns.ts): undefined: nothing to hold it for; else whether it's told after all
-export const riskGate: { of?: (tab: Tab) => Promise<boolean> | undefined } = {}
-export function riskTold(tab: Tab, may: boolean, tell: () => void) {
-  const held = may ? riskGate.of?.(tab) : undefined
-  if (held) void held.then(ok => ok && state.tabs.includes(tab) && (tell(), changed()))
-  else tell()
+// X26: a finished turn held until you say (turns.ts). of: undefined: nothing to hold it for; else how its hold ended:
+// 'keep' (nothing in it to hold, too), 'undone', 'next' (it works again: that turn's end tells). held: now, while it's read and
+// after, till you say: its queue waits (queue.ts deliver)
+export type HoldEnd = 'keep' | 'undone' | 'next'
+export const riskGate: { of?: (tab: Tab) => Promise<HoldEnd> | undefined; held?: (tab: string) => boolean } = {}
+// a turn's end, told on once it's kept: the notification, and what goes on from it (a workflow, a bot, a schedule: R49). A
+// turn that ended on an error or a limit is never held (clean false); undone: what you did instead, for who waited
+export function unheld(tab: Tab, clean: boolean, go: () => void, undone?: () => void) {
+  const held = clean ? riskGate.of?.(tab) : undefined
+  if (!held) return go()
+  void held.then(how => state.tabs.includes(tab) && (how === 'keep' ? go() : how === 'undone' && undone?.())).catch(e => log(`risk hold ${tab.id}: ${(e as Error).message}`))
 }
+export const riskTold = (tab: Tab, may: boolean, tell: () => void) => unheld(tab, may, () => (tell(), changed()))
 const riskSays = (r?: RiskLine) => (r ? redact(`${r.reason} · ${r.file}: ${r.line.trim()}`).replace(/\s+/g, ' ').slice(0, 240) : '')
 export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = false) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)

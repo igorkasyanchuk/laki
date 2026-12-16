@@ -49,8 +49,8 @@ agent without Laki's and Electron's names; on accounts.google.com (main's `googl
 DuckDuckGo search).
 
 A certificate Chromium refuses (shared/cert.ts, pure: `test/cert.test.ts`): main's `certificate-error`, for the
-Browsers', the Preview's and the agent browser's sessions only, asks `certAsk` (an https or wss address that is an IP or
-this Mac's localhost, and a certificate that's self-signed or a private authority's, out of its dates or another name's:
+Browsers', the Preview's and the agent browser's sessions only, asks `certAsk` (an https or wss address that is this Mac's
+or a private network's, `isLocalOrPrivateHost` (S47: never an IP on the internet), and a certificate that's self-signed or a private authority's, out of its dates or another name's:
 anything else, a site by its name too, is refused as ever). Its `key` is host, port and fingerprint together; `trusted`
 (main, in memory: gone as Laki quits) lets it through, its scripts and web sockets too. Not trusted: only a page's own
 load asks (`isMain`; a request inside another page is refused quietly) through `pageAsk` (`kind: 'cert'`, AppParts'
@@ -58,7 +58,7 @@ load asks (`isMain`; a request inside another page is refused quietly) through `
 *Go back* focused, Esc too). Refused, the pane says why (`loadSays`). The agent browser's (`certRefused`): its open fails
 with `CERT ` and the ask as JSON, and the daemon's browserGate.ts `certGate` puts a card on the Mac's screen (*Deny*,
 *Trust until Laki quits*, picked on the Mac only); a yes opens it again with `trust`, the key, which a caller can't give
-itself (`gatedBrowse` drops it).
+itself (`gatedBrowse` drops it). Gone on to another refused certificate, it asks again, `CERTS_MAX` (3) cards a step.
 
 Leave or Stay: a Browsers page's or the Preview's page whose `beforeunload` asks to stay (only one you clicked or typed
 in: Chromium's rule) fires main's `will-prevent-unload`; Electron keeps the page, and main asks through `pageAsk`
