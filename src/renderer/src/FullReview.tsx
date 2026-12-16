@@ -25,7 +25,8 @@ import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spa
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
-import { LockCard, type PanelApi, type Thread } from './SidePanel'
+import { LockCard, type PanelApi, type TextFound, type Thread } from './SidePanel'
+import { type SymbolAsk, SymbolPop, symbolUnder } from './SymbolPop'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
 import { fileTree, findHits, hunkNext, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
 import './review.css'
@@ -45,6 +46,7 @@ export type ReviewApi = PanelApi & {
   threadsAll: () => Promise<Thread[]> // the PR's review threads with everyone's comments (prThreads all)
   talk: () => Promise<Talk[]> // prTalk
   say: (body: string) => Promise<unknown> // prSay: a comment on the conversation, as you
+  find?: (name: string) => Promise<TextFound> // F27: a name in the workspace's files (fileSearch, whole word, its case)
   blame: (path: string, side: 'old' | 'new', uncommitted?: boolean) => Promise<Blame> // old: at the base, or HEAD (uncommitted)
   notesGet: () => Promise<{ notes: ReviewNote[]; at?: number }> // R10: the daemon's copy of the unsent comments (at: none, never set there)
   notesSet: (notes: ReviewNote[]) => Promise<unknown>
@@ -599,6 +601,10 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     ]
   }
   const [menu, openMenu] = useMenu()
+  // F27: a name looked up in the workspace's files: ⌘-click it, or its line's right click. Not a PR's review: its files may not be this worktree's
+  const [sym, setSym] = useState<SymbolAsk | null>(null)
+  const symAt = (e: MouseEvent) => (all || !api.find ? undefined : (name => name && { name, x: e.clientX, y: e.clientY })(symbolUnder(e))) || undefined
+  const symGo = (path: string, line: number) => (byFile.get(path)?.lines.some(l => l.new === line) ? goLine(path, line) : api.preview(path, line))
   // sent: kept, stamped (its tab, when), so the turn that answers says what it changed (state); remind: the ones it
   // didn't, sent again to the tab they went to
   const fresh = notes.filter(n => !n.sentAt && !n.done)
@@ -637,7 +643,9 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const fileMenu = (e: MouseEvent, p: string, l?: DiffLine) => {
     const gone = files.find(f => f.path === p)?.status[0] === 'D'
     const dirs = foldersOf(p)
+    const name = l && symAt(e)
     const items: MenuItem[] = [
+      ...(name ? ([{ label: `Find “${name.name.length > 30 ? `${name.name.slice(0, 30)}…` : name.name}”`, icon: 'search', hint: '⌘-click', sub: 'where it is declared and used, by text', run: () => setSym(name) }] as MenuItem[]) : []),
       ...(!all && !gone ? ([{ label: 'Show the file', icon: 'file', run: () => api.preview(p, l?.new) }, { label: 'Open in the editor', icon: 'code', run: () => api.openFile(p) }] as MenuItem[]) : []),
       ...(!all && !gone && l?.new !== undefined && !IMAGE.test(p) && !byFile.get(p)?.cut ? ([{ label: 'Edit this line', icon: 'pencil', sub: 'here, in the file: Enter saves, Esc leaves it', run: () => setLineEdit({ path: p, line: l.new!, text: l.text.slice(1).replace(/\r$/, '') }) }] as MenuItem[]) : []),
       ...(!all && !IMAGE.test(p) ? ([{ label: blamed.has(p) ? 'Hide blame' : 'Blame', icon: 'history', key: 'b', sub: "who last changed each line: the base's for lines taken out, the branch's for the rest", run: () => blame(p) }] as MenuItem[]) : []),
@@ -777,11 +785,11 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
       onMouseDown: (e: MouseEvent) => (rv.noSelect(e), (down.current = { path, l })),
       onMouseUp: () => up(path, l),
       onMouseEnter: () => (hover.current = { path, l }),
-      onClick: (e: MouseEvent) => click(path, l, e),
+      onClick: (e: MouseEvent) => (n => (n ? setSym(n) : click(path, l, e)))(e.metaKey ? symAt(e) : undefined),
       onContextMenu: (e: MouseEvent) => fileMenu(e, path, l),
     }) as HTMLAttributes<HTMLDivElement>
   // an expanded line: its numbers (a thread's or a comment's jump), the file's right click; no comment or Revert
-  const ctxAttrs = (path: string, l: DiffLine) => ({ 'data-old': l.old, 'data-new': l.new, onContextMenu: (e: MouseEvent) => fileMenu(e, path, l) }) as HTMLAttributes<HTMLDivElement>
+  const ctxAttrs = (path: string, l: DiffLine) => ({ 'data-old': l.old, 'data-new': l.new, onClick: (e: MouseEvent) => e.metaKey && setSym(symAt(e) ?? null), onContextMenu: (e: MouseEvent) => fileMenu(e, path, l) }) as HTMLAttributes<HTMLDivElement>
   const fileRow = (f: (typeof files)[number], depth?: number) => (
             <div key={f.path} className={`sp-row ${f.path === here ? 'sel' : ''} ${viewed(f.path) ? 'fr-done' : ''} ${f.path === lastPin ? 'fr-pin-end' : ''}`} style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => go(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={`${f.path} · Space: Quick Look · right click: more`}>
               <span className={`st st-${f.status[0] === '?' ? 'A' : f.status[0]}`}>{f.status[0] === '?' ? 'A' : f.status[0]}</span>
@@ -1415,6 +1423,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
         </div>
       )}
       {menu}
+      {sym && api.find && <SymbolPop key={`${sym.name}${sym.x}`} ask={sym} find={api.find} changed={files.map(f => f.path)} onGo={symGo} onClose={() => setSym(null)} />}
     </div>
   )
 }

@@ -170,3 +170,12 @@ html[data-kb] .fr-thumb-bar { display: none; }
 .fr-map .note { top: calc(50% - 1.5px); background: var(--accent); } .fr-map .hit { bottom: 1px; background: var(--find); }
 .fr-map > b { position: absolute; inset-inline: 0; min-height: 6px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--fg) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 40%, transparent); }
 @media (prefers-reduced-transparency: reduce) { .fr-map { background: var(--panel); backdrop-filter: none; } }
+/* F27: a name looked up (SymbolPop.tsx): its declarations, then its uses by file, each a line to go to */
+.sym-pop { overflow: hidden; outline: none; }
+.sym-list { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 0; overflow-y: auto; }
+.sym-list > section { display: flex; flex-direction: column; gap: var(--sp-1); }
+.sym-decl { display: flex; align-items: center; gap: var(--sp-3); } .sym-decl > .tag, .sym-file > .tag { flex: none; }
+.sym-file { display: flex; align-items: baseline; gap: var(--sp-3); } .sym-file > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sym-row { flex: 1; min-width: 0; display: flex; gap: var(--sp-3); padding: var(--sp-1) var(--sp-2); border: none; border-radius: var(--r-s); background: none; text-align: left; font-size: var(--fs-2); }
+.sym-row > span { flex: none; font-variant-numeric: tabular-nums; } .sym-row > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sym-row:is(:hover, :focus-visible) { background: var(--hover); }

@@ -14,7 +14,7 @@ import { api, bridge, openExternal } from './api'
 import type { AppBase, AppCtx } from './appCtx'
 import type { ReviewApi, Talk } from './FullReview'
 import { VIEWED } from './panels'
-import { type Changes, type Commits, type FileContent, type FileList, ghIssueOf, type IssueView, type PanelApi, type PRFiles, type Thread } from './SidePanel'
+import { type Changes, type Commits, type FileContent, type FileList, ghIssueOf, type IssueView, type PanelApi, type PRFiles, type TextFound, type Thread } from './SidePanel'
 import { applySuggestions, forgeName, prNo } from './text'
 import { ask, type MenuItem } from './ui'
 
@@ -137,6 +137,7 @@ export function panelApisOf(r: PanelApisIn) {
     threadsAll: () => api.call<Thread[]>('prThreads', { ws: w.id, all: true }),
     talk: () => api.call<Talk[]>('prTalk', { ws: w.id }),
     say: body => api.call<{ url?: string }>('prSay', { ws: w.id, body }).then(r => toast(`Commented on PR #${w.pr?.number}`, r.url ? () => openExternal(r.url!) : undefined, 'Open', true)),
+    find: q => api.call<TextFound>('fileSearch', { ws: w.id, q, word: true, case: true }),
     blame: (path, side, uncommitted) => api.call<Blame>('blame', { ws: w.id, path, side, uncommitted }),
     notesGet: () => api.call<{ notes: ReviewNote[]; at?: number }>('reviewNotesGet', { ws: w.id }),
     notesSet: notes => api.call('reviewNotesSet', { ws: w.id, notes }),

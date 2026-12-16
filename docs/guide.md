@@ -760,7 +760,9 @@ selected workspace's PR is in the status bar.
   line and when, the base's commits for the lines taken out (the left column in two columns) and the branch's for the
   rest (*not committed* for yours); hover for the commit, click to copy its id. A file's ↗ (or its right click's
   *Open on remote*) opens it on origin's site, GitHub, GitLab or Bitbucket, at the base branch or at the branch as
-  pushed; a line's right click opens it at that line. The right click also has *Mark viewed* › *Everything in
+  pushed; a line's right click opens it at that line. ⌘-click a name in a line (or its right click's *Find*): a card
+  with where the workspace's files declare it and use it, by their text (no language server), the files this branch didn't
+  change marked; a row goes to its line. The right click also has *Mark viewed* › *Everything in
   <folder>/* for each folder above the file, *Open in* and *Copy path*, *Show the file*, *Open in the editor*. With a
   PR, the comments have three tabs: *Yours*, *PR* (its title, author, branches and description) and *GitHub*: everyone's review threads (not only those an agent gets),
   open ones first, resolved folded, a click goes to the line; then the PR's conversation and each review's summary

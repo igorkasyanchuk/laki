@@ -50,6 +50,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Resolving conflicts by hand: each side in its colors with the words that differ marked, the side you pick comes up, *Before* shows the lines as they were (diff3), and *Both* or *Edit* show the result.
 - A spec's diagram: *Tidy*, undo and redo glide the nodes to their places, arrows and all.
 - The Island grows out of the notch and from one card to the next in one smooth shape, its text sharp all the way; clicks beside it go through.
+- Review: ⌘-click a name (or right-click its line) for where it's declared and used in the workspace, files this branch didn't change marked.
 
 ## 0.98.0 · Dec 16, 2026
 
