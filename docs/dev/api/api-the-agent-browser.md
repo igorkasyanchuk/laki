@@ -12,8 +12,8 @@
 - the canvas (#8, canvas.ts; FROM, AGENT_OWN through main.ts' `OWN_READS`: an agent's own workspace's or a worker's):
   `canvasRead` (`ws`, `name?`: `{ frames }`, and that frame's `html`), `canvasPut` (`ws`, `frames`: `{ name, html, size?,
   title?, x?, y? }`, 60 at most, 2 MB of HTML each; size: `viewportOf`'s, a phone's by default; a name again keeps its
-  place, size and title; a new one goes after the rightmost), `canvasRm` (`names`), `canvasMove` (`name`, `x`, `y`: the
-  panel's drag), `canvasKeep` (`name`: copied to `<name>.html` among the Artifacts, `-2`… when taken), `canvasExport`
+  place, size and title; a new one goes after the rightmost), `canvasRm` (`names`), `canvasMove` (`name`, `x`, `y`, `size?`: the
+  panel's drag, and its *Size*), `canvasKeep` (`name`: copied to `<name>.html` among the Artifacts, `-2`… when taken), `canvasExport`
   (one page, `canvas.html` among the Artifacts, each frame an `iframe sandbox srcdoc` at its place), `canvasShot` (`name`:
   `browse`'s viewport at its size, open its artifact URL, screenshot, then `scroll` for `overflow`: how far its page
   goes past the frame's bottom). Frames are `<storage>/.canvas/<name>.html` with `canvas.json` (`{ frames: [{ name,

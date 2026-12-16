@@ -104,8 +104,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   switching them; each lists its own projects (Terminals and Browsers on every one), a new project lands on the one
   you're on, a project's ⋯ *Move to desktop* moves it. Needs you, notifications and ⌘K still see every desktop.
 - **A workflow that asks you**: its question is in Needs you, the notch island and the menu bar's Inbox with its choices as
-  buttons, in Telegram too when no choice ships, sends or deletes; a spoken yes or no answers a plain one.
-- **A bot's own tools**: each tool of its MCP servers on *Allow*, *Ask* or *Off*. What it works on and waits for shows over its chat.
+  buttons, in Telegram and Slack too when no choice ships, sends or deletes; a spoken yes or no answers a plain one.
+- **A bot's own tools**: each tool of its MCP servers on *Allow*, *Ask* or *Off*; a server a project has already is linked, not typed again. What it works on and waits for shows over its chat.
 - **Bots** (Labs, Settings › General › Pages, with Laki AI on): a bot's pages open in the Specs editor (its Artifacts tab); a bot's page moves to a project as a spec (Move to project…, the task's Spec: 3/7); an agent's helper tabs are reused (laki tab --reuse) and put to sleep past 3 idle, never one you typed in (Info › Agents & helpers); a batch's steps get an agent, model and effort picked by size, plan limits and first-try history, each yours to change before it runs; what a bot may show you on its own (Alerts & popups; laki_popup: a rich report or a choice in Laki); a bot reads and keeps its workspaces' artifacts (laki_artifacts, laki artifacts); a workspace's agent may send files to a bot that takes them (Inbox); Entry point sends your message to the task it belongs to first (a chip, Send elsewhere), and each task it starts gets a thread of its own where its workspaces report, the main chat one line when it's done or asks; a batch of tasks runs as one plan (map steps at once, each into a file of its own, then one reduce with them all; *Run plan* on its card). Named assistants you give tasks to (*Reviewer, look at
   web's open PRs*); each starts workspaces, messages their agents and follows the work, kept to the projects you tick,
   with its own About, Instructions, model or profile, memory and spend a day; a list like the workspaces' (groups,
@@ -338,6 +338,13 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 - **Changes that read themselves**: a lock file as the packages it changed (majors, install scripts, other sources
   first), a picture before and after (slider, side by side, overlay, the difference), and code that only moved said as moved.
+- **What a test ran**: with an LCOV report in the worktree, each added line of a diff says whether a test ran it, a file
+  says *14/18 tested*, and a click asks the agent for tests on the rest.
+- **Quick check before you ship**: Apple's model on this Mac reads a short brief of the branch and names what to look at
+  twice: free, nothing leaves the Mac, Ship never waits for it.
+- **A shell's commands**: a shell with OSC 133 marks gets a bar beside each command, red when it failed; ⌘↑ and ⌘↓ go
+  between them, and one's output goes to the agent with a right click.
+- **Blue and orange changes**: diffs and statuses in two colors that don't need telling green from red, in every theme.
 
 ## Boards, the phone and remote access
 

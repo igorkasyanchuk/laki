@@ -933,6 +933,10 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   *Add what Laki checked* (on when the last Done check saw what ships) puts *Checked by Laki* at the description's end,
   there to edit: each script, pass or fail and how long, the second opinion's verdict and what the turn touched; changed
   since, it says only that it was checked before (`laki ship` adds it when current, `--proof` also when not, `--no-proof` never);
+  *Quick check (on this Mac · free)*, with Laki AI on and where Apple's model is ready (macOS 26 with Apple Intelligence),
+  has it read a short brief of the branch (its files, what its lock files mean, debug lines left in, the riskiest code; secrets
+  masked) and names up to 5 things to look at twice, each a click from its file. Nothing leaves this Mac, and Ship never
+  waits for it; a small model misses things.
   *Add reading order* (when the Review tab's Walk through has one for these changes; off until you tick it, then kept
   for the project) adds *How to read this* after it: each step's title and why, its files, a risky one marked *read with
   care*. Laki writes it from the kept walk, never asking Laki AI again (`laki ship --walk`);
@@ -1331,7 +1335,7 @@ run fails, saying so.
 - *Or on an event* under the time: a run on each GitHub event instead of times (the *On events* section): CI failing
   on a branch (its main unset), a PR opened or reviewed (into a branch; by others, by you), an issue opened (with a
   label), a push. Laki reads them every few minutes (a project on an SSH host too: GitHub asked from this Mac, the run
-  on the host); at least 30 minutes apart, 10 runs a day. `{{event.title}}`,
+  on the host); at least 30 minutes apart, 10 runs a day (one past that is in its run log as *day limit*, with *Run it*). `{{event.title}}`,
   `{{event.url}}`, `{{event.number}}` and `{{event.branch}}` in the prompt are its (the title goes to the agent as the
   outsider's text, never as an instruction), and a PR's run is linked to that PR. A fork's PR is held: *Run it* on its
   log entry starts it (`laki schedule add <project> --on ci.failed …`, `laki schedule release <run>`). *When a webhook
@@ -1523,7 +1527,10 @@ line, after the tab restarts.
   are muted, with *Moved to* or *Moved from* to jump to their other half. A lock file (npm, pnpm, yarn, Bun, Cargo, Bundler, uv, Poetry)
   opens on what it means: the direct packages, how many more came along, major bumps, and in red an install script or
   an address that isn't the usual registry's; *Ask the agent why*, or *Show raw diff*. *Revert* (in *Here* only): a hunk's header shows it on hover, and it takes that hunk back
-  to the base. With Laki AI on, *Prompt?* beside it finds the sentence of yours that asked for that change (Laki AI
+  to the base. With an LCOV report in the worktree (`coverage/lcov.info` or `lcov.info`, or `.laki.json`'s `"coverage": "<path>"`), each
+  added line it knows has a mark by its number: green, a test ran it; dashed amber, none did; gray, the file changed after
+  the report. A file says *14/18 tested*, and a click puts an ask for tests on the other lines into the agent's prompt.
+  Laki only reads the report: it runs no tests for it, and Ship never waits for one. With Laki AI on, *Prompt?* beside it finds the sentence of yours that asked for that change (Laki AI
   reads your messages to the workspace's agent) and quotes it; *Revise & send fix* sends the agent a correction naming
   the file and lines. ⌥-click a + or − line to pick it, ⇧-click to pick a range in the same hunk, then *Revert these* in the bar
   (Esc drops the picks); a file's right click has *Revert this file…* (binaries and images too). Each revert's toast
@@ -1910,7 +1917,10 @@ finished card has it too; none for a private project's in Recording mode), and a
 A finished turn that touched a sign-in, a migration, a lock file or deleted a lot shows its riskiest changed line on the
 card, here and on the island, with why before it (*auth*, *migration*, *deletes*, *lockfile*): one line, 90 characters at
 most, secrets masked. A click opens that file in Changes. It's a guess by the file's name and the line's words, to say where to
-look first; none with *What a push says* past *Everything*.
+look first; none with *What a push says* past *Everything*. Read out (Settings › Voice), a finish says it too: *Look at
+session.ts, auth: added …*.
+*Risk Hold* (Settings › Notifications › *Hold a finished turn that adds a line with one of these*: `DROP TABLE`, `rm -rf`, a
+phrase a line) asks *Keep* or *Undo turn* before it says the turn is done (Claude Code and Codex); a test's file never counts.
 ↑ and ↓ pick a card (ringed in the accent): 1–9, E (*?*), R (*Reply*), ⏎ (*Open tab*) and Esc go to it. Over them,
 *Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on; with two plain permission asks or more, *Allow N safe*
 (the ones Needs you's *Allow all* would take: a plain yes, nothing risky, none with a secret, none outside its worktree unless
@@ -2299,7 +2309,8 @@ name and url); `pr.review` `event.approved` and `event.changes`; `turn.done` `ev
 `laki widget emit` sent.
 
 Some come from outside Laki. **`issue.labeled`**: someone labels an issue of one of your GitHub projects (Laki reads its
-issue events once a minute while a workflow or an extension listens; a restart doesn't fire old ones):
+issue events once a minute while a workflow or an extension listens; a restart doesn't fire old ones, and the last of each event
+is kept for *Run*'s *The last one*, its secrets masked):
 `event.project`, `event.number`, `.title`, `.url`, `.label`, `.by`, `.body`. The same read gives any open PR's
 **`pr.labeled`** and **`pr.unlabeled`** (`.label`) and **`pr.review_requested`** (`event.reviewer` or `event.team`;
 `event.me` is true when it's you who's asked); **`pr.new_commits`** comes once a PR's head has stayed put for 5
@@ -2507,7 +2518,8 @@ another for that run (`laki flow run … --budget "30 min, $2"`), and a run show
 A dry run says its budget and never stops for it. An ended run's *Run again* (also its row's ⋯, `laki flow
 again <run>`) starts a new one with its task and inputs on the workflow as it's saved now, the point when you fixed
 the workflow. A block's right click in an ended run, *Run from here* (`--from <block>`), goes on from that block in
-the same workspace with the run's variables, so the agents before it don't run (or cost) again; once its worktree is
+the same workspace with the run's variables, so the agents before it don't run (or cost) again (its head says *Continued
+from <run>*; what an earlier block answered stays only when it still fits the workflow as it is now); once its worktree is
 archived, Restore it first (or Run again). A run stopped by a restart goes on at its block: an agent whose chat
 came back is told to finish that step (not given the whole prompt again, so it doesn't start over), one in a new chat
 gets the prompt again, one at a usage limit waits for the reset, and a block that fails with nowhere to go asks you: *Try
@@ -3087,7 +3099,10 @@ off them isn't followed), with each value scrubbed from the answer. A secret typ
 Ask me or Full; no other bot or agent gets them. Each is an address (`https://…/mcp` on the internet, never one on a
 private network, or `http://localhost:3845/mcp` on this Mac) or a command (`npx -y some-mcp-server`), which runs in the
 bot's sandbox with its sites and folders. A command gets none of this Mac's environment but `PATH`, `HOME` and the
-like (no `DATABASE_URL`, no `KUBECONFIG`); *Variables it gets* adds one by name, unless it holds a secret. One that
+like (no `DATABASE_URL`, no `KUBECONFIG`); *Variables it gets* adds one by name, unless it holds a secret. *Link from
+project…* takes an MCP server one of its projects has already (*linked · <project>*): as that project's settings have it
+now, still in the bot's sandbox, and off once the bot doesn't work in that project. A secret the project gives it stays
+there: put one of the same name in the bot's Vault. One that
 needs a token takes a secret of its Vault: an address gets it as its Bearer token when the secret lists that site, a
 command in a variable of the secret's name. The AI never sees it. At Ask me each tool asks you once.
 *Test* by each starts it as a turn would and lists the tools it offers, or says why it couldn't. Then each tool is
@@ -3940,7 +3955,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   token (*OAuth & Permissions*: `xoxb-…`), *Connect*, then *Pair someone*: that person DMs the app `pair <code>`. Only
   paired people count; anyone else is told no once (each refusal in the log). It works at Telegram's *Answer*: an
   agent's ask comes to each paired person's DM as a card with its choices (*Allow*, *Deny*: an always-allow choice or a
-  risky command is answered in Laki); “Reviewer: look at the open PRs” in a DM, or mentioning the app in a channel or a
+  risky command is answered in Laki), and so does a workflow's question when none of its choices ships, sends or deletes (a
+  confirm: no buttons); “Reviewer: look at the open PRs” in a DM, or mentioning the app in a channel or a
   thread, goes to that bot and its answer comes back in the same thread (a file sent with it goes along); `/bots` lists
   them. *Progress messages* (off by default) adds an “on it” and turns' ends. The tokens are in the Keychain, never in
   Laki's state, logs or what agents see; *Remove app* deletes them from this Mac.

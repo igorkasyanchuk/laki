@@ -223,6 +223,11 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
 
 ## Known limits
 
+- A bot's HTML page, a spec's prototype, an extension and an MCP app run in frames whose CSP lets no request out. A CSP says
+  nothing of a page going elsewhere by itself, so in Laki's own windows such a frame may only go to another page of its own
+  kind (S40): not to a dev server on this Mac, nor a `data:` page with no rules. Their WebRTC can't send UDP past a proxy
+  either; a TURN server over TCP isn't closed by that, and Electron has no CSP `webrtc` rule yet. In a browser elsewhere
+  (remote access) these two guards aren't there: the CSP alone is.
 - *Hide secret-looking variables from agents* (on for new installs) keeps variables of the environment Laki was
   started with out of agent tabs by name (`…_TOKEN`, `…_SECRET`, `…_KEY`, `AWS_SECRET…`, `NPM_TOKEN`, `GITHUB_TOKEN`)
   and by value: a URL with a password in it (`DATABASE_URL=postgres://app:…@db`) or a value in one of the shapes Ship's

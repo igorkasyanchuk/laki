@@ -314,6 +314,10 @@ back. One that can't start is left out of that turn, with a Laki line.
 *Test* (U36: `botToolTest { id, name }`, the window's alone) makes that one bridge the same way, asks `initialize` and
 `tools/list` (10 s, 100 names at most) and closes it: the tools, or why not, with the end of its stderr, scrubbed. A turn at
 work keeps its proxy password (`botBox`'s `beside`). Tested in `test/bot-powers.test.ts` (A13).
+`fromProject: { project, server }` (A32) instead of a `url` or `cmd`: a project's own MCP server, kept as that link and
+read from `Project.config.mcp` at each turn and Test (`linked`): checked as a typed one is (`toolsOf`), in the bot's
+sandbox, its plain env with it; refused when `Bot.projects` hasn't that project, the server is gone, or its env holds a
+secret the tool's `token` doesn't stand in for. `toolsOf` lets a link already there stay while it's out of reach.
 `BotTool.toolPolicy` (A29; the window's alone, as `tools`): each of a server's tools `allow`, `ask` or `off`, `toolGate`
 between its CLI and the server (mcpBridge.ts' `gate`), read at each message: off is filtered from `tools/list` and
 refused, ask (and one it doesn't name) waits on `aiPermission`'s card (`by: 'gate'`: no Always), at any level and on
