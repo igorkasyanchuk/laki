@@ -5,17 +5,20 @@
 // an item says what it waits on, or its answer asks you or waits (the list is right as it is); it asks you something, is
 // in plan mode, a workflow's or a goal's (they check their own ends), at a limit or over a spend cap; something is
 // queued or typed there for it; its background work still runs
+import { BUSY } from '../shared/screens.ts'
 import { asksYou, NUDGE_MARK, nudgeText, openTodos, planWaits, type TabPlan } from '../shared/todos.ts'
 import type { Tab } from '../shared/types.ts'
 import { bgBusy } from './bgHold.ts'
 import { capOver } from './cap.ts'
-import { changed, halfTyped, log, presetOf, type Runtime, send, sentSince, state, turn, wsLog } from './core.ts'
+import { changed, halfTyped, log, presetOf, type Runtime, send, sentSince, sessions, state, turn, wsLog } from './core.ts'
 import { goalOf, meterRead, meterView } from './meters.ts'
 import { safeOn } from './safe.ts'
 
 const NUDGE_MS = Number(process.env.LAKI_NUDGE_MS) || 800 // after the hook returned: the agent draws its prompt again
-const TAKEN_MS = 20_000 // claude says as it takes one: none by then, the end is told after all
+const TAKEN_MS = Number(process.env.LAKI_NUDGE_TAKEN_MS) || 20_000 // none taken by then, the end is told after all: claude, opencode and pi say as they take one; another's screen shows it at work
+const works = (tab: Tab) => (s => !!s && !s.exited && (!!BUSY[tab.preset ?? '']?.test(`${s.title}\n${s.screenText(15)}`) || Date.now() - s.lastOutput < Math.min(3000, TAKEN_MS / 2)))(sessions.get(tab.id))
 
+const SAYS = new Set(['claude', 'opencode', 'pi']) // a hook of theirs says as a prompt is taken
 const planOf = (tab: Tab, r: Runtime): TabPlan | undefined => {
   if (tab.preset === 'codex') meterRead(tab, true) // its list is in its transcript
   return r.plan ?? meterView(tab).plan
@@ -38,13 +41,18 @@ export function nudgeHold(tab: Tab, r: Runtime, p: Parameters<typeof turn>[0]): 
   const at = (r.nudged = Date.now())
   r.status = 'running'
   r.done = false
+  const settle = () => {
+    if (r.nudged !== at || r.nudgeTaken || !state.tabs.includes(tab) || r.status === 'waiting' || r.status === 'exited') return
+    if (!SAYS.has(tab.preset!) && works(tab)) return void setTimeout(settle, TAKEN_MS).unref() // at work on it: its own end tells
+    turn(p)
+  }
   setTimeout(() => {
     if (!state.tabs.includes(tab) || r.nudged !== at || r.status !== 'running') return
-    if (tab.queue?.length || tab.draft || halfTyped(tab.id)) return void turn(p) // you got there first: the end as it was
+    if (tab.queue?.length || tab.draft || halfTyped(tab.id) || (r.escAt ?? 0) >= at) return void ((r.escAt = undefined), turn(p)) // you got there first, or stopped it (Esc, ⌃C): the end as it was
     try {
       // yours went meanwhile: its turn is the one now, told as it ends
       if (!sentSince(tab.id, at)) send({ target: tab.id, text: nudgeText(plan) }), wsLog({ id: tab.workspace }, `${tab.name} stopped with ${openTodos(plan).length} of ${plan.items.length} to-dos open: nudged`)
-      if (tab.preset === 'claude') setTimeout(() => r.nudged === at && !r.nudgeTaken && state.tabs.includes(tab) && r.status !== 'waiting' && turn(p), TAKEN_MS).unref()
+      setTimeout(settle, TAKEN_MS).unref()
     } catch (e) {
       log(`nudge ${tab.id}: ${(e as Error).message}`)
       turn(p) // not sent: the end as it was

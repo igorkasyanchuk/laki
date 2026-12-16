@@ -71,3 +71,36 @@ test('the nudge: sent once as a turn ends with open to-dos, the end told only th
   assert.doesNotMatch(await screen(), /to-dos open: Type it/)
   app.close()
 })
+
+// R54
+test('the nudge: Esc before it goes cancels it; an agent with no prompt hook that never takes it ends as it was', async t => {
+  const rig = await fresh(t, { env: { LAKI_NUDGE_MS: '500', LAKI_NUDGE_TAKEN_MS: '1500', FAKE_DEAF: '1' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const app = await rig.connect()
+  t.after(() => app.close())
+  const ends = (tab: string) => app.events.filter(e => e.ev === 'turn' && e.kind === 'done' && e.tab === tab).length
+  const now = async (tab: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)
+  const up = async (preset: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset, name: preset })
+    const tab = (await rig.tab(ws.id)).id
+    await until(async () => /> $/m.test(await rig.screen(tab)), `${preset} up`)
+    return tab
+  }
+  const claude = await up('claude')
+  await rig.rpc('send', { target: claude, text: 'todo Stop it' })
+  await until(async () => /answer: todo Stop it/.test(await rig.screen(claude)), 'its answer')
+  await until(async () => (await now(claude)).status === 'running', 'held for the nudge')
+  await rig.rpc('input', { tab: claude, data: '\x1b' })
+  await until(() => ends(claude) === 1, 'the end told as it was')
+  await sleep(700)
+  assert.doesNotMatch(await rig.screen(claude), /to-dos open: Stop it/)
+
+  const codex = await up('codex')
+  await rig.rpc('hook', { tab: codex, state: 'running', payload: { hook_event_name: 'PreToolUse', tool_name: 'TodoWrite', tool_input: { todos: [{ content: 'Fix it', status: 'pending' }] } } })
+  const was = ends(codex)
+  await rig.rpc('hook', { tab: codex, state: 'done', payload: { type: 'agent-turn-complete', 'thread-id': 't1', 'last-assistant-message': 'Did some.' } })
+  await until(async () => /to-dos open: Fix it/.test(await rig.screen(codex)), 'nudged')
+  assert.deepEqual([ends(codex), (await now(codex)).status], [was, 'running'], 'its end held')
+  await until(() => ends(codex) === was + 1, 'the end told after all')
+  assert.equal((await now(codex)).status, 'idle')
+})

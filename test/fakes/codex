@@ -82,6 +82,7 @@ process.stdin.on('data', d => {
     if (ch === '\r') {
       const t = line; line = ''
       const tell = (id, msg) => notify && execFileSync(notify[0], [...notify.slice(1), JSON.stringify({ type: 'agent-turn-complete', 'thread-id': id, 'last-assistant-message': msg })], { stdio: 'ignore' })
+      if (process.env.FAKE_DEAF && t.startsWith('To-dos')) continue // it takes no turn for Laki's nudge, says nothing
       // "approve <command>": codex's approval menu for a command (no notify: it waits, as the real one does)
       if (t.startsWith('approve ')) {
         process.stdout.write(`\r\nWould you like to run the following command?\r\n\r\n  $ ${t.slice(8)}\r\n\r\n› 1. Yes, proceed (y)\r\n  2. No, and tell Codex what to do differently (esc)\r\n`)
