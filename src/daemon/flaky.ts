@@ -12,7 +12,7 @@ export const FLAKE_DAYS = 14
 export const FLAKE_ASK = 3
 const FLAKES_MAX = 50 // a project's: the ones seen last
 const DAY = 86_400_000
-const key = (t: { name: string; file?: string }) => `${t.file ?? ''}|${t.name}`
+const key = (t: { name: string; file?: string }) => `${t.file ?? ''}|${t.name.slice(0, 300)}` // as kept below
 
 // the project's list with these seen now, and the ones to suggest a task for (marked asked: not again while they last)
 export function flakeAdd(list: readonly Flake[] | undefined, tests: readonly FailedTest[], now: number): { list: Flake[]; ask: Flake[] } {

@@ -151,8 +151,9 @@ Reader draws it as a quiet row (`nudgeSaid`, `.rd-nudge`), not as your message. 
 `laki wait-on --until checks|merged|review|ws:<id>` (RPC `wakeOn`, MCP `laki_wait_on`) sets `Tab.wakeOn` on the agent's own tab:
 one at a time, `WAKE_TTL` (a day) at most, in state.json. `wakeTick` (5 s) compares it with what Laki knows, never with events, so
 a restart in between misses nothing: `prCame` (pure) on the last PR scan, `wsCame` on the other workspace's tabs (at work, a queue, a Done
-check or a held turn: not yet). `head` is the PR's head as it was set when the branch was past it: those checks say nothing of the push
-waited for. Its PR is scanned once a minute meanwhile, the background refresh off or not. As it comes, or the PR closes or merges
+check or a held turn: not yet). `head` is the PR's head as it was set when origin's branch was past it: those checks say nothing of the push
+waited for; a PR with not one check after ten minutes (`NO_CHECKS`) has none, said. Only the agent sets one (its words come back to
+it as Laki's); a hidden workspace (Recording mode) is none. Its PR is scanned once a minute meanwhile, the background refresh off or not. As it comes, or the PR closes or merges
 first, one `send` `whenIdle` (so behind a queue, a held turn, a spend cap), names from GitHub fenced; nothing in Safe mode till it's
 left. `wakeOff` (rpcGates.ts: your send, or ⏎ typed in its idle terminal) and the strip's × (WakeStrip.tsx) end it, with the workspace's
 `waitingOn` it set. No command of anyone's runs for it.

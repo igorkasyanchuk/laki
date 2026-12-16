@@ -336,6 +336,16 @@ export const checkOk = (c: unknown, said?: Map<string, Set<string>>): DoneCheck 
 // ticked: by Laki's run of it (ok false: it failed, not ticked) or on its agent's word
 export type SpecCheck = { script?: CheckStepName; args?: string[]; run?: { by: 'laki' | 'agent'; at: number; ok: boolean; label?: string } }
 export const specCheckLabel = (c: Pick<SpecCheck, 'script' | 'args'>) => [c.script, ...(c.args ?? []).map(a => (/^[\w@%+=:,./-]+$/.test(a) ? a : JSON.stringify(a)))].join(' ')
+// its args as typed, read back: a quoted one as specCheckLabel writes it (a JSON string), else as it stands
+export const specCheckArgs = (text: string) =>
+  Array.from(text.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g), m => {
+    if (m[1] === undefined) return m[2]
+    try {
+      return JSON.parse(m[0]) as string
+    } catch {
+      return m[1] // a lone backslash typed in quotes
+    }
+  }).filter(Boolean)
 export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 'fail' | 'skip'; ms?: number; out?: string; flaky?: string[] /* F29: the tests that failed first, while it runs again and once it passed */; fails?: TestFails /* a failing script's tests (shared/testFails.ts), their paths the worktree's */ }
 // a workspace's last check: the agent tab whose turn it checked, how it went, how many failures in a row went back
 // the Proof card (verify.ts): what Laki saw of a checked turn itself, never the agent's words: each script's end (its

@@ -372,4 +372,19 @@ test('A42: four tabs, one wake with what came of each; an error at once, the res
     assert.equal(await join(args), undefined)
     assert.match(tool(), why)
   }
+  await end(four[0].tab, 'over')
+  await until(async () => !(await waits()).length && !(await chatOf()).busy, 'read')
+
+  // ended while it was Off: heard once it's on again, a minute idle
+  await work(four.slice(0, 2))
+  assert.ok(await join({ tabs: [four[0].ws, four[1].ws] }))
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  for (const x of four.slice(0, 2)) await end(x.tab, 'unheard')
+  await rig.rpc('state') // idle since now
+  await rig.rpc('botSet', { id: bot.id, off: false })
+  const m = (await lakis()).length
+  await rig.rpc('scheduleTick', { now: Date.now() + 5_000 })
+  assert.equal((await joins()).length, 1)
+  await rig.rpc('scheduleTick', { now: Date.now() + 70_000 })
+  assert.match(await heard(m + 1), /2 of 2 done[^]*unheard/)
 })

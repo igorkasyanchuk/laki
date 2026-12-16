@@ -37,6 +37,7 @@ test('wait-on --until checks: woken once as they pass; a restart in between; nam
   await gh(check('PENDING', 'SUCCESS'))
   await assert.rejects(wait({ until: 'lunch' }), /--until checks, merged, review or ws:/)
   await assert.rejects(rig.rpc('wakeOn', { until: 'checks' }), /in an agent's tab/)
+  await assert.rejects(rig.rpc('wakeOn', { tab: (await tabOf()).id, until: 'checks', text: 'my words' }), /an agent's own/) // its words would come back to it as Laki's
   const w = await wait({ until: 'checks', text: 'CI of the bump' })
   assert.deepEqual([w.until, w.on], ['checks', 'CI of the bump'])
   assert.ok(w.till - Date.now() > 86_000_000)
@@ -55,8 +56,10 @@ test('wait-on --until checks: woken once as they pass; a restart in between; nam
   await sleep(700)
   assert.equal((await said()).split("PR #17's checks passed").length - 1, (await said()).includes('answer: [Laki]') ? 2 : 1, 'once')
   assert.deepEqual(await wait({ until: 'checks' }), { met: "PR #17's checks passed" })
-  // a commit not scanned yet: the old head's checks say nothing of it
+  // a commit not pushed: the PR's own checks count; pushed and not scanned yet: the old head's say nothing of it
   execFileSync('git', ['commit', '--allow-empty', '-qm', 'more'], { cwd: ws.path })
+  assert.deepEqual(await wait({ until: 'checks' }), { met: "PR #17's checks passed" })
+  execFileSync('git', ['update-ref', `refs/remotes/origin/${(await view()).branch}`, 'HEAD'], { cwd: ws.path })
   assert.equal((await wait({ until: 'checks' })).on, "PR #17's checks")
   await sleep(600)
   assert.ok((await tabOf()).wakeOn, 'not the old ones')
@@ -99,6 +102,12 @@ test('wait-on --until merged: a PR closed without merging ends it; one at a time
   assert.equal((await rig.cli('wait-on', '--done')).code, 0)
   assert.equal((await tabOf()).wakeOn, undefined)
   for (const k of ['LAKI_TAB', 'LAKI_WORKSPACE', 'LAKI_TAB_TOKEN']) delete rig.env[k]
+  // its tab closed while it waits: its workspace waits on nothing
+  const two = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await until(async () => (await tabOf(two.id))?.status === 'idle', 'up')
+  await wait({ until: 'merged' }, two.id)
+  await rig.rpc('tabClose', { id: two.id })
+  await until(async () => !(await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).waitingOn, 'its line gone')
   // a review
   await wait({ until: 'review' })
   await gh({ ...check('PENDING'), reviewDecision: 'APPROVED', latestReviews: [{ author: { login: 'ann' }, state: 'APPROVED', submittedAt: '2026-12-17T10:00:00Z' }], reviews: [{ author: { login: 'ann' }, state: 'APPROVED', submittedAt: '2026-12-17T10:00:00Z' }] })
@@ -106,7 +115,7 @@ test('wait-on --until merged: a PR closed without merging ends it; one at a time
 })
 
 test("wait-on --until ws:<id>: woken as another workspace's agent ends its turn; a day with nothing: timed out, once", async t => {
-  const { rig, ws, tabOf, said, wait, agent } = await world(t, { LAKI_WAKE_TTL_MS: '2500' })
+  const { rig, ws, tabOf, said, wait, agent, gh } = await world(t, { LAKI_WAKE_TTL_MS: '2500' })
   const other = await agent('worker')
   assert.match((await wait({ until: `ws:${other.ws.id}` })).met, /the agents in "worker" are done/)
   await assert.rejects(wait({ until: `ws:${ws.id}` }), /another workspace/)
@@ -119,4 +128,12 @@ test("wait-on --until ws:<id>: woken as another workspace's agent ends its turn;
   await wait({ until: `ws:${other.ws.id}`, text: 'the worker' })
   await until(async () => (await said()).includes(`[Laki] Timed out waiting for workspace ${other.ws.id}: nothing in`), 'timed out')
   assert.equal((await tabOf()).wakeOn, undefined)
+  // a PR of a repository with no CI
+  await gh()
+  await wait({ until: 'checks' })
+  await until(async () => (await said()).includes('[Laki] PR #17 has no checks: what you waited on'), 'said soon')
+  // Recording mode's hidden one is none
+  await rig.rpc('wsSet', { id: other.ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(wait({ until: `ws:${other.ws.id}` }), new RegExp(`no workspace ${other.ws.id}`))
 })

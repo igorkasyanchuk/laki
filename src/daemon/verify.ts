@@ -113,7 +113,7 @@ export function step(ws: Workspace, name: CheckStepName, cmd: string, own = true
     // (no process yet for checkStop to end): not run, as a stopped one ends
     const at = stops.get(ws.id) ?? 0
     return hostUp(host).then(
-      h => slot(host, () => (own && (stops.get(ws.id) ?? 0) !== at ? Promise.resolve({ code: -1, out: 'stopped', raw: '', late: false }) : ran(ws, name, cmd, own, spawn('ssh', [...sshOpts(host), host, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] }), hostScript(ws, env, `sh -lc ${q(cmd)}`, [`export PATH=${q(h.path)}`]), says))),
+      h => slot(host, () => (own && (stops.get(ws.id) ?? 0) !== at ? Promise.resolve({ code: -1, out: 'stopped', raw: '', late: false }) : ran(ws, name, cmd, own, spawn('ssh', [...sshOpts(host), host, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] }), hostScript(ws, env, args.length ? `sh -lc ${q(`${cmd} "$@"`)} sh ${args.map(q).join(' ')}` : `sh -lc ${q(cmd)}`, [`export PATH=${q(h.path)}`]), says))),
       e => ({ code: 255, out: `couldn't reach ${host}: ${(e as Error).message}`, raw: '', late: false }),
     )
   }

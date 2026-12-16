@@ -649,7 +649,7 @@ const api = {
     if (mode !== undefined && !core.SEND_MODES.includes(mode)) throw new Error(`mode: ${core.SEND_MODES.join(', ')}`)
     agentSend(p)
     await crossAsk(p, 'send')
-    if (!p.byBot) core.touched(p.target, p.from)
+    if (!p.byBot || core.resolveTarget(p.target).byBot !== p.byBot) core.touched(p.target, p.from) // A41: not by its own bot
     return mode ? core.sendMode(p, mode) : core.send(p)
   },
   prompts: () => core.promptList(), // your prompts, newest first: the prompt boxes' history

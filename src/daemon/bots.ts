@@ -1096,14 +1096,31 @@ export function joinCancel(b: Bot, id: string) {
   if (j) joinOver(b, j, 'quiet')
   return !!j
 }
+// the ends of its joins' tabs that nothing told: a restart's (asks too), one while it was Off, a turn over by its quiet
+// screen with no hook (idle: for a minute, so one just sent to has begun)
+function joinHear(b: Bot, restart = false, t = Date.now()) {
+  if (b.off || state.settings?.bots !== true) return
+  for (const x of (b.joins ?? []).flatMap(j => joinLeft(j).map(y => ({ ...y, at: j.at })))) {
+    const tab = state.tabs.find(y => y.id === x.id)
+    const ws = state.workspaces.find(w => w.id === x.ws && !w.archived)
+    if (!tab || !ws) continue
+    const r = rtOf(tab.id)
+    const asks = restart && r.status === 'waiting'
+    if (!asks && (joinBusy(tab) || (!restart && t - Math.max(x.at, r.idleAt ?? t, tab.follows?.find(f => f.bot === b.id && f.state === 'armed')?.at ?? 0) < 60_000))) continue
+    const says = standing(ws, [tab], false)
+    if (says) event(ws.id, says.what, says.quoted, true, asks ? 'ask' : 'done', tab.id, b.id, undefined, !asks && !r.failed)
+  }
+}
 // botsTick: past its time; a tab gone with no end told (its workspace archived)
 export function joinTick(t: number) {
-  for (const b of state.bots ?? [])
+  for (const b of state.bots ?? []) {
+    if (!botsPaused()) joinHear(b, false, t)
     for (const j of [...(b.joins ?? [])]) {
       for (const x of joinLeft(j)) if (!state.tabs.some(y => y.id === x.id) || state.workspaces.find(w => w.id === x.ws)?.archived) (j.lost ??= []).push(x.id), save()
       if (!joinLeft(j).length) joinOver(b, j)
       else if (j.by <= t) joinOver(b, j, 'late')
     }
+  }
 }
 // W6: a blocker's workspace failed (its agent stopped on an error, its Done check over, its PR closed unmerged): each
 // bot's task on it that another of its tasks waits on, told once (its dependents stay blocked). ponytail: once a task and
@@ -1173,14 +1190,7 @@ export function botsWire(w: BotWake) {
 // each tab it waits on alone: another tab that ended long ago isn't that task's end, and would stop the wait
 export function botsCatchUp(id?: string) {
   if (state.settings?.bots !== true) return
-  for (const b of state.bots ?? []) // A42: first, so each end counts for its join
-    for (const x of b.off || (id && b.id !== id) ? [] : (b.joins ?? []).flatMap(joinLeft)) {
-      const t = state.tabs.find(y => y.id === x.id)
-      const ws = state.workspaces.find(w => w.id === x.ws && !w.archived)
-      const asks = t && rtOf(t.id).status === 'waiting'
-      const says = t && ws && (asks || !joinBusy(t)) ? standing(ws, [t], false) : undefined
-      if (says) event(ws!.id, says.what, says.quoted, true, asks ? 'ask' : 'done', t!.id, b.id, undefined, !asks && !rtOf(t!.id).failed)
-    }
+  for (const b of state.bots ?? []) if (!id || b.id === id) joinHear(b, true) // A42: first, so each end counts for its join
   for (const ws of state.workspaces) {
     if (ws.archived) continue
     const has = (bot: string, tab?: string) => pending.get(bot)?.some(e => e.ws === ws.id && (!tab || !!e.follow?.length))

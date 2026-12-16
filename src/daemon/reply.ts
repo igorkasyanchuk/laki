@@ -87,10 +87,11 @@ async function replyOf(target: string, lines?: number, by?: string): Promise<Rep
   if (text) return { text, source: 'transcript' }
   const r = tab.kind === 'agent' ? rtOf(tab.id) : undefined
   if (tab.preset === 'opencode' && r?.last && (r.status === 'idle' || r.status === 'exited')) return { text: r.last, source: 'transcript' } // waiting: mid-turn, r.last the turn before's
-  const last = r && (!HOOKED.has(tab.preset ?? '') || (r.status !== 'running' && r.status !== 'waiting')) ? lastKept(tab.id) : '' // not a turn under way's: its hooks say, or its terminal has that turn's rows below
+  const last = r ? lastKept(tab.id) : ''
   if (last && asleep.has(tab.id)) return { text: last, source: 'kept' }
   const s = tab.kind === 'agent' ? sessions.get(tab.id) : undefined
   const turn = s && (await s.flushed(), s.turnLines())
   const said2 = turn && turnClean(turn)
-  return said2 ? { text: said2, source: 'turn-buffer' } : last ? { text: last, source: 'kept' } : { text: String(await screen(target, lines, by)), source: 'pty' }
+  const under = (r?.status === 'running' || r?.status === 'waiting') && (HOOKED.has(tab.preset ?? '') || !!turn) // a turn under way: the last one's answer isn't its (woken, it draws a while with none begun)
+  return said2 ? { text: said2, source: 'turn-buffer' } : last && !under ? { text: last, source: 'kept' } : { text: String(await screen(target, lines, by)), source: 'pty' }
 }

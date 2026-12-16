@@ -333,5 +333,6 @@ answered (bots.ts, after `evDone`).
 workspace) is kept with `hold`, in events.json as any, its `to` the chat the join was asked in. `joinEnd` counts the tab (`done`,
 or `lost`: an error, a close, a stop: those, an ask and a limit go at once). The last tab, `by` (`joinTick`, botsTick's) or *Wake now*
 (`botShowNow { id, join }`): `joinOver` lets them go under one line of Laki's, so the bot takes one turn for them all.
-`botsCatchUp` hears a restart's ends for the joins first; its own close of a tab (`joinLeave`) and `cancel` drop it quietly.
+`joinHear` hears an end nothing told (first in `botsCatchUp`, a restart's; in `joinTick`, a tab a minute idle: the bot was Off, or
+a quiet screen ended its turn with no hook); its own close of a tab (`joinLeave`) and `cancel` drop it quietly.
 The strip over its box is Bots.tsx `BotJoins`.

@@ -11,17 +11,19 @@ import { agentTab, changed, checks, findWs, git, log, prOf, resolveTarget, rtOf,
 import { riskGate } from './phone.ts'
 import { scanPRs } from './pr.ts'
 import { asleep } from './resources.ts'
+import { hiddenNo } from './rpcGates.ts'
 import { safeOn } from './safe.ts'
 
 export const WAKE_TTL = Number(process.env.LAKI_WAKE_TTL_MS) || 86_400_000
 const SCAN_MS = 60_000 // its PR looked at again while an agent waits on it, the background refresh off or not
 const PR_UNTIL = ['checks', 'merged', 'review'] as const
 const revOf = (pr: PR) => JSON.stringify([pr.approved ?? [], pr.changes ?? []])
+const NO_CHECKS = Math.min(600_000, WAKE_TTL / 4) // a PR with not one check this long after: it has none
 const name = (ws: Workspace) => JSON.stringify(wsShown(ws).replace(/\s+/g, ' ').slice(0, 80))
 
 type Came = { said: string; more?: string }
 // what came of it, by its PR as the last scan saw it (undefined: not yet); more: names from GitHub, as data
-export function prCame(w: Pick<WakeOn, 'until' | 'head' | 'rev'>, pr: PR | undefined): Came | undefined {
+export function prCame(w: Pick<WakeOn, 'until' | 'head' | 'rev' | 'at'>, pr: PR | undefined, now = Date.now()): Came | undefined {
   if (!pr) return
   const n = `PR #${pr.number}`
   if (/merged/i.test(pr.state)) return { said: `${n} merged` }
@@ -29,6 +31,7 @@ export function prCame(w: Pick<WakeOn, 'until' | 'head' | 'rev'>, pr: PR | undef
   if (w.until === 'review') return revOf(pr) !== w.rev && (pr.approved?.length || pr.changes?.length) ? { said: `${n} has a new review`, more: [pr.approved?.length && `approved by: ${pr.approved.join(', ')}`, pr.changes?.length && `changes asked by: ${pr.changes.join(', ')}`].filter(Boolean).join('\n') } : undefined
   if (w.until !== 'checks' || (w.head && pr.head === w.head)) return // the checks of the push before
   if (pr.checks === 'pass') return { said: `${n}'s checks passed` }
+  if (!pr.checks && now - w.at > NO_CHECKS) return { said: `${n} has no checks` }
   if (pr.checks === 'cancelled') return { said: `${n}'s checks were cancelled` }
   if (pr.checks === 'fail') return { said: `${n}'s checks failed`, more: (pr.list ?? []).filter(c => c.state === 'fail').slice(0, 20).map(c => `failed: ${c.name}`).join('\n') }
 }
@@ -45,10 +48,16 @@ function wsCame(id: string): Came | undefined {
 const came = (w: WakeOn, ws: Workspace) => (w.until.startsWith('ws:') ? wsCame(w.until.slice(3)) : prCame(w, prOf(ws.id)))
 const says = (w: Pick<WakeOn, 'until' | 'pr'>) => (w.until.startsWith('ws:') ? `workspace ${w.until.slice(3)}` : `PR #${w.pr}${w.until === 'checks' ? "'s checks" : w.until === 'merged' ? ' to merge' : "'s review"}`)
 
+// its workspace's Waiting on line, of a tab that still waits; none left (called off, woken, its tab closed): gone
+function lineOf(ws: Workspace) {
+  const w = tabsOf(ws.id).find(t => t.wakeOn)?.wakeOn
+  if (w && ws.waitingOn?.wake) ws.waitingOn = { text: w.text, at: w.at, wake: true }
+  else if (ws.waitingOn?.wake) delete ws.waitingOn
+}
 function over(tab: Tab) {
   delete tab.wakeOn
   const ws = state.workspaces.find(w => w.id === tab.workspace)
-  if (ws?.waitingOn?.wake) delete ws.waitingOn
+  if (ws) lineOf(ws)
   save()
   changed()
 }
@@ -62,11 +71,13 @@ export async function wakeOn(p: { tab?: unknown; until?: unknown; text?: unknown
     if (tab.wakeOn) over(tab)
     return { off: true }
   }
+  if (!me) throw new Error("laki wait-on --until: an agent's own, from its tab") // its words come back to it as Laki's
   const until = String(p.until ?? '').trim()
   const ws = findWs(tab.workspace)
   const w: WakeOn = { until, text: '', at: Date.now() }
   if (until.startsWith('ws:')) {
     const other = findWs(until.slice(3))
+    hiddenNo(me.workspace, other, until.slice(3)) // Recording mode's
     if (other.archived) throw new Error(`no workspace ${until.slice(3)}`)
     if (other.id === ws.id) throw new Error("ws: another workspace's: your own turn's end is up to you")
     if (!tabsOf(other.id).some(tracked)) throw new Error(`no agent in ${other.id}`)
@@ -78,8 +89,8 @@ export async function wakeOn(p: { tab?: unknown; until?: unknown; text?: unknown
     if (!pr) throw new Error('this workspace has no PR yet: open it first, then wait on it')
     w.pr = pr.number
     w.rev = revOf(pr)
-    const head = until === 'checks' ? (await git(ws, 'rev-parse', 'HEAD').catch(() => '')).trim() : ''
-    if (head && pr.head && pr.head !== head) w.head = pr.head // pushed since the last scan, or not yet: those checks say nothing of it
+    const head = until === 'checks' ? (await git(ws, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${ws.branch}`).catch(() => '')).trim() : ''
+    if (head && pr.head && pr.head !== head) w.head = pr.head // pushed since the last scan: those checks say nothing of it
   }
   const already = came(w, ws)
   if (already) return { met: already.said }
@@ -102,6 +113,7 @@ const scanned = new Map<string, number>()
 // main.ts, every few seconds
 export function wakeTick(now = Date.now()) {
   if (safeOn()) return
+  for (const ws of state.workspaces) if (ws.waitingOn?.wake && !tabsOf(ws.id).some(t => t.wakeOn)) lineOf(ws), save(), changed() // its tab was closed
   const look = new Set<string>()
   for (const tab of state.tabs) {
     const w = tab.wakeOn

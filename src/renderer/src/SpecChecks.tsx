@@ -2,7 +2,7 @@
 // script that runs as its agent says it's done (laki spec done), and its args; and how a ticked one came to be ticked:
 // verified (Laki ran it) or on the agent's word. The same words sit by the item in the page (badgeCss)
 import { useEffect, useState } from 'react'
-import { type SpecCheck, specCheckLabel } from '../../shared/types'
+import { type SpecCheck, specCheckArgs as words, specCheckLabel } from '../../shared/types'
 import { clock } from './text'
 
 export type Marks = Record<string, SpecCheck>
@@ -25,7 +25,6 @@ export const badgeCss = (marks: Marks) =>
     })
     .join('\n')
 
-const words = (t: string) => Array.from(t.matchAll(/"([^"]*)"|(\S+)/g), m => m[1] ?? m[2]).filter(Boolean)
 export function SpecChecks({ blocks, marks, scripts, onSet }: { blocks: unknown[]; marks: Marks; scripts: string[]; onSet: (block: string, script: string | null, args: string[]) => Promise<unknown> }) {
   const items = itemsOf(blocks).filter(b => textOf(b.content).trim())
   if (!items.length || !scripts.length) return null

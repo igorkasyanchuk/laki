@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { BRIEF, briefMessage } from '../src/shared/brief.ts'
+import { specCheckArgs, specCheckLabel } from '../src/shared/types.ts'
 import { fresh, until } from './helpers.ts'
 
 test('brief: its message, sent first and sent again changed', () => {
@@ -172,4 +173,9 @@ test("a Spec's item with a check: ticked only as the project's script passes, it
   await set({ script: null })
   assert.deepEqual((await read()).marks, {})
   assert.ok(!readme().includes('done runs'))
+})
+
+test("a check's args as its field shows them, read back the same", () => {
+  for (const args of [['cart.spec'], ['--grep', '\\d+'], ['a "b" c', "it's", '$(x)'], ['C:\\new'], ['{"a":1}']]) assert.deepEqual(specCheckArgs(specCheckLabel({ args }).trim()), args)
+  assert.deepEqual(specCheckArgs(String.raw`--grep \d+ "two words" "\d"`), ['--grep', String.raw`\d+`, 'two words', String.raw`\d`])
 })
