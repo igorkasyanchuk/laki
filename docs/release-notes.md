@@ -2,6 +2,7 @@
 "## Next" (add that heading above the newest version if it isn't there). `npm run dmg` turns "## Next" into the
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
+- Characters you can't see in an added line (a direction override, a zero-width space: Trojan Source) show as their codes in every diff, are the first thing to read with care, and Ship names the files that have them.
 
 ## Next
 
@@ -32,7 +33,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A scheduled task can have a time zone of its own: *weekdays at 9:00* in New York stays 9:00 there, daylight saving and all. Its row and its next three runs show both times; `laki schedule add … --tz America/New_York`.
 - An agent that stops with its own to-dos still open gets one line from Laki: finish them, or say what each one waits on. Once per message of yours, never when it asks you something or is over a spend cap; a quiet row in the Reader says so. Settings › Agents & profiles turns it off.
 - Formatted text (a doc, a web page, an issue) pastes into a prompt box as Markdown: headings, lists, links, tables and code stay. Code and terminal copies paste as they were; ⇧⌘V pastes plain text.
-- A page on this Mac or your network with a self-signed certificate opens in Laki's browser after a card: what's wrong, whose it is and its fingerprint, then *Trust this time*. An agent's browser asks you the same and never trusts one by itself.
+- A page on this Mac or a private network (Tailscale's too, never an address on the internet) with a self-signed certificate opens in Laki's browser after a card: what's wrong, whose it is and its fingerprint, then *Trust this time*. An agent's browser asks you the same and never trusts one by itself.
 
 ## 0.98.0 · Dec 16, 2026
 

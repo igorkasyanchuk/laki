@@ -28,6 +28,7 @@ const modeOf = (): GateMode => (m => (m === 'off' || m === 'forms' ? m : 'risky'
 const GATE_WAIT = Number(process.env.LAKI_GATE_WAIT_MS) || 60_000
 const VERB: Record<string, string> = { click: 'Click', check: 'Tick', select: 'Pick an option in', press: 'Press Enter on' }
 
+const CERTS_MAX = 3 // cards for one step, a certificate each: a page that goes on from host to host asks no more
 export async function gatedBrowse(p: BrowseIn) {
   const gate = modeOf()
   const { allow: _, trust: __, ...asked } = p // a caller's allow or trust: never theirs to give
@@ -61,10 +62,11 @@ export async function gatedBrowse(p: BrowseIn) {
 
 // a page whose certificate Chromium refuses (shared/cert.ts: a dev server's own): the agent browser never trusts one by
 // itself, you do on a card; that host, port and certificate, until Laki quits (main's trusted)
-async function certGate(p: BrowseIn, gate: GateMode, c: CertAsk): Promise<unknown> {
+async function certGate(p: BrowseIn, gate: GateMode, c: CertAsk, nth = 1): Promise<unknown> {
+  if (nth > CERTS_MAX) throw new Error(`not opened: after ${CERTS_MAX} certificates the user trusted it went on to ${c.host}'s. Open that address itself, or ask them`)
   const ws = findWs(p.ws)
   const TRUST = 'Trust until Laki quits'
   const a = await alertShow({ title: `Trust ${c.host}'s certificate?`, text: `An agent wants to open it (${ws.name ?? ws.id}'s agent browser). ${c.why} Issued to ${c.subject.slice(0, 60) || 'no name'} by ${c.issuer.slice(0, 60) || 'no one named'}. SHA-256 ${c.fp}`, choices: ['Deny', TRUST], gone: new Promise(r => setTimeout(r, GATE_WAIT).unref()) }, 'alert', 'the agent browser', `browser:${ws.id}`, [TRUST]) // on the Mac only: never remote access at Answer only
-  if ('choice' in a && a.choice === TRUST) return browse({ ...p, gate, trust: c.key }).catch((e: Error) => (e.message.startsWith(CERT) ? certGate(p, gate, JSON.parse(e.message.slice(CERT.length)) as CertAsk) : Promise.reject(e))) // it went on to another one's
+  if ('choice' in a && a.choice === TRUST) return browse({ ...p, gate, trust: c.key }).catch((e: Error) => (e.message.startsWith(CERT) ? certGate(p, gate, JSON.parse(e.message.slice(CERT.length)) as CertAsk, nth + 1) : Promise.reject(e))) // it went on to another one's
   throw new Error(`${c.host}'s certificate needs the user's OK, and they didn't give it: ${c.why} Open it over http, or ask them`)
 }

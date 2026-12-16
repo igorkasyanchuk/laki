@@ -18,7 +18,7 @@ import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { still } from './motion'
 import type { FileContent, PanelApi, PRFiles, Thread } from './SidePanel'
 import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/types'
-import { HIDDEN } from '../../shared/types'
+import { codesOf, HIDDEN, hiddenIn } from '../../shared/types'
 
 // what load gives, again every few seconds while the window is in front, and on reload()
 export function useLoad<T>(load: () => Promise<T>, key: string, every: number) {
@@ -443,6 +443,23 @@ export function wordMarks(lines: DiffLine[]) {
 }
 // a line's + or − (its first character), a span of its own: Diff style Quiet colors it alone
 const sign = (text: string) => <span className="dl-mk">{text[0]}</span>
+// S46: a line with characters you wouldn't see, each as a chip with its code in its place (out of a copy); none: undefined
+const hiddenChips = (text: string): ReactNode => {
+  const at = hiddenIn(text)
+  if (!at.length) return undefined
+  let from = 0
+  return (
+    <>
+      {at.map((x, i) => {
+        const before = text.slice(from, x.at)
+        from = x.at + x.text.length
+        const codes = codesOf(x.text)
+        return <Fragment key={i}>{before}<span className="ask-hidden" style={{ userSelect: 'none' }} title={`A character you wouldn't see (${codes.slice(0, 200)}): the line may not say what it looks like`}>{codes.length > 40 ? `${codes.slice(0, 40)}…` : codes}</span></Fragment>
+      })}
+      {text.slice(from)}
+    </>
+  )
+}
 const marked = (spans: WordSpans, add: boolean) => spans.map(([t, on], i) => (on ? <mark key={i} className={add ? 'wd wd-add' : 'wd wd-del'}>{t}</mark> : t))
 // T18: two columns or one, every diff's (laki.diffSplit), its key (Settings › Keys' diffSplit: keydown.ts' event), and
 // one column whatever was picked while its room (the element room is given) is under 900px: the toggle says why
@@ -494,7 +511,7 @@ export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true
         <>
           {gutter?.(l, side)}
           {numbers(l, side)}
-          {(s => (s ? <>{more ? '' : sign(l.text)}{marked(s, l.old === undefined)}</> : more ? l.text.slice(1) || ' ' : l.text ? <>{sign(l.text)}{l.text.slice(1)}</> : ' '))(m ? undefined : words.get(l))}
+          {((s, odd) => (s && !odd ? <>{more ? '' : sign(l.text)}{marked(s, l.old === undefined)}</> : more ? odd ?? (l.text.slice(1) || ' ') : l.text ? <>{sign(l.text)}{odd ?? l.text.slice(1)}</> : ' '))(m ? undefined : words.get(l), hiddenChips(l.text.slice(1)))}
           {m?.head && (
             <button type="button" className="dl-moved-to" data-tip="These lines are there, the same: go to them" onMouseDown={e => e.stopPropagation()} onMouseUp={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), moved!.go(m))}>
               Moved {m.to ? 'to' : 'from'} {m.file}:{m.line}
@@ -761,7 +778,7 @@ export function AskDiff({ diff }: { diff: string }) {
       <pre>
         {(open ? lines : lines.slice(0, 8)).map((l, i) => (
           <div key={i} className={l[0] === '+' ? 'dl-add' : l[0] === '-' ? 'dl-del' : l[0] === '…' ? 'muted' : undefined}>
-            {l[0] === '+' || l[0] === '-' ? <>{sign(l)}{l.slice(1)}</> : l || ' '}
+            {l[0] === '+' || l[0] === '-' ? <>{sign(l)}{hiddenChips(l.slice(1)) ?? l.slice(1)}</> : l || ' '}
           </div>
         ))}
       </pre>

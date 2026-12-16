@@ -46,6 +46,26 @@ test('#8 browser gate: a risky click waits for the card; Deny refuses, Always on
   assert.equal(sent.filter(m => m.ev === 'browse').at(-1).gate, 'off')
 })
 
+// S47: a page that goes on from one self-signed host to the next: three cards, then a refusal
+test('certificates: three trusted in a row for one step, the fourth refused with no card', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, local: true })
+  const app = await connect(rig)
+  t.after(() => app.close())
+  app.notify('view', { tab: null, tabs: [], focused: false, browse: true })
+  let cards = 0, opens = 0
+  const relay = setInterval(() => {
+    for (const m of app.events.splice(0)) {
+      if (m.ev === 'alert') cards++, void rig.rpc('alertAnswer', { id: m.id, choice: 'Trust until Laki quits' })
+      if (m.ev === 'browse') app.call('browseDone', { id: m.req, ok: false, error: `CERT ${JSON.stringify({ key: `h${++opens}`, host: `10.0.0.${opens}:443`, why: 'Its own.', subject: 's', issuer: 'i', from: 0, until: 0, fp: 'AB' })}` })
+    }
+  }, 20)
+  t.after(() => clearInterval(relay))
+  await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'open', url: '/' }), /after 3 certificates the user trusted it went on to 10\.0\.0\.4:443's/)
+  assert.deepEqual([cards, opens], [3, 4])
+})
+
 // A7: Record in Take over's flow, saved by the window (browserFlowSave): to the workspace's storage, its secrets masked
 // again, the agent told once; an agent can't save one
 test("A7: a recorded flow saved to the workspace's storage folder: steps checked, a secret masked again, its agent told", async t => {

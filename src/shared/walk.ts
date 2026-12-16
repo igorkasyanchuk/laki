@@ -2,6 +2,7 @@
 // reviewSteps); the hunks, the answer's check and the fold that puts every hunk in exactly one step. Pure:
 // test/walk.test.ts
 import { maskSecrets } from './secrets.ts'
+import { hiddenIn, showHidden } from './types.ts'
 import { RISK_LINE } from './tray.ts' // there, not here: the window's first load has tray.ts, and none of this
 
 // a hunk by its file and the first line its @@ head names on the new side (0: a deleted file's, or a file with no hunk:
@@ -46,10 +47,14 @@ export function hunksOf(diff: string): (HunkRef & { text: string })[] {
 // a guess at why a hunk wants care, from its path and text, for one the model didn't flag (and Everything else's): the
 // first of riskWords'
 export const riskOf = (h: HunkRef & { text?: string }): string | undefined => riskWords(h)[0]
-// every reason a hunk wants care, in that order: a lockfile, a migration, auth, deletes
+// S46: a line the diff adds with characters you wouldn't see (a direction override, a zero-width space)
+export const HIDDEN_RISK = 'hidden characters'
+export const hiddenAdded = (text: string) => text.split('\n').some(l => l[0] === '+' && hiddenIn(l.slice(1)).length > 0)
+// every reason a hunk wants care, in that order: hidden characters, a lockfile, a migration, auth, deletes
 export function riskWords(h: HunkRef & { text?: string }): string[] {
   const name = h.file.slice(h.file.lastIndexOf('/') + 1)
   const out: string[] = []
+  if (h.text && hiddenAdded(h.text)) out.push(HIDDEN_RISK)
   if (/^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile\.lock|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|composer\.lock|mix\.lock|Podfile\.lock|flake\.lock)$/.test(name)) out.push('lockfile')
   if (/(^|\/)(migrations?|migrate)\//i.test(h.file) || /\.sql$/i.test(name)) out.push('migration')
   if (/(^|[/_.-])(auth[nz]?|authenticat\w*|authoriz\w*|login|logout|sessions?|passwords?|permissions?|oauth\d?|jwt|tokens?|secrets?|crypto|acl|rbac)([/_.-]|$)/i.test(h.file)) out.push('auth')
@@ -76,7 +81,7 @@ export function risksOf(diff: string): Map<string, string[]> {
 // Its secrets are masked here, over the whole hunk (a key's block is several lines), then it's cut: nothing that calls
 // this can show one. ponytail: a guess by words, no parser; a lock file only when nothing else has a mark
 export type RiskLine = { file: string; reason: string; line: string }
-const WEIGHT = ['auth', 'migration', 'deletes', 'lockfile']
+const WEIGHT = [HIDDEN_RISK, 'auth', 'migration', 'deletes', 'lockfile']
 const DECIDES = /pass(word|wd)|secret|token|session|cookie|permission|role|admin|allow|deny|grant|revoke|verif|sign|jwt|hash|crypt|drop|delete|truncate|alter|rename|exec|eval|sudo|cors|origin|true|false|return|if\b/i
 const DULL = /^(\W*|(import|export)\b.*\bfrom\b.*|import\b.*|(\/\/|\/\*|\*|#|--|<!--).*)$/ // only marks, an import, a comment
 // what a secret's shape doesn't say: a value by its name, weak or short (password: 'hunter2', IDENTIFIED BY '…'); with no
@@ -110,7 +115,7 @@ export function holdLine(diff: string, phrases: readonly string[]): RiskLine | u
     const raw = h.text.slice(h.text.indexOf('\n') + 1).slice(0, 200_000)
     const at = raw.split('\n').findIndex(l => l[0] === '+' && matchesRiskHold({ file: h.file, line: l.slice(1) }, phrases))
     if (at < 0) continue
-    const code = (maskSecrets(raw).split('\n')[at] ?? '').slice(1).replace(/\s+/g, ' ').trim() // a secret over several lines is masked as one: then nothing of it
+    const code = showHidden((maskSecrets(raw).split('\n')[at] ?? '').slice(1)).replace(/\s+/g, ' ').trim() // a secret over several lines is masked as one: then nothing of it
     const line = `+ ${hide(h.file, code.slice(0, 400))}`
     return { file: h.file, reason: matchesRiskHold({ file: h.file, line: raw.split('\n')[at].slice(1) }, phrases)!, line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
   }
@@ -121,16 +126,17 @@ export function topRiskLine(diff: string): RiskLine | undefined {
   const hunks = files.length ? hunksOf(diff) : []
   for (const { file, n } of files) {
     const reason = WEIGHT[n]
+    const odd = reason === HIDDEN_RISK // a comment hides one too: that line itself, never another
     const lines = hunks
       .filter(h => h.file === file)
       .slice(0, 50)
       .flatMap(h => maskSecrets(h.text.slice(h.text.indexOf('\n') + 1).slice(0, 20_000)).split('\n'))
-      .flatMap(l => (l[0] === '+' || l[0] === '-' ? [{ sign: l[0], code: l.slice(1).replace(/\s+/g, ' ').trim() }] : []))
-      .filter(l => !DULL.test(l.code))
+      .flatMap(l => (l[0] === '+' || l[0] === '-' ? [{ sign: l[0], code: showHidden(l.slice(1)).replace(/\s+/g, ' ').trim(), hidden: hiddenIn(l.slice(1)).length > 0 }] : []))
+      .filter(l => (odd ? l.sign === '+' && l.hidden : !DULL.test(l.code)))
     const score = (l: (typeof lines)[number]) => (DECIDES.test(l.code) ? 2 : 0) + (l.sign === (reason === 'deletes' ? '-' : '+') ? 1 : 0)
     const top = lines.length ? lines.reduce((a, b) => (score(b) > score(a) ? b : a)) : undefined
     if (!top) continue
-    const line = `${top.sign} ${hide(file, top.code.slice(0, 400))}`
+    const line = `${top.sign} ${hide(file, top.code.slice(odd ? Math.max(0, top.code.indexOf('<U+') - 60) : 0).slice(0, 400))}`
     return { file, reason, line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
   }
 }
@@ -174,7 +180,7 @@ export function walkFold(steps: WalkStep[], hunks: (HunkRef & { text?: string })
   const all = new Map(hunks.map(h => [hunkKey(h), h]))
   const taken = new Set<string>()
   const no = new Set(unread.map(hunkKey))
-  const flag = (h: WalkHunk): WalkHunk => (r => ({ file: h.file, start: h.start, ...(r && { risky: r }) }))(h.risky ?? riskOf(all.get(hunkKey(h)) ?? h))
+  const flag = (h: WalkHunk): WalkHunk => (r => ({ file: h.file, start: h.start, ...(r && { risky: r }) }))((own => (own === HIDDEN_RISK ? own : (h.risky ?? own)))(riskOf(all.get(hunkKey(h)) ?? h)))
   const out: WalkStep[] = []
   for (const s of steps) {
     const hs = s.hunks.filter(h => all.has(hunkKey(h)) && !no.has(hunkKey(h)) && !taken.has(hunkKey(h)) && taken.add(hunkKey(h))).map(flag)
@@ -189,7 +195,7 @@ export function walkFold(steps: WalkStep[], hunks: (HunkRef & { text?: string })
 // that doesn't fit skipped and the smaller ones after it still read; the hunks in it, and the ones skipped
 export function walkInput(diff: string): { text: string; hunks: (HunkRef & { text: string })[]; skipped: (HunkRef & { text: string })[]; cut: boolean } {
   const hunks = hunksOf(diff)
-  const big = (h: HunkRef & { text: string }) => h.text.length > WALK_MAX / 4 || riskOf(h) === 'lockfile'
+  const big = (h: HunkRef & { text: string }) => h.text.length > WALK_MAX / 4 || riskWords(h).includes('lockfile')
   const shown: (HunkRef & { text: string })[] = []
   const skipped: (HunkRef & { text: string })[] = []
   let n = 0

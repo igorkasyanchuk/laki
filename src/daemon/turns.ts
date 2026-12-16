@@ -18,7 +18,7 @@ import { phoneLong, riskGate, turnRisk } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
+import { HIDDEN_RISK, holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
 import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
@@ -385,14 +385,18 @@ async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined>
 }
 // B1: the turn's riskiest changed line, for its card in the menu bar and on the island (walk.ts topRiskLine: masked there,
 // before it's in the view): only the files their path or their deletes mark are read, the weightiest 40
+const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/']
 async function riskOfTurn(ws: Workspace, from: string, to: string, files: TurnFile[]) {
+  const added = files.filter(f => f.add > 0 && f.add <= 5000).slice(0, 200)
+  const odd = added.length ? topRiskLine(await g(ws, ['diff', ...PLAIN, '-U0', from, to, '--', ...added.map(f => f.path)])) : undefined // S46: hidden characters in any file, whatever its path
+  if (odd?.reason === HIDDEN_RISK) return odd
   const marked = files
     .filter(f => f.add + f.del > 0 && f.add + f.del <= 5000)
     .map(f => ({ f, n: riskWeight([...riskWords({ file: f.path, start: 0 }), ...(f.del >= 20 || f.status === 'D' ? ['deletes'] : [])]) + (isTestPath(f.path) ? 10 : 0) }))
     .filter(x => Number.isFinite(x.n))
     .sort((a, b) => a.n - b.n)
     .slice(0, 40)
-  return marked.length ? topRiskLine(await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', from, to, '--', ...marked.map(x => x.f.path)])) : undefined
+  return marked.length ? topRiskLine(await g(ws, ['diff', ...PLAIN, from, to, '--', ...marked.map(x => x.f.path)])) : undefined
 }
 // the files that differ between two trees: git's status (no renames: a rename is its delete and its add) and lines
 async function filesOf(ws: Workspace, from: string, to: string): Promise<TurnFile[]> {

@@ -19,7 +19,7 @@ import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 import { haptic } from './haptic'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[]; weakened?: Weakened[] }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[]; weakened?: Weakened[]; hidden?: string[] }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -367,6 +367,17 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
                 <input type="radio" name="ship-hooks" checked={hookPick === 'skip'} onChange={() => setHookPick('skip')} /> Skip all hooks this time
               </label>
             </div>
+          </div>
+        )}
+        {!!d?.hidden?.length && (
+          <div className="ship-secrets" role="status">
+            <div className="warn small">This branch adds characters you can't see (a direction override, a zero-width space): its code may not be what it looks like. The diff shows each as its code.</div>
+            {d.hidden.map(f => (
+              <div key={f} className="ship-secret small">
+                <span className="ship-name mono" title={f}>{f}</span>
+                {all.some(x => x.path === f) && <button type="button" className="link" onClick={() => setOpen(f)}>View diff</button>}
+              </div>
+            ))}
           </div>
         )}
         {!!d?.weakened?.length && (

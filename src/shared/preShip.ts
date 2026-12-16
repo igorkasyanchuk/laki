@@ -4,6 +4,7 @@
 import type { LockDiff } from './lockDiff.ts'
 import { movedBlocks } from './moved.ts'
 import { maskSecrets } from './secrets.ts'
+import { showHidden } from './types.ts'
 import { hide, hunksOf, isTestPath, riskWeight, riskWords } from './walk.ts'
 
 export const BRIEF_MAX = 6000
@@ -29,7 +30,7 @@ function linesOf(diff: string) {
     const lines: Line[] = []
     if (safe.length === raw.length)
       raw.forEach((l, i) => {
-        const text = `${l[0] ?? ' '}${hide(h.file, safe[i].slice(1, 400))}`
+        const text = `${l[0] ?? ' '}${hide(h.file, showHidden(safe[i].slice(1, 400)))}`
         if (l[0] === '+') lines.push({ text, new: n++, hunk })
         else if (l[0] === '-') lines.push({ text, old: o++, hunk })
         else if (l[0] !== '\\') lines.push({ text, old: o++, new: n++, hunk })

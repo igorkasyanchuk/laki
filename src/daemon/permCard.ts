@@ -2,7 +2,7 @@
 // bot covers. Pure: test/bot-powers.test.ts
 import { fenced } from '../shared/fence.ts'
 import { secretsIn } from '../shared/secrets.ts'
-import { HIDDEN } from '../shared/types.ts'
+import { codesOf, HIDDEN } from '../shared/types.ts'
 
 // what a permission card shows of a tool's input, so what's allowed is what's read: what it's on (a file, a command, an
 // address) in its line, again whole below when the line can't hold it as it is (long, several lines, a backtick); its
@@ -13,7 +13,7 @@ const PERM_ON = ['file_path', 'path', 'command', 'url', 'pattern']
 const PERM_LINE = 300
 // S44: what a card wouldn't show you (a direction override, a zero-width character): shown as its code point
 const HIDDEN_ALL = new RegExp(HIDDEN, 'gu')
-export const unhide = (s: string) => s.replace(HIDDEN_ALL, c => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`)
+export const unhide = (s: string) => s.replace(HIDDEN_ALL, c => `<${codesOf(c)}>`)
 export const hasHidden = (x: unknown): boolean => (typeof x === 'string' ? HIDDEN.test(x) : !!x && typeof x === 'object' && Object.entries(x).some(([k, v]) => HIDDEN.test(k) || hasHidden(v)))
 const flat = (s: string) => s.replace(/`/g, "'").replace(/[\r\n]+/g, ' ')
 const inBack = (i: Record<string, unknown>) => i.background === true || i.run_in_background === true // botShell's, claude's

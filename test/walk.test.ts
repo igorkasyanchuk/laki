@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fileRisk, hunkKey, hunksOf, REST, riskOf, risksOf, type Walk, WALK_MAX, walkCheck, walkFold, walkFresh, walkInput, walkMd, walkPrompt, walkSpoken, walkWithout, type WalkStep } from '../src/shared/walk.ts'
+import { preShipBrief } from '../src/shared/preShip.ts'
+import { codesOf, stripHidden } from '../src/shared/types.ts'
+import { fileRisk, hunkKey, hunksOf, REST, riskOf, risksOf, topRiskLine, type Walk, WALK_MAX, walkCheck, walkFold, walkFresh, walkInput, walkMd, walkPrompt, walkSpoken, walkWithout, type WalkStep } from '../src/shared/walk.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
 const DIFF = [
@@ -61,6 +63,21 @@ test("walk: fileRisk: a file's riskOf words once each, from its hunks; risksOf: 
   assert.deepEqual(fileRisk([{ file: 'db/migrate/1_add.rb', start: 1, text: '@@ -0,0 +1 @@\n+x' }, { file: 'db/migrate/1_add.rb', start: 9, text: big }]), ['migration', 'deletes'], 'both, each once')
   assert.deepEqual([...risksOf(DIFF)], [['gone.ts', ['deletes']], ['yarn.lock', ['lockfile']]])
   assert.equal(risksOf('').size, 0)
+})
+
+// S46: Trojan Source
+test('hidden characters: a direction override or a zero-width space in an added line is a risk, first of all; a removed one, a BOM, an emoji are not', () => {
+  const diff = (...lines: string[]) => `diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,2 @@\n${lines.join('\n')}`
+  const risks = (...l: string[]) => [...risksOf(diff(...l)).values()].flat()
+  assert.deepEqual(risks('+if (a) { // \u202E} \u2066if (admin)\u2069'), ['hidden characters'])
+  for (const c of ['\u200B', '\u2060', '\u{E0041}', '\u3164', '\uFE01\uFE02']) assert.deepEqual(risks(`+const a${c} = 1`), ['hidden characters'], codesOf(c))
+  assert.deepEqual(risks('-if (a) \u202E', ' const b = "\u200B"', '+if (a)'), [], 'removed, or there before')
+  assert.deepEqual(risks('+\uFEFFusing System;\r', "+const s = '👨\u200D👩\u200D👧 ✔\uFE0F 🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}'", "+const fa = 'می\u200Cخواهم'", '+\tform\ffeed'), [])
+  const top = topRiskLine(diff('+const password = 1', '+// \u202E a comment hides it'))!
+  assert.deepEqual([top.reason, top.line], ['hidden characters', '+ // <U+202E> a comment hides it'])
+  assert.deepEqual(walkFold([{ title: 'T', why: '', hunks: [{ file: 'src/a.ts', start: 1, risky: 'auth' }] }], hunksOf(diff('+a\u200Bb')))[0].hunks[0].risky, 'hidden characters', "over the model's word")
+  assert.match(preShipBrief({ diff: diff('+a\u200Bb()'), files: [{ path: 'src/a.ts', add: 1 }] }), /\(hidden characters\)\n\+ a<U\+200B>b\(\)/)
+  assert.equal(stripHidden('a\u200Bb 🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} 👨\u200D👩').removed, 1)
 })
 
 test('walk: the answer read strictly: a fenced object of 3 to 7 steps, each with a title, a why and hunks by file and a whole start; anything off, none', () => {
