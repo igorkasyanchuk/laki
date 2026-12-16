@@ -70,11 +70,13 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
   // U47: a Quick check's line, in its file's diff open in the sheet: scrolled to (the nearest one there), lit a moment
   const [spot, setSpot] = useState<{ path: string; line: number } | null>(null)
   const spotAt = useRef<HTMLDivElement>(null)
+  const spotDone = useRef<typeof spot>(null) // once a click: not as the diffs are read again
   useEffect(() => {
-    if (!spot || open !== spot.path || !diffs) return
+    if (!spot || spot === spotDone.current || open !== spot.path || !diffs) return
     const far = (x: HTMLElement) => Math.abs(Number(x.dataset.new) - spot.line)
     const el = [...(spotAt.current?.querySelectorAll<HTMLElement>('[data-new]') ?? [])].reduce<HTMLElement | undefined>((a, x) => (a && far(a) <= far(x) ? a : x), undefined)
     if (!el) return
+    spotDone.current = spot
     el.scrollIntoView({ block: 'center' })
     el.classList.add('fr-flash')
     const t = setTimeout(() => el.classList.remove('fr-flash'), 1600)

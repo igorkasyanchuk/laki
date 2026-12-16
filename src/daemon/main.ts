@@ -457,7 +457,7 @@ const api = {
     const parent = core.agentTab(caller) ?? core.agentTab(from)
     const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, parent: parent?.id }) : undefined
     if (fit) {
-      if (p.prompt) core.send({ target: fit.id, text: p.prompt, follow })
+      if (p.prompt) core.send({ target: fit.id, text: p.prompt, whenIdle: true, follow })
       else resourcesMod.wake(fit.id)
       return { ...fit, reused: true }
     }

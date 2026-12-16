@@ -2,7 +2,7 @@
 // till a turn of its has read it (bots.ts' events)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
@@ -125,6 +125,41 @@ test("R56, R57: a restart mid-turn: told once it ends; the agent's process kille
   assert.deepEqual(await waits(), [])
   await sleep(500)
   assert.equal((await lakis()).length, 3)
+})
+
+test('R49, R56: a held turn is told once you say, a restart between; tell from another tab of the workspace; a tab closed while bots are paused', async t => {
+  const { rig, as, agent, send, turn, hook, heard, lakis } = await world(t)
+  const { ws, tab } = await agent('claude', 'held')
+  const path = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).path
+  await rig.rpc('settingsSet', { riskHold: ['DROP TABLE'] })
+  await send(tab, 'hush: the migration')
+  await turn(tab)
+  await sleep(300)
+  writeFileSync(join(path, 'drop.ts'), "db.run('DROP TABLE users')\n")
+  await hook(tab, 'idle', { hook_event_name: 'Stop', last_assistant_message: 'Migrated.' })
+  const held = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab).riskHeld, 'held')
+  // a helper whose turn is held takes no new task, and an agent's message waits behind it
+  const fresh2 = await rig.rpc('tabNew', { ws, preset: 'claude', reuse: true, ...as })
+  assert.notEqual(fresh2.id, tab)
+  assert.equal((await rig.rpc('send', { target: tab, text: 'go on', from: { tab: fresh2.id } })).queued, 1, 'an agent never goes past it')
+  await rig.rpc('queueClear', { target: tab })
+  assert.equal((await rig.cli('stop')).code, 0)
+  await rig.start()
+  await sleep(1500)
+  assert.deepEqual(await lakis(), [], 'not told while held')
+  assert.equal((await rig.rpc('riskKeep', { tab, at: held.at })).ok, true)
+  assert.match(await heard(1), /"held" \(repo\): claude ended its turn/, 'told once kept')
+  await rig.rpc('settingsSet', { riskHold: [] })
+
+  const other = await agent('claude', 'two')
+  const beside = await rig.rpc('tabNew', { ws: other.ws, preset: 'claude' })
+  await send(other.tab, 'hush: long')
+  await rig.rpc('botTell', { from: { tab: beside.id }, text: 'the lock is mine' })
+  await until(async () => (await lakis()).some((x: string) => /the lock is mine/.test(x)), 'heard')
+  await rig.rpc('botsPause', { on: true })
+  await rig.rpc('tabClose', { id: other.tab })
+  await rig.rpc('botsPause', { on: false })
+  await until(async () => (await lakis()).some((x: string) => /was closed \(its tab\)/.test(x)), 'its close, kept')
 })
 
 test('R57: an API error Laki continues after, and a usage limit, are told on the way; the end once', async t => {

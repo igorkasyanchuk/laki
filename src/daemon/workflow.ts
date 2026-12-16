@@ -1618,7 +1618,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         const cost = (t => t && chatCost(t, true))(tabOf(tab.id))
         ok({ ...g, ...(cost !== undefined && { cost }) })
       }
-      const late = () => (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))
+      const late = (): void => void (riskGate.held?.(tab.id) ? wind(5000) : (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))) // held (Risk Hold): your time, not its
       const wind = (ms: number, f = late) => (clearTimeout(clock), (clock = setTimeout(f, Math.min(ms, 2 ** 31 - 1))), clock.unref()) // setTimeout's most: past it, it would fire at once
       // its clock starts as its prompt is typed in: while that waits in its tab's queue (behind your turn, over a spend
       // cap), looked at again every 5 s

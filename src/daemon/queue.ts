@@ -106,7 +106,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     changed()
     return { tab: tab.id, queued: tab.queue.length, over: true }
   }
-  if (p.whenIdle || woke) {
+  if (p.whenIdle || woke || (p.agent && riskGate.held?.(tab.id))) { // an agent's to a held turn: never past you
     if (!tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
     // its profile's Send into the running turn (claude, codex, on unless false: both read what's typed while they work): typed now,
     // unless it asks something, hit a limit, is waking, or has a queue (that goes first, in order)

@@ -28,7 +28,11 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
   const at = left.includes(path) ? path : (left[0] ?? '')
   useEffect(() => setGone([]), [op?.conflicts.join('\0')])
   const [busy, setBusy] = useState(false)
-  useEffect(() => void (!op && ws && drafts.drop(id)), [!op, id]) // aborted or done: nothing to come back to
+  useEffect(() => {
+    if (op || !ws) return
+    const t = setTimeout(() => drafts.drop(id), 30_000) // aborted or done: nothing to come back to. Not at once: a daemon just started hasn't looked yet
+    return () => clearTimeout(t)
+  }, [!op, !ws, id])
   // a rebase may stop again on the same file: read as new
   const go = () => (setBusy(true), void gitOpAct(ws!, 'continue').finally(() => (setBusy(false), setGone([]), setN(x => x + 1))))
   return (

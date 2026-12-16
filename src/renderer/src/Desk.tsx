@@ -161,7 +161,8 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
     const el = tileEl(l.id) // none: it went to another tab
     if (!el) return
     const r = el.getBoundingClientRect()
-    const a = animateSpring(el, 'translate', { from: [l.x - r.left - r.width / 2, l.y - r.top - r.height / 2], to: [0, 0], velocity: l.v })
+    const z = el.currentCSSZoom || 1 // the page's own ⌘± size: its px aren't the pointer's
+    const a = animateSpring(el, 'translate', { from: [(l.x - r.left - r.width / 2) / z, (l.y - r.top - r.height / 2) / z], to: [0, 0], velocity: l.v.map(v => v / z) })
     if (!a) return
     el.style.zIndex = '2' // over the ones it lands beside
     a.addEventListener('finish', () => el.style.removeProperty('z-index'))
@@ -234,7 +235,8 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       el,
       at => {
         const r = tile.getBoundingClientRect()
-        const [w, h] = [tall ? t.w : clamp(Math.round((at.x + dx - r.left + GAP) / (cell + GAP)), 2, DESK_COLS - t.x), clamp(Math.round((at.y + dy - r.top + GAP) / (DESK_ROW + GAP)), 2, 30)]
+        const z = el.currentCSSZoom || 1 // the page's own ⌘± size
+        const [w, h] = [tall ? t.w : clamp(Math.round(((at.x + dx - r.left) / z + GAP) / (cell + GAP)), 2, DESK_COLS - t.x), clamp(Math.round(((at.y + dy - r.top) / z + GAP) / (DESK_ROW + GAP)), 2, 30)]
         if (w !== now.w || h !== now.h) setLive((now = { ...t, w, h })) // a scroll's every event: only a new size draws
       },
       () => (now !== t && ends.current.keep(now), setLive(null)),
@@ -265,7 +267,8 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
         if (!going && Math.hypot(at.x - sx, at.y - sy) < 4) return
         if (!going) (going = true), springStop(tile, 'translate'), setDrag(t.id), setLive(t)
         const r = el.getBoundingClientRect()
-        const [dx, dy] = [at.x - sx - (r.left - g.left), at.y - sy - (r.top - g.top)] // a scroll meanwhile counts
+        const z = el.currentCSSZoom || 1 // the page's own ⌘± size
+        const [dx, dy] = [(at.x - sx - (r.left - g.left)) / z, (at.y - sy - (r.top - g.top)) / z] // a scroll meanwhile counts
         tile.style.translate = `${dx}px ${dy}px`
         const ms = performance.now()
         speed = [...speed.filter(s => ms - s.t <= 80), { t: ms, x: at.x, y: at.y }]
