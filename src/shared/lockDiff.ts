@@ -1,6 +1,6 @@
 // F19: what a lock file's change means, offline: each package added, taken out or at another version, direct or not, a
 // major bump, one that runs a script as it installs, one from anywhere but its usual registry. Pure, line by line for
-// pnpm's, yarn's, Cargo's and Bundler's (no YAML or TOML parser here), JSON.parse for npm's. undefined: not one of them,
+// pnpm's, yarn's, Cargo's, Bundler's, uv's and Poetry's (no YAML or TOML parser here), JSON.parse for npm's and Bun's. undefined: not one of them,
 // over LOCK_MAX, or it can't be read (the raw diff then). Names and addresses are the repo's: text to show, never trusted
 export type LockChange = { name: string; from?: string; to?: string; direct?: true; major?: true; script?: true; source?: string } // from alone: gone; to alone: new; source: not the usual registry's
 export type LockDiff = { changes: LockChange[]; added: number; removed: number; changed: number; direct: number; transitive: number; more?: number; orphan?: true } // orphan: the manifest beside it didn't change
@@ -16,13 +16,16 @@ const KINDS: [name: RegExp, manifest: string, read: (text: string) => Lock | und
   [/^yarn\.lock$/, 'package.json', yarn],
   [/^Cargo\.lock$/, 'Cargo.toml', cargo],
   [/^Gemfile\.lock$/, 'Gemfile', gems],
+  [/^bun\.lock$/, 'package.json', bun],
+  [/^uv\.lock$/, 'pyproject.toml', uv],
+  [/^poetry\.lock$/, 'pyproject.toml', poetry],
 ]
 const base = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const kindOf = (path: string) => KINDS.find(k => k[0].test(base(path)))
 export const manifestOf = (path: string) => (k => k && path.slice(0, path.length - base(path).length) + k[1])(kindOf(path))
 
 // a package's address when it isn't its usual registry's: without a user or password, short
-const REGISTRY = /^(https:\/\/(registry\.npmjs\.org|registry\.yarnpkg\.com|rubygems\.org)(\/|$)|registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index|sparse\+https:\/\/index\.crates\.io\/)/
+const REGISTRY = /^(https:\/\/(registry\.npmjs\.org|registry\.yarnpkg\.com|rubygems\.org|files\.pythonhosted\.org|pypi\.org\/simple)(\/|$)|registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index|sparse\+https:\/\/index\.crates\.io\/)/
 const sourceOf = (url: unknown) => (typeof url === 'string' && url && !REGISTRY.test(url) ? url.replace(/\/\/[^/@\s]*@/, '//').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 160) : undefined)
 
 const obj = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
@@ -184,6 +187,66 @@ function gems(text: string): Lock | undefined {
     else if (top === 'DEPENDENCIES') (n => n && direct.add(n))(/^ {2}([^\s!]+)/.exec(l)?.[1])
     else if (top !== 'PATH') (m => m && pkgs.push({ name: m[1], version: m[2], source: sourceOf(remote) }))(/^ {4}([^\s(]+) \(([^)]+)\)$/.exec(l)) // PATH: the repo's own gem
   }
+  return { pkgs, direct }
+}
+
+// bun.lock (F26): JSON with commas before a closing bracket. A package: [name@version, its registry's address ('': the
+// usual), …]; one of a git, a tarball or a folder has it as its version
+const BUN_KEY = /(?:@[^/]+\/)?[^/]+$/ // of a/b: b, the one a has of its own
+function bun(text: string): Lock | undefined {
+  let j: Record<string, unknown>
+  try {
+    j = obj(JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, s => (s === ',' ? '' : s))))
+  } catch {
+    return
+  }
+  if (typeof j.lockfileVersion !== 'number') return
+  const direct = new Set(Object.values(obj(j.workspaces)).flatMap(w => DEPS.flatMap(d => Object.keys(obj(obj(w)[d])))))
+  const trusted = new Set(Array.isArray(j.trustedDependencies) ? j.trustedDependencies : []) // the ones it lets run their scripts
+  const pkgs: Pkg[] = []
+  for (const [key, v] of Object.entries(obj(j.packages))) {
+    const [id, from] = Array.isArray(v) ? v : []
+    const m = typeof id === 'string' && /^((?:@[^/@]+\/)?[^/@]+)@(.*)$/s.exec(id)
+    if (!m || m[2].startsWith('workspace:')) continue
+    const own = BUN_KEY.exec(key)?.[0] ?? key
+    const name = own === m[1] ? own : `${own} -> ${m[1]}`
+    if (name !== own && direct.has(own)) direct.add(name)
+    const npm = /^v?\d/.test(m[2])
+    pkgs.push({ name, version: npm ? m[2] : '', ...((trusted.has(own) || trusted.has(m[1])) && { script: true }), source: sourceOf(npm ? from : m[2]) })
+  }
+  return { pkgs, direct }
+}
+
+// Python's two (F26), a [[package]] each; its names are one whatever their case and their - _ . are (PEP 503)
+const tomlOf = (block: string, k: string) => new RegExp(`^${k} = "([^"\\n]*)"`, 'm').exec(block)?.[1]
+const pyName = (n: string) => n.toLowerCase().replace(/[-_.]+/g, '-')
+const packages = (text: string) => text.split(/^\[\[package\]\]\r?$/m).slice(1)
+function uv(text: string): Lock | undefined {
+  if (!/^version = \d+\r?$/m.test(text)) return
+  const pkgs: Pkg[] = []
+  const direct = new Set<string>()
+  for (const b of packages(text)) {
+    const name = tomlOf(b, 'name')
+    if (!name) return
+    const [, kind, at] = /^source = \{ *(\w+) = "([^"\n]*)"/m.exec(b) ?? []
+    if (kind === 'virtual' || kind === 'editable') for (const d of b.matchAll(/\{ *name = "([^"\n]+)"/g)) direct.add(d[1]) // the project itself, or one of its workspace
+    else pkgs.push({ name, version: tomlOf(b, 'version') ?? '', source: sourceOf(at) ?? [...b.matchAll(/\burl = "([^"\n]*)"/g)].map(m => sourceOf(m[1])).find(x => x) }) // its files' own addresses: what uv downloads
+  }
+  return { pkgs, direct }
+}
+function poetry(text: string): Lock | undefined {
+  if (!/^(content-hash|lock-version) = "/m.test(text)) return
+  const pkgs: Pkg[] = []
+  const direct = new Set<string>()
+  const needed = new Set<string>()
+  for (const b of packages(text.replace(/^\[metadata\][^]*/m, ''))) {
+    const name = tomlOf(b, 'name')
+    if (!name) return
+    const part = (h: string) => b.split(new RegExp(`^\\[package\\.${h}\\]\\r?$`, 'm'))[1]?.split(/^\[/m)[0] ?? ''
+    for (const d of part('dependencies').matchAll(/^"?([\w.-]+)"? = /gm)) needed.add(pyName(d[1]))
+    pkgs.push({ name, version: tomlOf(b, 'version') ?? '', source: sourceOf(tomlOf(part('source'), 'url')) })
+  }
+  for (const p of pkgs) if (!needed.has(pyName(p.name))) direct.add(p.name) // it doesn't say what the project asks for, as yarn's 1 doesn't
   return { pkgs, direct }
 }
 

@@ -11,7 +11,7 @@ export type Collision = Overlap & { ws?: string; base?: string }
 // a lock file (core.ts' Done check and snapshot's, a conflict's hint: regenerate it, #C1)
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile\.lock|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|go\.sum|mix\.lock|Podfile\.lock|flake\.lock)$/
 // F19: the ones lockDiff.ts reads (its KINDS; here, so the window's first load needn't have them)
-export const lockReadable = (path: string) => /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|Gemfile\.lock)$/.test(path)
+export const lockReadable = (path: string) => /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|Gemfile\.lock|bun\.lock|uv\.lock|poetry\.lock)$/.test(path)
 // a changed file nobody reads line by line (the diff folds it: files.ts genMark): a lock file, or one whose
 // `git check-attr -z linguist-generated` answer (path NUL attribute NUL value NUL…) says set or true, Linguist's rule
 export function generatedOf(paths: string[], checkAttr: string): Set<string> {

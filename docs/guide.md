@@ -1520,7 +1520,7 @@ line, after the tab restarts.
   (when its turn ends). ⌘⏎ does the first that applies, Esc closes it. A changed image (PNG, JPEG, GIF, WebP, SVG)
   shows before and after, each with its size in pixels and bytes (one side when it's new or deleted), side by side,
   under a *Slider*, as an *Overlay* or as *Changes* (black is the same); click one for full size. Lines moved from one place to another
-  are muted, with *Moved to* or *Moved from* to jump to their other half. A lock file (npm, pnpm, yarn, Cargo, Bundler)
+  are muted, with *Moved to* or *Moved from* to jump to their other half. A lock file (npm, pnpm, yarn, Bun, Cargo, Bundler, uv, Poetry)
   opens on what it means: the direct packages, how many more came along, major bumps, and in red an install script or
   an address that isn't the usual registry's; *Ask the agent why*, or *Show raw diff*. *Revert* (in *Here* only): a hunk's header shows it on hover, and it takes that hunk back
   to the base. With Laki AI on, *Prompt?* beside it finds the sentence of yours that asked for that change (Laki AI
@@ -2210,7 +2210,8 @@ and a mind map start with their columns, quadrants and main idea). In the editor
 circle, one, many), *line* runs it stepped, straight or curved; drag its end onto another node or side to move it, and
 the dot on its middle to move that segment (a double click puts it back). A selected node's row changes its shape,
 fill and layer. A map of the whole diagram shows from 12 shapes on (its button, under the zoom, turns it on or off). *Tidy* lays every node out again along its arrows (*Tidy ↓* top down), ⌘Z and ⇧⌘Z undo and redo,
-⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. A node's *Link* (double click it)
+⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. *Copy Mermaid* and *Copy SVG*
+(in read mode too) take it to GitHub, Notion, Figma or a slide. A node's *Link* (double click it)
 points it at a workspace, a PR or a step of the spec's checklist (pick one, or paste a `laki://ws/…` link or a PR's
 address): the drawing then shows its state under the label (working, asks you, idle, merged, open, failed, done), a
 click opens it, and the diagram's head counts how many are done (*2 of 6 done*). A **brainstorm** is an idea to explore: write the idea, who it's for and

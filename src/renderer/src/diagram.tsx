@@ -15,6 +15,8 @@ import type { Diagram, DiagramEdge, DiagramNode } from './specmd'
 import { CONTAINERS, ENDS, LINES as LINE_KINDS, SEQ, layoutDiagram, refOk } from './specmd'
 import { ask, Icon as AppIcon, useNear } from './ui'
 import { type Guide, snap } from './snap'
+import { hexOf } from './color'
+import { diagramToMermaid, diagramToSvg, type Palette } from './diagramExport'
 
 export type { Diagram }
 
@@ -802,6 +804,27 @@ async function exportPng(nodes: FNode[]): Promise<Blob | null> {
   }
 }
 
+// F23: the theme's colors, as the SVG wants them
+function paletteNow(): Palette {
+  const cs = getComputedStyle(document.body)
+  const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!
+  const c = (k: string) => hexOf(x, cs.getPropertyValue('--sd-paper').trim(), cs.getPropertyValue(k).trim())
+  return { paper: c('--sd-paper'), ink: c('--sd-ink'), soft: c('--sd-soft'), fill: c('--sd-node-fill'), stroke: c('--sd-node-stroke'), edge: c('--sd-edge'), accent: c('--accent'),
+    accentFill: c('--sd-accent-fill'), zoneFill: c('--sd-zone-fill'), zoneStroke: c('--sd-zone-stroke'), fills: FILLS }
+}
+// the diagram as it's drawn now, for another app
+function CopyAs({ get }: { get: () => Diagram }) {
+  const [did, setDid] = useState('')
+  const copy = (what: string, text: (d: Diagram) => string) => void navigator.clipboard.writeText(text(get())).then(() => what, () => 'failed').then((w) => { setDid(w); setTimeout(() => setDid(''), 1500) })
+  const word = (what: string) => (did === what ? 'Copied' : did === 'failed' ? 'Not copied' : `Copy ${what}`)
+  return (
+    <>
+      {!KINDS[get().kind]?.catalog && <button onClick={() => copy('Mermaid', diagramToMermaid)} title="For GitHub, Notion or a README: its nodes and arrows as Mermaid text">{word('Mermaid')}</button>}
+      <button onClick={() => copy('SVG', (d) => diagramToSvg(d.nodes, d.edges, paletteNow()))} title="For Figma or a slide: the drawing in these colors">{word('SVG')}</button>
+    </>
+  )
+}
+
 // V33: the zoom buttons, and a map of the whole diagram at the right: by itself once it has MAP_FROM shapes, else by its
 // button; a drag in it moves the view
 const MAP_FROM = 12
@@ -1017,6 +1040,7 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
         {!catalog && <button onClick={() => tidy()} title="Lay every node out again, along its arrows">Tidy</button>}
         {KINDS[kind].dirs && <button onClick={() => tidy(dir === 'down' ? 'right' : 'down')} title="Lay it out the other way">{dir === 'down' ? 'Tidy →' : 'Tidy ↓'}</button>}
         <span className="grow" />
+        <CopyAs get={() => fromFlow(kind, nodes, edges, dir)} />
         <button onClick={() => void close()} title="Close (asks first when something isn't saved)">Close</button>
         <button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
@@ -1114,6 +1138,7 @@ export function DiagramViewer({ value, onClose, onNodeClick: click, title }: Vie
         <span className="eyebrow">{title ?? KINDS[value.kind]?.title ?? 'Diagram'}</span>
         <span className="hint">drag to pan · scroll or pinch to zoom · <kbd>Esc</kbd> closes</span>
         <span className="grow" />
+        <CopyAs get={() => fromFlow(value.kind, nodes, edges, value.dir)} />
         <button onClick={onClose}>Close</button>
       </div>
       {open && <ReadOnly.Provider value={true}>
