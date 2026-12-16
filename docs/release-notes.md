@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.98.0 · Dec 16, 2026
 
 - Resolve conflicts by hand: when git stops in a merge, a rebase or a cherry-pick, the status bar's ⚠ opens each conflicted file with *Mine*, *Theirs*, *Both*, *Edit*, or *Send this one to agent*; *Continue* goes on once none is left. *Mine* is always your branch, in a rebase too.
 - A workflow that asks you is in *Needs you*, in the menu bar's Inbox and on the notch's island, with its choices: answer it there. It counts on the Dock's badge, and *yes* or *no* to the talk key answers a harmless one.
