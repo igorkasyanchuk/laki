@@ -68,7 +68,7 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
   const blocks = [
     { type: 'section', text: { type: 'mrkdwn', text } },
     ...(opts.length ? [{ type: 'actions', elements: opts.map(o => ({ type: 'button', action_id: `laki_tap_${o.n}`, value: `${p.nonce}:${o.n}`, text: { type: 'plain_text', text: `${o.n}. ${o.label}`.slice(0, 70) }, ...(o.n === 1 && { style: 'primary' }) })) }] : []),
-    ...(more ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.taps === false ? 'A risky command: answer it in Laki on your Mac.' : 'Its other choices (always allow…): in Laki on your Mac.' }] }] : []),
+    ...(more ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.taps === false ? `${p.tab ? 'A risky command: answer' : 'Answer'} it in Laki on your Mac.` : 'Its other choices (always allow…): in Laki on your Mac.' }] }] : []),
   ]
   const refs: SlackRef[] = []
   for (const u of state.slack?.users ?? []) {

@@ -1481,7 +1481,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
         {part === 'folders' && <BotFolders b={b} />}
         {part === 'perms' && <BotPermissions b={b} />}
         {part === 'vault' && <BotVault b={b} />}
-        {part === 'tools' && <BotTools b={b} backend={backend} onPart={setPart} />}
+        {part === 'tools' && <BotTools b={b} backend={backend} projects={view.projects} onPart={setPart} />}
         {err && <div className="ai-err">{err}</div>}
       </div>
     </div>

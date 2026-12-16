@@ -90,7 +90,7 @@ const BASIC = /\b(basic|bearer)(\s+)[\w.~+/=-]{6,}/gi
 const DIGITS = /(['"`])(?=[^'"`\s]*\d)[^'"`\s]{4,}\1/g
 const BARE_VAR = /((?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY)[A-Z0-9_]*\s*[=:]\s*)(?!['"`$\s]|process\.|import\.meta|os\.|Deno\.).+$/
 const CODE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|[ch](pp|c)?|cs|php|sql|vue|svelte|scala|exs?|dart|lua|html|s?css)$/i
-const hide = (file: string, code: string) => code.replace(QUOTED, '$1$2••••$3').replace(BASIC, '$1$2••••').replace(DIGITS, '$1••••$1').replace(CODE.test(file) ? BARE_VAR : BARE, '$1••••').replace(BLOB, '••••')
+export const hide = (file: string, code: string) => code.replace(QUOTED, '$1$2••••$3').replace(BASIC, '$1$2••••').replace(DIGITS, '$1••••$1').replace(CODE.test(file) ? BARE_VAR : BARE, '$1••••').replace(BLOB, '••••')
 const BLOB = /[A-Za-z0-9+/=_-]{40,}/g // a key's middle, with no head of its block in sight
 // X26: Risk Hold: your stop phrases (settings.riskHold) in a changed line, in any case, spaces as one, whole words (drop isn't
 // in dropdown). A test's file never counts

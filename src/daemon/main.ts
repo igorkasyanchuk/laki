@@ -129,6 +129,7 @@ import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
 import { botToolTest } from './botTools.ts'
+import { preShip } from './preShip.ts'
 import * as consultMod from './consult.ts'
 import * as botRoute from './botRoute.ts'
 import { agentNo, agentSend, ANSWER_SAYS, bangNo, BOUND_PICKS, hiddenNo, notAgent, ownWs, remoteNo, stringOnly, takesFrom, turnsSeen, typed, wsRef, yours } from './rpcGates.ts'
@@ -359,6 +360,7 @@ const api = {
   botThread: (p: In<typeof botsMod.botThread>) => botsMod.botThread(p), // F9: a side thread's new, rename, close, open (the window's)
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run; call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
   ...botWork.botWorkApi,
+  preShip: (p: In<typeof preShip>) => preShip(p), // X31: Ship's Quick check, on this Mac's own model
   botToolTest: (p: In<typeof botToolTest>) => botToolTest(p), // U36: Settings › Tools' Test
   botExport: (p: In<typeof botKit.botExport>) => botKit.botExport(p), // K1, K2, K8: botKit.ts
   botImport: (p: In<typeof botKit.botImport>) => botKit.botImport(p),
@@ -655,6 +657,7 @@ const api = {
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }) }),
   fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
+  coverage: (p: In<typeof filesMod.coverage>) => filesMod.coverage(p), // F24
   fileSearch: (p: In<typeof filesMod.fileSearch>) => filesMod.fileSearch(p), // the finder's Text: git grep in the worktree
   fileSearchAll: (p: In<typeof filesMod.fileSearchAll>) => filesMod.fileSearchAll(p), // the finder's All in the project: each workspace's, grouped
   dbRead: (p: In<typeof filesMod.dbRead>) => filesMod.dbRead(p), // #1: a SQLite database's tables, a table's rows, a read-only query (db.ts)
@@ -1815,6 +1818,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools and Never ask: its Settings")
   if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
   if ((method === 'botProcOut' || method === 'botToolTest') && !app) throw new Error(`only Laki's window ${method === 'botProcOut' ? "reads a bot's command's output: its Activity" : "tests a bot's tools: its Settings › Tools"}`)
+  if (method === 'preShip' && !app) throw new Error("only Laki's window runs Ship's Quick check")
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)

@@ -7,7 +7,7 @@ import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
-import type { AiMsg, Plan, Preset } from '../../shared/types'
+import type { AiMsg, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { api, bridge, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
 import { recentGroups } from './fold'
@@ -371,7 +371,7 @@ export function BotVault({ b }: { b: BotView }) {
 }
 
 // A13: Settings › Tools: its own MCP servers (botTools.ts), an address or a command, with a secret of its vault by name
-const lineOf = (x: BotTool) => x.url ?? cmdLine([x.cmd!, ...(x.args ?? [])])
+const lineOf = (x: BotTool) => x.fromProject?.server ?? x.url ?? cmdLine([x.cmd!, ...(x.args ?? [])])
 const toolOf = (name: string, line: string, token: string, pass: string): BotTool => {
   const [cmd, ...args] = cmdWords(line)
   const vars = pass.split(/[\s,]+/).filter(Boolean)
@@ -379,7 +379,7 @@ const toolOf = (name: string, line: string, token: string, pass: string): BotToo
 }
 // U36: one of them: Test starts it as a turn would, says how many tools it has (a click lists them) or why it can't
 const POLICY_SAYS: Record<ToolPolicy, string> = { allow: 'Allow', ask: 'Ask', off: 'Off' }
-function ToolRow({ b, x, onEdit, onRemove, onPolicy }: { b: BotView; x: BotTool; onEdit: () => void; onRemove: () => void; onPolicy: (p?: Record<string, ToolPolicy>) => void }) {
+function ToolRow({ b, x, from, onEdit, onRemove, onPolicy }: { b: BotView; x: BotTool; from?: string; onEdit: () => void; onRemove: () => void; onPolicy: (p?: Record<string, ToolPolicy>) => void }) {
   const [got, setGot] = useState<BotToolTest>()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -399,6 +399,7 @@ function ToolRow({ b, x, onEdit, onRemove, onPolicy }: { b: BotView; x: BotTool;
       <div className="bot-routine">
         <span className="bot-text">
           <b className="mono">{x.name}</b>
+          {x.fromProject && <span className="tag small" data-tip="A project's MCP server, as its settings have it now; it runs in this bot's sandbox">linked · {from ?? 'a project that is gone'}</span>}
           <span className="muted small">{[lineOf(x), x.token && `with ${x.token}`].filter(Boolean).join(' · ')}</span>
         </span>
         {got && (
@@ -451,10 +452,13 @@ function ToolRow({ b, x, onEdit, onRemove, onPolicy }: { b: BotView; x: BotTool;
     </div>
   )
 }
-export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBackend; onPart: (part: 'perms' | 'vault') => void }) {
+export function BotTools({ b, backend, projects, onPart }: { b: BotView; backend: AiBackend; projects: View['projects']; onPart: (part: 'perms' | 'vault') => void }) {
   const [err, setErr] = useState('')
-  const [form, setForm] = useState<{ was?: string; name: string; line: string; token: string; pass: string } | null>(null)
+  const [form, setForm] = useState<{ was?: string; from?: BotTool['fromProject']; name: string; line: string; token: string; pass: string } | null>(null)
+  const [menu, openMenu] = useMenu()
   const tools = b.tools ?? []
+  // A32: the servers of the projects it works in, ones it has no link to yet
+  const links = projects.filter(p => !p.kind && !p.host && (!b.projects?.length || b.projects.includes(p.id))).flatMap(p => ((p.config as ProjectConfig | undefined)?.mcp ?? []).filter(s => !tools.some(x => x.fromProject?.project === p.id && x.fromProject.server === s.name)).map(s => ({ p, s })))
   const put = (next: BotTool[]) => (setErr(''), api.call('botSet', { id: b.id, tools: next.length ? next : null }).then(() => setForm(null), fail(setErr)))
   // its picks stay with it; another command or address is another server: what was allowed asks again
   const policyAfter = (was: BotTool | undefined, line: string) => (p => p && (was && lineOf(was) === line ? p : (Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === 'allow' ? 'ask' : v])) as Record<string, ToolPolicy>)))(was?.toolPolicy)
@@ -462,7 +466,7 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
     if (!form) return
     const line = form.line.trim()
     const policy = policyAfter(tools.find(x => x.name === form.was), line)
-    void put([...tools.filter(x => x.name !== form.was), { ...toolOf(form.name.trim(), line, form.token, form.pass), ...(policy && { toolPolicy: policy }) }])
+    void put([...tools.filter(x => x.name !== form.was), { ...(form.from ? { name: form.name.trim(), fromProject: form.from, ...(form.token && { token: form.token }) } : toolOf(form.name.trim(), line, form.token, form.pass)), ...(policy && { toolPolicy: policy }) }])
   }
   const off = !AI_CLIS.includes(backend) ? 'They need an agent to run on (claude -p, codex exec…): on this one they are kept, not used. Runs with picks it.' : (b.level ?? 'laki') === 'laki' ? 'At Laki only they are off: it has Laki’s tools alone. They are on at Ask me and Full.' : ''
   return (
@@ -479,12 +483,12 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
         </p>
       )}
       {tools.map(x => (
-        <ToolRow key={JSON.stringify({ ...x, toolPolicy: undefined })} b={b} x={x} onPolicy={p => void put(tools.map(y => (y === x ? { ...y, toolPolicy: p } : y)))} onEdit={() => setForm({ was: x.name, name: x.name, line: lineOf(x), token: x.token ?? '', pass: (x.pass ?? []).join(' ') })} onRemove={() => void put(tools.filter(y => y !== x))} /> // changed: its last test is gone
+        <ToolRow key={JSON.stringify({ ...x, toolPolicy: undefined })} b={b} x={x} from={projects.find(p => p.id === x.fromProject?.project)?.name} onPolicy={p => void put(tools.map(y => (y === x ? { ...y, toolPolicy: p } : y)))} onEdit={() => setForm({ was: x.name, from: x.fromProject, name: x.name, line: lineOf(x), token: x.token ?? '', pass: (x.pass ?? []).join(' ') })} onRemove={() => void put(tools.filter(y => y !== x))} /> // changed: its last test is gone
       ))}
       {form ? (
         <div className="bot-routine-new">
           <input value={form.name} maxLength={32} placeholder="github" aria-label="Name" onChange={e => setForm({ ...form, name: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} />
-          <input value={form.line} className="mono" placeholder="https://example.com/mcp, or npx -y some-mcp-server" aria-label="Address or command" onChange={e => setForm({ ...form, line: e.target.value })} />
+          <input value={form.line} disabled={!!form.from} className="mono" placeholder="https://example.com/mcp, or npx -y some-mcp-server" aria-label="Address or command" onChange={e => setForm({ ...form, line: e.target.value })} />
           <select aria-label="Secret" value={form.token} onChange={e => setForm({ ...form, token: e.target.value })}>
             <option value="">No token</option>
             {(b.vault ?? []).map(v => (
@@ -493,7 +497,7 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
               </option>
             ))}
           </select>
-          {!/^https?:/i.test(form.line) && <input value={form.pass} className="mono" placeholder="Variables it gets (NODE_EXTRA_CA_CERTS)" aria-label="Variables it gets" data-tip="A command gets PATH, HOME and the like of this Mac's environment, and the ones you name here" onChange={e => setForm({ ...form, pass: e.target.value })} />}
+          {!form.from && !/^https?:/i.test(form.line) && <input value={form.pass} className="mono" placeholder="Variables it gets (NODE_EXTRA_CA_CERTS)" aria-label="Variables it gets" data-tip="A command gets PATH, HOME and the like of this Mac's environment, and the ones you name here" onChange={e => setForm({ ...form, pass: e.target.value })} />}
           <p className="muted small">
             A token comes from its{' '}
             <button type="button" className="link" onClick={() => onPart('vault')}>
@@ -509,10 +513,18 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
           </div>
         </div>
       ) : (
-        <button disabled={tools.length >= BOT_TOOLS} onClick={() => setForm({ name: '', line: '', token: '', pass: '' })}>
-          <Icon name="plus" size={12} /> Add a tool
-        </button>
+        <div className="bot-rt-starters">
+          <button disabled={tools.length >= BOT_TOOLS} onClick={() => setForm({ name: '', line: '', token: '', pass: '' })}>
+            <Icon name="plus" size={12} /> Add a tool
+          </button>
+          {links.length > 0 && (
+            <button disabled={tools.length >= BOT_TOOLS} data-tip="An MCP server one of its projects has already: it follows that project's settings" onClick={e => openMenu(e, links.map(({ p, s }) => ({ label: s.name, hint: p.name, icon: 'link', run: () => setForm({ from: { project: p.id, server: s.name }, name: s.name.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 32), line: s.name, token: (b.vault ?? []).find(v => s.env && Object.hasOwn(s.env, v.name))?.name ?? '', pass: '' }) })))}>
+              <Icon name="link" size={12} /> Link from project…
+            </button>
+          )}
+        </div>
       )}
+      {menu}
       {err && <div className="ai-err">{err}</div>}
     </div>
   )

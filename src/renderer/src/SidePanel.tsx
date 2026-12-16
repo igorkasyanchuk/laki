@@ -19,6 +19,8 @@ import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spa
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import type { Deck } from '../../daemon/slides'
+import type { Coverage } from '../../shared/lcov'
+import { useCoverage } from './Covered'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
 import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
@@ -74,6 +76,7 @@ export type PanelApi = {
   prFiles: () => Promise<PRFiles> // its files' Viewed boxes, as you ticked them on GitHub
   setViewed: (path: string, viewed: boolean, id: string) => Promise<unknown>
   read: (path: string, base?: boolean, uncommitted?: boolean) => Promise<FileContent> // base: as it was where the changes start (an image; uncommitted: HEAD's)
+  coverage?: (paths: string[]) => Promise<Coverage | null> // F24: the workspace's LCOV report for these files; null: none
   lock?: (path: string, manifest: boolean, uncommitted?: boolean) => Promise<LockDiff | undefined> // F19: a changed lock file as packages; manifest: its package.json… is among the changes
   prFile: (path: string, head?: string) => Promise<FileContent> // as the PR's head commit has it (the PR's diff's expand arrows; head: that diff's own, U2)
   agents: { id: string; name: string }[] // the workspace's live agent tabs, the one to send to first
@@ -420,6 +423,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   // expand arrows (the full review's): the worktree's file, or the PR head's for the PR's diff
   const keys = useMemo(() => new Map([...byFile].map(([p, fd]) => [p, `${all}#${fd.hunks.join('\n')}`])), [byFile, all]) // once per diff: the arrows ask it often
   const annotsAll = useAnnots(wsApi)
+  const cov = useCoverage(wsApi, d?.files, !all)
   const annots = scope === 'pr' || inTurn ? NO_ANNOTS : annotsAll // P6: on the worktree's lines: not a PR's diff or a turn's
   const rendered = useRendered() // #3: a Markdown file as it reads (MdDiff.tsx)
   const xp = useExpand(p => (all ? api.prFile(p, d?.head) : api.read(p)), p => !inTurn && !IMAGE.test(p) && !/^[AD?]/.test(files.find(f => f.path === p)?.status ?? 'A'), p => keys.get(p) ?? '') // a turn's: its files as it left them aren't read
@@ -472,6 +476,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                   <span className="add">+{f.add}</span> <span className="del">−{f.del ?? 0}</span>
                 </span>
               )}
+              {cov.pill(f.path, byFile.get(f.path))}
               {viewedOf(f.path) && (
                 <label className="sp-viewed" data-tip={viewedOf(f.path) === 'VIEWED' ? 'Viewed (on GitHub too): untick to show it again' : 'Mark viewed, as on GitHub'} onClick={e => e.stopPropagation()}>
                   <input type="checkbox" checked={viewedOf(f.path) === 'VIEWED'} onChange={e => mark(f.path, e.target.checked)} />
@@ -499,7 +504,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                         md={rendered.on(f.path) && !all && !inTurn ? { path: f.path, read: api.read, gone: f.status[0] === 'D' } : undefined}
                         fd={fdx}
                         split={split}
-                        cls={l => (l.ctx ? 'dl dl-ctx' : lineClass(l, rv.picked(f.path, l))) + annotClass(annotsOn(annots, f.path, l))}
+                        cls={l => (l.ctx ? 'dl dl-ctx' : lineClass(l, rv.picked(f.path, l))) + annotClass(annotsOn(annots, f.path, l)) + cov.cls(f.path, l)}
                         row={l => (l.ctx ? {} : { onMouseDown: rv.noSelect, onClick: e => pick(f.path, l, e) })}
                         head={l => (
                           <>

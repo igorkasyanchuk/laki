@@ -45,7 +45,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/artPick.ts` | #3, Comment on an HTML artifact: `ART_PICK`, the picker main.ts' `artifactPage` adds on `?pick=1` (a hover outline; a click numbers a part and posts its selector, markup and words to the viewer), `pickOf` (the viewer's check of that message), `artNotes` (the message for the agent) |
 | `src/shared/caps.ts` | namespaced method names (`RPC_NAMES`: `note.list` → `noteList`, resolved first in main.ts' `call()`; `oldName`), the daemon's `CAPS` (the view's `caps`, `ping { caps: true }`) and `hasCap` (an older daemon by `CAP_SINCE`'s API numbers): `docs/rpc-namespaces.md` |
 | `src/shared/conflict.ts` | a conflicted file's markers read into places (merge and diff3, CRLF) and written back with each one's pick; markers that can't be read for sure: none |
-| `src/shared/lockDiff.ts` | a lock file's change as packages (npm's 1 to 3, pnpm's, yarn's, Cargo's, Bundler's): direct or not, a major, an install script, another source; can't be read or too big: none |
+| `src/shared/lcov.ts` | F24: an LCOV report against a diff (`parseLcov`, `covered`, `askTests`): files.ts `coverage` reads it, Covered.tsx draws it |
+| `src/shared/lockDiff.ts` | a lock file's change as packages (npm's 1 to 3, pnpm's, yarn's, Cargo's, Bundler's, uv's, Poetry's, Bun's): direct or not, a major, an install script, another source; can't be read or too big: none |
 | `src/shared/types.ts` | view types shared by daemon, CLI and renderer |
 | `src/shared/tray.ts` | Q8: the menu bar icon's state (`stateOf`: idle, working, waiting, blocked), its tooltip and title, its four template pictures (`trayBitmap`); the Inbox's items (`inboxOf`, `inboxCards`) and a finished one's Peek (`peekOf`, `peekOk`) |
 | `src/shared/logSummary.ts` | R9: daemon.log's last 24 hours by shape (`summarizeLog`: numbers, addresses, ports, ids and paths as placeholders, "N more in the last minute" folded in, the top 5, 100 or more flagged), for `laki doctor` and Copy diagnostics (core.ts `doctor`'s `logs`) |
@@ -60,6 +61,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/paths.ts` | F6: a project's folders in a monorepo: `pathsOf` (tidied, safe ones only), `inPaths` (Changes' and Review's filter), `inCone` (what git checks out for them) |
 | `src/shared/pageTheme.ts` | V26: a bot's HTML page in the app's colors, pure: `pageQuery` (its frame's address), `themedPage` (each color checked, a `<style>` before the page's own) |
 | `src/shared/mdDiff.ts` | #3: a Markdown diff as it reads, pure: `oldOf` (the file before: the new one with the diff undone), `mdBlocks`, `mdDiff` (blocks matched, changed ones paired), `wordOps` |
+| `src/shared/preShip.ts` | X31: Ship's Quick check: the brief a small model reads (`preShipBrief`, 6,000 characters, masked) and its answer (`preShipNotes`) |
+| `src/shared/moved.ts` | V28: a diff's lines that only moved (`movedBlocks`) |
 | `src/shared/walk.ts` | the Review tab's Walk through (R13): a diff's hunks (`hunksOf`, `hunkKey`), what the model reads (`walkInput`, 200 KB), its answer's strict check (`walkCheck`), the fold that puts every hunk in one step (`walkFold`, Everything else), `riskOf`, a finished card's one line (`topRiskLine`, masked); the daemon's `reviewSteps` (ai.ts) |
 | `src/shared/achievements.ts` | the achievements (54): their groups, words, where each is done, and what earns each (a call, a page, the view) |
 | `src/shared/settingsMap.ts` | Settings' sections and each setting's title and words (`FIND`): the page's *Find a setting* and Laki AI's `laki_settings_find` (`skillTools`: where it is, a `laki://settings/<section>?spot=` link, matching plain values, never `SAID_NOT`'s) |

@@ -4,6 +4,8 @@
 // the turn's, for its nonce), so the config its CLI gets holds neither a token nor where it goes. A token is a secret
 // of its vault, by name: read from the Keychain as the turn starts, given to a command as $NAME, to an address as
 // Authorization: Bearer, only when that secret's sites hold it
+// A32: or one of a project's servers, linked (fromProject): as the project has it now, for a bot that works there, in
+// the bot's sandbox all the same
 // ponytail: an address speaks MCP's Streamable HTTP only (no old SSE endpoint, no messages it sends unasked, no OAuth)
 import type { ChildProcess } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
@@ -11,6 +13,7 @@ import { isAbsolute, join } from 'node:path'
 import { Duplex } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { keptEnv, secretLooking, secretValue } from '../shared/env.ts'
+import { mcpHomed } from '../shared/mcp.ts'
 import { printed } from '../shared/modelParse.ts'
 import { secretsIn } from '../shared/secrets.ts'
 import { BOT_TOOLS, type Bot, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy } from '../shared/types.ts'
@@ -40,6 +43,24 @@ function urlOf(b: Bot, name: string, raw: string, token?: string) {
   if (v && !siteFor(v, u)) throw new Error(`${name}: ${token} is not for ${u.host}: its sites are ${v.sites.join(', ')}`)
   return u.toString()
 }
+// A32: where a linked one goes: the project's server as its settings have it now, checked as one typed here is; why not,
+// when the bot doesn't work in that project (any more), or it's gone. env: what the project gives it, never a secret:
+// that one comes from the bot's vault, by the same name
+function linked(b: Bot, x: BotTool): BotTool & { env?: Record<string, string> } {
+  const f = x.fromProject
+  if (!f) return x
+  const p = state.projects.find(q => q.id === f.project && !q.kind && !q.host && !q.archived)
+  if (!p || (b.projects?.length && !b.projects.includes(p.id))) throw new Error(`${x.name}: ${b.name} doesn't work in ${p ? p.name : 'its project'}: its Settings › Projects`)
+  const s = p.config?.mcp?.find(m => m.name === f.server)
+  if (!s) throw new Error(`${x.name}: ${p.name} has no server ${f.server} now`)
+  const own = Object.entries(s.env ?? {}).filter(([k]) => k !== x.token)
+  const secret = own.find(([k, v]) => secretLooking(k) || secretValue(v))
+  if (secret) throw new Error(`${x.name}: ${secret[0]} is a secret of ${p.name}. Add one named ${secret[0]} to ${b.name}'s Vault, and pick it here`)
+  const { args } = mcpHomed({ name: s.name, args: s.args }, homedir())
+  const to = toolsOf(b, [{ name: x.name, ...(s.url ? { url: s.url } : { cmd: s.command, args }), token: x.token }])![0]
+  return { ...to, ...(own.length && { env: Object.fromEntries(own) }) }
+}
+const sameLink = (a: BotTool, f: BotTool['fromProject'], token: string) => a.fromProject?.project === f?.project && a.fromProject?.server === f?.server && (a.token ?? '') === token
 // A29: its toolPolicy: names to allow, ask or off, POLICIES at most; {} too (each of its tools asks)
 const POLICIES = 300
 function policyOf(name: string, v: unknown): Record<string, ToolPolicy> | undefined {
@@ -60,9 +81,18 @@ export function toolsOf(b: Bot, v: unknown): BotTool[] | undefined {
     const [name, url, raw, token] = [x?.name, x?.url, x?.cmd, x?.token].map(s => (typeof s === 'string' ? s.trim() : ''))
     if (!NAME.test(name)) throw new Error("a tool's name: small letters, digits and -, 32 at most, not laki…")
     if (out.some(y => y.name === name)) throw new Error(`two tools named ${name}`)
+    const policy = policyOf(name, x.toolPolicy)
+    if (x?.fromProject !== undefined && x.fromProject !== null) {
+      const { project, server } = x.fromProject as Record<string, unknown>
+      if (url || raw || typeof project !== 'string' || typeof server !== 'string') throw new Error(`${name}: an address, a command or a project's server, one of them`)
+      const t: BotTool = { name, fromProject: { project, server }, ...(token && { token }) }
+      // one already here stays while its project is out of reach: off, and it says why; the others can still be changed
+      if (!b.tools?.some(y => sameLink(y, t.fromProject, token))) linked(b, t)
+      out.push({ ...t, ...(policy && { toolPolicy: policy }) })
+      continue
+    }
     if (!url === !raw) throw new Error(`${name}: an address (https://…) or a command, one of them`)
     const args = Array.isArray(x.args) ? x.args.map(String) : []
-    const policy = policyOf(name, x.toolPolicy)
     if (secretsIn([url, raw, ...args].join('\n')).length) throw new Error(`${name}: a secret in it. Keep it in Settings › Vault, and pick it there`)
     if (url) {
       out.push({ name, url: urlOf(b, name, url, token), ...(token && { token }), ...(policy && { toolPolicy: policy }) })
@@ -157,13 +187,14 @@ export function toolGate(sock: Duplex, policy: () => Record<string, ToolPolicy> 
 
 // one of them as a turn reaches it: its command in the bot's sandbox, or its address, behind a bridge of its own. keyFile:
 // a 0600 file of the nonce; spawned: its command as it runs; err: what that says on stderr
-async function toolBridge(b: Bot, x: BotTool, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void, err?: (text: string) => void, gate?: (sock: Duplex) => Duplex): Promise<Bridge> {
+async function toolBridge(b: Bot, tool: BotTool, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void, err?: (text: string) => void, gate?: (sock: Duplex) => Duplex): Promise<Bridge> {
+  const x = linked(b, tool)
   const url = x.url && urlOf(b, x.name, x.url, x.token) // its secret's sites may have changed since
   const key = x.token ? valueOf(b, x.token) : undefined
   if (x.token && !key) throw new Error(`its secret ${x.token} can't be read now`)
   if (url) return mcpBridge(sock => httpMcp(sock, x.name, url, key ? { name: x.token!, value: key } : undefined), keyFile, undefined, gate)
   const run = box.wrap(x.cmd!, x.args ?? [], { tool: true })
-  const br = await mcpBridge({ command: run.cmd, args: run.args, cwd: box.work, cleanEnv: true, env: { ...keptEnv(process.env, x.pass), ...box.env, ...(key && { [x.token!]: key }) }, err }, keyFile, spawned, gate).catch(e => {
+  const br = await mcpBridge({ command: run.cmd, args: run.args, cwd: box.work, cleanEnv: true, env: { ...keptEnv(process.env, x.pass), ...x.env, ...box.env, ...(key && { [x.token!]: key }) }, err }, keyFile, spawned, gate).catch(e => {
     run.done()
     throw e
   })

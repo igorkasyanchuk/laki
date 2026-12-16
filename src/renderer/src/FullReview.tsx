@@ -32,6 +32,7 @@ import './review.css'
 import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
 import { ReviewMap } from './ReviewMap'
+import { useCoverage } from './Covered'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
 
@@ -477,6 +478,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   }
   // P6: extensions' notes on lines, each added as a comment of yours (its words, its fix) to send with the rest
   const annotsAll = useAnnots(wsApi)
+  const cov = useCoverage(wsApi, d?.files, !all)
   const annots = all ? NO_ANNOTS : annotsAll // the worktree's lines: not a PR's diff
   const noteOf = (path: string, a: Annot, l: DiffLine): ReviewNote => ({ id: Math.random().toString(36).slice(2), path, line: a.line, side: 'RIGHT', body: `${a.name}: ${a.text}${a.fix ? `\nFix: ${a.fix}` : ''}`, quote: l.text })
   const addAnnot = (path: string, a: Annot, l: DiffLine) => (setNotes(n => [...n, noteOf(path, a, l)]), setSide('mine'), hideNotes(false))
@@ -1064,6 +1066,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                       <span className="add">+<Num value={f.add} /></span> <span className="del">−<Num value={f.del ?? 0} /></span>
                     </span>
                   )}
+                  {cov.pill(f.path, byFile.get(f.path))}
                   {/* the secondary buttons: shown on the row's hover and keyboard focus, always for a pinned file and the one
                       the keys are on (here); hidden by opacity, so their room stays and Tab still reaches them. A touch
                       screen: one ⋯ with the same, as a menu */}
@@ -1113,7 +1116,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                       md={rendered.on(f.path) && !all ? { path: f.path, read: readOf, gone: f.status[0] === 'D' } : undefined}
                       fd={fdx}
                       split={split}
-                      cls={l => (l.ctx ? 'dl dl-ctx' : lineClass(l, rv.picked(f.path, l))) + annotClass(annotsOn(annots, f.path, l))}
+                      cls={l => (l.ctx ? 'dl dl-ctx' : lineClass(l, rv.picked(f.path, l))) + annotClass(annotsOn(annots, f.path, l)) + cov.cls(f.path, l)}
                       row={l => (l.ctx ? ctxAttrs(f.path, l) : lineAttrs(f.path, l))}
                       head={l => (
                         <>

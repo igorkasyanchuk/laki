@@ -10,12 +10,13 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
+import { type Coverage, LCOV_MAX, parseLcov } from '../shared/lcov.ts'
 import { LOCK_MAX, type LockDiff, lockDiff } from '../shared/lockDiff.ts'
 import { type Collision, generatedOf, lockReadable, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { FILE_MAX } from '../shared/types.ts'
-import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, prOf, q, run, save, shellCwd, state, within, wsLog } from './core.ts'
+import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, prOf, q, run, save, shellCwd, state, trustedCfg, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
 import { away, broken, hostUp, live, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
@@ -1149,6 +1150,30 @@ async function lockRead(ws: Workspace, abs: string, uncommitted: boolean, manife
   const lock = before === undefined ? undefined : lockDiff(before, after, rel, manifest)
   return { size, ...(lock && { lock }) }
 }
+// F24: the workspace's LCOV report, for the diff's files: the trusted .laki.json's `coverage`, else the usual two; null:
+// none there. Only read, never run for. ponytail: this Mac's only, as lockRead
+const LCOV = ['coverage/lcov.info', 'lcov.info']
+export async function coverage(o: { ws: string; paths?: unknown }): Promise<Coverage | null> {
+  const ws = findWs(o.ws)
+  if (ws.host) return null
+  const want = new Set((Array.isArray(o.paths) ? o.paths : []).filter((p): p is string => typeof p === 'string').slice(0, 500))
+  const own = trustedCfg(findProject(ws.project)).coverage
+  for (const path of typeof own === 'string' && own.trim() ? [own.trim()] : LCOV) {
+    const abs = resolve(ws.path, path)
+    if (!existsSync(abs)) continue
+    const st = await stat(inside(ws, path))
+    if (!st.isFile() || st.size > LCOV_MAX) continue
+    const found = parseLcov(await readFile(abs, 'utf8'), [...new Set([ws.path, realpathSync(ws.path)])], want, path)
+    const files: Coverage['files'] = {}
+    for (const [f, c] of found) {
+      const at = await stat(join(ws.path, f)).then(s => s.mtimeMs, () => Infinity)
+      files[f] = { ...c, ...(at > st.mtimeMs && { old: true }) }
+    }
+    return { path, at: st.mtimeMs, files }
+  }
+  return null
+}
+
 export async function fileRead(o: { ws: string; path: string; base?: boolean; storage?: boolean; uncommitted?: boolean; media?: boolean; stat?: boolean; all?: boolean; lock?: { manifest?: boolean } }) { // lock: F19, a lock file's change as packages (lockDiff), never its text; stat: its size and time only (an open artifact's look for a change)
   let ws = findWs(o.ws)
   if (o.storage) {

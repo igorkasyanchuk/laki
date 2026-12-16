@@ -4,6 +4,7 @@
 
 import type { ParamsOf } from '../../shared/api'
 import { aiOn, type Annotations, type Blame, type TurnKept, type View, type WorkspaceView } from '../../shared/types'
+import type { Coverage } from '../../shared/lcov'
 import type { LockDiff } from '../../shared/lockDiff'
 import type { ReviewNote } from '../../shared/reviewNotes'
 import type { Walk } from '../../shared/walk'
@@ -63,6 +64,7 @@ export function panelApisOf(r: PanelApisIn) {
     setViewed: (path, viewed, id) => api.call('prViewed', { ws: w.id, path, viewed, id }),
     read: (path, base, uncommitted) => api.call<FileContent>('fileRead', { ws: w.id, path, base, uncommitted }),
     lock: (path, manifest, uncommitted) => api.call<{ lock?: LockDiff }>('fileRead', { ws: w.id, path, uncommitted, lock: { manifest } }).then(r => r.lock),
+    coverage: paths => api.call<Coverage | null>('coverage', { ws: w.id, paths }),
     prFile: (path, head) => api.call<FileContent>('prFile', { ws: w.id, path, ...(head && { head }) }),
     // the workspace's live agent tabs, the focused one first: where a comment or the full review's go
     agents: (ts => [...ts.filter(t => t.id === tabByWs[w.id]), ...ts.filter(t => t.id !== tabByWs[w.id])])((view?.tabs ?? []).filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')).map(t => ({ id: t.id, name: t.name })),

@@ -1100,6 +1100,25 @@ export async function aiComplete(o: { model?: string; prompt: string; system?: s
 // ChatGPT's apps, a browser, the screen. -c, not --disable: an older codex takes it and says nothing of a name it lacks
 const CODEX_TOOLS = ['shell_tool', 'unified_exec', 'apps', 'browser_use', 'computer_use']
 
+// Apple's model on this Mac, in the log with the other calls; never another backend (aiOnce's fastElse is aiOnce's own: X31 has none)
+export async function aiHere(apple: string, o: { system: string; prompt: string; ask: string; signal?: AbortSignal; onCall?: (c: AiCall, text: string) => void }): Promise<string> {
+  const c: AiCall = { at: Date.now(), backend: 'apple', model: 'on this Mac', in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
+  let said = ''
+  try {
+    said = await appleOnce(apple, o)
+    c.ok = true
+    return said
+  } catch (e) {
+    c.error = (e as Error).message
+    throw new Error(`${APPLE_NAME}: ${c.error}`)
+  } finally {
+    c.ms = Date.now() - c.at
+    o.onCall?.(c, said)
+    try {
+      logCall(c)
+    } catch {}
+  }
+}
 // one question, one answer, outside any chat and with no tools (memory's compaction, Done check's review): Settings ›
 // AI's backend, OpenRouter through aiComplete, or claude -p / codex exec with nothing but the prompt: no tools, no MCP
 // server, not the user's config (their preset's account and env, as the chat's); logged among Laki AI's calls. preset:
@@ -1115,24 +1134,12 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const userCfg = !!o.perm
   const backend: AiBackend = o.preset?.agent ?? o.via?.backend ?? s.backend ?? 'openrouter' // via: Settings › AI › Backends' Test
   const apple = !agent && o.fast && !userCfg && !o.read && s.fastOn === 'apple' ? appleBin() : undefined // F18: none here (Linux, a build without it): as if off
-  if (apple) {
-    const c: AiCall = { at: Date.now(), backend: 'apple', model: 'on this Mac', in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
-    let said = ''
+  if (apple)
     try {
-      said = await appleOnce(apple, o)
-      c.ok = true
-      return said
+      return await aiHere(apple, o)
     } catch (e) {
-      c.error = (e as Error).message
-      if (!s.fastElse || o.signal?.aborted) throw new Error(`${APPLE_NAME}: ${c.error}`)
-    } finally {
-      c.ms = Date.now() - c.at
-      o.onCall?.(c, said)
-      try {
-        logCall(c)
-      } catch {}
+      if (!s.fastElse || o.signal?.aborted) throw e
     }
-  }
   const fast = (!agent && o.fast && s.fastModels?.[backend]?.trim()) || undefined // a quick helper's model (Settings › AI › Fast model)
   if (isAgent(backend) && !agentOn(state.settings, backend)) throw new Error(agentOffSaid(backend)) // a consult's, the Done check's, Laki AI's on it
   if (backend === 'openrouter' || backend === 'endpoint') return (r => (o.onCall?.({ at: Date.now(), backend, model: r.model ?? backend, in: 0, out: 0, ms: 0, tools: 0, ok: true, ask: o.ask.slice(0, 120), cost: r.cost }, r.text), r.text))(await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast, ...(o.via && { backend }) })) // onCall: its cost (R11's summary); ai-calls.jsonl has the rest

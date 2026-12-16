@@ -144,6 +144,7 @@ export const GATES: Record<string, Gate> = {
   botNew: { who: 'from', agent: { no: "make a bot (a bot's own tool: a card the user answers)" }, remote: 'answer' },
   botShell: { who: 'from', agent: { no: "a bot's shell (its own tool, laki_bot_run)" }, remote: 'answer' },
   botProcStop: { who: 'from', agent: { no: "stop a bot's command (the user's Stop in its Activity)" }, remote: 'answer' },
+  preShip: { who: 'from', agent: { no: "run Ship's Quick check (the user's, in the Ship sheet)" }, remote: 'no' }, // X31
   botToolTest: { who: 'from', agent: { no: "start a bot's tool (the user's Test in its Settings)" }, remote: 'no' },
   botProcOut: { who: 'from', agent: { no: "read a bot's command's output (the user's Log in its Activity)" }, remote: 'no' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
@@ -243,6 +244,7 @@ export const GATES: Record<string, Gate> = {
   events: { who: 'from', agent: 'ok', remote: 'no' },
   failDismiss: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   fileNew: { who: 'from', agent: 'own', remote: 'full' },
+  coverage: { who: 'from', agent: 'own', remote: 'answer', read: true }, // F24: an LCOV report that's there
   fileRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   fileSave: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: its own workspace's folder, or none (_global)
   fileSearch: { who: 'from', agent: 'own', remote: 'answer', read: true },

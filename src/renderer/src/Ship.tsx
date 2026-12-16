@@ -14,6 +14,7 @@ import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplat
 import { Modal } from './panels'
 import { dragHeight, flickTo, nearestOf, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
+import { QuickCheck } from './QuickCheck'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 import { haptic } from './haptic'
@@ -259,6 +260,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             </Fragment>
           ))}
         </div>
+        <QuickCheck call={call} ws={ws.id} left={all.filter(f => !on.has(f.path)).map(f => f.path)} onFile={p => (all.some(f => f.path === p) ? () => (setDet('full'), setOpen(p)) : undefined)} />
         {err && <div className="warn small">{err}</div>}
         {bodyDone && <div className="muted small">{bodyDone}</div>}
         {pick && (

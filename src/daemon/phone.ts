@@ -67,7 +67,7 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
 function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
-  const sl = !!t.sl && !!ask?.tab && o.slTaps !== false // X9: an agent's ask only, never a risky command's or one with a secret in it
+  const sl = !!t.sl && !!(ask?.tab || ask?.flow) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
   const nonce = ask && p.options?.length && (hook || tg || sl) ? randomBytes(8).toString('hex') : undefined
   if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
   const what = o.what ?? p.tab
@@ -232,11 +232,11 @@ export async function phoneTick() {
 
 // a tap on a pushed button (Telegram's, ntfy's, a Web Push notification's action): the ask it was for, if it still asks
 // the same, answered as a click in Laki would; what it did (Picked: …), else undefined. Telegram's (tg): an agent's ask
-// or a run's question its push had buttons for (M6: workflow.ts quickWait, never a confirm: it may merge), never remote
+// or a run's question its push had buttons for (M6: workflow.ts quickWait, never a confirm: it may merge), Slack's (sl) the same (M11), never remote
 // access's Keep (gates.ts TELEGRAM_OK has neither: send says which, tg)
 export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string | undefined> {
   const a = awaiting.get(tap.nonce)
-  if (!a || (tg && (!(a.tab || a.flow) || !a.tg)) || (sl && (!a.tab || !a.sl))) return // X9: Slack's, an agent's ask it had buttons for
+  if (!a || (tg && (!(a.tab || a.flow) || !a.tg)) || (sl && (!(a.tab || a.flow) || !a.sl))) return // X9, M11: Slack's, an ask it had buttons for
   awaiting.delete(tap.nonce) // taken: a second tap of it finds nothing
   // its message says what became of it (said: what was picked; none: it moved on, or failed), its buttons gone
   const done = <S extends string | undefined>(said: S) => (awaiting.set(tap.nonce, a), gone(tap.nonce, said), said)
@@ -290,13 +290,13 @@ export function flowPhone(name: string, ws: string | undefined, what: string, te
 // remote access's page, while it runs and isn't open to anyone with the link (remote.ts sets it): its origin only, never
 // the link's token or key, nor a PIN
 export const remotePage: { fn?: () => string | undefined } = {}
-export function flowAsk(run: { id: string; name: string; ws?: string; quick?: boolean /* quickWait: Telegram may answer it */ }, question: string, options: string[], show?: string) {
+export function flowAsk(run: { id: string; name: string; ws?: string; quick?: boolean /* quickWait: Telegram and Slack may answer it */ }, question: string, options: string[], show?: string) {
   const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
   const t = rowOf(to('waiting'), 'ask') // a workflow's ask or stop: a question
-  if ((!t.hook && !t.tg) || mutedWs(ws) || hidden(ws) || quiet(ws, true)) return
+  if ((!t.hook && !t.tg && !t.sl) || mutedWs(ws) || hidden(ws) || quiet(ws, true)) return
   const key = flowHooks.waitKey?.(run.id) // its block, question and choices, as phoneTick checks them
   const where = ws ? ws.name || ws.id : undefined
-  send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} asks you`, question: [question, show].filter(Boolean).join('\n').slice(0, 500), options: options.map((label, i) => ({ n: i + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, key } : undefined, { what: run.name, tgTaps: run.quick === true, tg: { url: undefined } }) // Telegram: buttons for a quick one (M6); the rest, a confirm's among them, its choices as text
+  send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} asks you`, question: [question, show].filter(Boolean).join('\n').slice(0, 500), options: options.map((label, i) => ({ n: i + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, key } : undefined, { what: run.name, tgTaps: run.quick === true, slTaps: run.quick === true, tg: { url: undefined } }) // Telegram: buttons for a quick one (M6); the rest, a confirm's among them, its choices as text
 }
 // a run parked at a breakpoint or a step (workflow.ts park): a waiting push, what it's parked before and a few of its
 // variables (masked: the caller's), Continue, Step and Stop as the webhook's taps and Telegram's (M6: not when what's
@@ -306,10 +306,10 @@ export function flowBreakPush(run: { id: string; name: string; ws?: string; proj
   const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
   const t = rowOf(to('waiting'), 'ask') // a workflow's ask or stop: a question
   const veiled = hidden(ws) || (!!state.settings?.recording && !!state.projects.find(p => p.id === run.project)?.private)
-  if ((!t.hook && !t.tg) || mutedWs(ws) || veiled || quiet(ws, true)) return
+  if ((!t.hook && !t.tg && !t.sl) || mutedWs(ws) || veiled || quiet(ws, true)) return
   const key = flowHooks.holdKey?.(run.id)
   const where = ws ? ws.name || ws.id : undefined
-  send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} paused before ${before}`, question: vars.slice(0, 500), options: BRK.map((label, n) => ({ n: n + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, brk: true, key } : undefined, { what: run.name, tgTaps: run.quick === true, tg: { url: undefined } })
+  send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} paused before ${before}`, question: vars.slice(0, 500), options: BRK.map((label, n) => ({ n: n + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, brk: true, key } : undefined, { what: run.name, tgTaps: run.quick === true, slTaps: run.quick === true, tg: { url: undefined } })
 }
 // D4: remote access's link to your phone (settings.remotePush, off unless set): as it starts, moves to a new address,
 // stops on its own (why) or pairs a new device. Never with *anyone with the link* (open): the webhook's host sees the

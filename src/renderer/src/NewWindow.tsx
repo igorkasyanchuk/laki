@@ -4,6 +4,7 @@
 // too (aiWin, ?window=ai). A tab floated out of the app (a tab's right click › Float): its terminal alone, live, in a
 // window over every app (tabWin, ?window=tab&tab=<id>); its ✕ puts it back in the app.
 import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react'
+import type { Coverage } from '../../shared/lcov'
 import { type ActionFile, aiOn, type ArtPick, veiled, type View, type WorkspaceView } from '../../shared/types'
 import { api, bridge, daemonBase, openExternal, reportView } from './api'
 import { setSecretHint } from './secretHint'
@@ -442,6 +443,7 @@ export function PanelWindow() {
     prFiles: () => api.call<PRFiles>('prFiles', { ws }),
     setViewed: (path, viewed, id) => api.call('prViewed', { ws, path, viewed, id }),
     read: (path, base, uncommitted) => api.call<FileContent>('fileRead', { ws, path, base, uncommitted }),
+    coverage: paths => api.call<Coverage | null>('coverage', { ws, paths }),
     prFile: (path, head) => api.call<FileContent>('prFile', { ws, path, ...(head && { head }) }),
     agents: agentTabs.map(t => ({ id: t.id, name: t.name })),
     threads: () => api.call<Thread[]>('prThreads', { ws }),

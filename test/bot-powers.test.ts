@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -1375,6 +1375,35 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   await set([...tools, { name: 'gone', cmd: process.execPath, args: [join(rig.home, 'no-such.cjs')] }, { name: 'shut', url: `http://${site}/shut`, token: 'WEB_TOKEN' }])
   await assert.rejects(test('gone'), /it ended before it answered: [\s\S]*no-such\.cjs/)
   await assert.rejects(test('shut'), (e: Error) => e.message === 'HTTP 401')
+  // A32: a project's own server, linked: as the project has it now, in the bot's sandbox, only of one it works in
+  const one = await rig.rpc('projectAdd', { path: rig.repo })
+  const two = await rig.rpc('projectAdd', { path: mkdtempSync(join(rig.home, 'two-')) })
+  const mcp = (v: object[], id = one.id) => rig.rpc('projectSet', { id, config: { mcp: v } })
+  await mcp([{ name: 'db', command: process.execPath, args: [srv, 'from project'], env: { A13_PASS: 'plain' } }, { name: 'keyed', command: process.execPath, args: [srv], env: { NOTES_TOKEN: 'fake-secret-of-the-project' } }, { name: 'rel', command: './run' }])
+  const link = (server: string, project = one.id, more = {}) => ({ name: server, fromProject: { project, server }, ...more })
+  await rig.rpc('botSet', { id: a, projects: [two.id] })
+  await assert.rejects(set([...tools, link('db')]), /db: Keeper doesn't work in .*: its Settings › Projects/)
+  await rig.rpc('botSet', { id: a, projects: [one.id, two.id] })
+  for (const [bad, why] of [
+    [link('nope'), /has no server nope now/], [link('db', two.id), /has no server db now/], [link('db', 'no-such'), /doesn't work in its project/], [link('rel'), /full path/],
+    [{ ...link('db'), cmd: 'node' }, /one of them/], [{ name: 'x', fromProject: 'db' }, /one of them/], [link('keyed'), /NOTES_TOKEN is a secret of .*Vault/],
+  ] as const) await assert.rejects(set([...tools, bad]), why, JSON.stringify(bad))
+  const withLinks = [...tools, link('db'), link('keyed', one.id, { token: 'NOTES_TOKEN' })]
+  assert.deepEqual((await set(withLinks)).tools, withLinks, 'the link alone is kept: not where it goes')
+  assert.deepEqual((await test('db')).tools[0], { name: 't0', description: 'Says undefined from project' })
+  await rig.rpc('botAsk', { id: a, text: 'mcp db find {}' })
+  assert.deepEqual((({ arg, token, mac, cwd }) => ({ arg, token, mac, cwd }))(JSON.parse((await rig.rpc('aiState', { chat: `bot:${a}` })).chat.at(-1).text)), { arg: 'from project', token: false, mac: ['A13_PASS'], cwd: realpathSync(join(rig.data, 'bots', a, 'work')) }, "in a turn: the bot's folder, the project's plain variable, none of this Mac's")
+  up = false
+  assert.deepEqual((await test('keyed')).tools[0], { name: 't0', description: 'Says [vault:NOTES_TOKEN] undefined' }, "its secret is the bot's own")
+  await mcp([{ name: 'db', command: process.execPath, args: [srv, 'moved on'] }])
+  assert.deepEqual((await test('db')).tools[0].description, 'Says undefined moved on', 'as the project has it now')
+  await assert.rejects(test('keyed'), /has no server keyed now/)
+  await rig.rpc('botSet', { id: a, projects: [two.id] })
+  await assert.rejects(test('db'), /doesn't work in/, 'the project taken from it: off')
+  assert.equal((await set([tools[1], link('db')])).tools.length, 2, 'the others can be changed still')
+  await assert.rejects(set([tools[1], link('db', one.id, { token: 'NOTES_TOKEN' })]), /doesn't work in/, 'no other link to it')
+  await rig.rpc('botSet', { id: a, projects: null })
+  await set([...tools])
   await rig.rpc('botVaultSet', { id: a, name: 'WEB_TOKEN', sites: 'api.example.com', value: token })
   await assert.rejects(test('web'), /WEB_TOKEN is not for 127\.0\.0\.1:\d+: its sites are api\.example\.com/)
   await rig.rpc('botVaultSet', { id: a, name: 'WEB_TOKEN', sites: site, value: token })

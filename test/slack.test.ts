@@ -147,3 +147,44 @@ test('X9: Slack in Socket Mode: paired by a code; an ask answered by a tap; "Rev
   }
   assert.match(lg, /slack: refused a message from U2: not paired/)
 })
+
+test("M11: a run's harmless question has buttons in Slack, a paired person's tap answers it once; a confirm, or one that says ship, has none, and a tap made up for it does nothing", async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '150' } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '3.0' })
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const flow = (id: string, yes: string) => rig.rpc('flowSave', { id, text: `# ${id}\nruns in: main\n\n## start\ninput: none\nnext: q\n\n## q\nask: Which one?\n- ${yes} → y\n- No → n\n\n## y\nend: success\n\n## n\nend: stopped\n` })
+  await flow('color', 'Blue'), await flow('ship', 'Ship it')
+  await rig.rpc('flowSave', { id: 'conf', text: '# conf\nruns in: main\n\n## start\ninput: none\nnext: a\n\n## a\naction: archive\nok: n\nerror: n\n\n## n\nend: stopped\n' })
+  const status = async (id: string) => (await rig.rpc('flowGet', { id })).status
+  const cardOf = async (name: string) => (await until(() => s.of('chat.postMessage').find(c => String(c.body.text).includes(`Workflow ${name}`)), `${name}'s card`))!.body
+  const keys = (c: any) => c.blocks.filter((b: any) => b.type === 'actions').flatMap((b: any) => b.elements)
+
+  const run = await rig.rpc('flowStart', { workflow: 'color', project: p.id })
+  const card = await cardOf('color')
+  assert.equal(card.channel, 'DU1')
+  assert.deepEqual(keys(card).map((b: any) => b.text.text), ['1. Blue', '2. No'])
+  const value = keys(card)[0].value as string
+  s.tap('U2', value) // not paired
+  await sleep(300)
+  assert.equal(await status(run.id), 'waiting')
+  s.tap('U1', value)
+  await until(async () => (await status(run.id)) === 'done', 'the tap picked Blue')
+  assert.equal((await rig.rpc('flowGet', { id: run.id })).vars.answer, 'Blue')
+  await until(() => s.of('chat.update').some(c => /_Picked: Blue_$/.test(c.body.text) && !c.body.blocks.length), 'its card says so, its buttons gone')
+
+  const ship = await rig.rpc('flowStart', { workflow: 'ship', project: p.id })
+  const conf = await rig.rpc('flowStart', { workflow: 'conf', project: p.id })
+  for (const name of ['ship', 'conf']) {
+    const c = await cardOf(name)
+    assert.deepEqual(keys(c), [], name)
+    assert.match(JSON.stringify(c.blocks), /"Answer it in Laki on your Mac\."/, name)
+  }
+  for (const v of [value, `${'0'.repeat(16)}:1`]) s.tap('U1', v) // the one used, one made up
+  await sleep(300)
+  assert.deepEqual([await status(ship.id), await status(conf.id)], ['waiting', 'waiting'])
+})

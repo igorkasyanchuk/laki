@@ -7,6 +7,7 @@
 .ship-update { margin-left: var(--sp-3); padding: 0 var(--sp-3); min-height: var(--h-s); font-size: var(--fs-2); } /* Update from <base> */
 .ship-cols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: minmax(0, 1fr); gap: var(--sp-5); min-height: 0; } /* a short window: the row fits the sheet and each column scrolls (not clipped: a field's focus ring shows) */
 .narrow .ship-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow-y: auto; } /* a phone: the files over the words, the two scrolling as one */
+.ship-quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); } .ship-quick ul { flex-basis: 100%; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); } .ship-peek .ship-quick { display: none; } /* X31 */
 /* the Ship sheet's sizes (Ship.tsx DETENTS), its control on top: Peek a strip (what to know, the primary) with the
    backdrop clear and out of the way, so what's under it shows, scrolls and takes clicks; Half half the window; Full as
    tall as its content gets. Its height moves on a spring (interpolate-size: to and from auto) */

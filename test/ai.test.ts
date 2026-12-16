@@ -10,7 +10,7 @@ import { aiTotals } from '../src/shared/types.ts'
 import { APPLE_WHY, appleBin, appleMax, appleOnce, appleState } from '../src/daemon/appleModel.ts'
 import { audioMs } from '../src/shared/voiceModels.ts'
 import { PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
-import { connect, fixtureWidgets, fresh, openrouter, reply, seen, sleep, tokenOf, until } from './helpers.ts'
+import { connect, fakeModel, fixtureWidgets, fresh, openrouter, reply, seen, sleep, tokenOf, until } from './helpers.ts'
 
 
 test("ai: Your endpoint: the same tool loop at its own URL with its own key, none of OpenRouter's parts, not priced; https or this Mac's http; the key never in the view", async t => {
@@ -2026,37 +2026,6 @@ test("ai: agentModels for an older Antigravity (no agy models) asks agy over ACP
   await assert.rejects(rig.rpc('aiAsk', { text: 'hi' }), /fake-z: no model fake-z \(its models: fake-a, fake-b\)/)
 })
 
-// F18: quick asks on Apple's on-device model (appleModel.ts): a fake laki-model answering as $0.mode says, one ask or
-// (--serve, F25) a line each; old: it answers one line whatever it's started with
-const fakeModel = (dir: string) => {
-  const bin = join(dir, 'laki-model')
-  const set = (m: string) => writeFileSync(`${bin}.mode`, m)
-  writeFileSync(bin, `#!${process.execPath}
-const fs = require('node:fs')
-const serve = process.argv.includes('--serve')
-const one = line => {
-  const [mode, context] = fs.readFileSync(__filename + '.mode', 'utf8').split(' ')
-  const req = JSON.parse(line)
-  fs.appendFileSync(__filename + '.log', JSON.stringify({ ...req, pid: process.pid, serve, env: Object.keys(process.env) }) + '\\n')
-  if (mode === 'hang') return setTimeout(() => {}, 60000)
-  if (mode === 'crash' && req.op === 'complete') process.kill(process.pid, 'SIGKILL')
-  if (mode === 'junk') console.log('Segmentation fault')
-  else if (req.op === 'status') console.log(JSON.stringify({ state: ['old', 'crash'].includes(mode) ? 'ready' : mode, context: Number(context) || undefined }))
-  else if (['ready', 'old'].includes(mode)) console.log(JSON.stringify({ text: 'local: ' + req.prompt.slice(0, 40) }))
-  else console.log(JSON.stringify({ error: 'no', code: mode })), process.exitCode = 1
-  if (mode === 'old') process.exit()
-}
-if (!serve) one(fs.readFileSync(0, 'utf8'))
-else {
-  let idle
-  const arm = () => (clearTimeout(idle), idle = setTimeout(() => process.exit(0), Number(process.env.LAKI_APPLE_IDLE_MS) || 300000))
-  arm()
-  require('node:readline').createInterface({ input: process.stdin }).on('line', l => (arm(), one(l))).on('close', () => process.exit(0))
-}
-`, { mode: 0o755 })
-  set('ready')
-  return { bin, set, log: () => readFileSync(`${bin}.log`, 'utf8').trim().split('\n').map(l => JSON.parse(l)) }
-}
 test("appleModel: ready, not ready, no answer in time, an answer that can't be read, too long; none off a Mac", async () => {
   const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
   assert.equal(await appleState(m.bin), 'ready')
