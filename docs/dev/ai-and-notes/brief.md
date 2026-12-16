@@ -55,3 +55,13 @@ gives the tab bar's Spec button its label (`2/3`, the sent-last one while items 
 `done/total ·`. An open page (Brief.tsx) keeps the `rev` it heard of (briefRead's, then each event's) and gives
 SpecEditor the `tick`: `updateBlock` on that block, not an edit (no save, what's typed kept), onReady with the doc.
 `briefSave`'s `rev`: a tick with a higher one (a page that missed it) is set again on the saved blocks and README.md.
+
+**Checks** (A37): `briefCheckSet { ws, id, block, script | null, args }` (the user's alone: GATES; `briefCheck` refuses an agent's that
+says one) puts a script of the project (`CHECK_STEPS`, one it has) and args (ten words, nothing hidden) on an item, kept as
+`Workspace.specChecks[spec][block]` in state.json: the spec's folder is its agent's to write in too. `briefCheck` on such an item runs it
+(verify.ts `step`, not the Done check's: its args are the script's own argv, `"$@"`, never the command's words), one at a time a workspace:
+exit 0 ticks it and keeps `run { by: 'laki', at, label }`; else it stays unticked and `ran` brings the end of its output back (the CLI exits 1;
+`specRan` fences it). One ticked with none is `by: 'agent'`; the user's own tick has no mark. README.md's line says `(done runs …)`
+(`noted`, on each write). SpecChecks.tsx: the list under the page, and `badgeCss` the words after an item in it. `briefSave`
+drops the marks of items gone, and an unticked one's pass.
+

@@ -54,6 +54,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A project's Done check can run failed tests once more (Settings › the project › *Done check*): passing on the same files, they're marked flaky and nothing goes back to the agent; seen 3 times, Laki suggests a task to fix one.
 - Agents read a big diff well: `laki diff --stat` and one file's (`-- src/cart.ts`), `laki_diff` with its files first past 60 KB; and `laki diff . --untested`, the added lines no test ran (an LCOV report).
 - An agent can end its turn and be woken as its PR's checks are done, it merged, it has a review, or another workspace's agents are done: `laki wait-on --until checks`. A strip over its tab says what it waits on; your own message calls it off.
+- A Spec's item can have a check: the project's test script with words of yours. Laki runs it as the agent says it's done, and ticks it only if it passes.
 
 ## 0.98.0 · Dec 16, 2026
 

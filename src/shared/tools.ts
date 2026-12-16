@@ -75,6 +75,9 @@ const allowed = async (rpc: Rpc, tool: string, what: string, body?: string, long
   if (!r.allow) throw new Error(r.message ?? 'The user said no.')
 }
 const outside = (whose: string, v: unknown) => `${untrusted(whose)}\n${fenced(typeof v === 'string' ? v : JSON.stringify(v))}`
+// A37: what came of an item's check (laki spec done, laki_spec_done)
+export const specRan = (r: { item: string; done: number; total: number; ran: { label: string; ok: boolean; code: number; out: string } }) =>
+  r.ran.ok ? `${r.item}: done (${r.done}/${r.total}), ${r.ran.label} passed` : `${r.item}: not done, ${r.ran.label} exited with ${r.ran.code}.\n${untrusted('The end of its output')}\n${fenced(r.ran.out || '(none)')}`
 const dayKey = (t: number) => new Date(t).toLocaleDateString('sv-SE')
 const usd = (n: number) => Math.round(n * 100) / 100
 type UseRow = { day: string; agent: string; model: string; ws: string; bot?: string; tokens: number; cost: number; priced: boolean }
@@ -1160,9 +1163,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_spec_done',
     title: "Tick a Spec's item",
     does: 'write',
-    description: "Mark an item of the Spec the user sent you (a message 'Spec: <folder>/README.md') done, or not done again (done: false): its number among the checklist's items in order (nested ones counted) or the start of its text. The user sees it ticked. Never edit a Spec's files.",
+    description: "Mark an item of the Spec the user sent you (a message 'Spec: <folder>/README.md') done, or not done again (done: false): its number among the checklist's items in order (nested ones counted) or the start of its text. One whose line says (done runs …) is ticked only as that script passes: failing, its output comes back. Never edit a Spec's files.",
     inputSchema: obj({ item: str('its number (1 up) or the start of its text'), done: { type: 'boolean', description: 'false: not done again (default true)' }, spec: str("the Spec's folder name (default: the one sent last)") }, ['item']),
-    run: async a => (r => `${r.item}: ${a.done === false ? 'not done' : 'done'} (${r.done}/${r.total})`)(await rpc('briefCheck', { ws: process.env.LAKI_WORKSPACE, item: String(a.item ?? ''), done: a.done !== false, ...(a.spec && { id: a.spec }) })),
+    run: async a => (r => (r.ran ? specRan(r) : `${r.item}: ${a.done === false ? 'not done' : 'done'} (${r.done}/${r.total})`))(await rpc('briefCheck', { ws: process.env.LAKI_WORKSPACE, item: String(a.item ?? ''), done: a.done !== false, ...(a.spec && { id: a.spec }) }, 660_000)),
   },
   // workflows (turned off in Settings › General › Pages: the daemon says so)
   {

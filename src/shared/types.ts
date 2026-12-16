@@ -332,6 +332,10 @@ export const checkOk = (c: unknown, said?: Map<string, Set<string>>): DoneCheck 
   const effort = review && word(o.reviewEffort)
   return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(o.retryFlaky === true && { retryFlaky: true as const }), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && (EFFORTS[review!]?.includes(effort) || said?.get(review!)?.has(effort)) && { reviewEffort: effort }) } // none ticked: off, over the repo's
 }
+// A37: a Spec's checklist item: the script that proves it (yours to set; args as they are, never a shell's words), and how it came to be
+// ticked: by Laki's run of it (ok false: it failed, not ticked) or on its agent's word
+export type SpecCheck = { script?: CheckStepName; args?: string[]; run?: { by: 'laki' | 'agent'; at: number; ok: boolean; label?: string } }
+export const specCheckLabel = (c: Pick<SpecCheck, 'script' | 'args'>) => [c.script, ...(c.args ?? []).map(a => (/^[\w@%+=:,./-]+$/.test(a) ? a : JSON.stringify(a)))].join(' ')
 export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 'fail' | 'skip'; ms?: number; out?: string; flaky?: string[] /* F29: the tests that failed first, while it runs again and once it passed */; fails?: TestFails /* a failing script's tests (shared/testFails.ts), their paths the worktree's */ }
 // a workspace's last check: the agent tab whose turn it checked, how it went, how many failures in a row went back
 // the Proof card (verify.ts): what Laki saw of a checked turn itself, never the agent's words: each script's end (its
@@ -538,6 +542,7 @@ export type Workspace = {
   named?: true // you named it (renamed it, or typed its name as it was made): an agent's rename is refused unless you asked (laki rename --asked), a page's title never renames it
   schedule?: string // the scheduled task that made it (its clock in the sidebar)
   muted?: boolean // no notifications from its tabs
+  specChecks?: Record<string, Record<string, SpecCheck>> // A37: by Spec (briefs.ts) and its item's block id: what proves it, and who said it's done. Here, not in its folder: that's its agent's to write in
   waitingOn?: { text: string; at: number; wake?: true /* A36: its agent's wakeOn's: gone with it */ } // Waiting on… (wsSet's waitingOn, laki wait-on): what it waits on, out of Needs you and the counts (nextStep.ts heard) until its agent asks something new or starts a turn
   mutedBy?: 'project' // the view's: muted because its project is (Mute project), not on its own
   important?: boolean // its agents' asks and finishes as cards on screen, until answered or closed (main's addCard)

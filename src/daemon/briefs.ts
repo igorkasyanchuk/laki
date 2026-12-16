@@ -9,7 +9,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:f
 import { join } from 'node:path'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { BRIEF, type BriefItem, briefsOn } from '../shared/brief.ts'
-import { broadcast, findWs, state } from './core.ts'
+import { CHECK_STEPS, HIDDEN, type SpecCheck, specCheckLabel } from '../shared/types.ts'
+import { broadcast, changed, findWs, projectConfig, save, state } from './core.ts'
+import { step } from './verify.ts'
 import { fileIn, freshSlug, inside, uploadIn } from './plans.ts'
 import { storageOf } from './storage.ts'
 
@@ -19,6 +21,23 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 type Doc = { title: string; blocks: unknown[]; saved: number; sent?: { at: number; tab: string }; rev?: number; ticks?: Record<string, [boolean, number]> }
 type Blk = { id?: string; type?: string; props?: Record<string, unknown>; content?: unknown; children?: unknown[] }
 const NOT_HERE = "on an SSH host or in the cloud: its agent can't read this Mac's files"
+
+// A37: what proves its items, by block id, kept on the workspace (state.json): its folder is its agent's to write in too
+type Marks = Record<string, SpecCheck>
+const marksOf = (ws: string, id: string): Marks => findWs(ws).specChecks?.[id] ?? {}
+function marksSet(ws: string, id: string, m: Marks) {
+  const w = findWs(ws)
+  const all = { ...w.specChecks, [id]: Object.fromEntries(Object.entries(m).filter(([, c]) => c.script || c.run)) }
+  if (!Object.keys(all[id]).length) delete all[id]
+  if (Object.keys(all).length) w.specChecks = all
+  else delete w.specChecks
+  save()
+  changed()
+}
+const scriptsOf = (ws: string) => (c => CHECK_STEPS.filter(k => c[k]?.trim()))(projectConfig(findWs(ws)))
+// README.md's checklist lines say what runs as each is marked done, for its agent: at the line's end, put there anew
+const NOTE = / \(done runs [^\n]*\)$/
+const noted = (md: string, items: Blk[], m: Marks) => eachItem(md, items.length, (l, n) => ((c => (c?.script ? `${l.replace(NOTE, '')} (done runs ${specCheckLabel(c)})` : l.replace(NOTE, '')))(m[items[n].id ?? ''])))
 
 // the workspace's briefs folder (made), or why there's none
 function rootOf(ws: string): string {
@@ -66,7 +85,7 @@ export function briefList(o: { ws: string }): { list: BriefItem[]; notHere?: str
 export function briefRead(o: { ws: string; id: string }) {
   const folder = folderOf(o.ws, o.id)
   const d = docOf(folder)
-  return { ...itemOf(o.id, d), title: d.title, blocks: d.blocks, path: folder, rev: d.rev ?? 0 }
+  return { ...itemOf(o.id, d), title: d.title, blocks: d.blocks, path: folder, rev: d.rev ?? 0, marks: marksOf(o.ws, o.id), scripts: scriptsOf(o.ws) }
 }
 // the editor's save: a new one (no id) gets a folder named by its title; README.md written from its Markdown. rev: the
 // last briefCheck the page heard of; one it hadn't wins over the page's checkbox (its block's checked set, the Markdown's
@@ -86,20 +105,25 @@ export function briefSave(o: { ws: string; id?: string; title: string; blocks: u
     items[n].props = { ...items[n].props, checked: done }
     md = flip(md, n, done, items.length)
   }
+  // A37: an item you took out, or unticked: its check or its word gone with it
+  const marks = Object.fromEntries(items.flatMap(b => (m => (m ? [[b.id!, m.run?.ok && b.props?.checked !== true ? { ...m, run: undefined } : m]] : []))(b.id ? marksOf(o.ws, id)[b.id] : undefined)))
+  if (findWs(o.ws).specChecks?.[id]) marksSet(o.ws, id, marks)
+  md = noted(md, items, marks)
   write(folder, { title, blocks: o.blocks, saved: Date.now(), ...(was?.sent && { sent: was.sent }), ...(was?.rev && { rev: was.rev, ticks: was.ticks }) })
   writeAtomic(join(folder, 'README.md'), `# ${title || BRIEF}\n\n${md}\n`, SHARED)
-  return { id, path: folder, ...(was?.rev && { rev: was.rev }) }
+  return { id, path: folder, ...(was?.rev && { rev: was.rev }), marks: marksOf(o.ws, id), scripts: scriptsOf(o.ws) }
 }
 // README.md's nth checklist line (`- [ ]`, `- [x]`, outside a code block) set to done
 // ponytail: the daemon can't write README.md from the blocks (specmd.ts is the renderer's), so the line is flipped in
 // place; a paragraph of the user's that starts with "- [ ] " would count as one: then it's left as it is (total differs)
-function flip(md: string, n: number, done: boolean, total: number) {
+const flip = (md: string, n: number, done: boolean, total: number) => eachItem(md, total, (l, i) => (i === n ? l.replace(/^(\s*- \[)[ xX]\]/, `$1${done ? 'x' : ' '}]`) : l))
+function eachItem(md: string, total: number, to: (line: string, n: number) => string) {
   const lines = md.split('\n')
   const at: number[] = []
   let fence = false
   lines.forEach((l, i) => ((fence = /^\s*```/.test(l) ? !fence : fence), !fence && /^\s*- \[[ xX]\] /.test(l) && at.push(i)))
   if (at.length !== total) return md
-  lines[at[n]] = lines[at[n]].replace(/^(\s*- \[)[ xX]\]/, `$1${done ? 'x' : ' '}]`)
+  at.forEach((i, n) => (lines[i] = to(lines[i], n)))
   return lines.join('\n')
 }
 // the spec sent last in a workspace (briefCheck's without an id)
@@ -112,7 +136,11 @@ const lastSent = (ws: string) => {
 // of its text (case aside; one that is all of it wins; more: refused, each named). An agent's, in its own workspace
 // (main.ts agentNo), or the user's: brief.json's block, README.md's line, an open page told (ev brief: it ticks the box,
 // keeping what's typed). It never makes, renames or deletes one, nor touches another block
-export function briefCheck(o: { ws?: string; id?: string; item: string | number; done?: boolean }) {
+// A37: one with a script of the project's on it (briefCheckSet, yours) is done only as that passes here and now: run in the
+// worktree as the Done check runs it, its args as argv; failing, it isn't ticked, and the end of its output comes back
+const proving = new Set<string>()
+type Ran = { label: string; ok: boolean; code: number; out: string; ms: number }
+export async function briefCheck(o: { ws?: string; id?: string; item: string | number; done?: boolean; agent?: boolean }): Promise<{ done: number; total: number; item: string; ran?: Ran }> {
   if (!o.ws) throw new Error('which workspace? (laki spec … --ws <workspace>, or from its agent\'s tab)')
   const ws = findWs(String(o.ws)).id // main.ts: an agent's own when unset
   const id = o.id === undefined || o.id === '' ? lastSent(ws) : String(o.id)
@@ -137,9 +165,31 @@ export function briefCheck(o: { ws?: string; id?: string; item: string | number;
     if (one.length > 1) throw new Error(`"${q}" starts ${one.length} items of ${name}: ${one.map(([i]) => said(i)).join('; ')}: give its number`)
     n = one[0][0]
   }
-  const done = o.done !== false
+  const want = o.done !== false
+  const key = items[n].id ?? ''
+  const c = marksOf(ws, id)[key]
+  if (!want || !c?.script) return tick(ws, id, folder, d, n, want, want && o.agent ? { ...c, run: { by: 'agent', at: Date.now(), ok: true } } : { ...c, run: undefined })
+  const cmd = projectConfig(findWs(ws))[c.script]?.trim()
+  const label = specCheckLabel(c)
+  if (!cmd) throw new Error(`${said(n)}: its check is the project's ${c.script} script, and there's none now: the user sets it in Settings › the project › Scripts`)
+  if (proving.has(ws)) throw new Error("another item's check runs in this workspace: try again once it ended")
+  proving.add(ws)
+  const t0 = Date.now()
+  const r = await step(findWs(ws), c.script, cmd, false, c.args, 'spec').finally(() => proving.delete(ws))
+  const ran: Ran = { label, ok: r.code === 0, code: r.code, out: r.late ? `${r.out}\n(stopped: it took too long)` : r.out, ms: Date.now() - t0 }
+  // the page may have saved meanwhile: the item by its block, and its check as it is now
+  const now = docOf(folder)
+  const at = checks(now.blocks).findIndex(b => b.id === key)
+  const mark = marksOf(ws, id)[key]
+  if (at < 0 || mark?.script !== c.script || specCheckLabel(mark) !== label) throw new Error(`${said(n)}: the user changed it while its check ran: try again`)
+  return { ...tick(ws, id, folder, now, at, ran.ok, { ...mark, run: { by: 'laki', at: Date.now(), ok: ran.ok, label } }), ran }
+}
+// item n ticked or not, its mark with it: brief.json, README.md's line, an open page told
+function tick(ws: string, id: string, folder: string, d: Doc, n: number, done: boolean, mark: SpecCheck) {
+  const items = checks(d.blocks)
   const b = items[n]
-  if ((b.props?.checked === true) !== done) {
+  if (b.id) marksSet(ws, id, { ...marksOf(ws, id), [b.id]: mark })
+  if ((b.props?.checked === true) !== done || b.id) {
     b.props = { ...b.props, checked: done }
     const rev = (d.rev ?? 0) + 1
     write(folder, { ...d, rev, ...(b.id && { ticks: { ...d.ticks, [b.id]: [done, rev] } }) }) // saved as it was: not the user's change (Send's "updated")
@@ -147,9 +197,27 @@ export function briefCheck(o: { ws?: string; id?: string; item: string | number;
     const md = existsSync(readme) ? readFileSync(readme, 'utf8') : ''
     const next = flip(md, n, done, items.length)
     if (next !== md) writeAtomic(readme, next, SHARED)
-    broadcast({ ev: 'brief', ws, id, ...(b.id && { block: b.id }), checked: done, rev, ...progressOf(d.blocks) })
+    broadcast({ ev: 'brief', ws, id, ...(b.id && { block: b.id }), checked: done, rev, marks: marksOf(ws, id), ...progressOf(d.blocks) })
   }
-  return { ...progressOf(d.blocks), item: said(n) }
+  return { ...progressOf(d.blocks), item: `${n + 1}. ${textOf(b.content).trim()}` }
+}
+// yours alone (gates.ts): the script that proves an item (null: none), and its args, each handed to it as it is
+export function briefCheckSet(o: { ws: string; id: string; block: string; script?: string | null; args?: unknown }) {
+  const folder = folderOf(o.ws, o.id)
+  const d = docOf(folder)
+  const items = checks(d.blocks)
+  const b = items.find(x => x.id && x.id === o.block)
+  if (!b) throw new Error('that item is gone')
+  const script = o.script ? CHECK_STEPS.find(k => k === o.script) : undefined
+  if (o.script && (!script || !scriptsOf(o.ws).includes(script))) throw new Error(`the project has no ${String(o.script)} script: set one in Settings › the project › Scripts`)
+  const args = o.args === undefined ? [] : o.args
+  if (!Array.isArray(args) || args.length > 10 || !args.every((a): a is string => typeof a === 'string' && !!a && a.length <= 200 && !/[\x00-\x1f\x7f]/.test(a) && !HIDDEN.test(a))) throw new Error('args: up to 10 words of 200 characters, with nothing hidden in them')
+  const marks = { ...marksOf(o.ws, o.id), [o.block]: script ? { script, ...(args.length && { args }) } : {} } // another check proves another thing: what ran before says nothing of it
+  marksSet(o.ws, o.id, marks)
+  const readme = join(folder, 'README.md')
+  if (existsSync(readme)) writeAtomic(readme, noted(readFileSync(readme, 'utf8'), items, marks), SHARED)
+  broadcast({ ev: 'brief', ws: findWs(o.ws).id, id: o.id, marks: marksOf(o.ws, o.id), ...progressOf(d.blocks) })
+  return { marks: marksOf(o.ws, o.id) }
 }
 // sent to that tab now (the window sent it through send): when and where
 export function briefSent(o: { ws: string; id: string; tab: string }) {
@@ -164,4 +232,5 @@ export const briefFile = (o: { ws: string; id: string; path: string }) => fileIn
 // the editor's Delete, after its confirm: the folder and everything in it (as a spec's)
 export function briefRm(o: { ws: string; id: string }) {
   rmSync(folderOf(o.ws, o.id), { recursive: true, force: true })
+  if (findWs(o.ws).specChecks?.[o.id]) marksSet(o.ws, o.id, {})
 }

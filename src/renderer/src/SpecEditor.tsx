@@ -141,7 +141,8 @@ const scheme = () => (getComputedStyle(document.documentElement).colorScheme.inc
 // onReady: what it holds as it opens (a title change saves it before any edit)
 // tick: a check-list item set from outside (a Spec's briefCheck), in place: not an edit, what's typed kept; onReady hears
 // the document after it
-export function SpecEditor({ initial, files, onReady, onChange, placeholders, tick, mentions }: { initial: { blocks?: unknown[]; markdown?: string; keep?: unknown[] }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string>; tick?: { block: string; checked: boolean }; mentions?: () => SpecMention[] }) {
+// badges: A37's, words after an item's text as CSS (SpecChecks.tsx badgeCss): the blocks are the editor's to draw
+export function SpecEditor({ initial, files, onReady, onChange, placeholders, tick, mentions, badges }: { badges?: string; initial: { blocks?: unknown[]; markdown?: string; keep?: unknown[] }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string>; tick?: { block: string; checked: boolean }; mentions?: () => SpecMention[] }) {
   const editor = useCreateBlockNote({
     schema,
     // laki:// links stay links (BlockNote drops a scheme it doesn't know); a click goes through the app (a laki:// one
@@ -208,6 +209,7 @@ export function SpecEditor({ initial, files, onReady, onChange, placeholders, ti
   }
   return (
     <div className="editor-wrap" onDropCapture={onDrop}>
+      {badges && <style>{badges}</style>}
       <BlockNoteView editor={editor} theme={scheme()} slashMenu={false} onChange={changed}>
         <SuggestionMenuController triggerCharacter="/" getItems={async q => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), ...diagramItems(editor)], q)} />
         {/* U25: @ picks a workspace, a PR, a spec or a bot and leaves "@name" linked to it. ponytail: a plain link, not an

@@ -104,7 +104,8 @@ const fence = (s: string) => (f => `${f}text\n${s}\n${f}`)('`'.repeat(Math.max(3
 // host (or a codespace): there, through its connection (hosts.ts' slot and sshOpts), in its folder with its PATH, the
 // env as a script's exports on ssh's stdin (never a command line: hostScript), the same time limit and output caps.
 // ponytail: past the limit the ssh ends, and a script on the host that ignores the hang-up may run on there
-function step(ws: Workspace, name: CheckStepName, cmd: string, own = true): Promise<{ code: number; out: string; raw: string; late: boolean }> {
+// args (A37): given to the script as its own argv ("$@" of sh -c's), never written into the command's words
+export function step(ws: Workspace, name: CheckStepName, cmd: string, own = true, args: string[] = [], says = own ? 'check' : 'goal'): Promise<{ code: number; out: string; raw: string; late: boolean }> {
   if (ws.host) {
     const host = ws.host
     const env = { ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, CI: '1' }
@@ -112,15 +113,15 @@ function step(ws: Workspace, name: CheckStepName, cmd: string, own = true): Prom
     // (no process yet for checkStop to end): not run, as a stopped one ends
     const at = stops.get(ws.id) ?? 0
     return hostUp(host).then(
-      h => slot(host, () => (own && (stops.get(ws.id) ?? 0) !== at ? Promise.resolve({ code: -1, out: 'stopped', raw: '', late: false }) : ran(ws, name, cmd, own, spawn('ssh', [...sshOpts(host), host, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] }), hostScript(ws, env, `sh -lc ${q(cmd)}`, [`export PATH=${q(h.path)}`])))),
+      h => slot(host, () => (own && (stops.get(ws.id) ?? 0) !== at ? Promise.resolve({ code: -1, out: 'stopped', raw: '', late: false }) : ran(ws, name, cmd, own, spawn('ssh', [...sshOpts(host), host, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] }), hostScript(ws, env, `sh -lc ${q(cmd)}`, [`export PATH=${q(h.path)}`]), says))),
       e => ({ code: 255, out: `couldn't reach ${host}: ${(e as Error).message}`, raw: '', late: false }),
     )
   }
   const storage = storageOf(ws)
-  return ran(ws, name, cmd, own, spawn(shell, ['-lc', cmd], { cwd: wsDir(ws), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), CI: '1' } }))
+  return ran(ws, name, cmd, own, spawn(shell, args.length ? ['-lc', `${cmd} "$@"`, 'sh', ...args] : ['-lc', cmd], { cwd: wsDir(ws), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), CI: '1' } }), undefined, says)
 }
 // its output, time limit and end; script: what goes to its stdin (a host's), else none
-function ran(ws: Workspace, name: CheckStepName, cmd: string, own: boolean, child: ChildProcess, script?: string): Promise<{ code: number; out: string; raw: string; late: boolean }> {
+function ran(ws: Workspace, name: CheckStepName, cmd: string, own: boolean, child: ChildProcess, script?: string, says = own ? 'check' : 'goal'): Promise<{ code: number; out: string; raw: string; late: boolean }> {
   return new Promise(ok => {
     if (own) running.set(ws.id, child) // a goal's (A1b) isn't the Done check's
     child.stdin?.on('error', () => {}) // it ended first: its exit says why
@@ -133,7 +134,7 @@ function ran(ws: Workspace, name: CheckStepName, cmd: string, own: boolean, chil
     const timer = setTimeout(() => ((late = true), killGroup(child)), STEP_MIN * 60000)
     child.on('error', e => (out += `\n${e.message}`))
     child.on('close', code => (clearTimeout(timer), ok({ code: code ?? -1, out: tail(out), raw: tail(out, PROOF_LINES, 64000), late })))
-    wsLog(ws, `${own ? 'check' : 'goal'}: ${name}: ${cmd}`)
+    wsLog(ws, `${says}: ${name}: ${cmd}`)
   })
 }
 

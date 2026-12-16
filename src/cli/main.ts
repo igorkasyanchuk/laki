@@ -25,7 +25,7 @@ import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
-import { askAgent, browseSteps, groupDefaults, guideOf, GUIDES, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
+import { askAgent, browseSteps, groupDefaults, guideOf, GUIDES, newWsKit, parseWait, sentLine, specRan, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -992,7 +992,9 @@ async function main() {
       const [verb, ...item] = rest
       if ((verb !== 'done' && verb !== 'undo') || !item.length) throw new Error('usage: laki spec done|undo <n|text>')
       const ws = (typeof flags.ws === 'string' && flags.ws) || process.env.LAKI_WORKSPACE
-      const r = await rpc('briefCheck', { ...(ws && { ws }), ...(typeof flags.spec === 'string' && { id: flags.spec }), item: item.join(' '), done: verb === 'done', from: caller() })
+      const r = await rpc('briefCheck', { ...(ws && { ws }), ...(typeof flags.spec === 'string' && { id: flags.spec }), item: item.join(' '), done: verb === 'done', from: caller() }, 660_000) // A37: its check may run for minutes
+      if (r.ran && !r.ran.ok) process.exitCode = 1
+      if (r.ran) return out(r, specRan({ ...r, ran: r.ran }))
       return out(r, `${r.item}: ${verb === 'done' ? 'done' : 'not done'} (${r.done}/${r.total})`)
     }
     case 'plan':

@@ -2955,6 +2955,11 @@ laki spec done 2                     # the Spec sent last to this workspace: its
 laki spec undo "add the test" --spec login-fix   # one of another Spec, by its folder's name, not done again
 ```
 
+**Checks** under the page: pick the project's *test*, *lint* or *format* script for an item, with words of its own (`cart.spec`),
+and it counts as done only once that passes: as its agent marks it done, Laki runs the script in the workspace; passing, it's
+ticked and says *verified* with the time; failing, it stays open and the agent gets the end of the output. An item with none is
+ticked on the agent's word and says so. Only you set or change them.
+
 ### Desktops
 
 Labs, off until Settings › General › Pages › *Desktops* turns it on. A desktop is a named set of projects (Personal,

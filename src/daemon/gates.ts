@@ -409,6 +409,7 @@ export const GATES: Record<string, Gate> = {
   briefRead: { who: 'from', agent: { no: "read a brief in the editor (its README.md is yours to read)" }, remote: 'answer', read: true },
   briefFile: { who: 'from', agent: { no: "read a brief's file through Laki (read it in its folder)" }, remote: 'answer', read: true },
   briefSave: { who: 'from', agent: { no: 'write a brief (the user writes it)' }, remote: 'full' },
+  briefCheckSet: { who: 'from', agent: { no: "set or change what proves a spec's item (the user does)" }, remote: 'full' }, // A37
   briefSent: { who: 'from', agent: { no: 'mark a brief sent' }, remote: 'full' },
   briefUpload: { who: 'from', agent: { no: "add a file to a brief" }, remote: 'full' },
   briefRm: { who: 'from', agent: { no: 'delete a brief' }, remote: 'full' },

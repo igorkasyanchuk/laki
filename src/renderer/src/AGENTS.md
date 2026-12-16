@@ -186,6 +186,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/pwa.tsx` | M4: remote access's page as an app on a phone (docs/dev/remote.md): only the page remote access serves (https, no app bridge). The daemon answers its manifest only at a stable address (Tailscale, My domain) |
 | `src/renderer/src/reconnect.ts` | the socket's reconnects (api.ts): how long to wait after a close, and what a page coming back (visible again, the network back: a phone's tab thawed) does at once. Pure: test/reconnect.test.ts |
 | `src/renderer/src/ReviewMap.tsx` | V30: the review's map: a segment a file at its diff's right edge, with what each has and the part in view; a press goes there |
+| `src/renderer/src/SpecChecks.tsx` | A37: under a Spec's page, the script that proves each item and its args (`briefCheckSet`); `badgeCss`: verified, failed or the agent's word after an item in the page |
 | `src/renderer/src/SymbolPop.tsx` | F27: a name looked up from the Review tab: its card (Text search: shared/symbols.ts over `fileSearch`), `symbolUnder` (the name under the pointer) |
 | `src/renderer/src/WakeStrip.tsx` | A36: the strip over an agent that waits to be woken (`Tab.wakeOn`), its × |
 | `src/renderer/src/ask-pop.css` | AskPop.tsx' card: what it asks scrolls between its head and its choices (the App chunk's, as ship.css) |

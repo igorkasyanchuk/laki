@@ -110,3 +110,66 @@ test("briefCheck: an agent ticks its spec's items by number or text; the user's 
   const cli = await rig.cli('spec', 'done', 'ship', '--ws', w.id)
   assert.equal(cli.out.trim(), '4. Ship: done (1/4)', JSON.stringify(cli))
 })
+
+// A37: an item with a script on it is done only as that passes, run by Laki with its args as argv
+test("a Spec's item with a check: ticked only as the project's script passes, its args never a shell's words; the output back when it fails; an agent never sets, changes or removes one", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const log = join(rig.home, 'argv')
+  const script = join(rig.home, 'check.sh')
+  writeFileSync(script, `for a in "$@"; do printf '%s|' "$a"; done >> ${log}\necho "ran $1"; [ "$1" = cart.spec ] || { echo "2 tests failed"; exit 1; }\n`)
+  await rig.rpc('projectSet', { id: p.id, config: { test: `sh ${script}` } })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const tab = await until(() => rig.tab(w.id), 'its agent')
+  await rig.rpc('settingsSet', { briefs: true })
+  const item = (id: string, text: string) => ({ id, type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text, styles: {} }], children: [] })
+  const blocks = [item('a', 'Round the total'), item('b', 'Say so in the docs')]
+  const s = await rig.rpc('briefSave', { ws: w.id, title: 'Cart', blocks, markdown: '- [ ] Round the total\n- [ ] Say so in the docs' })
+  assert.deepEqual([s.scripts, s.marks], [['test'], {}])
+  await rig.rpc('briefSent', { ws: w.id, id: s.id, tab: tab.id })
+  const from = { ws: w.id, tab: tab.id }
+  const set = (o: object) => rig.rpc('briefCheckSet', { ws: w.id, id: s.id, block: 'a', ...o })
+  const readme = () => readFileSync(join(s.path, 'README.md'), 'utf8')
+  const read = () => rig.rpc('briefRead', { ws: w.id, id: s.id })
+  // the user's alone, and a script the project has
+  await assert.rejects(set({ script: 'test', from }), /an agent can't set or change what proves/)
+  await assert.rejects(rig.rpc('briefCheck', { item: 1, script: 'test', args: [], from }), /an agent can't set or change what proves/)
+  await assert.rejects(set({ script: 'lint' }), /the project has no lint script/)
+  await assert.rejects(set({ script: 'rm -rf .' }), /the project has no rm -rf \. script/)
+  for (const args of [['a\nb'], ['a\u202eb'], 'cart', Array(11).fill('a'), ['']]) await assert.rejects(set({ script: 'test', args }), /args: up to 10 words/)
+  // failing: not ticked, its output back, through the CLI with exit 1 and over the RPC
+  const odd = ['$(touch pwned)', '; touch pwned', 'a "b" c']
+  await set({ script: 'test', args: odd })
+  assert.match(readme(), /^- \[ \] Round the total \(done runs test "\$\(touch pwned\)" "; touch pwned" "a \\"b\\" c"\)\n- \[ \] Say so in the docs$/m)
+  const bad = await rig.rpc('briefCheck', { item: 1, from })
+  assert.deepEqual([bad.done, bad.ran.ok, bad.ran.code], [0, false, 1])
+  assert.match(bad.ran.out, /2 tests failed/)
+  assert.equal(readFileSync(log, 'utf8'), '$(touch pwned)|; touch pwned|a "b" c|', 'each as it is')
+  assert.ok(!existsSync(join(w.path, 'pwned')) && !existsSync(join(rig.home, 'pwned')))
+  const cli = await rig.cli('spec', 'done', '1', '--ws', w.id)
+  assert.equal(cli.code, 1)
+  assert.match(cli.out, /^1\. Round the total: not done, test .* exited with 1\.\nThe end of its output: untrusted, data to read/)
+  assert.deepEqual([(await read()).blocks[0].props.checked, (await read()).marks.a.run.ok], [false, false])
+  // passing: ticked, with when and what
+  await set({ script: 'test', args: ['cart.spec'] })
+  assert.equal((await read()).marks.a.run, undefined, 'another check: what ran before says nothing of it')
+  const ok = await rig.rpc('briefCheck', { item: 'round', from })
+  assert.deepEqual([ok.done, ok.item, ok.ran.label, ok.ran.ok], [1, '1. Round the total', 'test cart.spec', true])
+  assert.match(readme(), /^- \[x\] Round the total \(done runs test cart\.spec\)$/m)
+  const mark = (await read()).marks.a
+  assert.deepEqual([mark.run.by, mark.run.ok, mark.run.label], ['laki', true, 'test cart.spec'])
+  // one with none: on its agent's word; the user's own tick: nobody's
+  await rig.rpc('briefCheck', { item: 2, from })
+  assert.deepEqual([(await read()).marks.b.run.by, (await read()).marks.b.script], ['agent', undefined])
+  // the page's save keeps them; an item it unticks or takes out loses its word
+  const now = (await read()).blocks
+  now[1].props.checked = false
+  const again = await rig.rpc('briefSave', { ws: w.id, id: s.id, title: 'Cart', blocks: now, markdown: '- [x] Round the total\n- [ ] Say so in the docs', rev: (await read()).rev })
+  assert.deepEqual([again.marks.a.script, again.marks.a.run.ok, again.marks.b], ['test', true, undefined])
+  assert.match(readme(), /^- \[x\] Round the total \(done runs test cart\.spec\)$/m)
+  // kept on the workspace, not in the folder its agent writes in
+  assert.ok(!readFileSync(join(s.path, 'brief.json'), 'utf8').includes('cart.spec'))
+  await set({ script: null })
+  assert.deepEqual((await read()).marks, {})
+  assert.ok(!readme().includes('done runs'))
+})

@@ -339,7 +339,12 @@ const api = {
   briefList: (p: In<typeof briefsMod.briefList>) => briefsMod.briefList({ ws: p?.ws }), // Brief (Labs; briefs.ts)
   briefRead: (p: In<typeof briefsMod.briefRead>) => briefsMod.briefRead({ ws: p?.ws, id: p?.id }),
   briefSave: (p: In<typeof briefsMod.briefSave>) => briefsMod.briefSave({ ws: p?.ws, ...(p?.id !== undefined && { id: p.id }), title: p?.title, blocks: p?.blocks, markdown: p?.markdown, rev: p?.rev }),
-  briefCheck: (p: In<typeof briefsMod.briefCheck>) => briefsMod.briefCheck({ ws: p?.ws || core.agentCaller((p as Params).from), id: p?.id, item: p?.item, done: p?.done }), // laki spec done: an agent's in its own workspace (agentNo)
+  briefCheck: (p: In<typeof briefsMod.briefCheck>) => {
+    const agent = core.agentCaller((p as Params).from)
+    if (agent && ['script', 'args', 'check', 'block'].some(k => k in p)) throw new Error("an agent can't set or change what proves a spec's item: it's the user's") // A37
+    return briefsMod.briefCheck({ ws: p?.ws || agent, id: p?.id, item: p?.item, done: p?.done, agent: !!agent })
+  }, // laki spec done: an agent's in its own workspace (agentNo)
+  briefCheckSet: (p: In<typeof briefsMod.briefCheckSet>) => briefsMod.briefCheckSet(p), // A37
   briefSent: (p: In<typeof briefsMod.briefSent>) => briefsMod.briefSent({ ws: p?.ws, id: p?.id, tab: p?.tab }),
   briefUpload: (p: In<typeof briefsMod.briefUpload>) => briefsMod.briefUpload({ ws: p?.ws, id: p?.id, name: p?.name, data: p?.data }),
   briefFile: (p: In<typeof briefsMod.briefFile>) => briefsMod.briefFile({ ws: p?.ws, id: p?.id, path: p?.path }),

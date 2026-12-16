@@ -10,12 +10,14 @@ import { BRIEF, briefMessage } from '../../shared/brief'
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { briefsLoad } from './briefs'
+import { badgeCss, type Marks, SpecChecks } from './SpecChecks'
 import { SpecEditor } from './SpecEditor'
 import { shortPath } from './text'
 import { ask, Icon, IconButton, Page, useMenu } from './ui'
 import './plans.css'
 
-type Got = BriefItem & { blocks: unknown[]; path: string; rev?: number }
+type Proves = { marks?: Marks; scripts?: string[] } // A37
+type Got = BriefItem & { blocks: unknown[]; path: string; rev?: number } & Proves
 export type BriefApi = { call: Call; copy: (text: string) => Promise<void>; toast: (text: string) => void; artifacts: () => void; sent: (tab: string) => void /* closes it, the agent's tab shown */ }
 
 const fileData = (f: File) =>
@@ -41,8 +43,13 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
   const sent = useRef<{ at: number; changed: boolean } | undefined>(undefined) // when it was sent, and whether it changed since
   const rev = useRef(0) // the agent's ticks heard of (briefCheck's rev): a save keeps the ones it hadn't
   const [tick, setTick] = useState<{ block: string; checked: boolean }>()
+  const [proves, setProves] = useState<Proves>({})
+  const [blocks, setBlocks] = useState<unknown[]>([]) // as they are now: its items' checks under the page
+  const heard = (r: Proves) => setProves(p => ({ marks: r.marks ?? p.marks, scripts: r.scripts ?? p.scripts }))
   useEffect(() => api.on(m => {
-    if (m.ev !== 'brief' || m.ws !== ws || m.id !== at.current.id || typeof m.block !== 'string') return
+    if (m.ev !== 'brief' || m.ws !== ws || m.id !== at.current.id) return
+    heard(m as Proves)
+    if (typeof m.block !== 'string') return
     rev.current = Math.max(rev.current, Number(m.rev) || 0)
     setTick({ block: m.block, checked: m.checked === true })
   }), [])
@@ -53,6 +60,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
         titleRef.current = g.title
         rev.current = Math.max(rev.current, g.rev ?? 0) // a tick heard while it was read: kept
         setTitle(g.title)
+        heard(g)
         sent.current = g.sent && { at: g.sent.at, changed: g.modified > g.sent.at }
         setGot(g)
       }, onClose)
@@ -64,9 +72,10 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
     dirty.current = false
     const d = doc.current
     saving.current = saving.current.catch(shown).then(() =>
-      b.call<{ id: string; path: string }>('briefSave', { ws, ...(at.current.id && { id: at.current.id }), title: titleRef.current, blocks: d.blocks, markdown: d.markdown, rev: rev.current }).then(
+      b.call<{ id: string; path: string } & Proves>('briefSave', { ws, ...(at.current.id && { id: at.current.id }), title: titleRef.current, blocks: d.blocks, markdown: d.markdown, rev: rev.current }).then(
         r => {
           at.current = r
+          heard(r)
           if (sent.current) sent.current.changed = true
           void briefsLoad(ws).catch(shown)
         },
@@ -147,11 +156,13 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
                 upload: f => made().then(() => fileData(f)).then(data => b.call<{ path: string }>('briefUpload', { ws, id: at.current.id, name: f.name, data })).then(r => r.path),
                 resolve: path => b.call<{ image?: string }>('briefFile', { ws, id: at.current.id, path }).then(r => r.image ?? path),
               }}
-              onChange={(blocks, markdown) => ((doc.current = { blocks, markdown }), later())}
-              onReady={d => void (doc.current = d)}
+              onChange={(blocks, markdown) => ((doc.current = { blocks, markdown }), setBlocks([...blocks]), later())}
+              onReady={d => ((doc.current = d), setBlocks([...d.blocks]))}
               tick={tick}
+              badges={badgeCss(proves.marks ?? {})}
             />
           )}
+          {ready && <SpecChecks blocks={blocks} marks={proves.marks ?? {}} scripts={proves.scripts ?? []} onSet={(block, script, args) => made().then(() => b.call<Proves>('briefCheckSet', { ws, id: at.current.id, block, script, args })).then(heard)} />}
         </div>
       </div>
     </Page>
