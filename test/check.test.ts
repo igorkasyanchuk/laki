@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { proofMd } from '../src/shared/proof.ts'
 import { fresh, until, sleep } from './helpers.ts'
 
 test('a turn that changed files is checked: a failing test goes back to the agent, then passes; the review notes; an unchanged turn skips', async t => {
@@ -198,4 +199,61 @@ test('the Proof card and the Ship sheet: a skip added to a test passes the check
   const proof = await until(() => proofsIn(storage).find(x => x.checks.length === 1), 'the proof')
   assert.deepEqual(proof.facts, { files: 1, tests: true, weakened: 1 })
   assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).weakened, [{ file: 'a.test.ts', kind: 'skip', line: 2, text: "it.skip('later', () => {})" }])
+})
+
+// F29: the project's test script once more when it named its failed tests and the files didn't move
+test('a flaky test: failed, then passed on the same files: no try, nothing to the agent, both runs in the proof; the third time a task to fix it; failing twice one try; off, or files changed: once', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '300' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const runs = join(rig.home, 'runs') // outside the worktree: a line a run
+  const script = join(rig.home, 't.sh')
+  const n = () => (existsSync(runs) ? readFileSync(runs, 'utf8').split('\n').length - 1 : 0)
+  const write = (passes: string, more = '') => writeFileSync(script, `echo x >> ${runs}\n${more}n=$(wc -l < ${runs})\nif ${passes}; then echo ok; else echo '--- FAIL: TestRound (0.00s)'; echo '    cart_test.go:12: off by one'; exit 1; fi\n`)
+  const set = (retryFlaky?: true) => rig.rpc('projectSet', { id: p.id, config: { test: `sh ${script}`, check: { steps: ['test'], ...(retryFlaky && { retryFlaky }) } } })
+  write('[ $((n % 2)) -eq 0 ]') // the first of two fails, the second passes
+  await set(true)
+  const state = () => rig.rpc('state')
+  assert.deepEqual((await state()).projects[0].config.check, { steps: ['test'], retryFlaky: true })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt' })
+  const view = async () => (await state()).workspaces.find((w: any) => w.id === ws.id)
+  const ended = async (not: number) => until(async () => (c => (c && c.at !== not && c.status !== 'checking' ? c : undefined))((await view()).check), 'checked')
+  const one = await ended(0)
+  assert.deepEqual([one.status, one.tries, n(), one.steps[0].state, one.steps[0].flaky, one.steps[0].fails], ['passed', 0, 2, 'pass', ['TestRound'], undefined])
+  const proof = (await view()).proof
+  assert.deepEqual(proof.checks.map((c: any) => [c.name, c.ok, !!c.flaky]), [['test', false, true], ['test, again', true, false]])
+  assert.match(readFileSync(join(ws.storage ?? (await view()).storage, proof.checks[0].file), 'utf8'), /off by one/)
+  assert.match(proofMd(proof), /⚠️ `test` failed once \(exit 1\), then passed on the same files, .*\n- ✅ `test, again` passed/)
+  assert.ok(!JSON.stringify(await rig.rpc('screen', { target: one.tab, lines: 60 })).includes('Laki checked your work'), 'nothing to the agent')
+  let at = one.at
+  for (const k of [2, 3]) {
+    await rig.rpc('checkAgain', { ws: ws.id })
+    at = (await ended(at)).at
+    const s = (await view()).suggests ?? []
+    assert.equal(s.length, k === 3 ? 1 : 0, `${k} times`)
+    if (k === 3) assert.ok(/Fix a flaky test: TestRound/.test(s[0].title) && /3 times in 14 days/.test(s[0].why) && /untrusted/.test(s[0].prompt) && /cart_test\.go/.test(s[0].prompt), JSON.stringify(s[0]))
+  }
+  assert.equal((await state()).projects[0].flakes[0].at.length, 3)
+  // twice: one try, back to the agent with the second run's output
+  write('false')
+  const was = n()
+  await rig.rpc('checkAgain', { ws: ws.id })
+  const bad = await ended(at)
+  assert.deepEqual([bad.status, bad.tries, n() - was, bad.steps[0].state, bad.steps[0].flaky, bad.steps[0].fails.tests[0].name], ['failed', 1, 2, 'fail', undefined, 'TestRound'])
+  assert.deepEqual((await view()).proof.checks.map((c: any) => [c.name, c.ok, !!c.flaky]), [['test', false, false], ['test, again', false, false]])
+  await until(async () => JSON.stringify(await rig.rpc('screen', { target: one.tab, lines: 60 })).includes('Laki checked your work'), 'sent back')
+  await until(async () => (await state()).tabs.find((x: any) => x.id === one.tab).status === 'idle' && (await view()).check.status !== 'checking', 'its turn over')
+  // the run itself changes the worktree: not the same files, so not again
+  write('false', `date +%s%N >> ${join(ws.path, 'made.txt')}\n`)
+  at = (await view()).check.at
+  await rig.rpc('checkAgain', { ws: ws.id })
+  assert.equal((await ended(at)).status, 'failed')
+  assert.deepEqual((await view()).proof.checks.map((c: any) => c.name), ['test'])
+  await until(async () => (await state()).tabs.find((x: any) => x.id === one.tab).status === 'idle' && (await view()).check.status !== 'checking', 'its turn over')
+  // off: once
+  write('false')
+  await set()
+  at = (await view()).check.at
+  await rig.rpc('checkAgain', { ws: ws.id })
+  assert.equal((await ended(at)).status, 'failed')
+  assert.deepEqual((await view()).proof.checks.map((c: any) => c.name), ['test'])
 })

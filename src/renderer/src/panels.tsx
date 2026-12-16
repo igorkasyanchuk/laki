@@ -3164,7 +3164,8 @@ const CHECK_MARK = { wait: '·', run: '', pass: '✓', fail: '✗', skip: '–' 
 export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen }: { tab: TabView; check: CheckRun; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void; onOpen?: (path: string, line?: number) => void }) {
   const failed = check.steps.find(s => s.state === 'fail')
   const note = check.review?.state === 'note' ? check.review.note : undefined
-  if (check.status === 'passed' && !note) return null
+  const flaky = check.steps.find(s => s.state === 'pass' && s.flaky)?.flaky // F29
+  if (check.status === 'passed' && !note && !flaky) return null
   const head =
     check.status === 'checking'
       ? 'Checking before telling you'
@@ -3172,7 +3173,7 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
         ? `${failed?.name ?? 'The check'} failed: sent back to ${tab.name} (try ${check.tries} of 3)`
         : check.status === 'over'
           ? `${failed?.name ?? 'The check'} failed ${check.tries} times in a row: over to you`
-          : `Checked: ${check.review!.agent} has notes`
+          : note ? `Checked: ${check.review!.agent} has notes` : `Checked: passed the second time, ${flaky!.length === 1 ? 'a flaky test' : `${flaky!.length} flaky tests`}`
   return (
     <div className={`queue-strip check-strip s-${check.status}`} data-dock="bottom" role="region" aria-label={`${tab.name}'s check`}>
       <div className="queue-head">
@@ -3188,7 +3189,7 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
         {check.steps.map(s => (
           <li key={s.name} className={`c-${s.state}`}>
             <span className="check-mark">{s.state === 'run' ? <Glyph s="running" /> : CHECK_MARK[s.state]}</span>
-            <span className="queue-text">{s.name}</span>
+            <span className="queue-text">{s.name}{s.state === 'run' && s.flaky && ', again: a test failed, the files are the same'}</span>
             {s.ms !== undefined && <span className="queue-n">{s.ms < 10000 ? `${(s.ms / 1000).toFixed(1)} s` : leftClock(s.ms)}</span>}
             {s.state === 'fail' && s.fails && (
               // its failed tests (shared/testFails.ts): a click opens one at its line in the side panel
@@ -3207,6 +3208,7 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
                 {s.fails.failed > s.fails.tests.length && <li className="muted">and {s.fails.failed - s.fails.tests.length} more</li>}
               </ul>
             )}
+            {s.state === 'pass' && s.flaky && <ul className="check-fails" aria-label="Flaky tests">{s.flaky.map(n => <li key={n}>{n} <span className="muted">failed, then passed</span></li>)}</ul>}
             {s.state === 'fail' && s.out && (
               <details className="check-out">
                 <summary>output</summary>

@@ -29,6 +29,7 @@ import { goalOf, meterView, outcomeAdd } from './meters.ts'
 import { aiOnce } from './ai.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { pixelDiff, pngPixels } from '../shared/pixelDiff.ts'
+import { flakySeen } from './flaky.ts'
 import { failsLine, testFails } from '../shared/testFails.ts'
 import type { TestFails } from '../shared/testFails.ts'
 import { findingsOf, opinionAgent } from '../shared/opinion.ts'
@@ -72,7 +73,7 @@ export function checkOf(ws: Workspace): DoneCheck | undefined {
   const c = checkSet(ws)
   const cfg = projectConfig(ws)
   const steps = (c?.steps ?? []).filter(k => typeof cfg[k] === 'string' && cfg[k]!.trim()) // a step without its script: skipped
-  return steps.length || c?.review ? { steps, ...(c?.review && { review: c.review, reviewModel: c.reviewModel, reviewEffort: c.reviewEffort }) } : undefined
+  return steps.length || c?.review ? { steps, ...(c?.retryFlaky && { retryFlaky: true as const }), ...(c?.review && { review: c.review, reviewModel: c.reviewModel, reviewEffort: c.reviewEffort }) } : undefined
 }
 
 // a turn end this module checks: an agent's own turn, not a workflow's (it has its own loops), nothing queued after it
@@ -262,11 +263,30 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
     for (const s of run.steps) {
       s.state = 'run'
       changed()
-      const t0 = Date.now()
-      const r = await step(ws, s.name, cfg[s.name]!)
-      const fails = r.code !== 0 ? failsIn(ws, testFails(r.raw || r.out)) : undefined // its failed tests, by the runner's own words
+      let t0 = Date.now()
+      let again2 = false
+      const stopped = stops.get(ws.id) ?? 0
+      let r = await step(ws, s.name, cfg[s.name]!)
+      let fails = r.code !== 0 ? failsIn(ws, testFails(r.raw || r.out)) : undefined // its failed tests, by the runner's own words
+      // F29: once more, if it named them and the files are as they were, before and after: passing then, they're flaky. Nothing
+      // goes to the agent for the first one, and no try is spent on it
+      const same = async () => !!tree && (stops.get(ws.id) ?? 0) === stopped && (await treeOf(ws).catch(() => '')) === tree
+      if (s.name === 'test' && c.retryFlaky && fails?.tests.length && !r.late && (await same())) {
+        s.flaky = fails.tests.map(t => t.name)
+        changed()
+        wsLog(ws, `check: test failed: run again on the same files: ${failsLine(fails)}`)
+        const t1 = Date.now()
+        const r2 = await step(ws, s.name, cfg[s.name]!)
+        if (await same()) {
+          const ok = r2.code === 0
+          proof.checks.push({ ...proofCheck(folder, 'test', cfg.test!, r, t1 - t0), ...(ok && { flaky: true as const }) })
+          if (ok) flakySeen(ws, fails.tests)
+          else delete s.flaky
+          ;[t0, again2, r, fails] = [t1, true, r2, ok ? undefined : failsIn(ws, testFails(r2.raw || r2.out))]
+        } else delete s.flaky // stopped, or the agent works on: the first one stands
+      }
       Object.assign(s, { state: r.code === 0 ? 'pass' : 'fail', ms: Date.now() - t0, ...(r.out && { out: r.out }), ...(fails && { fails }) })
-      proof.checks.push(proofCheck(folder, s.name, cfg[s.name]!, r, s.ms!))
+      proof.checks.push(proofCheck(folder, s.name, cfg[s.name]!, r, s.ms!, again2))
       if (r.code !== 0) {
         for (const x of run.steps) if (x.state === 'wait') x.state = 'skip'
         if (run.review) run.review.state = 'wait'
@@ -291,7 +311,8 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
     if (!o.force && run.tries <= CHECK_TRIES) outcomeAdd(ws, tab, { pass: true, retries: run.tries }) // one over already counted
     run.tries = 0
     const notes = run.review?.state === 'note' ? run.review.note!.split('\n').filter(l => l.trim()).length : 0
-    say(ws, tab, 'passed', [run.steps.length ? `${run.steps.map(s => s.name).join(', ')} pass` : '', run.review ? (run.review.state === 'pass' ? `${run.review.agent} found nothing` : run.review.state === 'note' ? `${run.review.agent}: ${notes} note${notes === 1 ? '' : 's'}` : `${run.review.agent} couldn't review: ${run.review.note}`) : ''].filter(Boolean).join('; '))
+    const flaky = run.steps.flatMap(s => s.flaky ?? [])
+    say(ws, tab, 'passed', [run.steps.length ? `${run.steps.map(s => s.name).join(', ')} pass${flaky.length ? ` (flaky, passed the second time: ${flaky.slice(0, 3).join(', ')}${flaky.length > 3 ? ` and ${flaky.length - 3} more` : ''})` : ''}` : '', run.review ? (run.review.state === 'pass' ? `${run.review.agent} found nothing` : run.review.state === 'note' ? `${run.review.agent}: ${notes} note${notes === 1 ? '' : 's'}` : `${run.review.agent} couldn't review: ${run.review.note}`) : ''].filter(Boolean).join('; '))
   } finally {
     proofKeep(ws, folder, proof)
     running.delete(ws.id)
@@ -308,14 +329,16 @@ async function factsBetween(ws: Workspace, from: string, to: string): Promise<Pr
 }
 
 // one script's line of the proof, its output in <name>.md beside it
-function proofCheck(folder: string | undefined, name: CheckStepName, cmd: string, r: { code: number; raw: string; late: boolean }, ms: number) {
+function proofCheck(folder: string | undefined, step: CheckStepName, cmd: string, r: { code: number; raw: string; late: boolean }, ms: number, again = false) {
+  const name = again ? `${step}, again` : step // F29
+  const md = `${step}${again ? '-again' : ''}.md`
   const summary = `${r.code === 0 ? 'passed' : r.late ? `took over ${STEP_MIN} minutes` : `exited with ${r.code}`} in ${ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`}`
   let file: string | undefined
   if (folder)
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 })
-      writeAtomic(join(folder, `${name}.md`), redact(`# ${name}\n\n\`${cmd}\` ${summary} (exit code ${r.code}).\n\n${fence(r.raw || '(no output)')}\n`), 0o600)
-      file = `proof/${basename(folder)}/${name}.md`
+      writeAtomic(join(folder, md), redact(`# ${name}\n\n\`${cmd}\` ${summary} (exit code ${r.code}).\n\n${fence(r.raw || '(no output)')}\n`), 0o600)
+      file = `proof/${basename(folder)}/${md}`
     } catch {} // a full disk: the line stays, its file doesn't
   return { name, ok: r.code === 0, code: r.code, ms, summary, ...(file && { file }) }
 }

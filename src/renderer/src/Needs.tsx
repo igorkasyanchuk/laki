@@ -78,7 +78,7 @@ export type NeedsApi = {
 
 // a phone's order and groups: asks (waiting), failures (a turn ended on an error, a limit, a sandbox's stop, a failed
 // Done check), then the finished ones
-export const failedNeed = ({ t, w }: Need) => t.status !== 'waiting' && (!!t.failed || !!t.loop || !!t.limit || !!t.boxed || (w.proof?.tab === t.id && w.proof.checks.some(c => !c.ok)))
+export const failedNeed = ({ t, w }: Need) => t.status !== 'waiting' && (!!t.failed || !!t.loop || !!t.limit || !!t.boxed || (w.proof?.tab === t.id && w.proof.checks.some(c => !c.ok && !c.flaky)))
 export function phoneGroups(items: Need[]) {
   const asks = items.filter(x => x.t.status === 'waiting' || x.t.riskHeld)
   const fails = items.filter(failedNeed)

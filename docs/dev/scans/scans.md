@@ -86,6 +86,11 @@
   a workspace's `check`; panels.tsx `CheckStrip` at the pane's foot; App's `offerCheck` (once per project,
   `laki.checkOffered`); SettingsProject.tsx' *Done check* group. `checkTidy`: hourly, gone workspaces' last trees and
   `<data>/check` (each check's own index before 0.42).
+- Flaky tests (F29, `daemon/flaky.ts`; `check.retryFlaky`): a failed `test` step whose output `testFails` read (not one past its
+  time, nor stopped) runs once more when `treeOf` is the check's own tree, before and after: passing, the step passes with
+  `flaky` (the names), the first run is in the proof with `flaky` (no failure: `failedNeed`, proofMd), no try is spent and
+  nothing is sent; failing, the second run's output goes back as one try. `Project.flakes` counts each name for
+  `FLAKE_DAYS`; the `FLAKE_ASK`'th time `suggest()` puts a card on that workspace, once while it lasts (`asked`).
 - Second opinion kept (verify.ts `keep`, `opinionLast`, API 280, cap `opinion.kept`): each workspace's last answer,
   `{ agent, lgtm, findings, at, tree, uncommitted?, sent? }`, in a map and the storage folder's `.laki-opinion.json` (hidden: not an artifact)
   (`writeAtomic`, 0600; read back by shape: the folder is the agent's too; storage.ts `storageFull` doesn't count it).

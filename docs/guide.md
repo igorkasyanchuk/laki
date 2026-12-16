@@ -2827,7 +2827,10 @@ one), with *Send to the agent* and *Check again*. The reviewer's notes show in t
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
 changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the
-project's settings win. The first time a turn ends in a project with a test or lint script and no check, a toast offers
+project's settings win. *Run failed tests once more* (off by default; `"retryFlaky": true`) runs a failed test script a second time when
+its runner named the failed tests and no file changed: passing then, the check passes, the tests are marked flaky (the strip, the Proof
+card with both outputs) and nothing goes back to the agent; failing twice is one try. A test flaky 3 times in 14 days gets a suggested
+task to fix it, a card that waits for your *Start*. The first time a turn ends in a project with a test or lint script and no check, a toast offers
 to turn one on. Settings › Git & worktrees › *Done check* turns them all off. On an SSH host or a codespace the scripts run there,
 through its connection. Not for a workflow's agent blocks (they have their own loops).
 

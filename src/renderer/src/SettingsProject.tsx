@@ -907,6 +907,9 @@ export function ProjectSection(p: {
                 </Switch>
               ))(!!(c[k]?.trim() || file[k]?.trim()))
             ))}
+            <Switch className="switch-row" disabled={!checkNow.steps?.includes('test')} on={!!checkNow.retryFlaky} onChange={v => setC(y => ({ ...y, check: { ...checkNow, retryFlaky: v || undefined } }))}>
+              <Says title="Run failed tests once more" hint="On the same files: passing then, they're flaky, and nothing goes back to the agent. Seen 3 times in 14 days, Laki suggests a task to fix one" />
+            </Switch>
             <label className="switch-row">
               <select value={checkNow.review ?? ''} aria-label="Second opinion" onChange={e => setC(y => ({ ...y, check: { ...checkNow, review: (e.target.value || undefined) as DoneCheck['review'], reviewModel: undefined, reviewEffort: undefined } }))}>
                 <option value="">None</option>

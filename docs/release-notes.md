@@ -51,6 +51,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A spec's diagram: *Tidy*, undo and redo glide the nodes to their places, arrows and all.
 - The Island grows out of the notch and from one card to the next in one smooth shape, its text sharp all the way; clicks beside it go through.
 - Review: ⌘-click a name (or right-click its line) for where it's declared and used in the workspace, files this branch didn't change marked.
+- A project's Done check can run failed tests once more (Settings › the project › *Done check*): passing on the same files, they're marked flaky and nothing goes back to the agent; seen 3 times, Laki suggests a task to fix one.
 
 ## 0.98.0 · Dec 16, 2026
 

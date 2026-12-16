@@ -321,7 +321,7 @@ export type Template = { name: string; text: string; repo?: true } // repo: the 
 export const CHECK_STEPS = ['format', 'lint', 'test'] as const
 export type CheckStepName = (typeof CHECK_STEPS)[number]
 // reviewModel, reviewEffort: the Second opinion's (unset: the review agent's default profile's)
-export type DoneCheck = { steps?: CheckStepName[]; review?: 'claude' | 'codex'; reviewModel?: string; reviewEffort?: string }
+export type DoneCheck = { steps?: CheckStepName[]; retryFlaky?: true /* F29: a failed test script runs once more on the same files (daemon/flaky.ts) */; review?: 'claude' | 'codex'; reviewModel?: string; reviewEffort?: string }
 const word = (x: unknown) => (typeof x === 'string' && /^\w[\w.:/[\]-]{0,99}$/.test(x.trim()) ? x.trim() : undefined) // a model id or an effort, never a flag
 // said: the efforts the agents' own models named (the daemon's effortsSaid: codex's max…), taken as EFFORTS' are
 export const checkOk = (c: unknown, said?: Map<string, Set<string>>): DoneCheck | undefined => {
@@ -330,13 +330,14 @@ export const checkOk = (c: unknown, said?: Map<string, Set<string>>): DoneCheck 
   const review = o.review === 'claude' || o.review === 'codex' ? o.review : undefined
   const model = review && word(o.reviewModel)
   const effort = review && word(o.reviewEffort)
-  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && (EFFORTS[review!]?.includes(effort) || said?.get(review!)?.has(effort)) && { reviewEffort: effort }) } // none ticked: off, over the repo's
+  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(o.retryFlaky === true && { retryFlaky: true as const }), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && (EFFORTS[review!]?.includes(effort) || said?.get(review!)?.has(effort)) && { reviewEffort: effort }) } // none ticked: off, over the repo's
 }
-export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 'fail' | 'skip'; ms?: number; out?: string; fails?: TestFails /* a failing script's tests (shared/testFails.ts), their paths the worktree's */ }
+export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 'fail' | 'skip'; ms?: number; out?: string; flaky?: string[] /* F29: the tests that failed first, while it runs again and once it passed */; fails?: TestFails /* a failing script's tests (shared/testFails.ts), their paths the worktree's */ }
 // a workspace's last check: the agent tab whose turn it checked, how it went, how many failures in a row went back
 // the Proof card (verify.ts): what Laki saw of a checked turn itself, never the agent's words: each script's end (its
 // output in the storage folder's file: proof/<turn>/<name>.md), the Preview's pictures, git's facts on what changed
-export type ProofCheck = { name: string; ok: boolean; code: number; ms: number; summary: string; file?: string }
+export type Flake = { name: string; file?: string; at: number[]; asked?: true } // F29: a project's flaky test: each time seen, and a task suggested for it
+export type ProofCheck = { name: string; ok: boolean; flaky?: true /* F29: it failed, then passed on the same files: no failure of the turn's */; code: number; ms: number; summary: string; file?: string }
 export type ProofFacts = { files: number; tests?: true; ci?: true; migrations?: true; lockfiles?: true; weakened?: number /* U3: tests the branch weakened (shared/shipTests.ts), as it passed */ }
 export type Proof = { turn: number; tab: string; checks: ProofCheck[]; shots: { before?: string; after?: string; diff?: number /* the share of pixels that changed between them, a percent (verify.ts: pixelDiff) */ }; facts: ProofFacts; tree?: string } // tree: the worktree's tree it checked (Ship's proofMd: stale when another ships)
 // the prompt box's ＋ › Artifacts…' list (artifacts.ts artifactPick): a file's absolute path, its name in its folder, the workspace it's from
@@ -368,7 +369,7 @@ export const MERGE_METHODS: MergeMethod[] = ['squash', 'merge', 'rebase']
 
 // git: false for a plain folder (local workspaces only: no worktrees, branches, diff or PRs)
 // host: an SSH host (a ~/.ssh/config name or user@host): the folder is there, and so are git, gh and its tabs' programs
-export type Project = { unanswered?: number /* Needs you › Unanswered: its agents' questions moved past are kept this many days (unanswered.ts; unset: off) */;
+export type Project = { flakes?: Flake[]; unanswered?: number /* Needs you › Unanswered: its agents' questions moved past are kept this many days (unanswered.ts; unset: off) */;
   id: string
   skills?: SkillProfile // its new workspaces' skills (wsTools.ts projectSkills), with its .laki.json's
   tidied?: GitTidied // B8: its git's last weekly tidy (daemon/gitTidy.ts)

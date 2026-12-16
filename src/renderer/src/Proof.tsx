@@ -24,10 +24,10 @@ export function ProofList({ p, open, spend, image }: { p: Proof; open: (path: st
     <div className="proof small" onClick={e => e.stopPropagation()}>
       <div className="muted">Laki saw</div>
       {p.checks.map(c => (
-        <button type="button" key={c.name} className={`proof-line ${c.ok ? 'proof-ok' : 'proof-bad'}`} disabled={!c.file} data-tip={c.file ? 'Its output, as Laki kept it' : undefined} onClick={() => c.file && open(c.file)}>
+        <button type="button" key={c.name} className={`proof-line ${c.ok ? 'proof-ok' : c.flaky ? '' : 'proof-bad'}`} disabled={!c.file} data-tip={c.file ? 'Its output, as Laki kept it' : undefined} onClick={() => c.file && open(c.file)}>
           <Icon name={c.ok ? 'check' : 'x'} size={12} />
           <span className="mono">{c.name}</span>
-          <span className="muted">{c.summary}</span>
+          <span className="muted">{c.summary}{c.flaky && ': flaky, it passed the second time'}</span>
         </button>
       ))}
       {p.shots.after && (

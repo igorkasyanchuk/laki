@@ -13,7 +13,7 @@ export function proofMd(p: Proof | undefined, o: { stale?: boolean; mask?: (s: s
   if (o.stale) return `${PROOF_HEAD}\n\nChecked before the latest changes.`
   const m = o.mask ?? (s => s)
   const code = (s: string) => `\`${s.replace(/`/g, "'")}\``
-  const lines = p.checks.map(c => `- ${c.ok ? '✅' : '❌'} ${code(c.name)} ${c.ok ? 'passed' : /^took over/.test(c.summary) ? 'timed out' : `failed (exit ${c.code})`}, ${took(c.ms)}`)
+  const lines = p.checks.map(c => `- ${c.ok ? '✅' : c.flaky ? '⚠️' : '❌'} ${code(c.name)} ${c.ok ? 'passed' : c.flaky ? `failed once (exit ${c.code}), then passed on the same files` : /^took over/.test(c.summary) ? 'timed out' : `failed (exit ${c.code})`}, ${took(c.ms)}`)
   if (r) {
     const n = r.note ? r.note.split('\n').filter(l => l.trim()).length : 0
     lines.push(`- Second opinion (${code(r.agent)}${r.model ? ` on ${code(r.model)}` : ''}): ${r.state === 'pass' ? 'no notes' : r.state === 'note' ? `${n} note${n === 1 ? '' : 's'}` : "couldn't review"}`)
