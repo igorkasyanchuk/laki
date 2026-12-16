@@ -1,0 +1,4 @@
+/* U48: another tab's question on a card (AskPop.tsx): what it asks scrolls, its head and choices stay in sight */
+.ask-pop { overflow: hidden; }
+.ask-pop-body { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; overflow-y: auto; }
+.ask-pop > :is(.need-opts, .tunnel-head, .ask-secret, .say-why) { flex: none; }

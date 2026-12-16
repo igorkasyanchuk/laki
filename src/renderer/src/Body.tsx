@@ -182,7 +182,7 @@ export function bodyOf(app: AppCtx) {
                     pictures={settings.termPictures !== false}
                     savePicture={f => keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: byId(id)?.workspace })).then(r => r.path)}
                   />
-                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint, quick: settings.selReplies }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}
+                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint, quick: settings.selReplies }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} call={call} onFail={fail} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}
                   </>
                 )}
                 foot={id =>

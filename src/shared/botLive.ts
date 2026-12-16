@@ -44,6 +44,9 @@ export function botLiveWork(bot: LiveBot, view: LiveView, thread?: string): Live
   return [...tabs, ...tasks, ...procs].sort(order)
 }
 
+// U48: an ask a small card can show and answer whole (AskPop.tsx): a menu read off it; a secret to type, a server's form
+// and a plan to change are answered in its tab
+export const asksHere = (t: Pick<TabView, 'status' | 'ask' | 'planAsk' | 'elicit' | 'secret'>) => t.status === 'waiting' && !!t.ask?.options.length && !t.planAsk && !t.elicit && !t.secret
 // a workspace's other tabs at work or waiting on you
 export const workspacePulse = <T extends LiveTab>(tabs: T[], ws: string, active?: string): T[] =>
   tabs

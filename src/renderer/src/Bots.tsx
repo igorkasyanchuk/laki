@@ -16,6 +16,7 @@ import { hasCap } from '../../shared/caps'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
+import { useAskPop } from './AskPop'
 import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
@@ -551,8 +552,9 @@ const LIVE_OPEN = 'laki.botLive'
 function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: View; thread?: string; onTasks?: () => void; onErr: (e: string) => void }) {
   const [open, setOpen] = useState<boolean>(() => kept(LIVE_OPEN, true))
   const [log, setLog] = useState('')
+  const [card, answer] = useAskPop(view.tabs, api.call, t => openExternal(wsLink(t.workspace, t.id)), fail(onErr)) // U48: one that asks, answered over its row
   const items = botLiveWork(b, view, thread)
-  if (!items.length) return null
+  if (!items.length) return <>{card}</>
   const n = (s: LiveItem['status']) => items.filter(x => x.status === s).length
   const [waits, works, held] = [n('waiting'), n('running'), n('held')]
   const done = (id?: string) => void (onErr(''), api.call('botSet', { id: b.id, tasks: b.tasks!.map(t => (t.id === id ? { ...t, state: 'done' } : t)) }).catch(fail(onErr)))
@@ -586,7 +588,7 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
               </div>
             ) : x.kind === 'tab' ? (
               <div key={x.key} className="bot-live-task">
-                <button type="button" className="bot-live-item" data-tip="Open its tab" onClick={() => openExternal(wsLink(x.ws!, x.tab))}>{what(x)}</button>
+                <button type="button" className="bot-live-item" data-tip={x.status === 'waiting' ? 'Answer it here' : 'Open its tab'} onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => (t => t && answer(t, e.currentTarget))(view.tabs.find(t => t.id === x.tab)) || openExternal(wsLink(x.ws!, x.tab))}>{what(x)}</button>
                 {view.tabs.find(t => t.id === x.tab)?.kind === 'agent' && <IconButton icon="stop" title="Stop its turn" onClick={() => void (onErr(''), api.call('stopAll', { tab: x.tab }).catch(fail(onErr)))} />}
               </div>
             ) : (
@@ -596,6 +598,7 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
         </div>
       )}
       {open && proc && <BotProcLog bot={b.id} p={proc} />}
+      {card}
     </section>
   )
 }

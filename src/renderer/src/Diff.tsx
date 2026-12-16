@@ -445,7 +445,7 @@ export function wordMarks(lines: DiffLine[]) {
 // a line's + or − (its first character), a span of its own: Diff style Quiet colors it alone
 const sign = (text: string) => <span className="dl-mk">{text[0]}</span>
 // S46: a line with characters you wouldn't see, each as a chip with its code in its place (out of a copy); none: undefined
-const hiddenChips = (text: string): ReactNode => {
+export const hiddenChips = (text: string): ReactNode => {
   const at = hiddenIn(text)
   if (!at.length) return undefined
   let from = 0
@@ -758,7 +758,7 @@ export function AskCmd({ ask }: { ask: Ask }) {
   if (!ask.cmd && !ask.cwd) return null
   return (
     <div className="ask-cmd" onClick={e => e.stopPropagation()}>
-      {ask.cmd && <pre>{ask.cmd}</pre>}
+      {ask.cmd && <pre>{hiddenChips(ask.cmd) ?? ask.cmd}</pre>}
       <div className="small muted">
         {ask.cwd && (
           <span className={ask.out ? 'ask-out' : undefined} data-tip={ask.out ? 'The folder it runs in is outside this workspace' : 'The folder it runs in'}>
