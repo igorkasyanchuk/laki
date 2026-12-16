@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { describe, describeHours, inHours, nearTimes, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle } from '../src/shared/when.ts'
+import { bothClocks, describe, describeHours, inHours, nearTimes, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle, zoneOf } from '../src/shared/when.ts'
 import { fresh, shared, sleep, until } from './helpers.ts'
 
 const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
@@ -541,6 +541,52 @@ test('cron: a DST start day runs a skipped hour once after the gap; an end day r
     else process.env.TZ = tz
   }
 })
+// a task's own time zone: every expectation in UTC, so this Mac's zone never matters
+const zoned = (t: string, tz: string, now = Date.UTC(2026, 9, 4, 10)) => {
+  const r = parseWhen(t, now, tz)
+  if ('error' in r) assert.fail(`${t}: ${r.error}`)
+  return r
+}
+const iso = (t?: number) => t && new Date(t).toISOString().slice(0, 16)
+test('a time zone: the times are its clock’s, over both days its clocks change on; tomorrow is its tomorrow; cron too; in words', () => {
+  const ny = zoned('every day at 9:00', 'America/New_York')
+  assert.equal(describe(ny), 'Every day at 09:00 New York time')
+  assert.equal(iso(nextRun(ny, Date.UTC(2026, 11, 16, 12))), '2026-12-16T14:00') // winter: UTC−5
+  assert.equal(iso(nextRun(ny, Date.UTC(2026, 6, 1, 12))), '2026-07-01T13:00') // summer: UTC−4
+  // 8 March 2026, 02:00 → 03:00: a skipped 02:30 runs once, at 03:30; 1 November, 02:00 → 01:00: a repeated 01:30 runs once, the first
+  const gap = zoned('every day at 2:30', 'America/New_York')
+  assert.deepEqual([iso(nextRun(gap, Date.UTC(2026, 2, 8, 5))), iso(nextRun(gap, Date.UTC(2026, 2, 8, 7, 30)))], ['2026-03-08T07:30', '2026-03-09T06:30'])
+  const twice = zoned('every day at 1:30', 'America/New_York')
+  assert.deepEqual([iso(nextRun(twice, Date.UTC(2026, 10, 1, 4))), iso(nextRun(twice, Date.UTC(2026, 10, 1, 5, 30)))], ['2026-11-01T05:30', '2026-11-02T06:30'])
+  // the day of the week is the zone's: Monday 08:00 in Auckland is Sunday evening in UTC
+  const nz = zoned('mon at 8:00', 'Pacific/Auckland')
+  assert.equal(iso(nextRun(nz, Date.UTC(2026, 11, 12))), '2026-12-13T19:00')
+  // Sunday 10:00 UTC is already Sunday 23:00 there; at 12:00 UTC it's Monday, so tomorrow is Tuesday
+  assert.deepEqual(zoned('tomorrow at 7am', 'Pacific/Auckland', Date.UTC(2026, 9, 4, 12)).days, [2])
+  const cron = zoned('0 9 * * 1-5', 'Asia/Kolkata')
+  assert.equal(iso(nextRun(cron, Date.UTC(2026, 11, 18, 4))), '2026-12-21T03:30') // Friday's passed: Monday, UTC+5:30
+  assert.equal(describe(cron), 'Weekdays at 09:00 Kolkata time')
+  const both = zoned('weekdays at 9am; sat at 11:00', 'Europe/London')
+  assert.equal(iso(nextRun(both, Date.UTC(2026, 11, 18, 10))), '2026-12-19T11:00')
+  assert.equal(describe(both), 'Weekdays at 09:00; Sat at 11:00 London time')
+  assert.equal(nextRun({ ...ny, tz: undefined }, SUN), day(5, 9), 'no zone: this Mac’s, as ever')
+})
+test('a time zone: the Calendar’s minutes are this Mac’s; a zone by its name or its city; both clocks in words', () => {
+  const here = new Date(2026, 11, 16).getTime()
+  for (const tz of ['America/New_York', 'Pacific/Auckland', 'Asia/Kolkata']) {
+    const r = zoned('every 6 hours', tz)
+    const want: number[] = []
+    for (let t = nextRun(r, here - 1)!; t < new Date(2026, 11, 17).getTime(); t = nextRun(r, t)!) want.push((x => x.getHours() * 60 + x.getMinutes())(new Date(t)))
+    assert.deepEqual(minutesOn(r, here), want, tz)
+    assert.equal(want.length, 4, tz)
+  }
+  assert.deepEqual(['europe/london', 'New York', 'utc', 'US/Eastern', 'Nowhere', ''].map(zoneOf), ['Europe/London', 'America/New_York', 'UTC', 'America/New_York', undefined, undefined])
+  const say = (t: number, tz?: string) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz ?? 'Europe/Kyiv' })
+  assert.equal(bothClocks(Date.UTC(2026, 11, 16, 14), 'America/New_York', say), '09:00 New York · 16:00 here')
+  assert.equal(bothClocks(Date.UTC(2026, 11, 16, 14), undefined, say), '16:00')
+  assert.equal(bothClocks(Date.UTC(2026, 11, 16, 14), 'Europe/Helsinki', say), '16:00', 'the same clock: once')
+})
+
 test('cron: what it refuses names the field', () => {
   const err = (t: string) => ((r => ('error' in r ? r.error : ''))(parseCron(t)))
   assert.match(err('0 0 9 * * *'), /seconds/)

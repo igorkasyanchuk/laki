@@ -457,7 +457,7 @@ selected workspace's PR is in the status bar.
   rail's) until it asks something new or works again (the agent still waits in its tab: an agent that says it waits
   when it doesn't, too), with Undo; its clock snoozes it for an hour, this evening, tomorrow 9:00 or next week: back on
   time, or sooner if it asks something new. The chevron at a card's end shows or hides its detail; anywhere else on it opens the
-  tab; with a card focused, 1–9 answer and Enter opens. *No, and say why*: ⌥-click or long-press the choice that says no (or press N on the card) and a line opens under the choices; ⏎ answers no and gives the agent your words (Claude Code's and Codex's own *tell it what to do differently*, or the next message once it took the no), Esc closes it. The Reader's ask and the bar under a tab have it too. ⌘J goes through the same list, and the floating bubbles also
+  tab; with a card focused, 1–9 answer and Enter opens. *Deny with a note*: the note button beside the choice that says no (or N on the card, ⌥-click or a long press on that choice) opens a line under the choices, with a *Deny* of its own: ⏎ answers no and gives the agent your words, what to do instead (Claude Code's and Codex's own *tell it what to do differently*; else Laki denies first, then sends them into its turn), Esc closes it. Without a note a no is what it was. A plain *Allow* / *Deny* card, the Reader's ask and the bar under a tab have it too; a phone kept to *Answer only* doesn't. ⌘J goes through the same list, and the floating bubbles also
   take older finishes last (no green). Settings › *Needs you* turns it off and sets when a finish counts as older
   (5, 15, 30 or 60 minutes, or never). With two or more permission asks waiting, its head has *Allow all (n)* and
   *Deny all*: Allow all lists each first (the same command in several workspaces on one line, with their names) and
@@ -575,6 +575,12 @@ selected workspace's PR is in the status bar.
     asks in the same kind of card (its message, its default text, *Cancel* and *OK*). Both in the Preview too. The
     password goes to that page's session only: Laki keeps no copy. The agent browser signs in nowhere: `laki browser
     open` on such a page says it needs a sign-in.
+  - A page whose certificate this Mac doesn't trust, at an IP address or on this Mac itself (a dev server on https for
+    testing on a phone, a router): a card over the page says what's wrong in plain words, who it was issued to and by, its
+    dates and its SHA-256 fingerprint to compare. *Trust this time* opens it, its scripts and its live reload too: that
+    address, port and certificate only, until Laki quits (another certificate there asks again). *Go back* doesn't. The
+    Preview asks the same. A site by its name (`example.com`) with a bad certificate never opens. The agent browser never
+    trusts one by itself: the agent hears *needs the user's OK*, and a card asks you (*Trust until Laki quits*, *Deny*).
   - *Import sign-ins from your browser…* (a Browser page's ⋯, or Settings › Security › *Sign-ins*): pick Chrome, Arc,
     Brave, Edge, Safari or Firefox (and its profile), every site or a few (`stripe.com, staging.example.com`), and
     whether they go to the Browsers, the Preview or both; the sites you're signed in to there are signed in here too,
@@ -1271,6 +1277,10 @@ run fails, saying so.
   day of the week: numbers, lists, ranges, steps, `jan`–`dec`, `sun`–`sat`, 7 is Sunday), or `@hourly`, `@daily`,
   `@weekly`, `@monthly`; a day of the month and a day of the week both set run on either, as cron does (one starting with `*`, `*/2` too: both hold). No seconds, `?`,
   `L`, `W` or `#` (the form says which field). `laki schedule add <project> --at "*/20 9-17 * * 1-5" "…"`.
+- *Time zone* under *When* (empty: this Mac's): the task's own, by a city or its name (`new york`, `America/New_York`).
+  *Weekdays at 9:00* there stays 9:00 there when either place changes its clocks. Its row says *Weekdays at 09:00 New
+  York time · next … 4:00 PM here*, and the next three runs show both times. `laki schedule add app --when "weekdays at
+  9:00" --tz America/New_York "…"` (`--tz ""` on a change: this Mac's again); Laki AI and an agent set it too.
 - Dates in the name or the prompt: `{{DD-MM-YY}}`, `{{YYYY-MM-DD}}`, `{{HH:mm}}`, `{{ddd D MMM}}` (`Nightly deps
   {{DD-MM}}` → *Nightly deps 05-10*) become the run's date and time (any of the tokens, below in *Prompt templates*). A new workspace is named after the task, or
   with no name after the date and the prompt's first words (*05-10 02:00 update the deps and*), and gets a clock
@@ -1285,7 +1295,7 @@ run fails, saying so.
   archive|restore|rm <id>`). *Runs* shows the
   last 8 (*Show all* for the rest of the last 50; click one to go to its workspace); the filter at the top (*All
   projects*) narrows both lists to one project. The clock gets a red dot when a run failed since you last looked.
-- The daemon runs them (closing the window doesn't stop them), in the Mac's time zone. A run the Mac slept through
+- The daemon runs them (closing the window doesn't stop them), in the Mac's time zone unless the task has its own. A run the Mac slept through
   (more than 30 minutes late) runs once it wakes, the latest time it missed only, for a task that runs at most twice a
   day; the form says so under the time (*If the Mac sleeps through it: runs when it wakes, until …*: click it to skip
   instead, or pick until when). A task that runs every N minutes or hours skips it, and the log says it was missed.
@@ -1308,6 +1318,16 @@ run fails, saying so.
   plan limit is left* runs it only when at least that % is left on its profile's account (no limit known: it runs);
   with less, the run waits for the reset (*waiting for the plan limit, until 03:00*) and starts then, once; a reset
   after its next time skips it. `laki schedule add … --only-if limit:5h:50`.
+- *Check first* on the form (an agent's task on this Mac): a command, or a script of the repo (`./scripts/new-prs.sh`),
+  that runs in the project's folder before each run, 60 s at most. What it prints is `{{check.output}}` in the prompt
+  (20,000 characters at most, fenced and marked as the command's own output), so the agent starts with the list instead
+  of looking for it. Nothing printed, or exit 78: nothing to do, no workspace and no agent, and the run is logged as
+  skipped. Any other exit code fails the run, with the end of what it printed. *Try it* runs it now and shows what it
+  would do; *Add it* puts `{{check.output}}` in the prompt. A run's *Check* in *Runs* shows its exit code and what it
+  said. The project's scripts it names are trusted as you save it (not a file it only reads: a log, a `.json`): one that changes since turns the task off, and its *Look at it…*
+  shows the new text before *Trust it and turn the task on* (what such a script runs in turn isn't watched). Only you
+  can set a check, never an agent. `laki schedule add app --when "weekdays at 9:00" --check "./scripts/new-prs.sh"
+  "Review these: {{check.output}}"`. With *Only if* too, that goes first.
 - *Or on an event* under the time: a run on each GitHub event instead of times (the *On events* section): CI failing
   on a branch (its main unset), a PR opened or reviewed (into a branch; by others, by you), an issue opened (with a
   label), a push. Laki reads them every few minutes (a project on an SSH host too: GitHub asked from this Mac, the run
@@ -2712,6 +2732,11 @@ readable, and a click on the chip's name shows it to read or edit (emptied, it g
 goes in where you pasted. ⇧⌘V (Edit › Paste and Match Style) pastes it as text, as before; a paste with a secret in it
 stays text too, so its line can pass it as a secret.
 
+Formatted text (a Google Doc, Notion, a web page, a GitHub issue) pastes into a prompt box as Markdown: headings, bold,
+lists and their nesting, links, tables, quotes and code stay, its styles go. It pastes as plain text, as before, when
+it's code or a terminal's, a spreadsheet's cells, only words with no formatting, after a leading `!` (a shell command) or
+very large; ⇧⌘V always pastes plain text. A long one's chip holds the Markdown.
+
 Text pasted or dropped into a prompt box (or the Reader's) loses its hidden characters: Unicode tag characters,
 zero-width spaces and direction marks, which can carry instructions you can't see. A line over the box says how many
 went (*29 hidden characters removed*); *Keep them* puts the paste back as it was. What the text needs stays: a joiner
@@ -2815,6 +2840,13 @@ Its sidebar row says *2/5*; hover it for the list. A list from before your last 
 a new one, and one with every step done goes as the turn ends. When Claude Code asks you to approve a plan (plan mode),
 the plan shows as a card with its menu's choices as buttons; edit the plan there and *Send changes* answers *keep
 planning* and sends your version back. Settings › Layout › *The agent's plan, live* turns it off.
+
+An agent that ends its turn with steps of its own list still open gets one line from Laki: finish them, or say what each
+one waits on. The Reader shows it as a quiet row, *Laki nudged it: 2 of 5 to-dos open* (hover it for the words), not as a
+message of yours. Once per message of yours, so never a loop; and never when its answer asks you something, a step says
+what it waits on (*waiting for…*, *blocked by…*), it's in plan mode, a question, a goal, a queued message or your draft is
+there, something of its still runs in the background, or the tab is over its spend cap. Settings › Agents & profiles ›
+*Nudge an agent that stops with open to-dos* turns it off.
 
 ### Bird view
 
@@ -3337,6 +3369,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘-click a file path | in a terminal's text (`src/app.ts:42`, `./lib/x.go`, `App.tsx:42`): a file of the workspace opens in Laki's preview at that line, ⌘⌥-click in your editor (Settings › Terminal › *A file path clicked* swaps them) |
 | ⌘-click | a file or folder link in a terminal (Claude Code's paths): a file of the workspace opens in the preview, a folder in Finder, another document in its app (an app, a script, an Xcode project or an HTML page: shown in Finder). A web address shown as it is opens on a click, or on ⌘-click in an app that takes the mouse (Codex): a plain click there is the app's. A link behind words (Claude Code's) opens on ⌘-click only; hovering shows where any link goes. Resting on a GitHub PR or issue link shows its card (title, state, author, size; a click opens it on GitHub), and on a picture (a file of the workspace, a pasted screenshot, any picture on this Mac by its full path such as `/tmp/…/shot.png`, an https one) shows the picture |
 | select, then *Reply* | in a terminal: the pill under the selected text quotes it to that tab's agent (an agent tab, or a shell running one; a plain shell has no Reply, ⌥ still offers a new workspace, tab or Laki AI) with your words; ⏎ puts both in its prompt for you to finish, ⌘⏎ sends them (after its turn if it's working) |
+| select, then a quick reply | yours, beside *Reply* (Settings › Prompt templates › *Quick replies on selected text*): a click puts the quote and its words in the prompt, ⌥-click sends them |
 | select, hold ⌥ | the pill offers more: *New workspace* (the new-workspace page with the text as its prompt), *New tab here* (your default agent, started with it), *Ask Laki AI* |
 | ⌘← / ⌘→, ⌥← / ⌥→, ⌘⌫ | in a terminal: the line's start / end, a word back / on, delete the line (Settings › Terminal) |
 | Space (a file's row focused) | Quick Look (macOS): the file in macOS's preview, from Changes, the Review tab's files, Files and Artifacts; also in a file's right click. Not for a deleted file or a workspace on an SSH host or in the cloud |
@@ -3930,6 +3963,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   They're trusted with the project's `.laki.json` (the sheet shows their words), so a change to the folder waits for
   your trust again. They show with a *repo* tag, after the project's own; one of yours with the same name overrides it
   (*Overrides the repo's*).
+
+  *Quick replies on selected text*, below them: up to five, each an icon (an emoji) and a few words; *Add*, or pick an
+  example (👍 *Sounds good*, ❓ *Why this?*, 🔧 *Fix this*, 🧪 *Add a test for this*). Select words in an agent's answer
+  or a terminal and they sit beside *Reply*: a click quotes the words with the reply in the prompt box, ⌥-click sends it.
+  On a phone they're over the Reader's box.
 - *Agent variables*: `{{workspace}}`, `{{branch}}`, `{{path}}`, `{{port}}`, `{{pr}}` (its link), `{{project}}`,
   `{{base}}`, `{{storage}}`, `{{tab}}`, `{{agent}}` (claude, codex…), `{{date}}` (YYYY-MM-DD) and `{{time}}` (HH:MM)
   become the workspace's and the tab's as an action, a template, a scheduled prompt or a workflow reaches it: *Run the
@@ -4405,6 +4443,7 @@ laki preset ls | preset add claude-ask --perm auto | preset set claude-ask --mod
 laki memory . | memory add . "<a line>" [--mine] | memory rm . <id>   # the project's memory (Project memory)
 laki schedule add app --when "weekdays at 9am" "triage new issues"   # a prompt on repeat
 laki schedule add app --when "daily at 2am" --where folder-new --name "Deps {{DD-MM}}" "update the deps"
+laki schedule add app --when "weekdays at 9:00" --tz America/New_York --check "./scripts/new-prs.sh" "Review: {{check.output}}"   # a time zone; a check first
 laki schedule | schedule log | schedule off <id> | schedule run <id> | schedule copy <id> | schedule archive|restore|rm <id>
 laki flow run my-flow app "add CSV export" [--dry] [--set name=value] [--ws <ws|.>]     # a workflow run (Workflows, below)
 laki flow | flow show <run> | flow answer <run> <n> | flow stop <run>

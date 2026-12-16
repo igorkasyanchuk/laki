@@ -2,17 +2,75 @@
 //   every day at 2am except weekends · weekdays at 9:00 · mon, wed and fri at 18:30 · every 2 hours from 9am to 6pm
 //   every 30 minutes · hourly on weekends · at 9am and 5pm · tomorrow at 7am · once at 23:00
 //   weekdays at 9am; fri at 4pm · weekdays at 9am and fridays at 16:00 (several times: a part each)
-// A rule is the days of the week (0 Sunday … 6) and the times on them (minutes after midnight), in the Mac's time zone;
+// A rule is the days of the week (0 Sunday … 6) and the times on them (minutes after midnight), in the Mac's time zone, or
+// in tz's (an IANA name: a task pinned to New York's 9:00 keeps it wherever the Mac is, and as either's clocks change);
 // also: more such parts, each its own days and times (a time two parts share runs once); once: it runs one time, at
 // the first of them.
 // Or a cron expression (parseCron: the five fields, @hourly…): kept whole as cron, its days every weekday it may run
 // on and its times each minute of the day it runs at (what partsOf's readers count: a missed run's catch-up)
+import { DAY_LABEL, MONTHS, stamp } from './stamp.ts'
+
+export { stamp }
 export type Part = { days: number[]; times: number[] }
 export type Cron = { expr: string; minute: number[]; hour: number[]; day: number[]; month: number[]; weekday: number[]; anyDay: boolean; anyWeekday: boolean }
-export type Rule = Part & { once?: boolean; also?: Part[]; cron?: Cron }
+export type Rule = Part & { once?: boolean; also?: Part[]; cron?: Cron; tz?: string }
 export const partsOf = (r: Rule): Part[] => [{ days: r.days, times: r.times }, ...(r.also ?? [])]
 
 export const MIN_EVERY = 5 // minutes: the shortest interval
+
+// ---------- a day and a time in a zone (none: the Mac's own). Intl's, not Temporal: the CLI runs on node 22 too
+type Day = { y: number; m: number; d: number; dow: number } // m: 0-11
+const DAY_MS = 86400e3
+const zones = new Map<string, Intl.DateTimeFormat>()
+// what the zone's clock is ahead of UTC by at t, in ms
+function ahead(t: number, tz: string): number {
+  let f = zones.get(tz)
+  if (!f) zones.set(tz, (f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })))
+  const p = Object.fromEntries(f.formatToParts(t).map(x => [x.type, Number(x.value)]))
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(t / 1000) * 1000
+}
+const dayOf = (t: number, tz?: string): Day => {
+  const d = tz ? new Date(t + ahead(t, tz)) : new Date(t)
+  return tz ? { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), dow: d.getUTCDay() } : { y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), dow: d.getDay() }
+}
+// i days on, by the calendar (never 24 h: a day a clock changes on has 23 or 25)
+const dayOn = (a: Day, i: number): Day => (d => ({ y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), dow: d.getUTCDay() }))(new Date(Date.UTC(a.y, a.m, a.d + i)))
+// the moments (ms) of a day's times (minutes after its midnight). A time the clocks skip (02:30 as they go forward) is an
+// hour later, one they repeat its first: what Date does for the Mac's own
+function* momentsOf(a: Day, times: number[], tz?: string) {
+  if (!tz) {
+    for (const t of times) yield new Date(a.y, a.m, a.d, Math.floor(t / 60), t % 60).getTime()
+    return
+  }
+  const midnight = Date.UTC(a.y, a.m, a.d)
+  const [was, is] = [ahead(midnight - DAY_MS, tz), ahead(midnight + 2 * DAY_MS, tz)] // the same on both sides: no change that day
+  for (const t of times) {
+    const wall = midnight + t * 60e3
+    yield was === is || ahead(wall - was, tz) === was ? wall - was : ahead(wall - is, tz) === is ? wall - is : wall - was
+  }
+}
+// the zone a person names: its IANA name (any case), or a city of one (new york, London); undefined: none such
+export function zoneOf(text: string): string | undefined {
+  const said = text.trim().replace(/\s+/g, '_').toLowerCase()
+  if (!said) return undefined
+  const all = Intl.supportedValuesOf('timeZone')
+  const hit = all.find(z => z.toLowerCase() === said) ?? all.find(z => z.toLowerCase().endsWith(`/${said}`))
+  if (hit) return hit
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: said }).resolvedOptions().timeZone // UTC, an older name (US/Eastern)
+  } catch {
+    return undefined
+  }
+}
+// in words: New York, Buenos Aires, UTC
+export const zoneName = (tz: string) => tz.split('/').pop()!.replaceAll('_', ' ')
+// a moment as the zone's clock says it and as this one's does: 9:00 New York · 16:00 here (one of them when they agree);
+// hour: how this one's is said on the same day there and here (the day said once)
+export function bothClocks(t: number, tz: string | undefined, say: (t: number, tz?: string) => string, hour = say): string {
+  const here = say(t)
+  return !tz || say(t, tz) === here ? here : `${say(t, tz)} ${zoneName(tz)} · ${dayOf(t).d === dayOf(t, tz).d ? hour(t) : here} here`
+}
+
 const NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const DAY = '(sun|mon|tue|wed|thu|fri|sat)[a-z]*'
 const TIME = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm)?`
@@ -76,29 +134,34 @@ export function parseAfter(text: string): { name: string; when: 'done' | 'any' }
   return name ? { name, when: either.test(m[1]) ? 'any' : 'done' } : undefined
 }
 // English first, then a cron expression; an error in the words of the one it looks like
-export function parseWhen(text: string, now = Date.now()): Rule | { error: string } {
+// tz: its days and times are that zone's (tomorrow too)
+export function parseWhen(text: string, now = Date.now(), tz?: string): Rule | { error: string } {
+  const r = parseLine(text, now, tz)
+  return tz && !('error' in r) ? { ...r, tz } : r
+}
+function parseLine(text: string, now: number, tz?: string): Rule | { error: string } {
   if (/^\s*@/.test(text)) return parseCron(text, now) // @hourly…: cron's, never words
-  const en = parseEnglish(text, now)
+  const en = parseEnglish(text, now, tz)
   if (!('error' in en)) return en
   const c = parseCron(text, now)
   return 'error' in c && !looksCron(text) ? en : c
 }
-function parseEnglish(text: string, now: number): Rule | { error: string } {
+function parseEnglish(text: string, now: number, tz?: string): Rule | { error: string } {
   const bits = text.split(';').filter(b => b.trim())
   const rules: Rule[] = []
   for (const b of bits) {
-    const ands = andsOf(b).map(x => parseOne(x, now))
-    const rs = ands.length > 1 && ands.some(r => 'error' in r) ? [parseOne(b, now)] : ands
+    const ands = andsOf(b).map(x => parseOne(x, now, tz))
+    const rs = ands.length > 1 && ands.some(r => 'error' in r) ? [parseOne(b, now, tz)] : ands
     for (const r of rs) {
       if ('error' in r) return bits.length > 1 ? { error: `${b.trim()}: ${r.error}` } : r
       rules.push(r)
     }
   }
-  if (rules.length < 2) return rules[0] ?? parseOne(text, now)
+  if (rules.length < 2) return rules[0] ?? parseOne(text, now, tz)
   const [first, ...more] = rules
   return { days: first.days, times: first.times, ...(rules.some(r => r.once) ? { once: true } : {}), also: more.map(r => ({ days: r.days, times: r.times })) }
 }
-function parseOne(text: string, now: number): Rule | { error: string } {
+function parseOne(text: string, now: number, tz?: string): Rule | { error: string } {
   let s = tidy(text)
   s = s.replace(/\b(\d{1,2}(?::\d\d)?) (?:in the )?(morning|afternoon|evening)\b/g, (_, t: string, w: string) => `${t}${w === 'morning' ? 'am' : 'pm'}`) // at 3 in the afternoon
   if (/\bevery (\d+ |other )(days?|weeks?)\b|\bevery (\d+ )?(months?|years?)\b|\b(monthly|yearly)\b/.test(s)) return { error: 'Every few days isn’t a choice: name the days (mon and thu at 9am)' }
@@ -106,7 +169,7 @@ function parseOne(text: string, now: number): Rule | { error: string } {
   let days: number[] | undefined
   if (/\btomorrow\b/.test(s)) {
     once = true
-    days = [(new Date(now).getDay() + 1) % 7]
+    days = [(dayOf(now, tz).dow + 1) % 7]
   }
   let skipped = ''
   s = s.replace(EXCEPT, (_, d: string) => ((skipped += ` ${d}`), ' '))
@@ -152,16 +215,13 @@ function parseOne(text: string, now: number): Rule | { error: string } {
 
 // the first time the rule says after `after` (ms), or undefined (no days or times; a cron rule's none in 5 years)
 export function nextRun(r: Rule, after: number): number | undefined {
-  if (r.cron) return cronNext(r.cron, after)
-  if (r.also?.length) return partsOf(r).map(p => nextRun(p, after)).reduce<number | undefined>((a, b) => (a === undefined ? b : b === undefined ? a : Math.min(a, b)), undefined)
-  const d = new Date(after)
+  if (r.cron) return cronNext(r.cron, after, r.tz)
+  if (r.also?.length) return partsOf(r).map(p => nextRun({ ...p, tz: r.tz }, after)).reduce<number | undefined>((a, b) => (a === undefined ? b : b === undefined ? a : Math.min(a, b)), undefined)
+  const d = dayOf(after, r.tz)
   for (let i = 0; i <= 7; i++) {
-    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i)
-    if (!r.days.includes(day.getDay())) continue
-    for (const t of r.times) {
-      const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(t / 60), t % 60).getTime()
-      if (at > after) return at
-    }
+    const day = dayOn(d, i)
+    if (!r.days.includes(day.dow)) continue
+    for (const at of momentsOf(day, r.times, r.tz)) if (at > after) return at
   }
 }
 
@@ -236,7 +296,6 @@ export function inHours(h: Hours, now = Date.now()) {
 }
 
 const hhmm = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
-const DAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 // Schedules' near mark: each task on whose next time is within 5 minutes of another of its project's (their agents and
 // worktrees start together), with those. ponytail: next times only, not every time two rules share
@@ -253,6 +312,7 @@ export function nearTimes<T extends { id: string; project: string; on: boolean; 
 
 // "Weekdays at 02:00", "Mon, Wed, Fri every 30 min from 09:00 to 17:30", "Once: Sat at 07:00"
 export function describe(r: Rule): string {
+  if (r.tz) return `${describe({ ...r, tz: undefined })} ${r.tz.includes('/') ? `${zoneName(r.tz)} time` : r.tz}`
   if (r.cron) return cronWords(r.cron)
   if (r.also?.length) return (r.once ? 'Once, the first of: ' : '') + partsOf(r).map(p => describe(p)).join('; ')
   const k = r.days.join()
@@ -264,17 +324,19 @@ export function describe(r: Rule): string {
   return r.once ? `Once, ${days === 'Every day' ? '' : `${days} `}${times}` : `${days} ${times}`
 }
 
-// the minutes of the day (sorted) a rule runs at on the day that holds `day` (ms): the Calendar's
+// the minutes of the day (sorted) a rule runs at on the day that holds `day` (ms): the Calendar's, in the Mac's time (a
+// zone's: of its day before, that day and the one after, the moments that fall on this one here)
 export function minutesOn(r: Rule, day: number): number[] {
-  const d = new Date(day)
-  if (r.cron) return cronDay(r.cron, d) ? r.times : []
-  return [...new Set(partsOf(r).flatMap(p => (p.days.includes(d.getDay()) ? p.times : [])))].sort((a, b) => a - b) // a time two parts share: once
+  const on = (d: Day) => (r.cron ? (cronDay(r.cron, d) ? r.times : []) : partsOf(r).flatMap(p => (p.days.includes(d.dow) ? p.times : [])))
+  const d = dayOf(day)
+  const mins = !r.tz ? on(d) : [-1, 0, 1].flatMap(i => (z => [...momentsOf(z, on(z), r.tz)])(dayOn(d, i))).filter(t => (x => x.y === d.y && x.m === d.m && x.d === d.d)(dayOf(t))).map(t => (x => x.getHours() * 60 + x.getMinutes())(new Date(t)))
+  return [...new Set(mins)].sort((a, b) => a - b) // a time two parts share: once
 }
 
 // ---------- cron: minute hour day-of-month month day-of-week, as cron has them: numbers, lists (1,15), ranges (9-17),
 // steps (*/20, 0-30/10, 5/15), names (jan-dec, sun-sat; 7 is Sunday too), @hourly @daily @weekly @monthly. Not seconds,
 // ? or L, W and #: an error names the field. Day-of-month and day-of-week both set: either one (cron's OR); one of
-// them starting with * (*/2 too, as Vixie cron has it): both hold. In the Mac's time zone, a DST day as the English rules have it (nextRun's)
+// them starting with * (*/2 too, as Vixie cron has it): both hold. In the Mac's time zone (or the rule's tz), a DST day as the English rules have it (nextRun's)
 const CRON_FIELDS: { name: string; min: number; max: number; names?: readonly string[]; from?: number }[] = [
   { name: 'minute', min: 0, max: 59 },
   { name: 'hour', min: 0, max: 23 },
@@ -322,23 +384,20 @@ export function parseCron(text: string, now = Date.now()): Rule | { error: strin
   return { days, times, cron }
 }
 // does it run on this day (cron's rule for day-of-month and day-of-week)
-function cronDay(c: Cron, d: Date) {
-  if (!c.month.includes(d.getMonth() + 1)) return false
-  const dom = c.day.includes(d.getDate())
-  const dow = c.weekday.includes(d.getDay())
+function cronDay(c: Cron, d: Day) {
+  if (!c.month.includes(d.m + 1)) return false
+  const dom = c.day.includes(d.d)
+  const dow = c.weekday.includes(d.dow)
   return c.anyDay || c.anyWeekday ? dom && dow : dom || dow
 }
 // day by day (a day that isn't one is skipped whole), its times in order, as nextRun builds a day's: 5 years at most
-function cronNext(c: Cron, after: number): number | undefined {
+function cronNext(c: Cron, after: number, tz?: string): number | undefined {
   const times = c.hour.flatMap(h => c.minute.map(m => h * 60 + m))
-  const d0 = new Date(after)
+  const d0 = dayOf(after, tz)
   for (let i = 0; i <= 366 * 5; i++) {
-    const day = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)
+    const day = dayOn(d0, i)
     if (!cronDay(c, day)) continue
-    for (const t of times) {
-      const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(t / 60), t % 60).getTime()
-      if (at > after) return at
-    }
+    for (const at of momentsOf(day, times, tz)) if (at > after) return at
   }
 }
 // in words: the usual shapes plainly (Weekdays every 20 min from 09:00 to 17:40, Day 1 of Jan, Apr, Jul, Oct at
@@ -364,48 +423,6 @@ export function describeHours(h: Hours) {
   const k = h.days.join()
   const days = k === '0,1,2,3,4,5,6' ? 'Every day' : k === '1,2,3,4,5' ? 'Weekdays' : k === '0,6' ? 'Weekends' : h.days.map(d => DAY_LABEL[d]).join(', ')
   return `${days}, ${hhmm(h.from)}–${hhmm(h.to)}${h.to < h.from ? ' (the next day)' : ''}`
-}
-
-// a date in a task's name or prompt, a prompt template or an action: any of these tokens, in any order, with any of
-// the separators between them: {{DD-MM-YY}} · {{YYYY-MM-DD}} · {{HH:mm}} · {{ddd D MMM}} · {{DDMMYY HH-MM}}. MM is the
-// month, but right after an hour (HH, H, hh) it's the minutes, as people write it; mm always is. Only braces of these
-// tokens and separators change: {{project}} and the like stay as they are.
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const TOKENS = 'YYYY|YY|MMMM|MMM|MM|DD|D|dddd|ddd|HH|H|hh|mm|ss|A'
-const TOKEN = new RegExp(TOKENS, 'g')
-const STAMP = new RegExp(`\\{\\{((?:${TOKENS}|[ \\-:./,_])+)\\}\\}`, 'g')
-export function stamp(text: string, at: number): string {
-  const d = new Date(at)
-  const p = (n: number) => String(n).padStart(2, '0')
-  const h12 = d.getHours() % 12 || 12
-  const part: Record<string, string> = {
-    YYYY: String(d.getFullYear()),
-    YY: p(d.getFullYear() % 100),
-    MMMM: MONTH_NAMES[d.getMonth()],
-    MMM: MONTHS[d.getMonth()],
-    MM: p(d.getMonth() + 1),
-    DD: p(d.getDate()),
-    D: String(d.getDate()),
-    dddd: DAY_NAMES[d.getDay()],
-    ddd: DAY_LABEL[d.getDay()],
-    HH: p(d.getHours()),
-    H: String(d.getHours()),
-    hh: p(h12),
-    mm: p(d.getMinutes()),
-    ss: p(d.getSeconds()),
-    A: d.getHours() < 12 ? 'AM' : 'PM',
-  }
-  return text.replace(STAMP, (all, f: string) => {
-    if (!/[YMDdHhmsA]/.test(f)) return all
-    let prev = ''
-    return f.trim().replace(TOKEN, k => {
-      const v = k === 'MM' && /^(HH|H|hh)$/.test(prev) ? part.mm : part[k]
-      prev = k
-      return v
-    })
-  })
 }
 
 // a scheduled run's new workspace: the task's name with the run's date; no name: the date, then the prompt's first

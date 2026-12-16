@@ -5,7 +5,7 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
-import { ReaderReply, type SelectionUse } from './SelPill'
+import { readerSel, ReaderReply, type SelectionUse } from './SelPill'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
@@ -23,7 +23,7 @@ import { UiBlock } from './UiBlock'
 import { drafts, draftsDue, keepDraft } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
 import type { Img } from './PromptInput'
-import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, redrawn, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
+import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
@@ -32,12 +32,12 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
+import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, quoteOf, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
-import { quickReplies } from '../../shared/nextStep'
+import { quickReplies, selReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
-import { planNow } from '../../shared/todos'
+import { nudgeSaid, planNow } from '../../shared/todos'
 import { CLAUDE_MODES, HIDDEN, sendQueues, type TabView } from '../../shared/types'
 import type { ArtPick, AskExplained, Found, Proof, TurnMark } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
@@ -69,7 +69,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
 // the agents whose chats Laki reads (meters.ts' tailOf)
 export const readable = (t?: TabView) => !!t && t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi' || t.preset === 'acp') // acp: an ACP agent's (Labs), the Reader only; pi: its session file (share.ts chatOf)
 // Settings › Appearance's: which tool calls show (text.ts readerShown), and whether sending scrolls to the latest (on unless false)
-export type ReaderLook = { tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean } // times: F6, on unless false; cold: C4's line, on unless false
+export type ReaderLook = { tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean; quick?: unknown /* settings.selReplies */ } // times: F6, on unless false; cold: C4's line, on unless false
 
 // a running claude's permission modes (the chip, a tab's menu): the one on ticked, Bypass red, and greyed with why when it can't be had
 export const modeItems = (tab: TabView, set: (mode: string) => unknown): MenuItem[] =>
@@ -267,6 +267,14 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     return pics.length > 0
   }
   const filesIn = (l: DataTransferItemList) => Array.from(l).flatMap(i => (f => (f ? [f] : []))(i.kind === 'file' ? i.getAsFile() : null))
+  // your quick replies: the words quoted with one's text, after what's in the box, or sent (⌥)
+  const mine = selReplies(look.quick)
+  const quickReply = (words: string, reply: string, now: boolean) => {
+    const msg = [quoteOf(words), reply].filter(Boolean).join('\n\n')
+    const put = () => (setText(v => [v.trimEnd(), msg].filter(Boolean).join('\n\n')), box.current?.focus())
+    if (now) (pinned.current = true), void api.send(tab.id, msg).catch(put)
+    else put()
+  }
   const send = () => {
     const t = text.trim()
     if (!t && !imgs.length) return
@@ -401,7 +409,11 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     return { has, open: (path: string, line?: number, editor?: boolean) => api.openAt!(tab, path, line, editor) }
   }, [known, tab.id])
   const line = (x: Said, i: number) => [
-    x.who === 'you' ? (
+    x.who === 'you' && nudgeSaid(x.text) ? (
+      <div key={i} data-i={i} className="rd-nudge muted small" data-tip={x.text}>
+        <Icon name="cornerUpRight" size={12} /> Laki nudged it: {nudgeSaid(x.text)}
+      </div>
+    ) : x.who === 'you' ? (
       <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && i === said!.length - 1 ? () => (setText(x.text), box.current?.focus()) : undefined}>
         {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
         <UserMsgActions text={x.text} onEdit={() => setText(typedOf(x.text))} onResend={() => api.send(tab.id, x.text)} busy={running} />
@@ -435,7 +447,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       </div>
     ),
     ...(x.stopped && x.who !== 'you' ? [<div key={`s${i}`} className="rd-stopped muted small">Stopped</div>] : []),
-    ...(times[i] ? [<div key={`t${i}`} className={x.who === 'you' ? 'rd-time you muted' : 'rd-time muted'}>{times[i]}</div>] : []),
+    ...(times[i] && !(x.who === 'you' && nudgeSaid(x.text)) ? [<div key={`t${i}`} className={x.who === 'you' ? 'rd-time you muted' : 'rd-time muted'}>{times[i]}</div>] : []),
     ...apps.filter(a => a.at === i).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />),
   ]
   const rows: React.ReactNode[] = []
@@ -473,7 +485,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     <PinLink.Provider value={pinLink}>
     <GhRepo.Provider value={ghRepo}>
     <div className={fading ? 'reader rd-live' : 'reader'} data-reader={tab.id}>
-      <ReaderReply scroll={scroll} onReply={onReply} onSelection={onSelection} />
+      <ReaderReply scroll={scroll} quick={mine} onQuick={quickReply} onReply={onReply} onSelection={onSelection} />
       {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
         <div className="rd-jump">
           <button type="button" data-tip="Your previous prompt (⌥⌘↑; Settings › Keys)" aria-label="Your previous prompt" onClick={e => (j => j && j())(promptJump(-1, e.currentTarget))}>▲</button>
@@ -560,7 +572,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {tab.ask.diff && <AskDiff key={tab.ask.what} diff={tab.ask.diff} />}
           <AskSecretStrip ask={tab.ask} />
           <div className="rd-opts" onKeyDown={e => void (why.key(e) || explain.key(e))}>
-            {tab.ask.options.map(o => (
+            {tab.ask.options.map(o => why.beside(o,
               <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
                 <Choice text={optLabel(tab.ask!, o)} agent={tab.preset} n={`${o.n}. `} />
               </button>
@@ -577,8 +589,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         <>
         {hint.line}
         {imp.pill}
-        {phone && !text.trim() && (q => q.length > 0 && (
+        {phone && !text.trim() && (q => (q.length > 0 || mine.length > 0) && (
           <div className="rd-quick" role="group" aria-label="Quick replies">
+            {/* yours: on the words selected in an answer, else the text alone; in the box, to send */}
+            {mine.map((r, i) => <button key={`m${i}`} type="button" className="rd-chip" onPointerDown={e => e.preventDefault() /* the selection stays */} onClick={() => quickReply((s => (s?.tab === tab.id ? s.text : ''))(readerSel()), r.text, false)}>{r.icon} {r.text.length > 24 ? `${r.text.slice(0, 23)}…` : r.text}</button>)}
             {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => ((pinned.current = true), void api.send(tab.id, r.text).catch(() => setText(r.text)))}>{r.label}</button>)}
           </div>
         ))(quickReplies(tab))}
@@ -630,8 +644,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             onPaste={e => {
               if (takeImgs(filesIn(e.clipboardData.items))) return void e.preventDefault() // V20: a picture: a thumbnail over the box
               // #10: a long paste kept as a file (as a prompt box's chip), its path in at the caret; ⇧⌘V: as text
-              const { text: t, removed } = hidden.clean(e.clipboardData.getData('text/plain'))
-              if (!longPaste(t)) return void (removed && (e.preventDefault(), document.execCommand('insertText', false, t))) // as typed: its undo has it
+              const md = richPaste(e.clipboardData, e.currentTarget.value) // formatted text: its Markdown
+              const { text: t, removed } = hidden.clean(md ?? e.clipboardData.getData('text/plain'))
+              if (!longPaste(t)) return void ((removed || md !== undefined) && (e.preventDefault(), document.execCommand('insertText', false, t))) // as typed: its undo has it
               e.preventDefault()
               const el = e.currentTarget
               const [a, b, was] = [el.selectionStart, el.selectionEnd, el.value]

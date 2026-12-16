@@ -130,7 +130,8 @@
   `onSelection`: App's `selectionTo`): *New workspace* (`newWs` with the text as its prompt), *New tab here* (`tabNew`
   with Settings' agent), *Ask Laki AI* (`aiAsk` with `whereNow`), the pill shown with ⌥ alone when no agent can be
   replied to), text.ts `replyText`: *From
-  <tab>:* (*your output* from its own), the quote fenced, the words). A link's hover card (`LinkPeek.tsx`, 400 ms on,
+  <tab>:* (*your output* from its own), the quote fenced, the words). Your quick replies (`settings.selReplies`, nextStep.ts `selReplies`: 5
+  at most) sit in the same pill after *Reply* (SelPill.tsx `quick`, `onQuick`; the Reader's `ReaderReply` too): a click is the pop's ⏎ with those words, ⌥-click its ⌘⏎. A link's hover card (`LinkPeek.tsx`, 400 ms on,
   500 ms to reach it; `peekOf`: a GitHub PR or issue link, `ghCard`, a PR's checks in a word (`checks`), an issue link that
   is a PR the PR's card; the Reader's answers too: markdown.ts `ghRefs` splits their text (#812, owner/repo#12, PR 812,
   PRs 812 and 815, issue 12; not *PR 12, 2024*, never in code or a link's words: the `GhRepo` context, the project's

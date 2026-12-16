@@ -6,7 +6,9 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 
 | file | what |
 |---|---|
+| `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
 | `src/shared/hold.ts` | Q15's push to talk, pure: `flagsOf` (a flagsChanged mask as 1 Fn, 2 Right Option alone; floater.ts' JXA watch is built from its masks), `holdStep` (arm, open, send, close or nothing), `HOLD_MS` (`test/hold.test.ts`) |
+| `src/shared/stamp.ts` | `stamp`: `{{DD-MM-YY}}` dates in names, prompts, templates and actions (apart from when.ts, which the window loads later) |
 | `src/shared/voiceModels.ts` | Settings › Voice's speech-to-text models with OpenRouter's pricing as of `PRICED`: the page's till the live list loads, the daemon's for a recording's cost; `audioMs`, a recording's length |
 | `src/shared/vocab.ts` | #V1: speech-to-text's project words: `vocabOf` (the terms, the focused workspace's first, none Recording mode hides), `spokenOf`, `vocabFix` (whole spoken runs into the term, its `swaps`) |
 | `src/shared/elicit.ts` | #1: an MCP server's form or link as a card: `elicitOf` (the hook's payload to fields), `elicitContent` (the values checked and typed), `elicitOut` (claude's JSON) |
@@ -15,6 +17,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/botLive.ts` | what works while you look elsewhere, from the view alone, pure: `botLiveWork` (U37: a bot's agents, commands and waiting tasks, BotLiveStrip over its box), `workspacePulse` (U38: a workspace's other tabs) |
 | `src/shared/browserSnap.ts` | A6: `SNAP` (run in the page: the interactive elements, each marked with its ref), `snapText` (a line each: role, name, state, never a value), `refSel`, `isRef`, `refGone` |
 | `src/shared/browserRecord.ts` | A7: Record in the agent browser's Take over: `REC` (run in the page: your clicks, fields, selects, checkboxes and Enter, each by `selCands`' steadiest selector; a secret field's kind by `secretKind`, S20: a password a Show password toggle made text, an id, aria-label, placeholder or label alone; never its value), `stepOf`/`flowOf` (events to `laki browser batch` steps, what the secret check flags as a `{{secret:<kind>}}` slot), `flowSteps` (a flow file's steps checked, its slots filled or refused) |
+| `src/shared/cert.ts` | a certificate Chromium refuses that you may trust (an IP address or this Mac only): `certAsk` (its reason in words, its pin: host, port, fingerprint), `loadSays` (a failed page in words), `CERT` (the agent browser's, to browserGate.ts) |
 | `src/shared/browserRisk.ts` | #8: `FACTS` (run in the page: the element's words and its form's), `riskOf` (payment, send, delete, account, form) |
 | `src/shared/pageLog.ts` | #4: the agent browser's page log as the agent reads it: `redactHeaders`, `redactBody`, `redactUrl` (main redacts as it records), `netFailed`, `logSays` (`laki browser console`, `network`, `network --id`; batch's too) |
 | `src/shared/update.ts` | updates' pure parts: `newer`, `releaseOf`, `feedOf`, `RELEASES`; Go back's `keepWhy`, `backRefused`, `backOf`, `STATE_V` |
@@ -49,7 +52,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/loop.ts` | an agent failing the same command: `loopFeed` counts a turn's Bash calls (3 in a row or 5 in a turn, same first 200 characters of error), `loopCmd` normalizes the command |
 | `src/shared/osc52.ts` | OSC 52, a program's copy: `osc52` parses `<targets>;<base64>` into the text for the clipboard, or none (a read, too big, bad base64) |
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |
-| `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow` |
+| `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow`; the nudge's words and what isn't nudged (`nudgeText`, `planWaits`, `asksYou`, `nudgeSaid`) |
 | `src/shared/shipTests.ts` | U3: tests a branch weakened, from a -U0 diff (`findWeakenedTests`: a deleted test file, a skip or only added, assertions gone not moved): Ship's sheet warns, the Proof card counts them |
 | `src/shared/split.ts` | X9: a plan to split one diff into a stack (`laki split --dry`, the daemon's `splitPlan`): `splitKind`, `importsIn`, `importPath`, `splitPlan` (layers by imports, docs and config first, tests last, `SPLIT_MAX`, `SPLIT_MIN`), `splitText`; pure |
 | `src/shared/overlap.ts` | Collision radar: a -U0 diff's base lines per file, where two diffs meet |
@@ -65,7 +68,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/ctxWindow.ts` | R17: a model's context window by its name (`ctxWindow`: [1m], a size its name says, gpt-5's 400k, gemini's 1M, else 200k): a bot's Fresh chat at its % (botWork.ts botRotate) |
 | `src/shared/confirm.ts` | Touch ID's actions (`CONFIRM`, each with its prompt's words) and `confirmOf`: which one a call is; main prompts and mints a ticket (`ticketMint`), the daemon's `ticketNo` holds the call without one |
 | `src/shared/keys.ts` | Settings › Keys: `KEYS` (the rebindable actions, their defaults), `keyLabel`, `keyMap`, `keyFor`, `keyClash` (another action, `others`, `FIXED`, ⌃ alone), `keyShow`; App's, main's menu's, Help's |
-| `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words; `stamp` (dates in names, prompts, templates, actions) and `wsTitle` (a run's dated names) |
+| `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words, in the Mac's zone or the rule's own (`tz`: `zoneOf`, `bothClocks`); `wsTitle` (a run's dated names) |
 | `src/shared/tools.ts` | the tools for agents (`tools`, `skillTools`, `state`): MCP's and Laki AI's, through `rpc` |
 | `src/shared/help.ts` | Laki AI's `laki_help`: the guide (docs/guide.md, features.md) cut into parts under its headings (`helpParts`), the ones a question is about (`helpFind`), pure |
 | `src/shared/speak.ts` | spoken answers (Settings › Voice › Speak Laki AI's answers): `speakable`, what the talk pill reads out of Laki AI's answer (its first two sentences of plain prose: no code, paths, URLs or secrets, 240 characters at most); `langOf`, the answer's language for a voice |

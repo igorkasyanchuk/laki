@@ -186,6 +186,7 @@ export function agentNo(method: string, p: Params) {
   boxNo(method, p)
   if (method === 'settingsSet' && (remoteNo(method, p) || agentSettingsNo(p))) notAgent(p, 'change that setting')
   else if (method === 'scheduleSet' && (o => !!o && typeof o === 'object' && 'kind' in o && o.kind === 'cmd')(p?.onlyIf)) notAgent(p, "set a command as a scheduled task's run condition (it runs as the user)") // T3: the built-in conditions are fine
+  else if (method === 'scheduleSet' && p?.check !== undefined) notAgent(p, "set or drop a scheduled task's check (its script runs as the user)")
   else if (method === 'scheduleSet' && newLogin(p)) notAgent(p, 'add a login that may start a scheduled task by a /laki comment') // its own gh login and the ones you listed are fine
   else if (method === 'scheduleSet' && p?.maxMinutes === 0 && core.state.schedules?.find(x => x.id === p.id)?.maxMinutes !== 0) notAgent(p, "turn off a scheduled task's time limit (settings.scheduleMaxMinutes is the user's too)") // T8: 1 to 1440 minutes is fine; a task already without one, sent back as it is, too
   else if (method === 'updateIdle' && p.on !== false && core.agentCaller(p.caller) && (core.state.settings?.updateCheck === false || (core.state.settings?.updateDelay ?? 0) > 0)) throw new Error("an agent can't update Laki while Check for updates is off or an Update delay is set: it's the user's (ask them)") // its caller, not from (CALLER)
@@ -294,7 +295,7 @@ export function agentSend(p: Params) {
     else if (core.asking(tab.id)) throw new Error(`${tab.name} is asking the user something: only they answer it`)
   }
   if (!by) {
-    core.youTyped(tab.id, String(p.text ?? ''))
+    core.youTyped(tab.id, String(p.text ?? ''), false, p.enter !== false)
     if (p.enter !== false && !p.by && !p.byClient && core.tracked(tab)) core.promptKeep(p.text, tab.workspace) // a prompt you sent an agent (not an insert, a command, Laki AI's or a side chat's: by)
   }
   else if (core.tracked(tab)) p.agent = true

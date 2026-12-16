@@ -25,3 +25,9 @@ below the top. Which Reader: the one with the focus, else the first in sight; no
   in a link's words) are `.md-file` links where `FileRefs` knows the files (the Reader's `ReaderApi.files`, read again
   every 15 s at most as it says more), a click opens the Preview at the line (`openAt`), ⌘-click the editor; a new
   `.rd-agent` or `.rd-you` comes in by `@starting-style` (180 ms); prose keeps 68ch (`.rd-agent .md` p, li…).
+
+A formatted paste in a prompt box or the Reader's goes in as Markdown (paste.ts `richPaste`): the clipboard's
+`text/markdown`, else its HTML through mdPaste.ts `mdOf` (pure, over the little of a DOM node it needs:
+`test/md-paste.test.ts`). `mdOf` gives nothing, so the plain text goes in as ever, when there's no formatting, when it's
+code or when its words aren't the plain text's. Not after ⇧⌘V (`plainAt`), a leading `!`, a spreadsheet's, an editor's or
+over `HTML_MAX`.

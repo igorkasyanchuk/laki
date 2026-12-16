@@ -9,11 +9,10 @@ import { parseAt } from './when.ts'
 import { SECRETS, secretsIn } from './secrets.ts'
 import { type Schema, schemaAsk, schemaFields, schemaOf, schemaProblems } from './jsonSchema.ts'
 import { lineDiff } from './ask.ts'
+import { type BlockKind, EXITS, type FlowStatus, WHOLE } from './flowWords.ts'
 
-export const BLOCKS = ['start', 'agent', 'llm', 'decide', 'run', 'choice', 'case', 'ask', 'popup', 'action', 'wait', 'save', 'webhook', 'extension', 'bot', 'parallel', 'each', 'call', 'end'] as const
-export type BlockKind = (typeof BLOCKS)[number]
-// each kind's exits; choice, case and ask have options instead (each its own exit)
-export const EXITS: Record<BlockKind, string[]> = { start: ['next'], agent: ['next', 'error'], llm: ['ok', 'error'], bot: ['ok', 'error'], decide: ['ok', 'error'], popup: ['next'], webhook: ['ok', 'error'], run: ['ok', 'fail'], choice: [], case: [], ask: [], action: ['ok', 'error'], wait: ['pass', 'fail'], save: ['ok'], extension: ['ok', 'error'], parallel: ['ok', 'fail'], each: ['ok', 'fail'], call: ['ok', 'fail'], end: [] }
+export * from './flowWords.ts'
+
 export const BAD_EXITS = ['fail', 'error']
 export const optioned = (k: BlockKind) => k === 'choice' || k === 'case' || k === 'ask'
 export const BLOCK_NAMES: Record<BlockKind, string> = { start: 'Start', agent: 'Agent', llm: 'AI call', bot: 'Bot', decide: 'AI decision', popup: 'Show you', webhook: 'Webhook', run: 'Run command', choice: 'If / else', case: 'Case', ask: 'Ask you', action: 'Laki action', wait: 'Wait', save: 'Save', extension: 'Extension', parallel: 'Parallel', each: 'For each', call: 'Run workflow', end: 'End' }
@@ -390,7 +389,6 @@ export function exitsOf(b: Block): Exit[] {
 // are lines named after them (next:, ok:, fail:…), a choice's and an ask's options are - label → block; > lines are its
 // text; max: 3 → stuck limits it; at: x,y is where the canvas draws it.
 
-export const WHOLE = new Set(['inputs', 'name', 'ask', 'show', 'else', 'run', 'choice', 'if', 'case', 'from', 'link', 'webhook', 'header', 'question', 'system', 'popup', 'extension', 'workflow', 'each', 'bot', 'schema']) // the rest of the line is the value: no · split
 const KIND_KEY: Record<string, BlockKind> = { input: 'start', agent: 'agent', llm: 'llm', bot: 'bot', decide: 'decide', popup: 'popup', webhook: 'webhook', run: 'run', choice: 'choice', if: 'choice', case: 'case', ask: 'ask', action: 'action', wait: 'wait', save: 'save', extension: 'extension', parallel: 'parallel', workflow: 'call', each: 'each', end: 'end' }
 
 export function parse(text: string, id = ''): { workflow: Workflow; problems: string[] } {
@@ -1387,8 +1385,6 @@ export function shellFill(cmd: string, vars: Record<string, string | undefined>)
 
 // ---------- runs
 
-export type FlowStatus = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'stopped' | 'failed' // queued: past at once, no workspace yet
-export const FLOW_ENDED: FlowStatus[] = ['done', 'stopped', 'failed']
 // a run of this workflow: a project's only in that project (two repos may each have a review.md)
 export const runOf = (r: { workflow: string; source: WorkflowSource; project: string }, w: { id: string; source: WorkflowSource; project?: string }) => r.workflow === w.id && r.source === w.source && (w.source !== 'project' || r.project === w.project)
 export type Decision = { at: number; block: string; exit: string; why: string; ms?: number; usd?: number /* its visit's cost (its span's) */; you?: boolean; bad?: boolean }

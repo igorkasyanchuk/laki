@@ -10,7 +10,6 @@ import { bridge, openExternal } from './api'
 import { hc, forgeName, pendingWords, prName, prNo } from './text'
 import { opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
-import { parseAt } from '../../shared/when'
 import { type Dialog, type RailKind, wsName } from './appCtx'
 import type { Call } from '../../shared/api'
 import type { Dispatch, SetStateAction } from 'react'
@@ -41,7 +40,7 @@ export function wsActionsOf(r: WsActionsIn) {
   const laterChange = async (w: WorkspaceView) => {
     const t = (await askText(`When should ${w.pending?.agent ?? 'its agent'} start?`, { text: 'tomorrow 9am, in 2h, 2026-10-20 14:30, or limit: after the plan limit resets', value: w.pending?.limit ? 'limit' : '', ok: 'Change' }))?.trim()
     if (!t) return
-    const at = /^(after )?(the )?(plan )?limit/i.test(t) ? ('limit' as const) : parseAt(t)
+    const at = /^(after )?(the )?(plan )?limit/i.test(t) ? ('limit' as const) : (await import('../../shared/when')).parseAt(t) // the parser, out of the window's own load
     if (typeof at === 'object') return toast(at.error)
     call('wsSet', { id: w.id, pending: { at } }).then(() => done(pendingWords({ at: at === 'limit' ? undefined : at, limit: at === 'limit', agent: '' }, true)), () => {})
   }

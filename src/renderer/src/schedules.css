@@ -66,3 +66,8 @@
 .sched-near { color: var(--waiting); }
 /* #1 away and back's minutes: a number's width, not a word's */
 .sched-event .nw-chip .sched-mins { min-width: 3ch; max-width: 6ch; text-align: right; }
+/* a task in another zone: its next runs in both clocks, a line each; Check first: what its script printed */
+.sched-zoned { align-items: flex-start; } .sched-zoned > svg { margin-top: 2px; }
+.sched-both { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sched-out { margin: 0; max-height: 180px; overflow: auto; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sched-list > .sched-out { border: 0; border-top: 1px solid var(--line); border-radius: 0; }

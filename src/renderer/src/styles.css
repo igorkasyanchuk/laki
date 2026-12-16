@@ -617,8 +617,8 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 :root:is([data-look=''], [data-look='frosted']) .need.need-done[data-newest] { box-shadow: var(--lift-1), inset 0 0 0 1px color-mix(in srgb, var(--done) 35%, transparent); }
 :root:is([data-look=''], [data-look='frosted']) .need-opts button { border: 0; background: color-mix(in srgb, var(--fg) 7%, transparent); }
 :root:is([data-look=''], [data-look='frosted']) .need-opts button:hover { background: color-mix(in srgb, var(--fg) 11%, transparent); }
-:root:is([data-look=''], [data-look='frosted']) .need-opts button:first-child { background: color-mix(in srgb, var(--accent) var(--pick-a, 22%), transparent); color: var(--fg); } /* themes.ts pickTint: less where its words wouldn't read */
-:root:is([data-look=''], [data-look='frosted']) .need-opts button:first-child:hover { background: color-mix(in srgb, var(--accent) var(--pick-hover-a, 28%), transparent); }
+:root:is([data-look=''], [data-look='frosted']) .need-opts > button:first-child { background: color-mix(in srgb, var(--accent) var(--pick-a, 22%), transparent); color: var(--fg); } /* themes.ts pickTint: less where its words wouldn't read */
+:root:is([data-look=''], [data-look='frosted']) .need-opts > button:first-child:hover { background: color-mix(in srgb, var(--accent) var(--pick-hover-a, 28%), transparent); }
 :root:is([data-look=''], [data-look='frosted']) .need-opts .need-n { float: right; min-width: 0; margin-left: var(--sp-2); color: var(--muted); }
 @media (prefers-reduced-transparency: reduce) { :root:is([data-look=''], [data-look='frosted']) .need-opts button { border: 1px solid var(--line); } }
 :root.contrast:is([data-look=''], [data-look='frosted']) .need-opts button { border: 1px solid var(--line); }
@@ -2492,8 +2492,8 @@ html[data-kb] { --safe-b: 0px; }
 .ask-bar::-webkit-scrollbar { display: none; }
 .ask-bar > span { flex: none; }
 .ask-bar > .ask-choices { display: contents; } /* its choices are the bar's, laid out as before */
-/* No, and say why (Diff.tsx useSayWhy): one line under the choices */
-.say-why { display: flex; } .say-why input { flex: 1; min-width: 0; height: var(--h-m); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--fs-2); }
+/* No, and say why (Diff.tsx useSayWhy): the note button beside the no, one line under the choices */
+.say-why { display: flex; gap: var(--sp-2); } .say-why button { flex: none; font-size: var(--fs-2); } .say-why input { flex: 1; min-width: 0; height: var(--h-m); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--fs-2); }
 .ask-bar .say-why { flex: 1 0 240px; } .need .say-why { margin-top: var(--sp-2); }
 .ask-bar .ask-tool { font-weight: 600; }
 .ask-bar > .ask-what { flex: 0 1 auto; min-width: 80px; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); color: var(--fg); }
@@ -3377,7 +3377,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .term-reply { position: fixed; z-index: 9; /* over the terminal (xterm's layers go to 8), under dialogs and pages */ display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--lift-2); }
 .term-reply > button { display: inline-flex; align-items: center; gap: var(--sp-3); height: 18px; padding: 0 var(--sp-3); border: none; border-radius: var(--r-pill); background: none; color: var(--fg); font: 600 var(--fs-2) var(--ui-font); white-space: nowrap; cursor: var(--cur-act); }
 .term-reply > button:hover { background: var(--sel); color: var(--accent-ink); }
-.term-reply > button + button { margin-left: 2px; }
+.term-reply > button + button { margin-left: 2px; } .term-reply-text { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .reply-pop { width: 420px; z-index: 9; }
 .reply-quote { margin: 0; max-height: 120px; overflow: auto; padding: var(--sp-3) var(--sp-4); border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--fg) 5%, transparent); font: var(--fs-1)/1.4 var(--mono); white-space: pre-wrap; color: var(--muted); }
 .reply-pop textarea { width: 100%; box-sizing: border-box; resize: vertical; font: var(--fs-3)/1.4 var(--ui-font); }

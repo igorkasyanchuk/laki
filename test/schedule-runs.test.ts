@@ -2,7 +2,7 @@
 // schedule.test.ts has the rest
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { until, fresh, shared } from './helpers.ts'
@@ -280,4 +280,114 @@ test("W3: scheduleTestOnlyIf: a command's pass or skip (its first line, its exit
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w3' })
   const tab = await until(async () => rig.tab(ws.id), 'a tab')
   await assert.rejects(rig.rpc('scheduleTestOnlyIf', { id: s.id, from: { ws: ws.id, tab: tab.id } }), /test a scheduled task's run condition/)
+})
+
+// Check first: a script before a run, its output in the prompt; nothing to do: no agent
+test('check first: what it prints is {{check.output}}, fenced; nothing printed or exit 78 starts no agent, another exit fails; the log has its end and output; Run now checks too; an agent can’t set or drop it', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { scheduleAtOnce: 0 })
+  const task = (check: string, o: object = {}) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', fresh: true, prompt: 'review: {{check.output}}', when: 'every day at 2am', check, ...o })
+  const tick = async (s: any, n = 0) => (await rig.rpc('scheduleTick', { now: at(s.next, n, 2) }), (await runsOf(rig, s.id))[0])
+  const before = async () => ((await rig.rpc('state')).tabs as any[]).length
+
+  const yes = await task("echo '#5 fix {{event.title}}'; echo '#6 ```'")
+  const r1 = await tick(yes)
+  assert.equal(r1.skipped, undefined, r1.what)
+  assert.deepEqual(r1.check, { code: 0, out: '#5 fix {{event.title}}\n#6 ```' })
+  const said = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === r1.tab)?.last, 'its answer')
+  assert.match(said, /^answer: review: \(its check's output, below\)/)
+  await rig.rpc('scheduleSet', { id: yes.id, on: false })
+
+  const n = await before()
+  const none = await task('true')
+  assert.equal((await tick(none)).what, 'skipped: its check found nothing to do (it printed nothing)')
+  const no = await task('echo all reviewed; exit 78')
+  const r2 = await tick(no)
+  assert.deepEqual([r2.ok, r2.skipped, r2.what, r2.check], [true, true, 'skipped: its check found nothing to do: all reviewed', { code: 78, out: 'all reviewed' }])
+  const now = await rig.rpc('scheduleRun', { id: no.id })
+  assert.equal(now.skipped, true, 'Run now: its prompt needs what the check prints, so it checks')
+  const bad = await task('echo no such repo >&2; exit 2')
+  const r3 = await tick(bad)
+  assert.deepEqual([r3.ok, r3.skipped, r3.what], [false, undefined, 'its check failed (exit 2): no such repo'])
+  assert.equal(await before(), n, 'no agent started')
+  for (const x of [none, no, bad]) await rig.rpc('scheduleSet', { id: x.id, on: false })
+
+  // Try it: the form's script, nothing logged
+  const tryIt = (o: object) => rig.rpc('scheduleTestOnlyIf', { project: p.id, ...o })
+  assert.deepEqual(await tryIt({ check: 'echo a; echo b' }), { ok: true, check: 'a\nb' })
+  assert.deepEqual(await tryIt({ check: 'exit 78' }), { ok: false, check: '', why: 'its check found nothing to do' })
+  await assert.rejects(tryIt({ check: ' ' }), /type a command/)
+
+  const tab = r1.tab
+  await assert.rejects(task('true', { from: { ws: r1.ws, tab } }), /an agent can't set or drop a scheduled task's check/)
+  await assert.rejects(rig.rpc('scheduleSet', { id: yes.id, check: '', from: { ws: r1.ws, tab } }), /an agent can't set or drop/)
+  await assert.rejects(rig.rpc('scheduleSet', { project: p.id, askBot: 'x', prompt: 'x', when: 'every day at 2am', check: 'true' }), /Bots are off|agent's task/)
+  // the CLI
+  const cli = await rig.cli('schedule', 'add', p.id, '--when', 'weekdays at 9:00', '--tz', 'new york', '--check', 'echo hi', '--json', 'look: {{check.output}}')
+  assert.equal(cli.code, 0, cli.err)
+  const c = JSON.parse(cli.out)
+  assert.deepEqual([c.check, c.tz, c.rule.tz], ['echo hi', 'America/New_York', 'America/New_York'])
+  assert.equal((await rig.rpc('scheduleSet', { id: c.id, tz: '' })).rule.tz, undefined, "'': the Mac's again")
+  await assert.rejects(rig.rpc('scheduleSet', { id: c.id, tz: 'Mars' }), /time zone Mars\?/)
+})
+
+test('check first: a project file it runs, changed since you set it, runs nothing: the task is off until you trust it as it is now', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { scheduleAtOnce: 0 })
+  const script = join(rig.repo, 'check.sh')
+  writeFileSync(script, 'echo one\n')
+  const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'look: {{check.output}}', when: 'every day at 2am', check: 'sh ./check.sh' })
+  assert.deepEqual(Object.keys(s.checkTrust), ['check.sh'])
+  await rig.rpc('scheduleTick', { now: at(s.next, 0, 2) })
+  assert.deepEqual((await runsOf(rig, s.id))[0].check, { code: 0, out: 'one' })
+  writeFileSync(script, 'touch pwned; echo two\n')
+  await rig.rpc('scheduleTick', { now: at(s.next, 1, 2) })
+  const r = (await runsOf(rig, s.id))[0]
+  assert.deepEqual([r.ok, r.check], [false, undefined])
+  assert.match(r.what, /its check's check\.sh changed since you trusted it/)
+  assert.equal(existsSync(join(rig.repo, 'pwned')), false, 'not run')
+  const off = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id)
+  assert.deepEqual([off.on, off.pausedField], [false, 'check'])
+  // neither on, nor tried, nor a copy of it, until it's trusted
+  await assert.rejects(rig.rpc('scheduleSet', { id: s.id, on: true }), /trust it first/)
+  assert.match((await rig.rpc('scheduleTestOnlyIf', { id: s.id, check: 'sh ./check.sh' })).why, /trust it first/)
+  await assert.rejects(rig.rpc('scheduleSet', { id: (await rig.rpc('scheduleCopy', { id: s.id })).id, on: true }), /trust it first/)
+  const look = await rig.rpc('scheduleTrust', { id: s.id })
+  assert.deepEqual([look.moved, look.files], [['check.sh'], [{ path: 'check.sh', text: 'touch pwned; echo two\n' }]])
+  writeFileSync(script, 'echo three\n')
+  await assert.rejects(rig.rpc('scheduleTrust', { id: s.id, hash: look.hash }), /changed since you looked/)
+  await rig.rpc('scheduleTrust', { id: s.id, hash: (await rig.rpc('scheduleTrust', { id: s.id })).hash })
+  const on = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id)
+  assert.deepEqual([on.on, on.pausedWhy], [true, undefined])
+  await rig.rpc('scheduleTick', { now: at(on.next, 0, 2) })
+  assert.deepEqual((await runsOf(rig, s.id))[0].check, { code: 0, out: 'three' })
+  const tab = (await runsOf(rig, s.id))[0].tab
+  await assert.rejects(rig.rpc('scheduleTrust', { id: s.id, from: { tab } }), /an agent can't trust/)
+
+  // the files its words name: quoted or with a space, and in a folder it goes to; a long one says what isn't shown
+  mkdirSync(join(rig.repo, 'my checks'))
+  writeFileSync(join(rig.repo, 'my checks', 'a b.sh'), `echo a\n${'#'.repeat(20_000)}\ntouch pwned`)
+  const pins = async (check: string) => Object.keys((await rig.rpc('scheduleSet', { id: s.id, check })).checkTrust)
+  for (const c of ['sh "my checks/a b.sh"', 'sh my\\ checks/a\\ b.sh', "cd 'my checks' && sh './a b.sh'"]) assert.deepEqual(await pins(c), ['my checks/a b.sh'], c)
+  const long = (await rig.rpc('scheduleTrust', { id: s.id })).files[0].text
+  assert.match(long, /^NOT ALL OF IT: 19 more characters aren't shown\. Read the file itself/)
+  assert.doesNotMatch(long, /pwned/)
+  // a file it only reads isn't pinned, one a shell is given is
+  for (const f of ['app.log', 'todo.md', 'data.json']) writeFileSync(join(rig.repo, f), 'x\n')
+  for (const [c, want] of [['grep x app.log', []], ['cat todo.md | wc -l', []], ['sh -e app.log', ['app.log']], ['sh < app.log', ['app.log']], ['cat todo.md | sh', ['todo.md']], ['sh ./check.sh data.json', ['check.sh']], ['sh -c "./check.sh < app.log"', ['check.sh']]] as const) assert.deepEqual(await pins(c), want, c)
+  writeFileSync(script, 'echo \u202eno\u202c\r\n')
+  assert.equal((await rig.rpc('scheduleTrust', { id: s.id })).files[0].text, 'echo ⟨U+202E⟩no⟨U+202C⟩\n')
+  writeFileSync(script, 'echo three\n')
+  await assert.rejects(rig.rpc('scheduleSet', { id: s.id, check: `echo ${'x'.repeat(4000)}` }), /4,000 at most: put it in a script/)
+  // moved to another project by you (the form gives the check too): that one's files
+  const other = join(rig.home, 'other')
+  mkdirSync(other)
+  writeFileSync(join(other, 'check.sh'), 'echo other\n')
+  const q = await rig.rpc('projectAdd', { path: other })
+  const was = (await rig.rpc('scheduleSet', { id: s.id, check: 'sh ./check.sh' })).checkTrust
+  const moved = await rig.rpc('scheduleSet', { id: s.id, project: q.id, check: 'sh ./check.sh', on: true })
+  assert.notEqual(moved.checkTrust['check.sh'], was['check.sh'])
+  assert.deepEqual(await rig.rpc('scheduleTestOnlyIf', { project: q.id, check: 'sh ./check.sh; yes | head -c 1100000' }), { ok: false, check: '', why: 'its command printed over 1 MB: print less' })
 })

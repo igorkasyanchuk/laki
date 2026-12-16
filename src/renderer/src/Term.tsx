@@ -19,7 +19,8 @@ import { FONT_SIZE, fontStack, termLook } from './settingsBase'
 import { clock, said, wordTrim } from './text'
 import { termTheme, transparent } from './themes'
 import { ask, BigPic, closeTo, Icon, openFrom } from './ui'
-import { MODS, type Pill, type SelectionUse, SelPill } from './SelPill'
+import { MODS, type Pill, type QuickUse, type SelectionUse, SelPill } from './SelPill'
+import type { SelReply } from '../../shared/nextStep'
 import { still } from './motion'
 import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
@@ -63,6 +64,8 @@ export function Term({
   onFile,
   onReply,
   onSelection,
+  quick,
+  onQuick,
   onCode,
   codeTo = 'preview',
   image,
@@ -87,6 +90,8 @@ export function Term({
   look?: ReturnType<typeof termLook> // line height, weight, cursor… (Settings)
   onFile?: (path: string) => void // a ⌘-clicked file:// link's path
   onReply?: (text: string, at: { x: number; y: number }) => void // Reply on selected text (none: no Reply)
+  quick?: SelReply[] // your quick replies, beside Reply (settings.selReplies)
+  onQuick?: QuickUse
   onSelection?: (text: string, how: SelectionUse) => void // ⌥ held by Reply: the selection as a new workspace's, tab's or Laki AI's prompt
   onCode?: (path: string, line: number | undefined, other: boolean) => void // a file path in its text clicked (other: ⌥ held)
   codeTo?: 'preview' | 'editor' // where a click opens one (Settings' fileClick), for its hover's words
@@ -481,7 +486,7 @@ export function Term({
         </button>
       )}
       {find && xt && <FindBar term={xt.term} search={xt.search} seq={findSeq} onClose={() => setClosedAt(findSeq)} />}
-      {pill && <SelPill pill={pill} onReply={onReply} onSelection={onSelection} onDone={() => setPill(null)} />}
+      {pill && <SelPill pill={pill} quick={quick} onQuick={onQuick} onReply={onReply} onSelection={onSelection} onDone={() => setPill(null)} />}
       {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={() => peekOff(600)} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
       {big && (
         <Modal title={big.size ? `${big.name} · ${big.size}` : big.name} onClose={() => closeTo(() => setBig(null))} loose>

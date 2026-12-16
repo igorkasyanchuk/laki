@@ -35,7 +35,8 @@ import { Fresh, Group, Says, Scope, Shown } from './SettingsKit'
 import { CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
 import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
-import { ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField } from './SettingsProject'
+import { ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, QuickRepliesField, type Scripts, TemplatesField } from './SettingsProject'
+import { SEL_REPLIES_MAX, type SelReply } from '../../shared/nextStep'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
 import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, ServersSection, type SimApi, SimSection, SlackSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
@@ -214,6 +215,8 @@ export type AppSettings = Paint & {
   bgHold?: boolean // a turn told done once its background tasks end
   allowHeadless?: string[] // Security › With Laki closed: the Keychain's names kept unlocked (keychain.ts setHeadless)
   outProxy?: string // Outbound proxy: Laki's own requests through it ('' none)
+  selReplies?: SelReply[] // your quick replies on selected text
+  todoNudge?: boolean // an agent that stops with its own to-dos open told to go on, once (unset: on)
   continueOnError?: boolean // a turn ended on an API error continued by itself, once, after a minute
   timerAlert?: 'dialog' | 'notification' // what a timer's end shows (unset: the dialog)
   timerSound?: string // a macOS sound or 'none' as a timer ends (unset: Glass)
@@ -2879,6 +2882,9 @@ export function SettingsPage(p: {
                 <code className="var">{'{{base}}'}</code> the project and base branch. A template without <code className="var">{'{{prompt}}'}</code> gets the prompt after it.
               </p>
               <TemplatesField value={s.templates} onChange={templates => set({ templates })} />
+              <Group title="Quick replies on selected text" hint={`Select words in an agent's answer or a terminal: these sit beside Reply, ${SEL_REPLIES_MAX} at most. A click quotes the words with the text in the prompt box; ⌥-click sends it. On a phone they're over the Reader's box`}>
+                <QuickRepliesField value={s.selReplies} onChange={selReplies => set({ selReplies })} />
+              </Group>
             </>
           )}
           {sec === 'actions' && (
@@ -2954,6 +2960,9 @@ export function SettingsPage(p: {
                   <Says title="A dot on Settings when an agent update is out" hint="The rail's Settings gets a dot while a newer version of an installed agent's CLI is out; off, its tooltip still says so" />
                 </Switch>
               </Group>}
+              <Switch className="switch-row" on={s.todoNudge !== false} onChange={on => set({ todoNudge: on })}>
+                <Says title="Nudge an agent that stops with open to-dos" hint="When a turn ends with items of the agent's own list still open, Laki sends it one line: finish them, or say what each one waits on. Once per message of yours; never when it asks you something, says what it waits on, or is over a spend cap" />
+              </Switch>
               <Switch className="switch-row" on={!!s.hideSecrets} onChange={on => set({ hideSecrets: on, hideSecretsAsked: true })}>
                 <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment; their own sign-in key and what you set here, in a project or a profile still go through" />
               </Switch>

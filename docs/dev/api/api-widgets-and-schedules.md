@@ -17,12 +17,13 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   (claude, codex, gemini, grok, opencode: `skill.ts` `AGENTS`, each one's home and `mcp add`), `on` and `skill`
   (`SKILLS`: laki, the default, or laki-widget: the widget creator's guide, its own folder and launcher, no MCP; it says
   extension and widget are one thing); `refreshSkills` at the daemon's start writes an installed skill that's out of date again (only one whose launcher has this data dir's `LAKI_HOME`); an outdated one whose launcher has another's is `foreign`; App's `oldSkills` (the others outdated, `skills` as it connects and on the window's focus, a minute apart; Settings' rows too) is a bar under the tab bar (`.stale-bar.soft`: *Update*, `skillSet` each; *Not now*: until the app starts again), Settings' *Update all*, a foreign row's *Use this one*;
-- scheduled tasks: `scheduleSet` (makes one, or changes one by `id`: name, project, preset, ws, prompt, when, on;
+- scheduled tasks: `scheduleSet` (makes one, or changes one by `id`: name, project, preset, ws, prompt, when, on, tz, check (the user's alone);
   `archived`: true archives it (`archived` its time, no `next`, never due), false restores it (its `next` again if on),
   no checks, as off and a group;
   a new one without ws or preset gets `new`, or `local` without git, and the default agent), `scheduleRm`,
   `scheduleRun` (now), `scheduleCopy` (`id`: its settings, `SCHEDULE_IN`, under a new id, named *… (copy)*, off, no
-  runs; an agent's refused), `scheduleSkip` (`id`, `off?`: Skip next run, its `skip` the due time it had; scheduleTick logs
+  runs; an agent's refused), `scheduleTrust` (API 370; `id`: its check and the files it names as they are now, with a `hash`;
+  `id`, `hash`: those trusted, the task on again; the user's alone, in the window), `scheduleSkip` (`id`, `off?`: Skip next run, its `skip` the due time it had; scheduleTick logs
   that run *skipped (you asked)*, a minute either way, never caught up; one on an event or after a task refused; `off`: Undo
   skip), `scheduleTick` (`now`: tests move the clock), `eventTick` (T4, `now`), `scheduleRelease` (`run`:
   a held one, yours only); the CLI's `laki schedule`; T9: `scheduleSet`'s `after` (`{ task, when: 'done' | 'any',

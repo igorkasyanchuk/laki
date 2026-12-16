@@ -805,6 +805,7 @@ const api = {
   }, // an agent's: off, until you turn it on (M5); a new one's maker (#5 Report to's default), never the caller's to say
   scheduleRm: async (p: { id: string; dependents?: 'off'; from?: unknown }) => (await rmAsk(p, `remove the scheduled task ${String(p.id ?? '')}`, 'It runs no more.'), scheduleMod.scheduleRm(p.id, p.dependents)),
   scheduleTestOnlyIf: (p: In<typeof scheduleMod.scheduleTestOnlyIf>) => scheduleMod.scheduleTestOnlyIf(p), // W3: Schedules' Test now (gates.ts: the user's)
+  scheduleTrust: (p: In<typeof scheduleMod.scheduleTrust>) => scheduleMod.scheduleTrust(p), // its check's changed files looked at, then trusted (the user's)
   scheduleRun: (p: { id: string; from?: unknown }) => (notAgent(p, 'run a scheduled task now'), scheduleMod.scheduleRun(p.id)),
   scheduleCopy: (p: { id: string }) => scheduleMod.scheduleCopy(p?.id), // Duplicate: off, … (copy), no runs
   scheduleSkip: (p: In<typeof scheduleMod.scheduleSkip>) => scheduleMod.scheduleSkip({ id: String(p?.id ?? ''), ...(p?.off === true && { off: true }) }), // Skip next run (off: undo)

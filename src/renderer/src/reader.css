@@ -34,6 +34,7 @@
 .rd-working { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-3); }
 .rd-tool.fail summary { color: var(--error); }
 .rd-hidden { align-self: flex-start; padding: 0; font-size: var(--fs-2); }
+.rd-nudge { display: flex; align-items: center; gap: var(--sp-2); margin: 6px 0; } /* Laki's own line to it (daemon/nudge.ts), not yours */
 .rd-new { display: flex; align-items: center; gap: var(--sp-4); margin: 6px 0; } .rd-new::before, .rd-new::after { content: ''; flex: 1; border-top: 1px dashed var(--line); }
 /* the Reader at a glance: your prompt a tinted bubble lit along its top edge, a run of tool calls on a quiet rail at its
    left, an answer after either with room above it, its inline code on a fill of its own (the Reader's ground is the

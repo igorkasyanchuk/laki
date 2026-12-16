@@ -38,3 +38,21 @@ export const planCount = (p: TabPlan) => `${p.items.filter(t => t.state === 'don
 // the step under way (else the next to do)
 export const planNow = (p: TabPlan) => (p.items.find(t => t.state === 'now') ?? p.items.find(t => t.state === 'todo'))?.text
 export const planDone = (p: TabPlan) => p.items.length > 0 && p.items.every(t => t.state === 'done')
+
+// ---------- the nudge (daemon/nudge.ts): an agent that ends its turn with items still open
+export const openTodos = (p: TabPlan) => p.items.filter(t => t.state !== 'done')
+// an item that says what it waits on: waits on CI, until #123 merges, blocked by the review, needs your choice
+const WAITS = /\b(?:wait(?:s|ing)?|pending)\s+(?:on|for|until|till|your|review|approval|ci)\b|\bblocked\s+(?:on|by|until)\b|\b(?:until|once|after)\b.{1,60}\b(?:merge[sd]?|lands?|landed|pass(?:es|ed)?|green|approve[sd]?|approval|deploy(?:s|ed)?|reviewed|answer(?:s|ed)?)\b|\bneeds?\s+(?:your|the user|approval)\b|\byour\s+(?:call|choice|decision|approval|go-ahead)\b/i
+export const planWaits = (p: TabPlan) => openTodos(p).some(t => WAITS.test(t.text))
+// its answer's end asks you, or says it waits: what's open is yours to decide
+const ASKS = /\?\s*(?:[)*_`"'”’]*\s*)$|\?(?=\s)|\blet me know\b|\btell me\b|\bup to you\b|\bonce you\b|\bif you(?:'d| would)? (?:like|want|prefer)\b|\bwant me to\b/im
+export const asksYou = (last: string) => (end => ASKS.test(end) || WAITS.test(end))(last.trim().split(/\n\s*\n/).slice(-2).join('\n').slice(-800))
+// its line, marked so the Reader draws it as Laki's, not yours
+export const NUDGE_MARK = 'To-dos (Laki): '
+export function nudgeText(p: TabPlan) {
+  const open = openTodos(p)
+  const named = open.slice(0, 5).map(t => t.text.replace(/[.;\s]+$/, '').slice(0, 120))
+  return `${NUDGE_MARK}you stopped with ${open.length} of ${p.items.length} to-dos open: ${named.join('; ')}${open.length > 5 ? `; and ${open.length - 5} more` : ''}. Finish them, or say what each one waits on.`
+}
+// the Reader's row for one: 2 of 5 to-dos open
+export const nudgeSaid = (text: string) => (text.trimStart().startsWith(NUDGE_MARK) ? (/\d+ of \d+ to-dos open/.exec(text)?.[0] ?? 'to-dos open') : undefined)

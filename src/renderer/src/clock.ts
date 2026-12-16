@@ -12,10 +12,10 @@ export function clockPrefs(o: { pref?: unknown; sys?: unknown; week?: unknown })
 }
 // the hour cycle as toLocale*String's option: spread it into any options with an hour
 export const hc = (): { hourCycle?: 'h12' | 'h23' } => (c => (c ? { hourCycle: c } : {}))(pref === '12' ? 'h12' : pref === '24' ? 'h23' : sysCycle)
-// 3:05 PM or 15:05 (seconds: 3:05:09 PM)
-export const clock = (t: number | Date, o: { seconds?: boolean } = {}) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(o.seconds && { second: '2-digit' }), ...hc() })
+// 3:05 PM or 15:05 (seconds: 3:05:09 PM); tz: as that zone's clock says it (a scheduled task's)
+export const clock = (t: number | Date, o: { seconds?: boolean; tz?: string } = {}) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(o.seconds && { second: '2-digit' }), ...(o.tz && { timeZone: o.tz }), ...hc() })
 // Fri, 4 Dec, 3:05 PM
-export const dayClock = (t: number | Date) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...hc() })
+export const dayClock = (t: number | Date, tz?: string) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(tz && { timeZone: tz }), ...hc() })
 // the week's first day, 0 Sunday … 6 Saturday; macOS's AppleFirstWeekday (gregorian: 1 Sunday … 7 Saturday) as one
 export const weekStart = () => firstDay
 export const weekdayOfApple = (n: unknown) => (typeof n === 'number' && n >= 1 && n <= 7 ? Math.floor(n) - 1 : undefined)

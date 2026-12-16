@@ -4,7 +4,7 @@ import { type AgentUsage, ctxPct, ctxText, level, levelWord, UsageButton, usageT
 import { type AiCredits, aiOn, costWords, DISK_LOW, type MachineLoad, type WorkspaceView } from '../../shared/types'
 import { BgButton } from './BgTasks'
 import { WorkspacePulse } from './WorkspacePulse'
-import { FLOW_ENDED } from '../../shared/workflow'
+import { FLOW_ENDED } from '../../shared/flowWords'
 import { Icon, IconButton, type MenuItem, MidText, Num } from './ui'
 import { conflictWords, PRStatus } from './Info'
 import { reviewFileGo } from './reviewFile'

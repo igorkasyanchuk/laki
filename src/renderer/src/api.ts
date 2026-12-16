@@ -7,6 +7,7 @@ import type { Method, Out, ParamsOf } from '../../shared/api'
 import { outCall, outDesk, outFlush, outLoad, type OutMethod, reconnecting } from './outbox'
 import type { InboxItem, TrayInfo } from '../../shared/tray'
 import type { SpeechLine } from '../../shared/speech'
+import type { CertAsk } from '../../shared/cert'
 import type { FlowStep } from '../../shared/browserRecord'
 import { quietLets } from '../../shared/tray'
 import type { UpdateState } from '../../shared/update'
@@ -142,8 +143,8 @@ export const bridge: Bridge | undefined = (window as unknown as { laki?: Bridge 
 
 // #3: what a Browsers page or the Preview asks of you (main's pageAsk): HTTP auth's sign-in (again: the last one was
 // wrong), a prompt() (its message and default text) or Leave or Stay (its beforeunload); guest: its page's webContents id,
-// origin: where it is now
-export type PageAsk = { id: number; guest: number; origin: string; kind: 'login' | 'prompt' | 'leave'; go?: () => unknown /* leave's: what Laki tried (pageNav.ts), again */; host?: string; realm?: string; again?: boolean; url?: string; message?: string; value?: string }
+// origin: where it is now; cert: a certificate to trust or not
+export type PageAsk = { id: number; guest: number; origin: string; kind: 'login' | 'prompt' | 'leave' | 'cert'; cert?: CertAsk /* a certificate it refused (shared/cert.ts) */; go?: () => unknown /* leave's: what Laki tried (pageNav.ts), again */; host?: string; realm?: string; again?: boolean; url?: string; message?: string; value?: string }
 export type Msg = { ev: string; [k: string]: any }
 
 // remote access's token, taken out of the address bar (and this page's history entry: Cloudflare's sign-in page, an

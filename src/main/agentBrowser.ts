@@ -3,7 +3,8 @@
 // screenshot…) through the Chrome DevTools Protocol, each one's errors, blocked loads and the changes it caused, each
 // tab's console and requests (#4: console, network); the
 // app window only asks (browse), the daemon's call through it
-import { AGENT_BROWSER, local, uploadsOk } from './guards.ts'
+import { AGENT_BROWSER, agentLocal, uploadsOk } from './guards.ts'
+import { CERT, type CertAsk } from '../shared/cert.ts'
 import { dataDir } from '../shared/conn.ts'
 import { join } from 'node:path'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
@@ -13,12 +14,12 @@ import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
 import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, secretKind, selCands } from '../shared/browserRecord.ts'
 import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
 import { BrowserWindow, ipcMain } from 'electron'
-import { win } from './index.ts'
+import { trusted, win } from './index.ts'
 
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; ref?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
+type Browse = { gate?: GateMode; allow?: boolean; trust?: string /* a certificate's key you trusted on the card */; ws: string; home: string; op: string; url?: string; selector?: string; ref?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
@@ -66,13 +67,17 @@ async function watch(wc: Electron.WebContents, log: PageLog) {
   } catch {} // ponytail: a debugger that won't attach (none else does here): its console log only
 }
 const pageJs = (f: string, ...args: unknown[]) => `(${f})(${args.map(a => JSON.stringify(a)).join(',')})`
+// a certificate refused in an agent's window (main's certificate-error): its open says so (load), and you're asked
+const refusedCert = new WeakMap<Electron.WebContents, CertAsk>()
+export const certRefused = (wc: Electron.WebContents, c: CertAsk) => void refusedCert.set(wc, c)
 // a tab: a hidden window (its timers at full speed), its popups and links off localhost refused and told
 function agentTab(a: AgentWin) {
   const w = new BrowserWindow({ show: false, width: 1280, height: 800, useContentSize: true, webPreferences: { partition: AGENT_BROWSER, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
   const block = (u: string) => a.blocked.length < 20 && a.blocked.push(u.slice(0, 300))
   w.webContents.setWindowOpenHandler(d => (block(d.url), { action: 'deny' }))
-  w.webContents.on('will-navigate', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
-  w.webContents.on('will-redirect', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
+  w.webContents.on('will-navigate', (ev, u) => !agentLocal(u) && (ev.preventDefault(), block(u)))
+  w.webContents.on('will-redirect', (ev, u) => !agentLocal(u) && (ev.preventDefault(), block(u)))
+  w.webContents.on('did-fail-load', (_e, _code, why, u, main) => main && why.startsWith('ERR_CERT_') && a.errors.length < 20 && a.errors.push(`not opened: its certificate needs the user's OK. Open it by its address (${u.slice(0, 300)}) and they're asked`)) // a click's or a script's: open asks (load)
   w.webContents.on('login', (_e, _d, info) => void (!info.isProxy && (a.signIn = info.host))) // not prevented: refused, as no one types here
   const log: PageLog = { page: 1, cur: 1, n: 0, con: [], net: [], live: new Map(), gone: { con: 0, net: 0 } }
   logs.set(w.webContents, log)
@@ -168,7 +173,7 @@ ipcMain.handle('agent-record', async (e, ws: unknown, on: unknown) => {
   const u = wc.getURL()
   // where it starts: this Mac's dev server by its path (batch's open /path: the workspace's $PORT, any workspace's), any
   // other site whole (stepOf redacts it)
-  if (/^https?:/.test(u)) rec.evs.push({ kind: 'open', url: local(u) ? (x => x.pathname + x.search + x.hash)(new URL(u)) : u })
+  if (/^https?:/.test(u)) rec.evs.push({ kind: 'open', url: agentLocal(u) ? (x => x.pathname + x.search + x.hash)(new URL(u)) : u })
   if (!heard.has(wc)) {
     heard.add(wc)
     wc.debugger.on('message', (_e, method, p: { name?: string; payload?: string }) => {
@@ -245,8 +250,12 @@ async function browseIn(entry: AgentWin, r: Browse) {
       })
   }
   const load = async (c: Electron.WebContents, u: string) => {
-    if (!local(u)) throw new Error(`only this Mac's localhost: ${u}`)
+    if (!agentLocal(u)) throw new Error(`only this Mac's localhost: ${u}`)
+    if (r.trust) trusted.add(r.trust)
+    refusedCert.delete(c)
     await c.loadURL(u).catch(err => {
+      const cert = refusedCert.get(c)
+      if (cert) throw new Error(`${CERT}${JSON.stringify(cert)}`)
       throw new Error(/ERR_CONNECTION_REFUSED/.test(String(err)) ? `nothing listens on ${new URL(u).host}: start the dev server (laki run)` : String(err.message ?? err))
     })
   }

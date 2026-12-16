@@ -214,3 +214,23 @@ save, told once; each other task among them counts it (`goodRun`, `failedRun`) a
 however many of its runs were in it (`oneEach`). One that reaches its time limit stops its `siblings` with it: the turn
 was theirs too. `gathered` itself is in memory: after a restart a queued message takes no more. A
 failed send fails every run of it, one failure a task. Tested in `test/inbound.test.ts` (*events that come together*, *R33*).
+
+A zone of its own (`tz`, an IANA name; unset: the Mac's): `parseWhen(text, now, tz)` keeps it on the rule (`Rule.tz`) and
+`nextRun`, `cronNext`, `minutesOn` and `describe` read days and clocks there (when.ts `dayOf`, `momentsOf`, over
+`Intl.DateTimeFormat`): a time its clocks skip in spring runs just after, one they have twice runs once. `zoneOf` takes a
+city's words (*new york*), `bothClocks` says both places' times (the row, the form's next three). `{{DD-MM}}` dates stay
+the Mac's. CLI `--tz`, `laki_schedule_add` and `laki_schedule_set`'s `tz`.
+
+Check first (`check`, cap `schedule.check`, API 370): a command in the project's folder (`shCheck`: `/bin/sh -c`, 60 s, its
+output cut at `CHECK_OUT`, 20,000), only for an agent's task on this Mac, after Only if, the plan limit and locked
+secrets, before a workspace is made; ▷ (Run now) runs it too. Exit 78, or 0 with nothing printed: *skipped: its check
+found nothing to do*; another exit: a failed run with its last lines; else `{{check.output}}` in the prompt
+(`fillCheck`: fenced, marked as the command's own output, not the user's words; a prompt without it gets nothing: the form's
+*Add it* puts it in).
+The run keeps `check` (`code`, `out`, `CHECK_KEPT` 1,000), the log's *Check*. `checkTrust`: the sha-256 of each script in
+the project the command names (`namedIn`, `wordsIn`: quoted words whole, under the folders it names too; a data file, `DATA`, only when a
+shell or an interpreter is given it), set as you save it; one that differs as it's due (`checkMoved`) turns the task
+off (`turnedOff`, *Look at it…*), and `scheduleTrust { id }` gives the command and files to read, `{ id, hash }` (what you
+read) trusts them and turns it on. Yours only: an agent's `scheduleSet` can't give or drop `check` (rpcGates.ts), nor call
+`scheduleTrust`. ponytail: what a script runs in turn isn't watched. *Try it* is `scheduleTestOnlyIf` with `check`.
+`test/schedule.test.ts`, `test/schedule-runs.test.ts`.

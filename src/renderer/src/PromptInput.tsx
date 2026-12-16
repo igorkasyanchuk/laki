@@ -9,7 +9,7 @@ import { type ActionFile, type ArtPick, FILE_MAX, stripHidden, type Template, te
 import { ArtPicker } from './ArtPick'
 import { sendIs } from '../../shared/keys'
 import { maskSecrets } from '../../shared/secrets'
-import { linesOf, longPaste, pastedFile, plainKey } from './paste'
+import { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'
 import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
 import type { ChatDraft } from './drafts'
@@ -109,7 +109,7 @@ export async function redrawn(i: Img, save: (base64: string, ext: string) => Pro
 // the prompt the agent gets
 export const withImages = (text: string, imgs: { path: string }[]) => withPaths(text, imgs.map(i => i.path))
 
-export { linesOf, longPaste, pastedFile, plainKey } from './paste'
+export { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'
 
 // an attached file (fileSave's: <data>/files/<id>/<its name>): its icon, name and size, and its ✕ where it can go; a
 // long paste's its lines, a click shows and edits it (onOpen)
@@ -427,9 +427,10 @@ export function PromptInput(p: {
   }
   const paste = (e: ClipboardEvent) => {
     if (take(filesOf(e.clipboardData.items))) return e.preventDefault()
-    const { text: t, removed } = hidden.clean(e.clipboardData.getData('text/plain'))
+    const md = richPaste(e.clipboardData, e.currentTarget instanceof HTMLTextAreaElement ? e.currentTarget.value : '') // formatted text: its Markdown
+    const { text: t, removed } = hidden.clean(md ?? e.clipboardData.getData('text/plain'))
     if (p.saveFile && longPaste(t)) return e.preventDefault(), void pasteKeep(t)
-    if (removed) e.preventDefault(), document.execCommand('insertText', false, t) // as typed: the box's own undo has it
+    if (removed || md !== undefined) e.preventDefault(), document.execCommand('insertText', false, t) // as typed: the box's own undo has it
   }
   // #10: a long paste kept as a file, a chip after the others (was: the one it replaces, edited)
   const pasteKeep = async (t: string, was?: Img) => {

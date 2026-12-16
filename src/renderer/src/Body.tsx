@@ -27,14 +27,15 @@ import { SideChat } from './SideChat'
 import type { Heavy, SpendView } from './Spend'
 import { type CSSProperties, Suspense } from 'react'
 import { TabStrip } from './TabBar'
-import { Term } from './Term'
+import { xterms, Term } from './Term'
 import { TurnStrip } from './TurnStrip'
 import { allowTap, api, bridge, openExternal, openKeptLink } from './api'
 import { colorOf, wsName } from './appCtx'
 import { hasCap } from '../../shared/caps'
 import { isCopilot, isCursor, notInstalled, tabAgent } from '../../shared/install'
 import { completeOf, keepFile } from './PromptInput'
-import { devServers, pendingWords, prNo, shipPrimary } from './text'
+import { devServers, pendingWords, prNo, replyText, shipPrimary } from './text'
+import { selReplies } from '../../shared/nextStep'
 import { resize, tabsOf } from '../../shared/layout'
 import { reviewQueue } from '../../shared/nextStep'
 import { termLook } from './settingsBase'
@@ -165,6 +166,8 @@ export function bodyOf(app: AppCtx) {
                     predict={(w => (w?.host && w.codespace === undefined ? settings.predictTyping : undefined))(view?.workspaces.find(x => x.id === byId(id)?.workspace)) /* #9: an SSH host's tab */}
                     onFile={path => paneNow.current.openPath(id, path)}
                     onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, ...at }) : undefined}
+                    quick={selReplies(settings.selReplies)}
+                    onQuick={(text, words, now) => (to => to && void call<{ queued?: number }>('send', { target: to.id, text: replyText(text, words), ...(!now ? { enter: false } : to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => (now ? done(r.queued ? `Queued for ${to.name}: it goes after its turn` : `Sent to ${to.name}`) : xterms.get(to.id)?.focus()), () => {}))(replyTo(id)[0])}
                     onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)}
                     onCode={(path, line, other) => paneNow.current.openCode(id)(path, line, other)}
                     codeTo={settings.fileClick === 'editor' ? 'editor' : 'preview'}
@@ -177,7 +180,7 @@ export function bodyOf(app: AppCtx) {
                     pictures={settings.termPictures !== false}
                     savePicture={f => keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: byId(id)?.workspace })).then(r => r.path)}
                   />
-                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}
+                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint, quick: settings.selReplies }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}
                   </>
                 )}
                 foot={id =>

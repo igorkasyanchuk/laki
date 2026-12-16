@@ -5,6 +5,7 @@
 // you. Every decision goes in <data>/browser-gate.json, the newest LOG_MAX, for Settings
 import { join } from 'node:path'
 import { type GateMode, type Risk, RISKY } from '../shared/browserRisk.ts'
+import { CERT, type CertAsk } from '../shared/cert.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { alertShow } from './alerts.ts'
 import { browse, type BrowseIn, changed, findWs, log, save, state } from './core.ts'
@@ -29,11 +30,12 @@ const VERB: Record<string, string> = { click: 'Click', check: 'Tick', select: 'P
 
 export async function gatedBrowse(p: BrowseIn) {
   const gate = modeOf()
-  const { allow: _, ...asked } = p // a caller's allow: never theirs to give
+  const { allow: _, trust: __, ...asked } = p // a caller's allow or trust: never theirs to give
   try {
     return await browse({ ...asked, gate })
   } catch (e) {
     const m = (e as Error).message
+    if (m.startsWith(CERT)) return certGate(asked, gate, JSON.parse(m.slice(CERT.length)) as CertAsk)
     if (!m.startsWith(RISKY)) throw e
     const r = JSON.parse(m.slice(RISKY.length)) as Risk & { site: string }
     const ws = findWs(p.ws)
@@ -55,4 +57,14 @@ export async function gatedBrowse(p: BrowseIn) {
     if (!pick) throw new Error(`${late ? `no answer from the user in ${GATE_WAIT / 1000} s` : 'the user closed the card'}: ${VERB[p.op] ?? p.op} ${r.what} on ${r.site} (${r.why}) wasn't done. Don't try it again: ask the user to do it, or to allow it when you try once more`)
     throw new Error(`the user didn't allow it: ${VERB[p.op] ?? p.op} ${r.what} on ${r.site} (${r.why}). Don't try it again or another way round: ask the user to do it, or what to do instead`)
   }
+}
+
+// a page whose certificate Chromium refuses (shared/cert.ts: a dev server's own): the agent browser never trusts one by
+// itself, you do on a card; that host, port and certificate, until Laki quits (main's trusted)
+async function certGate(p: BrowseIn, gate: GateMode, c: CertAsk): Promise<unknown> {
+  const ws = findWs(p.ws)
+  const TRUST = 'Trust until Laki quits'
+  const a = await alertShow({ title: `Trust ${c.host}'s certificate?`, text: `An agent wants to open it (${ws.name ?? ws.id}'s agent browser). ${c.why} Issued to ${c.subject.slice(0, 60) || 'no name'} by ${c.issuer.slice(0, 60) || 'no one named'}. SHA-256 ${c.fp}`, choices: ['Deny', TRUST], gone: new Promise(r => setTimeout(r, GATE_WAIT).unref()) }, 'alert', 'the agent browser', `browser:${ws.id}`, [TRUST]) // on the Mac only: never remote access at Answer only
+  if ('choice' in a && a.choice === TRUST) return browse({ ...p, gate, trust: c.key }).catch((e: Error) => (e.message.startsWith(CERT) ? certGate(p, gate, JSON.parse(e.message.slice(CERT.length)) as CertAsk) : Promise.reject(e))) // it went on to another one's
+  throw new Error(`${c.host}'s certificate needs the user's OK, and they didn't give it: ${c.why} Open it over http, or ask them`)
 }

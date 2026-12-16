@@ -7,6 +7,7 @@ import type { CanvasApi } from './Canvas'
 import type { IssueView } from './Issue'
 import type { LockDiff } from '../../shared/lockDiff'
 import { lockReadable } from '../../shared/overlap'
+import { loadSays } from '../../shared/cert'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { bridge } from './api'
 import { highlight } from './highlight'
@@ -1206,7 +1207,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
     v.addEventListener('did-navigate', at)
     v.addEventListener('did-start-navigation', e => e.isMainFrame && !e.isInPlace && setPicking(0)) // the page's picker goes with it
     v.addEventListener('did-navigate-in-page', e => e.isMainFrame && at(e))
-    v.addEventListener('did-fail-load', e => e.isMainFrame && e.errorCode !== -3 && setErr(e.errorCode === -102 ? `Nothing listens on ${new URL(e.validatedURL).host} yet: ▷ Run starts the dev server. Or type another address above.` : e.errorDescription || 'It didn’t load'))
+    v.addEventListener('did-fail-load', e => e.isMainFrame && e.errorCode !== -3 && setErr(e.errorCode === -102 ? `Nothing listens on ${new URL(e.validatedURL).host} yet: ▷ Run starts the dev server. Or type another address above.` : loadSays(e.errorDescription) || 'It didn’t load'))
     host.current.appendChild(v)
     view.current = v
     return () => {

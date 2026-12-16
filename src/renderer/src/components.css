@@ -254,3 +254,6 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 /* :root:root, twice: over every design's own first choice (filled in the accent) */
 :root:root :is(.need-opts, .rd-opts, .ask-choices) button[data-risk][data-risk] { background: transparent; border: 1px solid var(--error); color: var(--error); }
 :root:root :is(.need-opts, .rd-opts, .ask-choices) button[data-risk][data-risk]:hover { background: color-mix(in srgb, var(--error) 12%, transparent); }
+/* No, with a note (Diff.tsx useSayWhy): its button beside the no; a refused certificate's card (AppParts.tsx CertCard) */
+.opt-no { display: flex; gap: var(--sp-1); min-width: 0; } .need-opts .opt-no > :first-child { flex: 1; min-width: 0; } .opt-no > .opt-note { flex: none; display: grid; place-items: center; color: var(--muted); } .opt-no > .opt-note:is(:hover, [aria-expanded='true']) { color: var(--fg); }
+.page-cert { width: 400px; } .page-cert dl { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-2); } .page-cert dt { color: var(--muted); } .page-cert dd { margin: 0; min-width: 0; overflow-wrap: anywhere; } .page-cert .mono span { display: inline-block; }

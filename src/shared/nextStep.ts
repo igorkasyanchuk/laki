@@ -182,3 +182,15 @@ export function quickReplies(t: Pick<TabView, 'status' | 'failed' | 'changes' | 
   const guess = t.suggest?.trim()
   return [...(guess && !own.some(o => o.text === guess) ? [{ label: guess.length > 40 ? `${guess.slice(0, 39)}…` : guess, text: guess }] : []), ...own].filter(o => !o.text.trimStart().startsWith('!')).slice(0, 4)
 }
+
+// your own quick replies (settings.selReplies, Settings › Prompt templates): by Reply on words selected in an answer or
+// a terminal, up to five, each an icon (an emoji) and its text: a click quotes the words with it in the prompt box, ⌥-click
+// sends it. On a phone they follow its own quick replies (above). As a client saved them: checked
+export type SelReply = { icon?: string; text: string }
+export const SEL_REPLIES_MAX = 5
+export const SEL_EXAMPLES: SelReply[] = [{ icon: '👍', text: 'Sounds good' }, { icon: '❓', text: 'Why this?' }, { icon: '🔧', text: 'Fix this' }, { icon: '🧪', text: 'Add a test for this' }]
+export const selReplies = (v: unknown): SelReply[] =>
+  (Array.isArray(v) ? v : [])
+    .filter((r): r is SelReply => !!r && typeof r === 'object' && typeof (r as SelReply).text === 'string' && !!(r as SelReply).text.trim())
+    .slice(0, SEL_REPLIES_MAX)
+    .map(r => ({ text: r.text.trim().slice(0, 500), ...(typeof r.icon === 'string' && r.icon.trim() && { icon: r.icon.trim().slice(0, 16) }) }))

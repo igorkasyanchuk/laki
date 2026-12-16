@@ -134,3 +134,14 @@ same cards without Open; `alertDone` drops it in every window. Kept across a res
 each alert or notice that waited (but Laki's own: their caller asks again) as a notice without choices that says Laki
 restarted while it waited, `to` its tab; none from or about a workspace Recording mode hides as it's written. A caller
 that goes while it waits (main.ts' `call`: its socket's `close`, as `gone`) closes its card.
+
+**A nudge (nudge.ts, `settings.todoNudge`, on unless false).** As a turn ends (core's `turn`, after `goalHold`),
+`nudgeHold` looks at the agent's own list (shared/todos.ts `openTodos`): open items, the list its own since your last
+prompt (not `stale`), its answer there and not asking you (`asksYou`), no item that says what it waits on (`planWaits`).
+Then the end is held as a goal's is (the tab stays running, nothing told), and 0.8 s later (`LAKI_NUDGE_MS`) `send`
+types `To-dos (Laki): …` (`NUDGE_MARK`, `nudgeText`: the open items, five named). Once per prompt of yours
+(`r.nudged`): its next end is told whatever the list says, and a prompt that doesn't start with the mark (`nudgeTaken`,
+the prompt hook) starts over. Claude that says nothing took it in 20 s: the held end is told after all. Not after a
+failure, an Esc, with a secret or a form asked, in plan mode, safe mode, a workflow's tab, a goal's, something queued there or
+you're typing (`halfTyped`: not sent yet, looked at again as the line goes; a message of yours sent meanwhile, `sentSince`, goes instead), its background work still going (bgHold.ts `bgBusy`) or over a spend cap (`capOver`). The
+Reader draws it as a quiet row (`nudgeSaid`, `.rd-nudge`), not as your message. `test/nudge.test.ts`.

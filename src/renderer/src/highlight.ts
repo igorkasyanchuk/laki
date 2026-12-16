@@ -2,7 +2,7 @@
 // keywords, calls, types, keys and tags. It never builds HTML: tokens become React text (components.css colors
 // the classes). Text over HL_MAX, or of an unknown kind, stays plain.
 
-import { EXITS, WHOLE } from '../../shared/workflow.ts'
+import { EXITS, WHOLE } from '../../shared/flowWords.ts'
 
 export type Tok = [cls: string, text: string] // cls '': plain
 export const HL_MAX = 50 * 1024

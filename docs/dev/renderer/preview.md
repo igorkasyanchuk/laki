@@ -46,6 +46,18 @@ from inside the page, main's `before-input-event` takes ⌘W and ⌘T from it an
 agent without Laki's and Electron's names; on accounts.google.com (main's `googleSignIn`, every webContents of the session: the page and a sign-in popup) Firefox's (`FIREFOX`, the request's header too, no `sec-ch-ua*`), which Google lets sign in; its rejected page opens the sign-in in your browser (`shell.openExternal`, its `continue`), a popup closed, and `BrowserPane` says so. `text.ts` `browserUrl` reads the address bar (a URL, a site, else a
 DuckDuckGo search).
 
+A certificate Chromium refuses (shared/cert.ts, pure: `test/cert.test.ts`): main's `certificate-error`, for the
+Browsers', the Preview's and the agent browser's sessions only, asks `certAsk` (an https or wss address that is an IP or
+this Mac's localhost, and a certificate that's self-signed or a private authority's, out of its dates or another name's:
+anything else, a site by its name too, is refused as ever). Its `key` is host, port and fingerprint together; `trusted`
+(main, in memory: gone as Laki quits) lets it through, its scripts and web sockets too. Not trusted: only a page's own
+load asks (`isMain`; a request inside another page is refused quietly) through `pageAsk` (`kind: 'cert'`, AppParts'
+`CertCard`: why, issued to and by, its dates, its SHA-256 as openssl writes it; *Trust this time* after half a second,
+*Go back* focused, Esc too). Refused, the pane says why (`loadSays`). The agent browser's (`certRefused`): its open fails
+with `CERT ` and the ask as JSON, and the daemon's browserGate.ts `certGate` puts a card on the Mac's screen (*Deny*,
+*Trust until Laki quits*, picked on the Mac only); a yes opens it again with `trust`, the key, which a caller can't give
+itself (`gatedBrowse` drops it).
+
 Leave or Stay: a Browsers page's or the Preview's page whose `beforeunload` asks to stay (only one you clicked or typed
 in: Chromium's rule) fires main's `will-prevent-unload`; Electron keeps the page, and main asks through `pageAsk`
 (`kind: 'leave'`, one open ask a page). AppParts' `PageAskCard`: *Leave this page? Changes you made may not be saved.*,

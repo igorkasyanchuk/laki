@@ -8,6 +8,7 @@ import { API, type Settings, type TabView, type View } from '../../shared/types'
 import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnlock } from './api'
 import { navTried } from './pageNav'
 import { askScope, optLabel } from '../../shared/ask'
+import type { CertAsk } from '../../shared/cert'
 import icon from './icon.svg'
 import { Line, noteCut, noteWhole, said, saidTo } from './text'
 import type { Dialog } from './appCtx'
@@ -24,6 +25,37 @@ export function PageAsks() {
   const a = asks[0]
   return a ? <PageAskCard key={a.id} ask={a} onDone={() => setAsks(l => l.filter(x => x.id !== a.id))} /> : null
 }
+// a certificate Chromium refuses (main's certificate-error): what's wrong, whose it is, its fingerprint to compare
+function CertCard({ cert: c, at, answer }: { cert: CertAsk; at: { left: number; top: number }; answer: (v: 'trust' | 'back') => void }) {
+  const [ready, setReady] = useState(false) // half a second: a click on its way to something else as the card comes up says nothing
+  useEffect(() => (t => () => clearTimeout(t))(setTimeout(() => setReady(true), 500)), [])
+  const day = (t: number) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+  return (
+    <form className="page-ask page-cert" role="alertdialog" aria-label={`Trust ${c.host}'s certificate?`} style={{ left: at.left, top: at.top }} onKeyDown={e => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), answer('back'))} onSubmit={e => (e.preventDefault(), answer('back'))}>
+      <b>Trust {c.host}?</b>
+      <span className="page-ask-msg">{c.why} Trust it only if this is your own device or server.</span>
+      <dl>
+        <dt>Issued to</dt>
+        <dd>{c.subject || 'no name'}</dd>
+        <dt>Issued by</dt>
+        <dd>{c.issuer || 'no one named'}</dd>
+        <dt>Valid</dt>
+        <dd>{day(c.from)} to {day(c.until)}</dd>
+        <dt>SHA-256</dt>
+        <dd className="mono">{c.fp.match(/.{1,24}/g)?.map(x => <span key={x}>{x}</span>)}</dd>
+      </dl>
+      <div className="buttons">
+        <span className="spacer" />
+        <button type="button" disabled={!ready} data-tip="This address, port and certificate, until Laki quits" onClick={() => answer('trust')}>
+          Trust this time
+        </button>
+        <button type="submit" autoFocus className="primary">
+          Go back
+        </button>
+      </div>
+    </form>
+  )
+}
 function PageAskCard({ ask, onDone }: { ask: PageAsk; onDone: () => void }) {
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
@@ -39,6 +71,7 @@ function PageAskCard({ ask, onDone }: { ask: PageAsk; onDone: () => void }) {
   const at = r && r.width > 0 && r.height > 0 ? { left: r.left + r.width / 2, top: r.top + Math.min(r.height / 3, 160) } : { left: window.innerWidth / 2, top: window.innerHeight / 3 }
   const answer = (v: null | string | { user: string; pass: string }) => void (bridge?.pageAnswer?.(ask.id, v), onDone())
   const login = ask.kind === 'login'
+  if (ask.cert) return <CertCard cert={ask.cert} at={at} answer={answer} />
   if (ask.kind === 'leave') {
     const leave = () => void (bridge?.pageAnswer?.(ask.id, 'leave').then(() => ask.go?.()), onDone()) // past its ask this once, then what it tried again
     return (
@@ -449,7 +482,7 @@ export function BarChoices({ tab, answer }: { tab: TabView; answer: (n: number, 
       {tab.ask!.options.map(o => {
         const label = optLabel(tab.ask!, o)
         const scoped = askScope(label, tab.preset) // a standing permission: never cut, its rule on a line of its own
-        return (
+        return why.beside(o,
           <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} data-tip={why.no?.n === o.n ? '⌥-click, a long press or N: say why' : scoped ? undefined : o.label} {...choiceProps(label, tab.preset, tab.ask)} {...why.on(o)}>
             {scoped ? <Choice text={label} agent={tab.preset} n={`${o.n}. `} /> : `${o.n}. ${label.length > 48 ? `${label.slice(0, 46)}…` : label}`}
           </button>

@@ -3,6 +3,16 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Deny with a reason: an agent's permission ask has a note button beside its choices (or N). Say what it should do instead, ⏎ denies and the agent gets your words. Claude Code, Codex and Antigravity, in Needs you, the Reader and under a tab.
+- Check first, before a scheduled task: a command or a script of the repo runs before each run. What it prints is `{{check.output}}` in the prompt; nothing printed, or exit 78, and no agent starts. *Try it* shows what it would do, and the run log keeps what it said. [Try it](laki://schedules)
+- Your own quick replies on selected text: up to five, an icon and a few words, beside *Reply* in the Reader and a terminal. A click quotes the words with yours in the prompt box, ⌥-click sends it. [Try it](laki://settings/templates?spot=Quick%20replies%20on%20selected%20text)
+- A scheduled task can have a time zone of its own: *weekdays at 9:00* in New York stays 9:00 there, daylight saving and all. Its row and its next three runs show both times; `laki schedule add … --tz America/New_York`.
+- An agent that stops with its own to-dos still open gets one line from Laki: finish them, or say what each one waits on. Once per message of yours, never when it asks you something or is over a spend cap; a quiet row in the Reader says so. Settings › Agents & profiles turns it off.
+- Formatted text (a doc, a web page, an issue) pastes into a prompt box as Markdown: headings, lists, links, tables and code stay. Code and terminal copies paste as they were; ⇧⌘V pastes plain text.
+- A page on this Mac or your network with a self-signed certificate opens in Laki's browser after a card: what's wrong, whose it is and its fingerprint, then *Trust this time*. An agent's browser asks you the same and never trusts one by itself.
+
 ## 0.98.0 · Dec 16, 2026
 
 - Resolve conflicts by hand: when git stops in a merge, a rebase or a cherry-pick, the status bar's ⚠ opens each conflicted file with *Mine*, *Theirs*, *Both*, *Edit*, or *Send this one to agent*; *Continue* goes on once none is left. *Mine* is always your branch, in a rebase too.

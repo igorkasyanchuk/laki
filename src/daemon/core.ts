@@ -80,6 +80,7 @@ import { serversView } from './servers.ts'
 import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { stuck, stuckScan } from './stuck.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
+import { nudgeHold, nudgeTaken } from './nudge.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
@@ -108,7 +109,7 @@ import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrap
 import { diskFullNow, lastSaved, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
 import { agentCmd, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
-import { checkLimit, deliver, dndNote, dndOn, fallback, send, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { copyIncludes, spareDrop, spareMake, spareTake, unsaved } from './worktreeOps.ts'
 export * from './queue.ts' // send, the queue, Quiet, limits' continue (queue.ts), as other modules import them from here
 export * from './worktreeOps.ts' // a new worktree's copies, the spare, import, wsPeek (worktreeOps.ts), as other modules import them from here
@@ -223,7 +224,7 @@ export const presetOf = (t: Tab) => presetNamed(t.profile ?? t.preset)
 export let state: State = { projects: [], workspaces: [], tabs: [] }
 priceYours.of = () => state.settings?.prices // your model prices (Settings › Usage) over Laki's, wherever priceOf runs in the daemon
 export const sessions = new Map<string, Session>()
-export type Runtime = { staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
+export type Runtime = { staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; nudged?: number /* sent its open to-dos (nudge.ts), when */; nudgeTaken?: boolean; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
   (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
@@ -2330,8 +2331,8 @@ const answering = new Set<string>()
 const ANSWER_HOLD = Number(process.env.LAKI_ANSWER_HOLD_MS) || 1000 // a tab held this long after an answer's Enter (tests' shorter)
 // label: the choice's words as they were asked (a notification's, a phone's button): refused when n says something else now
 // say ("No, and say why": Needs you, the Reader, the ask bar): with a no only; the agent's tell-why choice gets the words
-// typed into its box once its menu is gone, a plain no sends them as the next message, after it took the answer (send's
-// whenIdle: the queue)
+// typed into its box once its menu is gone; a plain no (agy's) sends them once it took the answer, into the turn that
+// goes on (laki send --steer: agy's is interrupted for them, so it doesn't work on without them)
 export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown }) {
   const t = findTab(p.tab)
   const s = sessions.get(t.id)
@@ -2363,8 +2364,10 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
 }
 
 async function sayAfter(t: Tab, s: Session, picked: string, say: string) {
-  if (!TELL_WHY.test(picked)) return void send({ target: t.id, text: say, whenIdle: true })
-  for (const end = Date.now() + 3000; Date.now() < end && !s.exited && s.ask(); ) await new Promise(r => setTimeout(r, 100)) // its box once the menu is gone
+  const plain = !TELL_WHY.test(picked)
+  const asks = () => (plain ? rtOf(t.id).status === 'waiting' : !!s.ask()) // its no not heard yet; its menu still up
+  for (const end = Date.now() + 3000; Date.now() < end && !s.exited && asks(); ) await new Promise(r => setTimeout(r, 100)) // its box once the menu is gone
+  if (plain) return void (await sendMode({ target: t.id, text: say }, 'steer')) // still asking (another ask): queued, never typed into it
   if (s.exited || s.ask()) throw new Error('its menu is still up') // typed into a menu, the words would pick for it
   typeInto(s, textFor(t, say))
   if (tracked(t)) rtOf(t.id).status = 'running'
@@ -3856,11 +3859,12 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       if (!late) {
         if (was !== 'running') r.stretchAt = now // #3: a new stretch (stuck's key)
         r.status = 'running'
+        if (r.nudged) r.nudgeTaken = true // nudge.ts: it works again
         r.limit = r.escAt = r.suggest = r.failed = r.stuck = r.retryFrom = undefined
         r.turnFrom ??= now
         if (r.waitFrom !== undefined) (r.waited = (r.waited ?? 0) + Math.max(0, now - r.waitFrom)), (r.waitFrom = undefined) // an ask answered
       }
-      if (pl.hook_event_name === 'UserPromptSubmit') {
+      if (pl.hook_event_name === 'UserPromptSubmit' && !nudgeTaken(r, pl.prompt)) { // Laki's nudge (nudge.ts): the same turn goes on
         if (!late) (r.turnFrom = now), (r.waited = r.waitFrom = undefined) // a turn of its own (an Esc ended the last with no hook)
         if (r.contSent) r.contSent = false // the continue it was sent: still that turn's one
         else r.autoContinued = false
@@ -3936,7 +3940,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
     case 'done': // codex notify: {"type":"agent-turn-complete","thread-id":…,"last-assistant-message":…}
     case 'failed': {
       // A1: a goal still at work: this end isn't the tab's (it goes on by itself): held, nothing told, until the goal stops
-      if (p.state !== 'failed' && !r.goalEnd && goalHold(tab, r, p)) break
+      if (p.state !== 'failed' && !r.goalEnd && (goalHold(tab, r, p) || nudgeHold(tab, r, p))) break // nudge.ts: open to-dos, the turn goes on
       const goalEnd = r.goalEnd
       r.goalEnd = undefined
       const took = r.turnFrom !== undefined ? now - r.turnFrom - (r.waited ?? 0) - (r.waitFrom !== undefined ? now - r.waitFrom : 0) : undefined
@@ -4278,8 +4282,18 @@ export async function treeAgent(tab?: Tab) {
 const typedBy = new Set<string>()
 export const agentTyped = (tab: string) => typedBy.add(tab)
 // keys: typed in the terminal (input), not a send: its prompt is the one claude's UserPromptSubmit records (promptKeep)
-export const youTyped = (tab: string, data: string, keys = false) => !data.includes('\x1b') && (keys && keysAt.set(tab, Date.now()), typedBy.delete(tab))
+export const youTyped = (tab: string, data: string, keys = false, sent = true) => { // sent: a send's Enter with it
+  if (keys ? /(?:^|[^\x1b])[\r\x03\x15]$/.test(data) : sent) (half.delete(tab) || !keys) && !/[\x03\x15]$/.test(data) && sentAt.set(tab, Date.now()) // sent, or its box emptied (⌃C, ⌃U); ⌥⏎ (Esc, Enter) is a new line
+  else if (!keys || rtOf(tab).status !== 'waiting' && (data.includes('\x1b') ? data.includes('\x1b[200~') : /[^\x00-\x1f\x7f]/.test(data))) half.add(tab) // not a key to its ask; a paste comes bracketed
+  if (!data.includes('\x1b')) keys && keysAt.set(tab, Date.now()), typedBy.delete(tab)
+}
 const keysAt = new Map<string, number>() // when you last typed into a tab: its next prompt (claude's UserPromptSubmit) is yours
+// words you typed there and haven't sent: what Laki typed now would join them. ponytail: ones deleted a key at a time
+// still count, till the next Enter
+const half = new Set<string>()
+export const halfTyped = (tab: string) => half.has(tab)
+const sentAt = new Map<string, number>() // when your last message went, sent or typed there
+export const sentSince = (tab: string, from: number) => (sentAt.get(tab) ?? 0) >= from
 
 // your prompts, for the prompt boxes' history (↑ in an empty box, Settings › Keys' Prompt history): what you send through
 // Laki (a send, a new workspace's or tab's, Laki AI's) and type into claude yourself; never an agent's or Laki's own

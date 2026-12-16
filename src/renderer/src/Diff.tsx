@@ -591,18 +591,21 @@ export const choiceProps = (text: string, agent?: string, ask?: Ask) => ({ ...(s
 // X1: over an ask's choices: what in it looks like a secret, masked
 export const AskSecretStrip = ({ ask }: { ask?: Ask }) => (t => t && <div className="ask-secret" role="note"><Icon name="alertCircle" size={13} /> <span>{t}</span></div>)(secretText(ask))
 
-// "No, and say why" (Needs you's card, the Reader's ask, the ask bar; not notifications): ⌥-click or a long press on
-// the choice that says no (shared/ask.ts denyOf: the agent's own "tell it what to do differently", else a last No), or
-// N on the card, opens a line under the choices; ⏎ answers with that choice and sends the words (answer's say: typed into
-// the agent's own box, or the next message once it took the answer), Esc closes it. on(o): a choice button's handlers
-export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: string, say?: string) => void) {
+// "No, and say why" (Needs you's card, the Reader's ask, the ask bar; not notifications): the note button beside the
+// choice that says no (shared/ask.ts denyOf: the agent's own "tell it what to do differently", else a last No), ⌥-click
+// or a long press on that choice, or N on the card, opens a line under the choices; ⏎ answers with that choice and sends
+// the words (answer's say: typed into the agent's own box, or a message once it took the answer), Esc closes it; its
+// Deny with no words is the plain no. on(o): a choice button's handlers; beside(o, button): that button with the note's
+// next to it, when it's the no. bare: Allow / Deny with no menu read (Needs you's): its Deny, answer's n 0
+const BARE = { n: 0, label: 'Deny' }
+export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: string, say?: string) => void, bare = false) {
   const [open, setOpen] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const long = useRef(false)
-  const no = ask ? denyOf(ask) : undefined
+  const no = bare ? BARE : ask ? denyOf(ask) : undefined
   const clear = () => clearTimeout(timer.current)
   useEffect(() => clear, [])
-  const which = ask && `${ask.question ?? ''}\n${ask.what ?? ''}\n${ask.options.map(o => o.label).join('\n')}`
+  const which = ask && `${bare}\n${ask.question ?? ''}\n${ask.what ?? ''}\n${ask.options.map(o => o.label).join('\n')}`
   useEffect(() => setOpen(false), [which]) // another question now: the words were for the last one
   const on = (o: { n: number; label: string }) => ({
     onClick: (e: MouseEvent) => {
@@ -618,8 +621,18 @@ export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: strin
     }),
   })
   const key = (e: KeyEvent) => !!no && !open && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'n' || e.key === 'N') && (e.preventDefault(), setOpen(true), true)
-  const box = open && no ? <SayWhy label={no.label} onSend={t => (setOpen(false), answer(no.n, no.label, t))} onClose={() => setOpen(false)} /> : null
-  return { no, on, key, box }
+  const box = open && no ? <SayWhy label={no.label} onSend={t => (setOpen(false), answer(no.n, no.label, t || undefined))} onClose={() => setOpen(false)} /> : null
+  // a phone at answer only may say no, not why (rpcGates.ts ANSWER_SAYS)
+  const beside = (o: { n: number }, button: ReactNode): ReactNode =>
+    !no || o.n !== no.n || daemon.answerOnly ? button : (
+      <span key={o.n} className="opt-no">
+        {button}
+        <button type="button" className="opt-note" aria-expanded={open} aria-label="No, with a note" data-tip="No, with a note: it gets your words with the no, and goes on from there (N)" onClick={() => setOpen(x => !x)}>
+          <Icon name="message" size={13} />
+        </button>
+      </span>
+    )
+  return { no, on, key, box, beside }
 }
 function SayWhy({ label, onSend, onClose }: { label: string; onSend: (text: string) => void; onClose: () => void }) {
   const [text, setText] = useState('')
@@ -628,7 +641,7 @@ function SayWhy({ label, onSend, onClose }: { label: string; onSend: (text: stri
       <input
         autoFocus
         aria-label={`${label}: say why`}
-        placeholder="No, because… or what to do instead (⏎ sends, Esc closes)"
+        placeholder="Why not, or what to do instead (optional)"
         value={text}
         onChange={e => setText(e.target.value)}
         onKeyDown={e => {
@@ -637,6 +650,9 @@ function SayWhy({ label, onSend, onClose }: { label: string; onSend: (text: stri
           else if (e.key === 'Enter' && !e.nativeEvent.isComposing && text.trim()) e.preventDefault(), onSend(text.trim())
         }}
       />
+      <button type="button" data-tip={text.trim() ? 'Says no and sends your words (⏎)' : 'Says no, with no words'} onClick={() => onSend(text.trim())}>
+        Deny
+      </button>
     </div>
   )
 }

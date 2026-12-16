@@ -12,13 +12,13 @@ import { meterRead, meterView } from './meters.ts'
 import { BG_MS } from './stuck.ts'
 
 const ENDED = /^(completed?|done|failed|killed|stopped|cancell?ed|error)$/i
-const said = (tasks: unknown) => Array.isArray(tasks) && tasks.some(x => x?.type !== 'teammate' && !ENDED.test(String(x?.status ?? '')))
+export const bgBusy = (tasks: unknown) => Array.isArray(tasks) && tasks.some(x => x?.type !== 'teammate' && !ENDED.test(String(x?.status ?? '')))
 const running = (t: Tab) => meterView(t).background?.now.length // undefined: the meters don't read it
 
 // as a turn ends (core's turn, its Stop's background_tasks): held, or told now
 export function bgHold(t: Tab, r: Runtime, clean: boolean, tell: () => void, tasks?: unknown) {
   r.bgHold = undefined
-  if (!clean || state.settings?.bgHold !== true || t.preset !== 'claude' || !said(tasks)) return tell()
+  if (!clean || state.settings?.bgHold !== true || t.preset !== 'claude' || !bgBusy(tasks)) return tell()
   meterRead(t, true) // its transcript to now: the tasks this turn started
   r.bgHold = { at: Date.now(), tell }
   changed()

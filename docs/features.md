@@ -136,6 +136,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   under the tab and in Needs you, with real fields, *Accept*, *Decline*, *Cancel*.
 - **The whole command**: a command ask's card (Needs you, the Reader) shows the command as written, every line, and the
   folder it runs in, amber when that's outside the workspace; one too long to show says *cut short*.
+- **Deny with a note**: an ask's note button (or N) denies it and tells the agent what to do instead, in one go.
 - **MCP tool asks**: when an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments a
   row each (`channel: #eng`), a long one folded till *Show all*, one with characters you wouldn't see marked.
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
@@ -151,6 +152,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Scheduled tasks spread out**: *Spread tasks due together by up to N min* starts the tasks due at the same minute a
   few minutes apart, in the list's order (*9:00, starts 9:04 (spread)*); an important one keeps its minute. A new
   task's suggested times are on a random minute.
+- **Check first**: a command or a repo's script before a scheduled task: what it prints is `{{check.output}}` in the
+  prompt, and nothing printed (or exit 78) starts no agent. A repo script that changed since asks for your trust again.
+- **A scheduled task's own time zone**: *weekdays at 9:00* in New York, with both places' times on its row.
 - **A scheduled task waiting for locked secrets** (Laki closed, the Keychain's values not readable): in Needs you with
   the runs it missed and *Run without them*; a task can be set to never wait (*Run without locked secrets*).
 - **Who may call what** (`laki can agent`, `phone`, `telegram`, `client`): what that caller may call of Laki's API and
@@ -221,6 +225,12 @@ $5`). *History…* shows what putting a version back would change, its commands,
   end; when the agent reads it mid-turn (Claude Code, Codex), it stays *Send*.
 - **Long pastes as files**: a big log or stack trace pasted into a prompt box becomes a chip (*pasted-text.txt · 312
   lines*) the agent gets as a file; a click reads or edits it, ⇧⌘V pastes it as text.
+- **Formatted text as Markdown**: a paste from a doc, a web page or an issue keeps its headings, lists, links, tables and
+  code in any prompt box; code and terminal copies stay as they are, ⇧⌘V pastes plain text.
+- **Quick replies on selected text**: up to five of your own beside *Reply* in the Reader and a terminal (👍 *Sounds
+  good*, 🔧 *Fix this*): a click quotes, ⌥-click sends.
+- **A nudge to finish**: an agent that stops with its own to-dos open is told once to finish them or say what each waits
+  on; never while it asks you something or is over a spend cap.
 - **Hidden characters stripped**: a paste or drop loses invisible characters that can carry instructions (tag
   characters, zero-width spaces, direction marks), and the box says how many; *Keep them* undoes it.
 - **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself). *Send and next* (⌥⌘⏎, or Send ▾): sends, then opens the next tab that needs you; in an agent's terminal it presses ⏎ and moves on.
@@ -258,6 +268,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Sign-ins from your browser**: Chrome, Arc, Brave, Edge, Safari or Firefox's cookies, for every site or a few, into
   Laki's Browsers and the Preview (a Browser page's ⋯, Settings › Security, `laki browser import`), so staging and admin
   pages are signed in before an agent tests them; Google's stay put, the agent browser keeps none.
+- **Self-signed certificates**: an https dev server or a router at an IP address opens after a card with what's wrong and
+  its fingerprint, for that address and certificate until Laki quits; an agent's browser asks you too.
 - **The page's console and requests, for agents**: `laki browser console` prints the agent browser's console, every
   level; `laki browser network --failed` its 4xx, 5xx and failed requests, `--id 14` one request's headers and bodies,
   so an agent reads why a form's POST failed. Cookies, Authorization headers and a body's passwords, tokens and keys

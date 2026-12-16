@@ -10,6 +10,7 @@ import type { WebviewTag } from 'electron'
 import { navTry } from './pageNav'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { bridge } from './api'
+import { loadSays } from '../../shared/cert'
 import { browserUrl } from './text'
 import type { DevServer } from './text'
 import { IconButton, useMenu } from './ui'
@@ -86,7 +87,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
       const u = on(x => x.getURL()) as string | undefined
       if (u && /^https?:\/\//.test(u)) page.current(u, title)
     })
-    v.addEventListener('did-fail-load', e => e.isMainFrame && e.errorCode !== -3 && setErr(e.errorDescription || 'It didn’t load'))
+    v.addEventListener('did-fail-load', e => e.isMainFrame && e.errorCode !== -3 && setErr(loadSays(e.errorDescription) || 'It didn’t load'))
     host.current.appendChild(v)
     view.current = v
     if (!url || url === 'about:blank') setTimeout(() => input.current?.focus(), 50) // a new one: type where to

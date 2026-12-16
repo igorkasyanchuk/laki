@@ -29,6 +29,7 @@ test('laki mcp tells its client: tools/list_changed as an extension with a tool 
   delete rig.env.LAKI_TAB
   delete rig.env.LAKI_WORKSPACE
   const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { todoNudge: false }) // its open to-dos: no turn of Laki's beside these (nudge.test.ts)
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'todo Read;Fix;Test' })
   const agent = async () => (await rig.rpc('state')).tabs.find((x: { workspace: string; kind: string }) => x.workspace === ws.id && x.kind === 'agent')
   await until(async () => (await agent())?.plan?.items.length === 3, 'its plan')
@@ -82,6 +83,7 @@ test('laki mcp: a subscribed plan is told as it changes, by the daemon (viewTick
   delete rig.env.LAKI_TAB
   delete rig.env.LAKI_WORKSPACE
   const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { todoNudge: false }) // its open to-dos: no turn of Laki's beside these (nudge.test.ts)
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'todo Read;Fix;Test' })
   const agent = async () => (await rig.rpc('state')).tabs.find((x: { workspace: string; kind: string }) => x.workspace === ws.id && x.kind === 'agent')
   await until(async () => (await agent())?.plan?.items.length === 3, 'its plan')

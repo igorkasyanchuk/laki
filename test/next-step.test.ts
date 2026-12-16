@@ -125,3 +125,11 @@ test("quickReplies: a phone Reader's taps by how the turn ended; none while it w
   assert.deepEqual(labels({ status: 'idle', suggest: '!rm -rf build' }), ['Continue', 'Sum up'], 'a command from one tap: never')
   assert.equal(quickReplies({ status: 'idle', suggest: 'x'.repeat(60) } as never)[0].label.length, 40)
 })
+
+test('quick replies on a selection: none unless you set them, five at most, an empty one or a wrong shape left out', async () => {
+  const { SEL_EXAMPLES, SEL_REPLIES_MAX, selReplies } = await import('../src/shared/nextStep.ts')
+  for (const v of [undefined, null, 'x', {}, [null, 1, { icon: '👍' }, { text: '  ' }, { text: 3 }]]) assert.deepEqual(selReplies(v), [])
+  assert.deepEqual(selReplies([{ icon: ' 🔧 ', text: ' Fix this ' }, { text: 'Why?', icon: '' }]), [{ text: 'Fix this', icon: '🔧' }, { text: 'Why?' }])
+  assert.equal(selReplies([...SEL_EXAMPLES, ...SEL_EXAMPLES]).length, SEL_REPLIES_MAX)
+  assert.equal(selReplies([{ icon: '👩‍👩‍👧‍👦', text: 'x' }])[0].icon, '👩‍👩‍👧‍👦', 'a joined emoji whole')
+})

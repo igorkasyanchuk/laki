@@ -138,10 +138,12 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               frames, or one's HTML; shot: its PNG at its size, and any overflow;
                                               keep: as an artifact; export: all of them as one page (canvas.html)
   laki schedule [ls] | log                    scheduled tasks and their next runs | the last runs
-  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --on away|back [--away 15m] [--wait 2m] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] [--no-secrets] [--report-to me|ai|maker|<tab>] <prompt>
+  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --on away|back [--away 15m] [--wait 2m] | --after <task> [--any] [--tz Europe/London] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--check "<cmd>"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] [--no-secrets] [--report-to me|ai|maker|<tab>] <prompt>
                                               a prompt for an agent at those times; {{DD-MM-YY}} in the name or
                                               prompt is the run's date; --only-if: run only when there's something
                                               to do (a skip is logged); {{check}}: what it found;
+                                              --tz: those times in that zone, not the Mac's; --check: a script
+                                              first, what it prints is {{check.output}} (nothing: no agent);
                                               --on away: as you step away (locked, asleep or idle) for --away
                                               (10m); --on back: as you're back from that long away, --wait (0-5m)
                                               later; {{away.minutes}}, {{away.since}}, {{away.reason}};
@@ -715,7 +717,10 @@ through runs once it wakes (--missed catchup, the default for at most 2 times a 
 time) or is skipped (--missed skip, every N minutes or hours). --only-if: commits (new ones on its base since its last
 run), prs:failing|review|any (the project's open PRs), issues[:label] (new ones), limit:5h:50 or limit:week:30 (at least that % of its
 profile's plan limit left, else it waits for the reset, once), cmd:"…" (yours, in the project's folder: exit 0 runs it;
-never from an agent); what it found is {{check}} in the prompt. --notify: never, needs (when
+never from an agent); what it found is {{check}} in the prompt. --check "<cmd>": your script first, in the project's
+folder, 60 s at most: all it prints is {{check.output}} in the prompt (fenced, as data); nothing printed, or exit 78, is
+nothing to do: no agent starts; another exit is a failed run. A project file it runs that changed since turns the task
+off until you trust it in the app. --tz: --when's times in that zone (Europe/London, new york), wherever the Mac is. --notify: never, needs (when
 it waits for you or fails: the default) or always (done too). laki schedule log shows how each run ended (◐ running,
 ✓ done, ◆ waiting, ✗ failed, – skipped); --json has its state, the agent's last line, PR, cost and diff. --where: new (a worktree each run), same (a worktree its first run makes, every run after
 there), folder, folder-new, or a workspace id (its agent gets it). --fresh: a run into a workspace it shares
@@ -742,6 +747,7 @@ lock) is tried again 5 minutes on; an agent at its plan limit starts as it reset
   laki schedule add shop --when "every 2 hours from 9am to 6pm" --where a1b2 "Check CI"
   laki schedule add shop --at "*/20 9-17 * * 1-5" "Check the deploy queue"   # cron: minute hour day month weekday
   laki schedule add shop --when "weekdays at 7am" --only-if prs:failing "Fix the failing PRs: {{check}}"
+  laki schedule add shop --when "weekdays at 9am" --tz America/New_York --check 'gh pr list --search "review-requested:@me"' "Review these: {{check.output}}"
   laki schedule add shop --on ci.failed --branch main "CI failed on main: {{event.url}}. Find why and open a PR with the fix"
   laki schedule add shop --after "Nightly deps" --where parent "Review what the last run changed"
   laki schedule skip a1b2                      # not this Friday: the one after runs

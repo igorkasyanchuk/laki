@@ -357,3 +357,5 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .pr-pill { display: inline-flex; gap: var(--sp-2); align-items: baseline; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); }
 @media (max-width: 640px) { .preset-head .profile-row .pr-badges { flex-basis: 100%; order: 1; } }
 .live-ask { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); } .live-ask p { margin: 0; } /* Voice: what Cloud live costs, before it's on */
+/* Quick replies on selected text (SettingsProject.tsx QuickRepliesField): an emoji and its words a row */
+.sel-replies { display: flex; flex-direction: column; gap: var(--sp-2); } .sel-replies .sel-reply { align-items: center; } .sel-replies .sel-reply > .sel-icon { flex: 0 0 8ch; width: 8ch; min-width: 0; text-align: center; } .sel-replies .sel-reply > .grow { flex: 1; min-width: 0; }

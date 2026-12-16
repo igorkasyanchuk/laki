@@ -2,13 +2,13 @@
 
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
-import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { aiOn, type AwayKept, flowsOn, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
-import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
+import { aiOn, type AwayKept, flowsOn, HIDDEN, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
+import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle, zoneOf } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
@@ -172,8 +172,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important'>>
-const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important' | 'tz' | 'check'>>
+const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important', 'tz', 'check'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -337,6 +337,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   delete s.catchup // edited: one waiting goes
   s.onlyIf = onlyIfOf(s.onlyIf, s) // T3
   if (!s.onlyIf) delete s.onlyIf, delete s.lastHead
+  checkSet(s, o, old)
   // T5: its run workspaces kept (a new workspace each run only: unset 5, 0 all), one that did nothing archived as it ends
   if (s.keep != null && (!Number.isInteger(s.keep) || s.keep < 0 || s.keep > 100)) throw new Error('keep how many of its workspaces? 0 (all) to 100')
   if (s.emptyGone != null && typeof s.emptyGone !== 'boolean') throw new Error('emptyGone? true or false')
@@ -373,8 +374,11 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (aft) Object.assign(s, { after: aft, when: '', rule: { days: [], times: [] } })
   else delete s.after
   if (aft?.task !== old?.after?.task) delete s.afterRun
-  if (!trig && !aft && (!old || o.when !== undefined || old.trigger || old.after)) {
-    const r = parseWhen(s.when ?? '')
+  if (s.tz != null && typeof s.tz !== 'string') throw new Error('which time zone? Europe/London')
+  if (!s.tz?.trim() || trig || aft) delete s.tz // '' or null: the Mac's
+  else if (!(s.tz = zoneOf(s.tz))) throw new Error(`time zone ${o.tz}? its name: Europe/London, America/New_York, UTC`)
+  if (!trig && !aft && (!old || o.when !== undefined || s.tz !== old.tz || old.trigger || old.after)) {
+    const r = parseWhen(s.when ?? '', clock(), s.tz)
     if ('error' in r) throw new Error(r.error)
     s.rule = r
   }
@@ -392,7 +396,9 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
 export function scheduleCopy(id: string): Schedule {
   const old = findSchedule(id)
   const name = `${(old.name || old.prompt.split('\n')[0].trim() || old.widget || 'Task').slice(0, 70)} (copy)`
-  return scheduleSet({ ...Object.fromEntries(SCHEDULE_IN.filter(k => old[k] !== undefined).map(k => [k, structuredClone(old[k])])), name, on: false })
+  const s = scheduleSet({ ...Object.fromEntries(SCHEDULE_IN.filter(k => old[k] !== undefined).map(k => [k, structuredClone(old[k])])), name, on: false })
+  if (old.checkTrust) (s.checkTrust = { ...old.checkTrust }), save() // as you trusted them, not as they are now
+  return s
 }
 
 // Skip next run (the page's ⋯, laki schedule skip): the run due at its next time doesn't happen, nor a catch-up of it
@@ -578,26 +584,131 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
     if (!fresh.length) return { skip: `no new issues${o.label ? ` labeled ${o.label}` : ''}`, check: '' }
     return { check: fresh.map(x => `#${x.number}`).join(' ') }
   }
-  // a command of yours (never an agent's or remote access's: main.ts), in the project's folder, 60 s; a repo whose
-  // .laki.json waits for your trust doesn't run it
-  if (p.host) return { fail: `${p.name} is on another machine: a check command runs only for a project on this Mac`, check: '' }
-  if (cfgWait(p)) return { fail: `not checked: ${p.name}'s .laki.json changed and waits for your trust (Settings › the project)`, check: '' }
-  const r = await run('/bin/sh', ['-c', o.cmd], { cwd: p.path, timeout: 60000, maxBuffer: 1 << 20 }).then(
-    x => ({ code: 0, out: x.stdout }),
-    (e: { code?: number | string; stdout?: string; killed?: boolean }) => ({ code: e.killed ? 'timeout' : (e.code ?? 1), out: e.stdout ?? '' }),
-  )
-  const line = String(r.out).trim().split('\n')[0].slice(0, 200)
+  // a command of yours (never an agent's or remote access's: main.ts)
+  const r = await shCheck(p, o.cmd)
+  if ('fail' in r) return { fail: r.fail, check: '' }
+  const line = r.out.split('\n')[0].slice(0, 200)
   if (r.code !== 0) return { skip: `its check said no (${r.code === 'timeout' ? 'over 60 s' : `exit ${r.code}`})${line ? `: ${line}` : ''}`, check: '' }
   return { check: line }
+}
+
+// a script of yours before a run, in the project's folder, 60 s; a repo whose .laki.json waits for your trust doesn't run it
+async function shCheck(p: Project, cmd: string): Promise<{ fail: string } | { code: number | 'timeout'; out: string; err: string }> {
+  if (p.host) return { fail: `${p.name} is on another machine: a check command runs only for a project on this Mac` }
+  if (cfgWait(p)) return { fail: `not checked: ${p.name}'s .laki.json changed and waits for your trust (Settings › the project)` }
+  return run('/bin/sh', ['-c', cmd], { cwd: p.path, timeout: 60000, maxBuffer: 1 << 20 }).then(
+    x => ({ code: 0, out: String(x.stdout).trim(), err: '' }),
+    (e: { code?: number | string; stdout?: string; stderr?: string; killed?: boolean }) => e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? { fail: 'its command printed over 1 MB: print less' } : ({ code: e.killed ? ('timeout' as const) : typeof e.code === 'number' ? e.code : 1, out: String(e.stdout ?? '').trim(), err: String(e.stderr ?? '').trim() }),
+  )
+}
+
+// ---------- Check first: a task's own script, run before its agent starts (after its condition and its plan limit). What
+// it prints is {{check.output}} in the prompt, fenced as data (an issue's title is a stranger's); nothing printed, or
+// exit 78: nothing to do, no agent. Another exit is a failed run. Run now runs it too: its prompt needs what it prints.
+// The project's own files it names are kept as you trusted them when you set it (checkTrust): one changed since (an
+// agent's commit, a pull) runs nothing and turns the task off until you trust it as it is now (scheduleTrust)
+// ponytail: only the scripts its words name, not what those run in turn (npm run check: package.json isn't watched)
+const CHECK_OUT = 20_000 // of what it prints, in the prompt
+const CHECK_KEPT = 1000 // and in the run's log
+const NOTHING = 78
+const TRUST_SHOWN = 20_000 // of a file, in the trust dialog: past it, the dialog says so
+// its words in order, and whether each one runs: a command's first, or what a shell or an interpreter is given (sh x.txt,
+// a pipe into sh: all of it); a quoted one whole, and its own words (sh -c "…")
+const RUNS = /^(?:\S*\/)?(?:(?:ba|z|da|k|c|tc|fi)?sh|source|\.|eval|exec|xargs|node|deno|bun|tsx|ts-node|python[\d.]*|ruby|perl|php|lua|osascript|swift|Rscript)$/
+const DATA = /\.(?:log|txt|md|jsonl?|csv|tsv|lock|html?|xml|ya?ml|toml|out|db|sqlite)$/i // read, not run: a change to one is why it checks
+function wordsIn(cmd: string): { w: string; runs: boolean }[] {
+  const out: { w: string; runs: boolean }[] = []
+  let [before, op, fed] = ['', ';', false] // before: the word before it, flags passed over
+  for (const [, dq, sq, bare, o] of cmd.matchAll(/"([^"]*)"|'([^']*)'|((?:\\.|[^\s;|&()<>"'`=\\])+)|([;|&()<>`])/g)) {
+    if (o) [before, op] = [o === '<' || o === '>' ? before : '', o] // sh < x.txt runs it, ./x.sh < data doesn't
+    else {
+      const w = dq ?? sq ?? bare.replace(/\\(.)/g, '$1')
+      if (op === '|' && RUNS.test(w)) fed = true
+      out.push({ w, runs: !before || RUNS.test(before) })
+      if (bare === undefined && /[\s;|&()<>"'`=]/.test(w)) out.push(...wordsIn(w.replace(/["']/g, ' ')))
+      if (!w.startsWith('-') && op !== '<' && op !== '>') before = w
+      op = ''
+    }
+  }
+  return fed ? out.map(x => ({ ...x, runs: true })) : out
+}
+const namedIn = (p: Project, cmd: string): Record<string, string> => {
+  const words = wordsIn(cmd).filter(x => x.w)
+  const stat = (at: string) => {
+    try {
+      return at === p.path || at.startsWith(p.path + sep) ? statSync(at) : undefined
+    } catch {}
+  }
+  const folders = [p.path, ...words.map(x => resolve(p.path, x.w)).filter(at => at !== p.path && stat(at)?.isDirectory())] // cd scripts && ./new.sh: scripts' too
+  const files = new Set(folders.flatMap(f => words.flatMap(x => (at => ((t => t?.isFile() && (x.runs || !DATA.test(at) || !!(t.mode & 0o111)))(stat(at)) ? [at] : []))(resolve(f, x.w)))))
+  return Object.fromEntries([...files].map(at => [at.slice(p.path.length + 1), createHash('sha256').update(readFileSync(at)).digest('hex')]))
+}
+// the files it named as you set it that aren't as they were (gone counts), or ones there since
+const checkMoved = (s: Schedule) => {
+  const now = s.check ? namedIn(findProject(s.project), s.check) : {}
+  const was = s.checkTrust ?? {}
+  return [...new Set([...Object.keys(was), ...Object.keys(now)])].filter(k => was[k] !== now[k])
+}
+const movedWords = (files: string[]) => `its check's ${files.join(', ')} changed since you trusted ${files.length > 1 ? 'them' : 'it'}`
+function checkSet(s: Schedule, o: ScheduleIn, old?: Schedule) {
+  if (s.check != null && typeof s.check !== 'string') throw new Error('check first? a command')
+  s.check = s.check?.trim()
+  if (s.check && s.check.length > 4000) throw new Error(`check first: ${s.check.length} characters, 4,000 at most: put it in a script`)
+  if (!s.check || s.workflow || s.widget || s.askBot) {
+    if (o.check?.trim()) throw new Error("check first: that's for an agent's task (a workflow, an extension or a bot decides for itself)")
+    return void (delete s.check, delete s.checkTrust)
+  }
+  const p = findProject(s.project)
+  if (p.host) throw new Error(`${p.name} is on another machine: a check runs only for a project on this Mac`)
+  if (s.check !== old?.check || (o.check !== undefined && s.project !== old.project)) s.checkTrust = namedIn(p, s.check) // yours, as you typed it now, or moved it to another project (an agent can't give check)
+  else if (o.on === true && checkMoved(s).length) throw new Error(`${movedWords(checkMoved(s))}: look at it in Scheduled tasks and trust it first`)
+}
+async function checkRun(s: Schedule): Promise<{ moved?: string[]; fail?: string; skip?: string; out: string; code?: number | 'timeout' }> {
+  const moved = checkMoved(s)
+  if (moved.length) return { moved, out: '' }
+  const r = await shCheck(findProject(s.project), s.check!)
+  if ('fail' in r) return { fail: r.fail, out: '' }
+  const said = (t: string) => (l => (l ? `: ${l.slice(0, 200)}` : ''))(t.split('\n')[0])
+  if (r.code === NOTHING) return { ...r, skip: `its check found nothing to do${said(r.out)}` }
+  if (r.code !== 0) return { ...r, fail: `its check failed (${r.code === 'timeout' ? 'over 60 s' : `exit ${r.code}`})${said(r.err || r.out)}` }
+  return r.out ? r : { ...r, skip: 'its check found nothing to do (it printed nothing)' }
+}
+const fillCheck = (prompt: string, out: string) =>
+  prompt.includes('{{check.output}}') ? `${prompt.replaceAll('{{check.output}}', "(its check's output, below)")}\n\n${untrusted('What its check printed')}\n${fenced(out.length > CHECK_OUT ? `${out.slice(0, CHECK_OUT)}\n… (cut: ${out.length} characters in all)` : out)}` : prompt
+// a file's text for the trust dialog: what's cut said first, characters you wouldn't see (direction marks) written out
+const asRead = (t: string) => `${t.length > TRUST_SHOWN ? `NOT ALL OF IT: ${t.length - TRUST_SHOWN} more characters aren't shown. Read the file itself before you trust it.\n\n` : ''}${t.slice(0, TRUST_SHOWN).replace(new RegExp(HIDDEN.source, 'gu'), c => (c === '\r' ? '' : `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}⟩`))}`
+// Trust (the page's, on a task its check's change turned off): no hash, its script and those files as they are now; with
+// the hash it showed, trusted as they are and the task on again
+export function scheduleTrust(o: { id: string; hash?: string }) {
+  const s = findSchedule(o.id)
+  if (!s.check) throw new Error(`${titleOf(s)} has no check`)
+  const p = findProject(s.project)
+  const now = namedIn(p, s.check)
+  const hash = createHash('sha256').update(JSON.stringify([s.check, now])).digest('hex')
+  const moved = checkMoved(s)
+  if (o.hash === undefined) return { hash, check: s.check, moved, files: Object.keys(now).map(path => ({ path, text: asRead(readFileSync(join(p.path, path), 'utf8')) })) }
+  if (o.hash !== hash) throw new Error("its check's files changed since you looked: look at them again")
+  s.checkTrust = now
+  scheduleSet({ id: s.id, on: true })
+  return { hash, check: s.check, moved: [], files: [] }
 }
 
 // W3: Schedules' Test now: a run condition (the form's, saved or not) checked as its next run would, nothing more: no
 // agent, no run in the log, its last head and runs as they were. A command's: 60 s at most, as a run's (the user's
 // alone: gates.ts)
-export async function scheduleTestOnlyIf(p: { id?: string; project?: string; onlyIf?: unknown; preset?: string; base?: string }) {
+// check: its script tried instead (Try it), its output given back; a saved one whose files changed isn't run
+export async function scheduleTestOnlyIf(p: { id?: string; project?: string; onlyIf?: unknown; preset?: string; base?: string; check?: string }): Promise<{ ok: boolean; check: string; why?: string }> {
   const was = p.id ? state.schedules?.find(x => x.id === p.id) : undefined
   const s = { ...(was ?? {}), project: p.project || was?.project, preset: p.preset || was?.preset, base: p.base ?? was?.base } as Schedule
   findProject(s.project)
+  if (typeof p.check === 'string') {
+    const check = p.check.trim()
+    if (!check) throw new Error('no check to try: type a command')
+    const same = was?.check === check && was.project === s.project
+    const c = await checkRun({ ...s, check, checkTrust: same ? was.checkTrust : namedIn(findProject(s.project), check) })
+    const why = c.moved ? `${movedWords(c.moved)}: trust it first` : (c.fail ?? c.skip)
+    return { ok: !why, check: c.out.slice(0, CHECK_OUT), ...(why && { why }) }
+  }
   s.onlyIf = onlyIfOf(p.onlyIf === undefined ? was?.onlyIf : p.onlyIf, s)
   if (!s.onlyIf) throw new Error('no run condition to test: pick one under Options')
   const c = await onlyIfCheck(s, Date.now())
@@ -979,15 +1090,18 @@ function failedRun(s: Schedule, why: string) {
   if (!cur?.on) return
   cur.fails = (cur.fails ?? 0) + 1
   if (cur.fails < FAILS_OFF) return void save()
-  const field = fieldOf(why)
+  turnedOff(cur, `it failed ${FAILS_OFF} times in a row`, why, fieldOf(why))
+}
+// a task Laki turns off: why and the field to fix on the page, told once
+function turnedOff(cur: Schedule, short: string, why: string, field?: string) {
   Object.assign(cur, { on: false, next: undefined, pausedWhy: why.slice(0, 300), ...(field && { pausedField: field }) })
   delete cur.again, delete cur.catchup
   save()
   changed()
   const name = cur.name ?? runName(cur, clock())
-  log(`scheduled task ${cur.id}: off, it failed ${FAILS_OFF} times in a row: ${why}`)
-  broadcast({ ev: 'scheduled', project: cur.project, state: 'failed', name, text: `${name} is off: it failed ${FAILS_OFF} times in a row (${why})` })
-  flowPhone(name, undefined, `is off: it failed ${FAILS_OFF} times in a row`, why, 'Scheduled')
+  log(`scheduled task ${cur.id}: off, ${short}: ${why}`)
+  broadcast({ ev: 'scheduled', project: cur.project, state: 'failed', name, text: `${name} is off: ${short} (${why})` })
+  flowPhone(name, undefined, `is off: ${short}`, why, 'Scheduled')
 }
 const goodRun = (s: Schedule) => (cur => cur?.fails && (delete cur.fails, save()))(live(s))
 // a start's end (not Run now's: you saw it): good, a retry waiting, or one more failure
@@ -1074,6 +1188,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
   safeSeen({ kind: 'task', id: s.id, name: s.name || s.id })
   const r: ScheduleRun = { id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, now), at: now, ok: true, what: '', ...(o.event && { event: o.event.words }), ...(o.asked && { asked: true }), ...(s.after && s.afterRun && !o.asked && { after: s.afterRun }) }
   let check = ''
+  let found = '' // what its check printed
   let head: string | undefined
   s.last = now
   try {
@@ -1127,6 +1242,22 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     }
     lockedNotice(`Scheduled task "${s.name || s.id}" ran without them`, missing)
     if (live(s)?.again?.why === 'secret') delete live(s)!.again // this run starts: one still waiting for them is it
+    if (s.check) {
+      const c = await checkRun(s)
+      if (c.code !== undefined) r.check = { code: c.code, out: c.out.slice(0, CHECK_KEPT) }
+      if (c.moved) {
+        const cur = live(s)
+        if (cur?.on) turnedOff(cur, 'its check changed', movedWords(c.moved), 'check')
+        return logRun(Object.assign(r, { ok: false, what: `${movedWords(c.moved)}: look at it and trust it, then it runs again` }))
+      }
+      if (c.fail) throw new Error(c.fail)
+      if (c.skip) {
+        Object.assign(r, { skipped: true, what: `skipped: ${c.skip}` })
+        log(`scheduled task ${s.id}: ${r.what}`)
+        return logRun(r)
+      }
+      found = c.out
+    }
   } catch (e) {
     Object.assign(r, { ok: false, what: (e as Error).message })
     settle(s, r, o, now)
@@ -1137,7 +1268,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     return r
   }
   const stamped = stamp(s.prompt.replaceAll('{{check}}', check), now)
-  const prompt = o.event ? fillEvent(stamped, o.event) : fillAway(stamped).replace(/\{\{event\.\w+\}\}/g, '') // Run now on an event's task: none
+  const prompt = fillCheck(o.event ? fillEvent(stamped, o.event) : fillAway(stamped).replace(/\{\{event\.\w+\}\}/g, ''), found) // Run now on an event's task: none
   const late = r.what
   // a /laki comment on a PR: the PR's workspace (one linked to it, else a new one on its branch), for a task whose runs
   // go to a workspace; reply: its agent's answer goes back to the issue or PR as its turn ends

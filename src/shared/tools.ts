@@ -959,18 +959,19 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj(
       {
         project: str('a project id'),
-        when: str('e.g. "weekdays at 9am", "every day at 2am except weekends", "every 2 hours from 9am to 6pm", "tomorrow at 7am"; several times with ";": "weekdays at 9am; fri at 4pm"'),
-        prompt: str('what the agent should do each run; {{DD-MM-YY}}-style dates become the run’s'),
-        preset: str('claude (the default), codex, gemini, grok, opencode, pi or a preset of theirs'),
-        name: str('the task’s name, also each run’s workspace name; may hold {{DD-MM}}'),
-        where: str('new (a new worktree each run), same (a worktree its first run makes, every run after there), local (the project folder, one session), local-new (the folder, a new session each run) or a workspace id'),
-        fresh: { type: 'boolean', description: 'where same, local or a workspace id: each run starts a new agent tab there instead of telling the agent it has' },
-        base: str('where new: the branch each worktree starts off (none: the project’s checkout); a run whose branch is gone fails'),
-        no_setup: { type: 'boolean', description: 'where new: each worktree without the project’s setup script' },
+        when: str('e.g. "weekdays at 9am", "every day at 2am except weekends", "every 2 hours from 9am to 6pm", "tomorrow at 7am"; several: "weekdays at 9am; fri at 4pm"'),
+        prompt: str('what it should do each run; {{DD-MM-YY}}-style dates become the run’s'),
+        preset: str('claude (default), codex, gemini, grok, opencode, pi or a preset of theirs'),
+        name: str('its name, also each run’s workspace’s; may hold {{DD-MM}}'),
+        where: str('new (a new worktree each run), same (one its first run makes, for every run), local (the project folder, one session), local-new (there, a new one each run) or a workspace id'),
+        tz: str("when's time zone (America/New_York)"),
+        fresh: { type: 'boolean', description: 'where same, local or a workspace id: a new agent tab each run' },
+        base: str('where new: the branch each worktree starts off (none: the project’s checkout; gone: the run fails)'),
+        no_setup: { type: 'boolean', description: "where new: skip the project's setup script" },
       },
       ['project', 'when', 'prompt'],
     ),
-    run: a => rpc('scheduleSet', { project: a.project, when: a.when, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined }),
+    run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined }),
   },
   // extensions (the app's word; files, ids and the API say widget): read the guide, an example, then write one, saved off
   {
@@ -1719,6 +1720,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
         id: str("the task's id"),
         on: { type: 'boolean' },
         when: str('e.g. "weekdays at 9am"'),
+        tz: str("its time zone; '': the Mac's"),
         prompt: str('its prompt'),
         name: str('its name'),
         preset: str('its agent: claude, codex, gemini, grok, opencode, pi or a preset of theirs'),
@@ -1739,7 +1741,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     ),
     run: async a => {
       // skip: Skip next run (scheduleSkip, its own method), after any other change (a new time moves the run it skips)
-      const set = a.skip === undefined || Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? await rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, prompt: a.prompt, name: a.name, preset: a.preset, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }) : undefined
+      const set = a.skip === undefined || Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? await rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, tz: a.tz, prompt: a.prompt, name: a.name, preset: a.preset, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }) : undefined
       return a.skip === undefined ? set : rpc('scheduleSkip', { id: a.id, ...(a.skip === false && { off: true }) })
     },
   },

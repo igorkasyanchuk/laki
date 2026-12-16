@@ -14,6 +14,7 @@ import { ago } from '../../shared/widget'
 import type { SkillAuditView } from '../../shared/skillAudit'
 import type { SkillProfile } from '../../shared/types'
 import { TRAILER, TRAILERS_MAX } from '../../shared/prTemplate'
+import { SEL_EXAMPLES, SEL_REPLIES_MAX, type SelReply, selReplies } from '../../shared/nextStep'
 import { FolderGone } from './FolderGone'
 
 const EXAMPLE_TEMPLATE: Template = {
@@ -1016,6 +1017,40 @@ function ReviewModel({ agent, check, onChange }: { agent: 'claude' | 'codex'; ch
       <EffortPick efforts={effortsFor(got.items, agent, m)} value={check.reviewEffort} none="Agent's default" label="Second opinion's effort" onChange={e => onChange({ reviewModel: m, reviewEffort: e })} />
       <ModelPicker agent={agent} value={m} placeholder="Agent's default" label="Second opinion's model" onChange={x => onChange({ reviewModel: x, reviewEffort: undefined })} />
       <Says title="Its model and effort" hint="A quick model for every turn, or the strongest for a risky repo" />
+    </div>
+  )
+}
+
+// your quick replies on selected text (settings.selReplies): an emoji and the text a row; a row saves as you leave it,
+// an empty one goes. ponytail: the icon is an emoji typed or picked from the list, not a picker of the app's icons
+export function QuickRepliesField({ value, onChange }: { value?: SelReply[]; onChange: (v?: SelReply[]) => void }) {
+  const [rows, setRows] = useState<SelReply[]>(() => selReplies(value))
+  useEffect(() => setRows(selReplies(value)), [JSON.stringify(value)])
+  const save = (v: SelReply[]) => (n => (setRows(n), onChange(n.length ? n : undefined)))(selReplies(v)) // kept here too: another add may come before the settings are back
+  const put = (i: number, k: Partial<SelReply>) => setRows(l => l.map((r, j) => (j === i ? { ...r, ...k } : r)))
+  const more = SEL_EXAMPLES.filter(x => !rows.some(r => r.text === x.text))
+  return (
+    <div className="setting-box sel-replies">
+      <datalist id="sel-icons">{['👍', '❓', '🔧', '🧪', '✂️', '📝', '🚫', '👀', '⚡', '🐛'].map(x => <option key={x} value={x} />)}</datalist>
+      {rows.map((r, i) => (
+        <div key={i} className="row sel-reply" onBlur={e => !e.currentTarget.contains(e.relatedTarget) && save(rows)}>
+          <input className="sel-icon" value={r.icon ?? ''} list="sel-icons" maxLength={16} placeholder="🙂" aria-label="Its icon: an emoji" onChange={e => put(i, { icon: e.target.value })} />
+          <input className="grow" value={r.text} maxLength={500} autoFocus={!r.text} placeholder="What it says: Explain this" aria-label="Its text" onChange={e => put(i, { text: e.target.value })} onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()} />
+          <IconButton icon="trash" title="Remove" onClick={() => save(rows.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      {rows.length < SEL_REPLIES_MAX && (
+        <div className="row">
+          <button type="button" disabled={rows.some(r => !r.text.trim())} onClick={() => setRows(l => [...l, { icon: '', text: '' }])}>
+            <Icon name="plus" /> Add
+          </button>
+          {more.slice(0, SEL_REPLIES_MAX - rows.length).map(x => (
+            <button key={x.text} type="button" className="chip" onClick={() => save([...rows, x])}>
+              {x.icon} {x.text}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

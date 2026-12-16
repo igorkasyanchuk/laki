@@ -38,7 +38,7 @@ export type NeedsApi = {
   toast?: (text: string, undo?: () => void) => void // M3: Deck's Skipped, with Undo
   answer: (t: TabView, n: number, label: string, say?: string) => void // say: No, and say why (Diff.tsx useSayWhy)
   answerFor?: (t: TabView, n: number, label: string) => Promise<unknown> // a group's choice, one tab at a time: its failure that tab's own
-  pick: (t: TabView, pick: 'first' | 'last') => void // a permission prompt with no menu read: Allow / Deny
+  pick: (t: TabView, pick: 'first' | 'last', say?: string) => void // a permission prompt with no menu read: Allow / Deny (say: why not)
   permission: (t: TabView) => boolean // its last wait said "permission" (the turn event's text)
   review: (t: TabView) => void
   seen: (t: TabView) => void
@@ -489,7 +489,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const opts = waiting ? (t.ask?.options ?? []) : []
   const allow = waiting && !opts.length && api.permission(t)
   const stop = (e: MouseEvent) => (e.target as HTMLElement).closest('button') && e.stopPropagation() // a button's own click; the row's room around it opens the tab
-  const why = useSayWhy(waiting ? t.ask : undefined, (n, label, say) => api.answer(t, n, label, say)) // ⌥-click, a long press or N: No, and say why
+  const why = useSayWhy(waiting ? t.ask : undefined, (n, label, say) => (n ? api.answer(t, n, label, say) : api.pick(t, 'last', say)), allow) // the note button, ⌥-click, a long press or N: No, and say why
   const x = useExplain(t.id, waiting ? t.ask : undefined, api.explain && (() => api.explain!(t)), t.preset) // ? or E: what its command will do
   const key = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return // a button of its own has the key
@@ -589,7 +589,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           <AskSecretStrip ask={t.ask} />
           {(opts.length > 0 || allow) && (
             <div className="need-opts" onClick={stop}>
-              {opts.map(o => (
+              {opts.map(o => why.beside(o,
                 <button key={o.n} className={o.n === t.ask?.at ? 'on' : ''} {...choiceProps(optLabel(t.ask!, o), t.preset, t.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
                   <Choice text={optLabel(t.ask!, o)} agent={t.preset} n={<span className="need-n">{o.n}</span>} />
                 </button>
@@ -597,7 +597,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
               {allow && (
                 <>
                   <button className="on" {...choiceProps('Allow', t.preset, t.ask)} onClick={() => api.pick(t, 'first')}>Allow</button>
-                  <button onClick={() => api.pick(t, 'last')}>Deny</button>
+                  {why.beside({ n: 0 }, <button {...why.on({ n: 0, label: 'Deny' })}>Deny</button>)}
                 </>
               )}
             </div>

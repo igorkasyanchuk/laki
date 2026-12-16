@@ -18,10 +18,10 @@ import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
-import './agentBrowser.ts' // its IPC (browse): registered as it loads
+import { certRefused } from './agentBrowser.ts' // its IPC (browse): registered as it loads
 import { browsersFound, cookiesOf, electronCookie } from './cookies.ts'
 import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
@@ -283,6 +283,33 @@ ipcMain.on('page-prompt', (e, message: unknown, value: unknown) => {
   const app = guest.hostWebContents
   if (!app || (app !== win?.webContents && !isMore(app)) || (guest.session !== session.fromPartition(BROWSER) && guest.session !== session.fromPartition(PREVIEW))) return void (e.returnValue = null)
   pageAsk(app, guest, { kind: 'prompt', message: String(message ?? '').slice(0, 2000), value: String(value ?? '').slice(0, 2000) }, v => void (e.returnValue = typeof v === 'string' ? v.slice(0, 100_000) : null))
+})
+// a certificate Chromium refuses (shared/cert.ts certAsk: an IP address's or this Mac's, self-signed, out of its dates or
+// another name's): a Browsers page or the Preview waits while a card over it asks you (PageAskCard's cert): Trust this
+// time goes on, and what the page loads from that host, port and certificate after it too, until Laki quits (trusted:
+// never written down); anything else refuses it, as Chromium does. The agent browser's is refused and told, then asked
+// by the daemon (certRefused)
+export const trusted = new Set<string>()
+app.on('certificate-error', (e, wc, url, error, cert, answer, isMain) => {
+  const agent = wc.session === session.fromPartition(AGENT_BROWSER)
+  const c = agent || wc.session === session.fromPartition(BROWSER) || wc.session === session.fromPartition(PREVIEW) ? certAsk(url, error, cert) : undefined
+  if (!c) return
+  e.preventDefault()
+  if (trusted.has(c.key)) return answer(true)
+  const page = wc.hostWebContents
+  if (agent && isMain) certRefused(wc, c) // what its page loads besides: refused, not asked about
+  if (agent || !isMain || !page || (page !== win?.webContents && !isMore(page))) return answer(false)
+  pageAsk(page, wc, { kind: 'cert', cert: c }, v => {
+    if (v === 'trust') return void (trusted.add(c.key), answer(true))
+    answer(false)
+    if (v !== 'back') return
+    const failed = (_e: unknown, _code: number, _why: string, _url: string, main: boolean) => {
+      if (!main) return // a frame's, in the page you go back to
+      wc.off('did-fail-load', failed)
+      setImmediate(() => !wc.isDestroyed() && wc.navigationHistory.canGoBack() && wc.navigationHistory.goBack())
+    }
+    wc.on('did-fail-load', failed)
+  })
 })
 // the memory budget's guards (Settings › Resources; shared/browserBudget.ts). Anything uncertain holds the page: a typed
 // key counts as an edit until it navigates, shortcuts too, and a check that fails or takes too long holds it.

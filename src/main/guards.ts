@@ -3,6 +3,7 @@
 import { realpathSync, statSync } from 'node:fs'
 import { confirmKnown } from '../shared/confirm.ts'
 export { titleOf } from '../shared/title.ts' // a window's title, cleaned (the bridge's title)
+export { certAsk } from '../shared/cert.ts' // a refused certificate you may trust
 
 // S9: the built pages' origin, a privileged standard scheme main serves out/renderer on (protocol.handle): 'self' in
 // their CSP is this origin alone, not every file:// on the disk (an agent's worktree among them)
@@ -96,6 +97,8 @@ export function uploadsOk(files: unknown, root: string): string[] {
 // this Mac's localhost over http, no userinfo (http://localhost@evil.example is evil.example's), any port; F5: a name
 // under .localhost too (a workspace's address: Chromium sends every *.localhost to this Mac, never to DNS)
 export const local = (u: string) => /^http:\/\/((?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u)
+// the agent browser's: those over https too (a dev server's own certificate: your yes first, agentBrowser.ts certRefused)
+export const agentLocal = (u: string) => local(u.replace(/^https:/, 'http:'))
 // a website: http(s) only (not file:, javascript:, a custom scheme)
 export const web = (u: unknown): u is string => typeof u === 'string' && /^https?:\/\//.test(u)
 

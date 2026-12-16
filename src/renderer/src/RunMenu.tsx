@@ -2,7 +2,7 @@
 // format, deploy: a tab each), its actions (saved prompts and commands, Settings' and the project's). Computed inline in
 // App's render (r: App's values this render)
 import type { RunScript, TabView, View, WorkspaceView } from '../../shared/types'
-import { stamp } from '../../shared/when'
+import { stamp } from '../../shared/stamp'
 import { api } from './api'
 import { type AppBase, SCRIPT_ICONS } from './appCtx'
 import { actionMenu } from './SidePanel'

@@ -2,16 +2,16 @@
 // says (shared/when.ts), in a new workspace each run, in the project's folder (no worktree) or in one of its workspaces;
 // the tasks and the runs' log (all, or one project's), the form. App.tsx passes a SchedulesApi over the daemon.
 import { secretLabel } from '../../shared/env'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskNotify, TaskTrigger, View } from '../../shared/types'
 import { profileOn, aiOn, botsOn, wsShown } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
-import { describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle } from '../../shared/when'
+import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { runIcon, runLine } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
-import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
+import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
 import './schedules.css'
 import './pagetitle.css'
@@ -22,7 +22,8 @@ export type SchedulesApi = {
   rm(id: string, dependents?: 'off'): Promise<unknown> // Delete permanently: an archived one's; dependents (T9): the tasks after it turned off
   toast?: (text: string, undo?: () => void) => void // Archive's, with Undo
   run(id: string): Promise<ScheduleRun>
-  testOnlyIf?(s: { id?: string; project: string; onlyIf: OnlyIf; preset?: string; base?: string }): Promise<{ ok: boolean; check: string; why?: string }> // W3: Test now (scheduleTestOnlyIf)
+  testOnlyIf?(s: { id?: string; project: string; onlyIf?: OnlyIf; preset?: string; base?: string; check?: string }): Promise<{ ok: boolean; check: string; why?: string }> // W3: Test now (scheduleTestOnlyIf); check: its script tried instead
+  trust?(id: string, hash?: string): Promise<{ hash: string; check: string; moved: string[]; files: { path: string; text: string }[] }> // Check first: its changed files looked at, then (the hash) trusted and on again; none: a daemon before it
   open(ws: string, tab?: string): void
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
   flows?: () => Promise<WorkflowItem[]> // Workflows on: a task may run one instead of a prompt
@@ -37,6 +38,7 @@ export type SchedulesApi = {
 // at once
 const MM = String(1 + Math.floor(Math.random() * 58)).padStart(2, '0')
 const EXAMPLES = [`every day at 2:${MM} except weekends`, `weekdays at 9:${MM}`, `mon, wed and fri at 18:${MM}`, `weekdays at 9:${MM}; fri at 16:${MM}`, 'every 2 hours from 9am to 6pm', `tomorrow at 7:${MM}`]
+const ZONES = Intl.supportedValuesOf('timeZone')
 const RUNS = 8 // the log's rows until Show all
 // T2: a rule of at most 2 times a day catches up by default (the daemon's catches)
 const catchesOf = (rule: Rule, missed?: 'skip' | 'catchup') => (missed ?? (Math.max(...partsOf(rule).map(p => p.times.length)) <= 2 ? 'catchup' : 'skip')) === 'catchup'
@@ -54,7 +56,9 @@ const mins = (m: number) => (m ? (m % 60 ? `${m} min` : `${m / 60} h`) : 'no tim
 const NOTIFY: [TaskNotify, string, string][] = [['needs', 'Tell me when it needs me or fails', 'The default'], ['always', 'Tell me always', 'When it waits, fails or is done'], ['never', 'Never tell me', 'Its log says how it went']]
 // where a run goes: its words, its icon
 export const WHERE: [string, string, 'fork' | 'folder'][] = [['new', 'a new workspace each run', 'fork'], ['same', 'a new workspace, then the same one each run', 'fork'], ['parent', 'in the workspace of the run it follows', 'fork'], ['local-new', 'in its folder, a new session each run', 'folder'], ['local', 'in its folder, one session', 'folder']] // parent (T9): a task after another's only
-export const at = (t: number) => dayClock(t)
+export const at = (t: number, tz?: string) => dayClock(t, tz)
+const HERE = zoneName(Intl.DateTimeFormat().resolvedOptions().timeZone) // the Mac's zone, as the zone field says it when empty
+const hour = (t: number, tz?: string) => clock(t, { tz })
 // its next run is the one Skip next run took out (schedule.ts scheduleSkip: that due time, a minute either way)
 const skipping = (s: Schedule) => s.skip !== undefined && s.next !== undefined && Math.abs(s.next - s.skip) <= 60e3
 // how soon a run is: in 5 min, in 3 h, in 2 days
@@ -70,7 +74,7 @@ const SAMPLES: [string, string, string, string][] = [
   ['Update dependencies', `every monday at 8:${MM}`, 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
   ['Check the nightly build', `every day at 7:${MM}`, 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; askBot?: string /* a bot asked instead of an agent (Bots) */; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean; reportTo?: string; madeBy?: string } // reportTo, madeBy (#5): where a run's end goes (unset: its maker, else you); important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
+type Form = { id?: string; askBot?: string /* a bot asked instead of an agent (Bots) */; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean; reportTo?: string; madeBy?: string; tz?: string /* its zone as typed */; check?: string } // reportTo, madeBy (#5): where a run's end goes (unset: its maker, else you); important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
 // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
@@ -268,6 +272,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   }
   const [err, setErr] = useState('')
   const [tested, setTested] = useState<'busy' | { ok: boolean; check: string; why?: string }>() // W3: Test now's answer, for the condition as it was
+  const [tried, setTried] = useState<'busy' | { ok: boolean; check: string; why?: string }>() // Check first's Try it, for the script as it was
+  const [shown1, setShown1] = useState<string>() // the run whose check's output is open in the log
   const [busy, setBusy] = useState<string[]>([]) // tasks whose Run now is starting
   const [, tick] = useState(0)
   useEffect(() => {
@@ -279,9 +285,21 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const [hideSkips, setHideSkips] = useState(() => load<boolean>('laki.hideSkips', false)) // T3: skipped runs out of the log
   const [menu, openMenu] = useMenu()
   useEffect(() => setTested(undefined), [JSON.stringify(form?.onlyIf), form?.project, form?.id]) // another condition: its own test
+  useEffect(() => setTried(undefined), [form?.check, form?.project, form?.id])
   const set = (k: Partial<Form>) => setForm(f => f && { ...f, ...k })
+  const tryN = useRef(0) // the script tried last: an answer for one changed since isn't shown
+  useEffect(() => void tryN.current++, [form?.check, form?.project, form?.id])
+  const tryCheck = (f: Form) => {
+    const n = ++tryN.current
+    const said = (v: { ok: boolean; check: string; why?: string }) => n === tryN.current && setTried(v)
+    setTried('busy')
+    api.testOnlyIf!({ id: f.id, project: f.project, check: f.check }).then(said, e => said({ ok: false, check: '', why: (e as Error).message }))
+  }
   const project = view.projects.find(p => p.id === form?.project)
-  const rule = form?.when.trim() && !parseAfter(form.when) ? parseWhen(form.when) : null // T9's "after <task>": not a time
+  const checkOn = !!api.trust // a daemon with Check first and time zones
+  const tz = checkOn && form?.tz?.trim() ? zoneOf(form.tz) : undefined
+  const badZone = checkOn && !!form?.tz?.trim() && !tz
+  const rule = form?.when.trim() && !parseAfter(form.when) ? parseWhen(form.when, Date.now(), tz) : null // T9's "after <task>": not a time
   const fail = (e: unknown) => setErr((e as Error).message)
   const first = rule && !('error' in rule) ? nextRun(rule, Date.now()) : undefined // the next run: what the names preview
   const makes = !form?.workflow && !form?.widget && !form?.askBot && (form?.ws === 'new' || form?.ws === 'local-new' || form?.ws === 'same') // a row of its own each run (same: its first), named (a workflow's runs: as it names them)
@@ -310,7 +328,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const bots = botOn && botsOn(view.settings) ? (view.bots ?? []) : []
   const botName = (id: string) => view.bots?.find(b => b.id === id)?.name ?? 'a bot that’s gone'
   const newEach = form?.ws === 'new' && !form.workflow && !form.widget && !form.askBot // T5: a worktree each run: how many it keeps
-  const ready = !!form && !saving && (!!form.prompt.trim() || !!form.widget) && (evented || aftered || (!!rule && !('error' in rule))) && !!form.ws && (!scopedExt || !WHERE.some(x => x[0] === form.ws))
+  const checks = checkOn && !form?.workflow && !form?.widget && !form?.askBot // an agent's task: a script may run first
+  const ready = !!form && !saving && !badZone && (!!form.prompt.trim() || !!form.widget) && (evented || aftered || (!!rule && !('error' in rule))) && !!form.ws && (!scopedExt || !WHERE.some(x => x[0] === form.ws))
   const save = async () => {
     if (!form || !ready) return
     setSaving(true)
@@ -318,6 +337,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     const asks = { ...(botOn && { askBot: form.askBot ?? '' }), ...(form.askBot && { preset: null, ws: 'new' }) } // a bot's: no agent, it picks its workspaces
     await api.set({ ...form, ...asks, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
       important: !evented && !form.after && !form.widget && form.important ? true : null,
+      tz: undefined, check: undefined, ...(checkOn && { tz: tz ?? '', check: checks ? (form.check?.trim() ?? '') : '' }),
       ...(reportOn && { reportTo: form.reportTo ?? null }),
       noSecrets: form.noSecrets ? true : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
     setSaving(false)
@@ -332,12 +352,19 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, ...(s.askBot && { askBot: s.askBot }), name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important, reportTo: s.reportTo, madeBy: s.madeBy })
+    if (form?.id !== s.id) open({ id: s.id, ...(s.askBot && { askBot: s.askBot }), name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important, reportTo: s.reportTo, madeBy: s.madeBy, tz: s.tz, check: s.check })
   }
   useEffect(() => void ((s => s && edit(s))(editId ? view.schedules?.find(x => x.id === editId) : undefined)), [])
   // T6: Fix on a task that's off after failing: its form, at the field that broke
   const [spot, setSpot] = useState<{ id: string; field: string }>() // the task's form, once it's open (a discard ask may come first)
-  const fix = (s: Schedule) => (edit(s), setSpot({ id: s.id, field: s.pausedField === 'widget' || s.pausedField === 'workflow' || s.pausedField === 'askBot' ? 'preset' : (s.pausedField ?? 'prompt') }))
+  // Check first: its script as it is now, read, then trusted: the task goes on (schedule.ts scheduleTrust)
+  const trust = async (s: Schedule) => {
+    const look = await api.trust!(s.id).catch(fail)
+    if (!look) return
+    const text = `Its check runs on this Mac, before each run:\n\n${look.check}\n\n${look.files.map(f => `${f.path}${look.moved.includes(f.path) ? ' (changed)' : ''}\n${f.text}`).join('\n\n') || `${look.moved.join(', ')}: gone`}`
+    if ((await choose(`Trust what ${titleOf(s)} checks first?`, text, [{ label: 'Not now' }, { label: 'Trust it and turn the task on', primary: true }])) === 1) await api.trust!(s.id, look.hash).catch(fail)
+  }
+  const fix = (s: Schedule) => s.pausedField === 'check' && api.trust ? void trust(s) : (edit(s), setSpot({ id: s.id, field: s.pausedField === 'widget' || s.pausedField === 'workflow' || s.pausedField === 'askBot' ? 'preset' : (s.pausedField ?? 'prompt') }))
   useEffect(() => {
     if (!spot || form?.id !== spot.id) return
     const el = document.querySelector<HTMLElement>(`.sched-form [data-field="${spot.field}"]`)
@@ -544,8 +571,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       ) : s.trigger ? (
                         <span>{s.on ? 'on events' : 'off'}</span>
                       ) : s.on && s.next ? (
-                        <span className="sched-next" data-tip={s.starts ? `Due ${at(s.next)}; it starts ${clock(s.starts)}: tasks due at the same minute are spread (the menu by its time limit)` : at(s.next)}>
-                          {s.starts ? `${clock(s.next)}, starts ${clock(s.starts)} (spread)` : skipping(s) ? `next ${(n => (n ? soon(n) : 'none'))(nextRun(s.rule, s.next + 60e3))} (${new Date(s.next).toLocaleDateString([], { weekday: 'short' })} skipped)` : `next ${soon(s.next)}`}
+                        <span className="sched-next" data-tip={s.starts ? `Due ${at(s.next)}; it starts ${clock(s.starts)}: tasks due at the same minute are spread (the menu by its time limit)` : bothClocks(s.next, s.tz, at, hour)}>
+                          {s.starts ? `${clock(s.next)}, starts ${clock(s.starts)} (spread)` : skipping(s) ? `next ${(n => (n ? soon(n) : 'none'))(nextRun(s.rule, s.next + 60e3))} (${new Date(s.next).toLocaleDateString([], { weekday: 'short' })} skipped)` : `next ${soon(s.next)}${s.tz && hour(s.next) !== hour(s.next, s.tz) ? ` · ${hour(s.next)} here` : ''}`}
                         </span>
                       ) : (
                         <span>{s.rule.once && s.last ? 'ran' : 'off'}</span>
@@ -565,6 +592,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                         <>
                           <span className="tag">{s.preset}</span>
                           <span className="tag">{s.ws === 'same' && s.sameWs ? `the same one each run: ${view.workspaces.find(w => w.id === s.sameWs)?.name || s.sameWs}` : where(s.ws)}{s.fresh ? ', fresh each run' : ''}</span>
+                          {s.check && <span className="tag" data-tip={`Runs first, its output in the prompt; nothing to do, no agent: ${s.check.slice(0, 200)}`}>checks first</span>}
                           {s.base && <span className="tag">off {s.base}</span>}
                           {s.noSetup && <span className="tag">no setup</span>}
                           {s.again?.why === 'secret' && <span className="tag" data-tip={`Waiting for locked secrets${s.again.names?.length ? `: ${s.again.names.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)).join(', ')}` : ''}. Open Laki, or Run now runs it without them`}>waiting for secrets{s.again.missed ? ` · ${s.again.missed} missed` : ''}</span>}
@@ -579,7 +607,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                     {api.copy && <IconButton icon="copy" title="Duplicate: the same settings and schedule, named … (copy), off" onClick={() => void copy(s)} />}
                     <IconButton icon="archive" title="Archive: off the list, never runs; Archived below brings it back" onClick={() => void archive(s, true)} />
                   </span>
-                  <Switch on={s.on} tip={s.on ? (s.after ? 'On: runs as the task above ends' : 'On: runs at its times') : 'Off'} onChange={on => api.set({ id: s.id, on }).catch(fail)} />
+                  <Switch on={s.on} tip={s.on ? (s.after ? 'On: runs as the task above ends' : 'On: runs at its times') : 'Off'} onChange={on => api.set({ id: s.id, on }).catch(e => (/trust it first/.test((e as Error).message) && api.trust ? void trust(s) : fail(e)))} />
                 </div>
       {/* T9: the tasks that run after it, under it */}
       {(kids => kids.length > 0 && <div className="sched-deps">{kids.map(k => <div key={k.id}>{row(k, [...seen, s.id])}</div>)}</div>)(schedules.filter(x => x.after?.task === s.id && !seen.includes(x.id)))}
@@ -721,6 +749,18 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               <Icon name="clock" />
               <input className="nw-chip-input" value={form.when} aria-label="When" placeholder={`When: ${EXAMPLES[0]}`} spellCheck={false} onChange={e => set({ when: e.target.value })} />
             </label>
+            {checkOn && !typed && (
+              <label className={`nw-chip sched-when ${badZone ? 'bad' : ''}`} data-tip="Whose clock those times are: a city or a zone's name. Pinned, they stay put when the Mac travels or its clocks change; empty: this Mac's">
+                <Icon name="globe" />
+                <input className="nw-chip-input" data-field="tz" list="sched-zones" value={form.tz ?? ''} aria-label="Time zone" placeholder={`Time zone: this Mac's (${HERE})`} spellCheck={false} onChange={e => set({ tz: e.target.value })} />
+                <datalist id="sched-zones">
+                  {ZONES.map(z => (
+                    <option key={z} value={z} />
+                  ))}
+                </datalist>
+              </label>
+            )}
+            {badZone && <div className="field-err">No such time zone: a city (New York) or a name (Europe/London)</div>}
             {rule && 'error' in rule && <div className="field-err">{rule.error}</div>}
             {typed && (typedTask ? <div className="schedule-preview"><Icon name="check" /> Runs as {titleOf(typedTask)}'s run ends{typed.when === 'any' ? '' : ' done'}</div> : <div className="field-err">No task in {project?.name} is named {typed.name}</div>)}
             {valid && (
@@ -729,8 +769,18 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               </button>
             )}
             {typed ? null : valid ? (
-              <div className="schedule-preview">
-                <Icon name="check" /> {describe(rule)} · next {nextOf(rule).map(at).join(', ')}
+              <div className={`schedule-preview ${tz ? 'sched-zoned' : ''}`}>
+                <Icon name="check" />
+                {tz ? (
+                  <span>
+                    {describe(rule)}
+                    {nextOf(rule).slice(0, 3).map(t => (
+                      <span key={t} className="sched-both">{bothClocks(t, tz, at, hour)}</span>
+                    ))}
+                  </span>
+                ) : (
+                  <>{describe(rule)} · next {nextOf(rule).map(t => at(t)).join(', ')}</>
+                )}
               </div>
             ) : (
               <div className="schedule-examples">
@@ -759,6 +809,38 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
             </>
           )}
         </section>
+        {checks && (
+          <section className="sched-field">
+            <h4>Check first</h4>
+            <div className="nw-chips">
+              <span className="nw-chip sched-when">
+                <Icon name="terminal" />
+                <input className="nw-chip-input mono" data-field="check" value={form.check ?? ''} aria-label="Check first" placeholder={'A script (optional): gh pr list --search "review-requested:@me"'} spellCheck={false} onChange={e => set({ check: e.target.value })} />
+                {!!form.check?.trim() && api.testOnlyIf && (
+                  <button type="button" className="link small" disabled={tried === 'busy'} data-tip="Run it now in the project's folder: no agent starts, nothing is logged" onClick={() => tryCheck(form)}>
+                    {tried === 'busy' ? 'Trying…' : 'Try it'}
+                  </button>
+                )}
+              </span>
+            </div>
+            {tried && tried !== 'busy' && (
+              <>
+                <div className={tried.ok ? 'schedule-preview' : 'field-err'} role="status">
+                  <Icon name={tried.ok ? 'check' : 'minus'} /> {tried.ok ? `It would run: ${(n => `${n} ${n === 1 ? 'line' : 'lines'}`)(tried.check.split('\n').length)} in the prompt` : `No agent: ${tried.why ?? 'nothing to do'}`}
+                  {/trust it first/.test(tried.why ?? '') && editing && <button type="button" className="link small" onClick={() => void trust(editing)}>Look at it…</button>}
+                </div>
+                {tried.check && <pre className="sched-out">{tried.check}</pre>}
+              </>
+            )}
+            {!!form.check?.trim() && (
+              <div className="schedule-preview muted">
+                <span>
+                  What it prints is {'{{check.output}}'} in the prompt{form.prompt.includes('{{check.output}}') ? '' : <> (it isn't there yet: <button type="button" className="link small" onClick={() => set({ prompt: `${form.prompt.trimEnd()}${form.prompt.trim() ? '\n\n' : ''}{{check.output}}` })}>Add it</button>)</>}. Nothing printed, or exit 78: no agent starts.
+                </span>
+              </div>
+            )}
+          </section>
+        )}
         <section className="sched-field">
           <h4>Where</h4>
           <div className="nw-chips">
@@ -945,10 +1027,10 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           <div key={s.id} className="sched-paused" role="alert">
             <Icon name="alertCircle" />
             <span>
-              <b>{titleOf(s)}</b> is off{s.fails ? `: it failed ${s.fails} times in a row` : ''}. {s.pausedWhy}
+              <b>{titleOf(s)}</b> is off: {s.fails ? `it failed ${s.fails} times in a row. ` : ''}{s.pausedWhy}
             </span>
             <button type="button" onClick={() => fix(s)}>
-              Fix
+              {s.pausedField === 'check' && api.trust ? 'Look at it…' : 'Fix'}
             </button>
           </div>
         ))}
@@ -1081,8 +1163,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               {shown.map(r => {
                 const live = r.ws && view.workspaces.some(w => w.id === r.ws && !w.archived)
                 return (
+                  <Fragment key={r.id}>
                   <div
-                    key={r.id}
                     className={`sched-run ${r.ok ? '' : 'failed'} ${r.skipped ? 'skipped' : ''} ${r.state ? `is-${r.state}` : ''} ${live ? 'live' : ''}`}
                     {...(live && { role: 'button', tabIndex: 0, 'data-tip': 'Go to it', onClick: () => api.open(r.ws!, r.tab), onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && api.open(r.ws!, r.tab) })}
                   >
@@ -1098,10 +1180,17 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                         Run it
                       </button>
                     )}
+                    {r.check && (
+                      <button type="button" className="link small" aria-expanded={shown1 === r.id} onClick={e => (e.stopPropagation(), setShown1(x => (x === r.id ? undefined : r.id)))} onKeyDown={e => e.stopPropagation()}>
+                        Check
+                      </button>
+                    )}
                     <span className="sched-run-at" data-tip={at(r.at)}>
                       {ago(r.at)}
                     </span>
                   </div>
+                  {r.check && shown1 === r.id && <pre className="sched-out">{[r.check.code === 'timeout' ? 'stopped after 60 s' : `exit ${r.check.code}`, r.check.out || '(it printed nothing)'].join('\n')}</pre>}
+                  </Fragment>
                 )
               })}
             </div>
