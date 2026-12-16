@@ -30,6 +30,7 @@ import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, p
 import { planRef } from '../src/shared/plans.ts'
 import { CmdMarks, cmdText } from '../src/shared/osc133.ts'
 import { osc133, stepCmd } from '../src/renderer/src/termLines.ts'
+import { pillPos, reviewMap, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../src/shared/helper.ts'
@@ -2633,4 +2634,33 @@ test('⌘↑ ⌘↓ over a shell\'s commands: the last one from the end, then on
   assert.deepEqual([stepCmd(at, 3, 95, 100, -1), stepCmd(at, 0, 2, 100, -1), stepCmd(at, 1, 10, 100, 1), stepCmd(at, 3, 95, 100, 1)], [2, 0, 2, 4])
   assert.deepEqual([stepCmd(at, -1, 41, 100, -1), stepCmd(at, -1, 1, 100, -1), stepCmd(at, -1, 41, 100, 1), stepCmd(at, -1, 96, 100, 1)], [2, 0, 3, 4], 'scrolled by hand: from what is in view')
   assert.equal(stepCmd(at, -1, 100, 100, 1), undefined)
+})
+
+test('U46: a selection\'s pill stays in the window, 8px from its edges; its words quoted under what is in the box', () => {
+  assert.deepEqual(pillPos(100, 200, 80, 800, 600), { left: '106px', top: '210px' })
+  assert.deepEqual(pillPos(790, 595, 80, 800, 600), { left: '712px', top: '566px' })
+  assert.deepEqual(pillPos(-40, -300, 80, 800, 600), { left: '8px', top: '8px' }, 'scrolled off the top')
+  assert.deepEqual(pillPos(50, 10, 900, 400, 30), { left: '8px', top: '8px' }, 'wider than the window')
+  assert.equal(withQuote('', 'two  words '), '> two words\n\n')
+  assert.equal(withQuote('Mine:\n', 'a\nb'), 'Mine:\n\n> a\n> b\n\n')
+  assert.equal(withQuote('Mine', '  \n '), 'Mine')
+})
+
+test('V29: a tile is late once two of its fetches are', () => {
+  const now = 1e12
+  assert.deepEqual([5, 10, 11].map(m => tileOld(now - m * 60_000, 5, now)), [false, false, true])
+})
+
+test('V30: the review map: a segment a file, their heights 1 in all, a small one still seen; what each has', () => {
+  const sum = (s: { height: number }[]) => s.reduce((a, b) => a + b.height, 0)
+  const s = reviewMap([{ path: 'a', add: 900, del: 90, risk: true }, { path: 'b', add: 1 }, { path: 'img.png' }], new Map([['b', 2]]), new Map([['a', 7]]))
+  assert.ok(Math.abs(sum(s) - 1) < 1e-9)
+  assert.ok(s[0].height > 0.9 && s[1].height >= 0.02 && s[2].height >= 0.02)
+  assert.deepEqual(s.map(x => Math.round(x.top * 1e6)), [0, s[0].height, s[0].height + s[1].height].map(x => Math.round(x * 1e6)))
+  assert.deepEqual(s.map(x => [x.risk, x.comments, x.hits, x.add]), [[true, 0, 7, 900 / 990], [false, 2, 0, 1], [false, 0, 0, 1]])
+  assert.ok(s[0].dense === 1 && s[1].dense < 0.1 && s[2].dense === 0)
+  const many = reviewMap(Array.from({ length: 400 }, (_, i) => ({ path: `f${i}`, add: i })), new Map(), new Map())
+  assert.ok(Math.abs(sum(many) - 1) < 1e-9 && many.every(x => x.height > 0), 'more files than the least would fit')
+  assert.ok(Math.abs(sum(reviewMap([{ path: 'x' }, { path: 'y' }], new Map(), new Map())) - 1) < 1e-9, 'no lines in any')
+  assert.deepEqual(reviewMap([], new Map(), new Map()), [])
 })

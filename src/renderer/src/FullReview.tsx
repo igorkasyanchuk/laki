@@ -27,10 +27,11 @@ import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
 import { LockCard, type PanelApi, type Thread } from './SidePanel'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
-import { fileTree, findHits, hunkNext, prName, prNo, reviewList, said as sayFail } from './text'
+import { fileTree, findHits, hunkNext, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
+import { ReviewMap } from './ReviewMap'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
 
@@ -729,6 +730,13 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => root.current?.focus({ preventScroll: true }), [])
 
+  // V30: the map beside the diff: each file drawn, with what it has
+  const drawnFiles = picked ? stepFiles : listed
+  const segs = useMemo(() => {
+    const talk = new Map<string, number>()
+    for (const c of [...notDone, ...open]) talk.set(c.path, (talk.get(c.path) ?? 0) + 1)
+    return reviewMap(drawnFiles.map(f => ({ path: f.path, add: f.add, del: f.del, risk: risks.has(f.path) })), talk, hits)
+  }, [drawnFiles.map(f => f.path).join('\n'), files, notes, threads, risks, hits])
   // the columns: the files' and the comments' widths, the comments hidden to a strip; yours or GitHub's in it
   const [fw, setFw] = useState(() => load(FILES_W, FILES_INIT))
   const [nw, setNw] = useState(() => load(NOTES_W, NOTES_INIT))
@@ -1026,7 +1034,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
             </div>
           )}
           {d && !files.length && <div className="muted small pad">{all ? `PR #${pr!.number} changes nothing.` : `No changes: the branch is where ${d.base} is, and nothing is uncommitted.`}</div>}
-          {(picked ? stepFiles : listed).map((f, i) => {
+          {drawnFiles.map((f, i) => {
             const fd = inStep(f.path, byFile.get(f.path) ?? NO_DIFF)
             const fdx = xp.expanded(f.path, fd)
             const tail = xp.expander(f.path, fd, 'down')
@@ -1147,7 +1155,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
           })}
           {rv.bar}
         </div>
-        <ChangeMap at={body} />
+        {drawnFiles.length > 1 ? <ReviewMap at={body} segs={segs} go={go} /> : <ChangeMap at={body} />}
         {noNotes ? (
           <button type="button" className="fr-strip" onClick={() => hideNotes(false)} data-tip={autoOff ? 'The comments: folded while the diff has no room (widen the window, or hide the files)' : 'Show the comments'}>
             <Icon name="messages" />

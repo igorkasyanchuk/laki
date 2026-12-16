@@ -3,6 +3,7 @@
 // whether Laki is in front (setFront), Fn's watch; main's floats IPC and the bubbles' own (each checks its window:
 // floater, card, menu, voice, talkW)
 import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef, talkDefault, type TalkFlow, talkFlows, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
+import { changedPath } from '../shared/tray.ts'
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
@@ -596,8 +597,8 @@ ipcMain.on('floater-size', (e, len: number, up?: boolean) => {
   } else if (up && stackFrom) (home = stackFrom), (stackFrom = null) // not saved: a drag saves where it is
   snap(false, now)
 })
-ipcMain.on('floater-open', (e, tab: string, panel?: unknown) => ((floater && e.sender === floater.webContents) || (card && e.sender === card.webContents)) && typeof tab === 'string' && (fold(), pinned.tab && pinGo({ kind: 'esc' }), openTab(tab, panel === 'changes' ? 'changes' : undefined)))
-const openTab = (tab: string, panel?: 'changes') => (app.focus({ steal: true }), show(tab, panel), earn('bubble'))
+ipcMain.on('floater-open', (e, tab: string, panel?: unknown, file?: unknown) => ((floater && e.sender === floater.webContents) || (card && e.sender === card.webContents)) && typeof tab === 'string' && (fold(), pinned.tab && pinGo({ kind: 'esc' }), panel === 'changes' ? openTab(tab, 'changes', changedPath(file)) : openTab(tab)))
+const openTab = (tab: string, panel?: 'changes', file?: string) => (app.focus({ steal: true }), show(tab, panel, file), earn('bubble'))
 // Q4: an edge circle's click (shared/island.ts pinStep): a waiting one's card pinned to answer from, else (or the pinned
 // one again) its tab opened, as before
 export let pinned: Pin = { tab: '' }

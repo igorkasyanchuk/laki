@@ -477,3 +477,8 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
   }
   @media (prefers-reduced-motion: no-preference) { [data-look='frosted'] .theme-find { transition: background-color 0.2s, box-shadow 0.2s; } }
 }
+/* V29: My Desk's tiles and a bot's page in its chat: glass as the app's cards are, their corners the main card's less the
+   gap between (--f-r less 12px). Solid with Reduce transparency */
+[data-look='frosted'] :is(.desk-tile, .bot-page-card):not(.big) { border-radius: max(var(--r-xs), calc(var(--f-r) - 12px)); background: var(--f-fill-up); }
+[data-look='frosted'] :is(.desk-tile:not(.off, .dragging), .bot-page-card):not(.big) { border-color: transparent; box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] :is(.desk-tile, .bot-page-card):not(.big) { background: var(--panel); } }

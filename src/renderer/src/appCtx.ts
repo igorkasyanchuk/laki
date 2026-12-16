@@ -390,7 +390,7 @@ export type AppBase = {
   shown: ShownWin[]
   showNew: (id: string, ...more: string[]) => void
   shownWidgets: WidgetView[]
-  showPanel: (t: PanelTab) => void
+  showPanel: (t: PanelTab, file?: { ws: string; path: string }) => void
   sideOpen: boolean
   sideW: number
   sortedRows: (p: Project, ws: WorkspaceView[]) => (Sep | WorkspaceView)[]

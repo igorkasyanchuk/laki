@@ -9,7 +9,7 @@ import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { cardPick } from '../shared/talk.ts'
 import type { Peek } from '../shared/tray.ts'
-import { inboxCards } from '../shared/tray.ts'
+import { changedPath, inboxCards } from '../shared/tray.ts'
 import { bulkOk, bulkPick } from '../shared/ask.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { tray } from './menu.ts'
@@ -296,9 +296,11 @@ ipcMain.handle('ask-explain', async (e, key: unknown) => {
 const closed = (c: Card) => c.key.startsWith('alert:') && void rpc('alertAnswer', { id: c.key.slice(6) }).catch(() => {})
 ipcMain.on('ask-close', (e, key: unknown) => (inboxSender(e) ? inboxHide() : (c => c && (closed(c), dropCards(x => x !== c)))(cardOf(e, key))))
 ipcMain.on('ask-close-all', e => (inboxSender(e) ? inboxHide() : cardSender(e) && (cards.forEach(closed), dropCards(() => false))))
-ipcMain.on('ask-open', (e, key: unknown) => {
+ipcMain.on('ask-open', (e, key: unknown, risk?: unknown) => {
   const c = cardOf(e, key)
   if (!c) return
+  const file = risk === true && c.tab ? changedPath(c.peek?.risk?.file) : undefined // U44: its risk line clicked: that file in Changes
+  if (file) return inboxSender(e) && inboxHide(), app.focus({ steal: true }), show(c.tab, 'changes', file)
   if (inboxSender(e)) return void (inboxHide(), app.focus({ steal: true }), c.to ? openLink(c.to) : show(c.tab || undefined))
   if (!c.actions.length) dropCards(x => x !== c) // one with choices stays: it's answered there
   app.focus({ steal: true })

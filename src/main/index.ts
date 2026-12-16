@@ -676,7 +676,7 @@ export const earn = (id: 'hotkey' | 'bubble') => win?.webContents.send('earn', i
 
 // Laki to the front: the first window; with a tab (a notification's, a bubble's, the menu bar's), the window routed
 // shows it (one with it selected, else the one in front last: a New Window's too)
-export function show(tab?: string, panel?: 'changes') {
+export function show(tab?: string, panel?: 'changes', file?: string /* one of the changes (U44) */) {
   if (!win) {
     pendingTab = tab ?? null
     create()
@@ -684,7 +684,7 @@ export function show(tab?: string, panel?: 'changes') {
   }
   const w = (tab && routed({ tab })) || win
   front(w)
-  if (tab) w.webContents.send('focus-tab', tab, panel)
+  if (tab) w.webContents.send('focus-tab', tab, panel, file)
 }
 
 // the global hotkey (Settings › General, ui.tsx keyLabel's text: ⌃⌥⌘L; '' none): Laki forward from any app. False:

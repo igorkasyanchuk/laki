@@ -39,6 +39,7 @@ import type { TurnApi } from './TurnStrip'
 import type { Collision } from '../../shared/overlap'
 import { workspacePulse } from '../../shared/botLive'
 import { xterms } from './Term'
+import { changesFileGo } from './reviewFile'
 import type { SelectionUse } from './SelPill'
 import { PhoneBar, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
@@ -1221,7 +1222,7 @@ export function App() {
     () => setPanelOpen(true),
   )
   // the panel on the right, on a tab: Info (⌘I), Files, Changes, Review, Preview; in its own window: shown there
-  const showPanel = (t: PanelTab) => (panelHost.out ? panelHost.tabTo(t) : (setPanelTab(t), setPanelOpen(true), setReviewTight(false))) // asked for: it shows, beside a narrow Review tab too
+  const showPanel = (t: PanelTab, file?: { ws: string; path: string } /* U44: in Changes */) => (panelHost.out ? panelHost.tabTo(t, file) : (file && changesFileGo(file.ws, file.path), setPanelTab(t), setPanelOpen(true), setReviewTight(false))) // asked for: it shows, beside a narrow Review tab too
   uiRef.current = m => {
     if (m.do === 'show' && m.tab) return void (setDialog(null), selectTab(m.tab))
     if (m.do === 'link' && m.link) return void setLink(m.link)

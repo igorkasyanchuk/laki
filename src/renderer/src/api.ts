@@ -37,7 +37,7 @@ type Bridge = {
   talkOpen?(): Promise<boolean> // Q15: a conversation is open now
   sound?(name: string): void
   browse?(r: object): Promise<unknown>
-  onFocusTab(cb: (tab: string, panel?: string) => void): void
+  onFocusTab(cb: (tab: string, panel?: string, file?: string) => void): void // file: one of the changes (U44)
   onEarn?(cb: (id: string) => void): void
   onBrowserTab?(cb: (url: string, front: boolean) => void): void // a Browsers page's link to a new tab: front, or in the background
   onSwipe?(cb: (dir: 'left' | 'right') => void): void // macOS: a trackpad's swipe between pages: left back, right forward

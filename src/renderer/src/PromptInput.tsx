@@ -70,7 +70,7 @@ export function useDraft(key: string) {
     return () => removeEventListener(CHANGED, on)
   }, [key])
   const mine = (x: Held) => (x.key === key ? x : held(key))
-  const setText = (text: string) => setH(x => ({ ...mine(x), text }))
+  const setText = (text: string | ((had: string) => string)) => setH(x => (y => ({ ...y, text: typeof text === 'function' ? text(y.text) : text }))(mine(x)))
   const setImages = (f: Img[] | ((imgs: Img[]) => Img[])) => setH(x => (y => ({ ...y, images: typeof f === 'function' ? f(y.images) : f, ready: true }))(mine(x)))
   return [cur.text, setText, cur.images, setImages] as const
 }

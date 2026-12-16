@@ -189,7 +189,10 @@ every turn; `prAct`'s merge only, no force; `aiQuestion` without an act), else `
 agent tab's, the whole message, never a `!` line; `answer` without `say`), then as the user's call. A done push to
 Telegram carries the turn's last line and the workspace's diff (`files.ts` `stats`: `+add −del · n files`). M7: every done
 push, the webhook's too, ends on the turn's riskiest changed line when there is one (`turnRisk`: turns.ts' `riskOfTurn`,
-the one its card has, waited for 2 s at most; `redact`ed). P3: the
+the one its card has, waited for 2 s at most; `redact`ed). U44: on the island (floater.ts) and an Inbox card (ask.ts)
+that line is a button: main's `show(tab, 'changes', file)` (`changedPath`: a relative path, no `..`) sends it as
+`focus-tab`'s third word, and Changes opens and scrolls to it (reviewFile.ts `changesFileGo`; the panel's own window by
+its channel), in This turn when the scope in view hasn't it. P3: the
 commands (`COMMANDS`, `setMyCommands` with a `chat` scope as it pairs and as the level changes: the level's only):
 `/status` (`state`: Needs you, the workflow runs that ask, Working, Done, each with its agent tabs; a waiting one's ask, `redact`ed, unless titles
 only), `/screen` and `/diff` (the tab a reply's push was about, else the named workspace's first agent tab, `tabFor`;

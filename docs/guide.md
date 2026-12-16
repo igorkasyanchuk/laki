@@ -1907,8 +1907,8 @@ at most with anything shaped like a secret masked, and the five files it changed
 finished card has it too; none for a private project's in Recording mode), and a *New task…* box (the quick bar with what you typed).
 A finished turn that touched a sign-in, a migration, a lock file or deleted a lot shows its riskiest changed line on the
 card, here and on the island, with why before it (*auth*, *migration*, *deletes*, *lockfile*): one line, 90 characters at
-most, secrets masked. It's a guess by the file's name and the line's words, to say where to look first; none with *What a
-push says* past *Everything*.
+most, secrets masked. A click opens that file in Changes. It's a guess by the file's name and the line's words, to say where to
+look first; none with *What a push says* past *Everything*.
 ↑ and ↓ pick a card (ringed in the accent): 1–9, E (*?*), R (*Reply*), ⏎ (*Open tab*) and Esc go to it. Over them,
 *Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on; with two plain permission asks or more, *Allow N safe*
 (the ones Needs you's *Allow all* would take: a plain yes, nothing risky, none with a secret, none outside its worktree unless
@@ -3969,6 +3969,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   *Quick replies on selected text*, below them: up to five, each an icon (an emoji) and a few words; *Add*, or pick an
   example (👍 *Sounds good*, ❓ *Why this?*, 🔧 *Fix this*, 🧪 *Add a test for this*). Select words in an agent's answer
   or a terminal and they sit beside *Reply*: a click quotes the words with the reply in the prompt box, ⌥-click sends it.
+  In the Reader, by keys too (⇧ and the arrows). A bot's answer and Laki AI's have *Reply* as well: the words quoted in
+  the chat's box, the cursor under them.
   On a phone they're over the Reader's box.
 - *Agent variables*: `{{workspace}}`, `{{branch}}`, `{{path}}`, `{{port}}`, `{{pr}}` (its link), `{{project}}`,
   `{{base}}`, `{{storage}}`, `{{tab}}`, `{{agent}}` (claude, codex…), `{{date}}` (YYYY-MM-DD) and `{{time}}` (HH:MM)

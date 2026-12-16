@@ -4,14 +4,16 @@
 // tab: to that tab), its corner to resize it; the cells, sizes and tabs are settings.deskTiles and deskTabs (none: one tab, Desk; laki.deskTab: the one shown). Build with AI's dialog
 // (DeskBuild: what it should show, screenshots, files) opens a new extension's page on it: Laki AI asks, then writes one
 // placed here, a tile with its sample data, off until you turn it on. App.tsx passes a DeskApi.
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { emojiOf, iconLook } from '../../shared/icons'
 import { DESK_COLS, DESK_ROW, DESK_TILE, type DeskTab, type DeskTile, deskLayout, placesOf, type WidgetPlace, type WidgetView } from '../../shared/types'
 import { api as daemon, bridge } from './api'
 import { Modal } from './panels'
 import { type Img, PromptInput, useDraft } from './PromptInput'
 import { useFlipXY } from './flipXY'
-import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuItem, Page, TAB_COLORS, useMenu } from './ui'
+import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuItem, Page, TAB_COLORS, useEscape, useMenu } from './ui'
+import { tileOld } from './text'
+import { ago } from './Info'
 import { CellButton, status, type WidgetApi, WidgetBody } from './Widgets'
 
 export type DeskApi = WidgetApi & {
@@ -243,6 +245,16 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       cancel => (cancel ? undefined : to ? ends.current.moveTo(t.id, to) : now !== t && ends.current.keep(now), setLive(null), setDrag(null), setOver(null)), // Esc: back where it was
     )
   }
+  // V29: a tile over the window, as a bot's page card opens (BotPage.tsx PageCard): the same element in the top layer, so
+  // its frame isn't loaded again. Esc, ×: back in its cell
+  const [big, setBig] = useState<string | null>(null)
+  useEscape(big ? () => setBig(null) : null)
+  useLayoutEffect(() => {
+    const el = big ? grid.current?.querySelector<HTMLElement>(`[data-flip="${CSS.escape(big)}"]`) : undefined
+    el?.showPopover()
+    el?.focus()
+    if (big && !el) setBig(null) // taken off the Desk meanwhile
+  }, [big, shown.some(t => t.id === big)])
   const addable = widgets.filter(w => !here.includes(w))
   const addMenu = (e: React.MouseEvent) =>
     openMenu(e, [
@@ -356,12 +368,14 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
             const w = here.find(x => x.id === t.id)!
             const s = laid.find(x => x.id === t.id)!
             return (
-              <div key={t.id} data-flip={t.id} className={`desk-tile ${drag === t.id ? 'dragging' : ''} ${live?.id === t.id && !drag ? 'sizing' : ''} ${w.on ? '' : 'off'}`} style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}`, order: s.y * DESK_COLS + s.x, '--h': s.h } as CSSProperties}>
-                <div className="desk-head" onPointerDown={e => move(e, s)} onContextMenu={e => tileMenu(e, w)} data-tip={drag ? undefined : 'Drag to put it anywhere on the grid'}>
+              <div key={t.id} data-flip={t.id} popover={big === t.id ? 'manual' : undefined} role={big === t.id ? 'dialog' : undefined} aria-label={big === t.id ? w.name : undefined} tabIndex={-1} className={`desk-tile ${big === t.id ? 'big' : ''} ${drag === t.id ? 'dragging' : ''} ${live?.id === t.id && !drag ? 'sizing' : ''} ${w.on ? '' : 'off'}`} style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}`, order: s.y * DESK_COLS + s.x, '--h': s.h } as CSSProperties}>
+                <div className="desk-head" onPointerDown={e => big === t.id || move(e, s)} onContextMenu={e => tileMenu(e, w)} data-tip={drag || big === t.id ? undefined : 'Drag to put it anywhere on the grid'}>
+                  <FreshDot w={w} />
                   <b>{w.name}</b>
                   {w.scope === 'workspace' && <span className="small muted" data-tip="Per workspace: the one you selected last">{wsName ?? 'no workspace'}</span>}
                   <span className={`small ${w.error && !w.running && w.on ? 'warn' : 'muted'}`}>{w.on ? status(w) : w.sample ? 'off · made-up data' : 'off'}</span>
                   <span className="grow" />
+                  {big === t.id ? <IconButton icon="x" title="Back to the Desk (Esc)" onClick={() => setBig(null)} /> : <IconButton icon="expand" title={`Expand ${w.name}`} onClick={() => setBig(t.id)} />}
                   <IconButton icon="more" title={w.name} onClick={e => tileMenu(e, w)} />
                 </div>
                 <div className="desk-body">{w.button && !w.full ? <CellButton w={w} api={api} /> : <WidgetBody w={w} full={w.full} api={api} sample={!w.on && w.sample} />}</div>
@@ -375,7 +389,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
                     </button>
                   </div>
                 )}
-                <span className="desk-size" onPointerDown={e => resize(e, s)} data-tip={`${s.w}×${s.h}: drag to resize`} />
+                {big !== t.id && <span className="desk-size" onPointerDown={e => resize(e, s)} data-tip={`${s.w}×${s.h}: drag to resize`} />}
                 {live?.id === t.id && <span className="desk-dims">{s.w} × {s.h}</span>}
               </div>
             )
@@ -384,6 +398,18 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       )}
     </Page>
   )
+}
+
+// whether what a tile shows is as fresh as it should be: two fetches missed, and its dot is a hollow one
+function FreshDot({ w }: { w: WidgetView }) {
+  const [, tick] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const t = setInterval(tick, 30_000)
+    return () => clearInterval(t)
+  }, [])
+  if (!w.on || !w.every || !w.at) return null
+  const old = tileOld(w.at, w.every)
+  return <span className={`desk-fresh${old ? ' old' : ''}`} role="img" aria-label={old ? 'Old data' : 'Fresh data'} data-tip={`Fetched ${ago(w.at)}, every ${w.every} min${old ? ': late' : ''}`} />
 }
 
 // Build with AI: what it should show and where from, with screenshots (pasted, dropped, attached, or taken: a part of

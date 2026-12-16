@@ -263,3 +263,7 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 .term .cmd-bar[data-exit='ok'] { border-color: var(--done); }
 .term .cmd-bar[data-exit='bad'] { border-color: var(--error); opacity: 1; }
 .term .cmd-bar.on { border-left-width: 4px; opacity: 1; }
+
+/* V29: My Desk: how fresh a tile's data is (full: in time, hollow: late), and one opened over the window */
+.desk-fresh { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--done); } .desk-fresh.old { background: none; border: 1.5px solid var(--waiting); }
+.desk-tile.big { position: fixed; inset: 5vh 5vw; width: auto; height: auto; margin: 0; padding: 0; color: var(--fg); outline: none; box-shadow: var(--lift-3); -webkit-app-region: no-drag; } .desk-tile.big::backdrop { background: rgb(0 0 0 / 0.45); } .desk-tile.big > .desk-head { cursor: default; }

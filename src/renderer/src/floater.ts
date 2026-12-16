@@ -67,7 +67,7 @@ type Bridge = {
     drag: (phase: 'start' | 'move' | 'end', dx?: number, dy?: number) => void
     size: (len: number, up?: boolean) => void
     hover: (tab: string, top: number) => void
-    open: (tab: string, panel?: 'changes') => void
+    open: (tab: string, panel?: 'changes', file?: string) => void
     seen: (tab: string) => void
     act: (what: Act) => void
     tip: (name: string, hint: string, top: number) => void
@@ -696,7 +696,7 @@ function islandPage() {
     } else {
       parts.push(head(f, f.took ? `done in ${tookText(f.took)}` : 'done'))
       parts.push(el('div', plainLines(f.answer, 2).join('\n') || 'Finished', 'i-answer'))
-      if (f.peek?.risk) parts.push(riskEl(f.peek.risk))
+      if (f.peek?.risk) parts.push(riskEl(f.peek.risk, f.tab))
       if (f.peek && peeked.has(f.tab)) parts.push(peekEl(f.peek))
       parts.push(replyBox(f, note, fit, draft))
     }
@@ -724,9 +724,11 @@ function peekEl(p: Peek) {
   return box
 }
 // B1: its turn's riskiest changed line, as the Inbox's card has it (ask.ts riskEl)
-function riskEl(r: RiskLine) {
-  const row = el('div', '', 'i-risk')
-  row.title = `Read ${r.file} with care: ${r.reason}`
+function riskEl(r: RiskLine, tab: string) {
+  const row = el('button', '', 'i-risk') as HTMLButtonElement
+  row.type = 'button'
+  row.title = `Open ${r.file} in Changes: read it with care (${r.reason})`
+  row.onclick = e => (e.stopPropagation(), bridge?.open(tab, 'changes', r.file))
   row.append(el('span', r.reason, 'i-risk-tag'), el('code', r.line))
   return row
 }

@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('laki', {
   asking: (tabs: string[]) => ipcRenderer.send('asking', tabs), // the tabs that wait: cards on screen for the others' asks go
   sound: (name: string) => ipcRenderer.send('sound', name), // a timer's end: a macOS sound
   browse: (r: object): Promise<unknown> => ipcRenderer.invoke('browse', r), // the agent browser's op (main's hidden window)
-  onFocusTab: (cb: (tab: string, panel?: string) => void) => ipcRenderer.on('focus-tab', (_e, tab: string, panel?: string) => cb(tab, panel)), // panel: changes (the island's Review)
+  onFocusTab: (cb: (tab: string, panel?: string, file?: string) => void) => ipcRenderer.on('focus-tab', (_e, tab: string, panel?: string, file?: string) => cb(tab, panel, file)), // panel: changes (the island's Review)
   onEarn: (cb: (id: string) => void) => void ipcRenderer.on('earn', (_e, id: string) => cb(id)), // an achievement main saw: the global hotkey, a bubble's click
   onFront: (cb: (on: boolean) => void) => ipcRenderer.on('front', (_e, on: boolean) => cb(on)), // Laki in front of other apps, or not
   onBrowserTab: (cb: (url: string, front: boolean) => void) => ipcRenderer.on('browser-tab', (_e, url: string, front: boolean) => cb(url, front)), // a Browsers page's link to a new tab
@@ -164,7 +164,7 @@ contextBridge.exposeInMainWorld('laki', {
     drag: (phase: 'start' | 'move' | 'end', dx = 0, dy = 0) => ipcRenderer.send('floater-drag', phase, dx, dy),
     size: (len: number, up?: boolean) => ipcRenderer.send('floater-size', len, up), // its length along the edge; up: the stack opened or closed, the + stays put
     hover: (tab: string, top: number) => ipcRenderer.send('floater-hover', tab, top),
-    open: (tab: string, panel?: 'changes') => ipcRenderer.send('floater-open', tab, panel),
+    open: (tab: string, panel?: 'changes', file?: string) => ipcRenderer.send('floater-open', tab, panel, file),
     seen: (tab: string) => ipcRenderer.send('floater-seen', tab), // a right click: its ● cleared without opening it
     act: (what: 'new' | 'mic' | 'area' | 'screen' | 'ai') => ipcRenderer.send('floater-act', what), // the +'s actions (the bar's stack or the menu)
     tip: (name: string, hint: string, top: number) => ipcRenderer.send('floater-tip', name, hint, top), // a stacked action's name beside it
@@ -227,7 +227,7 @@ contextBridge.exposeInMainWorld('laki', {
     explain: (key: string): Promise<void> => ipcRenderer.invoke('ask-explain', key), // a command ask's ? (Laki AI's words, on the card)
     close: (key: string) => ipcRenderer.send('ask-close', key),
     closeAll: () => ipcRenderer.send('ask-close-all'),
-    open: (key: string) => ipcRenderer.send('ask-open', key),
+    open: (key: string, risk?: boolean) => ipcRenderer.send('ask-open', key, risk),
     newTask: (text: string) => ipcRenderer.send('inbox-new', text), // the menu bar's Inbox: New task…, the quick bar with it
     usage: () => ipcRenderer.send('inbox-usage'), // its Today line: the Usage page
     quiet: (minutes: number) => ipcRenderer.send('inbox-quiet', minutes), // its Quiet: 30, 60 minutes, End (0)

@@ -11,6 +11,7 @@ import type { AutoKey, Check, FixWhat, PRAct, WsInfo } from './Info'
 import type { PanelTab } from './SidePanel'
 import type { UiDo } from '../../shared/widgetUi'
 import { bridge } from './api'
+import { changesFileGo } from './reviewFile'
 
 export const PANEL_WIN = new URLSearchParams(location.search).get('window') === 'panel'
 export type PanelSays = { ws: string | null; info?: WsInfo; git?: boolean; sim?: boolean; turn?: boolean; agents?: { id: string; name: string }[]; active?: string } // active: the app window's agent tab on screen (a pick's and a screenshot's go there)
@@ -25,7 +26,7 @@ export type PanelDo =
   | { op: 'ext'; id: string; ws?: string; page?: boolean; key?: string } // an extension panel tab's full view, or its page (page: Settings' Extension page, key: at that setting)
   | { op: 'extDo'; id: string; cmd: UiDo; label?: string } // its button's Laki command (asked and done in the app window)
   | { op: 'link'; url: string } // a laki:// link an extension opens
-type Msg = { hello?: true; say?: PanelSays; tab?: PanelTab; do?: PanelDo }
+type Msg = { hello?: true; say?: PanelSays; tab?: PanelTab; file?: { ws: string; path: string } /* U44: in Changes */; do?: PanelDo }
 const chan = () => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('laki.panel'))
 
 // the app window's side: whether the panel is out (main says; opened again if it was at quit), what it shows there
@@ -67,7 +68,7 @@ export function usePanelHost(says: () => PanelSays, onDo: (d: PanelDo) => void, 
   return {
     out,
     float: (on = true) => bridge?.floatPanel?.(on),
-    tabTo: (tab: PanelTab) => (bridge?.floatPanel?.(true), c.current?.postMessage({ tab } satisfies Msg)), // shown there, that window forward
+    tabTo: (tab: PanelTab, file?: Msg['file']) => (bridge?.floatPanel?.(true), c.current?.postMessage({ tab, ...(file && { file }) } satisfies Msg)), // shown there, that window forward
   }
 }
 
@@ -82,6 +83,7 @@ export function usePanelGuest(onTab: (t: PanelTab) => void) {
     if (!ch) return
     ch.onmessage = (e: MessageEvent<Msg>) => {
       if (e.data?.say) setSays(e.data.say)
+      if (e.data?.file) changesFileGo(e.data.file.ws, e.data.file.path)
       if (e.data?.tab) tabNow.current(e.data.tab)
     }
     ch.postMessage({ hello: true } satisfies Msg)

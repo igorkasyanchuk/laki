@@ -138,6 +138,30 @@ export function quoteOf(text: string) {
   if (!t.trim()) return ''
   return t.includes('\n') ? t.split('\n').map(l => (l ? `> ${l}` : '>')).join('\n') : `> ${t.trim().replace(/\s+/g, ' ')}`
 }
+// the words selected, quoted under what's in a box already, a line free for yours (U46)
+export const withQuote = (had: string, words: string) => (q => (q ? `${[had.trimEnd(), q].filter(Boolean).join('\n\n')}\n\n` : had))(quoteOf(words))
+// V30: the review's map (ReviewMap.tsx): a segment a file, its top and height parts of 1 by its changed lines, none under
+// SEG_MIN (or half an even share, with many); add: the share of them added; dense: against the file with the most;
+// comments, hits (find's matches): how many, by path
+export type ReviewSeg = { path: string; top: number; height: number; add: number; dense: number; risk: boolean; comments: number; hits: number }
+const SEG_MIN = 0.02
+export function reviewMap(files: { path: string; add?: number; del?: number; risk?: boolean }[], comments: ReadonlyMap<string, number>, hits: ReadonlyMap<string, number>): ReviewSeg[] {
+  const lines = files.map(f => (f.add ?? 0) + (f.del ?? 0))
+  const all = lines.reduce((a, b) => a + b, 0)
+  const most = Math.max(1, ...lines)
+  const min = Math.min(SEG_MIN, 0.5 / files.length)
+  let top = 0
+  return files.map((f, i) => {
+    const height = min + (1 - files.length * min) * (all ? lines[i] / all : 1 / files.length)
+    const s = { path: f.path, top, height, add: lines[i] ? (f.add ?? 0) / lines[i] : 1, dense: Math.sqrt(lines[i] / most), risk: !!f.risk, comments: comments.get(f.path) ?? 0, hits: hits.get(f.path) ?? 0 }
+    top += height
+    return s
+  })
+}
+// V29: My Desk: a tile's data fetched longer ago than two of its turns (every: minutes)
+export const tileOld = (at: number, every: number, now = Date.now()) => now - at > 2 * every * 60_000
+// where a selection's pill goes: under it and to its right, in the window (vw × vh) with 8px of room all round
+export const pillPos = (x: number, y: number, width: number, vw: number, vh: number) => ({ left: `${Math.max(8, Math.min(x + 6, vw - width - 8))}px`, top: `${Math.max(8, Math.min(y + 10, vh - 34))}px` })
 export const withPaths = (text: string, paths: string[]) => [text.trim(), paths.map(pathText).join('\n')].filter(Boolean).join('\n\n')
 // Q9: what a drop on a bubble sends: what you said to do with it, the text or link dropped, then each file's or
 // picture's path on a line of its own, as a paste into a prompt box gives them (withPaths)

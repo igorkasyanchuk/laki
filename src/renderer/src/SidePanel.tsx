@@ -1,6 +1,7 @@
 // The right panel (⌥⌘B): the workspace's files, its changes against the base branch, and its PR's
 // checks and review comments; a phone's screen (Simulator); a file's preview, the file finder (⌘P) and the header's Run button. App.tsx
 // passes in how the daemon lists, reads and makes files, opens one in the editor, diffs and reads reviews.
+import { CHANGES_FILE_MS, changesFile } from './reviewFile'
 import type { WebviewTag } from 'electron'
 import type { ParamsOf } from '../../shared/api'
 import type { CanvasApi } from './Canvas'
@@ -435,8 +436,24 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const lockAt = (p: string) => !all && !!api.lock && lockReadable(p)
   const [rawOn, setRawOn] = useState<Set<string>>(new Set())
   const rawFlip = (p: string, on = !rawOn.has(p)) => setRawOn(o => (n => (on ? n.add(p) : n.delete(p), n))(new Set(o)))
+  // U44: the file a risk line asked for, as the changes come: in this scope's, else in This turn's, which has it
+  useEffect(() => {
+    let t = 0
+    const go = () => {
+      const { path, at } = changesFile
+      if (changesFile.ws !== ws || !path || !d || Date.now() - at > CHANGES_FILE_MS) return
+      if (!files.some(f => f.path === path)) return void (turn && !inTurn && setScope('turn'))
+      Object.assign(changesFile, { ws: '', path: '' })
+      setDirsShut(new Set())
+      setOpen(o => new Set([...o, path]))
+      t = window.setTimeout(() => findAt.current?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start' }), 80) // its folder open, and it
+    }
+    go()
+    window.addEventListener('laki-changes-file', go)
+    return () => (clearTimeout(t), window.removeEventListener('laki-changes-file', go))
+  }, [ws, d, scope])
   const fileEl = (f: (typeof files)[number], depth?: number) => (
-          <div key={f.path} className={`sp-change diff-file-card ${viewedOf(f.path) === 'VIEWED' ? 'viewed' : ''}`}>
+          <div key={f.path} data-path={f.path} className={`sp-change diff-file-card ${viewedOf(f.path) === 'VIEWED' ? 'viewed' : ''}`}>
             <div className="sp-row" style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => toggle(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={all ? `${f.path} · right click: open it on remote` : `${f.path} · right click: Revert this file, open it on remote`}>
               <span className="sp-chev">
                 <Icon name={open.has(f.path) ? 'chevron' : 'chevronRight'} />

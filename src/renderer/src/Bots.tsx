@@ -16,7 +16,7 @@ import { hasCap } from '../../shared/caps'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
-import { AiView, BACKENDS, ChatAct, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
+import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
@@ -28,7 +28,8 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions } from './text'
+import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote } from './text'
+import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
 import { Folded, LoneRefs } from './MarkdownView'
@@ -960,6 +961,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const [d, setD] = useState<ChatData>()
   const [err, setErr] = useState('')
   const [text, setText, images, setImages] = useDraft(chat)
+  const threadEl = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const load = () => api.call<ChatData>('aiState', { chat }).then(r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr))
@@ -1120,7 +1122,8 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
     <>
-      <div className="ai-thread" aria-live="polite">
+      <div className="ai-thread" aria-live="polite" ref={threadEl}>
+        <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer())} />
         <ScrollEdge glass />
         <PageRuns>
         <LoneRefs.Provider value={lone}>

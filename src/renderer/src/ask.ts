@@ -26,7 +26,7 @@ type Bridge = {
     explain(key: string): Promise<void>
     close(key: string): void
     closeAll(): void
-    open(key: string): void
+    open(key: string, risk?: boolean /* its risk line's file, in Changes (U44) */): void
     newTask(text: string): void
     usage(): void
     quiet(minutes: number): void
@@ -179,9 +179,11 @@ function peekEl(p: Peek) {
   return box
 }
 // B1: its turn's riskiest changed line, why it's one before it (masked and cut by the daemon): text, never HTML
-function riskEl(r: RiskLine) {
-  const row = el('div', '', 'risk')
-  row.title = `Read ${r.file} with care: ${r.reason}`
+function riskEl(r: RiskLine, key: string) {
+  const row = el('button', '', 'risk') as HTMLButtonElement
+  row.type = 'button'
+  row.title = `Open ${r.file} in Changes: read it with care (${r.reason})`
+  row.onclick = e => (e.stopPropagation(), bridge?.open(key, true))
   row.append(el('span', r.reason, 'risk-tag'), el('code', r.line))
   return row
 }
@@ -253,7 +255,7 @@ function cardEl(c: Card, voice = false) {
   // next to its Allow must read as it runs (no * or backslash taken as formatting)
   if (c.body) box.append(c.key.startsWith('alert:') ? Object.assign(el('div', '', 'what md'), { innerHTML: imgsAsLinks(markdownHtml(lineBreaks(c.body))) }) : el('pre', c.body, 'what'))
   if (c.explain) box.append(explainEl(c))
-  if (c.peek?.risk) box.append(riskEl(c.peek.risk))
+  if (c.peek?.risk) box.append(riskEl(c.peek.risk, c.key))
   if (c.peek && peeks.has(c.key)) box.append(peekEl(c.peek))
   else if (c.diff) box.append(c.reply ? filesEl(c, c.diff) : diffEl(c.diff))
   // Answer cards: what the talk key heard for it: the choice it answers in 2 s (main's HEARD_MS; the pill's any key

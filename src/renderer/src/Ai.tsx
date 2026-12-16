@@ -22,7 +22,8 @@ import { ask as confirm, AskRowView, closeTo, escapes, Icon, IconButton, openFro
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
-import { bulkRisk, clock, dayClock, said, withBotMentions } from './text'
+import { bulkRisk, clock, dayClock, said, withBotMentions, withQuote } from './text'
+import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { chatActs } from './UserMsg'
 
 type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
@@ -38,6 +39,8 @@ const EXAMPLES = [
   'Take the PR from workspace ABC and start a new codex session to review it',
 ]
 export const BACKENDS = AI_BACKENDS
+// its box, the caret at its end (after what was just put in)
+export const focusComposer = () => void setTimeout(() => (el => el && (el.focus(), el.setSelectionRange(el.value.length, el.value.length)))(document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')))
 const PLAN = 'Runs on your plan through its CLI: no cost shown.'
 // how each one is paid for, the side panel's words
 export const PAYS: Record<AiBackend, string> = {
@@ -206,6 +209,7 @@ export function AiPage({
     fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),
     chat: '', // Laki AI's own
   }), [])
+  const threadEl = useRef<HTMLDivElement>(null)
   // an earlier chat taken up again: the one here goes in the list
   const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => (load(), loadPast()), e => setErr(e.message)))
   const rmPast = (c: AiPast) => void confirm('Delete this chat?', { text: c.title, ok: 'Delete', danger: true }).then(y => y && api.call('aiChatRm', { id: c.id }).then(loadPast, e => setErr(e.message)))
@@ -214,7 +218,8 @@ export function AiPage({
   const thread = (
           <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
-            <div className="ai-thread" aria-live="polite">
+            <div className="ai-thread" aria-live="polite" ref={threadEl}>
+              <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer())} />
               <ScrollEdge glass />
               <div className="ai-col">
                 {note && <div className="ai-note">{note}</div>}

@@ -2,7 +2,8 @@
 .slides { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
 .sl-sent { color: var(--done); }
 .sl-wrap { display: flex; flex-direction: column; gap: var(--sp-1); }
-.sl-slide { position: relative; width: 100%; container-type: inline-size; font-family: var(--ui-font); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--lift-1); }
+.sl-slide { position: relative; width: 100%; container-type: inline-size; font-family: var(--ui-font); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-m); box-shadow: var(--lift-1); }
+@supports (corner-shape: squircle) { .sl-slide { corner-shape: squircle; } }
 .sl-el { position: absolute; box-sizing: border-box; overflow: hidden; border: 1px solid transparent; }
 .sl-el.pickable { cursor: var(--cur-act); }
 .sl-el.pickable:hover { outline: 1px dashed var(--accent); }

@@ -58,7 +58,7 @@ export type DaemonCtx = {
   timerAct: RefObject<(m: { act: string; ms: number; note?: string; ws?: string; tab?: string; text?: string; which?: string; important?: boolean }) => unknown>
   setGlow: St<{ tab?: string; n: number } | null>
   openNeeds: () => void
-  showPanel: (t: PanelTab) => void
+  showPanel: (t: PanelTab, file?: { ws: string; path: string }) => void
   setReveal: St<string[]>
   scrolledTo: RefObject<string | null>
   setScrollAsk: St<number>
@@ -349,7 +349,7 @@ export function useDaemon(a: DaemonCtx) {
     })
     api.connect()
     // a notification's, a bubble's or the menu bar's: over any page, as ⌘J; its row unfolded into sight (below)
-    bridge?.onFocusTab((id, panel) => id === NEEDS ? openNeeds() : (setDialog(null), selectTab(id), panel === 'changes' && showPanel('changes'), (w => w && setReveal(r => [...r, w]))(viewRef.current?.tabs.find(t => t.id === id)?.workspace), (scrolledTo.current = null), setScrollAsk(n => n + 1)))
+    bridge?.onFocusTab((id, panel, file) => id === NEEDS ? openNeeds() : (setDialog(null), selectTab(id), (w => (panel === 'changes' && showPanel('changes', w && file ? { ws: w, path: file } : undefined), w && setReveal(r => [...r, w])))(viewRef.current?.tabs.find(t => t.id === id)?.workspace), (scrolledTo.current = null), setScrollAsk(n => n + 1)))
     bridge?.onDeepLink?.(setLink)
     onLakiLink(setLink) // a laki:// link in the app (the AI's to a workspace): routed here, as the Dock's
     // the menu bar's screenshot: saved where pasted images go, then the new-workspace page with it (another one adds to it)

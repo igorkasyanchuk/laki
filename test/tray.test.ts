@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
 import { topRiskLine } from '../src/shared/walk.ts'
-import { PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
+import { changedPath, PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
 const view = (tabs: any[], workspaces: any[] = [{ id: 'w1' }]) => ({ tabs, workspaces }) as any
@@ -345,4 +345,9 @@ test("B8: the Inbox has the workflow runs that wait on you, under the agents' as
   assert.deepEqual([cards[1].click, cards[2].click], [undefined, true], "a confirm's: no key answers it")
   assert.match(cards[2].body, /^Open a PR\? \(before it does something others see\)$/)
   assert.deepEqual(inboxCards([{ tab: '', title: 'x', body: 'y', kind: 'ask', run: { id: 'a b', q: 'x', options: ['A'], to: 'laki://workflows/w' } }]), [], 'not a run: no card')
+})
+
+test('U44: a risk line opens its own file in Changes: a path inside the workspace, nothing that leads out of it', () => {
+  assert.deepEqual(['src/auth.ts', 'a b/ü.ts', '..foo/bar..ts', '.env'].map(changedPath), ['src/auth.ts', 'a b/ü.ts', '..foo/bar..ts', '.env'])
+  for (const bad of ['../x', 'a/../../x', 'a/..', '..', '/etc/passwd', '~/x', 'C:\\x', 'a\\..\\b', 'a\nb', 'a\0b', '', 'x'.repeat(301), 5, null, undefined, {}]) assert.equal(changedPath(bad), undefined, String(bad))
 })

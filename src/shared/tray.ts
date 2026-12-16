@@ -179,6 +179,8 @@ export function riskOk(r: unknown): RiskLine | undefined {
   if (typeof o?.file !== 'string' || typeof o.reason !== 'string' || typeof o.line !== 'string' || !o.line) return
   return { file: o.file.slice(0, 300), reason: o.reason.slice(0, 20), line: maskSecrets(o.line).slice(0, RISK_LINE) }
 }
+// U44: a changed file's path from a page, to open it in Changes: inside its workspace, never out of it
+export const changedPath = (p: unknown) => (typeof p === 'string' && p && p.length <= 300 && !/^(?:[\\/~]|[a-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)|[\0\r\n]/i.test(p) ? p : undefined)
 // What a push says (Settings › Notifications) past Everything: no code on the cards either
 export const plainCards = (s: { webhook?: { detail?: string } } | undefined) => !!s?.webhook?.detail
 // main's check of a page's Peek (inboxCards)
