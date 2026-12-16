@@ -436,7 +436,7 @@ export function PanelWindow() {
     turns: () => api.call<TurnKept[]>('turnList', { ws }),
     ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws }), setBase: (base: string) => api.call('wsBase', { ws, base }) }),
     commits: () => api.call<Commits>('commits', { ws }),
-    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws }), url: (name: string) => (base && w.artKey ? `${base}/artifact/${w.artKey}/${encodeURIComponent(ws)}/.canvas/${encodeURIComponent(name)}.html` : undefined), move: (name: string, x: number, y: number) => api.call('canvasMove', { ws, name, x, y }), keep: (name: string) => api.call('canvasKeep', { ws, name }), open: (name: string) => preview(`.canvas/${name}.html`, undefined, true) } }),
+    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws }), url: (name: string) => (base && w.artKey ? `${base}/artifact/${w.artKey}/${encodeURIComponent(ws)}/.canvas/${encodeURIComponent(name)}.html` : undefined), move: (name: string, x: number, y: number, size?: string) => api.call('canvasMove', { ws, name, x, y, ...(size && { size }) }), keep: (name: string) => api.call('canvasKeep', { ws, name }), open: (name: string) => preview(`.canvas/${name}.html`, undefined, true) } }),
     ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { view: () => api.call<IssueView>('issueView', { ws }), comment: (body: string) => api.call('issueComment', { ws, body }) } }),
     commitDiff: sha => api.call<Changes>('commitDiff', { ws, sha }),
     prFiles: () => api.call<PRFiles>('prFiles', { ws }),

@@ -6,17 +6,20 @@
 // it; right click: Use it live, Open (the artifacts viewer, with its Comment mode), Keep as artifact
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { useLoad } from './Diff'
-import { IconButton, useMenu } from './ui'
+import { IconButton, ON, useMenu } from './ui'
+import { type Guide, snap } from './snap'
 import './canvas.css'
 
 export type CanvasFrame = { name: string; title?: string; w: number; h: number; x: number; y: number; at: number }
 export type CanvasApi = {
   read: () => Promise<{ frames: CanvasFrame[] }>
   url: (name: string) => string | undefined // its page (GET /artifact/…), none: no key for it (remote access before its view)
-  move: (name: string, x: number, y: number) => Promise<unknown>
+  move: (name: string, x: number, y: number, size?: string) => Promise<unknown> // size: 390x844 (V33)
   keep: (name: string) => Promise<{ path: string }>
   open: (name: string) => void // in the artifacts viewer
 }
+// V33: a frame's sizes (right click), as laki canvas put --size has them
+const FRAME_SIZES: [string, number, number][] = [['Mac', 1440, 900], ['Tablet', 768, 1024], ['Phone', 390, 844]]
 const Z_MIN = 0.05
 const Z_MAX = 4
 const clampZ = (z: number) => Math.min(Z_MAX, Math.max(Z_MIN, z))
@@ -28,6 +31,7 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
   const [live, setLive] = useState<string>()
   const [pick, setPick] = useState<string>()
   const [moved, setMoved] = useState<{ name: string; x: number; y: number }>() // a frame being dragged, where it is now
+  const [guides, setGuides] = useState<Guide[]>([]) // what the dragged one lines up on
   const [said, setSaid] = useState('')
   const [menu, openMenu] = useMenu()
   const box = useRef<HTMLDivElement>(null)
@@ -78,15 +82,22 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
   const move = (e: PointerEvent) => {
     const g = grab.current
     if (g?.kind === 'pan') setView(v => ({ ...v, x: g.vx + e.clientX - g.sx, y: g.vy + e.clientY - g.sy }))
-    if (g?.kind === 'move') setMoved({ name: g.name, x: Math.round(g.fx + (e.clientX - g.sx) / view.z), y: Math.round(g.fy + (e.clientY - g.sy) / view.z) })
+    const f = g?.kind === 'move' && frames.find(x => x.name === g.name)
+    if (!f || g?.kind !== 'move') return
+    const at = { x: g.fx + (e.clientX - g.sx) / view.z, y: g.fy + (e.clientY - g.sy) / view.z, w: f.w, h: f.h }
+    const s = e.metaKey ? { ...at, guides: [] } : snap(at, frames.filter(x => x !== f), 6 / view.z) // 6 px on screen at any zoom; ⌘: free
+    setGuides(s.guides)
+    setMoved({ name: g.name, x: Math.round(s.x), y: Math.round(s.y) })
   }
   const up = () => {
     const g = grab.current
     grab.current = undefined
+    setGuides([])
     if (g?.kind !== 'move' || !moved) return
     setPick(g.name)
     void canvas.move(moved.name, moved.x, moved.y).then(reload, e => setSaid(String(e?.message ?? e))).finally(() => setMoved(undefined))
   }
+  const resize = (f: CanvasFrame, w: number, h: number) => void canvas.move(f.name, f.x, f.y, `${w}x${h}`).then(reload, e => setSaid(String(e?.message ?? e)))
   const keep = (name: string) => void canvas.keep(name).then(r => setSaid(`Kept as ${r.path} in its Artifacts`), e => setSaid(String(e?.message ?? e)))
 
   return (
@@ -139,6 +150,7 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
                   setPick(f.name),
                   openMenu(e, [
                     { label: 'Use it live', icon: 'monitor', hint: 'double-click', run: () => setLive(f.name) },
+                    { label: 'Size', icon: 'devices', items: FRAME_SIZES.map(([name, w, h]) => ({ label: `${name} ${w}`, hint: f.w === w && f.h === h ? ON : `${w}×${h}`, run: () => resize(f, w, h) })) },
                     { label: 'Open', icon: 'eye', hint: 'in the viewer: comment on it there', run: () => canvas.open(f.name) },
                     { label: 'Keep as artifact', icon: 'pin', run: () => keep(f.name) },
                     { label: 'Fit this frame', icon: 'maximize', hint: 'Shift+2', run: () => fit([f]) },
@@ -152,6 +164,7 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
               </div>
             )
           })}
+          {guides.length > 0 && <svg className="cv-guides" aria-hidden>{guides.map((l, i) => <line key={i} {...l} />)}</svg>}
         </div>
       </div>
       {menu}

@@ -28,6 +28,7 @@ import { ciBreak, ciShort, draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '.
 import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
 import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
+import { snap as lineUp } from '../src/renderer/src/snap.ts'
 import { CmdMarks, cmdText } from '../src/shared/osc133.ts'
 import { osc133, stepCmd } from '../src/renderer/src/termLines.ts'
 import { pillPos, reviewMap, tileOld, withQuote } from '../src/renderer/src/text.ts'
@@ -2663,4 +2664,16 @@ test('V30: the review map: a segment a file, their heights 1 in all, a small one
   assert.ok(Math.abs(sum(many) - 1) < 1e-9 && many.every(x => x.height > 0), 'more files than the least would fit')
   assert.ok(Math.abs(sum(reviewMap([{ path: 'x' }, { path: 'y' }], new Map(), new Map())) - 1) < 1e-9, 'no lines in any')
   assert.deepEqual(reviewMap([], new Map(), new Map()), [])
+})
+
+test('V33: a dragged node or frame lines up with the others, edges and middles, and says on what', () => {
+  const b = { x: 103, y: 500, w: 100, h: 40 }
+  const near = lineUp(b, [{ x: 100, y: 0, w: 50, h: 50 }])
+  assert.deepEqual([near.x, near.y], [100, 500])
+  assert.ok(near.guides.some(g => g.x1 === 100 && g.x2 === 100 && g.y1 === 0 && g.y2 === 540), 'drawn from one to the other')
+  const mid = lineUp({ x: 0, y: 0, w: 100, h: 100 }, [{ x: 300, y: 27, w: 40, h: 40 }])
+  assert.equal(mid.y, -3, 'its middle on the other\'s')
+  assert.deepEqual(lineUp(b, [{ x: 400, y: 900, w: 10, h: 10 }]), { x: 103, y: 500, guides: [] }, 'too far')
+  assert.deepEqual(lineUp(b, []), { x: 103, y: 500, guides: [] })
+  assert.equal(lineUp(b, [{ x: 100, y: 0, w: 50, h: 50 }], 2).x, 103, 'a smaller reach')
 })

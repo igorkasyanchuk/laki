@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { pageQuery, themedPage } from '../src/shared/pageTheme.ts'
+import { ownBackground, pageQuery, themedPage } from '../src/shared/pageTheme.ts'
 import { GATES } from '../src/daemon/gates.ts'
 import { connect, fresh, seen, until } from './helpers.ts'
 
@@ -134,7 +134,7 @@ test('V26: themedPage: before the page’s own styles, after its doctype; a page
   assert.match(themedPage('<!DOCTYPE html>\n<h1>x</h1>', q), /^<!DOCTYPE html><style>/)
   assert.match(themedPage('<html><body>x</body></html>', q), /^<html><style>/)
   assert.match(themedPage('<header>x</header>', q), full, 'not a <head>')
-  const white = themedPage('<style>.card{background:#fff}</style><p class="card">x</p>', q)
+  const white = themedPage('<style>body{background:#fff}</style><p>x</p>', q)
   assert.ok(white.includes('--laki-fg:#eee') && !white.includes('color-scheme') && !white.includes('html{'), 'black on white stays')
   assert.match(themedPage('<style>body{background:var(--laki-panel)}</style>', q), full)
 })
@@ -146,4 +146,11 @@ test("U33: a bot's page has one iframe in the app's code, sandbox allow-scripts 
   assert.match(src, /referrerPolicy="no-referrer"/)
   assert.doesNotMatch(src, /postMessage\(|addEventListener\('message'/)
   assert.match(src, /const RUNS = 2\n/)
+})
+
+test('V34: a background of the page alone keeps it as it was made: not a button\'s, a comment\'s or a variable\'s', () => {
+  for (const own of ['<style>body{margin:0;background:#fff}</style>', '<style>@media print{x{}} html, .a { background-color : white }</style>', '<style>:root.dark{background-image:linear-gradient(red,blue)}</style>', '<style>html > body{background:#111!important}</style>', '<style>*{background:#000}</style>', '<body class="x" style="color:red;background:#eee">x', "<html style='background: url(a>b.png)'>", '<BODY bgcolor="#fff">x']) assert.equal(ownBackground(own), true, own)
+  for (const not of ['<style>button{background:#06f;color:#fff}</style><button>x</button>', '<style>body .card, main{background:#fff}</style>', '<style>/* body{background:#fff} */p{color:red}</style>', '<!-- <body bgcolor="#fff"> --><body>x', '<style>:root{--background:#fff;--bg:#000}body{color:red}</style>', '<style>body{background:none}html{background: transparent;}</style>', '<p style="background:#ff0">x</p>', '<table bgcolor="#fff"></table>', '<style>.body{background:#fff}</style>', '']) assert.equal(ownBackground(not), false, not)
+  const button = themedPage('<style>button{background:#06f;color:#fff}</style><button>Go</button>', new URLSearchParams(pageQuery({ bg: '#101010', panel: '#202020', fg: '#eeeeee', muted: '#999999', accent: '#3399ff', border: '#333333', scheme: 'dark' })))
+  assert.match(button, /html\{background:var\(--laki-bg\)/)
 })

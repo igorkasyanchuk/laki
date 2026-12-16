@@ -56,7 +56,7 @@ export function panelApisOf(r: PanelApisIn) {
     turns: () => api.call<TurnKept[]>('turnList', { ws: w.id }),
     ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws: w.id }), setBase: (base: string) => api.call('wsBase', { ws: w.id, base }) }),
     commits: () => api.call<Commits>('commits', { ws: w.id }),
-    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number) => api.call('canvasMove', { ws: w.id, name, x, y }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`) } }), // #8: its canvas
+    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number, size?: string) => api.call('canvasMove', { ws: w.id, name, x, y, ...(size && { size }) }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`) } }), // #8: its canvas
     ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
     commitDiff: sha => api.call<Changes>('commitDiff', { ws: w.id, sha }),
     prFiles: () => api.call<PRFiles>('prFiles', { ws: w.id }),

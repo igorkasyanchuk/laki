@@ -20,7 +20,7 @@ import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/t
 import type { NoteItem } from '../../daemon/notes'
 import type { Deck } from '../../daemon/slides'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
-import { type actionsFor, csvSep, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
+import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
@@ -31,6 +31,8 @@ const IssueTab = lazy(() => import('./Issue').then(m => ({ default: m.IssueTab }
 const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTab })))
 const PairWifi = lazy(() => import('./PairWifi')) // #9: a phone over Wi-Fi
 const JsonView = lazy(() => import('./JsonView'))
+const CompareFrames = lazy(() => import('./CompareFrames')) // V32: loaded as Compare sizes is turned on
+const CAP_H = 22 // its captions' height (fitSizes' cap)
 export const LockCard = lazy(() => import('./LockCard').then(m => ({ default: m.LockCard }))) // F19: Review's too
 const SlidesView = lazy(() => import('./SlidesView')) // #8: a PowerPoint deck's slides // #7: a JSON file's tree, a JSONL log's table
 // #1: the GitHub issue or PR a workspace was started from (the Issue tab's; a GitLab one has none: pr.ts reads GitHub's)
@@ -1179,6 +1181,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
     return () => window.removeEventListener('laki-stop', f)
   }, [])
   const pickSize = (s: Size) => {
+    setCmp(false)
     setSize(s)
     setTyped(s ? `${s.w}×${s.h}` : '')
     try {
@@ -1193,7 +1196,14 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const k = size && box.w ? Math.max(0.05, Math.min(1, (box.w - 16) / size.w, (box.h - 16) / size.h)) : 1 // 8px around it
+  // V32: Compare sizes, till it's turned off or the tab goes: the page at three sizes, this one's the main's (CompareFrames)
+  const [cmp, setCmp] = useState(false)
+  const [mainAt, setMainAt] = useState(0)
+  const [again, setAgain] = useState(0)
+  const fits = useMemo(() => (cmp && !parked ? fitSizes(box.w, box.h, COMPARE) : []), [cmp, parked, box])
+  const mainNo = Math.min(mainAt, fits.length - 1)
+  const main = fits[mainNo] as Fitted | undefined
+  const k = main ? main.k : size && box.w ? Math.max(0.05, Math.min(1, (box.w - 16) / size.w, (box.h - 16) / size.h)) : 1 // 8px around it
   // its methods throw until it's attached and ready
   const on = <T,>(f: (v: WebviewTag) => T): T | undefined => {
     try {
@@ -1234,7 +1244,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
   }, [parked])
   const capture = () => {
     const id = on(v => v.getWebContentsId())
-    if (bridge?.capture && id) bridge.capture(id).then(data => setShot({ data, url: on(v => v.getURL()) || url, ...(size && { size: `${size.w}×${size.h}` }) }), e => setErr(String(e?.message ?? e)))
+    if (bridge?.capture && id) bridge.capture(id).then(data => setShot({ data, url: on(v => v.getURL()) || url, ...((main ?? size) && { size: `${(main ?? size)!.w}×${(main ?? size)!.h}` }) }), e => setErr(String(e?.message ?? e)))
   }
   // F5: design mode. An element of the page, picked with the mouse (this Mac's pages only: never a site's), then a
   // composer by it: what it is, a screenshot of it, your words, Send to the workspace's agent
@@ -1284,7 +1294,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
       <div className="sp-tools web-tools">
         {bridge && <IconButton icon="back" title="Back" onClick={() => on(v => navTry(v, () => v.goBack()))} />}
         {bridge && <IconButton icon="forward" title="Forward" onClick={() => on(v => navTry(v, () => v.goForward()))} />}
-        <IconButton icon="refresh" title="Reload" onClick={() => (setErr(''), parked ? setParked(false) : bridge ? on(v => navTry(v, () => v.reload())) : setN(x => x + 1))} />
+        <IconButton icon="refresh" title="Reload" onClick={() => (setErr(''), setAgain(x => x + 1), parked ? setParked(false) : bridge ? on(v => navTry(v, () => v.reload())) : setN(x => x + 1))} />
         <input value={addr} spellCheck={false} placeholder="localhost:3000/ · :5173 · example.com" data-tip="A path on this port (/x), another port (:5173), or any address" onChange={e => setAddr(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} onFocus={e => e.target.select()} />
         <IconButton icon="devices" title="Sizes: a phone's, a tablet's, HD…" on={sizes} onClick={() => (sizes && pickSize(null), setSizes(!sizes))} />
         {bridge && local && <IconButton icon="pick" className="web-pick-btn" title={picking ? 'Picking: click an element (Esc stops)' : keyTip('Pick an element, then say what to change: to the agent', 'previewPick')} on={!!picking} onClick={pick} />}
@@ -1294,17 +1304,20 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
       {sizes && (
         <div className="sp-tools web-sizes">
           <span className="seg wrap">
-            <button type="button" className={size ? '' : 'on'} data-tip="As wide and tall as the panel" onClick={() => pickSize(null)}>
+            <button type="button" className={size || cmp ? '' : 'on'} data-tip="As wide and tall as the panel" onClick={() => pickSize(null)}>
               Fit
             </button>
             {SIZES.map(([name, sw, sh]) => (
-              <button key={name} type="button" className={size?.w === sw && size.h === sh ? 'on' : ''} data-tip={`${sw}×${sh}`} onClick={() => pickSize({ w: sw, h: sh })}>
+              <button key={name} type="button" className={!cmp && size?.w === sw && size.h === sh ? 'on' : ''} data-tip={`${sw}×${sh}`} onClick={() => pickSize({ w: sw, h: sh })}>
                 {name}
               </button>
             ))}
+            <button type="button" className={cmp ? 'on' : ''} aria-pressed={cmp} data-tip="A phone's, a tablet's and a desktop's side by side, live; a click on one picks it for Pick and Screenshot" onClick={() => (setPicked(null), setCmp(!cmp))}>
+              Compare sizes
+            </button>
           </span>
           <input
-            className={own ? 'on' : ''}
+            className={own && !cmp ? 'on' : ''}
             value={typed}
             placeholder="1440×900"
             spellCheck={false}
@@ -1317,8 +1330,8 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
               else setTyped(size ? `${size.w}×${size.h}` : '')
             }}
           />
-          {size && <IconButton icon="refresh" title="Turn it: width and height swapped" onClick={() => pickSize({ w: size.h, h: size.w })} />}
-          {size && <span className="muted small">{`${size.w} × ${size.h} · ${Math.round(k * 100)}%`}</span>}
+          {size && !cmp && <IconButton icon="refresh" title="Turn it: width and height swapped" onClick={() => pickSize({ w: size.h, h: size.w })} />}
+          {(main ?? size) && <span className="muted small">{`${(main ?? size)!.w} × ${(main ?? size)!.h} · ${Math.round(k * 100)}%`}</span>}
         </div>
       )}
       {shot && <ShotBox shot={shot} api={api} onClose={() => setShot(null)} />}
@@ -1328,8 +1341,13 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
           Unloaded to free memory. <button className="small" onClick={() => setParked(false)}>Load it again</button>
         </div>
       )}
-      <div className={`web-body ${size ? 'sized' : ''}`} ref={stage}>
-        <div className="web-host" ref={host} style={size ? { width: size.w, height: size.h, transform: `scale(${k})` } : undefined}>
+      <div className={`web-body ${size || main ? 'sized' : ''}`} ref={stage}>
+        {main && (
+          <Suspense fallback={null}>
+            <CompareFrames fits={fits} main={mainNo} url={url} first={first} again={again} onMain={i => (setPicked(null), setMainAt(i))} />
+          </Suspense>
+        )}
+        <div className="web-host" ref={host} style={main ? { position: 'absolute', left: main.x, top: CAP_H, width: main.w, height: main.h, transform: `scale(${main.k})`, transformOrigin: 'top left', outlineColor: 'var(--accent)' } : size ? { width: size.w, height: size.h, transform: `scale(${k})` } : undefined}>
           {!bridge && <iframe key={n} className="web-view" src={url} title="Preview" />}
         </div>
         {picked && <PickBox {...picked} api={api} at={pickAt(picked.p, host.current, stage.current, k)} onClose={() => setPicked(null)} />}

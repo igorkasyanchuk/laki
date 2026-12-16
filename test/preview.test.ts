@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { completions } from '../src/renderer/src/text.ts'
+import { COMPARE, completions, fitSizes } from '../src/renderer/src/text.ts'
 import { until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -152,4 +152,20 @@ test('preview Pick: the prompt fences the page text; sourceGuess finds one or tw
   assert.deepEqual(await rig.rpc('sourceGuess', { ws: w.id, words: ['nowhere-to-be-found', 'buy-now'] }), ['src/Cart.tsx']) // the first word that's somewhere, untracked too
   assert.deepEqual(await rig.rpc('sourceGuess', { ws: w.id, words: ['card'] }), []) // three files: no guess
   assert.deepEqual(await rig.rpc('sourceGuess', { ws: w.id, words: 'buy-now' }), [])
+})
+
+test('V32: Compare sizes: up to three at one scale, side by side in the middle; fewer in a narrow panel', () => {
+  const gap = 12
+  const wide = fitSizes(1400, 700, COMPARE)
+  assert.deepEqual(wide.map(f => [f.name, f.w, f.h]), COMPARE)
+  assert.equal(new Set(wide.map(f => f.k)).size, 1)
+  assert.ok(wide[0].k > 0.3 && 1024 * wide[0].k + 22 <= 700)
+  assert.ok(wide.every((f, i) => !i || Math.abs(f.x - (wide[i - 1].x + wide[i - 1].w * f.k + gap)) < 1e-6))
+  const last = wide.at(-1)!
+  assert.ok(wide[0].x >= 0 && Math.abs(wide[0].x - (1400 - last.x - last.w * last.k)) < 1e-6, 'the same room on both sides')
+  assert.deepEqual(fitSizes(400, 800, COMPARE).map(f => f.name), ['iPhone', 'iPad'], 'the widest goes first')
+  assert.deepEqual(fitSizes(120, 800, COMPARE).map(f => f.name), ['iPhone'])
+  assert.ok(fitSizes(8000, 8000, COMPARE).every(f => f.k === 1), 'never bigger than it is')
+  assert.equal(fitSizes(1400, 700, [...COMPARE, ['HD', 1280, 720]]).length, 3)
+  assert.deepEqual([fitSizes(0, 0, COMPARE), fitSizes(1400, 700, [])], [[], []], 'hidden, or none')
 })

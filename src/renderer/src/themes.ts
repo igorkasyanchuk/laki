@@ -1123,8 +1123,8 @@ export const preview = (t: Theme) => {
 // and how see-through it makes the window, the sidebar and the terminals (%), and its color glow
 // and how much moves (motion: styles.css' html[data-motion] rules; unset: low, the usual); vertText: --vt, the writing-mode of every sideways label
 // iconPack, iconWidth, iconSize: the icons' look (icons.ts lookOf), painted with the rest (the app's windows, Settings' choice at once)
-export type Paint = { themeAuto?: boolean; themeLight?: string; themeDark?: string; theme?: string; design?: string; uiFont?: string; uiSize?: number; accent?: string; radius?: string; glass?: boolean; glassWindow?: number; glassSide?: number; glassTerm?: number; glassGlow?: boolean; glassGrain?: boolean; hoverLight?: boolean; glassLevel?: string; refraction?: boolean; sideClear?: number; translucent?: boolean; motion?: 'high' | 'low' | 'none'; density?: 'compact' | 'regular' | 'roomy'; pointerHand?: boolean; vertText?: 'down' | 'up'; diffLook?: 'quiet'; iconPack?: string; iconWidth?: number; iconSize?: number; highContrast?: boolean; background?: { file?: string; dim?: number; blur?: number } } // highContrast: Appearance's High contrast mode (off unless true)
-const PAINT = ['theme', 'design', 'uiFont', 'uiSize', 'accent', 'radius', 'glass', 'glassWindow', 'glassSide', 'glassTerm', 'glassGlow', 'glassGrain', 'hoverLight', 'glassLevel', 'refraction', 'sideClear', 'translucent', 'motion', 'vertText', 'diffLook', 'iconPack', 'iconWidth', 'iconSize', 'highContrast', 'background', 'themeAuto', 'themeLight', 'themeDark', 'density', 'pointerHand'] as const
+export type Paint = { themeAuto?: boolean; themeLight?: string; themeDark?: string; theme?: string; design?: string; uiFont?: string; uiSize?: number; accent?: string; radius?: string; glass?: boolean; glassWindow?: number; glassSide?: number; glassTerm?: number; glassGlow?: boolean; glassGrain?: boolean; hoverLight?: boolean; glassLevel?: string; refraction?: boolean; sideClear?: number; translucent?: boolean; motion?: 'high' | 'low' | 'none'; density?: 'compact' | 'regular' | 'roomy'; pointerHand?: boolean; vertText?: 'down' | 'up'; diffLook?: 'quiet'; diffPalette?: 'theme' | 'blue-orange'; iconPack?: string; iconWidth?: number; iconSize?: number; highContrast?: boolean; background?: { file?: string; dim?: number; blur?: number } } // highContrast: Appearance's High contrast mode (off unless true)
+const PAINT = ['theme', 'design', 'uiFont', 'uiSize', 'accent', 'radius', 'glass', 'glassWindow', 'glassSide', 'glassTerm', 'glassGlow', 'glassGrain', 'hoverLight', 'glassLevel', 'refraction', 'sideClear', 'translucent', 'motion', 'vertText', 'diffLook', 'diffPalette', 'iconPack', 'iconWidth', 'iconSize', 'highContrast', 'background', 'themeAuto', 'themeLight', 'themeDark', 'density', 'pointerHand'] as const
 export const paintOf = (s?: Paint): Paint => ({ ...Object.fromEntries(PAINT.map(k => [k, s?.[k]])), ...(s?.design === 'frosted' && { glass: true }) }) // Design's Frosted is always glass
 export const paintKey = (p: Paint) => JSON.stringify(PAINT.map(k => p[k] ?? null))
 export const GLASS = { glassWindow: 45, glassSide: 60, glassTerm: 100 } // the sliders' defaults
@@ -1256,6 +1256,13 @@ export function readable(c: string, bgs: string[], min = 4.5) {
       if (worst(n) >= min) return n
     }
   return contrast('#000000', bgs[0]) >= contrast('#ffffff', bgs[0]) ? '#000000' : '#ffffff'
+}
+// V31: Change colors' Blue and orange: added (and done), deleted (and failed), told apart by anyone who can't tell green
+// from red; read on each of bgs, as the theme's own do
+export const changePair = (light: boolean, bgs: string[]) => {
+  const on = bgs.filter(b => /^#[\da-f]{6}$/i.test(b))
+  const ink = (c: string) => (on.length ? readable(c, on) : c)
+  return light ? { add: ink('#0550ae'), del: ink('#953800') } : { add: ink('#6cb6ff'), del: ink('#f69d50') }
 }
 export const UI_FALLBACK = '-apple-system, BlinkMacSystemFont, system-ui, sans-serif'
 // sans first (Geist to Manrope bundled, Latin only: looks/), then the developers' monospace ones (the terminal's too)
@@ -1529,6 +1536,11 @@ export function applyTheme(p: string | Paint = '', solid = false) {
     const ink = materialInk(t.c?.side ?? rootVar('--side'), fg, muted, 100 - clear)
     st.setProperty('--side-fg', ink?.fg ?? fg)
     st.setProperty('--side-muted', st.getPropertyValue('--muted') || (ink?.muted ?? muted))
+  }
+  // V31: Change colors, over the theme's green and red (here: the loop below leaves what's set)
+  if (o.diffPalette === 'blue-orange') {
+    const p = changePair(!!t.light, [...bgs, t.c?.raised ?? rootVar('--raised')])
+    for (const [k, v] of Object.entries({ '--add': p.add, '--del': p.del, '--add-bg': `${p.add}1f`, '--del-bg': `${p.del}1f`, '--done': p.add, '--error': p.del, '--on-error': onAccent(p.del) })) st.setProperty(k, v)
   }
   const ownAccent = !!pick && /^#[\da-f]{6}$/i.test(pick) // yours: kept as you picked it (p3Sheet)
   if (!t.c || !t.ansi) return void p3Sheet(root.dataset.look, ownAccent)

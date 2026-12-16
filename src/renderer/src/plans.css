@@ -29,11 +29,12 @@
 .sd-modal { position: fixed; inset: 0; z-index: 1000; background: var(--sd-paper); display: flex; flex-direction: column; }
 dialog.sd-modal { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: none; color: var(--sd-ink); }
 dialog.sd-modal:not([open]) { display: none; }
-.sd-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--sd-surface); }
+.sd-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sd-toolbar:not(.sd-float) { padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--sd-surface); }
 .sd-toolbar .eyebrow { margin-right: 8px; color: var(--sd-ink); font-weight: 600; }
 .sd-toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .sd-toolbar .hint { margin-left: 8px; font-size: 0.6875rem; }
-.sd-toolbar.sd-sel { min-height: 41px; padding-top: 6px; padding-bottom: 6px; }
+.sd-modal .sd-float { position: absolute; justify-content: center; width: max-content; max-width: calc(100% - 30px); box-sizing: border-box; min-height: 34px; margin: 12px 0; padding: 5px 12px; border-radius: min(var(--r-pill), 18px); } /* V33: over the canvas; two rows when it must */
 .sd-toolbar.sd-sel .hint { margin-left: 0; }
 .sd-modal .react-flow { flex: 1; }
 
@@ -43,7 +44,9 @@ dialog.sd-modal:not([open]) { display: none; }
 .sd-modal { background: var(--sd-paper) radial-gradient(var(--sd-grid) 1px, transparent 1px) 0 0 / 22px 22px; }
 .react-flow__controls { box-shadow: none; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; }
 .react-flow__controls button { background: var(--sd-paper); color: var(--sd-ink); border-color: var(--line); padding: 4px; }
-.react-flow__controls button svg { fill: currentColor; }
+.react-flow__controls button svg { fill: currentColor; } .react-flow__controls button .icon-svg { fill: none; }
+.sd-map { --xy-minimap-background-color: color-mix(in srgb, var(--sd-paper) 82%, transparent); --xy-minimap-mask-background-color: color-mix(in srgb, var(--fg) 9%, transparent); --xy-minimap-node-background-color: color-mix(in srgb, var(--accent) 55%, var(--sd-paper)); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; backdrop-filter: blur(10px); box-shadow: var(--lift-1); }
+@media (prefers-reduced-transparency: reduce) { .sd-map { --xy-minimap-background-color: var(--sd-paper); backdrop-filter: none; } }
 .react-flow {
   --xy-selection-background-color-default: color-mix(in srgb, var(--accent) 7%, transparent);
   --xy-selection-border-default: 1px dashed var(--accent);

@@ -26,6 +26,9 @@ test('#8 canvas: put, read, move, keep, export, rm; served sandboxed; laki canva
   assert.match(read.html, /one again/)
   assert.deepEqual(read.frames.map((f: any) => [f.name, f.title, f.x, f.y]), [['signup-1', 'Sign up', 0, 0], ['landing', undefined, 470, 0], ['signup-2', undefined, 0, 1000]], 'a name again: its page replaced, its place and title kept')
   await rig.rpc('canvasMove', { ws: ws.id, name: 'signup-2', x: 2000, y: 40 })
+  assert.deepEqual((await rig.rpc('canvasMove', { ws: ws.id, name: 'signup-2', x: 2000, y: 40, size: '768x1024' })).frames.filter((f: any) => f.name === 'signup-2').map((f: any) => [f.x, f.y, f.w, f.h]), [[2000, 40, 768, 1024]], 'V33: another size')
+  await assert.rejects(rig.rpc('canvasMove', { ws: ws.id, name: 'signup-2', x: 1, y: 1, size: '9x9' }), /size phone, tablet/)
+  await rig.rpc('canvasMove', { ws: ws.id, name: 'signup-2', x: 2000, y: 40, size: 'phone' })
   // the view counts its frames (the Canvas tab shows); not among its Artifacts until kept
   await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.canvas === 3, 'the view counts 3 frames')
   const w = (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)

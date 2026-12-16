@@ -32,7 +32,7 @@ import { MemoryList } from './Project'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
 import { Fresh, Group, Says, Scope, Shown } from './SettingsKit'
-import { CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
+import { ChangeColors, CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
 import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
 import { ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, QuickRepliesField, type Scripts, TemplatesField } from './SettingsProject'
@@ -1824,6 +1824,7 @@ export function SettingsPage(p: {
                   </select>
                   <Says title="Diff style" hint="Filled colors a changed line's text and row. Quiet keeps the code's own color on a light tint, with a bar at its edge" />
                 </label>
+                <ChangeColors on={s.diffPalette === 'blue-orange'} set={on => paint({ diffPalette: on ? 'blue-orange' : undefined })} />
               </div>
               <div className="setting-box">
                 <Switch className="switch-row" on={s.pointerHand !== false} /* as themes.ts applyTheme */ onChange={on => paint({ pointerHand: on })}>

@@ -115,15 +115,17 @@ export async function canvasRm(p: { ws: string; names?: unknown }) {
   })
 }
 
-// a frame moved on the canvas (the panel's drag)
-export async function canvasMove(p: { ws: string; name?: unknown; x?: unknown; y?: unknown }) {
+// a frame moved on the canvas (the panel's drag), or given another size (V33: size, as canvasPut's)
+export async function canvasMove(p: { ws: string; name?: unknown; x?: unknown; y?: unknown; size?: unknown }) {
   const name = nameOf(p.name)
+  const size = p.size === undefined ? undefined : viewportOf(String(p.size))
+  if (p.size !== undefined && !size) throw new Error(`${name}: size phone, tablet, laptop, desktop or a width×height (390x844)`)
   const { ws, dir } = dirOf(p.ws)
   return serial(ws.id, async () => {
     const frames = await layout(dir)
     const f = frames.find(x => x.name === name)
     if (!f) throw new Error(`no frame ${name}`)
-    Object.assign(f, { x: num(p.x, 'x'), y: num(p.y, 'y') })
+    Object.assign(f, { x: num(p.x, 'x'), y: num(p.y, 'y'), ...(size && { w: size[0], h: size[1] }) })
     await save(dir, frames)
     return { frames }
   })

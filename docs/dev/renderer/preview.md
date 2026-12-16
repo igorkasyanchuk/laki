@@ -3,7 +3,9 @@
 The side panel's Preview: a `<webview>` (`webviewTag`) made by hand in `SidePanel.tsx` `PreviewTab`. Its address bar
 is `text.ts` `previewUrl` (a path on the port, `:5173`, `localhost:…`, a site, a URL) and `previewAddr`; a size
 (`SIZES`, `parseSize`, the devices bar) gives `.web-host` that width and height and `transform: scale()` down to
-`.web-body`. Main's
+`.web-body`. V32: *Compare sizes* (`cmp`, never kept; text.ts `fitSizes` over `COMPARE`, one scale): the tab's own webview is
+one of them (absolute, so it never changes parent), the others are `CompareFrames.tsx`' (lazy), muted, at the same URL and
+Reload; a click on one swaps sizes with the main one. Gone with the toggle, a size picked, or no room (hidden). Main's
 `will-attach-webview` drops any preload, forces no node, sandbox and context isolation, and refuses a `src` that
 isn't `http://localhost` or `127.0.0.1` (the first page; after it, the address bar and links go to any website: `go`'s
 `SITE`, a bare `example.com`, is https), or a partition other than `persist:preview`, whose session grants only

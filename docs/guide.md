@@ -1540,7 +1540,8 @@ line, after the tab restarts.
   screens and the landing page" and the agent puts each with `laki canvas put` (MCP's `laki_canvas`); the tab shows
   once there's one. Drag the background (or Space-drag) or scroll to pan, ⌘-scroll or pinch to zoom; Shift+1 fits them
   all, Shift+2 the one you picked, Shift+0 is 100%. Double-click a frame to use it live (click, type, scroll in it; a
-  click outside ends it); drag one by its name to move it. Right click: *Use it live*, *Open* (the artifacts
+  click outside ends it); drag one by its name to move it: it lines up with the others' edges and middles, ⌘ held to move
+  it freely. Right click: *Use it live*, *Size* (Mac 1440, Tablet 768, Phone 390), *Open* (the artifacts
   viewer, where *Comment* points at a part of it for the agent), *Keep as artifact* (a copy among the workspace's
   Artifacts, kept when the frame changes), *Fit this frame*. Frames run sandboxed like HTML artifacts: their scripts
   run, but nothing reaches Laki, your files or the network beyond the CDNs artifacts may use.
@@ -1568,7 +1569,8 @@ line, after the tab restarts.
   sizes: *Fit* (the panel's), Desktop, iPhone SE, iPhone, Android, iPad, Laptop, HD, Full HD, or your own (`1440×900`,
   Enter): one click lays the page out at that width and height, scaled down to fit (*390 × 844 · 80%* says the size and
   how much); the arrows swap width and height. Each workspace keeps its own size (a new one starts at the last you
-  picked). Only the size: no touch, no phone's user agent. The camera takes a screenshot of the page and sends it to the
+  picked). *Compare sizes* shows the page as a phone, a tablet and a desktop side by side, live and at one scale, till you
+  turn it off; click one to use it, and Pick and the camera take that one. Only the size: no touch, no phone's user agent. The camera takes a screenshot of the page and sends it to the
   agent with what you write, saying the size it was laid out at; a pick says the page's width too. Agents get the same
   sizes in their own browser: `laki browser viewport phone` (desktop, laptop, tablet, phone or `390x844`). The crosshair (*Pick*, ⌥⌘P while the
   Preview has the focus; Settings › Keys) is design mode, on this Mac's pages (`localhost`) only: hover outlines an
@@ -2203,11 +2205,11 @@ A **spec** is what you want built, written like a Notion page: headings, checkli
 drop them in), mentions (type `@` for a workspace, a PR, another spec or a bot: it's kept as a link, `@name`, so an agent
 reading README.md gets its exact id; a click opens it) and diagrams (type `/` for the menu: flowchart, sequence, architecture, state, ER, class, swimlane, mind
 map, tree, roadmap board, priority matrix, screen flow and wireframes, drawn in a full-screen editor; a board, a matrix
-and a mind map start with their columns, quadrants and main idea). In the editor an arrow you select gets its own row:
+and a mind map start with their columns, quadrants and main idea). In the editor what you select has its tools in a bar over the drawing. An arrow's:
 *Flip* turns it around, *start* and *end* pick what's drawn there (nothing, an arrow, a hollow arrow, a diamond, a
 circle, one, many), *line* runs it stepped, straight or curved; drag its end onto another node or side to move it, and
 the dot on its middle to move that segment (a double click puts it back). A selected node's row changes its shape,
-fill and layer. *Tidy* lays every node out again along its arrows (*Tidy ↓* top down), ⌘Z and ⇧⌘Z undo and redo,
+fill and layer. A map of the whole diagram shows from 12 shapes on (its button, under the zoom, turns it on or off). *Tidy* lays every node out again along its arrows (*Tidy ↓* top down), ⌘Z and ⇧⌘Z undo and redo,
 ⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. A node's *Link* (double click it)
 points it at a workspace, a PR or a step of the spec's checklist (pick one, or paste a `laki://ws/…` link or a PR's
 address): the drawing then shows its state under the label (working, asks you, idle, merged, open, failed, done), a
@@ -2895,7 +2897,8 @@ On unless Settings › General › *Pages* turns it off; the rail's My Desk (⌘
 overview of what's going on. *Add* puts one there (it can stay in the sidebar too: Settings › Extensions' place menu
 ticks every place it shows in). Drag a tile's head to put it anywhere on the grid (12 columns): gaps stay where you
 leave them, and a tile in the way moves down; Esc while you drag puts it back. Drag its corner to resize it (tiles
-below move down too). On a phone the tiles stand in one column: no drag, and the corner sets only the height. Laki
+below move down too), or *Expand* it over the window (Esc puts it back; what you did in it stays). The dot on its head is
+full while its data is fresh, hollow once it's two fetches late. On a phone the tiles stand in one column: no drag, and the corner sets only the height. Laki
 keeps each tile's place and size. A tile shows the extension's full view when it has one. Esc doesn't close it: it's a
 page to stay on.
 
@@ -3482,7 +3485,9 @@ title large at the top and small in the glass head once you scroll.
   Board's empty columns, the workspace and file strips, a diagram's lanes; by default those on the left from the bottom up, the
   rest from the top down; or all *Top to bottom*, or all *Bottom to top*), *Diff style* (Changes, Review and an ask's
   diff: *Filled*, the default, colors a changed line's text and row; *Quiet* keeps the code's own color on a light tint,
-  a bar at the line's edge and its + or − in color), *Empty page background* (its own card, each one
+  a bar at the line's edge and its + or − in color), *Change colors* (*Theme's*, its green and red, or *Blue and orange* for
+  added and deleted lines and for what went well or failed, if green and red look alike to you; every theme, light and
+  dark; a terminal's own colors stay), *Empty page background* (its own card, each one
   live in a tile: behind a workspace with no tabs, Welcome, *No workspace selected* and the New workspace page; *Stars*
   by default, *Stardust*, *Dots*, a *Net*, a *Grid* or *Fireflies*, which stir as the pointer passes: stars shift with
   it, stardust's tiny ones join into constellations near it, dots swell and take the accent, the net's knots move aside

@@ -1,0 +1,6 @@
+/* V32: the Preview's Compare sizes (CompareFrames.tsx, its own chunk) */
+.web-cap { position: absolute; top: 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); padding: 0 var(--sp-1); border: 0; border-radius: var(--r-s); background: none; font-size: var(--fs-1); white-space: nowrap; overflow: hidden; color: var(--muted); }
+.web-cap:hover { background: var(--hover); } .web-cap.on > b { color: var(--accent-ink); }
+.web-other { position: absolute; display: flex; transform-origin: top left; outline: 1px solid var(--line); background: var(--bg); }
+.web-other-pick { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; background: none; cursor: var(--cur-act); }
+.web-other-pick:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--accent) 8%, transparent); }

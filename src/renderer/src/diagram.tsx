@@ -6,14 +6,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   ReactFlow, ReactFlowProvider, Background, BackgroundVariant, Controls, Handle, Position, NodeResizer, BaseEdge,
   EdgeLabelRenderer, ConnectionMode, SelectionMode, addEdge, getSmoothStepPath, getBezierPath, getStraightPath, reconnectEdge,
-  useNodesState, useEdgesState, useReactFlow, useInternalNode, getNodesBounds, getViewportForBounds, ViewportPortal,
+  useNodesState, useEdgesState, useReactFlow, useInternalNode, getNodesBounds, getViewportForBounds, ViewportPortal, MiniMap, ControlButton, Panel,
 } from '@xyflow/react'
-import type { Node, Edge, NodeProps, EdgeProps, Connection, XYPosition, OnNodesChange } from '@xyflow/react'
+import type { Node, Edge, NodeProps, EdgeProps, Connection, XYPosition, OnNodesChange, FitViewOptions } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { toBlob } from 'html-to-image'
 import type { Diagram, DiagramEdge, DiagramNode } from './specmd'
 import { CONTAINERS, ENDS, LINES as LINE_KINDS, SEQ, layoutDiagram, refOk } from './specmd'
-import { ask, useNear } from './ui'
+import { ask, Icon as AppIcon, useNear } from './ui'
+import { type Guide, snap } from './snap'
 
 export type { Diagram }
 
@@ -776,27 +777,6 @@ export function straightened(nodes: FNode[], edges: FEdge[]): FNode[] {
   })
 }
 
-type Box = { x: number; y: number; w: number; h: number }
-export type Guide = { x1: number; y1: number; x2: number; y2: number }
-// Dragging one node: its left / center / right (top / middle / bottom) snaps to another node's within `tol`;
-// the guides are the lines it then shares with the others, drawn from it to them
-export function snap(b: Box, others: Box[], tol = 6): { x: number; y: number; guides: Guide[] } {
-  const xs = (o: Box) => [o.x, o.x + o.w / 2, o.x + o.w], ys = (o: Box) => [o.y, o.y + o.h / 2, o.y + o.h]
-  const nearest = (mine: number[], theirs: number[]) => {
-    let d = Infinity
-    for (const t of theirs) for (const m of mine) if (Math.abs(t - m) < Math.abs(d)) d = t - m
-    return Math.abs(d) <= tol ? d : 0
-  }
-  const x = b.x + nearest(xs(b), others.flatMap(xs)), y = b.y + nearest(ys(b), others.flatMap(ys))
-  const s = { ...b, x, y }
-  const guides: Guide[] = []
-  for (const o of others) {
-    for (const t of xs(o)) if (xs(s).some((m) => Math.abs(m - t) < 0.5)) guides.push({ x1: t, x2: t, y1: Math.min(s.y, o.y), y2: Math.max(s.y + s.h, o.y + o.h) })
-    for (const t of ys(o)) if (ys(s).some((m) => Math.abs(m - t) < 0.5)) guides.push({ y1: t, y2: t, x1: Math.min(s.x, o.x), x2: Math.max(s.x + s.w, o.x + o.w) })
-  }
-  return { x, y, guides }
-}
-
 async function exportPng(nodes: FNode[]): Promise<Blob | null> {
   const el = document.querySelector<HTMLElement>('.sd-modal .react-flow__viewport')
   if (!el || !nodes.length) return null
@@ -820,6 +800,22 @@ async function exportPng(nodes: FNode[]): Promise<Blob | null> {
     modal.classList.remove('exporting')
     for (const o of outlines) { o.style.fill = ''; o.style.stroke = '' }
   }
+}
+
+// V33: the zoom buttons, and a map of the whole diagram at the right: by itself once it has MAP_FROM shapes, else by its
+// button; a drag in it moves the view
+const MAP_FROM = 12
+function ZoomMap({ n, fit }: { n: number; fit?: FitViewOptions }) {
+  const [picked, setPicked] = useState<boolean>()
+  const on = picked ?? n >= MAP_FROM
+  return (
+    <>
+      <Controls showInteractive={false} fitViewOptions={fit}>
+        <ControlButton onClick={() => setPicked(!on)} title={on ? 'Hide the map' : 'Show a map of it all'} aria-label="Map" aria-pressed={on}><AppIcon name="map" size={12} /></ControlButton>
+      </Controls>
+      {on && <MiniMap pannable zoomable ariaLabel="The whole diagram" className="sd-map" nodeBorderRadius={4} />}
+    </>
+  )
 }
 
 type EditorProps = { value: Diagram; onSave: (d: Diagram, png: Blob | null) => Promise<void>; onCancel: () => void }
@@ -1024,42 +1020,6 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
         <button onClick={() => void close()} title="Close (asks first when something isn't saved)">Close</button>
         <button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
-      {/* a second row of one height: what the selection can do, or how the editor works */}
-      <div className="sd-toolbar sd-sel">
-        {/* what the selection can do: an arrow's ends, line and way; a node's shape, fill and layer */}
-        {selE.length > 0 && <>
-          <button onClick={flip} title="Turn the selected arrow around">Flip ⇄</button>
-          <select aria-label="Its start" title="What's drawn where the arrow starts" value={selE[0].data?.fromEnd ?? 'none'} onChange={(e) => arrows({ fromEnd: e.target.value })}>
-            {ENDS.map((k) => <option key={k} value={k}>start: {END_WORDS[k]}</option>)}</select>
-          <select aria-label="Its end" title="What's drawn where the arrow ends" value={selE[0].data?.toEnd ?? 'arrow'} onChange={(e) => arrows({ toEnd: e.target.value })}>
-            {ENDS.map((k) => <option key={k} value={k}>end: {END_WORDS[k]}</option>)}</select>
-          {kind !== 'sequence' && <select aria-label="Its line" title="How the arrow runs" value={selE[0].data?.line ?? 'step'} onChange={(e) => arrows({ line: e.target.value, bend: undefined })}>
-            {LINE_KINDS.map((k) => <option key={k} value={k}>line: {k}</option>)}</select>}
-          <button onClick={() => toggle('dashed')} title="Dashed selected edges">Dashed</button>
-          <button onClick={editLabel} title="Label the selected arrow (or double-click it)">Label</button>
-          {kind === 'sequence' && <button onClick={() => order(-1)} title="This message earlier">↑</button>}
-          {kind === 'sequence' && <button onClick={() => order(1)} title="This message later">↓</button>}
-        </>}
-        {selN.length > 0 && !catalog && <select aria-label="Shape" title="Make the selected another shape" value={selN[0].data.shape} onChange={(e) => reshape(e.target.value)}>
-          {[...new Set([...KINDS[kind].shapes, selN[0].data.shape])].map((k) => <option key={k} value={k}>{k}</option>)}</select>}
-        {selN.length + selE.length > 0 && <>
-          <button onClick={() => toggle('accent')} title="Highlight selected nodes/edges">Accent</button>
-          <button onClick={straighten} title="Line up selected nodes, or the ends of selected arrows, so arrows run straight">Straighten</button>
-        </>}
-        {selN.length > 0 && <>
-          <button onClick={() => layer(true)} title="Bring the selected to the front">Front</button>
-          <button onClick={() => layer(false)} title="Send the selected to the back">Back</button>
-          <span className="sd-fills" role="group" aria-label="Fill">
-            {['', ...Object.keys(FILLS)].map((f) => <button key={f} style={f ? { background: FILLS[f] } : undefined} title={f ? `Fill the selected: ${f}` : 'No fill'}
-              aria-label={f ? `Fill ${f}` : 'No fill'} onClick={() => fill(f)} />)}
-          </span>
-        </>}
-        {selN.length + selE.length === 0 && (catalog
-          ? <span className="hint">drag components from the left · dbl-click to edit its text (<b>*</b> marks the current item) · select one: <b>Accent</b> (primary, checked, on), layers, fill · drag a dot: arrow · drag an edge or corner: resize · <kbd>⌘C</kbd> / <kbd>⌘V</kbd> copy, paste · <kbd>⌘Z</kbd> undo · <kbd>Del</kbd> delete</span>
-          : <span className="hint">
-            dbl-click canvas <b>+{KINDS[kind].def}</b> · <kbd>Tab</kbd> / click dot: add connected · drag a dot: arrow · select an arrow: its ends, line, <b>Flip</b>; drag its end to another node · dbl-click edit · <kbd>Space</kbd>+drag pan · <kbd>⌘D</kbd> duplicate · <kbd>⌘Z</kbd> undo · <kbd>Del</kbd> delete
-          </span>)}
-      </div>
       <div className="sd-body">
       {catalog && <Catalog onAdd={add} />}
       <Spawn.Provider value={spawn}>
@@ -1085,7 +1045,43 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
         snapToGrid snapGrid={[8, 8]} deleteKeyCode={['Backspace', 'Delete']} fitView={init.nodes.length > 0} fitViewOptions={{ maxZoom: 1.2 }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1} />
-        <Controls showInteractive={false} />
+        {/* V33: a glass capsule over the canvas: what the selection can do, or how the editor works. Its clicks and keys are its own (nopan: React Flow's word for it) */}
+        <Panel position="top-center" className="sd-toolbar sd-sel sd-float capsule nopan nowheel">
+          {/* what the selection can do: an arrow's ends, line and way; a node's shape, fill and layer */}
+          {selE.length > 0 && <>
+            <button onClick={flip} title="Turn the selected arrow around">Flip ⇄</button>
+            <select aria-label="Its start" title="What's drawn where the arrow starts" value={selE[0].data?.fromEnd ?? 'none'} onChange={(e) => arrows({ fromEnd: e.target.value })}>
+              {ENDS.map((k) => <option key={k} value={k}>start: {END_WORDS[k]}</option>)}</select>
+            <select aria-label="Its end" title="What's drawn where the arrow ends" value={selE[0].data?.toEnd ?? 'arrow'} onChange={(e) => arrows({ toEnd: e.target.value })}>
+              {ENDS.map((k) => <option key={k} value={k}>end: {END_WORDS[k]}</option>)}</select>
+            {kind !== 'sequence' && <select aria-label="Its line" title="How the arrow runs" value={selE[0].data?.line ?? 'step'} onChange={(e) => arrows({ line: e.target.value, bend: undefined })}>
+              {LINE_KINDS.map((k) => <option key={k} value={k}>line: {k}</option>)}</select>}
+            <button onClick={() => toggle('dashed')} title="Dashed selected edges">Dashed</button>
+            <button onClick={editLabel} title="Label the selected arrow (or double-click it)">Label</button>
+            {kind === 'sequence' && <button onClick={() => order(-1)} title="This message earlier">↑</button>}
+            {kind === 'sequence' && <button onClick={() => order(1)} title="This message later">↓</button>}
+          </>}
+          {selN.length > 0 && !catalog && <select aria-label="Shape" title="Make the selected another shape" value={selN[0].data.shape} onChange={(e) => reshape(e.target.value)}>
+            {[...new Set([...KINDS[kind].shapes, selN[0].data.shape])].map((k) => <option key={k} value={k}>{k}</option>)}</select>}
+          {selN.length + selE.length > 0 && <>
+            <button onClick={() => toggle('accent')} title="Highlight selected nodes/edges">Accent</button>
+            <button onClick={straighten} title="Line up selected nodes, or the ends of selected arrows, so arrows run straight">Straighten</button>
+          </>}
+          {selN.length > 0 && <>
+            <button onClick={() => layer(true)} title="Bring the selected to the front">Front</button>
+            <button onClick={() => layer(false)} title="Send the selected to the back">Back</button>
+            <span className="sd-fills" role="group" aria-label="Fill">
+              {['', ...Object.keys(FILLS)].map((f) => <button key={f} style={f ? { background: FILLS[f] } : undefined} title={f ? `Fill the selected: ${f}` : 'No fill'}
+                aria-label={f ? `Fill ${f}` : 'No fill'} onClick={() => fill(f)} />)}
+            </span>
+          </>}
+          {selN.length + selE.length === 0 && (catalog
+            ? <span className="hint">drag components from the left · dbl-click to edit its text (<b>*</b> marks the current item) · select one: <b>Accent</b> (primary, checked, on), layers, fill · drag a dot: arrow · drag an edge or corner: resize · <kbd>⌘C</kbd> / <kbd>⌘V</kbd> copy, paste · <kbd>⌘Z</kbd> undo · <kbd>Del</kbd> delete</span>
+            : <span className="hint">
+              dbl-click canvas <b>+{KINDS[kind].def}</b> · <kbd>Tab</kbd> / click dot: add connected · drag a dot: arrow · select an arrow: its ends, line, <b>Flip</b>; drag its end to another node · dbl-click edit · <kbd>Space</kbd>+drag pan · <kbd>⌘D</kbd> duplicate · <kbd>⌘Z</kbd> undo · <kbd>Del</kbd> delete
+            </span>)}
+      </Panel>
+        <ZoomMap n={nodes.length} />
         <ViewportPortal><svg className="sd-guides" aria-hidden>{guides.map((g, i) => <line key={i} {...g} />)}</svg></ViewportPortal>
         <Heads />
       </ReactFlow>
@@ -1129,7 +1125,7 @@ export function DiagramViewer({ value, onClose, onNodeClick: click, title }: Vie
             zoomOnDoubleClick={false} proOptions={{ hideAttribution: true }} {...clicks(onNodeClick)}
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1} />
-            <Controls showInteractive={false} fitViewOptions={FILL} />
+            <ZoomMap n={nodes.length} fit={FILL} />
             <Heads />
           </ReactFlow>
         </ReactFlowProvider>

@@ -5,6 +5,7 @@ import { type CSSProperties, useState } from 'react'
 import type { ProjectLook, SideLook } from '../../shared/types'
 import { UI_FONTS } from './themes'
 import { Glyph } from './Glyph'
+import { Says } from './SettingsKit'
 import { Icon, type MenuItem, ON, useMenu } from './ui'
 
 // Settings › Appearance › Project names: what's not the theme's goes on the sidebar, as data-ph-* (styles.css) and
@@ -276,5 +277,20 @@ export function CssGuide({ onAdd, open }: { onAdd: (css: string) => void; open: 
         ))}
       </div>
     </details>
+  )
+}
+
+// V31: Change colors: the theme's green and red, or a blue and an orange that don't need telling them apart (themes.ts
+// changePair); two lines as they look now
+export function ChangeColors({ on, set }: { on: boolean; set: (on: boolean) => void }) {
+  return (
+    <div className="change-colors" role="radiogroup" aria-label="Change colors">
+      <Says title="Change colors" hint="Added and deleted lines, and what went well or failed: the theme's green and red, or blue and orange, easier to tell apart if green and red look alike to you. A terminal's own colors stay" />
+      <div className="seg">
+        <button type="button" role="radio" aria-checked={!on} className={on ? '' : 'on'} onClick={() => set(false)}>Theme's</button>
+        <button type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => set(true)}>Blue and orange</button>
+      </div>
+      <pre className="change-swatch" aria-hidden><span className="del">{'- return 1'}</span><span className="add">{'+ return 2'}</span></pre>
+    </div>
   )
 }

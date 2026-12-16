@@ -1165,6 +1165,7 @@ export type Settings = {
   motion?: 'high' | 'low' | 'none' // Appearance's Animations (themes.ts' Paint, html[data-motion]): more of them, the usual (unset), or none
   backdrop?: 'stars' | 'dust' | 'dots' | 'net' | 'grid' | 'fireflies' | 'none' // Appearance's Empty page background (Backdrop.tsx): behind an empty pane and the New workspace page (unset: stars)
   clock?: '12' | '24' // Appearance's Time (renderer text.ts clock, hc): 12- or 24-hour times everywhere (unset: the Mac's, else the language's)
+  diffPalette?: 'theme' | 'blue-orange' // V31: Appearance's Change colors: added and deleted lines, done and failed, in blue and orange (unset, theme: the theme's green and red)
   diffLook?: 'quiet' // Appearance's Diff style (themes.ts' Paint, html[data-diff]): Quiet, the code's own color on a light tint with a bar at the edge (unset: Filled)
   vertText?: 'down' | 'up' // Appearance's Vertical text (themes.ts' Paint, --vt): every sideways label read top to bottom or bottom to top (unset: each its own)
   prPrompts?: Partial<Record<FixWhat, string>> // over PR_PROMPTS (unset or blank: the default)

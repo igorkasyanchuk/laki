@@ -429,6 +429,22 @@ export const SIZES: [string, number, number][] = [
   ['HD', 1280, 720],
   ['Full HD', 1920, 1080],
 ]
+// V32: Compare sizes: up to three of them side by side in the panel, at one scale (so they compare), in its middle: each
+// one's place and that scale. Too narrow for all (under COMPARE_MIN): fewer, the widest left out first. cap: the height
+// the captions take
+export const COMPARE: [string, number, number][] = [['iPhone', 393, 852], ['iPad', 768, 1024], ['Desktop', 1440, 900]]
+export const COMPARE_MIN = 0.15
+const COMPARE_GAP = 12
+export type Fitted = { name: string; w: number; h: number; k: number; x: number }
+export function fitSizes(panelWidth: number, panelHeight: number, presets: [string, number, number][], cap = 22): Fitted[] {
+  let l = presets.slice(0, 3)
+  const scale = () => Math.min(1, (panelWidth - COMPARE_GAP * (l.length + 1)) / l.reduce((a, p) => a + p[1], 0), (panelHeight - cap - COMPARE_GAP) / Math.max(...l.map(p => p[2])))
+  if (!l.length || panelWidth <= 0 || panelHeight <= 0) return []
+  while (l.length > 1 && scale() < COMPARE_MIN) l = (widest => l.filter(p => p !== widest))(l.reduce((a, b) => (b[1] > a[1] ? b : a)))
+  const k = Math.max(0.05, scale())
+  let x = Math.max(0, (panelWidth - l.reduce((a, p) => a + p[1] * k, 0) - COMPARE_GAP * (l.length - 1)) / 2)
+  return l.map(([name, w, h]) => (at => ((x += w * k + COMPARE_GAP), at))({ name, w, h, k, x }))
+}
 // a typed size: 1440x900, 1440×900, 1440 900 (each 200 to 4000 px)
 export function parseSize(s: string): [number, number] | null {
   const m = /^\s*(\d{3,4})\s*[x×*, ]\s*(\d{3,4})\s*$/i.exec(s)

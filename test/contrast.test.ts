@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { GLASS_LEVELS, MATERIAL, SEL_A, SEL_A_LIGHT, SURFACE, THEMES, accentFits, glassLevelOf, glassOf, onAccent, contrast as ratio, materialInk, pickTint, readable, selAlpha, surfaceAlpha } from '../src/renderer/src/themes.ts'
+import { GLASS_LEVELS, MATERIAL, SEL_A, SEL_A_LIGHT, SURFACE, THEMES, accentFits, changePair, glassLevelOf, glassOf, onAccent, contrast as ratio, materialInk, pickTint, readable, selAlpha, surfaceAlpha } from '../src/renderer/src/themes.ts'
 
 // what sits on what, and how much it needs: 4.5 for text, hints and status words alike (3.5 for a hint on the selection;
 // 2.5 for a status mark there: its shape tells it too); a selection, a hovered row and a line need only to show
@@ -72,6 +72,17 @@ test('contrast: every theme is readable', () => {
       for (const under of [...bg, c.panel, c.raised]) need(`Quiet diff row (${k})`, c.fg, over(ink.slice(0, 7) + '17', under), 4.5)
       need(`Quiet word mark (${k})`, c.fg, over(ink.slice(0, 7) + '26', over(ink.slice(0, 7) + '17', c.panel)), 4.5)
     }
+    // V31: Change colors' blue and orange, over every theme: as text (done, failed) wherever it is, and the page's text on
+    // their tints and word marks
+    const pair = changePair(!!t.light, [...bg, ...side, c.panel, c.raised])
+    for (const [k, x] of Object.entries(pair)) {
+      on(`blue and orange (${k})`, x, [...bg, ...side, c.panel, c.raised], 4.5)
+      need(`blue and orange ${k} on its tint`, x, over(`${x}1f`, c.panel), 3.5)
+      for (const under of [...bg, c.panel, c.raised]) need(`blue and orange Quiet row (${k})`, c.fg, over(`${x}17`, under), 4.5)
+      need(`blue and orange word mark (${k})`, c.fg, over(`${x}26`, over(`${x}1f`, c.panel)), 4.5)
+    }
+    const blue = (h: string) => rgb(h)[2] - rgb(h)[0] // above 0: bluer than red
+    if (!(blue(pair.add) > 20 && blue(pair.del) < -20)) bad.push(`${t.name}: blue and orange are ${pair.add} and ${pair.del}: not told apart`)
     // Needs you's choices (styles.css, the default look and Frosted): the text on a fill of it (7%, its hover 11%) or of
     // the accent (22%, 30%) over the card (raised)
     // (themes.ts pickTint, its hover's; the rest 6 less, 22% at most)

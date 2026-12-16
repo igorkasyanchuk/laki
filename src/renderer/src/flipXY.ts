@@ -4,7 +4,7 @@
 // edge) flies as a copy over the page; else it's moved itself. Skipped as moving() says (Motion: None, Reduce motion,
 // the window away), a drag in it, the box itself resized since. held: the one under the pointer, never moved. ponytail: a
 // column scrolled since its last change starts its cards from where they were then, as useFlip does
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { type Spot, flipMovesXY } from './flip'
 import { moving } from './motion'
 import { liftCopy } from './ui'
@@ -13,6 +13,14 @@ const LIFT = 'var(--lift-2)'
 export function useFlipXY(ref: { current: HTMLElement | null }, key: string, held?: string) {
   const last = useRef<{ key: string; w: number; at: Map<string, Spot> }>({ key: '', w: 0, at: new Map() })
   const run = useRef(new Map<string, { a: Animation; end: () => void }>())
+  // V34: gone in the middle of one (the Board left): its copy is on the page itself, so it goes too, and no end comes later
+  useEffect(() => () => {
+    for (const { a, end } of [...run.current.values()]) {
+      a.onfinish = null
+      a.cancel()
+      end()
+    }
+  }, [])
   useLayoutEffect(() => {
     const box = ref.current
     if (!box || last.current.key === key) return

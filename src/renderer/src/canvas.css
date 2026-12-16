@@ -7,6 +7,7 @@
 .cv { position: relative; flex: 1; min-height: 0; overflow: hidden; background: color-mix(in srgb, var(--fg) 6%, var(--bg)); cursor: grab; touch-action: none; outline: none; }
 .cv:active { cursor: grabbing; }
 .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.cv-guides { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; } .cv-guides line { stroke: var(--accent); stroke-width: calc(1px / var(--cvz, 1)); stroke-dasharray: calc(4px / var(--cvz, 1)); }
 .cv-frame { position: absolute; background: white; box-shadow: var(--lift-2); cursor: default; }
 .cv-frame.on { box-shadow: var(--lift-2), 0 0 0 calc(var(--sp-1) / 2 / var(--cvz, 1)) color-mix(in srgb, var(--accent) 45%, transparent); }
 .cv-frame.live { box-shadow: var(--lift-2), 0 0 0 calc(var(--sp-1) / 2 / var(--cvz, 1)) var(--running); }
