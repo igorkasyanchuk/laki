@@ -452,23 +452,26 @@ export const BOT_KEY = 'rig-bot-key'
 // a fake OpenRouter: each request to `answers`' next (or what `answer` gives for its body), recorded
 export async function openrouter(t: { after: (f: () => void) => void }, answers: object[], answer?: (body: any) => object) {
   const hits: { auth?: string; title?: string; url?: string; body: any }[] = []
+  // its waits: none holds the test's process open (E11: a 60 s delay did, long after the last test), cleared as it ends
+  const timers = new Set<NodeJS.Timeout>()
+  const wait = (ms: number) => new Promise<void>(ok => { const x = setTimeout(() => (timers.delete(x), ok()), ms).unref(); timers.add(x) })
   const srv = createServer(async (q, r) => {
     let body = ''
     for await (const c of q) body += c
     hits.push({ auth: q.headers.authorization, title: q.headers['x-title'] as string | undefined, url: q.url, body: JSON.parse(body) })
     const a = (answer ? answer(hits.at(-1)!.body) : answers[hits.length - 1]) ?? { error: { message: 'no more answers' } }
     if ('slow' in a) return // never answers: a stop ends it
-    if ('delay' in a) await new Promise(ok => setTimeout(ok, Number(a.delay))) // answers that much later
+    if ('delay' in a) await wait(Number(a.delay)) // answers that much later
     if ('sse' in a) {
       // A7: a streamed answer, a chunk at a time (gap ms apart), after a keep-alive comment
       r.writeHead(200, { 'content-type': 'text/event-stream' }).write(': OPENROUTER PROCESSING\n\n')
-      for (const c of a.sse as object[]) await new Promise(ok => setTimeout(ok, Number((a as any).gap ?? 120))), r.write(`data: ${JSON.stringify(c)}\n\n`)
+      for (const c of a.sse as object[]) await wait(Number((a as any).gap ?? 120)), r.write(`data: ${JSON.stringify(c)}\n\n`)
       return void r.end('data: [DONE]\n\n')
     }
     r.writeHead('status' in a ? Number(a.status) : 'error' in a ? 400 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(a))
   })
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
-  t.after(() => (srv.closeAllConnections(), srv.close()))
+  t.after(() => (timers.forEach(clearTimeout), srv.closeAllConnections(), srv.close()))
   return { hits, answers, url: `http://127.0.0.1:${(srv.address() as AddressInfo).port}` } // answers: a test adds to it as it goes
 }
 export const reply = (message: object, usage = { prompt_tokens: 100, completion_tokens: 10, cost: 0.002 }) => ({ model: 'anthropic/claude-sonnet-5.5', choices: [{ message }], usage })
