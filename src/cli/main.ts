@@ -10,6 +10,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
 import { diagRedact } from '../shared/secrets.ts'
+import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { AI_BACKENDS, type BotTask, type BotView } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
@@ -24,7 +25,7 @@ import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
 import { askAgent, browseSteps, groupDefaults, guideOf, GUIDES, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
-import { blockName, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
+import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { COMMON, UI, UI_SAMPLES, type UiProblem, type UiType } from '../shared/widgetUi.ts'
@@ -46,7 +47,7 @@ const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again):
 const wsRefs: string[] = [] // laki events' --ws, again and again
 const VALUED = new Set(['schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -243,9 +244,10 @@ function flowCheck(paths: string[]) {
     const d = dirname(file)
     const read = (id: string) => (existsSync(join(d, `${id}.md`)) ? readFileSync(join(d, `${id}.md`), 'utf8') : undefined)
     const find = filesFinder(() => readdirSync(d).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)), read)
-    return { file, name: workflow.name, problems: [...problems, ...check(workflow, { find })] }
+    const bad = [...problems, ...check(workflow, { find })]
+    return { file, name: workflow.name, problems: bad, ...((h => h.length && { warnings: h })(bad.length ? [] : boolTests(workflow)) || {}) } // W16: it runs as it is, said
   })
-  out(r, r.map(x => [`${x.problems.length ? '✗' : '✓'} ${x.name}  ${x.file}`, ...x.problems.map(p => `  ${p}`)].join('\n')).join('\n'))
+  out(r, r.map(x => [`${x.problems.length ? '✗' : '✓'} ${x.name}  ${x.file}`, ...x.problems.map(p => `  ${p}`), ...(x.warnings ?? []).map(p => `  warning: ${p}`)].join('\n')).join('\n'))
   if (r.some(x => x.problems.length)) process.exitCode = 1
 }
 
@@ -521,8 +523,15 @@ async function main() {
       return out(list.map(s => ({ ...s, notes: notes(s) })), list.length ? list.map(s => `${s.agent.padEnd(9)} ${s.name.padEnd(24)} ${kb(s.bytes).padStart(9)}  ~${String(s.approxTokens).padStart(6)} tokens  ${s.at}${(n => (n.length ? `  (${n.join(', ')})` : ''))(notes(s))}`).join('\n') : 'No skills in any agent.')
     }
     case 'backup': {
-      if (!rest[0]) throw new Error('usage: laki backup <file.tgz>')
-      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> } }>('dataBackup', { file: resolve(rest[0]), from: caller() })
+      if (!rest[0]) throw new Error('usage: laki backup <file.tgz> [--artifacts] [--dry-run]')
+      const artifacts = !!flags.artifacts
+      if (artifacts || flags['dry-run']) {
+        const { artifacts: a } = await rpc<{ artifacts: { files: number; bytes: number } }>('dataBackup', { dryRun: true, from: caller() })
+        const said = `the workspaces' artifacts: ${a.files} file${a.files === 1 ? '' : 's'}, ${(a.bytes / 1e6).toFixed(1)} MB before packing`
+        if (flags['dry-run']) return out(a, `${said}${artifacts ? '' : ' (--artifacts adds them)'}. Nothing written.`)
+        if (!flags.json) console.error(`With ${said}…`)
+      }
+      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
       return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k}`).join(', ')}`)
     }
     case 'uninstall': {
@@ -1089,8 +1098,8 @@ async function main() {
       }
       if (!['send', 'delete', 'rm'].includes(sub)) unknown('drafts', sub)
       if (!ids.length) throw new Error(`usage: laki drafts ${sub} <tab>… (laki drafts lists them)`)
-      const r: { tab: string; error?: string; queued?: boolean }[] = await rpc(sub === 'send' ? 'draftSend' : 'draftRm', { tabs: ids })
-      return out(r, r.map(d => `${d.tab}: ${d.error ?? (sub === 'send' ? (d.queued ? 'queued behind its turn' : 'sent') : 'deleted')}`).join('\n'))
+      const r: { tab: string; error?: string; queued?: boolean; text?: string }[] = await rpc(sub === 'send' ? 'draftSend' : 'draftRm', { tabs: ids })
+      return out(r, r.map(d => `${d.tab}: ${d.error ?? (sub === 'send' ? (d.queued ? 'queued behind its turn' : 'sent') : d.text?.trim() ? `deleted. It said:\n${d.text}` : 'deleted')}`).join('\n'))
     }
     case 'sync': {
       // laki sync [status] | now|pull|push [--send] | connect <owner/name|git URL> [--first merge|theirs] | create <name>
@@ -1365,6 +1374,13 @@ async function main() {
     case 'diff': {
       const d = await rpc('diff', { ws: rest[0], uncommitted: !!flags.uncommitted }) // --uncommitted: against HEAD
       return out(d, d.diff)
+    }
+    case 'overlaps': {
+      // A31: another worktree of the project, or its base, changing the same lines, now (the radar on or not)
+      const ws = !rest[0] || rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
+      if (!ws) throw new Error('usage: laki overlaps [<ws>|.] (. only in a Laki tab)')
+      const cs = await rpc<Collision[]>('overlapCheck', { ws, from: caller() })
+      return out(cs, overlapLines(cs, cs.length ? await rpc<View>('state') : { workspaces: [], tabs: [] }))
     }
     case 'artifacts': {
       // A24: a workspace's artifacts (. the tab's own): its files and links, or one's text (laki_artifacts' rules)

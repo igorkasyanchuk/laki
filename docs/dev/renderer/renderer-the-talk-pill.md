@@ -95,6 +95,7 @@
   `talkingOver` cancels the speech; else the mic opens after. Esc or the key (but in an `answer`): `endConvo`. Nothing
   kept: each utterance goes through `talk-text` as the single message's. `test:ui`'s `talk-convo`: one turn (the smoke's
   utterance ends by itself), counted, sent, listening again. Tested in `test/talk.test.ts` and `test/speak.test.ts`.
+  B8, a workflow's question instead: renderer-phones.md, the island.
 - **Route by first words** (Q5, `settings.voice.route`, unset on; `aiWord`): shared/talk.ts `routeOf` (pure, tested
   in `test/talk.test.ts`). Q5b first, the talk pill's only (`note`, `todo`: `voice.routeNote`, `routeTodo`, unset on;
   the Say it window passes them off): `NOTE_WORD` (note, нотатка, замітка) and `TODO_IN` / `TODO_AT` (to-do, todo,

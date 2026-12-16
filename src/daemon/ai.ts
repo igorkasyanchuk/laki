@@ -26,14 +26,15 @@ import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
 import type { BotFallback, MemoryFrom, Workspace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
-import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
+import { APPLE_NAME, type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { batchOf, batchPicks, batchReply, batchText } from './askBatch.ts'
-import { LAKI_OP, LAKI_WHY, PERM_WHY, permShows, toolKey, toolOk } from './permCard.ts'
+import { LAKI_OP, LAKI_WHY, PERM_WHY, permShows, toolKey, toolKeyLabel, toolOk } from './permCard.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
@@ -287,7 +288,8 @@ export function aiMayAlert(chat?: string) {
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
-  memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+  memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
+  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -321,8 +323,8 @@ function thread(id = ''): Thread {
   const j = readJson<{ chat?: unknown; resume?: Thread['resume']; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
   const t: Thread = { id, file, chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume ?? {}, at: Number(j.at) || Date.now(), ended: j.ended, ...(typeof j.sum?.text === 'string' && Number.isFinite(j.sum.upTo) && { sum: { upTo: j.sum.upTo!, text: j.sum.text } }) }
   const local = aiHooks.local
-  const kept = Array.isArray(j.queued) ? (j.queued as Partial<Queued>[]).filter(q => q && typeof q.text === 'string').slice(0, QUEUE_MAX) : []
-  if (local && kept.length) t.queue = kept.map(q => ({ text: q.text!, images: (Array.isArray(q.images) ? q.images : []).filter((x): x is string => typeof x === 'string' && imageOk(x)), ...(typeof q.context === 'string' && { context: q.context }), rpc: local }))
+  const kept = Array.isArray(j.queued) ? (j.queued as Partial<Queued>[]).filter(q => q && typeof q.text === 'string').slice(0, 2 * QUEUE_MAX) : [] // the queue, and what had just left it (going)
+  if (local && kept.length) t.queue = kept.map(q => ({ text: q.text!, images: (Array.isArray(q.images) ? q.images : []).filter((x): x is string => typeof x === 'string' && imageOk(x)), ...(typeof q.context === 'string' && { context: q.context }), ...(typeof q.target === 'string' && { target: q.target }), ...(typeof q.origin === 'string' && { origin: q.origin }), ...(q.laki === true && { laki: true }), rpc: local }))
   for (const m of t.chat) if (m.ask?.perm && m.ask.picked === undefined) m.ask.picked = 'Not answered' // its agent ended with the daemon
   // a Yes to several the daemon ended in the middle of: the one under way, and the ones it never got to, say so
   for (const m of t.chat) if (m.ask?.picked !== undefined) for (const i of m.ask.act?.items ?? []) if (!i.said || i.said === '…') i.said = i.said ? 'not known: Laki quit meanwhile' : 'not done: Laki quit meanwhile'
@@ -335,9 +337,9 @@ function thread(id = ''): Thread {
 export const aiResume = () => void (Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
 function changed(t: Thread) {
   t.chat = t.chat.slice(-KEEP)
-  const queued = t.queue?.filter(q => q.rpc === aiHooks.local).map(({ text, images, context }) => ({ text, images, ...(context && { context }) }))
+  const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
-    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued?.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
+    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
   if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
   const p = parts.get(t.id)
@@ -360,7 +362,8 @@ function partOut(id: string, text: string) {
 }
 const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? { seq: p.seq, partial: p.sent } : undefined))(parts.get(t.id))
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
-const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }) }), changed(t))
+const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (role === 'user' && (t.going = undefined), t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }) }), changed(t))
+const unsay = (t: Thread, m: AiMsg) => void (t.chat = t.chat.filter(x => x !== m)) // R43: said again at the chat's end, or queued
 const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
 
 // R11: a bot's chat as botRotate weighs it; aiRotate: the chat it ends kept in <bot>/chats/<when>.json (Previous chats),
@@ -596,7 +599,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */ }, rpc: Rpc): Promise<{ text?: string; queued?: number; cost?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -616,6 +619,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (p.queue && (busy.has(t.id) || elsewhere)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
     t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
+    if (was) unsay(t, was)
     changed(t)
     return { queued: t.queue.length }
   }
@@ -633,7 +637,9 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // A26: Dispatch: a router's main chat, the user's own message (no other bot's, routine's, Laki's or client's): where it
   // goes first; there, no turn here
   if (bot?.router && t.id === botChat(bot.id) && !from && !p.sender && !p.laki && !answering && p.target !== 'here') { // here: the user's Answer here (botRoute.ts place)
-    const r = await dispatch(bot, t.id, ask, images, p.target, o => aiAsk(o, rpc), usd => botSpend(t.id, usd))
+    const r = await dispatch(bot, t.id, ask, images, p.target, (o, was) => aiAsk(o, rpc, was), usd => botSpend(t.id, usd))
+    const m = r?.here // it's in the chat already: the turn takes it over, or, refused, it goes (who sent it has the error and its words)
+    if (m) return aiAsk({ ...p, target: 'here' }, rpc, m).finally(() => m.routing && t.chat.includes(m) && (unsay(t, m), changed(t), setImmediate(() => drain(t)))) // no turn whose end sends what waited
     if (r) setImmediate(() => drain(t))
     if (r?.stopped) throw new Error('stopped') // as a turn's own Stop ends
     if (r) return r
@@ -658,6 +664,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     busy.delete(t.id)
     throw e
   }
+  if (was) unsay(t, was)
   say(t, 'user', ask, images, p.laki)
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
   Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
@@ -718,7 +725,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
 // Mac's rpc (its tools kept to its projects)
 // A26: botRoute.ts' way into a chat (a not-sure card's 10 minutes: asked on the Mac's rpc)
 export const routeInner: RouteInner = {
-  ask: o => (aiHooks.local ? aiAsk(o, aiHooks.local) : Promise.reject(new Error("the Mac's rpc isn't set yet"))),
+  ask: (o, was) => (aiHooks.local ? aiAsk(o, aiHooks.local, was) : Promise.reject(new Error("the Mac's rpc isn't set yet"))),
+  quitting: () => quitting,
   say: (chat, role, text, images, laki) => (say(thread(chat), role, text, images, laki), thread(chat).chat.at(-1)!),
   msgs: chat => thread(chat).chat,
   changed: chat => changed(thread(chat)),
@@ -751,12 +759,15 @@ function drain(t: Thread) {
   const q = t.queue ?? []
   const n = (b => !!b?.router && t.id === botChat(b.id))(botOf(t.id)) ? 1 : q.findIndex(x => x.rpc !== q[0].rpc || x.origin !== q[0].origin || !!x.laki !== !!q[0].laki) // one sender's in a row: never the user's word for another's; a router's main chat (A26): one at a time, each routed
   const next = q.splice(0, n < 0 ? q.length : n)
+  t.going = next.length ? next : undefined // R43: kept in the chat's file until its ask has it in the chat (say)
   changed(t)
   if (!next.length) return
   const text = next.map(q => q.text).filter(Boolean).join('\n\n')
+  const was = t.chat.findLast(m => m.role === 'user')
   setImmediate(() =>
-    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).catch(e => {
-      if (t.chat.findLast(m => m.role === 'user')?.text === text) return // it asked: its end went on to the rest
+    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).finally(() => t.going === next && ((t.going = undefined), changed(t))).catch(e => {
+      const last = t.chat.findLast(m => m.role === 'user')
+      if (last !== was && last?.text === text) return // it asked: its end went on to the rest
       if (busy.has(t.id) || (b => !!b && !!aiWake.active(b) && aiWake.active(b) !== t.id)(botIdOf(t.id))) return void ((t.queue ??= []).unshift(...next), changed(t)) // its bot at work in another chat (A15): that turn's end sends it
       say(t, 'error', `Not sent (${(e as Error).message}): ${text}`)
       drain(t)
@@ -1101,6 +1112,25 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   // nothing of the user's: what it reads (a diff an agent wrote) can't steer a tool
   const userCfg = !!o.perm
   const backend: AiBackend = o.preset?.agent ?? o.via?.backend ?? s.backend ?? 'openrouter' // via: Settings › AI › Backends' Test
+  const apple = !agent && o.fast && !userCfg && !o.read && s.fastOn === 'apple' ? appleBin() : undefined // F18: none here (Linux, a build without it): as if off
+  if (apple) {
+    const c: AiCall = { at: Date.now(), backend: 'apple', model: 'on this Mac', in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
+    let said = ''
+    try {
+      said = await appleOnce(apple, o)
+      c.ok = true
+      return said
+    } catch (e) {
+      c.error = (e as Error).message
+      if (!s.fastElse || o.signal?.aborted) throw new Error(`${APPLE_NAME}: ${c.error}`)
+    } finally {
+      c.ms = Date.now() - c.at
+      o.onCall?.(c, said)
+      try {
+        logCall(c)
+      } catch {}
+    }
+  }
   const fast = (!agent && o.fast && s.fastModels?.[backend]?.trim()) || undefined // a quick helper's model (Settings › AI › Fast model)
   if (isAgent(backend) && !agentOn(state.settings, backend)) throw new Error(agentOffSaid(backend)) // a consult's, the Done check's, Laki AI's on it
   if (backend === 'openrouter' || backend === 'endpoint') return (r => (o.onCall?.({ at: Date.now(), backend, model: r.model ?? backend, in: 0, out: 0, ms: 0, tools: 0, ok: true, ask: o.ask.slice(0, 120), cost: r.cost }, r.text), r.text))(await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast, ...(o.via && { backend }) })) // onCall: its cost (R11's summary); ai-calls.jsonl has the rest
@@ -1207,6 +1237,9 @@ export async function aiBackends(): Promise<AiBackendRow[]> {
   add({ id: 'openrouter', backend: 'openrouter', label: AI_BACKENDS.openrouter, ready: hasKey(), ...(!hasKey() && { why: 'no API key: Settings › AI' }), pays: 'tokens', telegram: 'yes' })
   const ep = set.aiEndpoint
   add({ id: 'endpoint', backend: 'endpoint', label: AI_BACKENDS.endpoint, ready: !!(ep?.url && ep.model), ...(!(ep?.url && ep.model) && { why: 'no URL and model: Settings › AI › Your endpoint' }), pays: 'own', telegram: 'yes' })
+  const mine = appleBin()
+  const is = mine && (await appleState(mine))
+  if (is) rows.push({ id: 'apple', backend: 'apple', label: APPLE_NAME, ready: is === 'ready', ...(is !== 'ready' && { why: APPLE_WHY[is] }), pays: 'free', telegram: 'no', usedBy: set.ai?.fastOn === 'apple' ? ['Quick asks'] : [] })
   for (const agent of Object.keys(CLI_OF) as (keyof typeof CLI_OF)[]) {
     const cmd = CLI_OF[agent]
     const label = agent === 'pi' ? 'Pi' : AI_BACKENDS[agent]
@@ -1225,6 +1258,7 @@ export async function aiBackendTest(p: { id: string }): Promise<{ text: string; 
   if (!r) throw new Error(`no backend ${String(p.id)}`)
   if (r.backend === 'pi') throw new Error(r.why ?? "Pi can't run Laki AI")
   const at = Date.now()
+  if (r.backend === 'apple') return { text: (await appleOnce(appleBin()!, { system: 'Answer in one short line.', prompt: 'Say OK.' })).trim().slice(0, 300), ms: Date.now() - at }
   const text = await aiOnce({ prompt: 'Say OK, and the name of the model you are.', system: 'Answer in one short line.', ask: 'Test', via: { backend: r.backend, preset: r.preset } })
   return { text: text.trim().slice(0, 300), ms: Date.now() - at }
 }
@@ -1618,7 +1652,7 @@ async function boxOf(o: Opts, perm = false, read: () => (string | undefined)[] =
   if (!b?.level || b.level === 'laki') return undefined
   const box = botBox(b, o.backend, Object.values(cliAccount(o, o.backend)))
   const bridge = await mcpBridge(mcpServer(o.t.id, perm), nonce => secretFile(nonce, 'nonce'), c => own(c, 'Laki AI · laki mcp', 'ai')) // mcpBridge.ts: its laki mcp out of the sandbox, for the turn's nonce only
-  const more = await toolBridges(b, box, nonce => secretFile(nonce, 'nonce'), text => say(o.t, 'tool', `[Laki] Tools\n- ${text}`, undefined, true), c => own(c, `Laki AI · a tool of ${b.name}'s`, 'ai'))
+  const more = await toolBridges(b, o.t.id, box, nonce => secretFile(nonce, 'nonce'), text => say(o.t, 'tool', `[Laki] Tools\n- ${text}`, undefined, true), c => own(c, `Laki AI · a tool of ${b.name}'s`, 'ai'))
   const all = [bridge, ...Object.values(more)]
   return { ...box, level: b.level, bridge: { ...bridge, close: () => all.forEach(x => x.close()) }, tools: Object.fromEntries(Object.entries(more).map(([k, x]) => [k, x.server])), wrap: (cmd, args) => box.wrap(cmd, args, { read: [...read().filter((x): x is string => !!x), ...all.map(x => x.key)], sockets: all.map(x => x.path) }) }
 }
@@ -2031,9 +2065,9 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   if (p.origin && (m.ask.act || m.ask.perm || m.ask.questions)) throw new Error("a card acts: it's the user's to answer, in Laki")
   if (m.ask.perm) {
     const done = perms.get(m.ask.id)?.done
-    if (!done || AI_PERM[Number(p.n)] === undefined) throw new Error(done ? 'no such option' : 'it waits no more: ask again')
+    if (!done || m.ask.options[Number(p.n)] === undefined) throw new Error(done ? 'no such option' : 'it waits no more: ask again')
     done(Number(p.n))
-    return { allowed: Number(p.n) < 2 }
+    return { allowed: Number(p.n) < m.ask.options.length - 1 } // Deny is the last
   }
   if (t.ended) throw new Error('this chat ended: Continue it, or ask again') // a pick would start a new chat without the question
   // a question whose pick goes back to the model: its context is gone once you asked something else. One Laki acts on
@@ -2482,7 +2516,9 @@ export function aiHelp(p: { question?: string }) {
 // waiting on the pick (Always in this chat: that tool unasked until a new chat); no pick in PERM_WAIT, or the ask ends: no
 const PERM_WAIT = 280000 // under the MCP call's 5 minutes (MCP_TOOL_TIMEOUT)
 const perms = new Map<string, { chat: string; done: (n: number) => void }>() // a waiting ask's id: its chat, its pick (-1: none)
-export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string }): Promise<{ allow: boolean; message?: string }> | { allow: boolean; message?: string } {
+// by: 'claude', its permission prompt (a tool's name as it is); 'gate', a bot's server with a toolPolicy whose tool asks (A29,
+// botTools.ts toolGate): that one decides, so claude's own ask of it is let by here, and no Always, old or new, counts
+export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string }, by?: 'claude' | 'gate'): Promise<{ allow: boolean; message?: string }> | { allow: boolean; message?: string } {
   const t = asking(p.chat)
   const tool = String(p.tool ?? '').replace(/^mcp__/, '').slice(0, 100)
   if (!tool) throw new Error('a tool')
@@ -2490,10 +2526,14 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   const i = (p.input && typeof p.input === 'object' ? p.input : {}) as Record<string, unknown>
   const b = botOf(t.id)
   // Always for this bot: at Laki only, L1's laki_* asks alone (an entry from a level it had before stays that level's)
-  if (b?.allowTools?.some(x => toolOk(x, tool, i)) && (b.level || LAKI_OP.test(tool))) return { allow: true }
+  const held = b && by && b.tools?.find(x => x.toolPolicy && tool.startsWith(`${x.name}__`))
+  if (held && by === 'claude' && /^[\w-]+__[\w.-]+$/.test(tool)) return { allow: true }
+  if (!held && b?.allowTools?.some(x => toolOk(x, tool, i)) && (b.level || LAKI_OP.test(tool))) return { allow: true }
   const file = String(i.file_path ?? i.notebook_path ?? '')
   if (b?.level && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool) && !botWritable(b, file)) return { allow: false, message: `${file || 'that file'}: outside your work folder and Read & write folders. Write there, or start a workspace to change a project.` }
-  const options: string[] = b ? ['Allow once', 'Always for this bot', 'Deny'] : [...AI_PERM]
+  const keep = !held && b && toolKey(tool, i) // what Always for this bot would keep, said on its button (S37); none for a command asked each time
+  const options: string[] = b ? ['Allow once', ...(keep ? [`Always: ${toolKeyLabel(keep)}`] : []), 'Deny'] : [...AI_PERM]
+  const deny = options.length - 1
   const id = randomBytes(6).toString('hex')
   const { what, more } = permShows(i)
   const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what}\`` : ''}? ${LAKI_OP.test(tool) ? LAKI_WHY : PERM_WHY}${more}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
@@ -2504,10 +2544,10 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
       clearTimeout(timer)
       perms.delete(id)
       m.ask!.picked = options[n] ?? 'Not answered'
-      if (n === 1 && b) (b.allowTools = [...new Set([...(b.allowTools ?? []), toolKey(tool, i)])].slice(-50)), save()
-      else if (n === 1) (t.allowed ??= new Set()).add(tool)
+      if (n === 1 && keep) (b.allowTools = [...new Set([...(b.allowTools ?? []), keep])].slice(-50)), save()
+      else if (n === 1 && !b) (t.allowed ??= new Set()).add(tool)
       changed(t)
-      resolve(n === 0 || n === 1 ? { allow: true } : { allow: false, message: n === 2 ? 'The user said no: do without it, or ask them another way.' : 'The user did not answer: do without it.' })
+      resolve(n >= 0 && n < deny ? { allow: true } : { allow: false, message: n === deny ? 'The user said no: do without it, or ask them another way.' : 'The user did not answer: do without it.' })
     }
     const timer = setTimeout(() => done(-1), PERM_WAIT)
     perms.set(id, { chat: t.id, done })
@@ -2533,7 +2573,7 @@ export async function aiUsage(since: number) {
     const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
     const from = aiFromOf({ from: c.from, ask: String(c.ask ?? '') })
     const bot = typeof c.bot === 'string' ? c.bot : undefined
-    const plan = AI_CLIS.includes(c.backend) // a CLI's (an older line's too): its plan pays
+    const plan = c.backend !== 'apple' && AI_CLIS.includes(c.backend) // a CLI's (an older line's too): its plan pays
     const key = `${day}|${from}|${c.model}|${bot ?? ''}|${plan}`
     const x = sum.get(key) ?? (sum.set(key, { day, from, model: String(c.model ?? c.backend), tokens: 0, cost: 0, ...(bot && { bot }), ...(plan && { plan: true as const }) }), sum.get(key)!)
     x.tokens += (Number(c.in) || 0) + (Number(c.out) || 0)
@@ -2543,7 +2583,7 @@ export async function aiUsage(since: number) {
   return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e6) / 1e6 }))
 }
 // U12: each bot's Laki AI dollars since a time (its chat's calls; a plan's none)
-export const botsSpentSince = (since: number) => readCalls().reduce((m, c) => (c.bot && c.at >= since && !AI_CLIS.includes(c.backend) ? m.set(c.bot, (m.get(c.bot) ?? 0) + (Number(c.cost) || 0)) : m), new Map<string, number>())
+export const botsSpentSince = (since: number) => readCalls().reduce((m, c) => (c.bot && c.at >= since && c.backend !== 'apple' && !AI_CLIS.includes(c.backend) ? m.set(c.bot, (m.get(c.bot) ?? 0) + (Number(c.cost) || 0)) : m), new Map<string, number>())
 function readCalls(): AiCall[] {
   try {
     return readFileSync(callsPath, 'utf8')

@@ -260,3 +260,12 @@ test('#6 stripHidden: tag characters, zero-width ones and direction marks go, co
   ]
   for (const [s, text, removed] of cases) assert.deepEqual(stripHidden(s), { text, removed }, JSON.stringify(s))
 })
+
+test('V24 flipMovesXY: a card that went to another column moves both ways, and says it left its list; still ones and new ones no', async () => {
+  const { flipMovesXY } = await import('../src/renderer/src/flip.ts')
+  const was = new Map([['a', { x: 0, y: 30, in: 'working' }], ['b', { x: 0, y: 140, in: 'working' }], ['c', { x: 240, y: 30, in: 'done' }]])
+  const now = new Map([['b', { x: 0, y: 30, in: 'working' }], ['c', { x: 240, y: 30.4, in: 'done' }], ['a', { x: 240, y: 140, in: 'done' }], ['n', { x: 0, y: 140, in: 'working' }]])
+  assert.deepEqual(flipMovesXY(was, now), [{ id: 'b', dx: 0, dy: 110, left: false }, { id: 'a', dx: -240, dy: -110, left: true }])
+  assert.deepEqual(flipMovesXY(new Map(), now), [])
+  assert.equal(flipMovesXY(was, now, 1), null, 'too many: none glides')
+})

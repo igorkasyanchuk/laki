@@ -1,0 +1,9 @@
+/* LockCard.tsx: a lock file's change over its diff */
+.lock-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-5) var(--sp-4) var(--sp-3) /* under the sticky head's fade (--edge-fade) */; border-top: 1px solid var(--line); }
+.lock-card .row { flex-wrap: wrap; align-items: baseline; }
+.lock-card .row > * { flex: none; max-width: 100%; }
+.lock-card ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); max-height: 320px; overflow: auto; }
+.lock-card li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.lock-tag { padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1px solid currentColor; font-size: var(--fs-1); overflow-wrap: anywhere; }
+.lock-major { color: var(--waiting); }
+.lock-bad { color: var(--error); }

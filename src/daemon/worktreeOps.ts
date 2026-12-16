@@ -121,7 +121,7 @@ export async function spareMake(proj: Project) {
   sparing.add(proj.id)
   try {
     const head = await git(proj, 'rev-parse', 'HEAD')
-    if (existsSync(path)) await sparseAs(path, proj.paths) // F6: its project's folders as they are now
+    if (existsSync(path)) await sparseAs(proj, path, proj.paths) // F6: its project's folders as they are now
     if (existsSync(path)) return void ((await git({ path }, 'rev-parse', 'HEAD')) === head || (await git({ path }, ...SAFE_GIT, 'checkout', '--detach', head))) // the checkout moved on: there again
     if (!(await onPower())) return
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -139,7 +139,7 @@ export async function spareTake(proj: Project, path: string, branch: string, bas
   const spare = sparePath(proj)
   if (!state.settings?.spareWorktree || proj.host || sparing.has(proj.id) || !existsSync(spare)) return false
   try {
-    await sparseAs(spare, proj.paths) // F6: changed since it was made
+    await sparseAs(proj, spare, proj.paths) // F6: changed since it was made
     await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'move', spare, path))
     await git({ path }, ...SAFE_GIT, 'switch', '-c', branch, ...(noTrack ? ['--no-track'] : []), base)
     return true

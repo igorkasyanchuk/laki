@@ -149,7 +149,8 @@
 .bot-tool-ok { border-color: color-mix(in srgb, var(--done) 45%, var(--line)); color: var(--done); white-space: nowrap; }
 .bot-tool-err { margin-top: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bot-tool-list { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 240px; margin: var(--sp-2) 0 0; padding: 0 var(--sp-4); overflow: auto; list-style: none; }
-.bot-tool-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-tool-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: var(--sp-2); }
+.bot-tool-list li > .seg { flex: none; }
 /* the list's right edge: drag to resize (Bots.tsx), a line in the accent while over it, as the sidebar's */
 .bots-handle { position: relative; z-index: 5; flex: none; width: 6px; margin: 0 -3px; cursor: col-resize; }
 .bots-handle:hover, .bots-handle:active, .bots-handle:focus-visible { outline: none; background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; }
@@ -180,6 +181,18 @@
 .bot-dock-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .bot-dock-pager { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .bot-dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* U37: what goes on in the background, over the composer: a line, its rows under it */
+.bot-live { margin: 0 auto var(--sp-2); width: min(100%, 740px); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
+.bot-live[data-tone='waiting'] { border-color: color-mix(in srgb, var(--waiting) 55%, var(--line)); }
+.bot-live-head { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: var(--h-s); padding: 0 var(--sp-3); border: 0; background: none; color: var(--muted); font-size: var(--fs-1); text-align: left; }
+.bot-live-head > svg:last-child { margin-left: auto; transition: rotate var(--t-fast); }
+.bot-live-head[aria-expanded='false'] > svg:last-child { rotate: -90deg; }
+.bot-live-items { display: flex; flex-direction: column; padding: 0 var(--sp-1) var(--sp-1); max-height: 168px; overflow: auto; }
+.bot-live-item { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-s); background: none; color: var(--fg); font-size: var(--fs-1); text-align: left; }
+button.bot-live-item:hover { background: var(--hover); }
+.bot-live-task { display: flex; align-items: center; } .bot-live-task > .bot-live-item { flex: 1; }
+.bot-live-name { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-live-last { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* U12: While you were away: a row a bot (its icon and name open its chat, its counts its Activity), its Done: lines
    under it, two lines each (Show more), links live (laki:// in the app); a failed one in --error; × dismisses */
 .bots-digest { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); }
@@ -293,7 +306,7 @@
 .bot-page-head > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-page-web { margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
 .bot-page-box { height: 260px; min-height: 120px; max-height: 80vh; padding-bottom: var(--sp-4); overflow: hidden; resize: vertical; } /* as tall as you drag it: the strip under the frame is the handle's */
-.bot-page-frame { display: block; width: 100%; height: 100%; border: none; background: #fff; }
+.bot-page-frame { display: block; width: 100%; height: 100%; border: none; background: var(--panel); } /* a page of another color scheme gets its own opaque canvas (white) from the browser */
 /* Open: the same card over the window, in the top layer (a popover: its own look undone) */
 .bot-page-card.big { position: fixed; inset: 0; display: flex; flex-direction: column; width: auto; height: auto; margin: 0; padding: 0; border: none; border-radius: 0; background: var(--bg); color: var(--fg); outline: none; -webkit-app-region: no-drag; }
 .bot-page-card.big .bot-page-head { padding: var(--sp-2) var(--sp-4); }

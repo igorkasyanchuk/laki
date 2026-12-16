@@ -869,6 +869,9 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .tab-helpers:hover { color: var(--fg); background: var(--hover); }
 .tab-helpers[data-asleep] { opacity: 0.7; } /* all of them asleep or ended */
 .tab-more[data-tone='waiting'] { border-color: color-mix(in srgb, var(--waiting) 60%, transparent); color: var(--waiting); } /* U24: a hidden tab asks you */
+.tab-more[data-tone='running'] { border-color: color-mix(in srgb, var(--running) 55%, transparent); color: var(--fg); } /* U38: one behind it works */
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none']) .tab-more[data-tone='running'] { animation: pulse-edge 2.4s ease-in-out infinite; } }
+@keyframes pulse-edge { 50% { border-color: var(--line); } }
 .tab-more[data-tone='done'] { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent-ink); } /* one finished */
 .menu-x:hover { color: var(--error); }
 .tab-sw { display: inline-flex; align-items: center; gap: var(--sp-1); } /* the switcher's row: the tab's color as a dot, its state */
@@ -1810,6 +1813,11 @@ button.fold-more { padding: 0; min-height: 20px; font-size: var(--fs-2); }
 .sp-diff .dl { white-space: pre; padding: 0 var(--sp-4); min-width: max-content; }
 .sp-diff .dl-add { color: var(--add); background: var(--add-bg); }
 .sp-diff .dl-del { color: var(--del); background: var(--del-bg); }
+/* V28: a moved block's lines: their sign's color stays, the rest steps back */
+.sp-diff .dl-moved { color: var(--muted); background: color-mix(in srgb, var(--fg) 4%, transparent); box-shadow: none; }
+.sp-diff .dl-add.dl-moved .dl-mk { color: var(--add); } .sp-diff .dl-del.dl-moved .dl-mk { color: var(--del); }
+.sp-diff .dl-moved-to { position: sticky; right: 6px; margin-left: var(--sp-4); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--fg); font: var(--fs-1) var(--ui-font); cursor: var(--cur-act); user-select: none; }
+.sp-diff .dl-moved-to:hover { border-color: var(--accent); }
 /* word marks (Diff.tsx wordMarks): what changed in a line, a stronger tint of its own color; the text the page's own, to
    read on it in every theme (test/contrast.test.ts) */
 mark.wd { color: var(--fg); border-radius: var(--r-xs); }
@@ -1833,6 +1841,7 @@ mark.wd-del { background: color-mix(in srgb, var(--del) 15%, transparent); }
    in full color; a word mark keeps its 15%, stronger than the row's 9% (test/contrast.test.ts: the text on both) */
 html[data-diff='quiet'] :is(.sp-diff, .ask-diff) .dl-add { color: var(--fg); background: color-mix(in srgb, var(--add) 9%, transparent); box-shadow: inset 3px 0 var(--add); }
 html[data-diff='quiet'] :is(.sp-diff, .ask-diff) .dl-del { color: var(--fg); background: color-mix(in srgb, var(--del) 9%, transparent); box-shadow: inset 3px 0 var(--del); }
+html[data-diff='quiet'] .sp-diff .dl.dl-moved { color: var(--muted); background: color-mix(in srgb, var(--fg) 4%, transparent); box-shadow: none; }
 html[data-diff='quiet'] .dl-add .dl-mk { color: var(--add); }
 html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .sp-diff .dl-hunk { color: var(--hunk); }
@@ -2202,7 +2211,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .pv-image { padding: var(--sp-6); display: flex; justify-content: center; background: repeating-conic-gradient(var(--panel) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px; min-height: 100%; }
 .img-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--sp-4); padding: var(--sp-4); }
 .img-side { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.img-side img { max-width: 100%; max-height: 240px; object-fit: contain; align-self: center; cursor: zoom-in; border: 1px solid var(--line); border-radius: var(--r-s);
+:is(.img-side, .img-cmp-side) img { max-width: 100%; max-height: 240px; object-fit: contain; align-self: center; cursor: zoom-in; border: 1px solid var(--line); border-radius: var(--r-s);
   background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 0 25%, transparent 0 50%) 0 0 / 12px 12px; } /* see-through pixels show */
 .img-side figcaption { text-align: center; }
 .img-zoom { position: fixed; inset: 0; z-index: var(--z-tip); display: flex; align-items: safe center; justify-content: safe center; overflow: auto; background: rgba(0, 0, 0, 0.82); cursor: zoom-out; }
@@ -2291,6 +2300,9 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .tunnel-pop p { margin: 0; }
 .sb-bg { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); }
 .sb-bg.on { color: var(--fg); }
+.sb-pulse { color: var(--fg); }
+.sb-pulse[data-tone='waiting'] { color: var(--waiting); } /* U38: another tab of the workspace asks you */
+.sb-pulse .sb-pulse-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-bg.on svg { animation: spin 2.4s linear infinite; }
 .bg-pop { width: 420px; }
 .bg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -4387,10 +4399,6 @@ button.proof-line:not(:disabled) { cursor: var(--cur-act); }
 button.proof-line:not(:disabled):hover .mono { text-decoration: underline; }
 .proof-ok svg { color: var(--done); }
 .proof-bad svg { color: var(--error); }
-.proof-cmp { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); } /* Compare: before and after */
-.proof-cmp-stack { display: grid; } .proof-cmp-stack > img { grid-area: 1 / 1; }
-.proof-cmp-side { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
-.proof-cmp :is(.proof-cmp-stack, .proof-cmp-side) > img { width: 100%; border-radius: var(--r-s); }
 .rd-proof { margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); }
 /* P3: Edit layout: each extension in a place dragged by itself (its insides take no pointer), a place's room to drop on */
 [data-edit] { cursor: grab; outline: 1px dashed var(--accent); outline-offset: -1px; position: relative; }

@@ -3,7 +3,7 @@
 // unsubscribe; memory can't be subscribed to. Over stdio: the extensions' tools by a look every LAKI_MCP_WATCH_MS, the
 // resources by the daemon's viewTick (told within 500 ms with no looks at all)
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
@@ -190,4 +190,91 @@ test('A5: laki mcp tells tools/list_changed by the daemon (viewTick on tools), w
   assert.ok((await c.answer(4)).result.completion.values.includes(ws.branch))
   c.send({ id: 5, method: 'completion/complete', params: { ref: { type: 'ref/resource', uri: 'laki://ws/{id}/plan' }, argument: { name: 'id', value: 'zzz-none' } } })
   assert.deepEqual((await c.answer(5)).result.completion, { values: [], total: 0, hasMore: false })
+})
+
+// A28: specs and text artifacts as resources: listed, completed, read through their own gates, and told once as they change
+test('laki mcp: a spec and an artifact as resources: read, subscribed to (one update for an edit), refused outside, binary or too big', async t => {
+  const rig = await world(t)
+  rig.env.LAKI_MCP_WATCH_MS = '300'
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  await rig.rpc('settingsSet', { specs: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'arts' })
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'others' })
+  const plan = await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Login page', text: 'Make it blue' })
+  await rig.rpc('planNew', { project: p.id, kind: 'brainstorm', title: 'Login page', text: 'Ideas' }) // the same slug: the spec is the one read
+  const dir = (w: { id: string }): Promise<string> => until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === w.id).storage, 'its storage folder')
+  const at = await dir(ws)
+  mkdirSync(join(at, 'reports'), { recursive: true })
+  mkdirSync(join(at, '.laki-secrets'), { recursive: true })
+  writeFileSync(join(at, 'reports', 'my report.md'), '# One\n')
+  writeFileSync(join(at, 'pic.png'), Buffer.from([0x89, 0x50, 0, 1]))
+  writeFileSync(join(at, 'big.txt'), 'x'.repeat((256 << 10) + 1))
+  writeFileSync(join(at, '.laki-secrets', 'key.txt'), 'fake-secret')
+  symlinkSync(rig.repo, join(at, 'out'))
+  mkdirSync(await dir(other), { recursive: true })
+  writeFileSync(join(await dir(other), 'mine.md'), 'not yours')
+  await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).artifacts > 0, 'its artifacts counted', 20000)
+
+  const c = client(rig, t)
+  let n = 0
+  const ask = async (method: string, params: object) => (c.send({ id: ++n, method, params }), c.answer(n))
+  await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {} })
+  const spec = `laki://project/${p.id}/spec/${plan.slug}`
+  const art = `laki://ws/${ws.id}/artifact/reports%2Fmy%20report.md`
+  const uris = (await ask('resources/list', {})).result.resources.map((r: any) => r.uri)
+  assert.ok(uris.includes(spec) && uris.includes(art), uris.join(' '))
+  assert.ok(!uris.some((u: string) => /pic\.png|big\.txt|secrets|key\.txt/.test(u)), uris.join(' '))
+  assert.equal(uris.filter((u: string) => u === spec).length, 1)
+  assert.match((await ask('resources/read', { uri: spec })).result.contents[0].text, /Make it blue/)
+  assert.deepEqual((await ask('resources/read', { uri: art })).result.contents, [{ uri: art, mimeType: 'text/markdown', text: '# One\n' }])
+  const no = async (uri: string, why: RegExp) => assert.match((await ask('resources/read', { uri })).error.message, why, uri)
+  await no(`laki://ws/${ws.id}/artifact/pic.png`, /not text/)
+  await no(`laki://ws/${ws.id}/artifact/big.txt`, /over 256 KB/)
+  for (const bad of ['..%2F..%2Fsettings.json', 'reports%2F..%2F..%2F..%2Fstate.json', '.laki-secrets%2Fkey.txt', 'out%2FREADME.md', '..']) await no(`laki://ws/${ws.id}/artifact/${bad}`, /not one of its artifacts|a link/)
+  for (const bad of ['..', '..%2F..', 'nope']) await no(`laki://project/${p.id}/spec/${bad}`, /no spec/)
+  await no(`laki://ws/${ws.id}/artifact/%E0%A4%A`, /no resource/)
+
+  // completions: its slugs, its artifacts of the workspace filled in before
+  const done = async (uri: string, name: string, value: string, args?: object) => (await ask('completion/complete', { ref: { type: 'ref/resource', uri }, argument: { name, value }, ...(args && { context: { arguments: args } }) })).result.completion.values
+  assert.deepEqual(await done('laki://project/{id}/spec/{slug}', 'slug', 'log'), [plan.slug])
+  assert.deepEqual(await done('laki://ws/{id}/artifact/{name}', 'name', 'rep', { id: ws.id }), ['reports/my report.md'])
+  assert.deepEqual(await done('laki://ws/{id}/artifact/{name}', 'name', 'rep', { id: other.id }), [])
+
+  // subscribed: a burst of saves is one update, each its own; then none once let go
+  for (const uri of [spec, art]) assert.deepEqual((await ask('resources/subscribe', { uri })).result, {})
+  assert.match((await ask('resources/subscribe', { uri: `laki://ws/${ws.id}/artifact/nope.md` })).error.message, /not one of its artifacts/)
+  for (const x of ['Two', 'Three is longer']) writeFileSync(join(at, 'reports', 'my report.md'), `# ${x}\n`)
+  const told = () => c.said('notifications/resources/updated').map(m => m.params.uri)
+  await until(async () => told().length, 'resources/updated', 15000)
+  await sleep(900)
+  assert.deepEqual(told(), [art])
+  writeFileSync(join(plan.path, 'README.md'), '# Login page\n\nMake it green\n')
+  await until(async () => told().length === 2, "the spec's", 15000)
+  assert.equal(told()[1], spec)
+  // one of a workspace that's gone since: the others still told
+  const third = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'third' })
+  mkdirSync(await dir(third), { recursive: true })
+  writeFileSync(join(await dir(third), 'x.md'), 'x')
+  const lost = `laki://ws/${third.id}/artifact/x.md`
+  assert.deepEqual((await ask('resources/subscribe', { uri: lost })).result, {})
+  await rig.rpc('wsRm', { id: third.id, allowLose: true })
+  await sleep(700)
+  writeFileSync(join(at, 'reports', 'my report.md'), '# Again, with more\n')
+  await until(async () => told().filter(u => u === art).length === 2, 'told past the gone one', 15000)
+  for (const uri of [spec, art, lost]) await ask('resources/unsubscribe', { uri })
+  const seen = told().length
+  writeFileSync(join(at, 'reports', 'my report.md'), '# Four\n')
+  await sleep(900)
+  assert.equal(told().length, seen)
+
+  // an agent's: its own workspace's artifacts only, its own project's specs
+  rig.env.LAKI_WORKSPACE = other.id
+  const a = client(rig, t)
+  a.send({ id: 1, method: 'resources/read', params: { uri: art } })
+  a.send({ id: 2, method: 'resources/list' })
+  const mine = (await a.answer(2)).result.resources.map((r: any) => r.uri)
+  assert.ok(!mine.some((u: string) => u.startsWith(`laki://ws/${ws.id}/`)), mine.join(' '))
+  assert.ok(mine.includes(spec))
 })

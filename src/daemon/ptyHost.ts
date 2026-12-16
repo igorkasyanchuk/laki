@@ -25,7 +25,7 @@ let tries = 0 // in a row without one up
 let again: ReturnType<typeof setTimeout> | undefined
 let hostPid = 0
 let seq = 0
-const waits = new Map<number, (m: any) => void>()
+const waits = new Map<number, { ok: (m: any) => void; no: (e: Error) => void }>()
 const open = new Map<string, HostPty>()
 // a connection lost with terminals open (a bad frame, a refused one: the host likely still runs them): since when it's
 // dialed again, its terminals kept (regain); 0: up, or given up
@@ -48,7 +48,10 @@ let hooks: { on?: () => boolean; keep?: () => Set<string>; regained?: () => void
 export const ptyHooks = (h: typeof hooks) => void (hooks = h)
 const lostIds = new Set<string>()
 export const ptyLost = (id: string) => lostIds.has(id)
-const goneNow = (p: HostPty) => (lostIds.add(p.id), p.got({ ev: 'exit', code: 1, error: 'the pty host is gone' }))
+const goneNow = (p: HostPty) => (lostIds.add(p.id), p.gone())
+const raise = (e: unknown) => {
+  throw e
+}
 const HOLD_MAX = 64 << 10 // what's typed into one terminal meanwhile, held: past this dropped
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), 'pty host:', ...a)
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -62,12 +65,15 @@ const token = () => {
 }
 const hello = () => ({ op: 'hello', version: PTY_PROTO, token: token() })
 const post = (m: object) => void sock?.write(frame(m))
+// R41, R42: no answer: the connection dropped, or the host too slow (asleep, swapped out). It says nothing of a terminal:
+// only the host's own answer (attach's gone) says one isn't there
+class Lost extends Error {}
 const ask = <T>(m: object) =>
   new Promise<T>((res, rej) => {
-    if (!sock) return rej(new Error('no pty host'))
+    if (!sock) return rej(new Lost('no pty host'))
     const re = ++seq
-    const t = setTimeout(() => (waits.delete(re), rej(new Error("the pty host didn't answer"))), 5000)
-    waits.set(re, x => (clearTimeout(t), res(x)))
+    const t = setTimeout(() => (waits.delete(re), rej(new Lost("the pty host didn't answer"))), Number(process.env.LAKI_PTY_ASK_MS) || 5000)
+    waits.set(re, { ok: x => (clearTimeout(t), res(x)), no: e => (clearTimeout(t), rej(e)) })
     post({ ...m, re })
   })
 
@@ -107,17 +113,17 @@ export class HostPty {
     this.exits.push(f)
   }
   write(d: string) {
-    if (!lost()) return post({ op: 'write', id: this.id, data: d })
+    if (!lost() && !this.waiting) return post({ op: 'write', id: this.id, data: d })
     if (this.cut || this.typedBytes + d.length > HOLD_MAX) return void (this.cut || ((this.cut = true), log(`${this.id}: over 64 KB typed while the connection was down: the rest dropped`))) // once cut, all after it too: never a later key without what came before
     this.typed.push(d)
     this.typedBytes += d.length
   }
   resize(cols: number, rows: number) {
-    if (lost()) return void (this.size = [cols, rows]) // the last one, sent once it's back
+    if (lost() || this.waiting) return void (this.size = [cols, rows]) // the last one, sent once it's back
     post({ op: 'resize', id: this.id, cols, rows })
   }
   kill(signal = 'SIGHUP') {
-    if (lost()) return void (this.killed = signal) // a tab closed meanwhile: sent once it's back
+    if (lost() || this.waiting) return void (this.killed = signal) // a tab closed meanwhile: sent once it's back
     post({ op: 'kill', id: this.id, signal })
   }
   group = (signal: string) => this.kill(signal) // the host signals the whole job
@@ -129,11 +135,21 @@ export class HostPty {
   private cut = false // some of it dropped (said once)
   private size?: [number, number]
   private killed?: string
+  waiting = false // to be attached again (takeBack): what the host says of it held, and what's typed, a size and a kill too
+  private late = false // attach itself not answered yet: its whole buffer goes to onLate when it is
+  onLate: (d: string, cut: boolean) => void = () => {}
+  private told = false // its screen says the host doesn't answer (wait)
+  wait() {
+    this.waiting = true
+    this.held ??= []
+  }
   // everything the host kept of its output. What it says meanwhile is held (frames read with the reply are handled
   // before the caller has drawn the buffer) until flow(): then onData, in order after it
   async attach() {
     this.held = []
-    const m = await ask<Attached>({ op: 'attach', id: this.id, from: 0 })
+    // one the host is slow for already (a daemon's start with many): this one waits with it, not its own 5 s after
+    const m = [...open.values()].some(p => p.waiting) ? undefined : await ask<Attached>({ op: 'attach', id: this.id, from: 0 }).catch(e => void (e instanceof Lost || raise(e)))
+    if (!m) return (this.late = true), this.wait(), void takeBack(), '' // its process runs on (R42): its buffer comes once the host answers (onLate)
     if (m.gone) throw new Error('that terminal is gone')
     this.pid = m.pid
     this.end = this.offset = m.at + m.d.length
@@ -142,16 +158,21 @@ export class HostPty {
   }
   cutOff = false // attach's buffer began past what the host dropped: core has it draw again (session.ts redraw)
   // after a lost connection, on the same host: attached again from where its output got to here, what it printed
-  // meanwhile drawn in order, then what was typed and the last size sent; one the host no longer has ends
+  // meanwhile drawn in order, then what was typed and the last size sent; one the host no longer has ends. No answer:
+  // throws, still waiting (takeBack tries again from the same offset)
   async again() {
-    this.held = []
     const m = await ask<Attached>({ op: 'attach', id: this.id, from: this.offset })
+    this.waiting = false
     if (m.gone) return (this.held = undefined), this.got({ ev: 'exit', code: 1, error: 'the pty host is gone' })
+    this.pid = m.pid
     if (m.at > this.offset) log(`${this.id}: ${m.at - this.offset} bytes of its output gone from the host's buffer meanwhile`)
     this.end = this.offset = m.at + m.d.length
     const d = (m.pre ?? '') + m.d
-    if (d) for (const f of this.data) f(d)
+    if (this.late) (this.late = false), this.onLate(replayOf(m), !!m.cut)
+    else if (d) for (const f of this.data) f(d)
     this.flow()
+    if (this.told && m.cols && m.rows) (this.size ??= [m.cols, m.rows]), post({ op: 'resize', id: this.id, cols: Math.max(2, m.cols - 1), rows: m.rows }) // a column narrower and back: a full-screen agent draws over that line
+    this.told = false
     for (const d of this.typed.splice(0)) post({ op: 'write', id: this.id, data: d })
     this.typedBytes = 0
     this.cut = false
@@ -159,7 +180,20 @@ export class HostPty {
     if (this.killed) post({ op: 'kill', id: this.id, signal: this.killed }), (this.killed = undefined)
     if (m.exit !== undefined) this.got({ ev: 'exit', code: m.exit })
   }
+  // the host still doesn't answer after a few tries: said once, in its terminal; its process is left as it is
+  slow() {
+    if (this.told || !this.waiting) return
+    this.told = true
+    for (const f of this.data) f("\r\n\x1b[90m[the pty host doesn't answer: trying again]\x1b[0m\r\n")
+  }
+  // told gone for a lost connection: what it said last, then its end
+  gone() {
+    this.waiting = false
+    this.flow()
+    this.got({ ev: 'exit', code: 1, error: 'the pty host is gone' })
+  }
   flow() {
+    if (this.waiting) return
     const h = this.held ?? []
     this.held = undefined
     for (const m of h) if (m.ev !== 'data' || m.at >= this.end) this.got(m)
@@ -174,7 +208,7 @@ export class HostPty {
       if (!open.delete(this.id)) return
       if (m.error) for (const f of this.data) f(`\r\n\x1b[90m[${m.error}]\x1b[0m\r\n`)
       for (const f of this.exits) f({ exitCode: Number(m.code) || 0 })
-      post({ op: 'forget', id: this.id })
+      if (!lostIds.has(this.id)) post({ op: 'forget', id: this.id }) // told gone for a lost connection: it may run on there, taken back later (orphans)
       if (hostVersion !== PTY_PROTO) void upgrade() // an older host's last live terminal gone: started again on this one's
     }
   }
@@ -184,7 +218,7 @@ function wire(s: Socket) {
   sock = s
   const feed = reader(m => {
     const w = m.re ? waits.get(m.re) : undefined
-    if (w) return waits.delete(m.re), w(m)
+    if (w) return waits.delete(m.re), w.ok(m)
     try {
       open.get(m.id)?.got(m)
     } catch (e) {
@@ -203,7 +237,7 @@ function wire(s: Socket) {
   s.on('close', () => {
     if (sock !== s) return
     sock = undefined
-    for (const [re, w] of waits) (waits.delete(re), w({ gone: true, ptys: [] }))
+    for (const [re, w] of waits) (waits.delete(re), w.no(new Lost('the pty host let go of this daemon')))
     if (wanted && open.size && !down) return void regain(hostPid) // the host likely still runs them: kept while it's dialed again
     gone()
   })
@@ -244,6 +278,7 @@ const lost = () => !!down || !!sock?.destroyed // typed meanwhile: held (HostPty
 // gone), another, or none in time: as before (gone)
 async function regain(pid: number) {
   down = Date.now()
+  for (const p of open.values()) p.wait()
   log(`connection lost: ${open.size} terminals kept while it's dialed again`)
   for (let i = 0; ; i++) {
     await sleep([100, 300, 800, 1000][i] ?? 2000)
@@ -255,11 +290,30 @@ async function regain(pid: number) {
     if (hostPid !== pid) break
     down = 0
     log(`back: ${open.size} terminals attached again`)
-    for (const p of [...open.values()]) await p.again().catch(e => (log(`${p.id}: ${(e as Error).message}`), goneNow(p)))
-    return void orphans().catch(() => {})
+    const s = sock
+    await takeBack()
+    return void (sock === s && orphans().catch(() => {}))
   }
   gone() // another host (connected now: not dialed again), or none
   if (sock) void orphans().catch(() => {})
+}
+// each terminal that waits, attached again, one at a time. One the host doesn't answer for (R41) is tried again after
+// AGAIN's waits, the last one for good, and says so on its screen at the third: never told gone, its process runs on.
+// The connection dropped meanwhile (R42): the regain its close started, or the next ptyUp, has them
+const AGAIN = [500, 1000, 2000, 5000, 15000]
+let taking: Socket | undefined
+let takeT: ReturnType<typeof setTimeout> | undefined
+async function takeBack(n = 0): Promise<void> {
+  const s = sock
+  if (!s || taking === s) return
+  taking = s
+  clearTimeout(takeT)
+  for (const p of [...open.values()]) {
+    if (p.waiting) await p.again().catch(e => (log(`${p.id}: ${(e as Error).message}`), n >= 2 && p.slow()))
+    if (sock !== s) break
+  }
+  if (taking === s) taking = undefined
+  if (sock === s && [...open.values()].some(p => p.waiting)) takeT = setTimeout(() => void takeBack(n + 1), AGAIN[Math.min(n, AGAIN.length - 1)]).unref()
 }
 // what the host runs that this daemon doesn't hold (told gone here, or closed meanwhile) is ended there: nothing runs
 // unseen. One a live tab still holds (hooks.keep: told gone for a lost connection) is taken back instead (regained)
@@ -288,6 +342,8 @@ let early = false
 export const ptyEarly = (on: boolean) => void (early = on)
 async function up(anew = true, turned = 0, start = true): Promise<void> {
   if (sock) return
+  const own = !early // the early one is waited for once: after it was up and died, or was told to quit, one is started here
+  early = false
   let dialed: unknown
   let s = await dial().catch(e => void (dialed = e))
   if (!s && !start) throw dialed
@@ -298,14 +354,18 @@ async function up(anew = true, turned = 0, start = true): Promise<void> {
     } catch (e) {
       throw new Error(`the pty host didn't start (${(e as Error).message})`)
     }
-    if (!early) spawn(process.execPath, [...process.execArgv.filter(a => a.startsWith('--experimental') || a === '--no-warnings'), script()], { detached: true, stdio: ['ignore', out, out] }).unref()
-    early = false
+    if (own) spawn(process.execPath, [...process.execArgv.filter(a => a.startsWith('--experimental') || a === '--no-warnings'), script()], { detached: true, stdio: ['ignore', out, out] }).unref()
     // its socket every 10 ms for the first 200 (a host is up in about 50: a daemon's start waits on it), then every 100; 5 s in all
     for (let i = 0; i < 70 && !s; i++) (await sleep(i < 20 ? 10 : 100), (s = await dial().catch(() => undefined)))
   }
   if (!s) throw new Error("the pty host didn't start: see ptyhost.log")
   wire(s)
-  const h = await ask<{ version?: number; pid?: number }>(hello())
+  const h = await ask<{ version?: number; pid?: number }>(hello()).catch(e => {
+    if (sock !== s) return {} as { version?: number; pid?: number } // closed: turned away
+    sock = undefined // no answer in time: dialed again later, never taken for a connection
+    s.destroy()
+    throw e
+  })
   if (h.version === undefined) {
     // another daemon still connected: the one before this, on its way out (laki stop --keep, an update, a crash), whose
     // connection ends a moment after its daemon.json goes; two never live at once (the data folder's lock), so 3 s of
@@ -319,6 +379,8 @@ async function up(anew = true, turned = 0, start = true): Promise<void> {
   hostVersion = h.version
   wanted = true
   tries = 0
+  clearTimeout(again) // a wait a turned-away try began (its close: gone's retry): left, the next death would wait for it, not RETRY's first
+  again = undefined
   if (h.version === PTY_PROTO) return
   // another version's: started again only when it holds no live terminal (an update never ends a turn); until then it
   // serves this daemon as it is (the protocol's ops are only ever added to)
@@ -369,7 +431,10 @@ export const ptyUp = () => (
   (wanted = true),
   (upping ??= up()
     .then(
-      () => void (why = hostVersion === PTY_PROTO ? undefined : `it speaks protocol ${hostVersion}, this Laki ${PTY_PROTO}: new terminals run in Laki`),
+      () => {
+        why = hostVersion === PTY_PROTO ? undefined : `it speaks protocol ${hostVersion}, this Laki ${PTY_PROTO}: new terminals run in Laki`
+        if (!down) void takeBack()
+      },
       e => {
         why = (e as Error).message
         retry()

@@ -13,6 +13,9 @@
 // the reduce twice. ponytail: a worker's turn cut by a restart isn't typed again (its tab, back, ends it or you do)
 // A worker's workspace deleted or archived, or its tab closed (yours, on purpose): that map step is left out, the rest go
 // on; none left with a result, the batch ends itself (a line in its chat); its reduce's: the batch failed (sweep)
+// A30: a step with a schema (shared/jsonSchema.ts, as a workflow block's: X22) gives JSON that matches it: its file, else
+// its last answer, checked as its turn ends; not matching, it's told what was wrong once more, then it failed. The
+// reduce gets every map's that matched as one list too (results.json beside their files)
 // R31: Cancel stops its running workers as their Stop does (Esc in the tab: stopTab), each step stopped, its workspace
 // kept; a late turn end of one is never heard (ended1), so no reduce starts; a line says how many stopped, what stays
 import { randomUUID } from 'node:crypto'
@@ -20,6 +23,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, open
 import { basename, dirname, join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, type Tab, type Workspace } from '../shared/types.ts'
+import { schemaAgain, schemaAsk, schemaCheck, schemaOf, schemaProblems, type Schema } from '../shared/jsonSchema.ts'
 import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
 import { globTest } from '../shared/widgetSchema.ts'
 import { scoreDays, scoresOf } from '../shared/scores.ts'
@@ -28,7 +32,7 @@ import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, exec, findProject, input, log, presets, settingUp, state, turnEnds, wsNew } from './core.ts'
+import { changed, exec, findProject, input, log, presets, send, settingUp, state, turnEnds, wsNew } from './core.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 
@@ -48,7 +52,19 @@ const under = (x: string) => (GLOB.test(x) ? x.replace(/[*?].*$/, '').replace(/\
 export const overlaps = (a: string, b: string) => scopesOf(a).map(under).some(x => scopesOf(b).map(under).some(y => !x || !y || x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`)))
 // ponytail: letters' case is ignored, as a Mac's disk does
 export const inScope = (scope: string, file: string) => (f => scopesOf(scope).some(x => !x || f === x || f.startsWith(`${x}/`) || (GLOB.test(x) && globTest(x)(f))))(norm(file))
-type StepIn = { title?: unknown; prompt?: unknown; phase?: unknown; writeScope?: unknown; readOnly?: unknown; preset?: unknown; model?: unknown; effort?: unknown; size?: unknown }
+type StepIn = { title?: unknown; prompt?: unknown; phase?: unknown; writeScope?: unknown; readOnly?: unknown; preset?: unknown; model?: unknown; effort?: unknown; size?: unknown; schema?: unknown }
+// its schema: JSON Schema as an object or its text; what's wrong with it into problems
+function schemaIn(v: unknown, id: string, problems: string[]): Schema | undefined {
+  if (v === undefined || v === null || v === '') return
+  try {
+    const x = typeof v === 'string' ? schemaOf(v) : v
+    const bad = schemaProblems(x)
+    if (bad.length) throw new Error(bad.slice(0, 5).join('; '))
+    return x as Schema
+  } catch (e) {
+    problems.push(`${id}: its schema: ${(e as Error).message}`)
+  }
+}
 const s = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 // a plan as the bot gave it, checked: its map steps (m1…), its one reduce step (r; none given: one that brings them
 // together), each map step after the earlier ones its writeScope overlaps (serialized: which and why)
@@ -69,7 +85,8 @@ export function validateBatch(steps: StepIn[]): { steps: Omit<BotPlanStep, 'outp
     if (x?.readOnly === false && !scope && phase === 'map') problems.push(`${id}: not readOnly: its writeScope, the folder or files it changes`)
     if (scope && scopesOf(scope).some(g => g.startsWith('/') || g.split('/').includes('..') || (g.match(/\*+|\?/g) ?? []).length > 3)) problems.push(`${id}: writeScope ${scope}: a folder, a file or a glob (3 wildcards at most) inside the repo`)
     const readOnly = !scope && (x?.readOnly === true || phase === 'map')
-    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope && { writeScope: scope }), ...(readOnly && { readOnly: true }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(['S', 'M', 'L'].includes(x?.size as string) && { size: x.size as 'S' | 'M' | 'L' }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }) }
+    const schema = schemaIn(x?.schema, id, problems)
+    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope && { writeScope: scope }), ...(readOnly && { readOnly: true }), ...(schema && { schema }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(['S', 'M', 'L'].includes(x?.size as string) && { size: x.size as 'S' | 'M' | 'L' }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }) }
   }
   const out = maps.slice(0, BATCH_STEPS).map((x, i) => one(x, `m${i + 1}`, 'map'))
   const serialized: string[] = []
@@ -110,7 +127,7 @@ export async function botPlan(p: { bot?: string; botChat?: string; project?: unk
   const text = [
     `**${b.title}** in ${findProject(project).name}`,
     `Phase 1, map: ${maps.length} step${maps.length === 1 ? '' : 's'}, ${at} at once, each in a worktree of its own and into a file of its own:`,
-    ...maps.map(x => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}${x.rec ? ` · ${x.rec}` : ''}`),
+    ...maps.map(x => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}${x.schema ? ' · its result checked as JSON' : ''}${x.rec ? ` · ${x.rec}` : ''}`),
     maps.some(x => x.rec) ? 'Each step\'s agent, model and effort: Laki\'s pick, yours to change in its Batches before it runs.' : '',
     `Phase 2, reduce: ${reduceOf(b).title}, with every map result${(r => (r.writeScope ? `; writes ${r.writeScope}` : r.readOnly ? '; read only' : ''))(reduceOf(b))}.`,
     v.serialized.length ? `Write scopes: ${v.serialized.length} step${v.serialized.length === 1 ? '' : 's'} wait${v.serialized.length === 1 ? 's' : ''} for another that writes the same.` : 'Write scopes: no two at once on one.',
@@ -229,7 +246,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   const failed = r.status === 'failed' ? [r] : mapsOf(b).filter(x => x.status === 'failed')
   if (r.status === 'failed') p = { ...p, reduce: false } // its maps are in: the reduce itself again
   if (!p.reduce) for (const x of failed) rmSync(x.outputPath, { force: true })
-  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { status: 'waiting', why: undefined, outside: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined })
+  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { status: 'waiting', why: undefined, fixed: undefined, outside: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined })
   b.status = 'running'
   save(b.bot)
   pump(b)
@@ -325,10 +342,11 @@ async function start(b: BotBatch, x: BotPlanStep) {
   const to = `$LAKI_STORAGE_FOLDER/${ownFile(b, x)}` // its storage folder: what a wrapped tab writes
   // ponytail: an SSH host's project has no storage folder: its steps' last answers stand, its reduce is told of files it can't read
   const inputs = `batch-${b.id}/inputs`
+  const how = x.schema ? `${schemaAsk(x.schema)}\nWrite that JSON` : 'Write your result as Markdown'
   const prompt =
     x.phase === 'map'
-      ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}Write your result as Markdown to ${to}, then end your turn with a short summary.]`
-      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}\nWrite the one result to ${to}, then end your turn with it.]`
+      ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}${how} to ${to}, then end your turn with a short summary.]`
+      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}${x.phase === 'reduce' && done.some(m => m.schema) ? `\nThe ones whose result is JSON, in one list [{ "step", "data" }]: $LAKI_STORAGE_FOLDER/${inputs}/results.json` : ''}\n${x.schema ? how : 'Write the one result'} to ${to}, then end your turn with it.]`
   try {
     const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }) })
     botMade(ws, bot.id)
@@ -339,6 +357,8 @@ async function start(b: BotBatch, x: BotPlanStep) {
     if (x.phase === 'reduce' && ws.storage) {
       mkdirSync(join(ws.storage, inputs), { recursive: true, mode: 0o700 })
       for (const m of done) writeFileSync(join(ws.storage, inputs, `${m.id}.md`), readFileSync(m.outputPath), { mode: 0o600 })
+      const data = done.flatMap(m => (c => (c && !c.errors.length ? [{ step: m.title, data: c.value }] : []))(m.schema && schemaCheck(m.schema, readFileSync(m.outputPath, 'utf8')))) // one whose changes you allowed may not match: its file alone
+      if (done.some(m => m.schema)) writeFileSync(join(ws.storage, inputs, 'results.json'), JSON.stringify(data, null, 2), { mode: 0o600 })
     }
     // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt
     if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(botNow(b.bot), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
@@ -358,16 +378,32 @@ async function stepDone(b: BotBatch, x: BotPlanStep, last?: string) {
   const out = await strays(x).catch(e => `its changes couldn't be checked: ${(e as Error).message}`)
   checking.delete(x)
   if (typeof out === 'string') return ended1(b, x, false, out, last)
-  if (!out.length) return ended1(b, x, true, undefined, last)
+  if (!out.length) return x.schema ? typed(b, x, x.schema, last) : ended1(b, x, true, undefined, last)
   if (x.status === 'running') x.outside = out.slice(0, 100)
   ended1(b, x, false, `changed ${x.writeScope ? `files outside ${x.writeScope}` : "files, and it's read only"}: ${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more` : ''}`, last)
 }
-// a step's end: its file (its last answer when it wrote none), then the batch goes on
-function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string) {
+// A30: its result against its schema: the file it wrote, else its last answer; neither matches: asked once more, in the
+// same tab (queued behind what you typed there), then it failed
+function typed(b: BotBatch, x: BotPlanStep, schema: Schema, last?: string) {
+  const all = [wrote(b, x), last ?? ''].filter(t => t.trim()).map(t => schemaCheck(schema, t))
+  const ok = all.find(c => !c.errors.length)
+  if (ok) return ended1(b, x, true, undefined, JSON.stringify(ok.value, null, 2), true)
+  const errors = all[0]?.errors ?? ['no result']
+  if (x.fixed || x.status !== 'running' || b.status === 'cancelled') return ended1(b, x, false, `its result doesn't match its schema, asked twice: ${errors.slice(0, 3).join('; ')}${errors.length > 3 ? ` (${errors.length} in all)` : ''}`, last)
+  x.fixed = true
+  save(b.bot)
+  try {
+    send({ target: x.tabId!, text: `${schemaAgain(errors)} Write it to $LAKI_STORAGE_FOLDER/${ownFile(b, x)} too, over what is there.`, whenIdle: true })
+  } catch (e) {
+    ended1(b, x, false, `its result doesn't match its schema (${errors[0]}), and it can't be asked again: ${(e as Error).message}`, last)
+  }
+}
+// a step's end: its file (its last answer when it wrote none), then the batch goes on; whole: last is its result (A30), not its file
+function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string, whole = false) {
   if (x.status !== 'running' || b.status === 'cancelled') return // R31: a cancelled one's late end: never a reduce
   if (ok || x.outside) // one with changes to allow: its result kept for then
     try {
-      const own = wrote(b, x)
+      const own = whole ? last : wrote(b, x)
       if (own || !existsSync(x.outputPath)) writeFileSync(x.outputPath, `${(own || last || '').trim()}\n`, { mode: 0o600 }) // there already: a step begun before R30 writes it itself
     } catch (e) {
       ;(ok = false), (why = `its result: ${(e as Error).message}`)

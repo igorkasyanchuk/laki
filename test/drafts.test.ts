@@ -2,7 +2,7 @@
 // to its agent, the draft emptied) or deleted, several at once, each said; the user's alone
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatDraftRows } from '../src/renderer/src/drafts.ts'
+import { chatDraftRows, type Kept, putBack, REFUSED } from '../src/renderer/src/drafts.ts'
 import { fresh, until } from './helpers.ts'
 
 test("U35: the bots' and Laki AI's unsent text as rows: named, a thread's by its title; a removed bot's, an extension's chat and an empty one left out", () => {
@@ -37,11 +37,34 @@ test('drafts: listed per workspace or all, sent to the agent and emptied, delete
   assert.deepEqual(await rig.rpc('tabDraft', { tab: a.id }), { text: '' })
   assert.match((await rig.rpc('draftSend', { tabs: [a.id] }))[0].error, /no draft/)
   // deleted
-  assert.deepEqual(await rig.rpc('draftRm', { tabs: [b.id] }), [{ tab: b.id, deleted: true }])
+  assert.deepEqual(await rig.rpc('draftRm', { tabs: [b.id] }), [{ tab: b.id, deleted: true, text: 'after this, update the README' }])
   assert.deepEqual(await rig.rpc('draftList', {}), [])
+  // U40: the CLI says what it was; Undo (drafts.ts putBack, as the sheet does) puts several back, none over new words
+  await rig.rpc('tabDraft', { tab: b.id, text: 'two\nlines' })
+  const gone = await rig.cli('drafts', 'delete', b.id)
+  assert.match(gone.out, /deleted\. It said:\ntwo\nlines/)
+  const box = { taken: async (d: Kept) => !!(await rig.rpc('tabDraft', { tab: d.key })).text?.trim(), put: (d: Kept) => rig.rpc('tabDraft', { tab: d.key, text: d.text }) }
+  const was = [{ key: a.id, text: 'mine' }, { key: b.id, text: 'two\nlines' }, { key: 'nope', text: 'its tab closed' }]
+  await rig.rpc('tabDraft', { tab: a.id, text: 'typed since' })
+  assert.equal(await putBack(was, box), 2, 'new words and a closed tab: left out')
+  assert.deepEqual((await rig.rpc('draftList', {})).map((d: any) => d.text).sort(), ['two\nlines', 'typed since'])
+  await rig.rpc('draftRm', { tabs: [a.id, b.id] })
+  assert.equal(await putBack(was.slice(0, 2), box), 0, 'both back')
+  assert.deepEqual((await rig.rpc('draftList', {})).map((d: any) => d.text).sort(), ['mine', 'two\nlines'])
+  await rig.rpc('draftRm', { tabs: [a.id, b.id] })
   // archived: not listed
   await rig.rpc('tabDraft', { tab: b.id, text: 'later' })
   await rig.rpc('wsArchive', { id: two.id })
   assert.deepEqual(await rig.rpc('draftList', {}), [])
   await assert.rejects(rig.rpc('draftSend', { tabs: [] }), /tabs: the drafts/)
+})
+
+test("U40: a chat's deleted draft back with its pictures, not over a new one; what a refused send says", async () => {
+  const kept: Record<string, { text: string; images?: string[] }> = { 'ai:': { text: 'new words' }, 'bot:b2': { text: '', images: ['/new.png'] } }
+  const was: Kept[] = [{ key: 'bot:b1', chat: true, text: 'look at this', images: ['/a.png', '/b.png'] }, { key: 'ai:', chat: true, text: 'old words' }, { key: 'bot:b2', chat: true, text: 'old' }]
+  const left = await putBack(was, { taken: async d => !!(kept[d.key]?.text.trim() || kept[d.key]?.images?.length), put: async d => void (kept[d.key] = { text: d.text, images: d.images }) })
+  assert.equal(left, 2)
+  assert.deepEqual(kept, { 'ai:': { text: 'new words' }, 'bot:b2': { text: '', images: ['/new.png'] }, 'bot:b1': { text: 'look at this', images: ['/a.png', '/b.png'] } })
+  for (const e of ['Ops is off: turn it on in its Settings', 'Laki AI is off: Settings › AI', '10 messages wait already: let it answer first', 'Ops spent $3.00 of its $3 a day (its asks and its workspaces\' agents): more tomorrow, or raise Spend a day in its Settings']) assert.match(e, REFUSED)
+  assert.doesNotMatch('stopped', REFUSED)
 })

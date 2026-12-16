@@ -506,7 +506,7 @@ argument-hint: the work to split up and coordinate
 ---
 
 ${orchestrateGuide(`Run the laki CLI through this launcher (an absolute path; keep the quotes): \`"${cli}"\`.`)}`
-const ORCH_CMDS = ['ls', 'new', 'tab', 'send', 'screen', 'diff', 'progress']
+const ORCH_CMDS = ['ls', 'new', 'tab', 'send', 'screen', 'diff', 'overlaps', 'progress']
 pluginFiles.push(() => ({
   'claude-plugin/commands/orchestrate.md': `---
 description: Split work across several Laki agents in parallel, a workspace each, and coordinate them to one result
@@ -542,6 +542,7 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki wait <ws>… [--timeout 10m]                       # until none of them works: a line each, idle (its answer's start), waiting (what it asks) or stuck (why, the next step); exit 0, 2 (one waits or is stuck), 3 (timed out)
     laki send <ws>[/<tab>] '…'                            # a follow-up, queued until its turn ends (--steer: into the turn; --interrupt: stop it, then send)
     laki diff <ws> [--uncommitted]                        # what it changed
+    laki overlaps .                                       # (a worker's own) who else edits the same lines now: before a wide edit, and before it says done
     laki limits [--agent claude] [--json]                 # how much of each plan is used and when it resets: before long work, pick the agent or account with room left
     laki limits --use-reset [account]                     # a Codex account's plan-limit reset spent: the user says yes on Laki's card first; only when they asked for it
     laki load [--json]                                    # the Mac's memory pressure and load: before a heavy build or test run; when it says to hold off, wait or run less at once

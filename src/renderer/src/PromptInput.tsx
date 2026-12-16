@@ -33,18 +33,21 @@ const DRAFTS = 'laki.aiDrafts'
 const stored = (key: string): Draft => chatDrafts()[key] ?? { text: '' }
 // ⌘K's Drafts (DraftsSheet.tsx): all of them, and one deleted there, its box emptied too if it's drawn
 export const chatDrafts = () => load<Record<string, Draft>>(DRAFTS, {})
-const DROPPED = 'laki-chat-draft-dropped'
-export function chatDraftDrop(key: string) {
+// or put back (U40): its box, if drawn, shows what's kept now
+const CHANGED = 'laki-chat-draft'
+export function chatDraftSet(key: string, d?: Draft) {
   const { [key]: _, ...rest } = chatDrafts()
-  keep(DRAFTS, Object.keys(rest).length ? rest : undefined)
-  dispatchEvent(new CustomEvent(DROPPED, { detail: key }))
+  const all = d ? { ...rest, [key]: d } : rest
+  keep(DRAFTS, Object.keys(all).length ? all : undefined)
+  dispatchEvent(new CustomEvent(CHANGED, { detail: key }))
 }
 const held = (key: string): Held => (d => ({ key, text: d.text ?? '', images: [], ready: !d.images?.length }))(stored(key))
 export function useDraft(key: string) {
   const [h, setH] = useState(() => held(key))
   const cur = h.key === key ? h : held(key) // another chat in the same box: its own draft
+  const [seen, setSeen] = useState(0) // changed from outside (chatDraftSet): read again
   useEffect(() => {
-    if (h.key !== key) setH(held(key))
+    if (h.key !== key || seen) setH(held(key))
     const paths = stored(key).images ?? []
     if (!paths.length) return
     let on = true
@@ -52,7 +55,7 @@ export function useDraft(key: string) {
       got => on && setH(x => (x.key === key ? { ...x, images: [...got.filter((i): i is NonNullable<typeof i> => !!i), ...x.images], ready: true } : x)),
     )
     return () => void (on = false)
-  }, [key])
+  }, [key, seen])
   useEffect(() => {
     if (h.key !== key || !h.ready) return
     const all = chatDrafts()
@@ -61,9 +64,9 @@ export function useDraft(key: string) {
     keep(DRAFTS, Object.keys(all).length ? all : undefined)
   }, [h])
   useEffect(() => {
-    const on = (e: Event) => (e as CustomEvent<string>).detail === key && setH({ key, text: '', images: [], ready: true })
-    addEventListener(DROPPED, on)
-    return () => removeEventListener(DROPPED, on)
+    const on = (e: Event) => (e as CustomEvent<string>).detail === key && setSeen(n => n + 1)
+    addEventListener(CHANGED, on)
+    return () => removeEventListener(CHANGED, on)
   }, [key])
   const mine = (x: Held) => (x.key === key ? x : held(key))
   const setText = (text: string) => setH(x => ({ ...mine(x), text }))

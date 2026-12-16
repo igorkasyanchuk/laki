@@ -1,0 +1,11 @@
+/* ImageCompare.tsx: before and after in one frame; its own file, so it loads with what draws it */
+.img-cmp { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); min-width: 0; grid-column: 1 / -1; }
+.img-cmp > .seg { align-self: start; }
+.img-cmp-stack { display: grid; align-self: center; width: 100%; isolation: isolate; border-radius: var(--r-s); overflow: hidden; }
+.img-cmp-stack > span { grid-area: 1 / 1; display: flex; align-items: flex-start; min-width: 0; } /* both from the top left, at one scale */
+.img-cmp-stack img { height: auto; flex: none; }
+.img-cmp-stack[data-how=overlay] > span + span { opacity: 0.5; }
+.img-cmp-stack[data-how=changes] > span + span { mix-blend-mode: difference; }
+.img-cmp-side { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); align-items: start; justify-items: center; }
+.img-cmp-stack img[role=button] { cursor: zoom-in; }
+.img-cmp-says { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }

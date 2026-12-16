@@ -6,6 +6,8 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
+import { hexOf } from './color'
+import { pageQuery } from '../../shared/pageTheme'
 import { Icon, IconButton, useEscape } from './ui'
 
 export type PageInfo = { src: string; name: string; path: string; size: number; web: boolean }
@@ -37,7 +39,20 @@ function usePage(bot: string, path: string) {
   }, [bot, path])
   return info
 }
-const Frame = ({ info, className = '' }: { info: PageInfo; className?: string }) => <iframe className={`bot-page-frame ${className}`} title={info.name} src={info.src} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+// V26: the theme's colors as hex, for the page's address (shared/pageTheme.ts): as the frame is made, so a theme picked
+// meanwhile shows at its Reload, never by reloading a page in use
+function colorsNow() {
+  const cs = getComputedStyle(document.documentElement)
+  const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  if (!x) return ''
+  const bg = cs.getPropertyValue('--bg').trim()
+  const c = (k: string) => hexOf(x, bg, cs.getPropertyValue(k).trim())
+  return pageQuery({ bg: c('--bg'), panel: c('--panel'), fg: c('--fg'), muted: c('--muted'), accent: c('--accent'), border: c('--line'), scheme: cs.colorScheme.includes('dark') ? 'dark' : 'light' })
+}
+function Frame({ info, className = '' }: { info: PageInfo; className?: string }) {
+  const [theme] = useState(colorsNow)
+  return <iframe className={`bot-page-frame ${className}`} title={info.name} src={info.src + theme} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+}
 const Web = ({ info }: { info: PageInfo }) => (info.web ? <p className="warn small bot-page-web">This page asked for the web; pages here run offline</p> : null)
 
 // a page from its Artifacts tab, over the window, in .app itself (Watch.tsx's way): from inside the Bots page its fixed

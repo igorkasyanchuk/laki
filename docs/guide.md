@@ -137,6 +137,11 @@ changing it: [AGENTS.md](../AGENTS.md).
   conflict, the conflicts chip (the PR's, or one beside *↓n*) says where, *2 files, 3 places*; its click lists each
   file with its places and kind (content, delete/modify, rename), and one opens it in the Review tab (a lock file:
   regenerate it). The message its agent gets names them too.
+- **Conflicts by hand**: when git stopped in the middle of a merge, a rebase, a cherry-pick or a revert, the status
+  bar's *⚠ Merging · 2* (or *By hand* on the card over the prompt, or ⌘K) opens each conflicted file: *Mine*, *Theirs*,
+  *Both*, *Edit* or *Send this one to agent* for each place, or one whole side (a binary, a file one side deleted). Mine
+  is always your branch, in a rebase too. A file with every place picked is saved and `git add`ed, unless it changed
+  since you opened it or an agent is at work there; *Continue* finishes once none is left.
 - **Labs**: a new install starts with Projects, Board, Schedule, Workflows, My Desk, Notes, the rail's Terminal and Browser, AI and
   Settings. To-dos, Specs, Calendar and the Video, Meme and Timer buttons are one switch away (Settings ›
   General › Pages › *Labs*), or each on its own; ⌘K finds them as *Turn on …*. Achievements start off too (Settings ›
@@ -446,7 +451,8 @@ selected workspace's PR is in the status bar.
   pull it: left *Snooze* (an hour), further left *Archive*, right *Seen* (a finished turn's), the row giving a little as
   each arms and its word lit as a pill; each is in its menu too
   (Settings › Layout › Sidebar › *Swipe on rows*; not with Motion: None). Ones done more than 30 minutes ago fold under *Earlier* (a click unfolds them,
-  dimmed; *Seen all* clears them). Ones finished over a day ago that you never opened fold under *Probably done*,
+  dimmed; *Seen all* clears them). A workflow run that asks you (an *Ask you*, a confirm before something others see, one that
+  can't go on) is there first, with its page's buttons and *Open*. Ones finished over a day ago that you never opened fold under *Probably done*,
   counted nowhere. On hover, a card's ✕ takes it out of Needs you and every count (the Dock's, the menu bar's, the
   rail's) until it asks something new or works again (the agent still waits in its tab: an agent that says it waits
   when it doesn't, too), with Undo; its clock snoozes it for an hour, this evening, tomorrow 9:00 or next week: back on
@@ -1216,6 +1222,9 @@ for, what it spent today and this month (also in Settings › AI), and what it c
   local server; kept in `ai-endpoint-key`, 0600, as OpenRouter's is; a redirect is never followed; an empty URL turns it off). The same tools and conversation as OpenRouter;
   not priced. *Test* asks it to say OK. Workflows' AI call blocks and memory compaction go there too; Voice and
   decision blocks stay on OpenRouter. Only you set it (not an agent, not over remote access); a team's policy can lock it.
+- **Quick asks on this Mac** (Settings › AI, off until you turn it on; macOS 26 with Apple Intelligence): *Explain*, *Read
+  out*, *Improve prompt*, *Prompt blame* and a bot's Dispatch go to Apple's model on this Mac: nothing is sent, nothing is
+  billed. When it can't answer it says why, or the backend above answers (*Else ask Laki AI's backend*, off by default).
 
 Settings › AI › *Backends* lists every choice, a row each (OpenRouter, Your endpoint, each agent's CLI and each of
 your profiles that has env or a name of its own): *Ready* or why not (not installed, no key, signed out, the last
@@ -1489,8 +1498,11 @@ line, after the tab restarts.
   comment on it: *Comment on PR #n* posts it on GitHub at that line (`gh`; the line must be in the PR's diff,
   so commit and push first), *Send to the agent* gives it to the workspace's agent with the file and line
   (when its turn ends). ⌘⏎ does the first that applies, Esc closes it. A changed image (PNG, JPEG, GIF, WebP, SVG)
-  shows before and after side by side, each with its size in pixels and bytes (one side when it's new or deleted);
-  click one for full size. *Revert* (in *Here* only): a hunk's header shows it on hover, and it takes that hunk back
+  shows before and after, each with its size in pixels and bytes (one side when it's new or deleted), side by side,
+  under a *Slider*, as an *Overlay* or as *Changes* (black is the same); click one for full size. Lines moved from one place to another
+  are muted, with *Moved to* or *Moved from* to jump to their other half. A lock file (npm, pnpm, yarn, Cargo, Bundler)
+  opens on what it means: the direct packages, how many more came along, major bumps, and in red an install script or
+  an address that isn't the usual registry's; *Ask the agent why*, or *Show raw diff*. *Revert* (in *Here* only): a hunk's header shows it on hover, and it takes that hunk back
   to the base. With Laki AI on, *Prompt?* beside it finds the sentence of yours that asked for that change (Laki AI
   reads your messages to the workspace's agent) and quotes it; *Revise & send fix* sends the agent a correction naming
   the file and lines. ⌥-click a + or − line to pick it, ⇧-click to pick a range in the same hunk, then *Revert these* in the bar
@@ -1867,7 +1879,7 @@ Settings › General › *Menu bar click* (macOS): *Menu* (the menu above) or *I
 with every agent waiting on you, oldest first, its question and its choices (1–9 picks one, *Open tab* goes there; an
 edit's diff, a *don't ask again* choice's rule, in the warning color when it's broad, and a command's *?* as on the
 cards on screen),
-then what's at work, then what just finished, each with *Reply* (a line to that agent, sent without bringing up Laki's
+then the workflow runs that ask you (a confirm by a click only), what's at work and what just finished, each with *Reply* (a line to that agent, sent without bringing up Laki's
 window; a mic too with Settings › Voice › Cloud or Local Whisper) and *Peek* (its last answer in a line, 240 characters
 at most with anything shaped like a secret masked, and the five files it changed most, there in the card; the island's
 finished card has it too; none for a private project's in Recording mode), and a *New task…* box (the quick bar with what you typed).
@@ -2327,7 +2339,10 @@ JSON object with those keys (a command or a response that prints one works too),
 AI call or Bot block an **output schema** instead (*Output schema (JSON)* in the inspector, `schema: {…}` on one line in
 the file): a JSON Schema its answer must match. Start from *Triage decision*, *Review findings* or *Yes or no, with a
 reason*, or paste your own; the variables it gives show under it as you edit: `{{steps.triage.json}}` is the whole
-answer, `{{steps.triage.json.risk}}` one field of it, so an If / else tests `steps.triage.json.risk equals "high"`. An
+answer, `{{steps.triage.json.risk}}` one field of it, so an If / else tests `steps.triage.json.risk equals "high"` (a
+true-or-false field is `"true"` or `"false"`: the editor says so when a test asks for *yes* or *no*, and the run's log
+has the value each test saw). A For each gives each item's as `{{steps.loop.items[0].json.risk}}`, a called workflow its
+last one as `{{steps.<its block>.json.risk}}`. An
 answer that doesn't match is asked for once more, told exactly what was wrong; a second wrong one takes the block's
 *error* way, every mismatch in the run's log. Every loop needs a limit (*at most 3 times,
 then…*) or an *Ask you* in it.
@@ -2952,7 +2967,8 @@ no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its 
 its agent, CI, a review, you or a time, and for how long; one that waits on other tasks of its own says *after …*, and
 *blocked* until each is done: if a blocker's workspace fails it's told once, and when the last is done or deleted, once
 again; tick, edit or delete one, *Show
-done*; its flag sets the priority, high ones first: a click goes normal, high, low; ⋯ › *Give to…* another bot its
+done*; over its chat's box a strip shows its agents and commands at work and its waiting tasks, in the waiting color only
+when one waits on you: a click opens Tasks, ✓ marks it done; its flag sets the priority, high ones first: a click goes normal, high, low; ⋯ › *Give to…* another bot its
 talk settings allow, with its priority and workspaces, or *Give to me*: a line in your To-dos linking back), with its check-ins (*in 2h, look at the checks*: Cancel). A bot may also suggest work: a quiet *n suggestions* line over its chat's box (never a notice, never in Needs you, never started by itself), each with why; *Start* makes it a task and asks the bot to start it, *Dismiss* keeps that title away for 30 days (*Undo* for a few seconds). **Routines**, under them, are its scheduled tasks (on or off, *Run
 now*, *Skip next*, *New routine* from a starter), at times or on an event in one of its projects (a PR opened or
 labeled, CI failed, a webhook: `laki schedule add --bot Triage --on pr.opened --label bug "Triage it"`; 20 a day at
@@ -2984,7 +3000,11 @@ a failing PR's merge and your words passed to an agent it leaves to you, and a s
 words to an agent go verbatim, once, marked as yours.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
-new kind of action asked once: *Allow once*, *Always for this bot*, *Deny*) or *Full* (type FULL to turn it on). At Ask
+new kind of action asked once: *Allow once*, *Always: …*, *Deny*) or *Full* (type FULL to turn it on). *Always* says what
+it keeps: `git log …` (those two words, any arguments), *exact command* (a program that does whatever it's told, such as
+`rm`, `node`, `curl` or `ssh`: that very line alone) or a tool; a command that chains others, reads or writes a file
+through `<` or `>`, or holds a secret is asked each time. A command's card names its folder, and says when it stays
+running after the reply: that is allowed apart. Settings › Permissions lists them, × takes one back. At Ask
 me and Full it runs in Laki's sandbox (macOS): it writes only its work folder and its Read & write folders, reads your
 projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`: a
 command it waits for (5 minutes at most), or one in the background (a server, a long job), its pid back at once, so
@@ -3001,7 +3021,7 @@ commit's and each turn's diff and the other workspaces changing the same files (
 thread of the one a workspace came from (`laki_issues`), a PR's review threads and labels (`laki_pr`), everything Laki
 keeps or a project's code (`laki_search`), and your Notes and To-dos (`laki_notes`: a new note, a line added, an item
 ticked). What reaches GitHub (a comment on a PR or issue, a label, checks run again), stops a process or frees a port,
-or writes over a note asks you first: *Allow once*, *Always for this bot*, *Deny*. A bot kept to some projects reads
+or writes over a note asks you first: *Allow once*, *Always: …* (that action, for this bot), *Deny*. A bot kept to some projects reads
 none of every project's at once (your notes and To-dos, spend, search, this Mac's processes and disk).
 
 **From Telegram.** *Name: task* or *@Name task* goes to that bot, its answer back with its name, its questions as
@@ -3028,10 +3048,13 @@ off them isn't followed), with each value scrubbed from the answer. A secret typ
 **Its tools.** Settings › **Tools**: up to 8 MCP servers of its own, for a bot on an agent (claude -p, codex exec, …) at
 Ask me or Full; no other bot or agent gets them. Each is an address (`https://…/mcp` on the internet, never one on a
 private network, or `http://localhost:3845/mcp` on this Mac) or a command (`npx -y some-mcp-server`), which runs in the
-bot's sandbox with its sites and folders. One that
+bot's sandbox with its sites and folders. A command gets none of this Mac's environment but `PATH`, `HOME` and the
+like (no `DATABASE_URL`, no `KUBECONFIG`); *Variables it gets* adds one by name, unless it holds a secret. One that
 needs a token takes a secret of its Vault: an address gets it as its Bearer token when the secret lists that site, a
 command in a variable of the secret's name. The AI never sees it. At Ask me each tool asks you once.
-*Test* by each starts it as a turn would and lists the tools it offers, or says why it couldn't.
+*Test* by each starts it as a turn would and lists the tools it offers, or says why it couldn't. Then each tool is
+*Allow*, *Ask* (a card each time, at Full too) or *Off* (the bot never sees it); once you pick one, the rest, and any it
+gets later, ask. *As its Permissions* drops the picks.
 
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
 `bot on|off|rm`, `bot pause|resume`, `bot export <name> [file]`, `bot import <file>`, `bot copy <name>`,
@@ -3153,7 +3176,8 @@ Its card in the chat shows both phases and the write scopes; *Run plan*, *Run se
 box each batch shows its map steps (a dot each), its write scopes (a lock each) and its reduce; a failed map step holds
 it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. So does a step that changed a file its plan
 doesn't allow (any file for a read-only one, one outside what it writes): the card names the files, and *Allow the changes*
-takes its result as it is. A restart keeps it where it was.
+takes its result as it is. A step planned with a JSON Schema gives JSON that matches it: checked, asked for once more,
+then failed, saying what didn't match. A restart keeps it where it was.
 Delete or archive a step's workspace, or close its agent's tab, and that step is left out: the rest go on, and with
 none left that has a result the batch ends itself (a line in the chat says why). A cancelled batch leaves the strip at
 once, a done or failed one after an hour. Ask the bot to stop one and it cancels it itself.
@@ -3478,7 +3502,8 @@ title large at the top and small in the glass head once you scroll.
   need you. It opens into a card by itself when an agent asks (its question and options, or what a permission is for:
   a click answers; after a click on the card, *1-9* do too and Esc folds it) or finishes (its first lines, how long it took, a reply box, *Review
   changes*, *Open tab*; it folds after 6 seconds unless the pointer is on it); one card at a time, *1 of 3* when more
-  wait. A hover on the pill lists the sessions: a row opens its tab, its › shows its last answer. Hidden while Laki is
+  wait. A workflow run that asks you turns the *⟳* beside the bars amber: a click opens its question with its choices (a
+  confirm's by a click only, no key). A hover on the pill lists the sessions: a row opens its tab, its › shows its last answer. Hidden while Laki is
   in front, when nothing runs, and over a full-screen app),
   *Background image* (a picture behind the sidebar and terminals in any theme, with *Dim* and *Blur*; Glass shows the
   desktop instead), *Tint with the project's color* (on by default: a little of the open project's badge color in the
@@ -3807,7 +3832,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   button picks that choice, as a click in Laki would; a reply to a push, swiped left or long-pressed › Reply, goes to its
   agent, queued while it works, a 👍 on your message its receipt; a choice's number as the reply answers its question;
   a photo or a file, 20 MB at most, goes as its path on this Mac; never a line that starts with `!`, and only to an
-  agent's tab; and commands, in Telegram's menu: `/status` who needs you, who works, who is done; `/screen` and `/diff`
+  agent's tab; and commands, in Telegram's menu: `/status` who needs you (workflow runs too), who works, who is done; `/screen` and `/diff`
   as a reply to a push or with a workspace's name; `/find <words>` searches what you and your agents said in every chat
   (as ⇧⌘F does: 5 hits a page, each its workspace, date, agent and words with the match bold, `/find <words> 2` the
   next page, *Show more* under a hit for the lines around it); `/quiet 2h`, `/quiet 30m`, `/quiet off` for Do not disturb; `/menu`:
@@ -4346,6 +4371,7 @@ laki screen fix-the-login --reply                       # its agent's whole last
 laki split [fix-the-login] --dry   # (in a Laki tab: its own workspace) a plan to split its diff into a stack of small ones: up to 5 layers by imports (each builds on the ones before), docs and config first, tests last, none under 40 changed lines; nothing is changed
 laki split [fix-the-login] --apply # makes it: a stacked workspace per layer (no agent, setup skipped), each branch one commit on the one below, the last one the same as its HEAD (checked first); it must be committed; asks unless --yes; Ship opens each one's PR on the one below
 laki diff fix-the-login [--uncommitted] | run fix-the-login | ship fix-the-login -m "Fix redirect"
+laki overlaps .                                         # who else edits the same lines of a file now, and the laki send that tells them (. a Laki tab's own)
 laki artifacts . --kind md                              # a workspace's artifacts and links (. a Laki tab's own; read <ws> <path>: one's text)
 laki guide workflow                                     # a format before you write one: workflow, diagram, brainstorm; browser: laki browser's ops; ui: a laki-ui block in an answer (MCP: laki_guide)
 cd "$(laki path fix-the-login)"                         # its folder, one line (--storage: its storage folder; . a Laki tab's own)
@@ -4423,7 +4449,7 @@ laki version                                            # this CLI's version; wi
 laki mcp                                                # an MCP server on stdio (below); --all: every tool listed
 laki completion zsh                                     # tab completion: eval "$(laki completion zsh)" in ~/.zshrc
 laki stop [--keep]                                      # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on
-laki backup <file.tgz>                                  # your data in one file: projects, settings, notes, specs, workflows, extensions, Laki AI chats, review comments (no keys, sign-ins or logs; kept turns stay on this Mac)
+laki backup <file.tgz> [--artifacts] [--dry-run]        # your data in one file: projects, settings, notes, specs, workflows and their history, extensions and their data, bots, browser recordings, Laki AI chats, review comments; --artifacts: the workspaces' artifacts too, their size said first (no keys, secrets, sign-ins or logs; kept turns stay on this Mac)
 laki restore <file.tgz> [--dry-run] [--force]           # put a backup back (what's here goes aside first; Laki restarts); --dry-run: what would change
 laki sync [status] | now|pull|push [--send]             # settings, workflows and extensions with your other Mac, through a private git repo; pull: only bring in, push: only send; --send: past the secret check
 laki sync connect <repo> [--first merge|theirs] | create <name> | finish | undo | stop   # connect (owner/name or a git URL) or make one on GitHub; after a conflict: finish or undo
@@ -4454,9 +4480,10 @@ as Laki AI's own backends do. Its tools: `laki_state`
 agent asks you.
 
 Besides its tools it serves resources: a workspace's diff (`laki://ws/<id>/diff`, cut at 200 KB), its agents' plan,
-live (`laki://ws/<id>/plan`), and a project's memory (`laki://project/<id>/memory`); an agent's own workspace and
-project, every live one for a client of yours, read through the same gates as `laki_diff` and `laki_memory`. A client
-can subscribe to a workspace's diff or plan and hears when it changes, and hears when your extensions' tools change
+live (`laki://ws/<id>/plan`), its text artifacts (`laki://ws/<id>/artifact/<name>`), a project's memory
+(`laki://project/<id>/memory`) and its specs and brainstorms (`laki://project/<id>/spec/<slug>`); an agent's own workspace and
+project, every live one for a client of yours, read through the same gates as the tools. A client
+can subscribe to a workspace's diff or plan, an artifact or a spec, and hears when it changes, and hears when your extensions' tools change
 (within a few seconds, while Laki runs). Its
 prompts are your prompt templates (Settings' and the project's), each `{{variable}}` an argument, read-only.
 

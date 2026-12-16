@@ -23,6 +23,11 @@ export const secretLooking = (name: string) => SECRET_ENV.some(r => r.test(name)
 // or one of secrets.ts' shapes (a token, a key)
 export const URL_CREDS = /[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i
 export const secretValue = (v: string) => URL_CREDS.test(v) || secretsIn(v).length > 0
+// what a program that isn't the user's agent gets of this Mac's environment (a bot's shell, its own MCP servers'
+// commands): these names, and the ones the user lists (more), whatever else is set (S39: DATABASE_URL, KUBECONFIG…);
+// never a value that is a secret
+const ENV_KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM']
+export const keptEnv = (env: Record<string, string | undefined>, more: readonly string[] = []) => Object.fromEntries([...ENV_KEEP, ...more].flatMap(k => (v => (v && !secretValue(v) ? [[k, v] as const] : []))(env[k])))
 // why a value is one (the words Settings shows beside its name): a URL's password, else the shape secretsIn found
 export const secretWhy = (v: string) => (URL_CREDS.test(v) ? 'a password in a URL' : (k => (k ? `looks like ${/^(an?|the) /i.test(k) ? k : `${/^[aeiou]/i.test(k) ? 'an' : 'a'} ${k}`}` : ''))(secretsIn(v)[0]?.kind))
 // pass: what goes on; held: the names kept back, sorted; why: each one's reason (its name, or its value's shape). A

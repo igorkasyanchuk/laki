@@ -1,6 +1,6 @@
 // npm run test:ui and test:sheet (--laki-smoke=<dir>, main's uiSmoke): the real window walked page by page, then the
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
-import { app, BrowserWindow, clipboard, session, webContents } from 'electron'
+import { app, BrowserWindow, clipboard, nativeImage, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -60,6 +60,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const row = (id: string) => `[data-row="ws:${id}"]`
   // a fake claude's tab up: its banner (the demo's scripted one, test/fakes/script.cjs, or the echo)
   const claudeUp = (id: string) => waitFor(async () => /fake claude|Welcome to Claude Code/.test(await rpc<string>('screen', { target: id, lines: 10 })), 'its claude started', 15000)
+  // git in a workspace's folder; one that fails (the daemon's own git had the index) tried again a moment
+  const git = async (cwd: string, ...a: string[]) => waitFor(async () => spawnSync('git', a, { cwd }).status === 0, `git ${a[0]}`, 5000)
+  const setUp = (id: string) => waitFor(async () => !(await named(id)).setup, 'its setup done', 15000)
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
   let quizTab = ''
@@ -374,6 +377,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await hasText('.status .sb-page .sb-bots-stats', 'today')) && !(await has('.bots-foot'))],
     ['bots-board', () => clickText('.status .sb-bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
     ['bots-list', () => clickText('.status .sb-bots-view button', 'List'), '.bots-list'],
+    // U37: its waiting tasks over its box: what each waits on, none in the waiting color when none is on you; ✓ ends one
+    ['bots-waits', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      await botSays(helper.bot, 'Noted.', { name: 'laki_bot_tasks', args: { op: 'add', text: 'A big wave of new cards, all 11 categories', state: 'waiting', waitOn: 'agent', ws: [helper.ws], waitNote: 'Step 3: its agent checks 91 ideas' } })
+      await botSays(helper.bot, 'Noted too.', { name: 'laki_bot_tasks', args: { op: 'add', text: 'Take the finished cards out', state: 'waiting', waitOn: 'time', waitNote: 'at 11:00' } })
+      await waitFor(() => js<boolean>("document.querySelectorAll('.bot-live-task').length === 2"), 'both tasks')
+    }, async () => (await hasText('.bot-live-head', '2 tasks waiting, not on you')) && (await hasText('.bot-live-task', 'waits on a time: at 11:00')) && !(await has('.bot-live[data-tone="waiting"]'))],
+    ['bots-waits-done', () => js("document.querySelector('.bot-live-task [aria-label=\"Mark done\"]').click()"), () => hasText('.bot-live-head', '1 task waiting, not on you')],
     // U30: its laki_delete of three of the demo's workspaces: a row each (branch → base, project, PR, what it would lose),
     // their sum over them; left unanswered (workflows' botRm ends it); after bots-board, whose Helper waits
     ['ai-bulk-delete', async () => {
@@ -861,6 +872,68 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.rd-kid').length === 2"), 'two subagent rows', 15000)
       await js("document.querySelector('.rd-kid')?.setAttribute('open', '')")
     }, () => js<boolean>("[...document.querySelectorAll('.rd-kid')].some(e => e.textContent.includes('At work')) && !!document.querySelector('.rd-kid-report')")],
+    // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
+    ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
+    ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],
+    // M9: a workflow run that asks you, over the agents in Needs you, answered there: its row goes, the run ends
+    ['needs-flow', async () => {
+      await rpc('settingsSet', { workflows: true })
+      await rpc('flowSave', { id: 'smoke-ask', text: '# Smoke ask\nruns in: main\n\n## start\ninput: none\nnext: q\n\n## q\nask: Which palette first?\n- Dark → e\n- Light → e\n\n## e\nend: success\n' })
+      await rpc('flowStart', { workflow: 'smoke-ask', project: (await rpc<View>('state')).projects.find(p => !p.kind)!.id })
+      await waitFor(() => has('.need-unans[data-run]'), 'its row')
+      await js("document.querySelector('.side-scroll')?.scrollTo(0, 0)")
+    }, () => hasText('.need-unans[data-run]', 'Which palette first?')],
+    ['needs-flow-answer', () => clickText('.need-unans[data-run] button', 'Dark'), async () => !(await has('.need-unans[data-run]')) && !!(await rpc<View>('state')).flows?.some(f => f.name === 'Smoke ask' && f.status === 'done')],
+    // F19, V27, V28: a stacked workspace over one with a lock file, a picture and a block of code: the review says which
+    // versions changed, compares the two pictures and marks the code that moved
+    ['review-cards', async () => {
+      const proj = (await rpc<View>('state')).projects.find(p => !p.kind)!
+      const lock = (v: Record<string, string>) => `${JSON.stringify({ name: 'shop', lockfileVersion: 3, packages: { '': { name: 'shop', dependencies: Object.fromEntries(Object.keys(v).map(k => [k, '*'])) }, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [`node_modules/${k}`, { version: x, resolved: `https://registry.npmjs.org/${k}/-/${k}-${x}.tgz` }])) } }, null, 2)}\n`
+      const png = (r: number, g: number, b: number, at: number) => nativeImage.createFromBitmap(Buffer.from(Array.from({ length: 120 * 80 }, (_, i) => (i % 120 > at && i % 120 < at + 40 ? [b, g, r, 255] : [60, 50, 45, 255])).flat()), { width: 120, height: 80 }).toPNG()
+      const block = Array.from({ length: 8 }, (_, i) => `  const step${i} = cart.items[${i}]?.price ?? 0 // the price of item ${i}`).join('\n')
+      const base = await rpc('wsNew', { project: proj.id, preset: 'none', name: 'review-base' })
+      await setUp(base.id)
+      writeFileSync(join(base.path, 'package-lock.json'), lock({ react: '18.3.1', vite: '5.4.0', leftpad: '1.0.0' }))
+      writeFileSync(join(base.path, 'logo.png'), png(220, 90, 60, 10))
+      writeFileSync(join(base.path, 'src/a.js'), `export function prices(cart) {\n${block}\n  return [step0, step1]\n}\n`)
+      writeFileSync(join(base.path, 'src/b.js'), 'export const b = 1\n')
+      await git(base.path, 'add', '-A')
+      await git(base.path, 'commit', '-qm', 'base')
+      const rw = await rpc('wsNew', { project: proj.id, preset: 'claude', name: 'review-cards', on: base.id })
+      await setUp(rw.id)
+      writeFileSync(join(rw.path, 'package-lock.json'), lock({ react: '19.0.0', vite: '5.4.2', zod: '3.23.8' }))
+      writeFileSync(join(rw.path, 'logo.png'), png(90, 170, 230, 60))
+      writeFileSync(join(rw.path, 'src/a.js'), 'export function prices(cart) {\n  return []\n}\n')
+      writeFileSync(join(rw.path, 'src/b.js'), `export const b = 1\nexport function moved(cart) {\n${block}\n}\n`)
+      ws.review = await named('review-cards')
+      await waitFor(() => has(row(rw.id)), 'its row')
+      await link(`laki://ws/${rw.id}`)()
+      await waitFor(() => has(`${row(rw.id)}.sel`), 'it open')
+      await waitFor(() => has('.review-tab'), 'its Review tab')
+      await click('.review-tab')()
+      await waitFor(() => has('.full-review .lock-card b, .full-review .lock-card .mono'), 'the lock file said', 15000)
+      // a moved block's pill stays in sight on a line wider than the diff
+      await waitFor(() => js<boolean>("(() => { const ps = [...document.querySelectorAll('.full-review .dl-moved-to')]; return ps.length > 1 && ps.every(p => p.getBoundingClientRect().right <= p.closest('.fr-file').getBoundingClientRect().right) })()"), 'the moved pill in sight')
+      await js("document.querySelector('.full-review .lock-card')?.scrollIntoView({ block: 'center' })")
+    }, async () => (await hasText('.full-review .lock-card', 'react')) && (await has('.full-review .img-cmp')) && (await has('.full-review .dl-moved-to'))],
+    // F17: the two changed one line: Update stops on the conflict, By hand opens it, one side picked
+    ['conflicts-sheet', async () => {
+      const rw = ws.review
+      const b = await named('review-base')
+      await git(rw.path, 'add', '-A')
+      await git(rw.path, 'commit', '-qm', 'cards')
+      writeFileSync(join(b.path, 'src/b.js'), "export const b = 'theirs'\n")
+      await git(b.path, 'commit', '-qam', 'their b')
+      writeFileSync(join(rw.path, 'src/b.js'), "export const b = 'mine'\n")
+      await git(rw.path, 'commit', '-qam', 'my b')
+      spawnSync('git', ['merge', b.branch!], { cwd: rw.path }) // it stops on the conflict, seen at the daemon's next look (slower with no window in front)
+      await link(`laki://ws/${rw.id}?tab=${(await rpc<View>('state')).tabs.find(t => t.workspace === rw.id && t.kind === 'agent')!.id}`)()
+      await waitFor(() => hasText('button', 'By hand'), 'By hand', 60000)
+      await clickText('button', 'By hand')
+      await waitFor(() => has('.cf .cf-place'), 'the conflict')
+      await js("document.querySelector('.cf .cf-place .seg button')?.click()")
+    }, '.cf .cf-place.done'],
+    ['conflicts-off', async () => (await key('Escape')(), await rpc('wsRm', { id: ws.review.id, allowLose: true }).catch(() => {}), await rpc('wsRm', { id: (await named('review-base')).id, allowLose: true }).catch(() => {})), async () => !(await has('.cf'))],
     // #3: a page's sign-in (HTTP auth) as Laki's card, as main's page-ask brings a Browsers page's login; gone at its end
     ['page-ask', async () => w.webContents.send('page-ask', { id: 990001, guest: -1, kind: 'login', host: 'staging.shop.test', realm: 'Staging', url: 'http://staging.shop.test/' }), () => js<boolean>("!!document.querySelector('.page-ask input[type=password]') && document.activeElement?.getAttribute('aria-label') === 'Username'")],
     ['page-ask-end', async () => w.webContents.send('page-ask-end', 990001), async () => !(await has('.page-ask'))],

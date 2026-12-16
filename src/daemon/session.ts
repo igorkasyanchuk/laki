@@ -205,12 +205,21 @@ export class Session {
 
   // R6: what a terminal that outlived the daemon printed before (the pty host's buffer), into the mirror only. redraw:
   // the buffer was cut (the host keeps 2 MB), so a full-screen agent's screen is partly gone: once it's drawn, a size a
-  // column narrower and back (two SIGWINCHes) has it paint itself again; once per replay, never on a loop
+  // column narrower and back (two SIGWINCHes) has it paint itself again; once per replay, never on a loop. One that comes
+  // late (R42: the pty host was slow to answer): who looks at it already gets a snapshot, then what follows
   replay(d: string, redraw = false) {
     this.begin() // it runs already
     this.muted = true
+    const seen = [...this.clients]
+    for (const [, st] of seen) st.ready = false
     this.term.write(d, () => {
       this.muted = false
+      for (const [c, st] of seen) {
+        if (this.clients.get(c) !== st) continue
+        c.send({ ev: 'data', tab: this.tab, d: `\x1bc${this.snapshot()}${st.pending.join('')}` })
+        st.ready = true
+        st.pending = []
+      }
       if (!redraw || this.exited) return
       const [cols, rows] = [this.term.cols, this.term.rows]
       this.pty.resize(Math.max(2, cols - 1), rows)

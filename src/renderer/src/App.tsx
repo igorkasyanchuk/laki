@@ -29,7 +29,7 @@ import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
 import { sayStore } from './announce'
-import { badgeOf, counted, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
+import { badgeOf, counted, flowWaits, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
 import { RunCode } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
@@ -37,7 +37,9 @@ import type { Heavy, SpendView } from './Spend'
 import { turnNext } from './Diff'
 import type { TurnApi } from './TurnStrip'
 import type { Collision } from '../../shared/overlap'
-import { xterms, type SelectionUse } from './Term'
+import { workspacePulse } from '../../shared/botLive'
+import { xterms } from './Term'
+import type { SelectionUse } from './SelPill'
 import { PhoneBar, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { SideHandle, useTabDrag } from './Panes'
@@ -235,7 +237,7 @@ export function App() {
   const [pops, setPops] = useState<ShownPop[]>([]) // and their popovers (an end's too), the newest 3
   const { notices, answer: answerNotice } = useNotices() // laki notice's cards, in the same corner
   const [sharing, setSharing] = useState<string | null>(null) // the tab whose Share popover is open
-  const [reply, setReply] = useState<{ tab: string; text: string; x: number; y: number } | null>(null) // Reply on a terminal's selected text
+  const [reply, setReply] = useState<{ tab: string; text: string; x: number; y: number; quote?: true /* the Reader's: words, not output (U39) */ } | null>(null) // Reply on a terminal's selected text
   const { notes, setNotes, note, setNote, toast, done, fail } = useToasts()
   const [menu, showMenu] = useMenu()
   const [gallery, setGallery] = useState<string | null>(null) // the workspace whose Artifacts show over the status bar
@@ -692,11 +694,13 @@ export function App() {
   const hid = useRef(new Set<string>()) // Recording mode's hidden workspaces (veiled): their events say nothing
   const needing = view?.tabs.filter(needsYou) ?? []
   const countedNow = needing.filter(t => counted(t)) // Probably done ones: listed, counted nowhere
-  const trayItems = [...countedNow.filter(t => t.status === 'waiting'), ...countedNow.filter(t => t.status !== 'waiting')].map(t => {
+  const askingRuns = view ? flowWaits(view) : [] // M9: the workflow runs that ask you: counted, in the menu after the agents that wait (a click: Laki, where Needs you has them)
+  const trayTabs = (ts: TabView[]) => ts.map(t => {
     const w = view?.workspaces.find(w => w.id === t.workspace)
     const asks = t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') || 'waiting for you' : 'finished'
     return { tab: t.id, label: `${w ? wsName(w) : t.workspace} · ${t.name}: ${asks.replace(/\s+/g, ' ').slice(0, 60)}` }
   })
+  const trayItems = [...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
   const trayInfo = view && view.settings.trayState !== false ? stateOf(view) : undefined
@@ -1808,7 +1812,8 @@ export function App() {
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read
   const workerParentIds = useMemo(() => new Set(live.map(w => w.fromTab).filter((x): x is string => !!x)), [live])
-  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : '', t?.kind === 'agent' ? JSON.stringify(wsTasks(view?.schedules, wsById.get(t.workspace))) : ''])(tabById.get(id)) // its scheduled tasks' pill (SchedStrip)
+  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : '', t?.kind === 'agent' ? JSON.stringify(wsTasks(view?.schedules, wsById.get(t.workspace))) : '',
+    t?.kind === 'agent' && t.status === 'idle' ? workspacePulse(view?.tabs ?? [], t.workspace, id).map(x => `${x.id} ${x.status} ${x.name} ${x.last ?? ''}`).join('\n') : '' /* U38: the Reader's line */])(tabById.get(id)) // its scheduled tasks' pill (SchedStrip)
   const restore = (id: string) => call('wsRestore', { id }).then(() => showNew(id))
   const newWs = (projectId?: string, init?: Partial<NewWsParams>) => {
     setNewFor(projectId)

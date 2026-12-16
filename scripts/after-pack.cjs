@@ -92,12 +92,16 @@ function swiftHelper(ctx, app, name, title, without) {
 // Laki Glass (V1, native/laki-glass.mm): macOS 26's Liquid Glass under the window, a Node-API addon main loads on Darwin
 // 25+, built with Xcode's clang++ for this build's arch into Contents/Resources/native/laki-glass.node, signed with the
 // rest. Only with a macOS 26 SDK or newer (an older one has no NSGlassEffectView to try); none: the vibrancy, said in one line
+function sdkVersion() {
+  try {
+    return execFileSync('xcrun', ['--sdk', 'macosx', '--show-sdk-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return ''
+  }
+}
 function glassAddon(ctx, app) {
   const arch = ctx.arch === 1 ? 'x86_64' : 'arm64'
-  let sdk = ''
-  try {
-    sdk = execFileSync('xcrun', ['--sdk', 'macosx', '--show-sdk-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-  } catch {}
+  const sdk = sdkVersion()
   if ((Number.parseInt(sdk, 10) || 0) < 26) return console.log(`  • Laki Glass skipped: no macOS 26 SDK here (${sdk || 'no Xcode'}), the vibrancy alone`)
   const out = join(app, 'Contents/Resources/native')
   mkdirSync(out, { recursive: true })
@@ -115,6 +119,10 @@ exports.default = async function afterPack(ctx) {
   await nodeHelper(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`))
   swiftHelper(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`), 'laki-speech', 'Laki Speech', 'the talk key has Cloud only')
   swiftHelper(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`), 'laki-haptic', 'Laki Haptic', 'no trackpad taps')
+  // Laki Model (F18, native/laki-model.swift): Apple's on-device model, its framework in a macOS 26 SDK or newer only (linked
+  // weakly: an older macOS starts it and reads unsupported)
+  if ((Number.parseInt(sdkVersion(), 10) || 0) >= 26) swiftHelper(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`), 'laki-model', 'Laki Model', "no quick asks on Apple's model")
+  else console.log("  • Laki Model skipped: no macOS 26 SDK here, no quick asks on Apple's model")
   glassAddon(ctx, join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`))
   let v = ''
   try {

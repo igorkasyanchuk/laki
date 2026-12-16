@@ -37,14 +37,14 @@ import type { TurnApi } from './TurnStrip'
 import type { NewLine, UpdateState } from '../../shared/update'
 export type News = { lines: NewLine[]; more: number; versions: string[] } // U13's card: shared/update.ts newsSince
 import type { ReviewApi } from './FullReview'
-import type { SelectionUse } from './Term'
+import type { SelectionUse } from './SelPill'
 import type { Drag } from './Panes'
 
 // the page or dialog over the workspace, App's `dialog`
 export type Dialog = null | 'toolbar' | 'drafts' | 'chats' | 'scriptLogs' | 'new' | 'project' | 'clone' | 'newProject' | 'palette' | 'starters' | 'onboard' | 'files' | 'search' | 'ship' |
   'custom' | 'settings' | 'help' | 'about' | 'board' | 'watch' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'schedules' | 'fun' | 'video' |
   'timer' | 'importantTimer' | { timer: string } | { timerNote: string } | { remind: string } | { message: string[] /* Message N workspaces: the sidebar's picked */ } | { sendLater: string; edit?: string; to?: string; text?: string;
-  back?: 'ai' } | { timerCmd: string } | { schedules: string; make?: true /* opened on a new task's form (a project page's New task) */; edit?: string /* on that task's form (a tab's scheduled tasks' Edit) */ } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
+  back?: 'ai' } | { conflicts: string /* F17: a paused merge's, by hand: that workspace's */ } | { timerCmd: string } | { schedules: string; make?: true /* opened on a new task's form (a project page's New task) */; edit?: string /* on that task's form (a tab's scheduled tasks' Edit) */ } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
   a turn chip's: that turn's data */ } | { extension: string; back?: Dialog; tab?: ExtTab; edit?: string; start?: DeskAsk; key?: string } | { uikit: true;
   icons?: boolean; can?: boolean; back?: Dialog } | { sees: 'claude' | 'codex' | 'pi'; in?: string } /* F6: What it sees, from a workspace's Info: in that project */ |
   { settings: string; script?: 'run'; spot?: string } | { section: string; spot?: string } | { rename: string } | { renameWs: string }
@@ -320,7 +320,7 @@ export type AppBase = {
   readSwitch: (id?: string) => ReactNode // U2: Terminal | Reader for a tab (App)
   onePane: boolean // the selected tab's pane is alone (no split): the tab bar has its switch
   refreshPR: () => Promise<void>
-  reply: { tab: string; text: string; x: number; y: number } | null
+  reply: { tab: string; text: string; x: number; y: number; quote?: true } | null
   replyTo: (id: string) => TabView[]
   restart: (id: string, ms: number) => void
   restore: (id: string) => Promise<void>
@@ -368,7 +368,7 @@ export type AppBase = {
   setPops: Dispatch<SetStateAction<ShownPop[]>>
   setRadarHid: Dispatch<SetStateAction<string[]>>
   setRead: (id: string, m: 'reader' | 'term') => void
-  setReply: Dispatch<SetStateAction<{ tab: string; text: string; x: number; y: number } | null>>
+  setReply: Dispatch<SetStateAction<{ tab: string; text: string; x: number; y: number; quote?: true } | null>>
   setReveal: Dispatch<SetStateAction<string[]>>
   setRunsSeen: Dispatch<SetStateAction<string>>
   setSeenSecs: Dispatch<SetStateAction<string[]>>

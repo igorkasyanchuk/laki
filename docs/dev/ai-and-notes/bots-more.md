@@ -149,6 +149,10 @@ R31: `botBatchCancel` stops each running step's turn as its Stop does (Esc in it
 one still starting is stopped once `start` has its tab), marks it `stopped` with its `end`, and says how many stopped
 and which workspaces stay (a Laki line; the card's *Cancel* says it as its pick's answer); `ended1` hears no end of a
 cancelled batch, so a late turn end never starts its reduce.
+A30: a step's `schema` (JSON Schema, an object or its text; `schemaProblems` refuses one that can't be checked): its
+prompt asks for that JSON, `typed` checks its file, else its last answer (`schemaCheck`, as a workflow block's: X22), and
+sends it what was wrong once (`fixed`); again wrong, it failed with why (*Retry failed* starts it anew). Its reduce finds
+the ones that matched in `inputs/results.json` too, `[{ step, data }]`.
 R30: `readOnly` is kept as the plan says it (with a `writeScope`, or false with none: refused; a map step with neither is
 read only, a reduce isn't); `writeScope` is folders, files or globs with commas (`inScope`). As a step's turn ends
 `stepDone` asks git what its worktree changed (uncommitted, untracked, committed since its base; less `was`, what was
@@ -161,14 +165,17 @@ A26: Dispatch (`daemon/botRoute.ts`). `Bot.router` (Entry point) and `Bot.routes
 ai.ts `aiAsk`, for a router's main chat and the user's own message only (no origin, sender, laki, nor an answer to
 its open question), calls `dispatch` before its turn. `routeSure` (no model): the box's `target` thread, a Mentioned:
 workspace (`mentionedWs`) whose `fromBot.thread` is open, or no thread open (here). Else `aiOnce` (`fast`, `json`, the
-bot's backend), `ROUTE_MS` at most (the chat held busy meanwhile: what's sent waits, `drain` one at a time for a
+bot's backend), `ROUTE_MS` at most (the message in the chat before, `AiMsg.routing` (R43): a daemon that starts with one answers it
+here, once, `routeResume`; the chat held busy meanwhile: what's sent waits, `drain` one at a time for a
 router's main chat), its cost the bot's spend; `routePrompt` fences the threads (their workspaces' states and last
 lines), projects and bots it may offer (`mayOffer`) as data; `routeParse` keeps to those ids. Here: the turn as
 before, no chip. Else `go`: `AiMsg.route` on the user's line, and (thread, new: `botThread` from it) the text asked in
 that thread as the user's own, queued; a bot: an offer only. Not sure: `waitFor`'s card (act `route`, `ids` its rank;
 `WAIT_MS` then here; a restart goes on with what's left of it, `routeResume`), `routePick` from `aiAnswer`. Stopped
 while the model is asked (`dispatch` gives `stopped`): the line stays in the chat with *stopped*, no turn. `botRouteMove` (the chip's Send elsewhere, the user's): `place`
-takes it out of the old thread, then asks it in the new place (here: the line moved to the end of the main chat). U31:
+takes it out of the old thread, then asks it in the new place (here: asked first, `askHere`: the line moves to the end
+of the main chat as its ask is taken; refused, it stays where it went, with `AiMsg.unsent`, why, and *Retry*). ai.ts'
+`drain` keeps what it takes out of a queue in the chat's file (`going`) until its ask is in the chat. U31:
 `withdraw` takes its queued copy back, stops its turn, and marks it and all up to the user's next message there
 `AiMsg.withdrawn`: no API model's history has them (`heard`, in ai.ts' `earlier`), a CLI's session is dropped
 (`contextReset`; the next ask tells a new one the rest, `retold`). Sent there joined with another message it can't be

@@ -119,3 +119,11 @@ test("X22: an answer's fields by name, and the ones a schema names", () => {
   ])
   assert.deepEqual(schemaCheck({ type: 'object' }, '{"a": "xxxx"}', 5).errors, ['$: 12 characters of JSON, 5 at most'])
 })
+
+test("W16: a test of a schema's true-or-false field against yes or no, in any of its languages, is said; a word field's, or one against true, isn't", async () => {
+  const { hints, parse } = await import('../src/shared/workflow.ts')
+  const said = (test: string, schema = '{"type":"object","properties":{"ok":{"type":["boolean","null"]},"word":{"enum":["yes","no"]}}}') =>
+    hints(parse(`# X\n## start\nnext: a\n\n## a\nllm: x\nschema: ${schema}\n> hi\nok: c\nerror: e\n\n## c\ncase: steps.a.json.ok\n- ${test} \u2192 e\n- else \u2192 e\n\n## e\nend: success\n`, 'x').workflow)
+  for (const [t, want] of [['equals "Yes"', 'true'], ['equals "no"', 'false'], ['equals "\u0422\u0430\u043a"', 'true'], ['matches "nein"', 'false'], ['steps.a.json.ok contains "\u043d\u0456"', 'false']]) assert.match(said(t).join(), new RegExp(`true or false, never ".+": test it with equals "${want}"`), t)
+  for (const t of ['equals "true"', 'equals "false"', 'steps.a.json.word equals "yes"', 'steps.b.json.ok equals "yes"', 'steps.a.answer equals "yes"', 'js: vars.x == "yes"']) assert.deepEqual(said(t), [], t)
+})

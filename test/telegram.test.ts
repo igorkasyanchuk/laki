@@ -12,6 +12,7 @@ import { esc, redactLines, scrub, tgDiff, tgHtml, topicColor } from '../src/daem
 import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
 import { AI_BACKENDS, wsWords } from '../src/shared/types.ts'
+import { parse as parseFlow, quickWait, safeFlowButtons } from '../src/shared/workflow.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const TOKEN = '11111:fake-secret-fake-secret-fake-secret'
@@ -825,3 +826,75 @@ test('bots by name from Telegram: Name: task and @Name; /bots; its question as b
   await until(() => b.of('sendMessage').some(c => /^Helper Bot: Helper Bot runs on claude -p: from Telegram only with Settings › AI › From Telegram/.test(c.body.text)), 'why not')
 })
 const lastUserOf = (hit: any) => (m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join('')))(hit.body.messages.findLast((m: any) => m.role === 'user'))
+
+// M6: a run's question answered from Telegram when its words are harmless (shared/workflow.ts safeFlowButtons, quickWait)
+test('M6: safeFlowButtons, quickWait: an Ask you or a breakpoint with no word that ships, sends or deletes, and nowhere straight to such an action; never a confirm', () => {
+  const ask = (options: string[], question = 'Which one?') => safeFlowButtons({ kind: 'ask', question, options })
+  assert.ok(ask(['Blue', 'Green']))
+  for (const bad of ['Ship it', 'Approve', 'merge now', 'Archive', 'Delete it', 'Push', 'Resend']) assert.ok(!ask(['No', bad]), bad)
+  assert.ok(!ask(['Yes', 'No'], 'Merge the PR?'), "the question's words too")
+  for (const kind of ['confirm', 'stuck', 'decide', 'agent-ask', 'sim', 'hold']) assert.ok(!safeFlowButtons({ kind, question: 'Go on?', options: ['Yes', 'No'] }), kind)
+  assert.ok(safeFlowButtons({ kind: 'hold', brk: 'step' }))
+  const flow = parseFlow('# F\n\n## start\nnext: q\n\n## q\nask: Ready?\n- Yes → go\n- No → n\n\n## go\naction: ship\nok: n\nerror: n\n\n## n\nend: stopped\n').workflow
+  const run = (cur: string, wait: object) => quickWait({ flow, cur, wait } as any)
+  assert.ok(!run('q', { kind: 'ask', question: 'Ready?', options: ['Yes', 'No'] }), 'Yes goes to a ship block')
+  assert.ok(!run('go', { kind: 'hold', brk: 'breakpoint' }), 'parked before it')
+  assert.ok(run('n', { kind: 'hold', brk: 'breakpoint' }))
+  // the same inside a for-each, and in a called workflow (its blocks aren't known here)
+  const inside = (body: string) => quickWait({ flow: parseFlow(`# F\n\n## start\nnext: q\n\n## q\nask: Ready?\n- Yes → go\n- No → n\n\n## go\n${body}\nok: n\nfail: n\n\n## n\nend: stopped\n`).workflow, cur: 'q', wait: { kind: 'ask', question: 'Ready?', options: ['Yes', 'No'] } } as any)
+  assert.ok(!inside('each: {{steps.x.output}}\n\n  ## s\n  action: ship\n  confirm: each\n'), 'a for-each that ships')
+  assert.ok(inside('each: {{steps.x.output}}\n\n  ## s\n  run: ls\n'), 'a for-each that lists')
+  assert.ok(!inside('workflow: other'), 'a called workflow')
+})
+test("M6: a run's harmless question has buttons in Telegram, a tap answers it once; a confirm, or one that says ship, is text; /status lists both", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const flow = (id: string, q: string, yes = 'Blue') => rig.rpc('flowSave', { id, text: `# ${id}\nruns in: main\n\n## start\ninput: none\nnext: q\n\n## q\nask: ${q}\n- ${yes} → y\n- No → n\n\n## y\nend: success\n\n## n\nend: stopped\n` })
+  await flow('color', 'Which color?')
+  await flow('ship', 'Ready?', 'Ship it')
+  await rig.rpc('flowSave', { id: 'conf', text: '# conf\nruns in: main\n\n## start\ninput: none\nnext: a\n\n## a\naction: archive\nok: n\nerror: n\n\n## n\nend: stopped\n' })
+  const status = async (id: string) => (await rig.rpc('flowGet', { id })).status
+  const pushOf = (name: string) => until(() => b.of('sendMessage').find(c => String(c.body.text).includes(`Workflow ${name}`)), `${name}'s push`)
+  const run = await rig.rpc('flowStart', { workflow: 'color', project: p.id })
+  const push = (await pushOf('color'))!
+  const keys = push.body.reply_markup.inline_keyboard.flat()
+  assert.match(keys[0].text, /Blue/)
+  b.tap(keys[0].callback_data, { from: 99 }) // not yours
+  b.tap(keys[0].callback_data)
+  await until(async () => (await status(run.id)) === 'done', 'the tap picked Blue')
+  assert.equal((await rig.rpc('flowGet', { id: run.id })).vars.answer, 'Blue')
+  await until(() => b.of('editMessageText').some(c => /Picked: Blue/.test(c.body.text)), 'its message says so')
+
+  // none on a risky one or a confirm, and a tap made up for it does nothing
+  const ship = await rig.rpc('flowStart', { workflow: 'ship', project: p.id })
+  const conf = await rig.rpc('flowStart', { workflow: 'conf', project: p.id })
+  for (const name of ['ship', 'conf']) assert.equal((await pushOf(name))!.body.reply_markup?.inline_keyboard?.length ?? 0, 0, name)
+  await assert.rejects(rig.rpc('flowAnswer', { id: ship.id, n: 0, q: 'Which color?' }), /asks something else now/) // M9: a row drawn for an earlier question
+  assert.deepEqual([await status(ship.id), await status(conf.id)], ['waiting', 'waiting'])
+  const n = b.of('sendMessage').length
+  b.message('/status')
+  const said = await until(() => b.of('sendMessage').slice(n).map(c => String(c.body.text)).find(x => /Workflows that ask/.test(x)), '/status')
+  assert.match(said!, /<b>Workflows that ask · 2<\/b>/)
+  assert.match(said!, /🟡 ship: Ready\?/)
+  assert.match(said!, /🟡 conf: /)
+})
+
+// M7: a done turn's push says its riskiest changed line, masked, when there is one
+test("M7: a turn that changed src/auth.ts: its push has one line of it, secrets masked; a harmless turn's as before", async t => {
+  const { b, rig } = await paired(t)
+  const { ws, tab } = await claude(rig)
+  const turn = async (n: number, write: () => void) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: `task ${n}` } })
+    await sleep(600) // its start's tree kept
+    write()
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: `Done ${n}.` } })
+    return String((await until(() => b.of('sendMessage').find(c => String(c.body.text).includes(`Done ${n}.`)), `turn ${n}'s push`, 15000))!.body.text)
+  }
+  mkdirSync(join(ws.path, 'src'), { recursive: true })
+  const bad = await turn(1, () => writeFileSync(join(ws.path, 'src', 'auth.ts'), `export const ok = (t: string) => t === 'ghp_${'a1B2'.repeat(9)}' // admin token\n`))
+  assert.match(bad, /auth · src\/auth\.ts: \+ ?export const ok/)
+  assert.doesNotMatch(bad, /a1B2a1B2/, 'its token masked')
+  assert.equal(bad.split('\n').filter(l => /auth · src/.test(l)).length, 1)
+  const fine = await turn(2, () => writeFileSync(join(ws.path, 'notes.md'), 'hello\n'))
+  assert.doesNotMatch(fine, / · notes\.md|auth · /)
+})

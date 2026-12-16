@@ -5,6 +5,8 @@ import { desktopGo, desktopNew, desktopNow, desktopsOn } from './desktops'
 import { briefsHere, briefsOf } from './briefs'
 import { desktopsOf } from '../../shared/desktops'
 import { quickNew } from '../../shared/batchPrompt'
+import { readerSel } from './SelPill'
+import { plainLine } from '../../shared/island'
 import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, askPick, askText, ScrollEdge } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
@@ -224,6 +226,9 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   const items: PaletteItem[] = []
   const cmds = cmdMap(settings.cmdKeys)
   const a = (x: Action & { id?: string; on?: string }) => items.push({ ...x, hint: (x.id && cmds[x.id] && keyShow(cmds[x.id])) || (x.hint ?? 'action') }) // id: a key can be given it (Settings › Keys)
+  // U39: words selected in an answer as ⌘K opens (SelPill.tsx): Reply, as their pill does
+  const sel = readerSel()
+  if (sel) a({ label: `Reply to “${plainLine(sel.text, 50)}”`, icon: 'reply', run: () => app.setReply({ ...sel, quote: true }) })
   // For <workspace>: its next step, only the ones that apply
   if (ws) {
     const wt = view!.tabs.filter(t => t.workspace === ws.id)
@@ -234,6 +239,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
     if (failed) f({ label: `Continue ${failed.name}: ${failed.failed}`, icon: 'run', run: () => void call('send', { target: failed.id, text: 'continue' }).catch(() => {}) })
     const op = ws.gitOp // a paused rebase, merge, cherry-pick or revert
     if (op) f({ label: op.conflicts.length ? `Resolve: ${opWords(op)}, ${opLeft(op)}` : `Continue: ${opWords(op)}`, icon: op.conflicts.length ? 'conflict' : 'gitBranch', run: () => void gitOpAct(ws, op.conflicts.length ? 'resolve' : 'continue') })
+    if (op?.conflicts.length && bridge && hasCap(view, 'conflicts')) f({ label: `Resolve conflicts by hand: ${opLeft(op)}`, icon: 'conflict', run: () => setDialog({ conflicts: ws.id }) })
     if (op) f({ label: `Abort the ${op.kind}…`, icon: 'x', run: () => void gitOpAct(ws, 'abort') })
     const pr = ws.pr?.state === 'OPEN' ? ws.pr : undefined
     if (pr?.checks === 'fail') f({ label: `Fix CI: send ${prNo(pr)}'s failing checks to the agent`, icon: 'ciFail', run: () => void prFix(ws, 'ci') })

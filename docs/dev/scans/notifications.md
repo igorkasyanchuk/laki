@@ -98,6 +98,9 @@ drops it once `flowHooks.waitKey(id)` (the run's wait's options, none past it) i
 `flowHooks.answer({ id, n: n - 1 })` (`flowAnswer`). Past 3 choices ntfy's actions are the first 2 taps and a `view`
 *More (n)…* to `phone.ts` `remotePage` (main.ts: remote access's origin while it runs and isn't open to anyone with the
 link; never its token, key or PIN), else the first 3; every choice is in the text either way. Tested in `test/push.test.ts`.
+Telegram has buttons for such a wait only when it's harmless (M6, `run.quick`: shared/workflow.ts `quickWait`): an Ask
+you's or a breakpoint's, no word that ships, sends, merges, deletes… in its question or choices (`safeFlowButtons`), and
+no answer that goes straight to an `OUTWARD` action; a confirm's never. `takeTap` takes Telegram's then (`a.flow && a.tg`).
 
 X9: Slack (`slack.ts`, `state.slack`, the view's `slack` by `slackView`: no token, no code) rides `phone.ts`' `send`
 as Telegram does: `to()`'s `sl` (an agent's waits; a turn's end only with `progress`), the nonce kept with `sl` and its
@@ -184,9 +187,11 @@ parse entities*) gets the same words plain (`out`'s `plainOf`). Every action goe
 (main.ts): only `gates.ts` `TELEGRAM_OK`'s methods at their level, with `TG_SAYS`' checks (`stopAll` with a tab, never
 every turn; `prAct`'s merge only, no force; `aiQuestion` without an act), else `ANSWER`'s of what they say (`sendOk`: an
 agent tab's, the whole message, never a `!` line; `answer` without `say`), then as the user's call. A done push to
-Telegram carries the turn's last line and the workspace's diff (`files.ts` `stats`: `+add −del · n files`). P3: the
+Telegram carries the turn's last line and the workspace's diff (`files.ts` `stats`: `+add −del · n files`). M7: every done
+push, the webhook's too, ends on the turn's riskiest changed line when there is one (`turnRisk`: turns.ts' `riskOfTurn`,
+the one its card has, waited for 2 s at most; `redact`ed). P3: the
 commands (`COMMANDS`, `setMyCommands` with a `chat` scope as it pairs and as the level changes: the level's only):
-`/status` (`state`: Needs you, Working, Done, each with its agent tabs; a waiting one's ask, `redact`ed, unless titles
+`/status` (`state`: Needs you, the workflow runs that ask, Working, Done, each with its agent tabs; a waiting one's ask, `redact`ed, unless titles
 only), `/screen` and `/diff` (the tab a reply's push was about, else the named workspace's first agent tab, `tabFor`;
 none with titles only; `<pre>`, the last 3,500 characters, `redact`ed), `/quiet` (`dndSet`), `/new <project> <task>`
 (`wsNew`, control only); `/start` and `/help` list them. Recording mode (`phone.ts` `hidden`) keeps a private workspace

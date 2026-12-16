@@ -1,36 +1,72 @@
 // A permission card's words (ai.ts aiPermission): what it shows of the tool's input, why it asks, and what Always for this
 // bot covers. Pure: test/bot-powers.test.ts
 import { fenced } from '../shared/fence.ts'
+import { secretsIn } from '../shared/secrets.ts'
 
 // what a permission card shows of a tool's input, so what's allowed is what's read: what it's on (a file, a command, an
 // address) in its line, again whole below when the line can't hold it as it is (long, several lines, a backtick); its
 // other fields as JSON (an MCP tool's, Bash's timeout); a body (a comment it would post) as it goes. Each block up to
-// BODY_SHOWN, what's past it counted
+// BODY_SHOWN, what's past it counted. A shell command's folder (cwd) and that it stays running (S38) are said in words,
+// on the card's first line, so the Board's has them too
 const PERM_ON = ['file_path', 'path', 'command', 'url', 'pattern']
 const PERM_LINE = 300
+const flat = (s: string) => s.replace(/`/g, "'").replace(/[\r\n]+/g, ' ')
+const inBack = (i: Record<string, unknown>) => i.background === true || i.run_in_background === true // botShell's, claude's
 export function permShows(i: Record<string, unknown>) {
   const block = (s: string) => `\n\n${fenced(s.slice(0, BODY_SHOWN))}${s.length > BODY_SHOWN ? `\n(${s.length - BODY_SHOWN} more characters)` : ''}`
   const body = typeof i.body === 'string' && i.body.trim() ? i.body : ''
   const key = PERM_ON.find(k => typeof i[k] === 'string' && i[k])
-  const rest = Object.fromEntries(Object.entries(i).filter(([k, v]) => k !== key && !(k === 'body' && body) && v !== undefined))
+  const cwd = key === 'command' && typeof i.cwd === 'string' ? i.cwd : ''
+  const back = key === 'command' && inBack(i)
+  const rest = Object.fromEntries(Object.entries(i).filter(([k, v]) => k !== key && !(k === 'body' && body) && v !== undefined && !(k === 'cwd' && cwd) && !(back && /^(run_in_)?background$/.test(k))))
   const some = Object.keys(rest).length > 0
   const on = key ? String(i[key]) : some ? JSON.stringify(rest) : ''
   const whole = on.length <= PERM_LINE && !/[\r\n`]/.test(on)
   const json = some && (key || !whole) ? block(JSON.stringify(rest, null, 2)) : ''
-  return { what: whole ? on : `${on.slice(0, PERM_LINE).replace(/`/g, "'").replace(/[\r\n]+/g, ' ')}…`, more: `${key && !whole ? block(on) : ''}${json}${body ? block(body) : ''}` }
+  return { what: whole ? on : `${flat(on.slice(0, PERM_LINE))}…`, more: `${cwd ? ` Folder: \`${flat(cwd)}\`.` : ''}${back ? ' Stays running after the reply.' : ''}${key && !whole ? block(on) : ''}${json}${body ? block(body) : ''}` }
 }
 export const PERM_WHY = 'It needs your OK: Laki AI may use only its laki tools unasked.'
 export const LAKI_OP = /^laki_[a-z]+ [a-z]+$/ // L1's asks: a tool and its op (tools.ts allowed)
 export const LAKI_WHY = 'It reaches outside Laki or changes something of yours, so it needs your OK.' // L1's asks
 export const BODY_SHOWN = 4000 // a permission card's body, whole up to here (tools.ts allowed refuses a longer one)
-// Always for this bot's entry: a tool's name, or a shell command's first two words in Claude Code's style (Bash(gh pr:*));
-// one that chains or substitutes another (; && | ` $( and a new line) is asked each time
-const CHAINED = /[;&|`\n]|\$\(/
+// Always for this bot's entry (S37): a tool's name; a shell command's program and subcommand in Claude Code's style
+// (Bash(gh pr:*)); or the command word for word (Bash(rm -rf build)) when those two don't say what it does: a program that
+// runs, changes or sends whatever it's told (EXACT), an option or nothing in the second word (git -c …), a first word that
+// isn't a plain name (A=1 git …). One that chains, substitutes or redirects (; && | ` $( < > and a new line), or has a
+// secret in it, is asked each time. One left running in the background (botShell's, claude's run_in_background) has
+// entries of its own: BashBackground(…)
+const CHAINED = /[;&|`\n<>]|\$\(/
+const EXACT = new Set(['rm', 'node', 'python', 'bash', 'sh', 'zsh', 'ruby', 'perl', 'curl', 'wget', 'nc', 'ssh', 'scp', 'fish', 'dash', 'php', 'bun', 'deno', 'osascript', 'awk', 'find', 'xargs', 'env', 'sudo', 'exec', 'eval', 'command', 'nohup', 'time', 'rsync', 'sftp', 'mv', 'cp', 'ln', 'dd', 'tee', 'chmod', 'chown', 'kill', 'pkill', 'killall', 'open', 'source', 'tsx', 'ts-node'])
 const cmdOf = (i: Record<string, unknown>) => String(i.command ?? '').trim()
-export const toolKey = (tool: string, i: Record<string, unknown>) => (tool === 'Bash' && cmdOf(i) && !CHAINED.test(cmdOf(i)) ? `Bash(${cmdOf(i).split(/\s+/).slice(0, 2).join(' ')}:*)` : tool)
-export function toolOk(key: string, tool: string, i: Record<string, unknown>) {
-  const m = /^Bash\((.+):\*\)$/.exec(key)
-  if (!m) return key === tool && tool !== 'Bash'
+const shellOf = (i: Record<string, unknown>) => (inBack(i) ? 'BashBackground' : 'Bash')
+// its first two words, when every command that starts with them is of one kind
+function kindOf(cmd: string) {
+  const [prog = '', sub = ''] = cmd.split(/\s+/)
+  const name = prog.split('/').pop()!.replace(/[\d.]+$/, '').toLowerCase() // /bin/rm, python3.12, RM (a Mac's disk finds it); '' for . (source)
+  const kind = `${prog} ${sub}`
+  return /^[\w./+-]+$/.test(prog) && name && !EXACT.has(name) && sub && !sub.startsWith('-') && kind.length <= 60 /* its button's */ ? kind : undefined
+}
+// undefined: nothing to keep, asked each time
+export function toolKey(tool: string, i: Record<string, unknown>): string | undefined {
+  if (tool !== 'Bash') return tool
   const c = cmdOf(i)
-  return tool === 'Bash' && !CHAINED.test(c) && (c === m[1] || c.startsWith(`${m[1]} `))
+  if (!c || CHAINED.test(c) || secretsIn(c).length) return undefined
+  const kind = kindOf(c)
+  return `${shellOf(i)}(${kind ? `${kind}:*` : c})`
+}
+// an entry's words on the card's button and in Settings
+export function toolKeyLabel(key: string) {
+  const m = SHELL_KEY.exec(key)
+  if (!m) return key
+  return `${m[2].endsWith(':*') ? `${m[2].slice(0, -2)} …` : 'exact command'}${m[1] === 'Bash' ? '' : ', in the background'}`
+}
+const SHELL_KEY = /^(Bash|BashBackground)\((.+)\)$/
+export function toolOk(key: string, tool: string, i: Record<string, unknown>) {
+  if (tool !== 'Bash') return key === tool
+  const m = SHELL_KEY.exec(key)
+  const c = cmdOf(i)
+  if (!m || m[1] !== shellOf(i) || !c || CHAINED.test(c)) return false
+  if (!m[2].endsWith(':*')) return c === m[2]
+  const kind = m[2].slice(0, -2)
+  return kindOf(kind) === kind && (c === kind || c.startsWith(`${kind} `)) // a broad one kept before S37 (Bash(rm -rf:*)): asked again
 }

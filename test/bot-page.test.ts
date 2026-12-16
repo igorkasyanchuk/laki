@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pageQuery, themedPage } from '../src/shared/pageTheme.ts'
 import { GATES } from '../src/daemon/gates.ts'
 import { connect, fresh, seen, until } from './helpers.ts'
 
@@ -39,7 +40,14 @@ test("X18: a bot's page: 200 with the sandbox CSP for its own key; 401 for anoth
   assert.equal(r.headers.get('cache-control'), 'no-store')
   assert.equal(r.headers.get('referrer-policy'), 'no-referrer')
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
-  assert.match(await r.text(), /<h1>Hi<\/h1>/)
+  assert.equal(await r.text(), '<h1>Hi</h1><script>document.title="x"</script>', 'no colors in its address: as it is')
+  // V26: the app's colors, checked; the CSP as it was
+  const q = { bg: '#101418', panel: '#161a21', fg: '#d5d9e3', muted: '#7f8798', accent: '#7aa2f7', border: '#2a2f3a', scheme: 'dark' }
+  const dark = await fetch(`${at}${p.src}?${new URLSearchParams(q)}`)
+  assert.equal(dark.headers.get('content-security-policy'), CSP)
+  assert.match(await dark.text(), /^<style>:root\{color-scheme:dark;--laki-bg:#101418;[^<]*<\/style><h1>Hi<\/h1>/)
+  for (const bad of [{ bg: '</style><script>alert(1)</script>' }, { fg: 'url(https://example.com/x)' }, { accent: '#12' }, { scheme: 'dark;background:url(x)' }, { border: '' }])
+    assert.equal(await (await fetch(`${at}${p.src}?${new URLSearchParams({ ...q, ...bad })}`)).text(), '<h1>Hi</h1><script>document.title="x"</script>', JSON.stringify(bad))
   const key = p.src.split('/')[2]
   const zKey = (await rig.rpc('botPage', { id: z.id, path: join(rig.data, 'bots', a.id, 'artifacts', 'report.html') }).catch(() => ({ src: `/bot-page/${'0'.repeat(32)}/` }))).src.split('/')[2]
   mkdirSync(join(rig.data, 'bots', z.id, 'artifacts'), { recursive: true })
@@ -116,6 +124,21 @@ test("A22: a bot's page: planList for the window, not for an agent or another bo
 
 // U33: one frame for a page, in the chat and over the window (a second one would load it again), never with more than
 // allow-scripts; no word to it or from it
+test('V26: themedPage: before the page’s own styles, after its doctype; a page with a background of its own gets the variables alone, one that uses them the rest too', () => {
+  const q = new URLSearchParams(pageQuery({ bg: '#000', panel: '#111', fg: '#eee', muted: '#888', accent: '#7af', border: '#222', scheme: 'dark' }))
+  const full = /<style>:root\{color-scheme:dark;.*html\{background:var\(--laki-bg\)/
+  const page = '<!doctype html><html lang="en"><head><meta charset="utf-8"><style>h1{color:red}</style></head><body><header>x</header></body></html>'
+  const got = themedPage(page, q)
+  assert.match(got, /^<!doctype html><html lang="en"><head><style>:root\{color-scheme:dark/)
+  assert.ok(got.indexOf('--laki-bg') < got.indexOf('h1{color:red}'), 'its own win')
+  assert.match(themedPage('<!DOCTYPE html>\n<h1>x</h1>', q), /^<!DOCTYPE html><style>/)
+  assert.match(themedPage('<html><body>x</body></html>', q), /^<html><style>/)
+  assert.match(themedPage('<header>x</header>', q), full, 'not a <head>')
+  const white = themedPage('<style>.card{background:#fff}</style><p class="card">x</p>', q)
+  assert.ok(white.includes('--laki-fg:#eee') && !white.includes('color-scheme') && !white.includes('html{'), 'black on white stays')
+  assert.match(themedPage('<style>body{background:var(--laki-panel)}</style>', q), full)
+})
+
 test("U33: a bot's page has one iframe in the app's code, sandbox allow-scripts only, no postMessage", () => {
   const src = readFileSync(new URL('../src/renderer/src/BotPage.tsx', import.meta.url), 'utf8')
   assert.equal(src.match(/<iframe /g)?.length, 1)

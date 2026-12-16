@@ -191,3 +191,38 @@ test('outside the folders: a submodule is neither cloned nor read as deleted, an
   assert.equal(r?.dirty, undefined, JSON.stringify(r))
   assert.ok(!existsSync(ws.path))
 })
+
+// R40: what changes the repo's shared .git/config (sparse-checkout) and its worktrees, one at a time: a git that says
+// when two of them overlap, the folders changed as the spare follows them and several workspaces are made
+test('R40: the spare worktree following changed folders never races the workspaces made meanwhile for .git/config', async t => {
+  const rig = await fresh(t)
+  monorepo(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { spareWorktree: true })
+  await rig.rpc('projectSet', { id: p.id, paths: ['apps/web'] })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'first' })
+  const spare = join(a.path, '..', '.spare')
+  const ready = () => until(async () => existsSync(join(spare, '.git')) && (await rig.rpc('spareTick', { peek: true })).making === 0, 'the spare')
+  await ready()
+  const [real, held, clash] = [execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), join(rig.home, 'held'), join(rig.home, 'clash')]
+  writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh
+case " $* " in
+*" sparse-checkout set "*|*" sparse-checkout disable "*|*" worktree add "*|*" worktree move "*)
+  mkdir '${held}' 2>/dev/null || echo "$*" >> '${clash}'
+  sleep 0.1
+  '${real}' "$@"; code=$?
+  rmdir '${held}' 2>/dev/null
+  exit $code;;
+esac
+exec '${real}' "$@"
+`, { mode: 0o755 })
+  for (const [i, paths] of [['docs'], ['apps/web', 'packages/ui'], [], ['apps/api']].entries()) {
+    await rig.rpc('projectSet', { id: p.id, paths })
+    await rig.rpc('spareTick') // the spare made as the project's folders are now, beside the new ones
+    const made = await Promise.all([0, 1, 2].map(n => rig.rpc('wsNew', { project: p.id, preset: 'none', name: `w${i}${n}` })))
+    for (const w of made) assert.equal(existsSync(join(w.path, 'docs')), !paths.length || paths.includes('docs'), `${paths}: its folders alone`)
+    await ready()
+  }
+  assert.ok(!existsSync(clash), existsSync(clash) ? `two at once:\n${readFileSync(clash, 'utf8')}` : '')
+  assert.doesNotMatch(rig.out, /could not lock config file/)
+})

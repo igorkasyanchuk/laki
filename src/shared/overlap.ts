@@ -10,6 +10,8 @@ export type Collision = Overlap & { ws?: string; base?: string }
 
 // a lock file (core.ts' Done check and snapshot's, a conflict's hint: regenerate it, #C1)
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile\.lock|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|go\.sum|mix\.lock|Podfile\.lock|flake\.lock)$/
+// F19: the ones lockDiff.ts reads (its KINDS; here, so the window's first load needn't have them)
+export const lockReadable = (path: string) => /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|Gemfile\.lock)$/.test(path)
 // a changed file nobody reads line by line (the diff folds it: files.ts genMark): a lock file, or one whose
 // `git check-attr -z linguist-generated` answer (path NUL attribute NUL value NUL…) says set or true, Linguist's rule
 export function generatedOf(paths: string[], checkAttr: string): Set<string> {
@@ -63,3 +65,19 @@ export function overlaps(mine: Ranges, theirs: Ranges): Overlap[] {
 
 // "lines 40–62", "line 7", "a new file"
 export const spanText = (s: Span) => (whole(s) ? 'a new file' : s[0] === s[1] ? `line ${s[0]}` : `lines ${s[0]}–${s[1]}`)
+
+// A31: overlapCheck's answer in words (laki overlaps, laki_diff's overlaps): each place, who else edits it and how to
+// tell them: the agent there by its @name, else its workspace
+type Seen = { workspaces: { id: string; name?: string }[]; tabs: { workspace: string; kind: string; name: string; alias?: string }[] }
+export function overlapLines(cs: Collision[], v: Seen, tell = (to: string) => `laki send ${to} "..."`): string {
+  if (!cs.length) return 'No overlapping edits.'
+  const told = new Map<string, string>()
+  const lines = cs.map(c => {
+    const at = `${c.file} ${spanText(c.mine)}`
+    if (!c.ws) return `${at}: ${c.base} changed ${spanText(c.theirs)} since this branch began (laki diff shows yours; merge ${c.base} in)`
+    const agent = v.tabs.find(t => t.workspace === c.ws && t.kind === 'agent')
+    told.set(c.ws, agent?.alias ? `@${agent.alias}` : c.ws)
+    return `${at}: ${v.workspaces.find(w => w.id === c.ws)?.name ?? c.ws}${agent ? ` (${agent.name})` : ''} edits ${spanText(c.theirs)} too`
+  })
+  return [...lines, ...(told.size ? ['', 'Tell them:', ...[...told.values()].map(to => `  ${tell(to)}`)] : [])].join('\n')
+}

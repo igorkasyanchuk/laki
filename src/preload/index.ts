@@ -193,6 +193,8 @@ contextBridge.exposeInMainWorld('laki', {
     onIsland: (cb: (c: object, colors: Record<string, string>, top: number) => void) => ipcRenderer.on('island', (_e, c, colors, top) => cb(c, colors, Number(top) || 0)),
     islandSize: (h: number) => ipcRenderer.send('island-size', h),
     islandEv: (ev: string) => ipcRenderer.send('island-ev', ev),
+    flowPick: (id: string, n: number, q: string): Promise<{ error?: string }> => ipcRenderer.invoke('flow-pick', id, n, q), // B8: a workflow run's choice, from its card or said
+    flowOpen: (id: string) => ipcRenderer.send('flow-open', id), // its run's page
     islandExplain: (tab: string): Promise<object> => ipcRenderer.invoke('island-explain', tab), // a command ask's ? (E): Laki AI's words for it
     onWing: (cb: (w: { level: number; to: string } | null) => void) => ipcRenderer.on('island-wing', (_e, w) => cb(w)), // the talk pill's level and target on the pill's wings (none: it closed)
     // Q2: the talk pill (#talk): who it may go to and the mic's state in, the key's second press, the recording written

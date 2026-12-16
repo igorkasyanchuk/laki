@@ -5,18 +5,20 @@ import type { WebviewTag } from 'electron'
 import type { ParamsOf } from '../../shared/api'
 import type { CanvasApi } from './Canvas'
 import type { IssueView } from './Issue'
+import type { LockDiff } from '../../shared/lockDiff'
+import { lockReadable } from '../../shared/overlap'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { bridge } from './api'
 import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
-import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
+import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import type { Deck } from '../../daemon/slides'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
-import { type actionsFor, csvSep, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
+import { type actionsFor, csvSep, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
@@ -27,12 +29,13 @@ const IssueTab = lazy(() => import('./Issue').then(m => ({ default: m.IssueTab }
 const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTab })))
 const PairWifi = lazy(() => import('./PairWifi')) // #9: a phone over Wi-Fi
 const JsonView = lazy(() => import('./JsonView'))
+export const LockCard = lazy(() => import('./LockCard').then(m => ({ default: m.LockCard }))) // F19: Review's too
 const SlidesView = lazy(() => import('./SlidesView')) // #8: a PowerPoint deck's slides // #7: a JSON file's tree, a JSONL log's table
 // #1: the GitHub issue or PR a workspace was started from (the Issue tab's; a GitLab one has none: pr.ts reads GitHub's)
 export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
 export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'issue' | 'canvas' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
 export type FileList = { files: string[]; changed: Record<string, string>; cut?: boolean; ignored?: string[] } // changed: M, A, D, R; ignored: what git ignores, asked for (a folder: one entry ending in /)
-export type Changes = { base: string; from?: string; files: { path: string; status: string; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */; head?: string /* U2: a PR diff's head commit */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
+export type Changes = { base: string; from?: string; files: { path: string; status: string; old?: string /* a rename's name before */; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */; head?: string /* U2: a PR diff's head commit */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
 export type Commit = { sha: string; short: string; author: string; at: number; subject: string; pushed: boolean }
 export type Commits = { base?: string; commits: Commit[]; more?: boolean } // base: a worktree's (none: a folder's own, what no remote has); more: past 200
 // at: an older daemon gives none; startLine: a range's first; side: its lines' (LEFT: the old file's); hunk: the diff the review saw
@@ -67,6 +70,7 @@ export type PanelApi = {
   prFiles: () => Promise<PRFiles> // its files' Viewed boxes, as you ticked them on GitHub
   setViewed: (path: string, viewed: boolean, id: string) => Promise<unknown>
   read: (path: string, base?: boolean, uncommitted?: boolean) => Promise<FileContent> // base: as it was where the changes start (an image; uncommitted: HEAD's)
+  lock?: (path: string, manifest: boolean, uncommitted?: boolean) => Promise<LockDiff | undefined> // F19: a changed lock file as packages; manifest: its package.json… is among the changes
   prFile: (path: string, head?: string) => Promise<FileContent> // as the PR's head commit has it (the PR's diff's expand arrows; head: that diff's own, U2)
   agents: { id: string; name: string }[] // the workspace's live agent tabs, the one to send to first
   threads: () => Promise<Thread[]>
@@ -349,6 +353,12 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const [at, setAt] = useState<{ path: string; line: DiffLine; text: string } | null>(null) // the line being commented on, as it was
   useEffect(() => (setOpen(new Set()), setAt(null)), [ws, scope])
   const byFile = useMemo(() => diffByFile(d?.diff ?? ''), [d])
+  const moved = useMemo(() => movedIn(byFile, d?.files), [byFile])
+  const goMoved = (m: Moved) => {
+    setOpen(o => new Set([...o, m.file]))
+    const look = (k: number) => setTimeout(() => (el => (el ? el.scrollIntoView({ block: 'center' }) : k < 8 && look(k + 1)))(findAt.current?.querySelector(`[data-moved="${m.id}${m.to ? 'new' : 'old'}"]`)), 60) // its file opening
+    look(0)
+  }
   const rv = useRevert(api, byFile, all, reload, `${ws}#${scope}#${after?.sha ?? ''}`, noSpace)
   const findAt = useRef<HTMLDivElement>(null) // ⌘F's bar and what it searches (Diff.tsx DiffFind)
   const [menu, openMenu] = useMenu()
@@ -420,6 +430,10 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const pickTree = (on: boolean) => (setTree(on), localStore('laki.diffTree', on ? 'tree' : 'list'))
   const [dirsShut, setDirsShut] = useState<Set<string>>(new Set())
   const shutDir = (d: string) => setDirsShut(o => (o.has(d) ? (o.delete(d), new Set(o)) : new Set(o.add(d))))
+  // F19: a lock file opens on what changed in it (LockCard), its diff a click away
+  const lockAt = (p: string) => !all && !!api.lock && lockReadable(p)
+  const [rawOn, setRawOn] = useState<Set<string>>(new Set())
+  const rawFlip = (p: string, on = !rawOn.has(p)) => setRawOn(o => (n => (on ? n.add(p) : n.delete(p), n))(new Set(o)))
   const fileEl = (f: (typeof files)[number], depth?: number) => (
           <div key={f.path} className={`sp-change diff-file-card ${viewedOf(f.path) === 'VIEWED' ? 'viewed' : ''}`}>
             <div className="sp-row" style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => toggle(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={all ? `${f.path} · right click: open it on remote` : `${f.path} · right click: Revert this file, open it on remote`}>
@@ -445,9 +459,14 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
               )}
             </div>
             <Fold open={open.has(f.path)}>
-            {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
+            {lockAt(f.path) && (
+              <Suspense fallback={null}>
+                <LockCard api={api} path={f.path} files={d!.files} raw={rawOn.has(f.path)} onRaw={() => rawFlip(f.path)} onNone={() => rawFlip(f.path, true)} />
+              </Suspense>
+            )}
+            {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} old={f.old} />}
             {spaceOnly(noSpace, byFile, f) && <SpaceOnly open={() => api.preview(f.path)} />}
-            {(!IMAGE.test(f.path) || all) /* the PR's images: GitHub has them */ && !spaceOnly(noSpace, byFile, f) && (
+            {(!IMAGE.test(f.path) || all) /* the PR's images: GitHub has them */ && !spaceOnly(noSpace, byFile, f) && (!lockAt(f.path) || rawOn.has(f.path)) && (
               <div className={`sp-diff ${split ? 'split' : ''}`}>
                 {(fd => {
                   const fdx = xp.expanded(f.path, fd)
@@ -456,6 +475,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                   return (
                     <>
                       <DiffOrMd
+                        moved={{ at: moved, go: goMoved }}
                         md={rendered.on(f.path) && !all && !inTurn ? { path: f.path, read: api.read, gone: f.status[0] === 'D' } : undefined}
                         fd={fdx}
                         split={split}

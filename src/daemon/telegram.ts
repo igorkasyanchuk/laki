@@ -11,6 +11,8 @@ import { basename, extname, join } from 'node:path'
 import { readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
 import { AI_BACKENDS, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
+import { FLOW_ASKS } from '../shared/island.ts'
+import type { FlowView } from '../shared/workflow.ts'
 import { LIMITS, limitsOf } from './clients.ts'
 import { type AskPicks, type AskQs, batchReply } from './askBatch.ts'
 import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sessions, state, tracked } from './core.ts'
@@ -938,11 +940,14 @@ async function command(c: string, arg: string, m: TgMessage) {
   }
   const titles = !!state.telegram?.detail
   if (c === 'status') {
-    const v = await act<{ tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[] }>('state', {})
+    const v = await act<{ tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[]; flows?: FlowView[] }>('state', {})
     const rows = v.tabs.filter(t => tracked(state.tabs.find(x => x.id === t.id) ?? ({} as never)) && shownWs(t.workspace))
     const group = (title: string, l: typeof rows, q = false) =>
       l.length ? [`<b>${title} · ${l.length}</b>`, ...l.slice(0, 15).map(t => `${DOT[t.status] ?? '⚪'} ${esc(wsName(t.workspace))} · ${esc(t.name)}${q && !titles ? (p => (p ? `: <code>${esc(redact(cut(`${p.tool}: ${p.what}`, 120)))}</code>` : ''))(rtOf(t.id).perm) : ''}`)] : []
-    const all = [...group('Needs you', rows.filter(t => t.status === 'waiting'), true), ...group('Working', rows.filter(t => t.status === 'running')), ...group('Done', rows.filter(t => t.status === 'idle' && t.done))]
+    // M6: the workflow runs that wait on you (one whose agent asks is among the tabs)
+    const runs = (v.flows ?? []).filter(r => !r.sim && r.wait && FLOW_ASKS.includes(r.wait.kind) && r.status === 'waiting' && (r.ws ? !!shownWs(r.ws) : !(state.settings?.recording && state.projects.find(p => p.id === r.project)?.private)))
+    const asks = runs.length ? [`<b>Workflows that ask · ${runs.length}</b>`, ...runs.slice(0, 15).map(r => `🟡 ${esc(cut(r.name, 80))}${!titles && r.wait && 'question' in r.wait ? `: ${esc(redact(cut(r.wait.question, 200)))}` : ''}`)] : []
+    const all = [...group('Needs you', rows.filter(t => t.status === 'waiting'), true), ...asks, ...group('Working', rows.filter(t => t.status === 'running')), ...group('Done', rows.filter(t => t.status === 'idle' && t.done))]
     // Telegram takes 4,096 characters: the lines that fit, then how many more
     let size = 0
     const fit = all.filter(l => (size += l.length + 1) <= 3600)

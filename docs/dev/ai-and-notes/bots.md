@@ -97,7 +97,7 @@ them. Your next message to it (`botAsk`: `botHeard`) follows them again, the cou
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
 After a restart (the queue is memory only): `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a
 question open, reads where each workspace it follows stands from the state (a pty-host-kept tab mid-turn reads running:
-none for it; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
+none for it; of one it only messaged, `botWith.tab` alone, or another idle tab would end the follow; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
 one `stand` line each, skipping one with events already queued; a message of only those heads `Where your workspaces
 stand`. The Work tab (Bots.tsx `BotWork`) lists the view's workspaces with its `fromBot`, by project: the sidebar
 row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> of WAKE_MAX` (shared) or stopped,
@@ -198,7 +198,9 @@ file:// page: `botPage { id, path }` (the window's alone: GATES no agent, client
 its key (`urlKey('bot-page:<id>')`) and `web` (a text check: an http(s) URL in a src or an href; `ponytail:` not a report
 from the frame); `GET /bot-page/<key>/<bot>/<path>` (`botPageHttp`) serves it with planPage's CSP (sandbox
 allow-scripts, `default-src 'none'`, no connect-src), realpath'd inside its artifacts, never under `.vault`, never a link
-out, `.html`/`.htm`, 2 MB at most, nothing while Bots are off. `BotPage.tsx`: the Artifacts tab's modal
+out, `.html`/`.htm`, 2 MB at most, nothing while Bots are off. V26: the frame's address has the theme's colors as hex,
+checked by `shared/pageTheme.ts` `themedPage`, which puts them in a `<style>` before the page's own: `--laki-*` for any
+page; background, text and `color-scheme` only for one with no background of its own or that uses them. `BotPage.tsx`: the Artifacts tab's modal
 (`BotPageModal`, portaled into `.app`: inside the Bots page its fixed box sat under the page's head and the rail), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
 `shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made only at Run (`PageRuns`: 2 at once, a third stops
 the oldest; `ponytail:` by count); Open shows that card as a popover in the top layer, its frame never moved in the DOM, so
@@ -224,10 +226,13 @@ proxy (`proxyFor('bot-<id>')`, wrapBox.ts' list). It can't read daemon.json ther
 claude: no `--tools Read`, `--add-dir` for its folders and projects, Full `--permission-mode bypassPermissions`;
 codex: `sandbox_mode="danger-full-access"` inside Laki's (a seatbelt can't nest), so Ask me is Full there; ACP: grok's
 profile without `tools:`, opencode's permission `allow` at Full, a permission at Full allowed unasked. `aiPermission`
-for a bot: Allow once, **Always for this bot** (`Bot.allowTools`: a tool, or `Bash(<first two words>:*)`; a chained
-command is asked each time), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
+for a bot: Allow once, **Always: …** (`Bot.allowTools`, S37, `permCard.ts` `toolKey`, its words on the button
+`toolKeyLabel`: a tool; `Bash(<program> <subcommand>:*)`; or `Bash(<the command>)`, word for word, for an `EXACT`
+program (`rm`, `node`, `curl`…) or an option as the second word; `BashBackground(…)` for one left running, S38; a
+chained or redirected one, or one with a secret in it, has no Always and is asked each time; an entry too broad for
+that, kept before, is asked again), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
 Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
-or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it). `background: true`: its pid back at once,
+or a project's; Ask me asks first, the card with its folder; 5 minutes, a plain env, Stop ends it). `background: true`: its pid back at once,
 `ps`, `stop`; R29: a stop of the daemon awaits `procsStopAll` (SIGTERM to each group, SIGKILL past the grace), any other
 exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lstart`), so a daemon killed outright
 leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;
@@ -302,13 +307,18 @@ only: `botVaultAsk` never carries the bot's word for it). Tested in `test/bot-co
 secret's name), set by `botSet` from the window only (`toolsOf` checks them whole; a secret typed in one is refused).
 `boxOf` (so at Ask me and Full, on a CLI) makes a bridge each (`toolBridges`, `mcpBridge`): the CLI's config, codex's
 `-c` or ACP's `mcpServers` hold a socket and a nonce's file, no command, address or token. A command runs from the daemon
-in `box.wrap(…, { tool: true })` (no agent's config or account; this Mac's secret-looking variables left out), its token
-in its env; an address is called by the daemon (`httpMcp`: Streamable HTTP; https, or this Mac's by port, never Laki's
+in `box.wrap(…, { tool: true })` (no agent's config or account), its env `env.ts` `keptEnv`'s few names and `pass`'s
+(S39: never the daemon's, `mcpBridge` `cleanEnv`; none whose value is a secret), its token in it; an address is called by the daemon (`httpMcp`: Streamable HTTP; https, or this Mac's by port, never Laki's
 own; no redirect), the token a Bearer header only where the secret's `sites` say so (`siteFor`), scrubbed from what comes
 back. One that can't start is left out of that turn, with a Laki line.
 *Test* (U36: `botToolTest { id, name }`, the window's alone) makes that one bridge the same way, asks `initialize` and
 `tools/list` (10 s, 100 names at most) and closes it: the tools, or why not, with the end of its stderr, scrubbed. A turn at
 work keeps its proxy password (`botBox`'s `beside`). Tested in `test/bot-powers.test.ts` (A13).
+`BotTool.toolPolicy` (A29; the window's alone, as `tools`): each of a server's tools `allow`, `ask` or `off`, `toolGate`
+between its CLI and the server (mcpBridge.ts' `gate`), read at each message: off is filtered from `tools/list` and
+refused, ask (and one it doesn't name) waits on `aiPermission`'s card (`by: 'gate'`: no Always), at any level and on
+codex too, which can't ask by itself. claude's own ask of it is let by (`by: 'claude'`). None: as the level has it, each
+byte as it came. The Tools tab sets it after a Test (`readOnlyHint` is a hint there, never a permission).
 **Where `botHttp` goes**: a site on the internet through `netAddr.ts` `fetchPublic` (https; the name's every address
 checked, then that one connected to: no name resolving to this Mac, a LAN, link-local or a cloud's metadata address, no
 such address written out; each redirect hop checked again); this Mac's (`localhost`, `127.0.0.1`) by its port, listed

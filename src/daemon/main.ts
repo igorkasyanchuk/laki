@@ -24,6 +24,7 @@ import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { type Sent, viewDiff } from '../shared/viewPatch.ts'
+import { conflictApply, conflictAsk, conflictRead } from './conflicts.ts'
 import * as core from './core.ts'
 import { folderMove, repairBare, repairWorktrees } from './folderMove.ts'
 import { outFetch, outProxyOk } from './outProxy.ts'
@@ -397,7 +398,7 @@ const api = {
   quickNew: (p: In<typeof core.quickNew>) => core.quickNew(p),
   wsRm: async (p: { id: string; dropArtifacts?: boolean; allowLose?: boolean; from?: unknown; caller?: unknown }) => (await wsRmAsk(p), (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(() => (turnsTidy(), trashed ? { ok: true, trashed } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? '')), { allowLose: p.allowLose === true && !core.agentCaller(p.from) }))), // trashKeep (wsTrash.ts): first, its files still there (git couldn't keep them: refused, nothing deleted, unless allowLose: the user's); { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: (p: { id: string }) => core.wsPeek(p.id), // what Delete would take with it (the app's question)
-  overlapCheck: (p: { ws?: unknown; from?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: one worktree's now, the radar on or off (an agent's: Recording mode's hidden ones left out)
+  overlapCheck: (p: { ws?: unknown; from?: unknown; byClient?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me || p.byClient ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: each edit other worktrees (or its base) make too; an agent's or a client's, less Recording mode's private ones
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
@@ -534,6 +535,9 @@ const api = {
   bgGet: () => core.bgGet(),
   fileSave: (p: In<typeof core.fileSave>) => core.fileSave(p),
   prFix: (p: In<typeof prMod.prFix>) => prMod.prFix(p), // { ws, what, job? }: job: only that check's
+  conflictRead: (p: In<typeof conflictRead>) => conflictRead(p), // F17: a paused merge's conflicts by hand (conflicts.ts)
+  conflictApply: (p: In<typeof conflictApply>) => conflictApply(p),
+  conflictAsk: (p: In<typeof conflictAsk>) => conflictAsk(p),
   wsUpdate: (p: In<typeof prMod.wsUpdate>) => prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)
@@ -596,7 +600,7 @@ const api = {
   aiOpenApp: ({ from, ...p }: In<typeof aiOpenApp> & { from?: Who }) => aiOpenApp(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // laki_open_app: an app on the Mac, a web address
   aiHelp: (p: In<typeof aiHelp>) => aiHelp(p), // laki_help: Laki's guide, the parts a question is about
   aiQuestion: (p: In<typeof aiQuestion>) => aiQuestion(p), // the skill's laki_ask and laki_remove: a question with buttons, only while an ask works
-  aiPermission: (p: In<typeof widgetPermission> & In<typeof aiPermission>) => (p.ext ? widgetPermission(p) : aiPermission(p)), // laki mcp's laki_permission (claude -p's permission prompt): Allow / Deny in the chat (an extension's: the app's dialog), waited for
+  aiPermission: (p: In<typeof widgetPermission> & In<typeof aiPermission>) => (p.ext ? widgetPermission(p) : aiPermission(p, 'claude')), // laki mcp's laki_permission (claude -p's permission prompt): Allow / Deny in the chat (an extension's: the app's dialog), waited for
   aiAnswer: (p: In<typeof aiAnswer>, c) => (botsMod.botIdOf(p?.chat ?? '') && botsMod.botHeard(botsMod.botIdOf(p.chat!)!), aiAnswer(p, aiRpcOf(c))), // a bot's: your answer is your message (botHeard) // the AI page's buttons: a removal is done here, on Yes
   aiNew: ({ from, ...p }: In<typeof aiNew> & { from?: Who }) => aiNew(core.agentCaller(from) ? { chat: agentChat(String(from?.tab)) } : p), // an agent's: its own chat; the AI page's: the chat it ends kept among the earlier ones (aiChats)
   aiChats: () => aiChats(),
@@ -744,7 +748,7 @@ const api = {
   mcpSignIn: (p: In<typeof mcpSignIn>) => mcpSignIn({ tab: p.tab, name: p.name, act: p.act }), // an MCP server's band: Sign in (the agent's own login), Dismiss
   mcpRelay: (p: In<typeof mcpRelay>) => mcpRelay(p), // #8: a host tab's sign-in link clicked: its callback caught here for the host
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
-  dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
+  dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (r.file && backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   stateRescue: (p: In<typeof backupMod.stateRescue>) => backupMod.stateRescue(p, () => shutdown()), // R6: what the last stop couldn't save: put back (the daemon restarts) or discarded
   dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
   // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
@@ -1901,7 +1905,7 @@ const server = createServer(async (req, res) => {
     if (u.pathname.startsWith('/mcp-app/')) return void mcpPage(u.pathname, u.searchParams).then(r => (res.writeHead(r.code, r.headers), res.end(r.body))) // an MCP App's page (mcpApps.ts): its own key, its own CSP
     if (u.pathname.startsWith('/artifact/') || u.pathname.startsWith('/worktree/')) return artifactPage(u.pathname, req.headers.origin, req.headers.host, res, u.searchParams.get('pick') === '1', req.headers.host === `127.0.0.1:${port}` || req.headers.host === `localhost:${port}`) // an artifact in the app's viewer: the key in its path
     if (u.pathname === '/img') return imgPage(u.searchParams, res) // an extension's picture for the app window: the view's key
-    if (u.pathname.startsWith('/bot-page/')) return (r => (res.writeHead(r.code, r.headers), res.end(r.body)))(botWork.botPageHttp(u.pathname)) // X18: a bot's page, its key in the path, the CSP of a prototype
+    if (u.pathname.startsWith('/bot-page/')) return (r => (res.writeHead(r.code, r.headers), res.end(r.body)))(botWork.botPageHttp(u.pathname, u.searchParams)) // X18: a bot's page, its key in the path, the CSP of a prototype
     if (PWA.has(u.pathname)) return pwaPage(u.pathname, res) // M4: the page as an app, while remote access runs
     if (!w && !plan) return page(u.pathname, res) // no secrets: any origin
     const r = w ? widgetPage(w[1], u.searchParams) : planPage(u.pathname, u.searchParams)

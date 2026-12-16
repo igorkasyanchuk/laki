@@ -17,7 +17,7 @@ import { recordMic, wavB64 } from './voiceRec'
 import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
 type Action = { text: string; label?: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
-type Card = { peek?: Peek; safe?: boolean; reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; secret?: string; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
+type Card = { to?: string; click?: boolean; peek?: Peek; safe?: boolean; reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; secret?: string; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
 type Bridge = {
   ask: {
     onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum, cycle?: string) => void): void
@@ -279,7 +279,7 @@ function cardEl(c: Card, voice = false) {
   const foot = el('div', '', 'foot')
   const waits = c.tone === 'ask'
   foot.append(el('span', c.error ?? (waits ? (c.actions.length ? 'Waiting for you' : `Waiting for you: ${c.tab ? 'its tab' : 'Laki'} has the choices`) : clock(c.at)), c.error ? 'err' : ''))
-  const open = el('button', c.tab ? 'Open tab' : 'Open Laki', 'open')
+  const open = el('button', c.tab ? 'Open tab' : c.to ? 'Open its run' : 'Open Laki', 'open')
   open.onclick = () => bridge?.open(c.key)
   if (inbox && c.peek) {
     const p = el('button', peeks.has(c.key) ? 'Less' : 'Peek', 'open')
@@ -354,5 +354,5 @@ addEventListener('keydown', e => {
   if ((e.key === 'e' || e.key === 'E') && top.explain) return void bridge.explain(top.key)
   if ((e.key === 'r' || e.key === 'R') && inbox && top.reply) return void (e.preventDefault(), replyTo(top)) // its R not typed in the field
   const i = Number(e.key) - 1
-  if (i >= 0 && i < top.actions.length) boxOf(top.key)?.querySelectorAll<HTMLButtonElement>('button.opt')[i]?.click()
+  if (i >= 0 && i < top.actions.length && !top.click) boxOf(top.key)?.querySelectorAll<HTMLButtonElement>('button.opt')[i]?.click()
 })

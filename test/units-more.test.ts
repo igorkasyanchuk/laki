@@ -10,11 +10,12 @@ import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/share
 import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, SHARED, writeAtomic } from '../src/shared/conn.ts'
 import { devOrigins } from '../src/daemon/wsGuard.ts'
 import { firstLoad, windowLoad } from '../scripts/size.ts'
-import { pickTests } from '../scripts/test-changed.ts'
+import { INDIRECT, pickTests, resolveModule, unmapped } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
 import { DATA_SECRETS } from '../src/daemon/dir.ts'
+import { statFiles } from '../src/daemon/files.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
-import { bgDoneOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
+import { bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
 import { sendIs, setSendKey } from '../src/shared/keys.ts'
 import { repoOf } from '../src/daemon/codespace.ts'
@@ -782,6 +783,25 @@ test('pickTests: a changed test, a source imported directly or through one sourc
   assert.deepEqual(pickTests(['src/shared/conn.ts'], imports), [], 'only through helpers.ts: none')
   assert.deepEqual(pickTests(['src/daemon/widgetEvents.ts'], imports).map(p => p.test), ['test/widget-events.test.ts'], 'camelCase to kebab-case')
   assert.deepEqual(pickTests(['test/far.test.ts', 'README.md'], imports), [{ test: 'test/far.test.ts', why: ['changed'] }])
+  // E7: one covered beside one that isn't: said, not passed over; one driven through the daemon alone
+  const both = ['src/daemon/pr.ts', 'src/daemon/lonely.ts', 'README.md', 'src/renderer/src/bots.css']
+  assert.deepEqual(unmapped(both, pickTests(both, imports)), ['src/daemon/lonely.ts'])
+  assert.deepEqual(pickTests(['src/daemon/lonely.ts'], imports, { 'src/daemon/lonely.ts': ['test/far.test.ts'] }), [{ test: 'test/far.test.ts', why: ['drives src/daemon/lonely.ts'] }])
+  for (const [f, tests] of Object.entries(INDIRECT)) for (const p of [f, ...tests]) assert.ok(existsSync(new URL(`../${p}`, import.meta.url)), `INDIRECT: no ${p}`)
+})
+
+test('resolveModule: an import with its extension, without it (.ts, .tsx), a folder’s index, a .js that is a .ts here; none for a package or a missing file', () => {
+  const at = new Set(['src/renderer/src/text.ts', 'src/renderer/src/ui.tsx', 'src/renderer/src/looks/index.ts', 'src/renderer/src/kit/index.tsx', 'src/shared/types.ts', 'src/renderer/src/x.css', 'src/renderer/src/Task.start.tsx'])
+  const to = (spec: string) => resolveModule('src/renderer/src/App.tsx', spec, p => at.has(p))
+  assert.equal(to('./text'), 'src/renderer/src/text.ts')
+  assert.equal(to('./ui'), 'src/renderer/src/ui.tsx')
+  assert.equal(to('./looks'), 'src/renderer/src/looks/index.ts')
+  assert.equal(to('./kit'), 'src/renderer/src/kit/index.tsx')
+  assert.equal(to('../../shared/types.ts'), 'src/shared/types.ts')
+  assert.equal(to('../../shared/types.js'), 'src/shared/types.ts')
+  assert.equal(to('./x.css'), 'src/renderer/src/x.css')
+  assert.equal(to('./Task.start'), 'src/renderer/src/Task.start.tsx', 'a dot in its name')
+  for (const s of ['react', './nope', './text.css']) assert.equal(to(s), undefined, s)
 })
 
 // scripts/debt.ts: a file's ponytail: comments, each to its end
@@ -1993,7 +2013,7 @@ test("Proof card's Compare: a PNG's pixels (zlib, each row filter) and the perce
   assert.equal(Math.round(pixelDiff(a.px, a.w, a.h, b.px, b.w, b.h) * 1000) / 10, 15)
   assert.equal(pngPixels(Buffer.from('not a png')), undefined)
   // the compare's controls: the range named and saying its value, the switch a named group of pressed buttons
-  const src = readFileSync(new URL('../src/renderer/src/Proof.tsx', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../src/renderer/src/ImageCompare.tsx', import.meta.url), 'utf8')
   assert.match(src, /<input type="range"[^>]*aria-label="How much of the after shows, from the left"[^>]*aria-valuetext=/)
   assert.match(src, /role="group" aria-label="How to compare"/)
   assert.match(src, /clipPath: `inset\(0 \$\{100 - x\}% 0 0\)`/)
@@ -2453,4 +2473,77 @@ test("prompt history (U18): the same words once, the newest text and where; acks
   assert.deepEqual(chatCtx(''), { chat: 'ai', label: 'Laki AI' })
   assert.deepEqual(chatCtx('plan:shop/spec/login'), { chat: 'plan:shop/spec/login', project: 'shop', label: 'Spec' })
   assert.deepEqual(chatCtx('widget:clock'), { chat: 'widget:clock', label: 'Extension studio' })
+})
+
+// U39: the Reader's selected words as a quote (text.ts quoteOf)
+test('quoteOf: a line after >, its spaces one; several each after >, code its indent; nothing in it: nothing', () => {
+  assert.equal(quoteOf('  use   the\tcache  '), '> use the cache')
+  assert.equal(quoteOf('one  \n\n\n\ntwo\u00a0three\n'), '> one\n>\n> two three')
+  assert.equal(quoteOf('\nif (x) {\r\n  return 1\r\n}\n'), '> if (x) {\n>   return 1\n> }', 'code as it stands')
+  assert.equal(quoteOf('```ts\nconst a = 1\n```'), '> ```ts\n> const a = 1\n> ```')
+  for (const t of ['', '   ', '\n \n\u00a0\n']) assert.equal(quoteOf(t), '')
+})
+
+// V27: a changed image's two sides and how they fit one frame (text.ts, ImageCompare.tsx)
+test('imageSides, imageFit: which paths a changed image is read at; two sizes keep their scale from the top left', () => {
+  assert.deepEqual(imageSides({ path: 'a.png', status: 'M' }), { before: 'a.png', after: 'a.png' })
+  for (const status of ['A', '??']) assert.deepEqual(imageSides({ path: 'a.png', status }), { after: 'a.png' })
+  assert.deepEqual(imageSides({ path: 'a.png', status: 'D' }), { before: 'a.png' })
+  assert.deepEqual(imageSides({ path: 'b/y.png', status: 'R', old: 'a/x.png' }), { before: 'a/x.png', after: 'b/y.png' })
+  assert.deepEqual(imageSides({ path: 'b/y.png', status: 'R100' }), { after: 'b/y.png' }, 'no old path: the after alone')
+  assert.deepEqual(imageFit({ w: 400, h: 300 }, { w: 400, h: 300 }), { widths: [100, 100], differ: false, max: 400 })
+  assert.deepEqual(imageFit({ w: 200, h: 300 }, { w: 400, h: 100 }), { widths: [50, 100], differ: true, max: 400 })
+  assert.equal(imageFit({ w: 1000, h: 2000 }, { w: 1000, h: 2000 }).max, 240, 'a tall one stays under the frame')
+  assert.equal(imageFit({ w: 16, h: 16 }, { w: 16, h: 16 }).max, 160)
+  assert.deepEqual(imageFit({ w: 400, h: 300 }, undefined), { widths: [100, 100], differ: false })
+  assert.deepEqual(imageFit({ w: 0, h: 0 }, { w: 9, h: 9 }), { widths: [100, 100], differ: false }, 'an SVG with no size')
+})
+
+// V27: diff's file list from git's --raw --numstat -z: each one's status, a renamed one's old name
+test('statFiles: added, deleted and renamed files as git has them, names with spaces and tabs', () => {
+  const z = ':100644 100644 131efa8 9c23675 R095\0a/x.png\0b/y.png\0:100644 000000 45b983b 0000000 D\0d.txt\0:100644 100644 28ce6a8 0000000 M\0m é\t1.txt\0:000000 100644 0000000 0000000 A\0n.ts\0-\t-\t\0a/x.png\0b/y.png\x000\t1\td.txt\x001\t0\tm é\t1.txt\x003\t0\tn.ts\0'
+  assert.deepEqual(statFiles(z), [
+    { path: 'b/y.png', add: 0, del: 0, status: 'R', old: 'a/x.png' },
+    { path: 'd.txt', add: 0, del: 1, status: 'D' },
+    { path: 'm é\t1.txt', add: 1, del: 0, status: 'M' },
+    { path: 'n.ts', add: 3, del: 0, status: 'A' },
+  ])
+  assert.deepEqual(statFiles(''), [])
+})
+
+// V28: lines moved, not changed (text.ts movedBlocks)
+test('movedBlocks: a block moved across files or re-indented is paired, a line edited in it is not, boilerplate and a huge diff never', () => {
+  type L = { text: string; old?: number; new?: number; hunk?: number }
+  const gone = (at: number, ls: string[], hunk = 0): L[] => ls.map((x, i) => ({ text: `-${x}`, old: at + i, hunk }))
+  const made = (at: number, ls: string[], hunk = 0): L[] => ls.map((x, i) => ({ text: `+${x}`, new: at + i, hunk }))
+  const head = (hunk = 0): L => ({ text: '@@ -1 +1 @@', hunk })
+  const says = (m: ReturnType<typeof movedBlocks<L>>, ls: L[]) => ls.map(l => (x => (x ? `${x.to ? 'to' : 'from'} ${x.file}:${x.line}${x.head ? ' head' : ''}` : ''))(m.get(l)))
+  const body = ['export function total(cart) {', '  const sum = cart.items.reduce(add, 0)', '', '  return sum + shipping(cart)', '}']
+
+  // another file, indented more there
+  let a = [head(), ...gone(10, body)]
+  let b = [head(), ...made(40, ['class Cart {', ...body.map(x => (x ? `  ${x}` : x))])]
+  let m = movedBlocks([['a.ts', { lines: a }], ['b.ts', { lines: b }]])
+  assert.deepEqual(says(m, a), ['', 'to b.ts:41 head', ...Array(4).fill('to b.ts:41')])
+  assert.deepEqual(says(m, b), ['', '', 'from a.ts:10 head', ...Array(4).fill('from a.ts:10')])
+
+  // one line edited inside: it stays a change, on both sides; the rest is one block
+  a = gone(10, [...body.slice(0, 3), '  return sum', '}', 'export const tax = cart => cart.total * RATE'])
+  b = made(5, [...body.slice(0, 3), '  return sum + shipping(cart)', '}', 'export const tax = cart => cart.total * RATE'])
+  m = movedBlocks([['a.ts', { lines: a }], ['b.ts', { lines: b }]])
+  assert.deepEqual(says(m, a).map(Boolean), [true, true, true, false, true, true])
+  assert.deepEqual(says(m, b).map(Boolean), [true, true, true, false, true, true])
+  assert.equal(new Set([...m.values()].map(x => x.id)).size, 1)
+
+  // the same block twice on one side: not known which, none; too short a one: none
+  m = movedBlocks([['a.ts', { lines: gone(1, body) }], ['b.ts', { lines: made(1, body) }], ['c.ts', { lines: made(1, body) }]])
+  assert.equal(m.size, 0)
+  assert.equal(movedBlocks([['a.ts', { lines: gone(1, body.slice(0, 2)) }], ['b.ts', { lines: made(1, body.slice(0, 2)) }]]).size, 0, 'two lines')
+  assert.equal(movedBlocks([['a.ts', { lines: gone(1, ['a()', 'b()', 'c()']) }], ['b.ts', { lines: made(1, ['a()', 'b()', 'c()']) }]]).size, 0, 'nine characters')
+
+  // a diff past the cap: none at all, and at once
+  const big = Array.from({ length: 10_001 }, (_, i) => `const value${i} = compute(${i})`)
+  assert.equal(movedBlocks([['a.ts', { lines: gone(1, big) }], ['b.ts', { lines: made(1, big) }]]).size, 0)
+  const most = big.slice(0, 9000)
+  assert.equal(movedBlocks([['a.ts', { lines: gone(1, most) }], ['b.ts', { lines: made(1, most) }]]).size, 18_000)
 })

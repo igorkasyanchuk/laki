@@ -193,7 +193,7 @@ first: no`) or in a workflow that isn't trusted (`calls.untrusted`). The engine:
 ids (`blockOf` finds them through `hostOf`), so each is an `enter`: Pause after this block, the budget, the turns limit,
 retries and a restart's `enter(…, true, true)` (the item it was on, its variables saved in `r.vars`) work as anywhere.
 `leave` hands a body block's exit to `eachStep`: the next body block, else the item's outputs (`steps.<id>.items[n].<name>`
-for their `out:` names, `.output` the last one's answer or output), `steps.<id>.count` and `.failed`, then the next item;
+for their `out:` names, `.output` the last one's answer or output, `.json*` the last schema's: `jsonOf`), `steps.<id>.count` and `.failed`, then the next item;
 a bad exit (its tries over) leaves `fail` there unless `continue: yes`; the last item `ok`. The item is outside text:
 `outsideVar` names `<as>` and `<as>.*` of a for-each block in scope, and its `steps.<id>.items[n].*` (a template's
 name takes `[n]`), so `dataFill` fences it for an agent or a model, and
@@ -214,7 +214,7 @@ the call's earlier visits, variables and children's, fills `with:` from the call
 fenced), keeps the task and values in `r.calls`, says it and enters its start. Inside, `varsOf` is the call's (`scopeOf`
 of `cur`): its own variables, task and inputs, `steps.<id>.*` its own blocks' (kept as `steps.<call>/<id>.*`); `dataFill`'s
 outside blocks and `before` too; `say` indents by depth. A called `end`, or a way of it that leads nowhere, is `back`: its
-blocks' `out:` names as `steps.<call>.<name>`, the end's words as `steps.<call>.output`, then the call leaves `ok`
+blocks' `out:` names as `steps.<call>.<name>`, its last JSON as `.json*`, the end's words as `steps.<call>.output`, then the call leaves `ok`
 (success) or `fail`. Simulate goes into a call (it isn't a simulated block): `answers` take `<call>/<id>`. The run page
 lights the call block while it's inside (`top`), names called blocks by `blockIn`; the canvas's call node links to the
 workflow (`CallLink`, the inspector's Open). ponytail: no ask or nested parallel inside a parallel yet; a parallel's agent is

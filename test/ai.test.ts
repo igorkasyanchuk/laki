@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { aiRpc, findSessions, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
 import { aiTotals } from '../src/shared/types.ts'
+import { APPLE_WHY, appleBin, appleOnce, appleState } from '../src/daemon/appleModel.ts'
 import { audioMs } from '../src/shared/voiceModels.ts'
 import { PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
 import { connect, fixtureWidgets, fresh, openrouter, reply, seen, sleep, tokenOf, until } from './helpers.ts'
@@ -2022,4 +2024,78 @@ test("ai: agentModels for an older Antigravity (no agy models) asks agy over ACP
   assert.equal(starts(), 1, 'kept: not asked again')
   await rig.rpc('settingsSet', { ai: { on: true, backend: 'gemini', models: { gemini: 'fake-z' } } })
   await assert.rejects(rig.rpc('aiAsk', { text: 'hi' }), /fake-z: no model fake-z \(its models: fake-a, fake-b\)/)
+})
+
+// F18: quick asks on Apple's on-device model (appleModel.ts): a fake laki-model answering as $0.mode says
+const fakeModel = (dir: string) => {
+  const bin = join(dir, 'laki-model')
+  const set = (m: string) => writeFileSync(`${bin}.mode`, m)
+  writeFileSync(bin, `#!${process.execPath}
+const fs = require('node:fs')
+const mode = fs.readFileSync(__filename + '.mode', 'utf8')
+const req = JSON.parse(fs.readFileSync(0, 'utf8'))
+fs.appendFileSync(__filename + '.log', JSON.stringify({ ...req, env: Object.keys(process.env) }) + '\\n')
+if (mode === 'hang') setTimeout(() => {}, 60000)
+else if (mode === 'junk') console.log('Segmentation fault')
+else if (req.op === 'status') console.log(JSON.stringify({ state: mode }))
+else if (mode === 'ready') console.log(JSON.stringify({ text: 'local: ' + req.prompt.slice(0, 40) }))
+else console.log(JSON.stringify({ error: 'no', code: mode })), process.exitCode = 1
+`, { mode: 0o755 })
+  set('ready')
+  return { bin, set, log: () => readFileSync(`${bin}.log`, 'utf8').trim().split('\n').map(l => JSON.parse(l)) }
+}
+test("appleModel: ready, not ready, no answer in time, an answer that can't be read, too long; none off a Mac", async () => {
+  const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+  assert.equal(await appleState(m.bin), 'ready')
+  assert.equal(await appleOnce(m.bin, { system: 's', prompt: 'hi' }), 'local: hi')
+  for (const s of ['unsupported', 'disabled', 'downloading'] as const) {
+    m.set(s)
+    assert.equal(await appleState(m.bin), s)
+    await assert.rejects(appleOnce(m.bin, { system: 's', prompt: 'hi' }), { message: APPLE_WHY[s] })
+  }
+  m.set('junk')
+  assert.equal(await appleState(m.bin), 'unsupported')
+  await assert.rejects(appleOnce(m.bin, { system: 's', prompt: 'hi' }), /its answer can't be read/)
+  m.set('hang')
+  await assert.rejects(appleOnce(m.bin, { system: 's', prompt: 'hi' }, 300), /no answer in 0 s/)
+  await assert.rejects(appleOnce(m.bin, { system: 's', prompt: 'hi', signal: AbortSignal.timeout(50) }), /stopped/)
+  const n = m.log().length
+  await assert.rejects(appleOnce(m.bin, { system: 's', prompt: 'x'.repeat(8000) }), /too long/)
+  assert.equal(m.log().length, n, 'never started for it')
+  const app = '/Applications/Laki.app/Contents/Frameworks/Laki Node.app/Contents/MacOS/Laki Node'
+  assert.equal(appleBin('linux', app), undefined)
+  assert.equal(appleBin('darwin', app.replace('Laki.app', 'None.app')), undefined, 'a build without it')
+})
+test("ai: Quick asks on this Mac: only the quick helpers, nothing to the backend; when it can't, it says so, or the backend answers once told to", { skip: process.platform !== 'darwin' }, async t => {
+  const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { FAKE_API_KEY: 'fake-secret', LAKI_AI_API: or.url, LAKI_APPLE_MODEL: m.bin } })
+  await rig.rpc('settingsSet', { ai: { on: true } })
+  await rig.rpc('aiKey', { key: 'fake-secret' })
+  const row = async () => (await rig.rpc('aiBackends')).find((r: any) => r.id === 'apple')
+  assert.deepEqual(await row(), { id: 'apple', backend: 'apple', label: "Apple's model, on this Mac", ready: true, pays: 'free', telegram: 'no', usedBy: [] })
+  // off: the backend, as ever
+  or.answers.push(reply({ content: 'Fix the login bug' }))
+  await rig.rpc('promptImprove', { prompt: 'fix login' })
+  assert.equal(or.hits.length, 1)
+  // on: the quick helper here, Laki AI's own chat on its backend
+  await rig.rpc('settingsSet', { ai: { on: true, fastOn: 'apple' } })
+  assert.match((await rig.rpc('promptImprove', { prompt: 'fix login' })).prompt, /^local: /)
+  assert.equal(or.hits.length, 1)
+  assert.ok(!m.log().at(-1).env.some((k: string) => /KEY|TOKEN|SECRET/.test(k)), 'no key in its environment')
+  or.answers.push(reply({ content: 'Done.' }))
+  await rig.rpc('aiAsk', { text: 'hi' })
+  assert.equal(or.hits.length, 2)
+  assert.equal((await rig.rpc('aiBackendTest', { id: 'apple' })).text, 'local: Say OK.')
+  // it can't: said; with the backend allowed after it, that one answers
+  m.set('downloading')
+  assert.deepEqual((r => [r.ready, r.why])(await row()), [false, APPLE_WHY.downloading])
+  await assert.rejects(rig.rpc('promptImprove', { prompt: 'fix login' }), /Apple's model, on this Mac: macOS is still downloading its model/)
+  assert.equal(or.hits.length, 2)
+  await rig.rpc('settingsSet', { ai: { on: true, fastOn: 'apple', fastElse: true } })
+  or.answers.push(reply({ content: 'Fix the login bug' }))
+  assert.equal((await rig.rpc('promptImprove', { prompt: 'fix login' })).prompt, 'Fix the login bug')
+  assert.equal(or.hits.length, 3)
+  const calls = readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(c => c.backend === 'apple')
+  assert.deepEqual(calls.map((c: any) => [c.ok, c.cost ?? 0]), [[true, 0], [false, 0], [false, 0]])
 })

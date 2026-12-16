@@ -84,6 +84,15 @@ test('Check overlaps asks for one now; the radar, turned on, marks two worktrees
   assert.equal((await view(a.id)).overlaps, undefined)
   assert.deepEqual(await rig.rpc('overlapCheck', { ws: a.id }), [{ file: 'cart.ts', mine: [10, 12], theirs: [13, 13], ws: b.id }])
   assert.deepEqual(await rig.rpc('overlapCheck', { ws: c.id }), [])
+  // A31: laki overlaps, in words: whose, where, and how to tell them; an agent asks of its own only
+  const said = await rig.cli('overlaps', a.id)
+  assert.match(said.out, new RegExp(`^cart\\.ts lines 10–12: .*${b.id}.* edits line 13 too\\n\\nTell them:\\n  laki send ${b.id} "\\.\\.\\."\\n$`))
+  assert.equal((await rig.cli('overlaps', c.id)).out, 'No overlapping edits.\n')
+  assert.deepEqual(JSON.parse((await rig.cli('overlaps', a.id, '--json')).out).map((x: { ws: string }) => x.ws), [b.id])
+  const d = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const from = { ws: d.id, tab: (await rig.tab(d.id)).id }
+  assert.deepEqual(await rig.rpc('overlapCheck', { ws: d.id, from }), [])
+  await assert.rejects(rig.rpc('overlapCheck', { ws: b.id, from }), /its own workspace's files/)
   const local = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true })
   await assert.rejects(rig.rpc('overlapCheck', { ws: local.id }), /a live worktree on this Mac only/)
   await rig.rpc('settingsSet', { radar: true })

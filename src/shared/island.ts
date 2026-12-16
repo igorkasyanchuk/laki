@@ -143,15 +143,27 @@ export function pinWhat(what: string, n = PIN_LINES, max = 400) {
 // the island's pill: the workflow runs going (running, waiting, paused: not queued, not ended) as a chip after its bars,
 // how many; asks: one waits for your answer (its question, a decision, its agent's ask). tip: each by its name and the
 // block it's on (flowView's block), five at most
-export type FlowLite = { name: string; status: string; block?: string; wait?: { kind: string } }
-const FLOW_ASKS = ['ask', 'confirm', 'stuck', 'decide', 'agent-ask']
-export type FlowChip = { n: number; asks: boolean; tip: string }
-export function flowChip(runs: FlowLite[] | undefined): FlowChip | undefined {
+export type FlowLite = { id?: string; workflow?: string; source?: string; project?: string; name: string; status: string; block?: string; sim?: unknown; quick?: true; wait?: { kind: string; question?: string; options?: string[] } }
+export const FLOW_ASKS = ['ask', 'confirm', 'stuck', 'decide'] // a run's own questions (an agent-ask is its tab's too)
+// why each waits, where its buttons are (the run's page, Needs you's row, the island's and the Inbox's card)
+export const FLOW_WHY: Record<string, string> = { confirm: 'before it does something others see', stuck: 'it can’t go on by itself', decide: 'the model isn’t sure' }
+// B8: a run's question as a card has it (the island's, the menu bar's Inbox's): its choices, answered by their number with
+// the question as shown (flowAnswer's q: another one by now is refused); quick: a spoken yes or no may answer it
+// (workflow.ts quickWait); to: its run's page (a laki:// link)
+export type FlowAsk = { id: string; name: string; kind: string; q: string; options: string[]; to: string; quick?: true }
+export const FLOW_CARDS = 5
+export const flowAsks = (runs: FlowLite[] = []): FlowAsk[] =>
+  runs.slice(0, FLOW_CARDS).flatMap(r => (r.id && r.wait?.question !== undefined && r.wait.options?.length ? [{ id: r.id, name: r.name, kind: r.wait.kind, q: r.wait.question, options: r.wait.options.slice(0, 9), to: `laki://workflows/${encodeURIComponent(r.workflow ?? r.id)}?source=${r.source === 'project' ? 'project' : 'yours'}${r.project ? `&project=${encodeURIComponent(r.project)}` : ''}&open=${encodeURIComponent(r.id)}`, ...(r.quick && { quick: true as const }) }] : []))
+// main's check of a page's
+export const flowAsksOk = (v: unknown): FlowAsk[] =>
+  (Array.isArray(v) ? v : []).slice(0, FLOW_CARDS).flatMap(x => (x && typeof x.id === 'string' && /^[\w-]{1,80}$/.test(x.id) && typeof x.q === 'string' && typeof x.to === 'string' && x.to.startsWith('laki://workflows/') && Array.isArray(x.options) && x.options.length && x.options.every((o: unknown) => typeof o === 'string') ? [{ id: x.id, name: String(x.name ?? '').slice(0, 90), kind: String(x.kind ?? ''), q: x.q, options: x.options.slice(0, 9), to: x.to.slice(0, 400), ...(x.quick === true && { quick: true as const }) }] : []))
+export type FlowChip = { n: number; asks: boolean; tip: string; ask?: FlowAsk[] } // ask: B8: the questions its click opens
+export function flowChip(runs: FlowLite[] | undefined, waits?: FlowLite[]): FlowChip | undefined {
   const live = (runs ?? []).filter(r => r.status === 'running' || r.status === 'waiting' || r.status === 'paused')
   if (!live.length) return
-  const asks = (r: FlowLite) => !!r.wait && FLOW_ASKS.includes(r.wait.kind)
+  const asks = (r: FlowLite) => !!r.wait && (FLOW_ASKS.includes(r.wait.kind) || r.wait.kind === 'agent-ask')
   const line = (r: FlowLite) => `${r.name}: ${asks(r) ? 'asks you' : r.status === 'paused' ? 'paused' : r.block ? `on ${r.block}` : 'running'}`
-  return { n: live.length, asks: live.some(asks), tip: [...live.slice(0, 5).map(line), ...(live.length > 5 ? [`${live.length - 5} more`] : [])].join('\n') }
+  return { n: live.length, asks: live.some(asks), tip: [...live.slice(0, 5).map(line), ...(live.length > 5 ? [`${live.length - 5} more`] : [])].join('\n'), ...((a => a.length && { ask: a })(flowAsks(waits)) || {}) }
 }
 
 // a working bubble's ring (floater.ts) and its words: how much of its usual turn has gone (0 to 1), past 2 × usual and

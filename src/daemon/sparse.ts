@@ -50,12 +50,11 @@ export async function sparseAdd(proj: Project, paths: string[] | undefined, path
 }
 
 // a spare worktree (worktreeOps.ts) checks out what its project's paths say now: the same, or changed to it
-export async function sparseAs(path: string, paths: string[] | undefined) {
-  const on = (await git({ path }, 'config', '--type=bool', '--get', 'core.sparseCheckout').catch(() => '')) === 'true'
-  const has = on ? (await git({ path }, '-c', 'core.quotePath=false', 'sparse-checkout', 'list')).split('\n').filter(Boolean).sort().join('\n') : ''
+export async function sparseAs(proj: Project, path: string, paths: string[] | undefined) {
+  const on = (await git({ path }, ...SAFE_GIT, 'config', '--type=bool', '--get', 'core.sparseCheckout').catch(() => '')) === 'true'
+  const has = on ? (await git({ path }, ...SAFE_GIT, '-c', 'core.quotePath=false', 'sparse-checkout', 'list')).split('\n').filter(Boolean).sort().join('\n') : ''
   if (has === (paths ?? []).filter((p, _, all) => !all.some(q => p.startsWith(`${q}/`))).sort().join('\n')) return // git lists apps, not apps/web in it
-  if (paths?.length) await sparseSet(path, paths)
-  else await git({ path }, ...SAFE_GIT, 'sparse-checkout', 'disable')
+  await worktreeDo(proj, () => (paths?.length ? sparseSet(path, paths) : git({ path }, ...SAFE_GIT, 'sparse-checkout', 'disable'))) // both lock the repo's shared config (R40)
 }
 
 // where a workspace's tabs and scripts start: the first of its folders, while that's a real one inside it (a branch

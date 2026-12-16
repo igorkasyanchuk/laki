@@ -222,6 +222,9 @@ export const GATES: Record<string, Gate> = {
   syncRun: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncResolve: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncStop: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
+  conflictApply: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
+  conflictAsk: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
+  conflictRead: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   dbRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   detach: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)
@@ -342,7 +345,7 @@ export const GATES: Record<string, Gate> = {
   noteUpload: { who: 'from', agent: { no: "change the user's notes" }, remote: 'full' },
   noticeShow: { who: 'from', agent: 'ok', remote: 'full' },
   openIn: { who: 'from', agent: 'own', remote: 'full' },
-  overlapCheck: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  overlapCheck: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } }, // a client's: laki_diff's overlaps, nothing its state and diff don't say
   passkeyChallenge: { who: 'from', agent: { no: "use remote access's passkeys (a paired device's)" }, remote: 'answer', read: true },
   passkeyOptions: { who: 'from', agent: { no: "use remote access's passkeys (a paired device's)" }, remote: 'answer', read: true },
   passkeyPin: { who: 'from', agent: { no: "use remote access's passkeys (a paired device's)" }, remote: 'answer', read: true },

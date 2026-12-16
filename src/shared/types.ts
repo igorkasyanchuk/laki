@@ -1,4 +1,5 @@
 // Shapes shared by the daemon, the CLI and the renderer.
+import type { Schema } from './jsonSchema.ts'
 import type { LogShape } from './logSummary.ts'
 import type { TestFails } from './testFails.ts'
 import type { Desktop } from './desktops.ts'
@@ -1453,11 +1454,12 @@ export const AI_CLIS: AiBackend[] = ['claude', 'codex', 'grok', 'gemini', 'openc
 // Settings › AI › Backends' rows (the daemon's aiBackends): one per choice, an API backend or a profile of an agent (the
 // plain one named as its CLI); pays: per token, your plan, your server; telegram: yes, full (only with Full access), no;
 // usedBy: Laki AI, Telegram, each bot whose choice it is
-export type AiBackendRow = { id: string; backend: AiBackend | 'pi'; preset?: string; label: string; ready: boolean; why?: string; pays: 'tokens' | 'plan' | 'own'; telegram: 'yes' | 'full' | 'no'; usedBy: string[] }
+export const APPLE_NAME = "Apple's model, on this Mac"
+export type AiBackendRow = { id: string; backend: AiBackend | 'pi' | 'apple' /* F18: quick asks only, a Mac's */; preset?: string; label: string; ready: boolean; why?: string; pays: 'tokens' | 'plan' | 'own' | 'free'; telegram: 'yes' | 'full' | 'no'; usedBy: string[] }
 // preset: an agent preset of the backend's agent (claude, codex), its env for an account of its own
 // skill: Laki's skill for it (unset: on): more tools (PRs, projects' notes and memory, tabs and shells, actions, templates) and
 // asking you with options; hideCost: no $ on the AI page
-export type AiSettings = { show?: boolean; on?: boolean; backend?: AiBackend; preset?: string; models?: Partial<Record<AiBackend, string>>; fastModels?: Partial<Record<AiBackend, string>>; efforts?: Partial<Record<AiBackend, string>>; steps?: number; skill?: boolean; hideCost?: boolean; context?: string; float?: boolean; alerts?: boolean } // fastModels: the quick helpers' model per backend (Explain, Improve prompt, Read out, Prompt blame: ai.ts aiOnce's fast; unset: models'); alerts: it may send laki_alert on its own (off: only when you ask in the chat or Your instructions name alerts: ai.ts aiMayAlert); efforts: claude -p's --effort, codex's model_reasoning_effort (EFFORTS; unset: theirs); context: the user's own instructions, after the system prompt; float: the chat button in the corner (unset: on)
+export type AiSettings = { fastOn?: 'apple' /* F18: the quick helpers on Apple's on-device model (daemon/appleModel.ts) */; fastElse?: boolean /* when it can't: the backend answers after all (unset: it says so) */; show?: boolean; on?: boolean; backend?: AiBackend; preset?: string; models?: Partial<Record<AiBackend, string>>; fastModels?: Partial<Record<AiBackend, string>>; efforts?: Partial<Record<AiBackend, string>>; steps?: number; skill?: boolean; hideCost?: boolean; context?: string; float?: boolean; alerts?: boolean } // fastModels: the quick helpers' model per backend (Explain, Improve prompt, Read out, Prompt blame: ai.ts aiOnce's fast; unset: models'); alerts: it may send laki_alert on its own (off: only when you ask in the chat or Your instructions name alerts: ai.ts aiMayAlert); efforts: claude -p's --effort, codex's model_reasoning_effort (EFFORTS; unset: theirs); context: the user's own instructions, after the system prompt; float: the chat button in the corner (unset: on)
 export const AI_MODEL = 'anthropic/claude-sonnet-5.5'
 export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings › AI: on unless turned off
 // Bots (Labs, settings.bots; daemon/bots.ts): named assistants you give tasks to, each a Laki AI chat of its own
@@ -1538,12 +1540,17 @@ export type Bot = { id: string; name: string; snooze?: number /* L7: Snooze: til
   limited?: { backend: AiBackend; until: number; on: number } // R16: its backend at its limit until then; on: the fallback it runs on meanwhile
 }
 // an address (https; http for this Mac) or a command and its arguments; token: a secret of its vault by name, never a value
-export type BotTool = { name: string; url?: string; cmd?: string; args?: string[]; token?: string }
+// pass: this Mac's variables its command gets past env.ts' few, by name. toolPolicy (A29, botTools.ts toolGate): each of
+// its tools by name: allow, ask (a card each time) or off (the bot never sees it); one it doesn't name asks. None: as the
+// bot's level has it. Laki's window alone sets it
+export type ToolPolicy = 'allow' | 'ask' | 'off'
+export const TOOL_POLICIES: ToolPolicy[] = ['allow', 'ask', 'off']
+export type BotTool = { name: string; url?: string; cmd?: string; args?: string[]; pass?: string[]; token?: string; toolPolicy?: Record<string, ToolPolicy> }
 export const BOT_WIP = 3
 // W8: a bot's Map-Reduce batch (daemon/botBatch.ts, laki_bot_plan): its map steps at once (Bot.wip at most), each in a
 // worktree of its own and into a file of its own; then its one reduce step with every result. after: the steps it waits
 // on (an earlier one with an overlapping writeScope); at, end: when it started and ended
-export type BotPlanStep = { id: string; phase: 'map' | 'reduce'; title: string; prompt: string; writeScope?: string; readOnly?: boolean; preset?: string; model?: string; effort?: string; rec?: string /* A19: why Laki picked its preset, model and effort (modelRoute.ts); the user's change: none */; size?: 'S' | 'M' | 'L'; outputPath: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped' | 'stopped' /* R31: running when its batch was cancelled */; workspaceId?: string; tabId?: string; after?: string[]; at?: number; end?: number; why?: string; was?: string[] /* R30: changed in its worktree before its agent began (its setup's) */; outside?: string[] /* R30: the files it changed that its plan doesn't allow */ }
+export type BotPlanStep = { id: string; phase: 'map' | 'reduce'; title: string; prompt: string; writeScope?: string; readOnly?: boolean; schema?: Schema /* A30: its result as JSON that matches it: checked, asked once more */; fixed?: true /* A30: asked once more */; preset?: string; model?: string; effort?: string; rec?: string /* A19: why Laki picked its preset, model and effort (modelRoute.ts); the user's change: none */; size?: 'S' | 'M' | 'L'; outputPath: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped' | 'stopped' /* R31: running when its batch was cancelled */; workspaceId?: string; tabId?: string; after?: string[]; at?: number; end?: number; why?: string; was?: string[] /* R30: changed in its worktree before its agent began (its setup's) */; outside?: string[] /* R30: the files it changed that its plan doesn't allow */ }
 export type BotBatch = { id: string; bot: string; project: string; title: string; status: 'proposed' | 'running' | 'held' | 'reducing' | 'done' | 'failed' | 'cancelled'; sequential?: true; steps: BotPlanStep[]; at: number; end?: number }
 export type BotBatchView = { id: string; title: string; status: BotBatch['status']; steps?: Pick<BotPlanStep, 'id' | 'phase' | 'title' | 'preset' | 'model' | 'effort' | 'rec'>[] /* A19: a proposed one's, to change before it runs */; map: { n: number; done: number; running: number; failed: number }; reduce: BotPlanStep['status']; scopes: string[]; outside?: number /* R30: a held one's files changed past its plan: Allow the changes */; result?: string }
 export const BATCH_STEPS = 10 // map steps a batch at most
@@ -1575,7 +1582,7 @@ export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.
 export type BotView = Bot & { quietTill?: string /* K5, L7: quiet or snoozed now, till then */; spentDay?: number /* L4: today's spend, its asks and its workspaces' (cap.ts botSpent) */; capDay?: number /* with today's raise */; batches?: BotBatchView[] /* W8: its batches going, and the last one ended */; procs?: BotProc[] /* laki_bot_run background's: at work, and the last ended */; claudeToken?: 'needed' | 'set' /* its sandboxed claude's sign-in (claudeSignIn.ts): none yet, or its token; none needed: unset */; state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
 // a bot's command in the background (botWork.ts botShell): exit once it ended ('stopped': yours or its Stop)
 export type BotProc = { pid: number; cmd: string; at: number; exit?: number | string; end?: number; adopted?: true } // adopted: R29, left running by a daemon that was killed, taken back
-export type BotToolTest = { ok: true; ms: number; tools: { name: string; description?: string }[] } // botToolTest: what one of its MCP servers has, 100 at most
+export type BotToolTest = { ok: true; ms: number; tools: { name: string; description?: string; readOnly?: true /* it says it only reads: a hint, never a permission */ }[] } // botToolTest: what one of its MCP servers has, 100 at most
 export type BotProcOut = { pid: number; cmd: string; cwd: string; at: number; end?: number; exit?: number | string; adopted?: true; out: string } // botProcOut: its output's last 32 KB, masked
 export type BotAskCard = { id: string; text: string; options: string[]; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
@@ -1626,7 +1633,7 @@ export type AskExplained = { does: string; outside: boolean; undo: 'yes' | 'no' 
 export const AI_STEPS = 20
 export const AI_CONTEXT_MAX = 8000 // Your instructions' characters
 // the AI page's conversation: what you asked (images: their paths), its answers, each tool it ran, a failure
-export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; lane?: string /* F16: Laki's line of a lane's (its thread's id) */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */; route?: BotRoute /* A26: where Dispatch sent it (a router bot's main chat) */; withdrawn?: true /* U31: in a message's turn moved elsewhere: no model gets it again */; contextReset?: true /* on that message: its CLI's session, which had it, dropped */; seenByModel?: true /* moved, but sent as one with another: only told in words */ }
+export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; lane?: string /* F16: Laki's line of a lane's (its thread's id) */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */; route?: BotRoute /* A26: where Dispatch sent it (a router bot's main chat) */; routing?: true /* R43: Dispatch works out where it goes: a daemon that starts with one answers it here */; unsent?: string /* R43: asked here and refused, why: its words stay, Retry asks again */; withdrawn?: true /* U31: in a message's turn moved elsewhere: no model gets it again */; contextReset?: true /* on that message: its CLI's session, which had it, dropped */; seenByModel?: true /* moved, but sent as one with another: only told in words */ }
 // a question Laki AI asked (laki_ask, or before a removal): its options as buttons, picked: the answer given. act: what a
 // Yes removes: only the user's click does it (the daemon's aiAnswer), never the AI itself. perm: its agent asks to use a
 // tool (claude's permission prompt, ai.ts' aiPermission), answered while it works: AI_PERM's options
@@ -1647,7 +1654,7 @@ export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', '
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
-export type AiCall = { at: number; backend: AiBackend; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom; bot?: string /* a bot's chat's: Usage's row per bot */; plan?: true /* a CLI's: paid by your plan */; est?: true /* A4: cost guessed from its words (codex exec said no tokens) */ } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
+export type AiCall = { at: number; backend: AiBackend | 'apple'; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom; bot?: string /* a bot's chat's: Usage's row per bot */; plan?: true /* a CLI's: paid by your plan */; est?: true /* A4: cost guessed from its words (codex exec said no tokens) */ } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
 // what made a Laki AI call (the Usage page's Where it went): a chat (the AI page's), a spec's or brainstorm's, an agent's
 // laki ai, an extension (its studio's chat, its AI source or action), a workflow's block, memory's compaction, the Done
 // check's review, the next prompt guessed, the side chat, Ask me first, an ask explained
@@ -2234,7 +2241,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 368
+export const API = 369
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

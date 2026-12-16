@@ -4,7 +4,8 @@
 
 - **What loads when** (E8): `main.tsx` imports `App` (the app window) or `NewWindow.tsx` (a floated one) as the fonts
   load, so each loads only what it draws. Dialogs.tsx' `PRELOAD` and `lazyPage`: Settings (its sections with it), an
-  extension's page, the UI kit, Help, a project's page, the AI page, the board and Scheduled load as they open, in
+  extension's page, the UI kit, Help, a project's page, the AI page, the board, the Calendar and Scheduled load as they
+  open (Customize toolbar, the drafts and the conflicts' sheets with nothing meanwhile), in
   their frame meanwhile (`Waiting`), or as the pointer comes over their rail button (App's `railButton`); App's
   FullReview and the floating AI chat as they first show. What the rest reads of Settings is `settingsBase.ts` (fonts,
   the terminal's look, designs, the rail, row marks, `isSection`) and `extMenu.ts` (an extension's menu); a type from a

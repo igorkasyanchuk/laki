@@ -2,8 +2,10 @@
 // (macOS tints it for a light or dark menu bar and for the highlight from its alpha alone: no color), test/tray.test.ts
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
 import { askScope, bulkOk, bulkPick, optLabel, secretText } from './ask.ts'
-import { counted, heard } from './nextStep.ts'
+import { FLOW_WHY, flowAsks, flowAsksOk } from './island.ts'
+import { counted, flowWaits, heard } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
+import type { FlowAsk } from './island.ts'
 import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
 import { maskSecrets } from './secrets.ts'
 import type { RiskLine } from './walk.ts'
@@ -15,11 +17,11 @@ export type TrayInfo = { state: TrayState; needs: number; working: number; block
 // the agents' tabs of workspaces you hear from (muted and archived ones aside, as the Dock's count): blocked (one at its
 // plan limit, or a turn ended on an error) over waiting (one needs you: asks, a secret, finished unseen) over working (one
 // runs) over idle. ponytail: blocked first, since it waits on more than a click; the count still says how many need you
-export function stateOf(view: Pick<View, 'tabs' | 'workspaces'>, now = Date.now()): TrayInfo {
+export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows'>, now = Date.now()): TrayInfo {
   const quiet = new Set(view.workspaces.filter(w => !heard(w)).map(w => w.id))
   const tabs = view.tabs.filter((t: TabView) => !t.muted && !quiet.has(t.workspace))
   const agents = tabs.filter(t => t.kind === 'agent')
-  const needs = tabs.filter(t => counted(t, now)).length
+  const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length // M9: the workflow runs that ask too
   const working = agents.filter(t => t.status === 'running').length
   const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed).length
   return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked }
@@ -128,11 +130,11 @@ export function trayBitmap(state: TrayState, o: { quiet?: boolean; drop?: boolea
 // at: the ask's own time (Ask.at): which ask a card is, as a tab asks one after another (an explanation is that ask's)
 // safe: one Allow N safe may answer (shared/ask.ts bulkOk, as Needs you's Allow all: a plain yes … no, nothing risky, no
 // secret or plan, none outside its worktree unless it's sandboxed; with its time, so main knows it's the same ask)
-export type InboxItem = { peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; secret?: string /* X1: secretText */; at?: number; safe?: true }
+export type InboxItem = { run?: FlowAsk /* B8: a workflow run's question: no tab */; peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; secret?: string /* X1: secretText */; at?: number; safe?: true }
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
 export const INBOX_DONE = 3
-export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
+export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
   const ws = new Map(view.workspaces.map(w => [w.id, w]))
   const tabs = view.tabs.filter(t => t.kind === 'agent' && !t.muted && ws.has(t.workspace) && !ws.get(t.workspace)!.muted && !ws.get(t.workspace)!.archived)
   const title = (t: TabView) => (w => `${w.name || w.id} · ${t.name}`.slice(0, 90))(ws.get(t.workspace)!)
@@ -141,6 +143,8 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: str
     .sort((a, b) => (a.needAt ?? 0) - (b.needAt ?? 0))
     .slice(0, INBOX_ASKS)
     .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.ask?.question || said(t.id) || 'Waiting for you').replace(/\s+/g, ' ').slice(0, 300), kind: 'ask', ...(t.ask?.options.length && { options: t.ask.options.slice(0, 9).map(o => (s => ({ n: o.n, label: o.label.slice(0, 80), ...(s && { scope: optLabel(t.ask!, o) }) }))(askScope(optLabel(t.ask!, o), t.preset))) }), ...(t.ask?.diff && { diff: t.ask.diff }), ...(s => s && { secret: s })(secretText(t.ask)), ...(explain && t.ask?.tool === 'Bash' && { explain: true }), ...(t.ask?.at && { at: t.ask.at }), ...(t.ask?.at && bulkOk(t, t.sandbox === true && t.perm !== 'bypassPermissions') && bulkPick(t.ask, true) && { safe: true as const }) }))
+  // B8: the workflow runs that wait on you, the oldest first, under the agents' asks and over what's at work
+  const runs = flowAsks(flowWaits(view)).map((r): InboxItem => ({ tab: '', title: `Workflow ${r.name}`.slice(0, 90), body: [r.q.replace(/\s+/g, ' ').slice(0, 260), FLOW_WHY[r.kind] && `(${FLOW_WHY[r.kind]})`].filter(Boolean).join(' '), kind: 'ask', run: r }))
   const working = tabs
     .filter(t => t.status === 'running')
     .slice(0, INBOX_WORKING)
@@ -150,7 +154,7 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: str
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
     .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
-  return [...asks, ...working, ...done]
+  return [...asks, ...runs, ...working, ...done]
 }
 
 // Peek (the Inbox's finished card, the island's): its last answer in a line, any secret's shape masked, cut to
@@ -198,8 +202,11 @@ const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : 
 // turn's files; cut), explain (a command's ?) and each choice's scope (the card warns on a
 // broad one) as the cards on screen have them. was: the list before, its explanations kept for the same ask
 export function inboxCards(items: unknown, was: Card[] = []): Card[] {
-  return (Array.isArray(items) ? items : []).slice(0, 15).flatMap((i): Card[] => {
+  return (Array.isArray(items) ? items : []).slice(0, 20).flatMap((i): Card[] => {
     if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
+    const [run] = flowAsksOk(i.run ? [i.run] : [])
+    if (run) return [{ key: `inbox:run:${run.id}`, tab: '', to: run.to, ask: true, tone: 'ask', at: Date.now(), title: str(i.title, 90), body: str(i.body, 400), ...(run.kind === 'confirm' && { click: true }), actions: run.options.map((o, n) => ({ text: o.slice(0, 80), flow: { id: run.id, n, q: run.q } })) }]
+    if (!i.tab) return []
     const ask = i.kind === 'ask'
     const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []
     const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), ...(i.kind === 'done' && (p => p && { peek: p })(peekOk(i.peek))), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...(ask && str(i.secret, 600) && { secret: str(i.secret, 600) }), ...((ask || i.kind === 'done') && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }), ...(ask && Number.isFinite(i.at) && i.safe === true && { safe: true }) }

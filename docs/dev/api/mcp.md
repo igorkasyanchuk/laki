@@ -22,7 +22,12 @@ gates and asks are the same after a yes (test/mcp-elicit.test.ts). Resources: `l
 `laki_diff` tool's `diff`, cut at 200 KB with a note), `laki://ws/<id>/plan` (its tabs' plans from `state` as a Markdown
 checklist, `planMd`), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
 every live one otherwise (a trusted client's `state` keeps to its projects); read through those same calls, so their gates
-hold (Recording mode's `hiddenNo`: `diff` is in `RECORDED` with `turnList` and `turnDiff`). Prompts: `templatesFor`
+hold (Recording mode's `hiddenNo`: `diff` is in `RECORDED` with `turnList` and `turnDiff`). A28:
+`laki://project/<id>/spec/<slug>` (a spec's README.md, else a brainstorm's of that slug, through `planList` and `planFile`)
+and `laki://ws/<id>/artifact/<name>` (a text file of its storage folder, its path escaped, through `artifactRead`: `..`,
+a link, `.laki-secrets`, a binary and one past 256 KB refused), the newest 100 of each listed, completed by `{slug}` and
+`{name}` (`context.arguments.id`: of that one); never a trusted client's (no scope has them). Subscribed to: their times
+by a look every `LAKI_MCP_WATCH_MS` while one is (`pollFiles`), one update for any saves between two. Prompts: `templatesFor`
 (Settings' and the caller's project's), `promptArgs` (prompt, then each `{{name}}` that isn't a date), `prompts/get` fills
 with `templated` as the new-workspace page does, one user message; read-only (`test/cli-more.test.ts`). Live (`watch`,
 `test/mcp.test.ts`): `capabilities.resources.subscribe`; `resources/subscribe` and `unsubscribe` take a workspace's diff

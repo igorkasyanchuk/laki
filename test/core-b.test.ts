@@ -218,7 +218,7 @@ test('without gh or cloudflared: doctor says missing; diff against a base that i
   assert.equal(d1.from, 'HEAD')
   assert.deepEqual(d1.files, [
     { path: 'README.md', add: 1, del: 0, status: 'M' },
-    { path: 'bin.dat', add: 0, del: 0, status: 'M' },
+    { path: 'bin.dat', add: 0, del: 0, status: 'A' },
   ])
   // a new file of over 4 MB: the diff is cut
   writeFileSync(join(ws.path, 'big.txt'), 'x'.repeat(99) + '\n'.repeat(1) + ('y'.repeat(99) + '\n').repeat(45000))

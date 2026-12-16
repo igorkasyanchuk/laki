@@ -2107,8 +2107,11 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
   if (!tab || !k || !ws || ws.archived || p.exit !== undefined) return ptyForget(p.id)
   try {
     const hp = new HostPty(p.id)
-    const d = await hp.attach()
-    spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } }).replay(d, hp.cutOff)
+    hp.pid = p.pid
+    const d = await hp.attach() // throws only when the host says it isn't there
+    const s = spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } })
+    if (hp.waiting) hp.onLate = (d, cut) => s.replay(d, cut) // R42: no answer yet: its tab is here, its output comes as the host answers
+    else s.replay(d, hp.cutOff)
     if (k.status) Object.assign(rtOf(tab.id), { status: k.status, ...(k.turnAt && { turnFrom: k.turnAt }) }) // mid-turn: till its hooks say otherwise
     hp.flow() // what it printed meanwhile: after its buffer
     tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start

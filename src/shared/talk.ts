@@ -305,6 +305,15 @@ const SPOKEN: Record<string, { yes: string[]; no: string[]; n?: string[]; lead?:
 }
 const FILLER_WORDS = new Set(['um', 'umm', 'uh', 'uhh', 'er', 'hm', 'hmm', 'äh', 'ähm', 'euh', 'э', 'ээ', 'эээ', 'ну', 'えーと', 'ええと', 'えっと', '嗯'])
 const wordsOf = (text: string) => text.toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}'\s]+/gu, ' ').split(/\s+/).filter(w => w && !FILLER_WORDS.has(w))
+// B8: a spoken yes or no to a workflow's question (island.ts FlowAsk): which of its two choices, only an Ask you's that a
+// word may answer (quick); the one that says yes or no itself, else the first for a yes, the last for a no
+export function flowSpoken(w: { kind: string; quick?: true; options: string[] }, yes: 'yes' | 'no'): number | undefined {
+  if (w.kind !== 'ask' || !w.quick || w.options.length !== 2) return
+  const said = w.options.map(o => spokenAnswer(o))
+  const own = said.indexOf(yes)
+  const other = said.findIndex(x => x && x !== yes)
+  return own >= 0 ? own : other >= 0 ? 1 - other : yes === 'yes' ? 0 : 1
+}
 export function spokenAnswer(text: string, lang?: string): 'yes' | 'no' | undefined {
   const words = wordsOf(text)
   const said = words.join(' ')

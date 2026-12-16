@@ -154,6 +154,7 @@ export function TabList({ app }: { app: AppCtx }) {
   const outTabs = out.flatMap(g => tabsOf(g).map(byId).filter((t): t is TabView => !!t))
   const waits = outTabs.filter(t => t.status === 'waiting').length
   const dones = outTabs.filter(t => t.done && t.status !== 'waiting').length
+  const runs = outTabs.filter(t => t.status === 'running').length // U38
   // U24: every tab of the workspace, the hidden ones first: its color and state, its name, what it's doing; a click
   // shows it (in the bar), its × closes it
   const switcher = (): MenuItem[] => {
@@ -199,8 +200,8 @@ export function TabList({ app }: { app: AppCtx }) {
       type="button"
       className="tab-more nodrag"
       data-gi={groups.length}
-      data-tone={waits ? 'waiting' : dones ? 'done' : undefined}
-      aria-label={`${out.length} more tab${out.length === 1 ? '' : 's'}${waits ? `, ${waits} waiting` : outTabs.some(t => t.failed) ? `, ${outTabs.filter(t => t.failed).length} stopped` : dones ? `, ${dones} done` : outTabs.some(t => t.status === 'running') ? ', working' : ''}`}
+      data-tone={waits ? 'waiting' : runs ? 'running' : dones ? 'done' : undefined}
+      aria-label={`${out.length} more tab${out.length === 1 ? '' : 's'}${waits ? `, ${waits} waiting` : outTabs.some(t => t.failed) ? `, ${outTabs.filter(t => t.failed).length} stopped` : dones ? `, ${dones} done` : runs ? `, ${runs} working` : ''}`}
       aria-haspopup="menu"
       onClick={e => openMenu(e, switcher(), 'right')}
     >

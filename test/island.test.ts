@@ -218,3 +218,35 @@ test("Follow active display's looks: each second while the pointer moves, backin
   assert.equal(followDelay(FOLLOW_MS, true, FOLLOW_IDLE_S), FOLLOW_IDLE, 'idle: a look every 15 s')
   assert.equal(followDelay(FOLLOW_IDLE, false, 2), FOLLOW_MAX, 'awake again, the pointer still')
 })
+
+test('M9: flowWaits: the runs that ask you, the oldest first, in Needs you and its count; gone once answered; an agent\'s ask, a muted workspace\'s and a simulated one aside', async () => {
+  const { badgeOf, flowWaits } = await import('../src/shared/nextStep.ts')
+  const run = (id: string, o: object = {}) => ({ id, name: id, project: 'p', status: 'waiting', at: 5, wait: { kind: 'ask', question: 'Which?', options: ['A', 'B'] }, ...o }) as never
+  const v = (flows: never[]) => ({ projects: [{ id: 'p' }], settings: {}, workspaces: [{ id: 'a', project: 'p' }, { id: 'm', project: 'p', muted: true }], tabs: [{ id: 't', workspace: 'a', kind: 'agent', status: 'idle', done: true }], flows }) as any
+  const some = v([run('late'), run('first', { at: 1, ws: 'a', wait: { kind: 'confirm', question: 'Merge its PR?', options: ['Do it', 'Stop the run'] } }), run('its-agents', { wait: { kind: 'agent-ask', question: 'x', options: [] } }),
+    run('muted', { ws: 'm' }), run('sim', { sim: { mode: 'ask' } }), run('timer', { wait: { kind: 'timer', until: 9 } }), run('going', { status: 'running', wait: undefined })])
+  assert.deepEqual(flowWaits(some).map(r => r.id), ['first', 'late'])
+  assert.equal(badgeOf(some), 3, 'two runs and the finished turn')
+  const after = v([run('late', { status: 'running', wait: undefined }), run('first', { status: 'done', wait: undefined })])
+  assert.deepEqual(flowWaits(after), [])
+  assert.equal(badgeOf(after), 1)
+  assert.equal(badgeOf({ ...some, settings: { recording: true }, projects: [{ id: 'p', private: true }] }), 0, "Recording mode: a private project's neither")
+})
+
+test("B8: a run's question as a card has it: in the chip, checked by main; a spoken yes or no picks one of two harmless choices, never a confirm's", async () => {
+  const { flowAsks, flowAsksOk } = await import('../src/shared/island.ts')
+  const { flowSpoken } = await import('../src/shared/talk.ts')
+  const { parseLink } = await import('../src/renderer/src/links.ts')
+  const r = { id: 'r1', workflow: 'pick', source: 'project', project: 'p1', name: 'Pick', status: 'waiting', quick: true as const, wait: { kind: 'ask', question: 'Go on?', options: ['Yes', 'No'] } }
+  const [a] = flowAsks([r])
+  assert.deepEqual({ ...a, to: '' }, { id: 'r1', name: 'Pick', kind: 'ask', q: 'Go on?', options: ['Yes', 'No'], to: '', quick: true })
+  assert.deepEqual(parseLink(a.to), { to: 'workflows', id: 'pick', source: 'project', project: 'p1', open: 'r1' })
+  assert.equal(flowChip([r])!.ask, undefined, 'none given: a chip as before')
+  assert.deepEqual(flowChip([r], [r])!.ask, [a])
+  assert.deepEqual(flowAsksOk([a, { ...a, id: '../x' }, { ...a, options: [] }, { ...a, options: [1] }, { ...a, to: 'https://x' }, null, 'x']), [a])
+  assert.deepEqual([flowSpoken(a, 'yes'), flowSpoken(a, 'no')], [0, 1])
+  assert.deepEqual([flowSpoken({ ...a, options: ['No', 'Yes'] }, 'yes'), flowSpoken({ ...a, options: ['No', 'Blue'] }, 'yes'), flowSpoken({ ...a, options: ['Blue', 'Green'] }, 'no')], [1, 1, 1])
+  assert.equal(flowSpoken({ ...a, quick: undefined }, 'yes'), undefined, 'one that ships: by a click')
+  assert.equal(flowSpoken({ ...a, kind: 'confirm' }, 'yes'), undefined)
+  assert.equal(flowSpoken({ ...a, options: ['A', 'B', 'C'] }, 'yes'), undefined)
+})

@@ -45,7 +45,8 @@ answer), a wait's `steps.<id>.log`, and every log line (`say`). The command stil
 characters (split over lines, wrapped); the pattern is built once per set of values. What leaves Laki gets every
 variable scrubbed again (`outVars`): an AI call's and an AI decision's prompt, a webhook's URL, body and default body,
 Ship's prompt (ponytail: a part of a value, other encodings, or base64 of more than it at an offset not a multiple of 3
-get through). `hints(wf)`: the editor's (`.wf-hint`, not a problem: it runs), an agent block with perm auto, acceptEdits or
+get through). `hints(wf)`: the editor's (`.wf-hint`, not a problem: it runs), an If or a Case that tests a schema's true-or-false field against yes or no (W16,
+`boolTests`: `laki flow check`'s and laki_workflow_write's warnings too), an agent block with perm auto, acceptEdits or
 bypassPermissions using one. The run's event is its trigger's (`event <name>`, `try <name>`). Kept: an outside event is
 `from: { agent }`, so bypassPermissions and run blocks refuse to start on it (`fromEvent`). `test/workflow-events.test.ts`.
 

@@ -5,6 +5,7 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
+import { ReaderReply, type SelectionUse } from './SelPill'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
@@ -85,7 +86,7 @@ export function readerJump(tab: string, to: { who: string; text: string; at?: nu
   dispatchEvent(new CustomEvent('laki-reader-jump', { detail: tab }))
 }
 
-export function Reader({ tab, project, api, active, look = {} }: { tab: TabView; project?: string; api: ReaderApi; active: boolean; look?: ReaderLook }) {
+export function Reader({ tab, project, api, active, look = {}, pulse, onReply, onSelection }: { tab: TabView; project?: string; api: ReaderApi; active: boolean; look?: ReaderLook; pulse?: ReactNode /* U38: the workspace's other tabs at work, while this one is idle */; onReply?: (text: string, at: { x: number; y: number }) => void; onSelection?: (text: string, how: SelectionUse) => void /* U39: its selected words */ }) {
   const [big, setBig] = useState<{ src: string; alt: string } | null>(null) // a message's picture, large
   // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send;
   // --rd-dock, the box's room at the Reader's foot: Frosted floats it over the chat (looks/frosted.css)
@@ -471,7 +472,8 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
     <FileRefs.Provider value={fileRefs}>
     <PinLink.Provider value={pinLink}>
     <GhRepo.Provider value={ghRepo}>
-    <div className={fading ? 'reader rd-live' : 'reader'}>
+    <div className={fading ? 'reader rd-live' : 'reader'} data-reader={tab.id}>
+      <ReaderReply scroll={scroll} onReply={onReply} onSelection={onSelection} />
       {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
         <div className="rd-jump">
           <button type="button" data-tip="Your previous prompt (⌥⌘↑; Settings › Keys)" aria-label="Your previous prompt" onClick={e => (j => j && j())(promptJump(-1, e.currentTarget))}>▲</button>
@@ -600,6 +602,7 @@ export function Reader({ tab, project, api, active, look = {} }: { tab: TabView;
             {imgs.map(i => <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
+        {tab.status === 'idle' && pulse}
         <form className="rd-box composer capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
           onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={e => takeImgs(filesIn(e.dataTransfer.items)) && e.preventDefault()}>
           {tab.mode && (

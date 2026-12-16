@@ -11,7 +11,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki open                                   open the app
   laki open <file>[:line]                     show a file of this workspace beside your tab in Laki, at that line
   laki worker attach <ws> --lead <tab> | detach <ws>   hand a workspace to an agent tab as its worker, or let it go
-  laki drafts [--all] | send|delete <tab>…    what's typed in tabs' boxes and not sent: list, send (queued behind a turn) or delete
+  laki drafts [--all] | send|delete <tab>…    what's typed in tabs' boxes and not sent: list, send (queued behind a turn) or delete (it prints what it was)
   laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop    settings, workflows and extensions through a private git repo, between your Macs
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
@@ -112,6 +112,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki diff <ws> [--uncommitted] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--allow-hooks|--no-hooks] [--proof|--no-proof] [--no-close] [--walk] | ship <ws> --update-body [--body <b>] [--replace]
                                               diff: against its base (--uncommitted: only what isn't committed);
                                               run: the run script (a dev server), or that script in a tab of its own
+  laki overlaps [<ws>|.] [--json]              who else edits the same lines of a file now (another worktree of the project, or its base since), and how to tell them
   laki path <ws|.> [--storage] [--json]       the workspace's folder (--storage: its storage folder), one line: cd "$(laki path fix-login)"
   laki search <words> [--in chats,notes,specs,diffs] [--json]   Search everywhere: a line a hit (where, when or file:line, its words) and its laki:// link
   laki logs [-n 100] [-f] [--app] [--grep <word>]   the end of the daemon's log (--app: the app's), redacted; -f follows it (no daemon needed; yours only)
@@ -226,9 +227,12 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki mcp [--all]                            Laki as an MCP server (stdio): claude mcp add laki -- laki mcp; its core
                                               tools listed, laki_more adds a group (--all, LAKI_MCP_ALL=1: every one)
   laki daemon | stop [--keep]                 run the daemon in the foreground | stop it (--keep: the pty host's terminals go on)
-  laki backup <file.tgz>                      your data in one file: projects, settings, notes, specs, workflows, extensions,
-                                              Laki AI's chats, prompts, review comments (no keys, tokens, sign-ins or logs;
-                                              kept turns, Undo and rewind history, stay on this Mac)
+  laki backup <file.tgz> [--artifacts] [--dry-run]
+                                              your data in one file: projects, settings, notes, specs, workflows and their
+                                              history, extensions and their data, bots, browser recordings, Laki AI's chats,
+                                              prompts, review comments (no keys, tokens, sign-ins or logs; kept turns, Undo
+                                              and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
+                                              too; --dry-run: only how much they'd add
   laki restore <file.tgz> [--dry-run] [--force]
                                               put a backup back: what's here goes aside first, then Laki restarts;
                                               --dry-run: what would change; --force: while agents work (their turns end)
@@ -603,13 +607,18 @@ export writes all of them as one page (canvas.html among the Artifacts). In a ta
   laki canvas read`,
   backup: `Writes your data to one .tgz (the system's tar): manifest.json first (the Laki that made it, the state's
 version, counts), then projects, workspaces and settings (state.json, without this Mac's remote access), notes and
-To-dos, specs and brainstorms, workflows, extensions' folders, Laki AI's chats, the prompt history and the Review tab's
-unsent comments. Never in it: daemon.json's token, Laki AI's keys, the phone's key, accounts and sign-ins, logs, temp
-files, the trash. Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
+To-dos, specs and brainstorms, workflows and their history, extensions' folders and the data they keep, bots (their
+chats, Activity and artifacts), your browser recordings, Laki AI's chats, the prompt history and the Review tab's
+unsent comments. Not in it unless you say --artifacts: the rest of the workspaces' storage folders (reports,
+screenshots, what agents kept for you); their size is said first. Never in it: the worktrees themselves, daemon.json's
+token, Laki AI's keys, extensions' and bots' secrets, the phone's key, accounts and sign-ins, logs, temp files, the
+trash. Restored, what an older backup has none of (bots, extensions' data, workflows' history) stays as it is here, and
+workspaces' files go beside the ones there. Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
 settings' env values and webhook: keep it as you would a password file (it's written 0600). Refuses a file already
 there. The user's only: refused in an agent's tab.
 
-  laki backup ~/laki-backup.tgz`,
+  laki backup ~/laki-backup.tgz
+  laki backup ~/laki-backup.tgz --artifacts`,
   restore: `laki restore <ws> brings back an archived workspace. laki restore <file.tgz> puts a backup back: only
 what laki backup writes is taken (a link or any other file in it is refused or dropped), one from a newer Laki is
 refused. What's here now goes to <data>/backup-before-restore-<time> first, then the daemon restarts (open terminals
@@ -636,6 +645,12 @@ the daemon (an open app quits). Your repos stay. Then move Laki to the Trash (a 
   laki uninstall
   laki uninstall --yes --data`,
   diff: `Prints the workspace's changes against its base (what ship would put in a PR).`,
+  overlaps: `Lists the lines this workspace changed that another live worktree of its project changes too, or that landed
+on its base since it branched: the file, the lines, whose, and the laki send that tells them. Or: No overlapping edits.
+Nothing is changed. In a Laki tab, . (or nothing) is its own; an agent's only its own.
+
+  laki overlaps .
+  laki overlaps fix-login --json`,
   path: `Prints the workspace's folder (its worktree, or a local one's own folder), one line and nothing else; --storage:
 its storage folder ($LAKI_STORAGE_FOLDER: the files its agents keep for you). The workspace by its id or the start of
 one, as laki diff takes it; . is a Laki tab's own. One on an SSH host or in a codespace isn't on this Mac: it exits 1,

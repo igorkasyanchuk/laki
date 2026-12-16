@@ -27,7 +27,7 @@ import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
 import { speechSweep } from './speech.ts'
 import { addCard, type Card, cards, cardWin, dropCards, sendCards } from './cards.ts'
-import { appMenu, badgeClear, keysNow, quietOn, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
+import { appMenu, badgeClear, keysNow, quietOn, symbols, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
 import { uiSmoke } from './smoke.ts'
 
 // the app's binary doesn't run as node (its runAsNode fuse is off: docs/dev/helper.md), so a start that asks for it
@@ -341,7 +341,7 @@ function pageMenu(g: Electron.WebContents, p: Electron.ContextMenuParams, app: E
   const h = g.navigationHistory
   add({ label: 'Back', enabled: h.canGoBack(), click: () => h.goBack() }, { label: 'Forward', enabled: h.canGoForward(), click: () => h.goForward() }, { label: 'Reload', click: () => g.reload() })
   items.push({ label: 'Inspect Element', click: () => g.inspectElement(p.x, p.y) })
-  return Menu.buildFromTemplate(items)
+  return Menu.buildFromTemplate(symbols(items))
 }
 // a misspelled word right-clicked in the app's own windows (a spec, a note, any text box; Chromium's checker in macOS's
 // languages): its suggestions, Learn, then the edit ones. Any other right click is the renderer's (its menus prevent it)

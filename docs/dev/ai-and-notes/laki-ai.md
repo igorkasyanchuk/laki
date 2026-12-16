@@ -109,7 +109,13 @@ Q14: several in one question, and more of the Mac.
   the result's `total_cost_usd`; `ai.efforts` (`effortArgs`, `EFFORTS`; `aiOnce` too): claude's `--effort`, codex's
   `-c model_reasoning_effort`; `ai.fastModels` (Settings › AI › Fast model, per backend): `aiOnce`'s `fast` (askExplain,
   promptImprove, speakSum, promptBlame) takes it over `models` (OpenRouter through `aiComplete`'s `model`; Your endpoint
-  keeps its own); Stop during OpenRouter's tool loop ends a read tool's commands and requests too (`runTool` under
+  keeps its own); `ai.fastOn: 'apple'` (F18, Settings › AI › Quick asks on this Mac): `aiOnce`'s `fast` with no tools goes
+  to `appleModel.ts` first, `native/laki-model.swift` (Contents/MacOS/laki-model, built by after-pack.cjs with a macOS 26
+  SDK or newer, linked weakly) started for each ask: one JSON request on stdin, one answer, 8,000 characters in all (its
+  context is 4,096 tokens on macOS 26, the answer's too), a plain environment, 60 s; the call log has it as `apple`,
+  free. It can't (a state but ready, too long, refused): the ask fails saying why, or with `ai.fastElse` the backend
+  answers. No helper (Linux, a build without it): as if off; `aiBackends` has an `apple` row only with one, its Test
+  `aiBackendTest`'s; a pick of Runs with never lists it. `LAKI_APPLE_MODEL`: the tests' fake. Stop during OpenRouter's tool loop ends a read tool's commands and requests too (`runTool` under
   toolStop.ts' `toolStop`: core's `run` and outProxy.ts' fetch join its signal), a write runs to its end, its result dropped;
 - `codex`: `codex exec [resume <thread>] --json --skip-git-repo-check --ignore-user-config (its MCP servers) -c sandbox_mode="read-only"
   -c developer_instructions=… -c mcp_servers.laki.{command,args,env,tool_timeout_sec}`, `-i` per image; no cost.

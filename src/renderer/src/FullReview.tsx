@@ -13,18 +13,19 @@
 // click); the PR's own description is the comments column's PR tab. Read again as the workspace's stat moves.
 // Keys: j/k the next or last file, v Viewed, b blame, p pin, c a comment (the line under the mouse, else the file's
 // first change), ⌘⏎ sends to the agent.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent } from 'react'
+import { lockReadable } from '../../shared/overlap'
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent } from 'react'
 import type { Blame, PR, TabView } from '../../shared/types'
 import { Glyph } from './Glyph'
 import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
-import type { PanelApi, Thread } from './SidePanel'
+import { LockCard, type PanelApi, type Thread } from './SidePanel'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
 import { fileTree, findHits, hunkNext, prName, prNo, reviewList, said as sayFail } from './text'
 import './review.css'
@@ -121,6 +122,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const loadDiff = (p: string) => void api.changes(undefined, undefined, p).then(r => setLoaded(m => new Map(m).set(p, diffByFile(r.diff).get(p) ?? NO_DIFF)), (e: Error) => setLoadErr(`${p}: ${e.message}`))
   const [loadErr, setLoadErr] = useState('')
   const byFile = useMemo(() => (m => (loaded.forEach((fd, p) => m.set(p, fd)), m))(diffByFile(d?.diff ?? '')), [d, loaded])
+  const moved = useMemo(() => movedIn(byFile, d?.files), [byFile])
   const files = d?.files ?? []
   const rv = useRevert(api, byFile, all, reload, `${ws}#${scope}`, noSpace)
   const sp = useSplit() // T18: one column under 900px
@@ -1077,6 +1079,11 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                     <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} /> Viewed
                   </label>
                 </div>
+                {!all && api.lock && lockReadable(f.path) && (
+                  <Suspense fallback={null}>
+                    <LockCard api={api} path={f.path} files={files} raw={shown(f.path)} onRaw={fold} />
+                  </Suspense>
+                )}
                 <Fold open={shown(f.path)}>
                 {unloaded(f.path) && (
                   <div className="muted small pad fr-unloaded">
@@ -1087,13 +1094,14 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                     {loadErr.startsWith(`${f.path}: `) && <span className="warn"> {loadErr.slice(f.path.length + 2)}</span>}
                   </div>
                 )}
-                {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
+                {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} old={f.old} />}
                 {spaceOnly(noSpace, byFile, f) && <SpaceOnly open={() => api.preview(f.path)} />}
                 {(!IMAGE.test(f.path) || all) && !spaceOnly(noSpace, byFile, f) && (
                   <Near root={body} lines={fdx.lines.length} map={f.del ? (f.add ? 'both' : 'del') : 'add'} on={goneTo === f.path || found.has(f.path)} first={i < 3}>
                     {() => (
                   <div className={`sp-diff ${split ? 'split' : ''} ${blaming ? 'blamed' : ''}`}>
                     <DiffOrMd
+                      moved={{ at: moved, go: m => goLine(m.file, m.line, m.to ? 'RIGHT' : 'LEFT') }}
                       md={rendered.on(f.path) && !all ? { path: f.path, read: readOf, gone: f.status[0] === 'D' } : undefined}
                       fd={fdx}
                       split={split}

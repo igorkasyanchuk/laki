@@ -18,7 +18,8 @@ import { Modal } from './panels'
 import { FONT_SIZE, fontStack, termLook } from './settingsBase'
 import { clock, said, wordTrim } from './text'
 import { termTheme, transparent } from './themes'
-import { ask, BigPic, closeTo, Icon, type IconName, openFrom } from './ui'
+import { ask, BigPic, closeTo, Icon, openFrom } from './ui'
+import { MODS, type Pill, type SelectionUse, SelPill } from './SelPill'
 import { still } from './motion'
 import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
@@ -153,17 +154,7 @@ export function Term({
   // time to reach the card: a picture's longer (its ⤢ is at its far corner); off the card itself, a moment to come back
   const peekOff = (ms = IMAGE.test(peekAt.current.split(/[?#]/)[0]) ? 1500 : 500) => (clearTimeout(hideT.current), (hideT.current = window.setTimeout(peekGone, ms)))
   // Reply: a pill under the selection as the mouse lets go, to quote it to an agent
-  const [pill, setPill] = useState<{ x: number; y: number; text: string } | null>(null)
-  const [alt, setAlt] = useState(false) // ⌥ held: the pill's other uses of the selection
-  useEffect(() => {
-    if (!pill) return
-    const on = (e: KeyboardEvent) => setAlt(e.altKey)
-    const off = () => setAlt(false) // ⌥ let go in another app: no keyup here
-    addEventListener('keydown', on, true)
-    addEventListener('keyup', on, true)
-    addEventListener('blur', off)
-    return () => (removeEventListener('keydown', on, true), removeEventListener('keyup', on, true), removeEventListener('blur', off))
-  }, [pill])
+  const [pill, setPill] = useState<Pill | null>(null)
   const [xt, setXt] = useState<{ term: Terminal; search: SearchAddon; fit: FitAddon } | null>(null)
   const [closedAt, setClosedAt] = useState(findSeq) // ⌘F presses (findSeq) after this open the find bar
   // the scroll button (on hover): to the top of the scrollback, and back down from there. ponytail: xterm's own scrollback
@@ -268,7 +259,7 @@ export function Term({
     // a move as input, and input clears the selection (gone before ⌘C or Reply). A click, a key or a scroll still does
     box.current!.addEventListener('mousemove', e => !e.buttons && tracked() && term.hasSelection() && e.stopPropagation(), true)
     term.element?.addEventListener('mouseup', e => {
-      if (e.button === 0 && (props.current.onReply || props.current.onSelection)) setTimeout(() => term.getSelection().trim() && (setAlt(e.altKey), setPill({ x: e.clientX, y: e.clientY, text: term.getSelection() }))) // after xterm's own mouseup ends the selection
+      if (e.button === 0 && (props.current.onReply || props.current.onSelection)) setTimeout(() => term.getSelection().trim() && setPill({ x: e.clientX, y: e.clientY, text: term.getSelection(), alt: e.altKey })) // after xterm's own mouseup ends the selection
     })
     term.element?.addEventListener('wheel', () => setPill(null), { passive: true }) // a scroll of yours: new output scrolls too, and keeps it
     let lastJump: 'top' | 'end' | null = null
@@ -490,22 +481,7 @@ export function Term({
         </button>
       )}
       {find && xt && <FindBar term={xt.term} search={xt.search} seq={findSeq} onClose={() => setClosedAt(findSeq)} />}
-      {pill && (onReply || (alt && onSelection)) && (
-        <span className="term-reply" style={{ left: Math.min(pill.x + 6, innerWidth - (alt && onSelection ? 420 : 90)), top: Math.min(pill.y + 10, innerHeight - 34) }} onMouseDown={e => e.preventDefault() /* the selection stays */}>
-          {onReply && (
-            <button type="button" data-tip={onSelection && !alt ? 'Hold ⌥ for a new workspace, tab or Laki AI with it' : undefined} onClick={() => (onReply(pill.text, { x: pill.x, y: pill.y }), setPill(null))}>
-              <Icon name="reply" size={12} /> Reply
-            </button>
-          )}
-          {alt &&
-            onSelection &&
-            USES.map(([how, icon, label]) => (
-              <button key={how} type="button" onClick={() => (onSelection(pill.text, how), setPill(null))}>
-                <Icon name={icon} size={12} /> {label}
-              </button>
-            ))}
-        </span>
-      )}
+      {pill && <SelPill pill={pill} onReply={onReply} onSelection={onSelection} onDone={() => setPill(null)} />}
       {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={() => peekOff(600)} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
       {big && (
         <Modal title={big.size ? `${big.name} · ${big.size}` : big.name} onClose={() => closeTo(() => setBig(null))} loose>
@@ -569,13 +545,6 @@ function TermPics({ pics, image, cwd, onOpen }: { pics: Pic[]; image?: (path: st
   )
 }
 
-const MODS = ['Alt', 'Meta', 'Shift', 'Control', 'CapsLock']
-export type SelectionUse = 'workspace' | 'tab' | 'ai'
-const USES: [SelectionUse, IconName, string][] = [
-  ['workspace', 'plus', 'New workspace'],
-  ['tab', 'agent', 'New tab here'],
-  ['ai', 'ai', 'Ask Laki AI'],
-]
 // macOS editing keys as iTerm's Natural Text Editing sends them (xterm sends nothing for ⌘← ⌘→, a plain ⌫ for ⌘⌫):
 // line start and end (⌃A ⌃E), delete the line (⌃U), a word back and on (Esc b, Esc f)
 const EDIT_KEYS: Record<string, string> = { '⌘ArrowLeft': '\x01', '⌘ArrowRight': '\x05', '⌘Backspace': '\x15', '⌥ArrowLeft': '\x1bb', '⌥ArrowRight': '\x1bf' }

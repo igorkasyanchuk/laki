@@ -5,7 +5,12 @@
   widgets, Laki AI's chats, prompts.json, review-notes: the Review tab's unsent comments, `counts.reviewComments`; bots:
   each one's chat.json, acts.jsonl and artifacts, `counts.bots`), `*.tmp`, `*.broken-*`, `._*` and any `.vault` (a bot's
   secrets' files: `bots/*/.vault`, `*/.vault`) and a bot's work folder (`bots/*/work`: what its tools made; this Mac's kept for
-  the same bot restored, as its vault) left out, the vault's names in `manifest.secrets.names` (`bot:<id>:<NAME>`); an allowlist, so nothing of `DATA_SECRETS` but state.json, notes, prompts,
+  the same bot restored, as its vault) left out, the vault's names in `manifest.secrets.names` (`bot:<id>:<NAME>`);
+  R44: `widget-data` (extensions' data and chats; not `*.log`, `*.history` nor the `laki` launcher; `widget-secrets.json` is
+  no name of KEEP's) and `workflow-history`, and from each workspace's storage folder, as `storage/<its folder's name>/…`
+  (`tar -T`, through links in the stage), its browser recordings (`flows/*.json`, `counts.recordings`), or with `artifacts`
+  every plain file (`artifactsOf`: not `scratch`, `.laki-secrets`, links; `counts.artifacts`); `dryRun` gives only what those
+  would add (`{ artifacts: { files, bytes } }`); an allowlist, so nothing of `DATA_SECRETS` but state.json, notes, prompts,
   the AI chats and review-notes goes in (DATA_SECRETS is what an agent's Read never reads, not what a backup leaves out).
   Not `turns`: their refs (`refs/laki/turns/*`) live in each repo, so an index copied without them would offer rewinds
   that fail; the help, Settings and the restore sheet say they stay on this Mac. `dataRestore` (`file`, `dryRun`, `force`):
@@ -18,7 +23,9 @@
   `BACKUP_KEEP` name moved into `aside` (`<data>/backup-before-restore-<time>`), the backup's moved in, this Mac's
   remote access and tunnels written back into its state.json (`moveIn`); a step that fails puts back each one moved,
   last first (`{ name, hadOld, hadNew }`: the backup's to the stage, what was here from aside), logged, so the data is
-  as it was (`test/backup-auto.test.ts`). The user's only (AGENT_NO, REMOTE_NO, ANSWER_NO;
+  as it was (`test/backup-auto.test.ts`). `THEIRS` (bots, widget-data, workflow-history) not in the archive: this Mac's
+  stay. `storageIn`: each workspace's file put beside what's there (the same name's goes aside), in the folder this Mac has
+  for it. The user's only (AGENT_NO, REMOTE_NO, ANSWER_NO;
   `backup` cap); `test/cli-more.test.ts`; `usage-days.json` (the Usage page's days) in `BACKUP_KEEP` too.
   **Weekly** (#B2): `settings.backupEvery` (`weekly`; unset or `off`: none) and `backupDir` (~ is home), the user's alone
   (AGENT_SETTINGS_NO, REMOTE_KEYS' `backup.*`; a client has no settingsSet). `backupTick` (main.ts' ticks, hourly;

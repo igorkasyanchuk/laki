@@ -245,3 +245,34 @@ export function linkTarget(url: string): { ws?: string; tab?: string } {
     return {}
   }
 }
+
+// V25: macOS 26's menus have a symbol by each item (Darwin 25 on): none before it, nor on Linux
+export const menuSymbolsOn = (platform: string, release: string) => platform === 'darwin' && Number(/^\d+/.exec(release)?.[0]) >= 25
+// Laki's own items' SF Symbols, by their words (less … and the app's name). Those macOS names itself (a role) have its own
+export const MENU_SYMBOLS: Record<string, string> = {
+  'New Task': 'square.and.pencil', 'New Workspace': 'plus.rectangle.on.folder', 'New Tab': 'plus.square.on.square', 'New Window': 'macwindow.badge.plus', 'Open Project Folder': 'folder',
+  'Go to File': 'doc.text.magnifyingglass', 'Search in Files': 'magnifyingglass', 'Open in Editor': 'pencil', 'Close Tab': 'xmark', 'Reopen Closed Tab': 'arrow.uturn.backward', 'Stop All Agents': 'stop.circle',
+  Find: 'magnifyingglass', 'Search Chats': 'bubble.left.and.text.bubble.right', 'Hide Sidebar': 'sidebar.left', 'Show Sidebar': 'sidebar.left', 'Filter the Sidebar': 'line.3.horizontal.decrease', 'Workspace Info': 'info.circle',
+  Changes: 'plus.forwardslash.minus', 'Command Palette': 'command', 'Customize Toolbar': 'slider.horizontal.3', Watch: 'eye', 'Next That Needs You': 'bell', 'Previous Workspace': 'arrow.up', 'Next Workspace': 'arrow.down',
+  Board: 'rectangle.3.group', 'Scheduled Tasks': 'clock', Settings: 'gearshape', 'Check for Updates': 'arrow.triangle.2.circlepath', About: 'info.circle', Help: 'questionmark.circle', Open: 'macwindow',
+  Quiet: 'moon', 'Quiet for an Hour': 'moon', 'End Quiet': 'moon.zzz', 'Screenshot Area': 'camera.viewfinder', 'Screenshot Screen': 'camera', 'Show and Tell': 'rectangle.dashed', 'Screenshot to Laki AI': 'sparkles',
+  'Open Link in New Tab': 'plus.square.on.square', 'Open Link in Your Browser': 'safari', 'Copy Link Address': 'link', 'Copy Image': 'photo', 'Copy Image Address': 'link', Copy: 'doc.on.doc', Cut: 'scissors', Paste: 'doc.on.clipboard',
+  Back: 'chevron.left', Forward: 'chevron.right', Reload: 'arrow.clockwise', 'Inspect Element': 'hammer',
+}
+type Symbolled = { label?: string; type?: string; role?: string; icon?: unknown; submenu?: unknown }
+// each item of a menu with its symbol (make: Electron's createMenuSymbol, or none), its submenu's too; an item that's
+// ticked, a role's, or with an icon already: as it is. A name this macOS doesn't have makes an empty image: none then
+export function withSymbols<T extends Symbolled>(items: T[], make: ((name: string) => { isEmpty: () => boolean }) | undefined, app = ''): T[] {
+  if (!make) return items
+  const icon = (it: T) => {
+    if (it.icon || it.role || !it.label || (it.type && it.type !== 'normal' && it.type !== 'submenu')) return
+    const words = it.label.replace(/ \(.*\)$/, '').replace('…', '').split(' ').filter(w => w !== app).join(' ').trim()
+    const name = Object.hasOwn(MENU_SYMBOLS, words) && MENU_SYMBOLS[words]
+    if (!name) return
+    try {
+      const img = make(name)
+      return img.isEmpty() ? undefined : img
+    } catch {}
+  }
+  return items.map(it => ({ ...it, ...(i => i && { icon: i })(icon(it)), ...(Array.isArray(it.submenu) && { submenu: withSymbols(it.submenu as T[], make, app) }) }))
+}

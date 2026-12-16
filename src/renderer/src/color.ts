@@ -53,3 +53,12 @@ export function p3Boost(hex: string, more = 0.15): Oklch & { css: string } {
   }
   return { l: o.l, c, h: o.h, css: `oklch(${(o.l * 100).toFixed(2)}% ${c.toFixed(4)} ${o.h.toFixed(2)})` }
 }
+
+// any CSS color (a variable's: oklch, display-p3, color-mix) as #rrggbb, drawn on a 1×1 canvas
+export const hexOf = (x: CanvasRenderingContext2D, bg: string, c: string) => {
+  x.fillStyle = bg // over the background: a translucent --hover as it looks
+  x.fillRect(0, 0, 1, 1)
+  x.fillStyle = c
+  x.fillRect(0, 0, 1, 1)
+  return `#${[...x.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('')}`
+}

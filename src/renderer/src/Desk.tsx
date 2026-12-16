@@ -10,6 +10,7 @@ import { DESK_COLS, DESK_ROW, DESK_TILE, type DeskTab, type DeskTile, deskLayout
 import { api as daemon, bridge } from './api'
 import { Modal } from './panels'
 import { type Img, PromptInput, useDraft } from './PromptInput'
+import { useFlipXY } from './flipXY'
 import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuItem, Page, TAB_COLORS, useMenu } from './ui'
 import { CellButton, status, type WidgetApi, WidgetBody } from './Widgets'
 
@@ -137,6 +138,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   const base = deskLayout(shown)
   const at = (t: DeskTile) => deskLayout(base.map(x => (x.id === t.id ? t : x)), t.id)
   const laid = live ? at(live) : base
+  useFlipXY(grid, laid.map(t => `${t.id} ${t.x} ${t.y} ${t.w} ${t.h}`).join(), live?.id) // V24: the ones that make room glide; never the one held
   const cellW = (el: HTMLElement) => (el.clientWidth - GAP * (DESK_COLS - 1)) / DESK_COLS
   // after a move or a resize: every tile of the tab saved in its cell, so the ones it pushed down stay there
   const keep = (t: DeskTile) => (to => save(tiles.map(x => to.find(y => y.id === x.id) ?? x)))(at(t))
@@ -354,7 +356,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
             const w = here.find(x => x.id === t.id)!
             const s = laid.find(x => x.id === t.id)!
             return (
-              <div key={t.id} className={`desk-tile ${drag === t.id ? 'dragging' : ''} ${live?.id === t.id && !drag ? 'sizing' : ''} ${w.on ? '' : 'off'}`} style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}`, order: s.y * DESK_COLS + s.x, '--h': s.h } as CSSProperties}>
+              <div key={t.id} data-flip={t.id} className={`desk-tile ${drag === t.id ? 'dragging' : ''} ${live?.id === t.id && !drag ? 'sizing' : ''} ${w.on ? '' : 'off'}`} style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}`, order: s.y * DESK_COLS + s.x, '--h': s.h } as CSSProperties}>
                 <div className="desk-head" onPointerDown={e => move(e, s)} onContextMenu={e => tileMenu(e, w)} data-tip={drag ? undefined : 'Drag to put it anywhere on the grid'}>
                   <b>{w.name}</b>
                   {w.scope === 'workspace' && <span className="small muted" data-tip="Per workspace: the one you selected last">{wsName ?? 'no workspace'}</span>}

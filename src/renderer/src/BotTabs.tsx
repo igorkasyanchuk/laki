@@ -6,7 +6,7 @@
 import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, Plan, Preset } from '../../shared/types'
 import { api, bridge, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
@@ -27,7 +27,7 @@ const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) =
 // Tasks: open and waiting first, done ones folded; check-ins under them
 // U13: what a waiting task waits on (its own word, or the view's guess from its workspaces), its note, how long; on you
 // in the waiting color
-const WAIT_ON: Record<BotWaitOn, string> = { agent: 'its agent', ci: 'CI', review: 'a review', you: 'you', time: 'a time' }
+export const WAIT_ON: Record<BotWaitOn, string> = { agent: 'its agent', ci: 'CI', review: 'a review', you: 'you', time: 'a time' }
 const since = (at: number) => (m => (m < 1 ? 'just now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`))(Math.floor((Date.now() - at) / 60e3))
 function WaitLine({ x }: { x: BotTask }) {
   const at = x.waitAt ?? x.at
@@ -372,12 +372,14 @@ export function BotVault({ b }: { b: BotView }) {
 
 // A13: Settings › Tools: its own MCP servers (botTools.ts), an address or a command, with a secret of its vault by name
 const lineOf = (x: BotTool) => x.url ?? cmdLine([x.cmd!, ...(x.args ?? [])])
-const toolOf = (name: string, line: string, token: string): BotTool => {
+const toolOf = (name: string, line: string, token: string, pass: string): BotTool => {
   const [cmd, ...args] = cmdWords(line)
-  return { name, ...(/^https?:/i.test(line) ? { url: line } : { cmd, ...(args.length && { args }) }), ...(token && { token }) }
+  const vars = pass.split(/[\s,]+/).filter(Boolean)
+  return { name, ...(/^https?:/i.test(line) ? { url: line } : { cmd, ...(args.length && { args }), ...(vars.length && { pass: vars }) }), ...(token && { token }) }
 }
 // U36: one of them: Test starts it as a turn would, says how many tools it has (a click lists them) or why it can't
-function ToolRow({ b, x, onEdit, onRemove }: { b: BotView; x: BotTool; onEdit: () => void; onRemove: () => void }) {
+const POLICY_SAYS: Record<ToolPolicy, string> = { allow: 'Allow', ask: 'Ask', off: 'Off' }
+function ToolRow({ b, x, onEdit, onRemove, onPolicy }: { b: BotView; x: BotTool; onEdit: () => void; onRemove: () => void; onPolicy: (p?: Record<string, ToolPolicy>) => void }) {
   const [got, setGot] = useState<BotToolTest>()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -386,6 +388,12 @@ function ToolRow({ b, x, onEdit, onRemove }: { b: BotView; x: BotTool; onEdit: (
     setBusy(true), setErr(''), setGot(undefined)
     void api.call<BotToolTest>('botToolTest', { id: b.id, name: x.name }).then(setGot, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
   }
+  // its tools as the Test said, else the ones already decided; each Allow, Ask or Off (A29), an undecided one asks
+  const policy = x.toolPolicy
+  const of = (n: string) => (policy && Object.hasOwn(policy, n) ? policy[n] : undefined)
+  const list: BotToolTest['tools'] = got?.tools ?? Object.keys(policy ?? {}).map(name => ({ name }))
+  const reads = list.filter(t => t.readOnly && of(t.name) === undefined)
+  const put = (names: string[], p: ToolPolicy) => onPolicy({ ...policy, ...Object.fromEntries(names.map(n => [n, p])) })
   return (
     <div className="bot-tool">
       <div className="bot-routine">
@@ -407,25 +415,55 @@ function ToolRow({ b, x, onEdit, onRemove }: { b: BotView; x: BotTool; onEdit: (
         <IconButton icon="trash" title="Remove" onClick={onRemove} />
       </div>
       {err && <div className="ai-err bot-tool-err">{err}</div>}
-      {got && open && (
-        <ul className="bot-tool-list small">
-          {got.tools.map((t, i) => (
-            <li key={i}>
-              <b className="mono">{t.name}</b>
-              {t.description && <span className="muted"> {t.description}</span>}
-            </li>
-          ))}
-        </ul>
+      {list.length > 0 && (open || !!policy) && (
+        <>
+          <ul className="bot-tool-list small">
+            {list.map((t, i) => (
+              <li key={i}>
+                <span className="seg" role="group" aria-label={`${t.name}: allow, ask or off`}>
+                  {TOOL_POLICIES.map(p => (
+                    <button type="button" key={p} className={(policy ? (of(t.name) ?? 'ask') : undefined) === p ? 'on' : ''} aria-pressed={(policy ? (of(t.name) ?? 'ask') : undefined) === p} onClick={() => put([t.name], p)}>
+                      {POLICY_SAYS[p]}
+                    </button>
+                  ))}
+                </span>
+                <b className="mono">{t.name}</b>
+                {t.readOnly && <span className="muted" data-tip="Its server says it only reads">reads</span>}
+                {t.description && <span className="muted"> {t.description}</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">
+            {policy ? 'Any other tool it has, or gets later, asks.' : 'None picked: each is as its Permissions have it. Once you pick one, the rest ask.'}{' '}
+            {reads.length > 0 && (
+              <button type="button" className="link small" onClick={() => put(reads.map(t => t.name), 'allow')}>
+                Allow the {reads.length} that only read
+              </button>
+            )}{' '}
+            {policy && (
+              <button type="button" className="link small" onClick={() => onPolicy(undefined)}>
+                As its Permissions
+              </button>
+            )}
+          </p>
+        </>
       )}
     </div>
   )
 }
 export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBackend; onPart: (part: 'perms' | 'vault') => void }) {
   const [err, setErr] = useState('')
-  const [form, setForm] = useState<{ was?: string; name: string; line: string; token: string } | null>(null)
+  const [form, setForm] = useState<{ was?: string; name: string; line: string; token: string; pass: string } | null>(null)
   const tools = b.tools ?? []
   const put = (next: BotTool[]) => (setErr(''), api.call('botSet', { id: b.id, tools: next.length ? next : null }).then(() => setForm(null), fail(setErr)))
-  const save = () => form && void put([...tools.filter(x => x.name !== form.was), toolOf(form.name.trim(), form.line.trim(), form.token)])
+  // its picks stay with it; another command or address is another server: what was allowed asks again
+  const policyAfter = (was: BotTool | undefined, line: string) => (p => p && (was && lineOf(was) === line ? p : (Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === 'allow' ? 'ask' : v])) as Record<string, ToolPolicy>)))(was?.toolPolicy)
+  const save = () => {
+    if (!form) return
+    const line = form.line.trim()
+    const policy = policyAfter(tools.find(x => x.name === form.was), line)
+    void put([...tools.filter(x => x.name !== form.was), { ...toolOf(form.name.trim(), line, form.token, form.pass), ...(policy && { toolPolicy: policy }) }])
+  }
   const off = !AI_CLIS.includes(backend) ? 'They need an agent to run on (claude -p, codex exec…): on this one they are kept, not used. Runs with picks it.' : (b.level ?? 'laki') === 'laki' ? 'At Laki only they are off: it has Laki’s tools alone. They are on at Ask me and Full.' : ''
   return (
     <div className="bot-vault">
@@ -441,7 +479,7 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
         </p>
       )}
       {tools.map(x => (
-        <ToolRow key={JSON.stringify(x)} b={b} x={x} onEdit={() => setForm({ was: x.name, name: x.name, line: lineOf(x), token: x.token ?? '' })} onRemove={() => void put(tools.filter(y => y !== x))} /> // changed: its last test is gone
+        <ToolRow key={JSON.stringify({ ...x, toolPolicy: undefined })} b={b} x={x} onPolicy={p => void put(tools.map(y => (y === x ? { ...y, toolPolicy: p } : y)))} onEdit={() => setForm({ was: x.name, name: x.name, line: lineOf(x), token: x.token ?? '', pass: (x.pass ?? []).join(' ') })} onRemove={() => void put(tools.filter(y => y !== x))} /> // changed: its last test is gone
       ))}
       {form ? (
         <div className="bot-routine-new">
@@ -455,6 +493,7 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
               </option>
             ))}
           </select>
+          {!/^https?:/i.test(form.line) && <input value={form.pass} className="mono" placeholder="Variables it gets (NODE_EXTRA_CA_CERTS)" aria-label="Variables it gets" data-tip="A command gets PATH, HOME and the like of this Mac's environment, and the ones you name here" onChange={e => setForm({ ...form, pass: e.target.value })} />}
           <p className="muted small">
             A token comes from its{' '}
             <button type="button" className="link" onClick={() => onPart('vault')}>
@@ -470,7 +509,7 @@ export function BotTools({ b, backend, onPart }: { b: BotView; backend: AiBacken
           </div>
         </div>
       ) : (
-        <button disabled={tools.length >= BOT_TOOLS} onClick={() => setForm({ name: '', line: '', token: '' })}>
+        <button disabled={tools.length >= BOT_TOOLS} onClick={() => setForm({ name: '', line: '', token: '', pass: '' })}>
           <Icon name="plus" size={12} /> Add a tool
         </button>
       )}
@@ -560,6 +599,8 @@ const LEVELS = [
   ['ask', 'Ask me', "Its CLI's own tools (shell, edit, web) in Laki's sandbox: a new kind of action asks you once."],
   ['full', 'Full', 'The same tools in the sandbox, no asks.'],
 ] as const
+// what an Always entry covers (permCard.ts' keys), beside it
+const ruleWords = (x: string) => (x.startsWith('BashBackground(') ? 'in the background, ' : '') + (!/^Bash\w*\(/.test(x) ? 'any use' : x.endsWith(':*)') ? 'any arguments' : 'this exact command')
 export function BotPermissions({ b }: { b: BotView }) {
   const sandbox = /Mac|Linux/.test(navigator.platform) ? undefined : "Ask me and Full run in Laki's sandbox (macOS, or Linux with bubblewrap): Laki only here." // the daemon says so too (bots.ts BOX_MISSING)
   const [err, setErr] = useState('')
@@ -587,12 +628,13 @@ export function BotPermissions({ b }: { b: BotView }) {
       <input defaultValue={(b.net ?? []).join(', ')} placeholder="All: or list them (api.github.com, registry.npmjs.org)" aria-label="Sites" onBlur={e => void set(b, { net: e.target.value.split(/[\s,]+/).filter(Boolean) }, setErr)} />
       <h4 className="muted small">Always for this bot</h4>
       {!b.allowTools?.length ? (
-        <p className="muted small">None: an Ask me's “Always for this bot” lands here.</p>
+        <p className="muted small">None: what you pick “Always” for on its cards lands here.</p>
       ) : (
         <ul className="bot-tasks">
           {b.allowTools.map(x => (
             <li key={x} className="bot-task">
               <code className="grow">{x}</code>
+              <span className="muted small">{ruleWords(x)}</span>
               <IconButton icon="x" title="Remove" onClick={() => void set(b, { allowTools: b.allowTools!.filter(y => y !== x) }, setErr)} />
             </li>
           ))}
@@ -745,6 +787,18 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
 
 // A26: where Dispatch sent the user's message (its route): a chip under it (a click opens its thread; its tip the why),
 // its ⋯ Send elsewhere (the open threads, New task, Answer here); a better bot's offer: Send to <bot>, a click
+// R43: a message asked here and refused (the bot paused, its cap): why, its words as they were, Retry
+export function Unsent({ b, m }: { b: BotView; m: AiMsg }) {
+  const [err, setErr] = useState('')
+  return (
+    <span className="bot-route small">
+      <span className="error">Not sent: {err || m.unsent}</span>
+      <button type="button" className="link" onClick={() => void api.call('botRouteMove', { id: b.id, at: m.at, to: 'here' }).catch(fail(setErr))}>
+        Retry
+      </button>
+    </span>
+  )
+}
 export function RouteChip({ b, m, view, onThread }: { b: BotView; m: AiMsg; view: View; onThread?: (id: string) => void }) {
   const [menu, openMenu] = useMenu()
   const [err, setErr] = useState('')

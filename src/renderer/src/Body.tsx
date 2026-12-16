@@ -21,6 +21,8 @@ import { InfoTab } from './Info'
 import type { KeyDiff } from './Info'
 import { PANEL_H, PanelHandle, Panes } from './Panes'
 import { Reader } from './Reader'
+import { ReaderPulse } from './WorkspacePulse'
+import { workspacePulse } from '../../shared/botLive'
 import { SideChat } from './SideChat'
 import type { Heavy, SpendView } from './Spend'
 import { type CSSProperties, Suspense } from 'react'
@@ -175,7 +177,7 @@ export function bodyOf(app: AppCtx) {
                     pictures={settings.termPictures !== false}
                     savePicture={f => keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: byId(id)?.workspace })).then(r => r.path)}
                   />
-                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint }} />}
+                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}
                   </>
                 )}
                 foot={id =>
@@ -186,7 +188,7 @@ export function bodyOf(app: AppCtx) {
                         <SecretStrip tab={t} kept={hasCap(view, 'secret.kept')} onGive={(id, o) => call('secretGive', o ? { id, ...o } : { id, refuse: true })} />
                         <WorkersDock tab={t.id} workers={workerAsks(t.id)} onAnswer={(tab, n, label) => (allowTap(label), call('answer', { tab, n, label }))} onOpen={(w, id) => (setReveal(r => [...r, w]), selectTab({ id, workspace: w }))} onAllow={ts => bulkAnswer(ts, true, { view, toast, done })} onStop={stopWorkers} onArchive={hasCap(view, 'archive.dirty') ? archiveWorkers : undefined /* an older daemon archives whatever is there: no bulk */} />
                         {t.kind === 'agent' && (w => w && <BranchStrip ws={w} onAct={act => call('branchCard', { ws: w.id, act }).catch(fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
-                        {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} />)(view?.workspaces.find(x => x.id === t.workspace))}
+                        {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: w.id }) : undefined} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         <ShowStrip tab={t} onClose={() => void call('showDone', { tab: t.id }).catch(() => {})} onCopy={copy} />
                         {(w =>
                           w?.suggests && (

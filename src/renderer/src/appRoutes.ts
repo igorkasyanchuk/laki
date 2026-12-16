@@ -61,7 +61,7 @@ export function routeLink(link: string, view: View, o: LinkTo) {
   else if (l?.to === 'toolbar') setDialog('toolbar')
   else if (l?.to === 'usage') setDialog('usage')
   else if (l?.to === 'specs') specsOn(view.settings) ? setDialog({ specs: proj(l.project) ?? l.project, kind: l.kind, slug: l.slug }) : toast('Specs are off: Settings › General › Pages')
-  else if (l?.to === 'workflows') (w => setDialog(l.run ? { workflows: '', start: { ...w, at: Date.now() } } : { workflows: '', wf: w }))({ id: l.id, source: l.source, ...(l.project && { project: l.project }) })
+  else if (l?.to === 'workflows') (w => setDialog(l.open ? { workflows: '', run: l.open } : l.run ? { workflows: '', start: { ...w, at: Date.now() } } : { workflows: '', wf: w }))({ id: l.id, source: l.source, ...(l.project && { project: l.project }) })
   else toast(`Laki can't open ${link.slice(0, 80)}`)
 }
 

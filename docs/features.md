@@ -58,7 +58,7 @@ short version.
   agent gets it with the slide and the box's words.
 - **Drafts**: ⌘K › *Drafts* lists the text left unsent in every tab's box, this workspace's or all: edit it in its
   tab, send it (queued behind a running turn) or delete it, one or the ticked ones (`laki drafts`). Under *All*, what's
-  left in your bots' and Laki AI's boxes too.
+  left in your bots' and Laki AI's boxes too, to send or delete the same way; *Undo* puts a deleted one back.
 - **Pinned links**: pin a link from an agent's answer (the pin beside it), from *Info*, or paste one in the workspace's
   ⋯ (a localhost dashboard, a preview deploy, a design file): it stays first in its Links, one click to open, one to
   unpin, through a restart and an archive.
@@ -70,6 +70,10 @@ short version.
 - **Paused rebase or merge**: when git stops in the middle of a rebase, merge, cherry-pick or revert in a workspace
   (an agent's or yours), its row and a card over its agents' prompts say so (*Rebasing feature/x: 2 conflicted files*)
   with one next step: *Resolve* (the agent fixes the conflicts) or *Continue* once none are left; *Abort* is in its ⋯.
+  *By hand* opens the conflicts in Laki: each place *Mine*, *Theirs*, *Both* or your own words, or that one to the agent.
+- **What else works here**: while you look at one tab, the status bar and an idle Reader say which other tabs of the
+  workspace work or wait for you; a click goes there.
+- **Overlaps on demand**: `laki overlaps .` (agents: `laki_diff` with `overlaps`) lists who else edits the same lines now.
 
 ## Projects, specs and workflows
 
@@ -99,6 +103,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Desktops** (Labs, Settings › General › Pages): projects grouped into desktops (Personal, Work), the sidebar's top
   switching them; each lists its own projects (Terminals and Browsers on every one), a new project lands on the one
   you're on, a project's ⋯ *Move to desktop* moves it. Needs you, notifications and ⌘K still see every desktop.
+- **A workflow that asks you**: its question is in Needs you, the notch island and the menu bar's Inbox with its choices as
+  buttons, in Telegram too when no choice ships, sends or deletes; a spoken yes or no answers a plain one.
+- **A bot's own tools**: each tool of its MCP servers on *Allow*, *Ask* or *Off*. What it works on and waits for shows over its chat.
 - **Bots** (Labs, Settings › General › Pages, with Laki AI on): a bot's pages open in the Specs editor (its Artifacts tab); a bot's page moves to a project as a spec (Move to project…, the task's Spec: 3/7); an agent's helper tabs are reused (laki tab --reuse) and put to sleep past 3 idle, never one you typed in (Info › Agents & helpers); a batch's steps get an agent, model and effort picked by size, plan limits and first-try history, each yours to change before it runs; what a bot may show you on its own (Alerts & popups; laki_popup: a rich report or a choice in Laki); a bot reads and keeps its workspaces' artifacts (laki_artifacts, laki artifacts); a workspace's agent may send files to a bot that takes them (Inbox); Entry point sends your message to the task it belongs to first (a chip, Send elsewhere), and each task it starts gets a thread of its own where its workspaces report, the main chat one line when it's done or asks; a batch of tasks runs as one plan (map steps at once, each into a file of its own, then one reduce with them all; *Run plan* on its card). Named assistants you give tasks to (*Reviewer, look at
   web's open PRs*); each starts workspaces, messages their agents and follows the work, kept to the projects you tick,
   with its own About, Instructions, model or profile, memory and spend a day; a list like the workspaces' (groups,
@@ -184,7 +191,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 - **Reader view**: a Claude Code, Codex or Pi tab as its chat (your messages, its answers, its steps folded), with a box to
   write in (`@` names another workspace or project for the agent; a long message of yours folds to 10 lines, *Show more*); a switch per tab, phones open in it. Under a turn that changed files, a card: what it changed, *Review*
-  (only that turn's diff) and *Undo*. Optionally a guess at your next message, greyed out in the box (Tab takes it).
+  (only that turn's diff) and *Undo*. Words you select in an answer get *Reply*: they go into your message as a quote. Optionally a guess at your next message, greyed out in the box (Tab takes it).
   Tool calls: show all, hide the ones that worked, or the final answer only; a web search's pages and a file search's files listed under the step that found them (a click opens one); `/clear` keeps the earlier chat above a
   *New session* line; a prompt stopped before an answer: *Edit and resend*; Claude Code waiting out a rate limit says so;
   ←/→ between the questions of one ask; a turn quiet for 15 s says *Thinking · 23s · last: Read cart.ts* with *Stop
@@ -317,6 +324,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Listen to a Walk through**: ▶ *Play* in the Review tab reads each step aloud (its title, why, the files by their
   names' words, what to read with care) and shows its changes as it goes; ⏸, ⏮ ⏭ and ⏹.
 
+- **Changes that read themselves**: a lock file as the packages it changed (majors, install scripts, other sources
+  first), a picture before and after (slider, side by side, overlay, the difference), and code that only moved said as moved.
+
 ## Boards, the phone and remote access
 
 - **Watch**: a calm board for the whole window, to read from across the room: a large tile per workspace whose agent asks, failed, works or just finished, asks first, with the ask's whole text (⌘K, View › Watch).
@@ -394,6 +404,10 @@ $5`). *History…* shows what putting a version back would change, its commands,
   (questions and their options, changes, commands, code and paths, long answers), *Whole*, *Summary* or *Skip*. *Push to talk* (a Mac's): hold Right Option
   to talk, let go to send. "Run deploy check." starts that workflow after 2 s you can stop.
 - **A video while you work**: a YouTube link plays at the bottom of the sidebar.
+- **Quick asks on this Mac** (Settings › AI, macOS 26): Explain, Read out, Improve prompt, Prompt blame and a bot's
+  Dispatch by Apple's own model: free, offline.
+- **Backup**: your data in one file (Settings › General, `laki backup`): settings, notes, specs, workflows, extensions and
+  their data, bots, browser recordings; *With artifacts* adds what agents kept in the workspaces' folders.
 - **Laki AI** (optional): ask in plain words, or paste a screenshot of PR links, and it starts workspaces, reviews
   PRs, sends prompts, tells you what your agents are doing and makes extensions (saved off until you turn them on); with Laki's skill it also
   lists your PRs and others', runs your actions and templates, keeps a project's notes and memory, and asks you with options when unsure (it

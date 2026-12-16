@@ -10,7 +10,8 @@ import { haptic } from './haptic'
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, BotView, Schedule, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { capSpent, capText } from '../../shared/types'
-import type { PausedFlow } from '../../shared/workflow'
+import type { FlowView, PausedFlow } from '../../shared/workflow'
+import { FLOW_WHY } from '../../shared/island'
 import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/ask'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
@@ -64,6 +65,8 @@ export type NeedsApi = {
   unanswered?: (id: string, o: { answer: string } | { dismiss: true }) => Promise<unknown> // Unanswered's answer or Dismiss (unanswered.ts)
   flowOn?: (f: PausedFlow) => Promise<unknown> // a paused workflow's Turn back on (flowPause on)
   flowRun?: (f: PausedFlow) => void // its View last run: the run that paused it, in Workflows
+  flowAnswer?: (r: FlowView, n: number) => Promise<unknown> // M9: a run that asks you: its choice, as its page's button (a question that changed meanwhile: refused)
+  flowOpen?: (r: FlowView) => void // its page: what it shows, words of your own
   taskRun?: (s: Schedule) => Promise<unknown> // R6: a scheduled task waiting for locked secrets, run without them (Run now's scheduleRun)
   secretsOpen?: () => void // its Settings › Security › With Laki closed
   csKeep?: (w: WorkspaceView) => Promise<unknown> // an archived codespace GitHub deletes within a week: Start and stop (csKeep)
@@ -117,7 +120,7 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], paused = [], waiting = [], gone = [], bots = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; paused?: PausedFlow[]; waiting?: Schedule[]; gone?: WorkspaceView[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], paused = [], flows: asking = [], waiting = [], gone = [], bots = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
@@ -130,14 +133,16 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
   const [deck, setDeck] = useState(() => load('laki.needsDeck', false))
   const [later, setLater] = useState<string[]>([]) // the asks moved to the back (their tabs), in order
   const drag = useRef<{ x: number; y: number; id: number }>(undefined)
-  if (!given.length && !unanswered.length && !paused.length && !waiting.length && !gone.length && !bots.length) return null
+  const runs = api.flowAnswer ? asking : []
+  if (!given.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !bots.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
-  const asks = [...g.asks.filter(x => !later.includes(x.t.id)), ...later.flatMap(id => g.asks.filter(x => x.t.id === id))]
+  const all: { id: string; x?: Need; r?: FlowView }[] = [...runs.map(r => ({ id: r.id, r })), ...g.asks.map(x => ({ id: x.t.id, x }))] // M9: a run's question too
+  const asks = [...all.filter(a => !later.includes(a.id)), ...later.flatMap(id => all.filter(a => a.id === id))]
   const front = api.phone && deck && asks.length > 1 ? asks[0] : undefined
   const skip = (id: string) => (setLater(l => [...l.filter(x => x !== id), id]), api.toast?.('Skipped: moved to the end', () => setLater(l => l.filter(x => x !== id))))
   const slide = (el: HTMLElement, dx = 0) => void (el.style.transform = dx ? `translateX(${dx}px)` : '')
-  const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, paused.length && `${paused.length} paused`, waiting.length && `${waiting.length} waiting for secrets`, gone.length && `${gone.length} ${gone.length === 1 ? 'codespace' : 'codespaces'} deleted soon`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
+  const counts = [asks.length && `${asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, paused.length && `${paused.length} paused`, waiting.length && `${waiting.length} waiting for secrets`, gone.length && `${gone.length} ${gone.length === 1 ? 'codespace' : 'codespaces'} deleted soon`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
   const allSeen = async () => (g.done.length <= 3 || (await ask(`Mark ${g.done.length} finished turns as seen?`, { text: 'They leave Needs you; each stays in its workspace.', ok: 'Mark as seen' }))) && api.seenAll(g.done.map(x => x.t))
   const now = Date.now()
   const old = items.filter(x => probablyDone(x.t, now)) // Probably done: finished a day ago, unopened; counted nowhere
@@ -162,7 +167,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
   const card = (x: Need, old = false) => (k => <NeedCard key={`${k}${old ? ':old' : ''}`} {...x} err={errOf(x.t)} api={api} next={x.t.id === next} newest={x.t.id === newest} stale={old} {...(api.phone && { shown: one === k, show: () => setOne(o => (o === k ? '' : k)) })} />)(`${x.t.id}@${x.t.needAt ?? 0}`)
   return (
     <div className="project needs-list" role="group" aria-label="Needs you">
-      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${items.length - old.length + paused.length + waiting.length + bots.length}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
+      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${items.length - old.length + runs.length + paused.length + waiting.length + bots.length}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
         <span className="project-chev">
           <span className={`fold-chev${shut ? ' shut' : ''}`}><Icon name="chevron" size={12} /></span>
         </span>
@@ -170,7 +175,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
           <Icon name="inbox" size={12} />
         </span>
         <span className="project-name">Needs you</span>
-        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={items.length - old.length + paused.length + waiting.length + bots.length} /></span>}
+        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={items.length - old.length + runs.length + paused.length + waiting.length + bots.length} /></span>}
         {many.length > 1 && api.bulk && (
           <span className="needs-bulk" onClick={e => e.stopPropagation()}>
             <button type="button" className="needs-allow-all" data-tip={`Allow the ${many.length} permission asks: it asks first, naming each${api.allowKey ? ` · ${api.allowKey} with a card focused` : ''}`} aria-label={`Allow all (${many.length})`} title={`Allow all (${many.length})`} onClick={() => api.bulk!(many, true)}>
@@ -186,7 +191,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
       </div>
       <Fold open={!shut}>{shown => shown && (
         <div className="needs-cards">
-          {api.phone && g.asks.length > 1 && (
+          {api.phone && asks.length > 1 && (
             <div className="seg needs-mode" role="group" aria-label="Asks as">
               {([['List', false], ['Deck', true]] as const).map(([label, on]) => (
                 <button key={label} type="button" className={deck === on ? 'on' : ''} aria-pressed={deck === on} onClick={() => (setDeck(on), keep('laki.needsDeck', on))}>
@@ -196,6 +201,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
             </div>
           )}
           {api.botOpen && bots.map(b => <BotAskRow key={b.id} b={b} open={api.botOpen!} />)}
+          {!front && runs.map(r => <FlowAskRow key={`${r.id}:${r.at}`} r={r} api={api} />)}
           {api.flowOn && paused.map(f => <PausedRow key={`${f.source}:${f.project ?? ''}:${f.id}`} f={f} api={api} />)}
           {api.taskRun && waiting.map(s => <WaitingRow key={s.id} s={s} api={api} />)}
           {api.csKeep && gone.map(w => <GoneRow key={w.id} w={w} api={api} />)}
@@ -242,7 +248,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
             <div
               className="needs-deck"
               role="group"
-              aria-label={`Ask 1 of ${g.asks.length}`}
+              aria-label={`Ask 1 of ${asks.length}`}
               onPointerDown={e => {
                 drag.current = (e.target as Element).closest('button, a, input, textarea, select, [contenteditable]') ? undefined : { x: e.clientX, y: e.clientY, id: e.pointerId }
                 if (drag.current) e.currentTarget.setPointerCapture(e.pointerId) // its pointerup even off the card
@@ -252,22 +258,22 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
                 const d = drag.current
                 drag.current = undefined
                 slide(e.currentTarget)
-                if (d?.id === e.pointerId && Math.abs(e.clientX - d.x) >= SKIP_PX && Math.abs(e.clientX - d.x) > 2 * Math.abs(e.clientY - d.y)) skip(front.t.id)
+                if (d?.id === e.pointerId && Math.abs(e.clientX - d.x) >= SKIP_PX && Math.abs(e.clientX - d.x) > 2 * Math.abs(e.clientY - d.y)) skip(front.id)
               }}
               onPointerCancel={e => ((drag.current = undefined), slide(e.currentTarget))}>
               <div className="needs-deck-head">
-                <span className="muted small">1 of {g.asks.length}</span>
+                <span className="muted small">1 of {asks.length}</span>
                 <span className="grow" />
-                <button type="button" onClick={() => skip(front.t.id)}>
+                <button type="button" onClick={() => skip(front.id)}>
                   Later
                 </button>
-                {!!front.w.branch && (
-                  <button type="button" onClick={() => api.review(front.t)}>
+                {!!front.x?.w.branch && (
+                  <button type="button" onClick={() => api.review(front.x!.t)}>
                     Open diff
                   </button>
                 )}
               </div>
-              {card(front)}
+              {front.x ? card(front.x) : <FlowAskRow key={`${front.id}:${front.r!.at}`} r={front.r!} api={api} />}
             </div>
           )}
         </div>
@@ -288,6 +294,37 @@ function BotAskRow({ b, open }: { b: BotView; open: (id: string) => void }) {
         <button type="button" onClick={() => open(b.id)}>
           Open its chat
         </button>
+      </div>
+    </div>
+  )
+}
+
+// M9: a workflow run that asks you something (nextStep.ts flowWaits): its question and the buttons its page has
+function FlowAskRow({ r, api }: { r: FlowView; api: NeedsApi }) {
+  const [busy, setBusy] = useState(false)
+  const w = r.wait
+  if (!w || !('options' in w)) return null
+  return (
+    <div className="need-unans" data-run={r.id} aria-busy={busy || undefined}>
+      <div className="need-unans-q">
+        <Icon name="flow" size={12} /> {r.name}: {w.question}
+      </div>
+      {FLOW_WHY[w.kind] && (
+        <div className="muted small">
+          {w.kind === 'confirm' && <Icon name="alertCircle" size={12} />} {FLOW_WHY[w.kind]}
+        </div>
+      )}
+      <div className="need-unans-acts">
+        {w.options.map((o, n) => (
+          <button key={n} type="button" disabled={busy} onClick={() => (setBusy(true), void api.flowAnswer!(r, n).finally(() => setBusy(false)))}>
+            {o}
+          </button>
+        ))}
+        {api.flowOpen && (
+          <button type="button" className="ghost" data-tip="Its run's page: what it shows you, words of your own" onClick={() => api.flowOpen!(r)}>
+            Open
+          </button>
+        )}
       </div>
     </div>
   )

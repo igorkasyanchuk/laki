@@ -1,7 +1,8 @@
 // A diff's pieces that the side panel's Changes and Review and the full review (FullReview.tsx) share: the diff read
 // into each file's lines, a file's lines drawn in one column or two, a line's comment box, an image's before and
 // after, Revert's picked lines, GitHub's Viewed boxes, and review threads with their suggestions.
-import { prFirst, seedOf } from './text'
+import { ImageCompare } from './ImageCompare'
+import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
@@ -58,7 +59,7 @@ export function useScope(store: string, pr: boolean, linked: boolean, worktree: 
 }
 // the api as Uncommitted reads and reverts: against HEAD
 export const atHead = <T extends PanelApi>(api: T, on: boolean): T =>
-  on ? { ...api, changes: (_u, n, p) => api.changes(true, n, p), read: (p, base) => api.read(p, base, true), undoHunk: (p, h, l, then) => api.undoHunk(p, h, l, then, true), undoFile: (p, then) => api.undoFile(p, then, true) } : api
+  on ? { ...api, changes: (_u, n, p) => api.changes(true, n, p), read: (p, base) => api.read(p, base, true), ...(api.lock && { lock: (p: string, m: boolean) => api.lock!(p, m, true) }), undoHunk: (p, h, l, then) => api.undoHunk(p, h, l, then, true), undoFile: (p, then) => api.undoFile(p, then, true) } : api
 // the switch: Branch (its words: branch), Uncommitted (a worktree's), PR #n
 // since: how many files changed since your last review (R11; 0 or none: no button)
 export function ScopeSeg({ scope, onScope, pr, worktree, branch = 'Branch', turn, since }: { scope: Scope; onScope: (s: Scope) => void; pr?: { number: number; forge?: 'gitlab' }; worktree: boolean; branch?: string; turn?: boolean; since?: number }) {
@@ -413,6 +414,11 @@ export function ChangeMap({ at }: { at: RefObject<HTMLElement | null> }) {
   )
 }
 export type Side = 'old' | 'new' | 'both'
+// V28: the whole diff's moved blocks (text.ts movedBlocks) for DiffRows, from Changes and Review: muted, the first line of
+// each saying where the other half is, a click goes there
+// generated files left out: a lock file's shuffled thousands would be all of it
+export const movedIn = (byFile: Map<string, FileDiff>, files: { path: string; gen?: true }[] = []) => (gen => movedBlocks([...byFile].filter(([p]) => !gen.has(p))))(new Set(files.filter(f => f.gen).map(f => f.path)))
+export type MovedAt = { at: Map<DiffLine, Moved>; go: (m: Moved) => void }
 // word marks (text.ts wordDiff): in each hunk, a run of deleted lines and the run of added lines right after it, paired
 // by index up to the shorter, WORD_PAIRS a file at most; a pair too different (or too long) gets none
 const WORD_PAIRS = 200
@@ -468,7 +474,7 @@ export function SplitToggle({ s }: { s: ReturnType<typeof useSplit> }) {
   return <IconButton icon={s.split ? 'unsplit' : 'splitRight'} title={title} on={s.picked} onClick={() => s.pick(!s.picked)} keyId="diffSplit" />
 }
 
-export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true }: { fd: FileDiff; split: boolean; cls: (l: DiffLine) => string; row: (l: DiffLine) => HTMLAttributes<HTMLDivElement>; head: (l: DiffLine) => ReactNode; after?: (l: DiffLine) => ReactNode; gutter?: (l: DiffLine, side: Side) => ReactNode; nums?: boolean }) {
+export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true, moved }: { moved?: MovedAt; fd: FileDiff; split: boolean; cls: (l: DiffLine) => string; row: (l: DiffLine) => HTMLAttributes<HTMLDivElement>; head: (l: DiffLine) => ReactNode; after?: (l: DiffLine) => ReactNode; gutter?: (l: DiffLine, side: Side) => ReactNode; nums?: boolean }) {
   // the line numbers, as GitHub's (one column: old and new; two: each side's), as wide as the file's biggest; then the
   // + a commentable line (.dl-line) shows on hover: a click anywhere on it opens the box
   const w = nums ? `${String(fd.lines.reduce((m, l) => Math.max(m, l.old ?? 0, l.new ?? 0), 0)).length}ch` : ''
@@ -482,17 +488,22 @@ export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true
         <span className="dl-plus" aria-hidden />
       </>
     )
-  const line = (l: DiffLine, more = '', side: Side = 'both') => (
-    <div className={`${cls(l)}${more}`} {...row(l)} {...(more && { 'data-side': side, onPointerDownCapture: (e: MouseEvent<HTMLDivElement>) => void (e.currentTarget.parentElement!.dataset.pick = side) })}>
+  const line = (l: DiffLine, more = '', side: Side = 'both') => (m => (
+    <div className={`${cls(l)}${more}${m ? ' dl-moved' : ''}`} data-moved={m?.head ? `${m.id}${m.to ? 'old' : 'new'}` : undefined} {...row(l)} {...(more && { 'data-side': side, onPointerDownCapture: (e: MouseEvent<HTMLDivElement>) => void (e.currentTarget.parentElement!.dataset.pick = side) })}>
       {l.text.startsWith('@@') ? head(l) : (
         <>
           {gutter?.(l, side)}
           {numbers(l, side)}
-          {(s => (s ? <>{more ? '' : sign(l.text)}{marked(s, l.old === undefined)}</> : more ? l.text.slice(1) || ' ' : l.text ? <>{sign(l.text)}{l.text.slice(1)}</> : ' '))(words.get(l))}
+          {(s => (s ? <>{more ? '' : sign(l.text)}{marked(s, l.old === undefined)}</> : more ? l.text.slice(1) || ' ' : l.text ? <>{sign(l.text)}{l.text.slice(1)}</> : ' '))(m ? undefined : words.get(l))}
+          {m?.head && (
+            <button type="button" className="dl-moved-to" data-tip="These lines are there, the same: go to them" onMouseDown={e => e.stopPropagation()} onMouseUp={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), moved!.go(m))}>
+              Moved {m.to ? 'to' : 'from'} {m.file}:{m.line}
+            </button>
+          )}
         </>
       )}
     </div>
-  )
+  ))(moved?.at.get(l))
   if (!split)
     return fd.lines.map((l, i) => (
       <Fragment key={i}>
@@ -1006,22 +1017,24 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
   )
 }
 
-// an image the changes touched, before and after side by side (one side when it's new or gone), each with its size in
-// pixels and bytes; a click shows it full size. An SVG is an <img> too: never markup in the page
+// an image the changes touched, before and after in ImageCompare (one side alone when it's new or gone; a renamed one's
+// before is its old path's), each with its size in pixels and bytes; a click shows it full size. An SVG is an <img> too: never markup in the page
 export const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i
-export function ImageDiff({ api, path, status }: { api: PanelApi; path: string; status: string }) {
-  const s = status[0] === '?' ? 'A' : status[0]
+export function ImageDiff({ api, path, status, old }: { api: PanelApi; path: string; status: string; old?: string }) {
   const [sides, setSides] = useState<[string, FileContent | string][]>([])
   const [zoom, setZoom] = useState<string | null>(null)
   useEffect(() => {
+    const at = imageSides({ path, status, old })
     const want: [string, Promise<FileContent> | null][] = [
-      ['before', s === 'A' || s === 'R' ? null : api.read(path, true)], // a rename's old path isn't known here
-      ['after', s === 'D' ? null : api.read(path)],
+      ['before', at.before === undefined ? null : api.read(at.before, true)],
+      ['after', at.after === undefined ? null : api.read(at.after)],
     ]
     let live = true
     Promise.all(want.filter(([, p]) => p).map(([label, p]) => p!.then(c => [label, c] as [string, FileContent], e => [label, (e as Error).message] as [string, string]))).then(r => live && setSides(r))
     return () => void (live = false)
-  }, [path, s])
+  }, [path, status, old])
+  const both = sides.length === 2 ? sides.map(([, c]) => (typeof c === 'string' ? undefined : c)) : []
+  const [a, b] = both
   useEffect(() => {
     if (!zoom) return
     const f = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), closeTo(() => setZoom(null)))
@@ -1031,9 +1044,11 @@ export function ImageDiff({ api, path, status }: { api: PanelApi; path: string; 
   return (
     <div className="img-diff">
       {!sides.length && <span className="muted small pad">Loading…</span>}
-      {sides.map(([label, c]) => (
-        <ImageSide key={label} label={label} c={c} onZoom={setZoom} />
-      ))}
+      {a?.image && b?.image ? (
+        <ImageCompare key={path} src={[a.image, b.image]} notes={[sizeText(a.size), sizeText(b.size)]} first="side" onZoom={(img, src) => openFrom(img, () => setZoom(src))} />
+      ) : (
+        sides.map(([label, c]) => <ImageSide key={label} label={label} c={c} onZoom={setZoom} />)
+      )}
       {zoom && (
         <div role="presentation" className="img-zoom" data-zoom onClick={() => closeTo(() => setZoom(null))} data-tip="Click or Esc to close">
           <img src={zoom} alt={path} />

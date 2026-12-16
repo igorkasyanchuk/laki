@@ -4,7 +4,7 @@
 // handler checks its sender. index.ts calls appMenu() once everything is defined
 import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, powerMonitor, screen, Tray } from 'electron'
 import { barInbox, inboxHide, inboxOpen, inboxSet } from './cards.ts'
-import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, type NativeItem, recentOk, SHARE_IDLE, shareStep, sharingIn } from './guards.ts'
+import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareStep, sharingIn, withSymbols } from './guards.ts'
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
 import { type KeyId, keyMap } from '../shared/keys.ts'
@@ -13,7 +13,11 @@ import { execFile } from 'node:child_process'
 import { rpc } from '../shared/conn.ts'
 import { screenItems, screenshot } from './shots.ts'
 import { writeFileSync } from 'node:fs'
+import { release } from 'node:os'
 import { COMBO, accel, from, isMore, keys, mac, moreWin, moreWins, openLink, quickWin, quitCompletely, shotAsk, shotOn, show, tellShot, trayDrops, updates, win } from './index.ts'
+
+// V25: Laki's own items with their SF Symbols (guards.ts), on macOS 26
+export const symbols = (items: MenuItemConstructorOptions[]) => withSymbols(items, menuSymbolsOn(process.platform, release()) ? name => nativeImage.createMenuSymbol(name) : undefined, app.name)
 
 // Settings › Layout's Menus: macOS: a workspace's or a tab's menu drawn by macOS (the renderer's menuModel, checked by
 // guards.ts menuModelOk), popped up at the point; the picked item's id back, or nothing (closed). The app window only
@@ -81,6 +85,7 @@ export function trayMenu() {
 
       ...trayTabs,
       ...(trayTabs.length ? [{ type: 'separator' as const }] : []),
+      ...symbols([
       { label: 'New Task…', click: () => quickWin() }, // the quick bar (Q1), over the app you're in
       ...(share.sharing && !share.paused && (share.rec || share.quiet) ? [{ label: `Screen shared: ${[share.rec && 'Recording mode', share.quiet && 'Quiet'].filter(Boolean).join(' and ')} on`, enabled: false }, { label: 'Pause Once', click: () => shareLook(true) }] : []), // B2
       { label: 'Recording Mode', type: 'checkbox', checked: recording, click: () => void rpc('settingsSet', { recording: !recording }).catch(() => {}) }, // private workspaces hidden
@@ -93,6 +98,7 @@ export function trayMenu() {
       { type: 'separator' },
       { label: `Open ${app.name}`, ...(keys.open && { accelerator: keys.open, registerAccelerator: false }), click: () => show() }, // its global hotkey beside it
       { label: 'Quit', click: () => app.quit() },
+      ]),
     ])
   const ctx = barInbox ? null : trayBuilt
   if (tray && ctx !== lastTrayCtx) {
@@ -200,7 +206,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
   const normItems = (Array.isArray(items) ? items : []).slice(0, 30).map(i => [String(i.tab), String(i.label).slice(0, 90)] as const)
   const menuKey = JSON.stringify([normItems, recording, share, qOn ? quietUntil : quietChoices()[2].label, barInbox, shotOn, keys.tell, keys.shot, keys.open]) // Quiet's until 9:00 or tomorrow's
   if (menuKey !== lastTrayMenuKey) {
-    trayTabs = normItems.map(([tab, label]) => ({ label, click: () => show(tab) }))
+    trayTabs = normItems.map(([tab, label]) => ({ label, click: () => show(tab || undefined) }))
     trayMenu()
     lastTrayMenuKey = menuKey
   }
@@ -217,7 +223,7 @@ function dockSet() {
   const k = JSON.stringify(items)
   if (k === dockWas) return
   dockWas = k
-  app.dock.setMenu(Menu.buildFromTemplate(items.map(i => ('type' in i ? i : { label: i.label, click: () => dockClick(i.id) }))))
+  app.dock.setMenu(Menu.buildFromTemplate(items.map(i => ('type' in i ? i : (it => (i.id.startsWith('tab:') ? it : symbols([it])[0]))({ label: i.label, click: () => dockClick(i.id) })))))
 }
 ipcMain.on('dock-menu', (e, list: unknown) => {
   if (!from(e)) return
@@ -276,7 +282,7 @@ ipcMain.on('sidebar-state', (e, on: unknown) => from(e) && !isMore(e.sender) && 
 // bar. ponytail: the top menus only, a submenu opens from one of them
 const fnHooked = (m: Menu) => (m.items.forEach(i => i.submenu?.on('menu-will-show', fnCut)), m)
 export const appMenu = () => Menu.setApplicationMenu(
-  fnHooked(Menu.buildFromTemplate([
+  fnHooked(Menu.buildFromTemplate(([
     {
       label: app.name,
       submenu: [
@@ -372,5 +378,5 @@ export const appMenu = () => Menu.setApplicationMenu(
         { label: 'Get Started Again…', click: () => openLink('laki://onboard') }, // the first steps, after Don't show again too
       ],
     },
-  ])),
+  ] as MenuItemConstructorOptions[]).map(m => (Array.isArray(m.submenu) ? { ...m, submenu: symbols(m.submenu) } : m)))), // the bar's own names: none
 )

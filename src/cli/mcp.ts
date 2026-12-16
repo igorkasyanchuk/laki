@@ -91,7 +91,7 @@ const more: Tool = {
 // takes, then every daemon method its run calls (test/client-gates.test.ts holds them to gates.ts' CLIENT_READ and
 // CLIENT_SCOPE, and to its run in shared/tools.ts). No extension tools
 export const CLIENT_TOOLS: Record<string, [scope: string, ...methods: string[]]> = {
-  laki_state: ['read', 'state'], laki_screen: ['read', 'screen'], laki_wait: ['read', 'state'], laki_diff: ['read', 'diff'],
+  laki_state: ['read', 'state'], laki_screen: ['read', 'screen'], laki_wait: ['read', 'state'], laki_diff: ['read', 'diff', 'overlapCheck', 'state'],
   laki_memory: ['read', 'state'], laki_schedules: ['read', 'state'],
   laki_new_workspace: ['create', 'wsNew', 'wsFan'], laki_new_tab: ['create', 'state', 'tabNew'],
   laki_send: ['send', 'send'], laki_ask_agent: ['send', 'state', 'send'],
@@ -197,11 +197,32 @@ async function toolCall(params?: { name?: unknown; arguments?: unknown; _meta?: 
 // same daemon methods as laki_diff, laki_state and laki_memory (every gate as the tools have it: Recording mode, a trusted
 // client's projects); listed for the caller's own workspace in a Laki tab, every live one for your own client (no tab).
 // Prompts: the user's prompt templates (Settings' and the caller's project's), each {{variable}} an argument, filled as the
-// new-workspace page fills them (templated); read-only. A workspace's diff and plan can be subscribed to (watch, below)
+// new-workspace page fills them (templated); read-only. A workspace's diff and plan can be subscribed to (watch, below).
+// A28: a spec's or a brainstorm's README (by its slug, a spec's first) and a workspace's text artifacts, through
+// planFile's and artifactRead's own gates; those can be subscribed to too (pollFiles), and are never a trusted client's
 const DIFF_MAX = 200 * 1024
 const live = () => !process.env.LAKI_PERM_EXT && alive()
 const viewOf = () => own<View>('state')
 const RES = /^laki:\/\/(ws|project)\/([\w.-]+)\/(diff|plan|memory)$/
+const RES_FILE = /^laki:\/\/(?:project\/([\w.-]+)\/(spec)|ws\/([\w.-]+)\/(artifact))\/([^/?#]+)$/
+const RES_MAX = 100 // of each kind in resources/list, the newest; any other is read by its uri
+type FileRes = { id: string; what: 'spec' | 'artifact'; name: string }
+function fileRes(uri: string): FileRes | undefined {
+  const m = RES_FILE.exec(uri)
+  if (!m) return
+  try {
+    return { id: m[1] ?? m[3], what: (m[2] ?? m[4]) as FileRes['what'], name: decodeURIComponent(m[5]) }
+  } catch {} // a % that says no character
+}
+const uriOf = (r: FileRes) => `laki://${r.what === 'spec' ? 'project' : 'ws'}/${r.id}/${r.what}/${encodeURIComponent(r.name)}`
+// not one of a trusted client's scopes (gates.ts): said before the daemon refuses it
+const fileMay = async (what: FileRes['what']) => !client || (await clientMay(what === 'spec' ? 'laki_plan_read' : 'laki_artifacts'))
+type Spec = { project: string; kind: string; slug: string; title: string; at: number }
+// one of each slug: the spec over a brainstorm of that name
+const specsOf = async (project: string) => [...(await own<Spec[]>('planList', { project }).catch(() => [])).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'spec' ? 1 : -1)).reduce((m, s) => m.set(s.slug, s), new Map<string, Spec>()).values()]
+const TEXT = /\.(md|markdown|txt|log|csv|tsv|json|jsonl|ya?ml|toml|xml|html?|svg|css|[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|sh|sql|diff|patch)$/i
+type Art = { path: string; size: number; at: number }
+const artsOf = async (ws: string) => (await own<{ files: Art[] }>('artifactsFor', { ws }).catch(() => ({ files: [] }))).files
 const toolRun = (name: string, a: Record<string, unknown>) => {
   const t = TOOLS.find(x => x.name === name)
   if (!t) throw new Error(`no ${name} here`)
@@ -230,17 +251,45 @@ async function resources() {
   const me = process.env.LAKI_WORKSPACE
   const list = v.workspaces.filter(w => !w.archived && (me ? w.id === me : true))
   const projects = [...new Set(list.map(w => w.project))]
+  const newest = <T extends { at: number }>(all: T[][]) => all.flat().sort((a, b) => b.at - a.at).slice(0, RES_MAX)
+  const specs = (await fileMay('spec')) ? newest(await Promise.all(projects.map(specsOf))) : []
+  const arts = (await fileMay('artifact')) ? newest(await Promise.all(list.filter(w => w.artifacts).map(async w => (await artsOf(w.id)).filter(a => TEXT.test(a.path) && a.size <= READ_MAX).map(a => ({ ...a, w }))))) : []
   return [
     ...list.flatMap(w => [
       { uri: `laki://ws/${w.id}/diff`, name: `${w.name ?? w.id}: diff`, description: `Workspace ${w.id}'s changes against its base branch (unified diff, cut at 200 KB)`, mimeType: 'text/x-diff' },
       { uri: `laki://ws/${w.id}/plan`, name: `${w.name ?? w.id}: plan`, description: `What workspace ${w.id}'s agents plan to do, live: their to-do lists as a checklist`, mimeType: 'text/markdown' },
     ]),
     ...projects.map(id => ({ uri: `laki://project/${id}/memory`, name: `${v.projects.find(p => p.id === id)?.name ?? id}: memory`, description: `Project ${id}'s memory: the user's items and what agents learned`, mimeType: 'text/markdown' })),
+    ...specs.map(s => ({ uri: uriOf({ id: s.project, what: 'spec', name: s.slug }), name: `${s.title} (${s.kind})`, description: `A ${s.kind} of project ${s.project}: its README.md`, mimeType: 'text/markdown' })),
+    ...arts.map(a => ({ uri: uriOf({ id: a.w.id, what: 'artifact', name: a.path }), name: `${a.w.name ?? a.w.id}: ${a.path}`, description: `An artifact of workspace ${a.w.id}`, mimeType: mimeOf(a.path) })),
   ]
 }
+const READ_MAX = 256 << 10 // artifactRead's own
+const mimeOf = (path: string) => (/\.(md|markdown)$/i.test(path) ? 'text/markdown' : /\.html?$/i.test(path) ? 'text/html' : /\.json$/i.test(path) ? 'application/json' : 'text/plain')
+// its text, whole: a binary, or one past READ_MAX, isn't a resource
+async function readFileRes(r: FileRes) {
+  if (!(await fileMay(r.what))) throw new Error("not one of this client's reads")
+  if (r.what === 'artifact') {
+    const f = await own<{ text?: string; cut?: string }>('artifactRead', { ws: r.id, path: r.name })
+    if (f.text === undefined) throw new Error(`${r.name}: not text`)
+    if (f.cut) throw new Error(`${r.name}: over ${READ_MAX >> 10} KB`)
+    return f.text
+  }
+  const s = (await own<Spec[]>('planList', { project: r.id })).filter(x => x.slug === r.name).sort((a, b) => (a.kind < b.kind ? 1 : -1))[0] // a spec over a brainstorm
+  if (!s) throw new Error(`no spec ${r.name} in ${r.id}`)
+  const f = await own<{ size: number; text?: string }>('planFile', { project: r.id, kind: s.kind, slug: s.slug, path: 'README.md' })
+  if (f.text === undefined) throw new Error(`${r.name}: not text`)
+  if (f.size > READ_MAX) throw new Error(`${r.name}: over ${READ_MAX >> 10} KB`)
+  return f.text
+}
 async function readResource(uri: unknown) {
+  const file = fileRes(String(uri ?? ''))
+  if (file) {
+    await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
+    return { contents: [{ uri: String(uri), mimeType: file.what === 'spec' ? 'text/markdown' : mimeOf(file.name), text: await readFileRes(file) }] }
+  }
   const m = RES.exec(String(uri ?? ''))
-  if (!m || (m[1] === 'ws') !== (m[3] !== 'memory')) throw new Error(`no resource ${String(uri)}: laki://ws/<id>/diff, laki://ws/<id>/plan, laki://project/<id>/memory`)
+  if (!m || (m[1] === 'ws') !== (m[3] !== 'memory')) throw new Error(`no resource ${String(uri)}: laki://ws/<id>/diff, laki://ws/<id>/plan, laki://ws/<id>/artifact/<name>, laki://project/<id>/memory, laki://project/<id>/spec/<slug>`)
   if (client && !(await clientMay('laki_diff'))) throw new Error('not one of this client\'s reads')
   await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
   const [, , id, what] = m
@@ -353,9 +402,42 @@ async function watch(send: (o: object) => void) {
     } else if (client) await scopes.get().catch(() => {}) // the wait ended: its scopes, once their ttl's gone
   }
 }
+// A28: the subscribed specs and artifacts: files the view says nothing of, so their times by a look every WATCH_MS while
+// one is subscribed to; several saves between two looks are one update. A look that fails (its workspace gone) says
+// nothing, and the others go on
+const files = new Map<string, { r: FileRes; was?: string }>()
+let polling = false
+async function marksOf(all: FileRes[]) {
+  const by = new Map<string, Map<string, string> | undefined>()
+  for (const { what, id } of all) {
+    const k = `${what}/${id}`
+    if (!by.has(k)) by.set(k, await (async () => new Map(what === 'spec' ? (await own<Spec[]>('planList', { project: id })).sort((a, b) => (a.kind > b.kind ? 1 : -1)).map(s => [s.slug, `${s.at}`]) : (await own<{ files: Art[] }>('artifactsFor', { ws: id })).files.map(a => [a.path, `${a.at}:${a.size}`])))().catch(() => undefined))
+  }
+  return (r: FileRes) => (m => m && (m.get(r.name) ?? 'gone'))(by.get(`${r.what}/${r.id}`))
+}
+async function pollFiles() {
+  if (polling) return
+  polling = true
+  try {
+    while (files.size) {
+      await nap(WATCH_MS)
+      const at = [...files]
+      const mark = await (async () => ((await live()) && at.length ? marksOf(at.map(([, f]) => f.r)) : undefined))().catch(() => undefined)
+      if (!mark) continue
+      for (const [uri, f] of at) {
+        const now = mark(f.r)
+        if (now === undefined || files.get(uri) !== f) continue // not read, or let go of meanwhile
+        if (f.was !== undefined && f.was !== now) out({ method: 'notifications/resources/updated', params: { uri } })
+        f.was = now
+      }
+    }
+  } finally {
+    polling = false
+  }
+}
 // A5: completion/complete: a template's {id} (the workspaces and projects resources/list has), a prompt template's
 // arguments from the view ({{project}}, {{workspace}}, {{branch}}, {{base}}: the caller's first), 100 at most
-async function complete(p: { ref?: { type?: string; uri?: string; name?: string }; argument?: { name?: string; value?: string } } = {}) {
+async function complete(p: { ref?: { type?: string; uri?: string; name?: string }; argument?: { name?: string; value?: string }; context?: { arguments?: Record<string, string> } } = {}) {
   const typed = String(p.argument?.value ?? '').toLowerCase()
   const out = (all: (string | undefined)[]) => (l => ({ completion: { values: l.slice(0, 100), total: l.length, hasMore: l.length > 100 } }))([...new Set(all.filter((x): x is string => !!x && x.toLowerCase().startsWith(typed)))])
   if (!(await live())) return out([])
@@ -365,6 +447,9 @@ async function complete(p: { ref?: { type?: string; uri?: string; name?: string 
   const list = v.workspaces.filter(w => !w.archived && (me ? w.id === me : true))
   const name = p.argument?.name
   if (p.ref?.type === 'ref/resource') {
+    const id = p.context?.arguments?.id // what the client filled in before (MCP 2025-06-18)
+    if (name === 'slug' && (await fileMay('spec'))) return out((await Promise.all([...new Set(list.map(w => w.project))].filter(x => !id || x === id).map(specsOf))).flat().map(s => s.slug))
+    if (name === 'name' && (await fileMay('artifact'))) return out((await Promise.all(list.filter(w => w.artifacts && (!id || w.id === id)).map(w => artsOf(w.id)))).flat().filter(a => TEXT.test(a.path)).map(a => a.path))
     if (name !== 'id') return out([])
     if (/^laki:\/\/project\//.test(String(p.ref.uri))) return out([...new Set(list.map(w => w.project))])
     return out(list.map(w => w.id))
@@ -376,8 +461,16 @@ async function complete(p: { ref?: { type?: string; uri?: string; name?: string 
 }
 async function subscribe(uri: unknown, on: boolean) {
   const u = String(uri ?? '')
+  const r = fileRes(u)
+  if (r) {
+    if (!on) return void files.delete(u)
+    if (files.has(u)) return
+    if (await live()) await readFileRes(r) // one it can't read: refused, as the read is
+    files.set(u, { r, ...((await live()) && { was: (await marksOf([r]))(r) }) })
+    return void pollFiles()
+  }
   const m = RES.exec(u)
-  if (!m || m[1] !== 'ws' || m[3] === 'memory') throw new Error(`no updates for ${u}: laki://ws/<id>/diff or laki://ws/<id>/plan`)
+  if (!m || m[1] !== 'ws' || m[3] === 'memory') throw new Error(`no updates for ${u}: laki://ws/<id>/diff, laki://ws/<id>/plan, laki://ws/<id>/artifact/<name> or laki://project/<id>/spec/<slug>`)
   if (!on) return void subs.delete(u)
   if (subs.has(u)) return
   const v = (await live()) ? await viewOf() : undefined
@@ -415,6 +508,8 @@ async function answer(m: any): Promise<object | undefined> {
               { uriTemplate: 'laki://ws/{id}/diff', name: "a workspace's diff", description: 'Its changes against its base branch, cut at 200 KB', mimeType: 'text/x-diff' },
               { uriTemplate: 'laki://ws/{id}/plan', name: "a workspace's plan", description: "Its agents' to-do lists, live", mimeType: 'text/markdown' },
               { uriTemplate: 'laki://project/{id}/memory', name: "a project's memory", description: "The user's items and what agents learned", mimeType: 'text/markdown' },
+              { uriTemplate: 'laki://project/{id}/spec/{slug}', name: 'a spec or brainstorm', description: 'Its README.md', mimeType: 'text/markdown' },
+              { uriTemplate: 'laki://ws/{id}/artifact/{name}', name: "a workspace's artifact", description: 'A text file of its storage folder, by its path there (escaped), 256 KB at most' },
             ],
       }
     case 'resources/read':

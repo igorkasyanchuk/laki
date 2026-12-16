@@ -9,15 +9,15 @@
 // The bar opens the other three (window.open): one renderer process for all four.
 import './floater.css'
 import { askScope, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
-import { dotsText, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
-import type { FlowChip } from '../../shared/island'
+import { dotsText, FLOW_WHY, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
+import type { FlowAsk, FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
 import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
+import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
@@ -45,7 +45,7 @@ export type Float = { peek?: Peek /* a finished one's (tray.ts peekOf): the isla
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
-type IslandCard = { f?: Float; i?: number; n?: number; list?: Float[]; explain?: boolean } // explain: a command ask's ?
+type IslandCard = { flow?: FlowAsk /* B8: a workflow run's question */; f?: Float; i?: number; n?: number; list?: Float[]; explain?: boolean } // explain: a command ask's ?
 type Said = { does: string; outside?: boolean; undo?: string; cut?: boolean } | { err: string }
 // the +'s actions, the menu bar's too: what, its name, what it does; Ask Laki AI while it's on (Settings › AI), last:
 // the others keep their keys
@@ -92,6 +92,8 @@ type Bridge = {
     onIsland: (cb: (c: IslandCard, colors: Colors, top: number) => void) => void
     islandSize: (h: number) => void
     islandEv: (ev: string) => void
+    flowPick?: (id: string, n: number, q: string) => Promise<{ error?: string }>
+    flowOpen?: (id: string) => void
     islandExplain?: (tab: string) => Promise<Said>
     onWing?: (cb: (w: { level: number; to: string } | null) => void) => void
     talkWing?: (level: number, to: string) => void
@@ -119,7 +121,7 @@ type Bridge = {
 // Q14: an agent's finish or ask in a conversation (main's talk-note: convoNote's words, '' when not read out), the agents now
 type TalkNote = { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: TalkTab[] } // end: Quiet, Recording mode or the switch off
 type Note = { tab: string; kind: 'done' | 'ask'; text: string }
-type Talk = { earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
+type Talk = { run?: FlowAsk; earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
 // a waiting one's ask (what a spoken yes or no answers) and held: its secret or plan (never answered from the pill)
 type TalkTab = RouteTab & { ask?: Ask; held?: boolean } // speech: the on-device engine's locale (main's Laki Speech), else Cloud
 // Q5: Route by first words, on: the projects (a new task in one), Laki AI's word and whether it's on, the word fixes,
@@ -578,7 +580,8 @@ function pillRender(items: Float[], flow?: FlowChip) {
   const need = items.filter(f => f.status === 'waiting' || f.status === 'done').length
   const count = el('div', need ? String(need) : '', `isl isl-n${items.some(f => f.status === 'waiting') ? ' waiting' : ''}`)
   // the workflow runs going: how many, amber when one asks you; its tip each one's name and step
-  const chip = flow ? [Object.assign(el('div', `⟳${flow.n}`, `isl isl-flow${flow.asks ? ' waiting' : ''}`), { title: flow.tip })] : []
+  // one that asks: a button, its click the question's card (B8)
+  const chip = flow ? [Object.assign(el(flow.ask ? 'button' : 'div', `⟳${flow.n}`, `isl isl-flow${flow.asks ? ' waiting' : ''}`), { title: flow.tip, ...(flow.ask && { ariaLabel: 'A workflow asks you', onclick: (e: Event) => (e.stopPropagation(), bridge?.islandEv('flow')) }) })] : []
   bar.append(bars, el('div', '', 'isl isl-gap'), ...chip, count)
 }
 
@@ -599,7 +602,7 @@ function islandPage() {
     if (e.key === 'Escape') bridge?.islandEv('esc')
     else if (e.key === 'ArrowRight') bridge?.islandEv('next')
     else if (e.key === 'ArrowLeft') bridge?.islandEv('prev')
-    else if (/^[1-9]$/.test(e.key) && shown.f?.ask) box.querySelector<HTMLButtonElement>(`[data-n="${e.key}"]`)?.click()
+    else if (/^[1-9]$/.test(e.key) && (shown.f?.ask || shown.flow)) box.querySelector<HTMLButtonElement>(`[data-n="${e.key}"]`)?.click()
     else if ((e.key === 'e' || e.key === 'E') && shown.explain) box.querySelector<HTMLButtonElement>('.i-explain .q')?.click() // never on its own: your click or E
   })
   const head = (f: Float, right: string) => {
@@ -611,12 +614,39 @@ function islandPage() {
   }
   const btn = (text: string, cls: string, on: () => void) => Object.assign(el('button', text, cls) as HTMLButtonElement, { onclick: on })
   const say = (to: HTMLElement, text: string) => ((to.textContent = text), to.classList.add('bad'), fit())
+  // B8: a workflow run's question: its choices (1-9; a confirm's by a click only), why it asks, its run's page
+  const flowCard = (w: FlowAsk, i: number, n: number, held: boolean) => {
+    const h = el('div', '', 'i-head')
+    h.append(el('i', '', 'i-dot waiting'), el('b', w.name), el('span', ' · workflow', 'i-ws'), el('span', 'asks', 'i-right'))
+    const note = el('div', '', 'i-note')
+    const opts = el('div', '', 'i-opts')
+    const off = (on: boolean) => opts.querySelectorAll('button').forEach(b => (b.disabled = on))
+    const keys = w.kind !== 'confirm'
+    w.options.forEach((o, k) => {
+      const b = btn(keys ? `${k + 1}  ${o}` : o, `i-opt${k ? '' : ' primary'}`, async () => {
+        off(true)
+        const r = await bridge?.flowPick?.(w.id, k, w.q)
+        if (r?.error) off(false), say(note, r.error)
+        else setTimeout(() => off(false), 2000) // it may come back to the same question: the same card, not drawn again
+      })
+      if (keys) b.dataset.n = String(k + 1)
+      opts.append(b)
+    })
+    if (held) off(true), setTimeout(() => off(false), 600)
+    const dots = el('span', dotsText(i, n), 'i-dots')
+    dots.onclick = () => bridge?.islandEv('next')
+    const foot = el('div', '', 'i-foot')
+    foot.append(btn('Open its run', '', () => bridge?.flowOpen?.(w.id)), dots)
+    box.replaceChildren(h, el('div', w.q, 'i-q long'), ...(FLOW_WHY[w.kind] ? [el('div', FLOW_WHY[w.kind], 'i-sub')] : []), opts, note, foot)
+    fit()
+  }
   const onIsland = (c: IslandCard, colors: Colors, top: number) => {
     islandDraw = () => onIsland(c, colors, top)
     paint(colors)
     box.classList.toggle('flush', top > 0) // a notch: one shape with the pill, its top clear of the notch
     box.style.setProperty('--top', `${top}px`)
     card.replaceChildren() // the edge's hover card, from before a switch to the island: never above it
+    const held = !!shown?.flow && !!c.flow && (shown.flow.id !== c.flow.id || shown.flow.q !== c.flow.q) // B8: another question, or another run's, under the pointer: its buttons wait for a double click to end
     const draft = c.f && shown?.f?.tab === c.f.tab ? (box.querySelector('textarea')?.value ?? '') : '' // the same one again: what you typed stays
     shown = c
     if (c.list) {
@@ -638,6 +668,7 @@ function islandPage() {
       )
       return fit()
     }
+    if (c.flow) return flowCard(c.flow, c.i ?? 0, c.n ?? 1, held)
     const f = c.f!
     const dots = el('span', dotsText(c.i ?? 0, c.n ?? 1), 'i-dots')
     dots.onclick = () => bridge?.islandEv('next')
@@ -982,6 +1013,7 @@ function talkPage() {
   let to = ''
   let toProject: string | undefined // a new task's project (Q5)
   let cfg: RouteCfg | undefined
+  let runAsk: FlowAsk | undefined // B8: a workflow's question a spoken yes or no may answer
   let flows: TalkFlow[] = [] // Q5: the workflows "Run <name>." may start (main's talk-flows, asked as the pill opens)
   let ai = false // Laki AI on: a Tab target
   let phase: 'wait' | 'rec' | 'writing' | 'route' | 'answer' | 'sending' | 'sent' | 'speak' | 'card' | 'agent' = 'wait' // speak: Laki AI's answer awaited, then read out; agent: a conversation's agent at work, its finish awaited
@@ -1137,6 +1169,7 @@ function talkPage() {
     list = c.list
     to = c.to
     answers = c.answers !== false
+    runAsk = c.run
     cardsOn = c.cards === true
     lang = c.speech
     ai = !!c.ai
@@ -1318,6 +1351,9 @@ function talkPage() {
     const waiting = list.filter(x => x.status === 'waiting' && x.ask)
     const t = yes && (waiting.find(x => x.tab === to) ?? waiting.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0])
     if (yes && t) return answerAsk(t, yes, text)
+    // B8: no agent asks: a workflow's question a word may answer
+    const n = yes && runAsk && !list.some(x => x.status === 'waiting') ? flowSpoken(runAsk, yes) : undefined
+    if (n !== undefined) return answerRun(runAsk!, n, text)
     // Q5: its first words name who gets it: shown a moment (Tab: another, ⏎: now, Esc: not at all), then the rest goes
     const r = cfg && routeOf(text, { tabs: list, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last, flows })
     if (r?.target.kind === 'flow') return flowSaid(r.target.flows, r.rest, text)
@@ -1354,6 +1390,24 @@ function talkPage() {
       },
     }
     say(`Workflow ${f.name}: ${f.blocks} block${f.blocks === 1 ? '' : 's'}${f.budget ? ` · budget ${f.budget}` : ''} · starts in 2 s, ⏎ now · Tab: send it as a message · Esc stops it`)
+    asking.t = setTimeout(() => asking?.go(), 2000)
+  }
+  function answerRun(w: FlowAsk, n: number, text: string) {
+    show()
+    phase = 'answer'
+    asking = {
+      text,
+      go: async () => {
+        asking = undefined
+        phase = 'sending'
+        const r = await bridge?.flowPick?.(w.id, n, w.q)
+        phase = 'sent'
+        runAsk = r?.error ? runAsk : undefined
+        say(r?.error ? `Not answered: ${r.error}` : `Answered ${w.options[n]}: ${w.name}`, !!r?.error)
+        after(r?.error ? 4000 : 2000)
+      },
+    }
+    say(`Answer ${w.options[n]} to workflow ${w.name}: ${w.q.replace(/\s+/g, ' ').slice(0, 120)} · in 2 s, ⏎ now · Tab: send it as a message · Esc drops it`)
     asking.t = setTimeout(() => asking?.go(), 2000)
   }
   function answerAsk(t: TalkTab, yes: 'yes' | 'no', text: string) {

@@ -19,7 +19,7 @@ import { tray } from './menu.ts'
 // Options, all under Options with Banners): each answers its menu straight through the daemon (the window may be
 // closed by then), by its number and words, or Allow / Deny by first and last. Kept until used or closed: a
 // collected Notification's events never come
-type NoteAction = { text: string; scope?: string /* a standing permission's choice in full: the card draws its rule */; reply?: boolean; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: string }; alert?: { id: string; choice: string } } // tool: an extension's tool call, answered (widgetToolAnswer); alert: laki alert's choice (alertAnswer)
+type NoteAction = { text: string; scope?: string /* a standing permission's choice in full: the card draws its rule */; reply?: boolean; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; flow?: { id: string; n: number; q: string } /* B8: a workflow run's choice */; tool?: { req: string; allow: string }; alert?: { id: string; choice: string } } // tool: an extension's tool call, answered (widgetToolAnswer); alert: laki alert's choice (alertAnswer)
 const notes = new Set<Notification>()
 // macOS showing none of Laki's notifications (turned off in System Settings › Notifications): a notification's
 // 'failed', till one shows again; the window hears each change (notify-blocked: Settings › Notifications' line, a toast
@@ -90,7 +90,7 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
 // no focus taken, a click lands at once), stacked, the newest on top. key: one per tab (its ask, its finish: the newer
 // replaces it), else its own. An ask stays until it's answered there or anywhere else (asking: the tabs still
 // waiting), any card until it's opened or closed (×, Close all)
-export type Card = { peek?: Peek /* the Inbox's finished one (tray.ts peekOf) */; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; secret?: string /* X1: a secret in the ask, in words (ask.ts secretText) */; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; safe?: boolean /* the Inbox's: one Allow N safe may answer (tray.ts inboxOf) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
+export type Card = { to?: string /* B8: a run's page (a laki:// link): its Open */; click?: true /* a run's confirm: no key answers it */; peek?: Peek /* the Inbox's finished one (tray.ts peekOf) */; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; secret?: string /* X1: a secret in the ask, in words (ask.ts secretText) */; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; safe?: boolean /* the Inbox's: one Allow N safe may answer (tray.ts inboxOf) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
 const CARD_W = 380
 export let cards: Card[] = []
@@ -230,6 +230,7 @@ ipcMain.handle('ask-act', async (e, key: unknown, i: unknown) => {
   if (c.heard) unheard() // a click: the spoken answer waiting on it doesn't go
   try {
     if (a.alert) await rpc('alertAnswer', { id: a.alert.id, choice: a.alert.choice })
+    else if (a.flow) await rpc('flowAnswer', a.flow)
     else await rpc('answer', { tab: c.tab, ...(a.n ? { n: a.n, label: typeof a.label === 'string' ? a.label : undefined } : { pick: a.pick }) })
     if (inboxSender(e)) (inboxList = inboxList.filter(x => x !== c)), sendInbox()
     else dropCards(x => x !== c)
@@ -298,7 +299,7 @@ ipcMain.on('ask-close-all', e => (inboxSender(e) ? inboxHide() : cardSender(e) &
 ipcMain.on('ask-open', (e, key: unknown) => {
   const c = cardOf(e, key)
   if (!c) return
-  if (inboxSender(e)) return void (inboxHide(), app.focus({ steal: true }), show(c.tab || undefined))
+  if (inboxSender(e)) return void (inboxHide(), app.focus({ steal: true }), c.to ? openLink(c.to) : show(c.tab || undefined))
   if (!c.actions.length) dropCards(x => x !== c) // one with choices stays: it's answered there
   app.focus({ steal: true })
   show(c.tab || undefined)

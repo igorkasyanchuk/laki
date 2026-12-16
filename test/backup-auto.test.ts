@@ -2,9 +2,9 @@
 // week old (LAKI_BACKUP_MS: the tick and the week, a test's), the newest four of its own kept, nothing else in the
 // folder touched; a folder that isn't there: one notice, not one a tick; offered once after your first backup
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, seen, until } from './helpers.ts'
 import { execFileSync } from 'node:child_process'
@@ -162,4 +162,85 @@ test("a backup carries each bot's chat, Activity and artifacts, never its vault;
   await rig.start()
   assert.equal(readFileSync(join(d, 'artifacts', 'report.md'), 'utf8'), '# Week\n', 'its folder kept')
   assert.ok(existsSync(join(d, '.vault', 'GH_TOKEN')))
+})
+
+// R44: what extensions keep (their data, chats, a workspace's instance), workflows' history and the browser recordings go
+// in; logs, kept copies and secrets never. Restored: a backup with none of them leaves this Mac's. Artifacts only when asked
+test("R44: extensions' data, workflows' history and browser recordings in a backup and back; no secret, log nor artifact unless --artifacts; an older backup leaves them", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  const shell = await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+  const store = await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).storage ?? JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).workspaces.find((w: any) => w.id === ws.id).storage, 'its storage folder')
+  assert.ok(shell.id)
+  const put = (at: string, text: string) => (mkdirSync(dirname(at), { recursive: true }), writeFileSync(at, text))
+  const D = (...x: string[]) => join(rig.data, ...x)
+  put(D('widget-data', 'clock.kv.json'), '{"streak":7}')
+  put(D('widget-data', 'clock', 'ws', `${ws.id}.json`), '{"data":1}')
+  put(D('widget-data', 'clock.log'), 'a log line')
+  put(D('widget-data', 'clock.log.1'), 'an older one')
+  put(D('widget-data', 'clock.history', '1', 'widget.json'), '{}')
+  put(D('widget-data', 'laki'), '#!/bin/sh')
+  put(D('widget-secrets.json'), '{"clock":{"token":"fake-secret-widget"}}')
+  put(D('workflow-history', 'yours-x', '1.md'), '# x')
+  put(join(store, 'flows', 'login.json'), '{"laki":"browser-flow","steps":[]}')
+  put(join(store, 'reports', 'week.md'), '# Week')
+  put(join(store, '.laki-secrets', 'k'), 'fake-secret-old')
+  put(join(store, 'scratch', 'gen.py'), 'x')
+  symlinkSync('/etc/hosts', join(store, 'reports', 'hosts'))
+  const list = (f: string) => execFileSync('tar', ['-tzf', f], { encoding: 'utf8' }).split('\n').filter(n => n && !n.endsWith('/')).map(n => n.replace(/^\.\//, ''))
+  const at = `storage/${basename(store)}`
+  const file = join(rig.home, 'b.tgz')
+  const r = await rig.rpc('dataBackup', { file })
+  const names = list(file)
+  for (const f of ['widget-data/clock.kv.json', `widget-data/clock/ws/${ws.id}.json`, 'workflow-history/yours-x/1.md', `${at}/flows/login.json`]) assert.ok(names.includes(f), f)
+  assert.ok(!names.some(n => /\.log|\.history|widget-secrets|widget-data\/laki$|reports|secrets|scratch/.test(n)), names.join(' '))
+  assert.deepEqual([r.manifest.counts.recordings, r.manifest.counts.artifacts], [1, undefined])
+  // with the artifacts: their size first, nothing written by a dry run; never a link, its secrets or its scratch
+  const dry = await rig.rpc('dataBackup', { dryRun: true })
+  assert.equal(dry.artifacts.files, 2)
+  assert.ok(dry.artifacts.bytes > 5)
+  const full = join(rig.home, 'full.tgz')
+  const said = await rig.cli('backup', full, '--artifacts')
+  assert.equal(said.code, 0, said.err)
+  assert.match(said.err, /artifacts: 2 files/)
+  assert.deepEqual(list(full).filter(n => n.startsWith('storage/')).sort(), [`${at}/flows/login.json`, `${at}/reports/week.md`])
+  const out = mkdtempSync(join(rig.home, 'x-'))
+  execFileSync('tar', ['-xzf', full, '-C', out])
+  assert.throws(() => execFileSync('grep', ['-rlF', 'fake-secret', out]), (e: { status?: number }) => e.status === 1, 'no secret in it')
+  const again = async (f: string) => {
+    await rig.rpc('dataRestore', { file: f, force: true })
+    await until(() => !existsSync(D('daemon.lock')), 'the restore moved in and the daemon gone')
+    await rig.stop()
+    await rig.start()
+  }
+  // restored: what's in it back, what's here beside it stays
+  put(D('widget-data', 'clock.kv.json'), '{"streak":0}')
+  rmSync(join(store, 'flows'), { recursive: true })
+  put(join(store, 'reports', 'week.md'), '# Changed')
+  put(join(store, 'reports', 'new.md'), '# New')
+  await again(full)
+  assert.equal(readFileSync(D('widget-data', 'clock.kv.json'), 'utf8'), '{"streak":7}')
+  assert.ok(existsSync(join(store, 'flows', 'login.json')), 'the recording back')
+  assert.deepEqual(['week.md', 'new.md'].map(f => readFileSync(join(store, 'reports', f), 'utf8')), ['# Week', '# New'])
+  // its agents write in that folder: a link they left there is never read nor written through
+  const out2 = mkdtempSync(join(rig.home, 'y-'))
+  for (const d of ['flows', 'reports']) rmSync(join(store, d), { recursive: true }), symlinkSync(out2, join(store, d))
+  writeFileSync(join(out2, 'auth.json'), '{"t":"fake-secret"}')
+  const through = join(rig.home, 'through.tgz')
+  await rig.rpc('dataBackup', { file: through, artifacts: true })
+  assert.deepEqual(list(through).filter(n => n.startsWith('storage/')), [], 'nothing read through a link')
+  await again(full)
+  assert.deepEqual(readdirSync(out2), ['auth.json'], 'nothing written through one')
+  for (const d of ['flows', 'reports']) rmSync(join(store, d))
+  await again(full)
+  put(join(store, 'reports', 'new.md'), '# New')
+  // one from before they went in: this Mac's stay
+  for (const d of ['widget-data', 'workflow-history', 'storage']) rmSync(join(out, d), { recursive: true })
+  const old = join(rig.home, 'old.tgz')
+  execFileSync('tar', ['-czf', old, '-C', out, ...readdirSync(out)])
+  put(D('widget-data', 'clock.kv.json'), '{"streak":8}')
+  await again(old)
+  assert.equal(readFileSync(D('widget-data', 'clock.kv.json'), 'utf8'), '{"streak":8}')
+  assert.ok(existsSync(D('workflow-history', 'yours-x', '1.md')) && existsSync(join(store, 'flows', 'login.json')) && existsSync(join(store, 'reports', 'new.md')))
 })

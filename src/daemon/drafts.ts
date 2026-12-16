@@ -30,11 +30,14 @@ export function draftSend(p: { tabs?: unknown }) {
     }
   })
 }
+// text: what it was (U40: the CLI prints it, so it isn't lost)
 export function draftRm(p: { tabs?: unknown }) {
   return tabsOf(p.tabs).map(id => {
     try {
-      tabDraft({ tab: findTab(id).id, text: '' })
-      return { tab: id, deleted: true }
+      const t = findTab(id)
+      const text = t.draft ?? ''
+      tabDraft({ tab: t.id, text: '' })
+      return { tab: id, deleted: true, text }
     } catch (e) {
       return { tab: id, error: (e as Error).message }
     }

@@ -4,9 +4,11 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFi
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { duplexPair } from 'node:stream'
 import { test } from 'node:test'
 import { batchOf } from '../src/daemon/askBatch.ts'
-import { BODY_SHOWN, permShows } from '../src/daemon/permCard.ts'
+import { toolGate } from '../src/daemon/botTools.ts'
+import { BODY_SHOWN, permShows, toolKey, toolKeyLabel, toolOk } from '../src/daemon/permCard.ts'
 import { isLakis, isLocal, scrubOne } from '../src/daemon/botVault.ts'
 import { setOwnPorts } from '../src/daemon/netAddr.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
@@ -366,6 +368,63 @@ test('permShows: a command whole, past its line or over several in a block; the 
   assert.deepEqual(permShows({ sql: 'select 1' }), { what: '{"sql":"select 1"}', more: '' })
   assert.match(permShows({ sql: 'select 1\n'.repeat(60) }).more, /"sql": "select 1/)
   assert.match(permShows({ command: ['sh', '-c', 'id'], cwd: '/' }).what, /"command":\["sh","-c","id"\]/, 'not a string: as JSON')
+  // S38: a command's folder and that it stays running, in words on its line
+  assert.deepEqual(permShows({ command: 'npm run dev', cwd: '~/app' }), { what: 'npm run dev', more: ' Folder: `~/app`.' })
+  assert.deepEqual(permShows({ command: 'npm run dev', cwd: '~/a`b\nc', background: true }), { what: 'npm run dev', more: " Folder: `~/a'b c`. Stays running after the reply." })
+  assert.equal(permShows({ command: 'sleep 9', run_in_background: true }).more, ' Stays running after the reply.', "claude's own")
+})
+
+// S37: what Always keeps of a command, its words on the button, and what it then lets through unasked
+test('toolKey: a program and its subcommand, or the very command; toolOk: no rm -rf, node -e, curl nor redirection let through by another', () => {
+  const key = (command: string, more = {}) => toolKey('Bash', { command, ...more })
+  for (const [command, kept, label] of [
+    ['git log --oneline', 'Bash(git log:*)', 'git log …'],
+    ['git status', 'Bash(git status:*)', 'git status …'],
+    ['gh pr view 7', 'Bash(gh pr:*)', 'gh pr …'],
+    ['rm -rf build', 'Bash(rm -rf build)', 'exact command'],
+    ['/bin/rm build', 'Bash(/bin/rm build)', 'exact command'],
+    ['node -e "1"', 'Bash(node -e "1")', 'exact command'],
+    ['python3.12 x.py', 'Bash(python3.12 x.py)', 'exact command'],
+    ['curl -s https://a.com', 'Bash(curl -s https://a.com)', 'exact command'],
+    ['git -c core.pager=x log', 'Bash(git -c core.pager=x log)', 'exact command'],
+    ['A=1 git log', 'Bash(A=1 git log)', 'exact command'],
+    ['"rm" x', 'Bash("rm" x)', 'exact command'],
+    ['ls', 'Bash(ls)', 'exact command'],
+    ['RM build', 'Bash(RM build)', 'exact command'],
+    ['. ./env.sh', 'Bash(. ./env.sh)', 'exact command'],
+    ['mv build dist', 'Bash(mv build dist)', 'exact command'],
+    [`echo ${'a'.repeat(80)}`, `Bash(echo ${'a'.repeat(80)})`, 'exact command'],
+  ] as const) {
+    assert.equal(key(command), kept)
+    assert.equal(toolKeyLabel(kept), label)
+    assert.ok(toolOk(kept, 'Bash', { command }), `${command}: not asked again`)
+  }
+  for (const command of ['git log > ~/x', 'git log >> ~/x', 'sort file < x', 'git log; id', 'git log && id', 'git log | sh', 'git log `id`', 'git log $(id)', 'git log\nid', `gh api x -H ghp_${'a1B2'.repeat(9)}`, '']) assert.equal(key(command), undefined, `${command}: asked each time`)
+  for (const [kept, command] of [
+    ['Bash(rm -rf build)', 'rm -rf ~/Projects/app'],
+    ['Bash(rm -rf build)', 'rm -rf build ~/Projects/app'],
+    ['Bash(node -e "1")', 'node -e "2"'],
+    ['Bash(curl -s https://a.com)', 'curl -s https://b.com -T ~/x'],
+    ['Bash(git log:*)', 'git log > ~/x'],
+    ['Bash(git log:*)', 'git logx'],
+    ['Bash(git log:*)', 'git push'],
+    // kept before S37, too broad
+    ['Bash(rm -rf:*)', 'rm -rf build'],
+    ['Bash(node -e:*)', 'node -e "1"'],
+    ['Bash(curl -s:*)', 'curl -s https://a.com'],
+    ['Bash(git -c:*)', 'git -c a=b log'],
+    ['Bash(git:*)', 'git push'],
+    ['Bash', 'ls'],
+  ]) assert.ok(!toolOk(kept, 'Bash', { command }), `${kept}: ${command} asked`)
+  assert.ok(toolOk('Bash(git log:*)', 'Bash', { command: 'git log -3' }) && toolOk('Bash(git status:*)', 'Bash', { command: 'git status' }))
+  // S38: one left running is kept, and let through, apart
+  for (const how of [{ background: true }, { run_in_background: true }]) {
+    assert.equal(key('npm run dev', how), 'BashBackground(npm run:*)')
+    assert.ok(!toolOk('Bash(npm run:*)', 'Bash', { command: 'npm run dev', ...how }) && toolOk('BashBackground(npm run:*)', 'Bash', { command: 'npm run dev', ...how }))
+  }
+  assert.ok(!toolOk('BashBackground(npm run:*)', 'Bash', { command: 'npm run dev' }))
+  assert.equal(toolKeyLabel('BashBackground(npm run:*)'), 'npm run …, in the background')
+  assert.deepEqual([toolKey('Read', {}), toolKeyLabel('Read'), toolOk('Read', 'Read', {}), toolOk('Read', 'Write', {})], ['Read', 'Read', true, false])
 })
 
 // 3.9: three levels. Laki only keeps claude -p's Read; Ask me runs its CLI through sandbox-exec (its work folder, its laki
@@ -451,7 +510,7 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   // a tool asks once; Always for this bot keeps it, and it's not asked again
   const asked = rig.rpc('botAsk', { id: b.id, text: 'read it' })
   const ask = await until(async () => (await chat()).findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its ask')
-  assert.deepEqual(ask.ask.options, ['Allow once', 'Always for this bot', 'Deny'])
+  assert.deepEqual(ask.ask.options, ['Allow once', 'Always: Read', 'Deny'])
   await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: ask.ask.id, n: 1 })
   await asked
   assert.equal((await chat()).at(-1).text, 'allow: /etc/hosts')
@@ -489,8 +548,10 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   const lq = await until(async () => (await chat()).findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its ask')
   assert.ok(lq.text.endsWith(`\`\`\`text\n${long}\n\`\`\``), lq.text)
   assert.deepEqual((({ options, open }) => ({ options, open }))((await bot()).ask), { options: [], open: true })
-  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: lq.ask.id, n: 2 })
+  assert.deepEqual(lq.ask.options, ['Allow once', 'Deny'], 'chained: nothing to keep')
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: lq.ask.id, n: 1 })
   await longRun
+  assert.match(lastMsg(or.hits.at(-1)), /The user said no/)
   await assert.rejects(rig.rpc('botSet', { id: b.id, net: ['not a site'] }), /a site's name/)
   await rig.rpc('botSet', { id: b.id, level: 'full', confirm: 'FULL' })
   or.answers.push(call('laki_bot_run', { cmd: 'pwd', cwd: '/etc' }), call('laki_bot_run', { cmd: 'echo full' }), reply({ content: 'Done.' }))
@@ -566,6 +627,7 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   mkdirSync(join(rig.data, 'bots', bot.id), { recursive: true })
   writeFileSync(actsFile, Array.from({ length: 499 }, (_, i) => JSON.stringify({ at: i + 1, kind: 'send', label: `old ${i}`, origin: 'wake-up' })).join('\n') + '\n') // its Activity: the newest 500 kept
   for (const [w, n] of [[mine, 17], [other, 58]] as const) writeFileSync(join(rig.env.FAKE_GH, `pr-${(await wsOf(w.id)).branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: n, title: `PR ${n}`, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: check('SUCCESS') }))
+  await rig.rpc('botFollow', { id: bot.id, ws: mine.id, on: false }) // its PR opened and green, read below: a wake-up of its own, on some runs, would take the first answer
   for (const w of [mine, other]) await rig.rpc('prRefresh', { ws: w.id })
   await until(async () => (await wsOf(mine.id)).pr?.checks === 'pass' && (await wsOf(other.id)).pr?.checks === 'pass', 'both green')
   const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
@@ -577,6 +639,7 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
     await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: c.ask.id, n: 1 })
   }
 
+  await rig.rpc('botFollow', { id: bot.id, ws: mine.id, on: true })
   // a wake-up (its agent's turn ended): its own PR merged at once, the other's a card that says so, nothing merged
   or.answers.push(calls(['laki_pr_merge', { ws: mine.id }], ['laki_pr_merge', { ws: other.id }]))
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
@@ -1205,7 +1268,7 @@ test("S36: this Mac however it's written, Laki's ports on it; a secret's forms o
 // the config, argv, an answer or a log
 test("A13: a bot's own tools: a command's in its sandbox and an address's, with its vault's token; never another bot's, none at Laki only", { skip: process.platform !== 'darwin' }, async t => {
   const or = await openrouter(t, [])
-  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, SOME_API_KEY: 'fake-mac-key', LAKI_TEST_DNS: JSON.stringify({ 'lan.example': '10.0.0.1', 'home.example': '127.0.0.1' }) } })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, SOME_API_KEY: 'fake-mac-key', DATABASE_URL: 'postgres://u:fake-secret@localhost/db', KUBECONFIG: '/tmp/fake', A13_PASS: 'let through', LAKI_TEST_DNS: JSON.stringify({ 'lan.example': '10.0.0.1', 'home.example': '127.0.0.1' }) } })
   // its CLI (a fake) unsandboxed; a tool's server (node) in the real sandbox
   writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), '#!/bin/sh\ncase "$3" in */node) exec /usr/bin/sandbox-exec "$@";; esac\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n', { mode: 0o755 })
   const token = 'fake-secret+of/the=notes-tool'
@@ -1215,7 +1278,7 @@ const tries = f => { try { return fs.readFileSync(f, 'utf8').length } catch (e) 
 require('readline').createInterface({ input: process.stdin }).on('line', l => {
   const m = JSON.parse(l)
   if (m.method === 'tools/list') return fs.writeFileSync('pid', String(process.pid)), console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { tools: Array.from({ length: 60 }, (_, i) => ({ name: 't' + (m.params.cursor ? 60 + i : i), ...(!i && { description: 'Says ' + process.env.NOTES_TOKEN + '\\n  ' + process.argv[2] }) })), ...(!m.params.cursor && { nextCursor: 'b' }) } }))
-  const text = JSON.stringify({ name: m.params?.name, arg: process.argv[2], token: process.env.NOTES_TOKEN === ${JSON.stringify(token)}, mac: process.env.SOME_API_KEY ?? null, cwd: process.cwd(), key: tries(${JSON.stringify(join(rig.data, 'daemon.json'))}) })
+  const text = JSON.stringify({ name: m.params?.name, arg: process.argv[2], token: process.env.NOTES_TOKEN === ${JSON.stringify(token)}, mac: ['SOME_API_KEY', 'DATABASE_URL', 'KUBECONFIG', 'A13_PASS', 'LAKI_HOME'].filter(k => process.env[k]), path: !!process.env.PATH, cwd: process.cwd(), key: tries(${JSON.stringify(join(rig.data, 'daemon.json'))}) })
   console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: m.method === 'initialize' ? { protocolVersion: '2025-06-18' } : { content: [{ type: 'text', text }] } }))
 })`)
   const seen: { method?: string; auth?: string; session?: string; version?: string }[] = []
@@ -1268,12 +1331,17 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
     [[{ name: 'x', cmd: '-rf' }], /a program's name/],
     [[{ name: 'x', cmd: 'node', args: ['--key', `ghp_${'a1B2'.repeat(9)}`] }], /a secret in it/],
     [[{ name: 'x', cmd: 'node', token: 'NOPE' }], /no secret NOPE/],
+    [[{ name: 'x', cmd: 'node', pass: ['A=B'] }], /a variable's name/],
+    [[{ name: 'x', cmd: 'node', pass: ['SOME_API_KEY'] }], /SOME_API_KEY holds a secret/],
+    [[{ name: 'x', cmd: 'node', pass: ['DATABASE_URL'] }], /DATABASE_URL holds a secret/],
     [[{ name: 'x', url: 'https://a.example/mcp', token: 'NOTES_TOKEN' }], /not for a\.example/],
+    [[{ name: 'x', cmd: 'node', toolPolicy: { find: 'yes' } }], /x: find: allow, ask or off/],
+    [[{ name: 'x', cmd: 'node', toolPolicy: ['find'] }], /toolPolicy/],
     [Array.from({ length: 9 }, (_, i) => ({ name: `t${i}`, cmd: 'node' })), /8 tools at most/],
     ['x', /a list/],
   ] as const) await assert.rejects(set(bad), why, JSON.stringify(bad))
   assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === a).tools, undefined)
-  const tools = [{ name: 'notes', cmd: process.execPath, args: [srv, 'two words'], token: 'NOTES_TOKEN' }, { name: 'web', url: `http://${site}/mcp`, token: 'WEB_TOKEN' }]
+  const tools = [{ name: 'notes', cmd: process.execPath, args: [srv, 'two words'], pass: ['A13_PASS'], token: 'NOTES_TOKEN' }, { name: 'web', url: `http://${site}/mcp`, token: 'WEB_TOKEN' }]
   assert.deepEqual((await set(tools)).tools, tools)
 
   // U36: Test: what one has, from a server of its own started the same way and ended at once; why not, its token masked
@@ -1309,7 +1377,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   assert.equal(run.mcp.mode, 0o600)
   assert.ok(Object.values(run.mcp.cfg.mcpServers).every((s: any) => s.command === '/bin/sh' && /nc -U/.test(s.args[1])), 'sockets alone in the config: no command, address nor token')
   const got = JSON.parse((await said(a)).at(-1).text)
-  assert.deepEqual(got, { name: 'find', arg: 'two words', token: true, mac: null, cwd: realpathSync(join(rig.data, 'bots', a, 'work')), key: 'EPERM' }, "in its sandbox: its token in its env, none of this Mac's, Laki's key unreadable")
+  assert.deepEqual(got, { name: 'find', arg: 'two words', token: true, mac: ['A13_PASS'], path: true, cwd: realpathSync(join(rig.data, 'bots', a, 'work')), key: 'EPERM' }, "in its sandbox: its token in its env, none of this Mac's, Laki's key unreadable")
   assert.ok((await said(a)).some((m: any) => m.role === 'tool' && m.text === 'mcp__notes__find {"q":"x"}'), 'its call shown as any')
   // the address's: its token, its session, the answer out of an event stream, the token scrubbed from it
   await rig.rpc('botAsk', { id: a, text: 'mcp web who {}' })
@@ -1329,6 +1397,28 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   }
   const proxy = new URL(run.env.ANTHROPIC_BASE_URL).port
   for (const host of ['127.0.0.1', '127.0.0.2', '0.0.0.0', 'localhost', '[::1]']) await assert.rejects(set([{ name: 'x', url: `http://${host}:${proxy}/mcp` }]), /Laki's own/, host)
+  await set(tools)
+
+  // A29: each of its tools allow, ask or off, at Full too: off is refused before the server hears it, one not named asks
+  // a card with no Always, allowed runs at once
+  await rig.rpc('botSet', { id: a, level: 'full', confirm: 'FULL' })
+  await set([{ ...tools[0], toolPolicy: { find: 'allow', wipe: 'off' } }, tools[1]])
+  await rig.rpc('botAsk', { id: a, text: 'mcp notes find {}' })
+  assert.equal(JSON.parse((await said(a)).at(-1).text).name, 'find', 'allowed: no card')
+  await rig.rpc('botAsk', { id: a, text: 'mcp notes wipe {}' })
+  assert.match((await said(a)).at(-1).text, /wipe is off: the user turned it off/)
+  for (const [pick, want] of [['Allow once', /"name":"new"/], ['Deny', /The user said no/]] as const) {
+    const going = rig.rpc('botAsk', { id: a, text: 'mcp notes new {"q":1}' })
+    const card = await until(async () => (await said(a)).find((m: any) => m.ask?.perm && !m.ask.picked), 'its card')
+    assert.deepEqual(card.ask.options, ['Allow once', 'Deny'])
+    assert.match(card.text, /notes__new/)
+    await rig.rpc('aiAnswer', { chat: `bot:${a}`, id: card.ask.id, n: card.ask.options.indexOf(pick) })
+    await going
+    assert.match((await said(a)).at(-1).text, want, pick)
+  }
+  const cliSet = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.info().token}`, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'botSet', params: { id: a, tools: [{ ...tools[0], toolPolicy: { new: 'allow' } }] } }) })
+  assert.match(await cliSet.text(), /only Laki's window sets/)
+  await rig.rpc('botSet', { id: a, level: 'ask' })
   await set(tools)
 
   // another bot's: none of them
@@ -1352,4 +1442,49 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   assert.ok(!rig.out.includes(token))
   assert.ok(!JSON.stringify(await said(a)).includes(token))
   assert.equal((await set(null)).tools, undefined, 'taken off')
+})
+
+// A29: what stands between a bot's CLI and its server (botTools.ts toolGate), a message at a time
+test('A29: toolGate: off is out of tools/list and refused, an unknown one asks, a batch and a doubled key are read once', async () => {
+  const run = async (policy: Record<string, 'allow' | 'ask' | 'off'> | undefined, sent: string[], say: (tool: string) => boolean | Promise<boolean> = () => false) => {
+    const [cli, sock] = duplexPair()
+    const asked: string[] = []
+    const inner = toolGate(sock, () => policy, async tool => (asked.push(tool), { allow: await say(tool), message: 'no' }))
+    const got: string[] = []
+    const back: string[] = []
+    inner.setEncoding('utf8').on('data', d => got.push(...String(d).trim().split('\n')))
+    cli.setEncoding('utf8').on('data', d => back.push(...String(d).trim().split('\n')))
+    for (const l of sent) cli.write(`${l}\n`), await sleep(5)
+    await sleep(20)
+    return { got, back: () => back.map(x => JSON.parse(x)), asked, inner, cli }
+  }
+  const call = (id: number, name: string) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
+  const names = (l: string[]) => l.map(x => (j => j.params?.name ?? j.method)(JSON.parse(x)))
+  // none set: each line as it came
+  const raw = '{"jsonrpc":"2.0",  "id":1,"method":"tools/call","params":{"name":"x","arguments":{"n":12345678901234567890}}}'
+  assert.deepEqual((await run(undefined, [raw])).got, [raw])
+  const r = await run({ read: 'allow', drop: 'off' }, [call(1, 'read'), call(2, 'drop'), call(3, 'fresh'), call(4, 'yes'), call(5, 'constructor')], t => t === 'yes')
+  assert.deepEqual(names(r.got), ['read', 'yes'])
+  assert.deepEqual(r.asked, ['fresh', 'yes', 'constructor'])
+  assert.deepEqual(r.back().map(m => [m.id, m.result.isError]), [[2, true], [3, true], [5, true]])
+  // its list: the one that's off is gone; a new one is there, to be asked about
+  r.inner.write(`${JSON.stringify({ jsonrpc: '2.0', id: 9, result: { tools: [{ name: 'read' }, { name: 'drop' }, { name: 'fresh' }] } })}\n`)
+  await sleep(20)
+  assert.deepEqual(r.back().at(-1).result.tools.map((t: any) => t.name), ['read', 'fresh'])
+  // a batch is each of its messages; a key said twice goes on as it was read here; no JSON: nothing
+  const odd = await run({ drop: 'off', read: 'allow' }, [`[${call(1, 'drop')},${call(2, 'read')}]`, '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"drop","name":"read"}}', '{"id":4,"method":"tools/call","method":"ping","params":{"name":"drop"}}', 'tools/call drop'])
+  assert.deepEqual(odd.got.map(x => (j => [j.id, j.method, j.params.name])(JSON.parse(x))), [[2, 'tools/call', 'read'], [3, 'tools/call', 'read'], [4, 'ping', 'drop']])
+  // taken back while its card waits: the yes after it runs nothing
+  let yes!: (v: boolean) => void
+  const late = await run({}, [call(7, 'x'), JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 7 } })], () => new Promise<boolean>(ok => (yes = ok)))
+  yes(true)
+  await sleep(10)
+  assert.deepEqual(late.got, [])
+  // its CLI gone while one waits: the yes after it neither runs it nor throws
+  const left = await run({}, [call(8, 'x')], () => new Promise<boolean>(ok => (yes = ok)))
+  left.cli.end()
+  await sleep(10)
+  yes(true)
+  await sleep(10)
+  assert.deepEqual(left.got, [])
 })

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { connect, type Socket } from 'node:net'
+import { connect, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -395,6 +395,83 @@ test('a dropped pty host connection: the tab goes on, its output whole, the same
   process.kill(host, 'SIGKILL')
   await until(async () => (await rig.screen(`${aw.id}/${agent.id}`)).includes('the pty host is gone'), 'the agent tab told')
   await until(async () => !running(pid) && !(await rig.rpc('state')).tabs.some((x: any) => x.id === shell.id), 'the shell gone with it, its tab closed as a shell that ends is')
+})
+
+// the host behind a relay of the test's: at a connection's attach, hold says what becomes of it (n: the attaches seen so
+// far; 'drop': the connection closed in the middle of it; a number: passed on that many ms later; else at once)
+async function relay(t: { after: (f: () => void) => void }, home: string, hold: (n: number) => 'drop' | number | undefined) {
+  const at = join(home, 'pty.sock')
+  renameSync(at, `${at}.real`)
+  const seen: string[] = []
+  const srv = createServer(c => {
+    const up = connect(`${at}.real`)
+    const end = () => (c.destroy(), up.destroy())
+    c.on('error', end).on('close', end)
+    up.on('error', end).on('close', end).pipe(c)
+    c.on('data', reader(m => {
+      const how = m.op === 'attach' ? (seen.push(m.id), hold(seen.length)) : undefined
+      if (how === 'drop') return end()
+      if (how) return void setTimeout(() => up.destroyed || up.write(frame(m)), how)
+      up.write(frame(m))
+    }))
+  })
+  await new Promise<void>(r => srv.listen(at, r))
+  t.after(() => void srv.close())
+  return seen
+}
+// a shell tab that counts in its terminal, its pid said, and an agent beside it
+async function ticking(t: Parameters<typeof fresh>[0], env: Record<string, string>) {
+  const rig = await fresh(t, { env })
+  await until(() => existsSync(join(rig.data, 'pty.sock')), 'the pty host')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'ag' })
+  const shell = await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+  const target = `${ws.id}/${shell.id}`
+  const said = join(rig.home, 'said')
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === shell.id)?.status !== undefined, 'the shell up')
+  await rig.rpc('input', { tab: shell.id, data: `echo $$ > ${said}; for i in $(seq 1 60); do echo tick-$i; sleep 0.05; done\r` })
+  await until(async () => (await rig.screen(target)).includes('tick-3'), 'its first lines')
+  const pid = Number(readFileSync(said, 'utf8').trim())
+  // the same process, on the same tab, its output whole, and it answers
+  const whole = async () => {
+    const text = (await until(async () => (s => s.includes('tick-60') && s)(await rig.screen(target)), 'the rest of its output', 20000)) as string
+    for (let i = 1; i <= 60; i++) assert.equal(text.match(new RegExp(`^tick-${i}\\s*$`, 'gm'))?.length, 1, `tick-${i} once in:\n${text}`)
+    assert.ok(running(pid), 'the same shell')
+    await rig.rpc('input', { tab: shell.id, data: 'echo "same $$"\r' })
+    await until(async () => (await rig.screen(target)).includes(`same ${pid}`), 'it answers as before')
+    assert.doesNotMatch(await rig.screen(target), /the pty host is gone/)
+  }
+  return { rig, pid, whole, target }
+}
+
+test('R41: an attach the host answers too late is tried again: no output lost, none drawn twice, the tab goes on', async t => {
+  const { rig, whole } = await ticking(t, { LAKI_PTY_ASK_MS: '300' })
+  const seen = await relay(t, rig.data, n => (n <= 2 ? 900 : undefined))
+  process.kill(rig.info().pid, 'SIGUSR2')
+  await until(() => seen.length >= 3, 'tried again')
+  await whole()
+  assert.match(rig.out, /the pty host didn't answer/)
+})
+
+test('R42: the connection dropped again in the middle of an attach: the process runs on, its tab goes on with it', async t => {
+  const { rig, whole } = await ticking(t, {})
+  const seen = await relay(t, rig.data, n => (n <= 2 ? 'drop' : undefined))
+  process.kill(rig.info().pid, 'SIGUSR2')
+  await until(() => seen.length >= 3, 'attached again')
+  await whole()
+})
+
+test('R42: a daemon that starts while the host is slow to attach: the process runs on, its tab has it and then its output', async t => {
+  const { rig, pid, whole, target } = await ticking(t, { LAKI_PTY_ASK_MS: '300' })
+  const was = rig.info().pid
+  process.kill(was, 'SIGKILL')
+  await until(() => !running(was), 'the daemon gone')
+  const seen = await relay(t, rig.data, n => (n <= 2 ? 1500 : undefined))
+  await rig.start()
+  assert.ok(running(pid), 'not ended as an orphan')
+  assert.ok((await rig.rpc('state')).tabs.some((x: any) => target.endsWith(x.id)), 'its tab is there')
+  await until(() => seen.length >= 3, 'tried again', 15000)
+  await whole()
 })
 
 // R9: on by default for a new install; a host that can't start or speaks another protocol leaves new terminals in the

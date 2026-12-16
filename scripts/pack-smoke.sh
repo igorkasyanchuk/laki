@@ -46,6 +46,13 @@ if [ "$(uname)" = Darwin ]; then
   else
     echo "laki-haptic: not in this build (no swiftc at pack): no trackpad taps"
   fi
+  MODEL="$APP/Contents/MacOS/laki-model" # quick asks on Apple's model (native/laki-model.swift)
+  if [ -x "$MODEL" ]; then
+    echo '{"op":"status"}' | "$MODEL" 2>/dev/null | grep -q '"state"' || { echo "laki-model doesn't say its state: $MODEL"; exit 1; }
+    echo "laki-model: $(echo '{"op":"status"}' | "$MODEL" 2>/dev/null)"
+  else
+    echo "laki-model: not in this build (no macOS 26 SDK at pack): no quick asks on Apple's model"
+  fi
 fi
 laki() { ELECTRON_RUN_AS_NODE=1 "$NODEBIN" "$RES/cli.js" "$@"; }
 ELECTRON_RUN_AS_NODE=1 "$NODEBIN" "$RES/daemon.js" > "$H/daemon.out" 2>&1 &

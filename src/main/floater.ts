@@ -7,7 +7,7 @@ import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { followDelay, FOLLOW_MS } from '../shared/island.ts'
-import { type CardEvent, type CardLife, cardQueue, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
+import { type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
@@ -257,7 +257,7 @@ export function placeFloater() {
   const d = notch ? islandScreen() : undefined
   // hidden: the + closes too, its stack or menu (a hidden panel's page gets no visibilitychange); the island also while
   // nothing runs, waits or is done (idle recent ones don't keep it up) and over a full-screen app
-  if ((notch ? !floats.items.some(f => f.status !== 'idle') : !floats.items.length && !floats.add) || front || parked || shooting || (d && fullScreen(d) && !menuBarHides())) return void (fold(), pinned.tab && pinGo({ kind: 'esc' }), floater?.isVisible() && floater.webContents.send('floater-menu', false), floater?.hide(), card?.hide(), menu?.close(), (hover = null))
+  if ((notch ? !floats.items.some(f => f.status !== 'idle') && !floats.flow?.ask : !floats.items.length && !floats.add) || front || parked || shooting || (d && fullScreen(d) && !menuBarHides())) return void (fold(), pinned.tab && pinGo({ kind: 'esc' }), floater?.isVisible() && floater.webContents.send('floater-menu', false), floater?.hide(), card?.hide(), menu?.close(), (hover = null))
   if (!floater) {
     try {
       barAt = home ??= JSON.parse(readFileSync(floaterFile(), 'utf8'))
@@ -310,7 +310,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.follow === true && { follow: true }),
     ...(o.aiShow === true && { aiShow: true }),
     ...(o.explain === true && { explain: true }),
-    ...(o.flow && typeof o.flow === 'object' && Number.isInteger(o.flow.n) && o.flow.n > 0 && { flow: { n: Math.min(99, o.flow.n), asks: o.flow.asks === true, tip: String(o.flow.tip ?? '').slice(0, 400) } }),
+    ...(o.flow && typeof o.flow === 'object' && Number.isInteger(o.flow.n) && o.flow.n > 0 && { flow: { n: Math.min(99, o.flow.n), asks: o.flow.asks === true, tip: String(o.flow.tip ?? '').slice(0, 400), ...((a => a.length && { ask: a })(flowAsksOk(o.flow.ask)) || {}) } }),
     ...(o.route && typeof o.route === 'object' && Array.isArray(o.route.projects) && { route: { projects: o.route.projects.slice(0, 200), aiWord: typeof o.route.aiWord === 'string' ? o.route.aiWord.slice(0, 40) : undefined, fixes: typeof o.route.fixes === 'string' ? o.route.fixes.slice(0, 20000) : undefined, note: o.route.note !== false, todo: o.route.todo !== false } }),
   }
   if (!floats.follow) (clearTimeout(followT), (followT = undefined))
@@ -339,7 +339,7 @@ const floatState = () => JSON.stringify(floats.items.map(x => [x.tab, x.status])
 // card: the session list, until the pointer is on neither
 let pill: Rect | null = null
 let flush = false // the island's screen has a notch: its card grows out of the pill, one shape (cardRect)
-let isl: { tab: string; life: CardLife; list?: boolean; i: number } | null = null // the card that shows
+let isl: { tab: string; flow?: string /* B8: a run's question, by its id */; life: CardLife; list?: boolean; i: number } | null = null // the card that shows
 let islTick: NodeJS.Timeout | undefined
 let islSent = '' // what the shown card was last sent: the same again isn't (its reply box keeps what you type)
 // the menu bar set to hide on its own: every screen's work area is all of it, so placeFloater can't tell a full-screen
@@ -398,7 +398,19 @@ function island(tab: string, list = false) {
   const same = isl && isl.tab === tab && !!isl.list === list
   isl = { tab, list, i: Math.max(0, q.findIndex(x => x.tab === tab)), life: same ? isl!.life : { kind, shownAt: Date.now(), over: false, touched: false } }
   const msg = list ? { list: floats.items } : { f, i: isl.i, n: q.length, ...(floats.explain && f?.status === 'waiting' && f.ask?.tool === 'Bash' && { explain: true }) }
-  if (same && JSON.stringify(msg) === islSent) return
+  islSend(msg, !!same)
+}
+// B8: a workflow run's question (the pill's chip's click; the next one once it's answered): its choices, flow-pick
+function islandFlow(id?: string) {
+  const l = floats.flow?.ask ?? []
+  const i = Math.max(0, l.findIndex(x => x.id === id))
+  if (!card || card.isDestroyed() || !pill || !l[i]) return fold()
+  const same = isl?.flow === l[i].id
+  isl = { tab: '', flow: l[i].id, i, life: same ? isl!.life : { kind: 'ask', shownAt: Date.now(), over: false, touched: false } }
+  islSend({ flow: l[i], i, n: l.length }, same)
+}
+function islSend(msg: object, same: boolean) {
+  if (!card || card.isDestroyed() || (same && JSON.stringify(msg) === islSent)) return
   islSent = JSON.stringify(msg)
   clearInterval(islTick)
   islTick = setInterval(() => islandEv('tick'), 500)
@@ -407,6 +419,8 @@ function island(tab: string, list = false) {
 function islandEv(ev: CardEvent | 'next' | 'prev') {
   if (!isl) return
   if (ev === 'next' || ev === 'prev') {
+    const l = floats.flow?.ask ?? []
+    if (isl.flow) return void (l.length && islandFlow(l[(isl.i + (ev === 'next' ? 1 : l.length - 1)) % l.length].id))
     const q = cardQueue(floats.items)
     return q.length && void island(q[(isl.i + (ev === 'next' ? 1 : q.length - 1)) % q.length].tab)
   }
@@ -438,6 +452,7 @@ function islandFloats() {
   if (open && !(isl && !isl.list && isl.life.kind === 'ask' && open.status !== 'waiting')) return island(open.tab)
   if (!isl) return
   if (isl.list) return island('', true)
+  if (isl.flow && floats.flow?.ask) return islandFlow(isl.flow) // its new question, or the next run's
   const now = floats.items.find(x => x.tab === isl!.tab)
   if (now && (now.status === 'waiting' || now.status === 'done')) return island(isl.tab) // its new text
   const next = cardQueue(floats.items).find(x => x.status === 'waiting')
@@ -455,6 +470,7 @@ ipcMain.on('island-ev', (e, ev: unknown) => {
   if (!(card && e.sender === card.webContents) && !(floater && e.sender === floater.webContents)) return
   if (ev === 'focus') return void (card && !card.isDestroyed() && card.focus()) // the pointer on it: its keys (1-9, Esc) without bringing Laki forward
   if (ev === 'pill') return void (isl || (floats.items.length && island('', true))) // a hover on the pill: the list, unless a card shows
+  if (ev === 'flow') return isl?.flow ? fold() : islandFlow() // the chip's click: again, it closes
   if (ev === 'enter' || ev === 'leave' || ev === 'esc' || ev === 'next' || ev === 'prev') islandEv(ev)
   if (ev === 'leave' && isl?.list) setTimeout(() => isl?.list && islandEv('tick'), 300) // across the gap from the pill to it
 })
@@ -470,6 +486,21 @@ ipcMain.handle('island-explain', async (e, tab: unknown) => {
   } catch (err) {
     return { err: (err as Error).message }
   }
+})
+// B8: a run's choice, from its card or said to the talk pill: only one floats.flow has, its question as it was shown. Said:
+// an Ask you's a word may answer, and no agent's ask waiting (flowSpoken; a confirm's is a click's alone)
+ipcMain.handle('flow-pick', async (e, id: unknown, n: unknown, q: unknown) => {
+  const said = fromTalk(e)
+  if (!said && !(card && !card.isDestroyed() && e.sender === card.webContents && floats.at === 'notch')) return { error: 'not its card' }
+  const f = floats.flow?.ask?.find(x => x.id === id)
+  if (!f || f.q !== q || typeof n !== 'number' || f.options[n] === undefined) return { error: 'it asks something else now' }
+  if (said && (f.kind !== 'ask' || !f.quick || f.options.length !== 2 || floats.noAnswers || talkList().some(x => x.status === 'waiting'))) return { error: 'answer it in Laki' }
+  return rpc('flowAnswer', { id: f.id, n, q: f.q }).then(() => ({}), (err: Error) => ({ error: err.message }))
+})
+// its run's page
+ipcMain.on('flow-open', (e, id: unknown) => {
+  const f = card && !card.isDestroyed() && e.sender === card.webContents ? floats.flow?.ask?.find(x => x.id === id) : undefined
+  if (f) fold(), app.focus({ steal: true }), openLink(f.to)
 })
 // a card's or the reply window's choice of an agent's menu: its n and label (refused once the menu changed)
 ipcMain.handle('floater-answer', async (e, tab: unknown, n: unknown, label: unknown) => {
@@ -795,7 +826,7 @@ export function talk() {
     const list = talkList()
     talkTo = new Set(list.map(f => f.tab))
     talkReady = talkW === w
-    w.webContents.send('talk', { ...(floats.speech && speechBin() && { speech: floats.speech }), ...(floats.talkConvo && { convo: true }), answers: !floats.noAnswers, ...(floats.talkCards && { cards: true }), ...(floats.earcons && { earcons: true }), list, to: (floats.talkAi || floats.talkConvo) && floats.ai ? AI_TO : talkDefault(list, talkLast), ai: floats.ai, colors: floats.colors, mic: mac ? systemPreferences.getMediaAccessStatus('microphone') : 'granted', smoke: !!smoke, route: routeFor(), ...(talkSel && { selection: { label: selLabel(talkSel), head: talkSel.split('\n')[0].slice(0, 120) } }) })
+    w.webContents.send('talk', { ...(floats.speech && speechBin() && { speech: floats.speech }), ...(floats.talkConvo && { convo: true }), answers: !floats.noAnswers, ...((f => f && { run: f })(floats.flow?.ask?.find(x => x.kind === 'ask' && x.quick && x.options.length === 2))), ...(floats.talkCards && { cards: true }), ...(floats.earcons && { earcons: true }), list, to: (floats.talkAi || floats.talkConvo) && floats.ai ? AI_TO : talkDefault(list, talkLast), ai: floats.ai, colors: floats.colors, mic: mac ? systemPreferences.getMediaAccessStatus('microphone') : 'granted', smoke: !!smoke, route: routeFor(), ...(talkSel && { selection: { label: selLabel(talkSel), head: talkSel.split('\n')[0].slice(0, 120) } }) })
     w.show()
     w.focus() // its keys (Tab, ⏎, Esc) without bringing Laki's window forward (a panel)
   })

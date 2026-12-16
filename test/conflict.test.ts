@@ -1,0 +1,37 @@
+// F17: a conflicted file's markers (shared/conflict.ts): read into places, written back with each one's pick
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parseConflict, placesIn, type Take, takeParts, takeText } from '../src/shared/conflict.ts'
+
+const take = (text: string, ...t: Take[]) => takeParts(parseConflict(text)!, t)
+
+test('parseConflict: merge and diff3 markers, two places, the lines around them', () => {
+  const text = 'a\n<<<<<<< HEAD\nmine 1\n=======\ntheirs 1\ntheirs 2\n>>>>>>> main\nb\n<<<<<<< HEAD\n||||||| 1a2b3c4\nwas\n=======\nnew\n>>>>>>> main\n'
+  const parts = parseConflict(text)!
+  assert.deepEqual(parts, ['a\n', { mine: 'mine 1\n', theirs: 'theirs 1\ntheirs 2\n', line: 2 }, 'b\n', { mine: '', base: 'was\n', theirs: 'new\n', line: 9 }])
+  assert.equal(take(text, 'mine', 'theirs'), 'a\nmine 1\nb\nnew\n')
+  assert.equal(take(text, 'both', 'mine'), 'a\nmine 1\ntheirs 1\ntheirs 2\nb\n')
+  assert.equal(take(text, { text: 'edited\n' }, 'both'), 'a\nedited\nb\nnew\n')
+  assert.equal(take(text, 'mine'), undefined, 'one not picked yet')
+  // a rebase: git's first side is the branch it goes onto, yours the second
+  assert.deepEqual(placesIn(parseConflict(text, true)!).map(p => [p.mine, p.theirs]), [['theirs 1\ntheirs 2\n', 'mine 1\n'], ['new\n', '']])
+})
+
+test('parseConflict: CRLF kept, no newline at the end, a ======= that is text', () => {
+  const crlf = 'a\r\n<<<<<<< HEAD\r\nx\r\n=======\r\ny\r\n>>>>>>> main\r\nz'
+  assert.deepEqual(placesIn(parseConflict(crlf)!), [{ mine: 'x\r\n', theirs: 'y\r\n', line: 2 }])
+  assert.equal(take(crlf, 'mine'), 'a\r\nx\r\nz')
+  assert.equal(take(crlf, 'both'), 'a\r\nx\r\ny\r\nz')
+  const end = '<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> main' // the last marker the file's last bytes
+  assert.equal(take(end, 'theirs'), 'y\n')
+  assert.equal(takeText({ mine: 'x', theirs: 'y\r\n', line: 1 }, 'both'), 'x\r\ny\r\n', "a side with no newline doesn't run into the other")
+  const md = 'Title\n=======\n\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> main\nEnd\n=======\n'
+  assert.deepEqual(parseConflict(md), ['Title\n=======\n\n', { mine: 'x\n', theirs: 'y\n', line: 4 }, 'End\n=======\n'])
+  assert.deepEqual(parseConflict('no markers\n========\n'), ['no markers\n========\n'])
+  assert.deepEqual(parseConflict(''), [])
+})
+
+test("parseConflict: markers that can't be read for sure: none, never a guess", () => {
+  for (const bad of ['<<<<<<< HEAD\nx\n', '<<<<<<< HEAD\nx\n=======\ny\n', '<<<<<<< HEAD\nx\n>>>>>>> main\n', 'x\n>>>>>>> main\n', '<<<<<<< a\n<<<<<<< b\n=======\n>>>>>>> b\n=======\n>>>>>>> a\n', '<<<<<<< HEAD\nTitle\n=======\nx\n=======\ny\n>>>>>>> main\n'])
+    assert.equal(parseConflict(bad), undefined, bad)
+})

@@ -257,7 +257,12 @@
   clickable and focusable: `island-ev` `focus` as the pointer presses on it (a pass leaves the keyboard where it was), its keys 1-9, ←→, Esc), `islandEv` the
   pointer's `enter`/`leave`/`esc`/`next`/`prev` and the 500 ms tick; a hover on the pill (`pill`) the session list,
   folded once the pointer is on neither. floater.ts' `pillRender` (bars, `.isl-*`; the workflow runs going as a chip,
-  `.isl-flow`: App's opts `flow`, shared/island.ts `flowChip`, amber when one asks you) and `islandPage` (`#island`: a
+  `.isl-flow`: App's opts `flow`, shared/island.ts `flowChip`, amber when one asks you; B8: with its `ask` (the runs of nextStep.ts `flowWaits`, as
+  `FlowAsk`s, checked by `flowAsksOk`) a button: `island-ev` `flow`, main's `islandFlow`, floater.ts' `flowCard`; a
+  choice is `flow-pick` with the question as shown, `flowAnswer`'s `q`; another question drawn in its place holds its
+  buttons 600 ms, for a double click to end. The talk pill's yes or no answers one with no agent's ask waiting: `run`,
+  talk.ts `flowSpoken`, an *Ask you* of two choices that `quick` allows, never a confirm's; shown 2 s, then `flow-pick`,
+  which checks it all again) and `islandPage` (`#island`: a
   command ask's ? and E (`explainEl`, main's `island-explain`), an
   ask's options through `floater-answer` with n and label, a permission's `permVerb` and command, a finished one's
   `plainLines`, `tookText`, `replyBox` (`voice-send` from the card window), *Review changes*: `floater-open` with

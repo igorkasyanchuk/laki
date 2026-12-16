@@ -393,7 +393,7 @@ test("events that come together for one agent's tab: one message, held a moment;
   assert.equal(await post('d-1'), 202)
   const two = await until(async () => (x => x.length === 2 && x)(await runs()), 'both tasks ran')
   assert.match(two.map((x: any) => x.what).sort().join('\n'), /^webhook gh \(issues\): to its tab, claude, with any events in the next 0\.6 s as one message\nwebhook gh \(issues\): with 1 other event in one message to its tab, claude$/)
-  const screen = String(await until(async () => (x => /2 events: webhook gh \(issues\); webhook gh \(issues\)/.test(x) && x)(await rig.screen(tab.id)), 'one message', 8000))
+  const screen = String(await until(async () => (x => /2 events: webhook gh \(issues\); webhook gh \(issues\)[^]*## 2\./.test(x) && x)(await rig.screen(tab.id)), 'one message, typed to its end', 8000))
   assert.match(screen, /## 1\. webhook gh \(issues\)[^]*## 2\. webhook gh \(issues\)/)
   await until(async () => (await runs()).every((x: any) => x.state === 'done'), 'both runs end with its turn')
   // while it works: the next ones wait in its queue as one message, and later ones join it

@@ -27,6 +27,7 @@ async function shipRig(t: any, env: Record<string, string> = {}) {
   const remote = join(rig.home, 'remote.git')
   execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
   execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('settingsSet', { bgRefresh: false }) // no PR scan meanwhile, nor one begun as the project's added: fake gh's #42 would be the gate's pr (a loaded run's race)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   return { rig, remote, p }
 }
@@ -41,7 +42,6 @@ const pushed = (remote: string, branch: string) => {
 
 test('gates: a no holds a ship (nothing pushed), says why, gate.held; ok lets it through; the CLI exits 1; force is yours only', async t => {
   const { rig, remote, p } = await shipRig(t)
-  await rig.rpc('settingsSet', { bgRefresh: false }) // no PR scan meanwhile: fake gh's #42 would be the gate's pr (a loaded run's race)
   gate(rig, 'g', ['ship'])
   make(rig, 'seen', { name: 'seen', on: { 'gate.held': 'keep' }, actions: { keep: `cat > "${rig.env.HOME}/held.json"` } })
   await on(rig, 'g', 'seen')

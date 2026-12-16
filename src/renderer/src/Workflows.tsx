@@ -12,6 +12,7 @@ import { ago } from '../../shared/widget'
 import { schemaFields } from '../../shared/jsonSchema'
 import { Grouped } from './Schedules'
 import { queueOrder, barsOf, EACH_MAX, ACTIONS, leftWords, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, bypassIn, permOf, permWords, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, blockName, branchLabel, type Block, type BlockKind, check, type Calls, hints, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, runOf, SESSIONS, toFile, WAITS, WHERES, OUT_NAME, OUT_TAKEN, RUNS_AT_ONCE, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, trustSays, type TrustLine, pauseText, type WorkHours, type PortableInput } from '../../shared/workflow'
+import { FLOW_WHY } from '../../shared/island'
 import { budgetFix, simTrace } from '../../shared/workflow'
 import type { Past } from '../../shared/workflow'
 import { tabAgent } from '../../shared/install'
@@ -2060,7 +2061,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
           <div className="wf-ask-q">
             <Icon name="help" size={14} />
             <b>{asking.kind === 'agent-ask' ? `${blockName(blockIn(r, r.cur) ?? { id: r.cur ?? '', kind: 'agent' })} asks: ${asking.question}` : asking.question}</b>
-            <span className="wf-hint">{asking.kind === 'sim' ? 'simulated: pick the way it goes' : asking.kind === 'confirm' ? 'before it does something others see' : asking.kind === 'stuck' ? 'it can’t go on by itself' : asking.kind === 'decide' ? 'the model isn’t sure' : asking.kind === 'agent-ask' ? (asking.ns.length ? 'its agent waits: a pick here answers in its tab' : 'its agent waits: answer it in its tab') : ''}</span>
+            <span className="wf-hint">{asking.kind === 'sim' ? 'simulated: pick the way it goes' : asking.kind === 'agent-ask' ? (asking.ns.length ? 'its agent waits: a pick here answers in its tab' : 'its agent waits: answer it in its tab') : (FLOW_WHY[asking.kind] ?? '')}</span>
             {asking.kind === 'ask' && asking.until && asking.fallback && <Countdown until={asking.until} then={`it takes ${asking.fallback}`} />}
           </div>
           {'show' in asking && asking.show && (

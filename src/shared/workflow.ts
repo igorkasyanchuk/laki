@@ -1122,10 +1122,11 @@ export function flowVars(wf: Workflow): FlowVar[] { // yours, {{vars.NAME}}, are
   ]
   for (const b of wf.blocks.flatMap(x => [x, ...(x.children ?? [])])) {
     const at = (n: string, what: string) => out.push({ name: `steps.${b.id}.${n}`, what, from: b.id })
-    if (b.kind === 'call') at('output', 'its end’s words; and each name its blocks give (out:)')
+    if (b.kind === 'call') at('output', 'its end’s words; and each name its blocks give (out:), its last JSON answer too (json, json.<field>)')
     if (b.kind === 'each') {
       at('count', 'how many items it ran'), at('failed', 'how many of them failed (continue: yes)')
       at('items[0].output', 'an item’s (0 the first): its last block’s answer or output; and each name its blocks give (out:)')
+      for (const f of (x => (x ? schemaFields(x.schema!) : []))(b.children?.findLast(x => x.schema))) at(`items[0].${f.name}`, f.what)
       const as = b.as || 'item'
       out.push({ name: as, what: 'the item, inside it (a JSON object’s fields too: ' + `${as}.<field>)`, from: b.id })
     }
@@ -1299,8 +1300,37 @@ export const METERED = ['claude', 'codex']
 export const unmetered = (wf: Workflow, presets: { name: string; agent?: string }[] = []) => [...new Set(wf.blocks.filter(b => b.kind === 'agent').map(b => presets.find(p => p.name === (b.agent || 'claude'))?.agent ?? (b.agent || 'claude')))].filter(a => a !== 'command' && !METERED.includes(a))
 // the editor's hints (not problems: it runs as it is): an agent that acts without asking on outside text; a $ budget
 // that can't see some agents' turns
+// W11: the JSON answer (json and json.<field>: X22) the last of these blocks that has one gave, under another's name too
+// (to: a for-each item's steps.<id>.items[n], a call's steps.<id>), as variables to add; left: the run's decisions, the last
+// of them by when each left (a loop back runs an earlier block again)
+export function jsonOf(vars: Record<string, string>, blocks: Pick<Block, 'id' | 'kind' | 'schema'>[], to: string, left: Pick<Decision, 'block'>[] = []): Record<string, string> {
+  const leftAt = (id: string) => left.findLastIndex(d => d.block === id)
+  const b = [...blocks].sort((x, y) => leftAt(x.id) - leftAt(y.id)).findLast(x => (x.schema || x.kind === 'call') && vars[`steps.${x.id}.json`])
+  if (!b) return {}
+  const at = `steps.${b.id}.`
+  return Object.fromEntries(Object.entries(vars).flatMap(([k, v]) => (k === `${at}json` || k.startsWith(`${at}json.`) ? [[`${to}.${k.slice(at.length)}`, v]] : [])))
+}
+// W16: yes and no in the languages Laki hears them in (talk.ts): a schema's true-or-false field is never one of them
+const SAID: Record<'true' | 'false', string[]> = { true: ['yes', 'y', 'так', 'да', 'ja', 'sí', 'si', 'oui', 'tak', 'sim', 'はい', '是'], false: ['no', 'n', 'ні', 'нет', 'nein', 'non', 'nie', 'não', 'いいえ', '否', '不'] }
+// the If's and Case's tests of such a field against one of those words: none ever holds (or always doesn't)
+export function boolTests(wf: Workflow): string[] {
+  const all = wf.blocks.flatMap(x => [x, ...(x.children ?? [])])
+  const isBool = (of = '') => {
+    const [, id, field] = /^steps\.([^.]+)\.(?:items\[\d+\]\.)?(json\..+)$/.exec(of) ?? []
+    const b = all.find(x => x.id === id)
+    const schema = (b?.kind === 'each' ? b.children?.findLast(x => x.schema) : b)?.schema
+    return !!schema && /^true or false( or null)?(, optional)?$/.test(schemaFields(schema).find(f => f.name === field)?.what ?? '')
+  }
+  return wf.blocks.flatMap(b => {
+    const tests = b.kind === 'choice' ? [{ of: b.of, test: b.test, value: b.value ?? '' }] : b.kind === 'case' ? (b.options ?? []).flatMap(o => (br => (br && br !== 'else' ? [{ of: br.of ?? b.of, test: br.test, value: br.value }] : []))(branchOf(o.label))) : []
+    return tests.flatMap(t => {
+      const want = (['true', 'false'] as const).find(k => SAID[k].includes(bare(t.value)))
+      return want && ['equals', 'contains', 'matches'].includes(t.test ?? '') && isBool(t.of) ? [`${blockName(b)}: ${t.of} is true or false, never "${t.value.trim()}": test it with equals "${want}"`] : []
+    })
+  })
+}
 export function hints(wf: Workflow, presets: (Pick<Preset, 'name' | 'perm'> & { agent?: string })[] = []): string[] { // presets: a profile's mode when the block and the head give none
-  const out: string[] = []
+  const out = boolTests(wf)
   const blind = unmetered(wf, presets)
   if (wf.budget?.usd && blind.length) out.push(`budget: ${dollars(wf.budget.usd)} leaves out ${blind.join(', ')}'s turns: Laki can't read what ${blind.length > 1 ? 'they' : 'it'} cost`)
   const permIn = (x: Block) => permOf(wf, x) ?? presets.find(p => p.name === (x.agent || 'claude'))?.perm
@@ -1503,11 +1533,27 @@ export function simTrace(r: Pick<FlowRun, 'flow' | 'decisions' | 'sim' | 'cur'>)
   return { visited, skipped: r.flow.blocks.filter(b => !seen.has(b.id)).map(b => b.id) }
 }
 export const SHOWN_MAX = 512 << 10 // a Show you's body
-export type FlowView = Omit<FlowRun, 'flow' | 'log' | 'decisions' | 'vars' | 'tabs' | 'resume' | 'shown' | 'inner' | 'calls' | 'par' | 'spans' | 'each'> & { name: string; block?: string; decisions: number; last?: Decision; steps?: number } // the view's: the details come from flowGet; steps: its blocks (U15: the Dock's progress)
+export type FlowView = Omit<FlowRun, 'flow' | 'log' | 'decisions' | 'vars' | 'tabs' | 'resume' | 'shown' | 'inner' | 'calls' | 'par' | 'spans' | 'each'> & { name: string; block?: string; decisions: number; last?: Decision; steps?: number; quick?: true /* quickWait: a word may answer it */ } // the view's: the details come from flowGet; steps: its blocks (U15: the Dock's progress)
+// M6: may a button in Telegram (or a word said: B8) answer a run's wait: an Ask you's choices, or a breakpoint's, when
+// neither they nor the question say a word of these; never a Confirm's, a stuck run's or an unsure decision's.
+// ponytail: English words; a choice in another language is held back by where it leads alone (quickWait)
+const RISKY_PICK = /ship|approv|merge|archiv|delet|push|send|deploy|publish|release/i
+export const safeFlowButtons = (w: { kind: string; question?: string; options?: string[]; brk?: unknown }) => (w.kind === 'ask' || (w.kind === 'hold' && !!w.brk)) && ![w.question ?? '', ...(w.options ?? [])].some(x => RISKY_PICK.test(x))
+// the same for a run, and no answer goes straight to an action others see (OUTWARD), whether that one asks first or not:
+// one inside a for-each too, and a called workflow, whose blocks aren't known here
+const outward = (b?: Block): boolean => !!b && (b.kind === 'call' || (b.kind === 'action' && OUTWARD.includes(b.action ?? '')) || (b.children ?? []).some(outward))
+export function quickWait(r: Pick<FlowRun, 'flow' | 'cur' | 'wait' | 'inner'>): boolean {
+  const w = r.wait
+  if (!w || !safeFlowButtons(w)) return false
+  const all = [...r.flow.blocks, ...(r.inner ?? [])].flatMap(x => [x, ...(x.children ?? [])])
+  const at = (id?: string) => all.find(x => x.id === id)
+  const next = w.kind === 'hold' ? [at(r.cur)] : (at(r.cur)?.options ?? []).map(o => at(o.to))
+  return !next.some(outward)
+}
 export const flowView = ({ flow, log, decisions, vars, tabs, resume, shown, inner, calls: _c, par: _p, spans: _s, each: _e, ...r }: FlowRun): FlowView => {
   const b = flow.blocks.find(x => x.id === r.cur) ?? inner?.find(x => x.id === r.cur) ?? [...flow.blocks, ...(inner ?? [])].flatMap(x => (x.kind === 'each' ? (x.children ?? []) : [])).find(x => x.id === r.cur)
   const wait = r.wait && 'show' in r.wait ? { ...r.wait, show: undefined } : r.wait // an agent's whole answer: flowGet has it
-  return { ...r, wait, name: flow.name, steps: flow.blocks.length, block: b && blockName(b), decisions: decisions.length, last: decisions.at(-1), ...(r.sim && { sim: { ...r.sim, sent: [] } }) } // a simulation's sent: flowGet's
+  return { ...r, wait, name: flow.name, steps: flow.blocks.length, ...(quickWait({ flow, cur: r.cur, wait: r.wait, inner }) && { quick: true as const }), block: b && blockName(b), decisions: decisions.length, last: decisions.at(-1), ...(r.sim && { sim: { ...r.sim, sent: [] } }) } // a simulation's sent: flowGet's
 }
 
 // the format in words: MCP's laki_workflow_write and Laki AI's guide to writing one
@@ -1538,12 +1584,12 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - decide: <a decision model: typesafe/jev-1.13 (the default), openai/gpt-6-luna-decisions, microsoft/microsoft-decision-1, ~perplexity/pplx-decider-latest, cloudflare/clef> · sure: 0.7, the state it judges as "> " lines (JSON with {{vars}}, values escaped; none: the block before's answer or output), then "question: <name> · yes/no|choice|score · <what it asks>" lines (yes/no is the API's noul: how true), each with its lines indented under it: yes/no's "  yes: <what yes means>" and "  no: …", a choice's "  <option>: <what it means>", a score's "  - <level>" lowest first. One call to OpenRouter's Decisions API: no text, probabilities. Each answer is {{steps.<id>.<name>}} (yes or no; the option; the level's number), with .p (its probability), .confidence, .score, .level (a score's words); {{steps.<id>.answers}} all of it as JSON. Under sure (yes/no between 1-sure and sure; a choice or score less confident) it asks the user. Its ways out: "ok: <block>" and "error: <block>", then route with a case (numbers, JS); or "route: <a question's name>" and a line per answer of it: "- yes → <block>", "- no → <block>", "- <option> → <block>", "- <level number> → <block>" (and error:).
 - webhook: <https URL (http only to localhost)> · method: POST|PUT|PATCH|GET|DELETE (POST unless said), "header: Name: value" lines ({{env.NAME}}: Settings' or the project's env, for a secret), the body as "> " lines (JSON when it starts with { or [: values go in escaped), or "from: <a file of the workspace>" sent as it is; no body: the run's variables as JSON. Exits ok (2xx), error (a redirect too: not followed). {{steps.<id>.status}}, {{steps.<id>.output}}: the response.
 - parallel: all|any, then ${PAR_MIN} to ${PAR_MAX} blocks indented under it, each "  ## <id>" and its own lines indented the same: run:, llm: or webhook: blocks (no agent, ask or parallel inside one, for now), with no ways out of their own. They start together, each with its own {{steps.<child>.*}}. all: ok once every one is ok, fail at the first that fails (the rest are stopped); any: ok with the first that's ok (the rest are stopped), fail when all failed. Exits ok, fail.
-- each: <a list: {{steps.<id>.answer}}, {{steps.<id>.output}}…, a JSON list or a line each> · as: <name, item unless said> · max: <items, ${EACH_MAX} unless said, ${EACH_CAP} at most> · continue: yes, then 1 to ${EACH_BODY} blocks indented under it, each "  ## <id>" and its own lines indented the same: agent:, llm:, run:, webhook:, action:, save: or extension: blocks (no each inside one), with no ways out of their own. They run in order once per item, the item as {{item}} (an object's fields as {{item.<field>}}): outside text, so agents see it fenced as data and commands get it as an environment variable. A failing item fails the block (the rest don't run) unless continue: yes. An outward action (ship, approve, merge, archive) inside needs "confirm: each": it asks each time. After it: {{steps.<id>.count}}, {{steps.<id>.failed}}, and each item's {{steps.<id>.items[<n>].output}} (its last block's answer or output; n from 0) and {{steps.<id>.items[<n>].<name>}} for its blocks' out: names. Exits ok, fail.
-- workflow: <another workflow's id or name, in the same place: yours run yours, a project's its project's>, then "with task: <its task>" and "with <NAME>: <value>" lines for its variables and inputs ({{vars}} filled): runs that workflow's blocks inside this run (its workspace, budget and log). Its end success is ok, failed or stopped is fail; what its blocks name with out: comes back as {{steps.<id>.<name>}}, its end's words as {{steps.<id>.output}}. ${CALL_DEPTH} deep at most, never round in a loop; one whose start says input: task needs with task:.
+- each: <a list: {{steps.<id>.answer}}, {{steps.<id>.output}}…, a JSON list or a line each> · as: <name, item unless said> · max: <items, ${EACH_MAX} unless said, ${EACH_CAP} at most> · continue: yes, then 1 to ${EACH_BODY} blocks indented under it, each "  ## <id>" and its own lines indented the same: agent:, llm:, run:, webhook:, action:, save: or extension: blocks (no each inside one), with no ways out of their own. They run in order once per item, the item as {{item}} (an object's fields as {{item.<field>}}): outside text, so agents see it fenced as data and commands get it as an environment variable. A failing item fails the block (the rest don't run) unless continue: yes. An outward action (ship, approve, merge, archive) inside needs "confirm: each": it asks each time. After it: {{steps.<id>.count}}, {{steps.<id>.failed}}, and each item's {{steps.<id>.items[<n>].output}} (its last block's answer or output; n from 0) and {{steps.<id>.items[<n>].<name>}} for its blocks' out: names, and a schema's answer as {{steps.<id>.items[<n>].json}} and {{steps.<id>.items[<n>].json.<field>}}. Exits ok, fail.
+- workflow: <another workflow's id or name, in the same place: yours run yours, a project's its project's>, then "with task: <its task>" and "with <NAME>: <value>" lines for its variables and inputs ({{vars}} filled): runs that workflow's blocks inside this run (its workspace, budget and log). Its end success is ok, failed or stopped is fail; what its blocks name with out: comes back as {{steps.<id>.<name>}}, the last schema's answer in it as {{steps.<id>.json}} and {{steps.<id>.json.<field>}}, its end's words as {{steps.<id>.output}}. ${CALL_DEPTH} deep at most, never round in a loop; one whose start says input: task needs with task:.
 - extension: <an extension's id: laki_extensions lists them>: fetches it now (one that's turned on; a per-workspace one for the run's workspace), waits, then its data: {{steps.<id>.data}} as JSON, and each field of it as {{steps.<id>.<field>}} (a list or an object as JSON). Exits ok, error (off, no fetch, the fetch failed).
 - retry: <1 to 5> on an agent, run, llm, decide or extension block: a bad exit (fail, error) tries the block again that many times, 10 s after the first and 60 s after each later one, before it takes that way ("retry: 2 · retry on: 1, 75" on a run block: only those exit codes are tried again; unset: any but 0). An agent's next try goes to the same tab.
 - out: <name>, <name>… on an agent, llm, run or webhook block: what it gives the blocks after it, {{steps.<id>.<name>}}. An agent or an llm is told to end its answer with a JSON object of them; a command's output or a webhook's response is one.
-- schema: <a JSON Schema, on one line> on an agent, llm or bot block: its answer must be JSON that matches it: {{steps.<id>.json}} is all of it, {{steps.<id>.json.<field>}} each field (nested: json.user.name; a list as JSON: each: takes it), so a choice or a case routes on it with no guessing (choice: steps.triage.json.risk equals "high"). One that doesn't match is asked for once more, told what was wrong; still wrong: its error way, every mismatch in the log. It reads type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems, anyOf, oneOf, pattern, format (date-time, uri, email); no $ref, allOf or not. E.g. schema: {"type":"object","required":["risk","reason"],"properties":{"risk":{"enum":["low","medium","high"]},"reason":{"type":"string"}}}
+- schema: <a JSON Schema, on one line> on an agent, llm or bot block: its answer must be JSON that matches it: {{steps.<id>.json}} is all of it, {{steps.<id>.json.<field>}} each field (nested: json.user.name; a list as JSON: each: takes it), so a choice or a case routes on it with no guessing (choice: steps.triage.json.risk equals "high"; a boolean's is "true" or "false", never yes or no). One that doesn't match is asked for once more, told what was wrong; still wrong: its error way, every mismatch in the log. It reads type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems, anyOf, oneOf, pattern, format (date-time, uri, email); no $ref, allOf or not. E.g. schema: {"type":"object","required":["risk","reason"],"properties":{"risk":{"enum":["low","medium","high"]},"reason":{"type":"string"}}}
 - popup: <title> (the whole line), then "notify: yes", "popover: yes", "modal: no" and "phone: yes" on lines of their own if wanted, its body as "> " lines: HTML when it starts with <, else Markdown ({{vars}} filled): a window in Laki the user reads and closes (scrollable; no buttons; modal: no, none), a card in the window's corner with popover: yes, and a macOS notification with notify: yes. It doesn't wait; exit next. For a run's result: "Job done", then {{steps.report.answer}}.
 - end: success|stopped|failed · notify: yes · phone: yes · popover: yes · modal: yes, its words as "> " lines ({{vars}}; none: the block's name). notify: a notification on the Mac (and the phone with phone: yes, when Settings › Phone pushes is set up) as the run ends there; popover: a card in the window's corner; modal: a window with them; a failed run always notifies.
 A workflow has ${MAX_BLOCKS} blocks at most. Exits are lines: "next: <block>", "ok: <block>", "fail: <block>"… "max: 3 → <block>" limits a block to 3 times, then goes there: every loop needs a max or an ask in it. Other variables: {{answer}}, {{pr.url}}, {{pr.number}}, {{ws.branch}}, {{base}}, {{project}}. "at: x,y" places a block on the canvas (optional).

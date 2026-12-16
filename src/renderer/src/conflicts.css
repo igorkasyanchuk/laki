@@ -1,0 +1,19 @@
+/* Conflicts.tsx: a paused merge's conflicts by hand */
+.cf { display: flex; flex-direction: column; gap: var(--sp-4); }
+.cf-files { display: flex; gap: var(--sp-1); overflow-x: auto; }
+.cf-file { flex: none; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); }
+.cf-file:hover { color: var(--fg); }
+.cf-file.on { color: var(--fg); border-color: var(--accent); }
+.cf-places { display: flex; flex-direction: column; gap: var(--sp-3); max-height: 56vh; overflow: auto; }
+.cf-place { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-left: 3px solid var(--waiting); border-radius: var(--r-s); }
+.cf-place.done { border-left-color: var(--done); }
+.cf-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.cf-side { margin: 0; min-width: 0; }
+.cf :is(.cf-side pre, .cf-near, textarea) { margin: 0; font: var(--fs-2)/1.45 var(--mono); white-space: pre; overflow-x: auto; }
+.cf-side pre { max-height: 240px; overflow: auto; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--bg); }
+.cf-side.on pre { border-color: var(--done); }
+.cf-place textarea { width: 100%; resize: vertical; }
+.cf .row { align-items: center; }
+.cf .row > :is(.seg, .small) { flex: none; }
+.cf-near { padding: 0 var(--sp-3); flex: none; }
+@media (max-width: 640px) { .cf-two { grid-template-columns: 1fr; } }

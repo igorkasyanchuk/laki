@@ -2,8 +2,10 @@
 // the single thing a workspace needs from you now, from its tabs, its Done check and its PR:
 // the toolbar's button (⌘G) and a chip on its sidebar row. busy: nothing for you yet (an agent works, CI runs), the
 // button says so and the row shows no chip. The palette's *For <workspace>* lists every one that applies; this picks one.
+import { FLOW_ASKS } from './island.ts'
 import { planNow } from './todos.ts'
 import { type GitOp, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
+import type { FlowView } from './workflow.ts'
 
 export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
 export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go'; stack?: number } // stack: Move stack's n
@@ -103,10 +105,16 @@ export function waitsElsewhere(v: Pick<View, 'workspaces' | 'tabs' | 'projects' 
 // the remote page's icon badge (navigator.setAppBadge: the page's, and Web Push's payload for its service worker): what
 // Needs you counts, as the Dock's: Recording mode's hidden workspaces (veiled), a muted tab, a muted or archived workspace
 // and one not in the view aside
-export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings'>) {
+export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows'>) {
   const w = veiled(v as View)
   const live = new Set(w.workspaces.filter(heard).map(x => x.id))
-  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length
+  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length
+}
+// M9: the workflow runs that ask you something themselves (an agent's ask in one is its tab's card), the oldest first:
+// Needs you's rows over the rest, and in every count; a muted, archived or Waiting on… workspace's aside. v: veiled
+export function flowWaits(v: Pick<View, 'flows' | 'workspaces'>): FlowView[] {
+  const ws = new Map(v.workspaces.map(w => [w.id, w]))
+  return (v.flows ?? []).filter(r => r.status === 'waiting' && !r.sim && !!r.wait && FLOW_ASKS.includes(r.wait.kind) && (w => !w || heard(w))(r.ws ? ws.get(r.ws) : undefined)).sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
 }
 // U5: the Board's columns, from the same rules: what the sidebar's Needs you counts (needsTab) is always in Answer, Review
 // or Fix, never in Working, Merge or Done. setup: its setup script runs

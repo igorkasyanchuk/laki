@@ -4,8 +4,6 @@
 // appCtx.ts says they read.
 import { linkOptions, nodeState, specMentions } from './nodeState'
 import { BRIEF } from '../../shared/brief'
-import { ToolbarSheet } from './ToolbarSheet'
-import { DraftsSheet } from './DraftsSheet'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
 import { type AppCtx, backWord, botsOf, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
@@ -29,7 +27,6 @@ import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { Picker } from './Picker'
 import { DeskPage } from './Desk'
-import { CalendarPage } from './Calendar'
 import { aiCompleteOf, completeOf, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
@@ -53,6 +50,9 @@ const SpecsPage = lazy(() => import('./Specs')) // BlockNote, Mantine and React 
 const WorkflowsPage = lazy(() => import('./Workflows').then(m => ({ default: m.WorkflowsPage }))) // loaded as it opens
 const NotesPage = lazy(() => import('./Notes')) // BlockNote with it: loaded as it opens
 const BriefPage = lazy(() => import('./Brief')) // Labs; BlockNote with it: loaded as it opens
+const Conflicts = lazy(() => import('./Conflicts').then(m => ({ default: m.Conflicts }))) // F17: loaded as it opens
+const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
+const ToolbarSheet = lazy(() => import('./ToolbarSheet').then(m => ({ default: m.ToolbarSheet }))) // loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
 // what a lazy page shows while its code loads (the first open): its frame, not the workspace under it for a moment;
 // its code failing to load, or the page throwing, its own message (Boundary), the window kept
@@ -61,9 +61,9 @@ const Waiting = ({ title, onClose }: { title: string; onClose: () => void }) => 
     {null}
   </Page>
 )
-const Lazy = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => (
+const Lazy = ({ title, onClose, children, quiet }: { title: string; onClose: () => void; children: ReactNode; quiet?: boolean /* a sheet: nothing meanwhile */ }) => (
   <Boundary title={title} onClose={onClose}>
-    <Suspense fallback={<Waiting title={title} onClose={onClose} />}>{children}</Suspense>
+    <Suspense fallback={quiet ? null : <Waiting title={title} onClose={onClose} />}>{children}</Suspense>
   </Boundary>
 )
 // E8: the bigger pages too, out of the window's first load: each loads as it opens, or as the pointer comes over its
@@ -78,6 +78,7 @@ export const PRELOAD = {
   bots: () => import('./Bots'),
   board: () => import('./Board'),
   schedules: () => import('./Schedules'),
+  calendar: () => import('./Calendar'),
   watch: () => import('./Watch'),
 }
 // ponytail: its props as any inside (lazy's own types don't carry a generic page's); the page's are checked where it's used
@@ -99,6 +100,7 @@ const AiPage = lazyPage(() => PRELOAD.ai().then(m => m.AiPage), 'Laki AI')
 const BotsPage = lazyPage(() => PRELOAD.bots().then(m => m.BotsPage), 'Bots')
 const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board')
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
+const CalendarPage = lazyPage(() => PRELOAD.calendar().then(m => m.CalendarPage), 'Calendar')
 const WatchPage = lazyPage(() => PRELOAD.watch().then(m => m.WatchPage), 'Watch')
 const StarterLazy = lazy(() => PRELOAD.uikit().then(m => ({ default: m.StarterPicker })))
 const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
@@ -265,7 +267,7 @@ export function Pages({ app }: { app: AppCtx }) {
           cli={{ state: () => api.call('cliState'), install: () => api.call('cliInstall'), remove: () => api.call('cliRemove') }}
           uninstall={hasCap(view, 'uninstall') ? o => api.call('uninstall', o) : undefined}
           sync={hasCap(view, 'sync')}
-          backup={bridge && hasCap(view, 'backup') ? { make: file => api.call('dataBackup', { file }), restore: o => api.call('dataRestore', o) } : undefined}
+          backup={bridge && hasCap(view, 'backup') ? { make: (file, artifacts) => api.call('dataBackup', { file, ...(artifacts && { artifacts }) }), size: () => api.call('dataBackup', { dryRun: true }).then(r => ({ artifacts: r.artifacts! })), restore: o => api.call('dataRestore', o) } : undefined}
           storage={() => api.call('storageInfo')}
           uiReset={() => api.call('uiReset')}
           simulator={<T,>(p: ParamsOf<'sim'>) => api.call<T>('sim', p)}
@@ -338,6 +340,7 @@ export function Pages({ app }: { app: AppCtx }) {
             key={`${reply.tab}:${reply.x}:${reply.y}`}
             from={t}
             text={reply.text}
+            quote={reply.quote}
             at={reply}
             to={replyTo(t.id)}
             onAdd={(to, text) => call('send', { target: to.id, text, enter: false }).then(() => (selectTab(to.id), xterms.get(to.id)?.focus(), toast(`In ${to.name}'s prompt: finish it there`)))}
@@ -827,8 +830,21 @@ export function Dialogs({ app }: { app: AppCtx }) {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'toolbar' && <ToolbarSheet app={app} onClose={() => setDialog(null)} />}
-      {dialog === 'drafts' && <DraftsSheet app={app} onClose={() => setDialog(null)} />}
+      {dialog === 'toolbar' && (
+        <Lazy quiet title="Customize toolbar" onClose={() => setDialog(null)}>
+          <ToolbarSheet app={app} onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
+      {dialog === 'drafts' && (
+        <Lazy quiet title="Drafts" onClose={() => setDialog(null)}>
+          <DraftsSheet app={app} onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
+      {typeof dialog === 'object' && dialog && 'conflicts' in dialog && (
+        <Lazy quiet title="Conflicts" onClose={() => setDialog(null)}>
+          <Conflicts app={app} ws={dialog.conflicts} onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
       {dialog === 'palette' && <Palette items={paletteItems(app)} view={view} forName={ws ? wsName(ws) : undefined} here={ws?.id} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
       <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} />
       {dialog === 'ship' && ws && (

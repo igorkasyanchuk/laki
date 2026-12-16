@@ -3,6 +3,7 @@
 // the agent's words. Under the Reader's last turn and on Needs you's finish card, for that tab's turn only
 import { useEffect, useState } from 'react'
 import type { Proof } from '../../shared/types'
+import { ImageCompare } from './ImageCompare'
 import { SpendSection } from './Spend'
 import type { SpendView } from './Spend'
 import { Icon } from './ui'
@@ -64,40 +65,13 @@ export function ProofList({ p, open, spend, image }: { p: Proof; open: (path: st
   )
 }
 
-// before and after, side by side in one frame: Slider (the after over the before, cut at the range's value), Side by
-// side, or Overlay (the after at half over the before)
-const HOW = [['slider', 'Slider'], ['side', 'Side by side'], ['overlay', 'Overlay']] as const
+// the Preview's two pictures read, then ImageCompare
 function Compare({ before, after, image }: { before: string; after: string; image: (path: string) => Promise<string | undefined> }) {
   const [src, setSrc] = useState<[string, string] | null | false>(null)
-  const [how, setHow] = useState<(typeof HOW)[number][0]>('slider')
-  const [x, setX] = useState(50)
   useEffect(() => {
     let on = true
     void Promise.all([image(before), image(after)]).then(([a, b]) => on && setSrc(a && b ? [a, b] : false), () => on && setSrc(false))
     return () => void (on = false)
   }, [before, after])
-  if (!src) return <div className="muted">{src === false ? 'The pictures can’t be read' : 'Loading the pictures…'}</div>
-  return (
-    <div className="proof-cmp">
-      <span className="seg" role="group" aria-label="How to compare">
-        {HOW.map(([k, words]) => (
-          <button type="button" key={k} className={how === k ? 'on' : ''} aria-pressed={how === k} onClick={() => setHow(k)}>
-            {words}
-          </button>
-        ))}
-      </span>
-      {how === 'side' ? (
-        <div className="proof-cmp-side">
-          <img src={src[0]} alt="Before" />
-          <img src={src[1]} alt="After" />
-        </div>
-      ) : (
-        <div className="proof-cmp-stack">
-          <img src={src[0]} alt="Before" />
-          <img src={src[1]} alt="After" style={how === 'slider' ? { clipPath: `inset(0 ${100 - x}% 0 0)` } : { opacity: 0.5 }} />
-        </div>
-      )}
-      {how === 'slider' && <input type="range" min={0} max={100} value={x} aria-label="How much of the after shows, from the left" aria-valuetext={`${x}% after`} onChange={e => setX(Number(e.target.value))} />}
-    </div>
-  )
+  return src ? <ImageCompare src={src} /> : <div className="muted">{src === false ? 'The pictures can’t be read' : 'Loading the pictures…'}</div>
 }

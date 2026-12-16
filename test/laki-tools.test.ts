@@ -114,7 +114,7 @@ test("L1: a bot uses Laki's own tools: spend, health, history, search, notes and
   const asked = rig.rpc('botAsk', { id: bot.id, text: 'tell them' })
   const card = async (what: RegExp) => until(async () => (await chat()).findLast((m: any) => m.ask?.perm && m.ask.picked === undefined && what.test(m.text)), `asked ${what}`)
   const pr = await card(/laki_pr comment.* on `comment on .*'s PR`\? It reaches outside Laki[\s\S]*```text\nTotals are in\.\n```/)
-  assert.deepEqual(pr.ask.options, ['Allow once', 'Always for this bot', 'Deny'])
+  assert.deepEqual(pr.ask.options, ['Allow once', 'Always: laki_pr comment', 'Deny'])
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: pr.ask.id, n: 1 }) // Always for this bot: at Laki only too
   const issue = await card(/laki_issues comment/)
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: issue.ask.id, n: 2 })

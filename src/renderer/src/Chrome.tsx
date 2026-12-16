@@ -14,7 +14,7 @@ import { ciText, type FixWhat, type PRAct, prState, REVIEW } from './Info'
 import { type Action, botsOf, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { counted, nextStep, stackAbove, type Step } from '../../shared/nextStep'
+import { counted, flowWaits, nextStep, stackAbove, type Step } from '../../shared/nextStep'
 import { api, bridge, openExternal, pageNow } from './api'
 import { hc, autoColor, initials, type PageKey, pageToggle, railPage, spins } from './text'
 import { ICON_WIDTHS, iconLook, isIconName } from '../../shared/icons'
@@ -347,6 +347,7 @@ export function chromeOf(r: ChromeIn) {
     { label: 'Show the list', icon: 'sidebar', run: () => setStrip(railKind) },
     { label: at === 'left' ? 'Move it to the right' : 'Move it to the left', icon: at === 'left' ? 'chevronsRight' : 'chevronsLeft', run: () => setStrip(railKind, at === 'left' ? 'right' : 'left') },
   ]
+  const needN = needing.filter(t => counted(t)).length + flowWaits(view).length // M9: the runs that ask you too
   const stripNeeds = strip && new Set(needing.map(t => t.workspace)) // the Dock's list: its rows' dots
   const stripBar = strip && (
     <nav className={`side-strip ${strip}`} aria-label={railKind === 'shells' ? 'Terminals' : 'Browsers'} onContextMenu={e => (e.preventDefault(), openMenu(e, stripMenu(strip)))}>
@@ -408,7 +409,7 @@ export function chromeOf(r: ChromeIn) {
   const phoneItems: BarItem[] = !narrow
     ? []
     : [
-        { key: 'projects', icon: RAIL[0][2], label: RAIL[0][1], on: !dialog, n: needing.filter(t => counted(t)).length, run: () => (dialog ? (setDialog(null), setSideOpen(true)) : setSideOpen(o => !o)) },
+        { key: 'projects', icon: RAIL[0][2], label: RAIL[0][1], on: !dialog, n: needN, run: () => (dialog ? (setDialog(null), setSideOpen(true)) : setSideOpen(o => !o)) },
         ...[...railShown, ...railSorted(railPages.filter(railOk), settings.railOrder).filter(x => railHide.includes(x.key))].flatMap(x => ('kind' in x ? [] : [x])),
         ...(aiOn(settings) ? [aiPage] : []),
         { key: 'settings', icon: 'gear', label: 'Settings', on: settingsOf(dialog), run: go('settings') },
@@ -460,7 +461,7 @@ export function chromeOf(r: ChromeIn) {
       </div>
     </nav>
   )
-  const railBar = railUp && (railAuto ? <RailAuto n={needing.filter(t => counted(t)).length} onPin={() => void call('settingsSet', { railAutoHide: false }).catch(() => {})}>{railNav}</RailAuto> : railNav)
+  const railBar = railUp && (railAuto ? <RailAuto n={needN} onPin={() => void call('settingsSet', { railAutoHide: false }).catch(() => {})}>{railNav}</RailAuto> : railNav)
   // the status bar, full width (Zed's way): one bar under the sidebar and the main area, over every page too, the
   // sidebar's foot buttons first (with their words) and AI and Settings at its end; a phone's under the main area.
   // Off (Settings › Appearance › Status bar): none, its foot buttons at the sidebar's foot; a lost connection still

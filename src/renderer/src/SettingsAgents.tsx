@@ -31,7 +31,7 @@ const AI_HOW: [AiBackend, string][] = [
   ['opencode', 'OpenCode in the background (opencode acp), on its own sign-in: its shell, edits and fetches ask you first'],
 ]
 const MODEL_HINT: Partial<Record<AiBackend, string>> = { claude: 'its default: sonnet, opus, haiku…', codex: 'its default: gpt-5.6-sol…', grok: 'its default: grok-4.7…', gemini: 'its default: gemini-4-neon…', opencode: 'its default: opencode/…' }
-const PAID = { tokens: 'paid per token with your key', plan: 'on your plan, through its CLI: no cost shown', own: 'on your own server: not priced' } as const
+const PAID = { tokens: 'paid per token with your key', plan: 'on your plan, through its CLI: no cost shown', own: 'on your own server: not priced', free: 'free, offline' } as const
 const TG = { yes: 'answers from Telegram', full: 'from Telegram only with Full access (Settings › AI › From Telegram)', no: 'not from Telegram' } as const
 // what a backend row says under a picker: ready or why not, who pays, Telegram's rule
 const rowSays = (r: AiBackendRow) => `${r.ready ? 'Ready' : r.why}; ${PAID[r.pays]}; ${TG[r.telegram]}.`
@@ -42,8 +42,8 @@ const rowSays = (r: AiBackendRow) => `${r.ready ? 'Ready' : r.why}; ${PAID[r.pay
 export const useModels = (agent?: string, preset?: string) => (m => (m.items.length || m.status === 'ok' || m.status === 'err' ? m.items : undefined))(useAgentModels(agent, preset))
 
 export function BackendPick({ value, onPick, inherit, label = 'Backend' }: { value: { backend?: AiBackend; preset?: string }; onPick: (v: { backend?: AiBackend; preset?: string }) => void; inherit?: string; label?: string }) {
-  const [rows, setRows] = useState<AiBackendRow[]>([])
-  useEffect(() => void api.call('aiBackends').then(setRows, () => setRows([])), [])
+  const [rows, setRows] = useState<(AiBackendRow & { backend: AiBackend | 'pi' })[]>([])
+  useEffect(() => void api.call('aiBackends').then(r => setRows(r.flatMap(x => (x.backend === 'apple' ? [] : [{ ...x, backend: x.backend }])) /* quick asks only: AppleQuick */), () => setRows([])), [])
   const id = value.backend ? (value.preset ? `preset:${value.preset}` : value.backend) : ''
   const row = rows.find(r => r.id === id)
   const groups = [...new Set(rows.map(r => r.backend))].filter(b => b !== 'openrouter' && b !== 'endpoint')
@@ -69,6 +69,35 @@ export function BackendPick({ value, onPick, inherit, label = 'Backend' }: { val
       </label>
       {row && <p className="muted small">{rowSays(row)}</p>}
     </>
+  )
+}
+// F18: the quick helpers on Apple's on-device model: its state and a Test; none where there's no such row (Linux, a build
+// without it)
+function AppleQuick({ ai, onChange }: { ai: AiSettings; onChange: (a: AiSettings) => void }) {
+  const [row, setRow] = useState<AiBackendRow>()
+  const [said, setSaid] = useState('')
+  useEffect(() => void api.call('aiBackends').then(r => setRow(r.find(x => x.backend === 'apple')), () => setRow(undefined)), [])
+  if (!row) return null
+  const on = ai.fastOn === 'apple'
+  const test = () => (setSaid('Asking…'), void api.call('aiBackendTest', { id: 'apple' }).then(r => setSaid(`${r.text} (${(r.ms / 1000).toFixed(1)} s)`), (e: Error) => setSaid(e.message)))
+  return (
+    <div className="setting-box">
+      <Switch className="switch-row" on={on} onChange={v => onChange({ ...ai, fastOn: v ? 'apple' : undefined })}>
+        <Says title="Quick asks on this Mac" hint="Explain, Read out, Improve prompt, Prompt blame and a bot's Dispatch by Apple's own model: free, offline, nothing leaves the Mac. Short asks only, and plainer answers than a big model's" />
+      </Switch>
+      <div className="row small">
+        <span className={row.ready ? 'muted' : 'warn'}>{row.ready ? 'Ready · free · offline' : row.why}</span>
+        <button type="button" disabled={said === 'Asking…'} onClick={test}>
+          Test
+        </button>
+        {said && <span className="muted">{said}</span>}
+      </div>
+      {on && (
+        <Switch className="switch-row" on={ai.fastElse === true} onChange={v => onChange({ ...ai, fastElse: v || undefined })}>
+          <Says title="Else ask Laki AI's backend" hint="When the Mac's model can't (too long, not ready): the backend above answers, at its price. Off: it says why instead" />
+        </Switch>
+      )}
+    </div>
   )
 }
 // Settings › AI › Backends: every row, why it's ready or not, who pays, Telegram's rule, who uses it; Test asks it
@@ -106,7 +135,7 @@ function BackendsTable() {
                 {said[r.id] && <div className="muted small">{said[r.id]}</div>}
               </th>
               <td>{r.ready ? 'Ready' : r.why}</td>
-              <td>{r.pays === 'tokens' ? 'Per token' : r.pays === 'plan' ? 'Your plan' : 'Your server'}</td>
+              <td>{r.pays === 'tokens' ? 'Per token' : r.pays === 'plan' ? 'Your plan' : r.pays === 'free' ? 'Free · offline' : 'Your server'}</td>
               <td>{r.telegram === 'yes' ? 'Yes' : r.telegram === 'full' ? 'Full access only' : 'No'}</td>
               <td>{r.usedBy.join(', ') || '—'}</td>
               <td>
@@ -802,6 +831,7 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
             A model id from openrouter.ai/models, one that can call tools (and read images, for screenshots).
           </p>
         )}
+        <AppleQuick ai={ai} onChange={onChange} />
       </Group>
       <Group title="Backends" hint="Every way Laki AI can run: ready or why not, who pays, whether it answers from Telegram, and who uses it (Laki AI, Telegram, your bots). Test asks it one short question">
         <BackendsTable />

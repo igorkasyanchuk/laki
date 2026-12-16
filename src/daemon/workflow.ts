@@ -21,7 +21,7 @@ import { redact } from './share.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
 import { schemaAgain } from '../shared/jsonSchema.ts'
 import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from './flowSchema.ts'
-import { answerAsk, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { answerAsk, jsonOf, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -883,7 +883,7 @@ function park(r: FlowRun, b: Block | undefined, again: boolean, end?: string, br
   say(r, `${brk === 'breakpoint' ? 'at a breakpoint: ' : brk === 'step' ? 'stepped: ' : ''}paused before ${b ? blockName(b) : 'the end'}: Resume goes on from there`)
   touch()
   freed()
-  if (brk && !r.sim) flowBreakPush({ id: r.id, name: r.flow.name, ws: r.ws, project: r.project }, b ? blockName(b) : 'the end', redact(scrub(r, varsPeek(r.vars)))) // its tap: flowHooks.hold
+  if (brk && !r.sim) flowBreakPush({ id: r.id, name: r.flow.name, ws: r.ws, project: r.project, quick: quickWait(r) }, b ? blockName(b) : 'the end', redact(scrub(r, varsPeek(r.vars)))) // its tap: flowHooks.hold
 }
 
 // retry: a bad exit with tries left enters the block again after a wait (RETRY_WAIT), not counted as a visit (an agent's
@@ -947,8 +947,8 @@ async function work(r: FlowRun, b: Block) {
       if (!live(r) || r.cur !== b.id) return // stopped meanwhile (a matches test waits on the worker)
       const opt = b.options![yes ? 0 : 1]
       const v = valueOf(r, vars, b.of)
-      if (NUM_TESTS.includes(b.test ?? '')) return leave(r, b, opt.label, `${b.of} is ${clip(v.trim() || 'empty', 30)}: ${yes ? '' : 'not '}${b.test} ${want}`)
-      return leave(r, b, opt.label, `${b.of} ${yes ? '' : "doesn't "}${b.test === 'matches' ? 'match' : b.test === 'equals' ? 'equal' : 'contain'}${yes ? (b.test === 'matches' ? 'es' : 's') : ''} "${want}"`)
+      if (NUM_TESTS.includes(b.test ?? '')) return leave(r, b, opt.label, `${b.of} is ${sawOf(v)}: ${yes ? '' : 'not '}${b.test} ${want}`)
+      return leave(r, b, opt.label, `${b.of} ${yes ? '' : "doesn't "}${b.test === 'matches' ? 'match' : b.test === 'equals' ? 'equal' : 'contain'}${yes ? (b.test === 'matches' ? 'es' : 's') : ''} "${want}" (${sawOf(v)})`) // W16: what it was: "true" isn't "yes"
     }
     case 'case': {
       // the first branch that holds, else the last (check: else is there, last)
@@ -966,7 +966,7 @@ async function work(r: FlowRun, b: Block) {
         const v = valueOf(r, vars, of)
         const yes = await held(v, br.test, br.value)
         if (!live(r) || r.cur !== b.id) return // stopped meanwhile
-        if (yes) return leave(r, b, o.label, `${of} ${br.test === 'matches' ? 'matches' : br.test} ${NUM_TESTS.includes(br.test) ? br.value : `"${br.value}"`} (${clip(v.replace(/\s+/g, ' ').trim() || 'empty', 60)})`)
+        if (yes) return leave(r, b, o.label, `${of} ${br.test === 'matches' ? 'matches' : br.test} ${NUM_TESTS.includes(br.test) ? br.value : `"${br.value}"`} (${sawOf(v)})`)
       }
       throw new Error('no branch matched, and no else')
     }
@@ -1049,6 +1049,7 @@ async function extension(r: FlowRun, b: Block) {
 }
 
 // what a choice or a case tests: a variable, else a block's answer, else its output (none: empty)
+const sawOf = (v: string) => clip(redact(v).replace(/\s+/g, ' ').trim() || 'empty', 60) // a tested value, as the log says it
 const valueOf = (_r: FlowRun, vars: Record<string, string>, of = '') => vars[of] ?? vars[`steps.${of}.answer`] ?? vars[`steps.${of}.output`] ?? '' // vars: varsOf's, a call's own inside it
 
 // a case's js: branch: a JS expression over the run's variables (vars, num(name): NaN when it's empty, json(name)), 200
@@ -1752,6 +1753,7 @@ function eachStep(r: FlowRun, b: Block, kid: Block, exit: string, why: string) {
   for (const x of kids.slice(0, i + 1)) for (const name of x.out ?? []) if (r.vars[`steps.${x.id}.${name}`] !== undefined) r.vars[`${n}.${name}`] = r.vars[`steps.${x.id}.${name}`]
   const last = r.vars[`steps.${kid.id}.answer`] ?? r.vars[`steps.${kid.id}.output`]
   if (last !== undefined) r.vars[`${n}.output`] = last
+  Object.assign(r.vars, jsonOf(r.vars, kids.slice(0, i + 1), n)) // W11: before eachItem clears it. ponytail: each item's answer is kept as output, json and its fields: the answers' own caps bound it
   if (bad) e.failed++
   r.vars[`steps.${b.id}.count`] = String(e.at + 1)
   r.vars[`steps.${b.id}.failed`] = String(e.failed)
@@ -1791,8 +1793,10 @@ function back(r: FlowRun, b: Block, exit: 'ok' | 'fail', words: string) {
   const p = scopeOf(b.id)!
   const call = blockOf(r, p)
   if (!call) return stuck(r, b, `${blockName(b)}: its call block is gone`)
-  for (const x of (r.inner ?? []).filter(y => scopeOf(y.id) === p).flatMap(y => [y, ...(y.children ?? [])]))
+  const mine = (r.inner ?? []).filter(y => scopeOf(y.id) === p).flatMap(y => [y, ...(y.children ?? [])])
+  for (const x of mine)
     for (const n of x.out ?? []) if (r.vars[`steps.${x.id}.${n}`] !== undefined) r.vars[`steps.${p}.${n}`] = r.vars[`steps.${x.id}.${n}`]
+  Object.assign(r.vars, jsonOf(r.vars, mine, `steps.${p}`, r.decisions)) // W11: the one that left last
   r.vars[`steps.${p}.output`] = words
   if (b.kind === 'end') decide(r, b, exit, words)
   r.cur = p
@@ -2160,7 +2164,7 @@ function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: st
   if (r.sim) return // a simulation's: its page asks, nothing notifies
   freed()
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question })
-  flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, options, show)
+  flowAsk({ id: r.id, name: r.flow.name, ws: r.ws, quick: quickWait(r) }, question, options, show)
   toBot(r, 'asks the user', question)
 }
 // W9: a bot's own run (fromBot) tells it, a line from Laki each, its end and each question for the user (bots.ts
@@ -2188,7 +2192,7 @@ function askTick(r: FlowRun, b: Block, w: Extract<FlowWait, { kind: 'ask' | 'con
   say(r, `reminds you: ${text}`)
   touch()
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text })
-  if (b.phone) flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, text, w.options, w.show)
+  if (b.phone) flowAsk({ id: r.id, name: r.flow.name, ws: r.ws, quick: quickWait(r) }, text, w.options, w.show)
 }
 function stuck(r: FlowRun, b: Block, why: string, options = ['Try again', 'Stop the run'], more?: { tab: string; used: number }) {
   if (!live(r)) return
@@ -2197,10 +2201,11 @@ function stuck(r: FlowRun, b: Block, why: string, options = ['Try again', 'Stop 
   ask(r, 'stuck', why, undefined, options, more)
 }
 
-export async function flowAnswer(o: { id: string; n: number; text?: string }) {
+export async function flowAnswer(o: { id: string; n: number; text?: string; q?: string /* the question as it was shown (Needs you's row, the island's card): another by now isn't answered by this pick */ }) {
   const r = flowGet(o)
   const w = r.wait
   if (r.status !== 'waiting' || !w || !('options' in w)) throw new Error('that run isn’t asking anything')
+  if (o.q !== undefined && o.q !== w.question) throw new Error('it asks something else now')
   const label = w.options[o.n]
   if (label === undefined) throw new Error(`choice ${o.n}? 0 to ${w.options.length - 1}`)
   const b = blockOf(r, r.cur)!

@@ -13,11 +13,11 @@ import { basename, join, sep } from 'node:path'
 import { AGENT_NAMES, aiOn, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
 import { branchTurnEnd } from './pr.ts'
 import { addTab, broadcast, changed, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
-import { phoneLong } from './phone.ts'
+import { phoneLong, turnRisk } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { isTestPath, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
+import { isTestPath, type RiskLine, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
 import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
@@ -245,7 +245,7 @@ const rmIn = (ws: Workspace, rel: string) => {
   return exec(ws, 'sh', ['-c', 'root=$(cd "$2" && pwd -P) && d=$(cd "$(dirname -- "$1")" 2>/dev/null && pwd -P) || exit 0; case "$d/" in "$root"/*) rm -f -- "$d/$(basename -- "$1")" ;; esac', 'sh', abs, ws.path]).then(() => {})
 }
 type Turn = { before: string; after: string; files: TurnFile[] }
-const cuts = new Map<string, { start?: Promise<string | undefined>; at?: number; last?: string; turn?: Turn }>() // by tab; at: when its turn started
+const cuts = new Map<string, { start?: Promise<string | undefined>; at?: number; last?: string; turn?: Turn; risk?: Promise<RiskLine | undefined> }>() // by tab; at: when its turn started; risk (M7): its last turn's riskiest line, while it's read and after, for its push (phone.ts)
 const wsFor = (tab: Tab) => {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   const ok = ws && !ws.archived && state.settings?.turnChanges !== false && tracked(tab) && (tab.preset === 'claude' || tab.preset === 'codex') && state.projects.find(p => p.id === ws.project)?.git !== false && (!!ws.host || existsSync(ws.path))
@@ -266,7 +266,10 @@ const fly = (f: (m: Record<string, Flight>) => void) => {
     writeAtomic(flightFile, JSON.stringify(m), 0o600)
   } catch {}
 }
+turnRisk.of = tab => cuts.get(tab)?.risk
 turnStarts.add(tab => {
+  const was = cuts.get(tab.id)
+  if (was) was.risk = undefined
   const ws = wsFor(tab)
   if (!ws) return
   const c = cutOf(tab.id)
@@ -277,7 +280,7 @@ turnStarts.add(tab => {
 })
 turnEnds.add(tab => {
   const ws = wsFor(tab)
-  if (ws) void turnEnded(tab, ws)
+  if (ws) cutOf(tab.id).risk = turnEnded(tab, ws)
 })
 // main.ts, right after core.ptyAdopt: a kept terminal's turn still running or asking takes its start back; the rest let go
 export function turnsAdopt() {
@@ -294,7 +297,7 @@ export function turnsAdopt() {
     }
   })
 }
-async function turnEnded(tab: Tab, ws: Workspace) {
+async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined> {
   const c = cutOf(tab.id)
   const start = c.start
   // this turn's start and prompt, read now: its next turn may start (a queued prompt, sent as it goes idle) while the
@@ -319,6 +322,7 @@ async function turnEnded(tab: Tab, ws: Workspace) {
     const mine = r.changes
     const risk = mine && (await riskOfTurn(ws, before!, after, files).catch(() => undefined)) // none is no harm
     if (risk && r.changes === mine) (r.changes = { ...mine, risk }), changed()
+    return risk
   } catch (e) {
     said(ws, e)
   }

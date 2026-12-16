@@ -59,6 +59,85 @@ export function replyText(quote: string, words: string, from?: string) {
   const fence = '`'.repeat(Math.max(3, ...[...q.matchAll(/`+/g)].map(m => m[0].length + 1)))
   return `${from ? `From ${from}:` : 'From your output:'}\n${fence}\n${q}\n${fence}${words.trim() ? `\n\n${words.trim()}` : ''}`
 }
+// V27: where a changed image's two sides are read: a renamed one's before by its old path; a new one has none, a
+// deleted one no after. A rename whose old path isn't known: its after alone
+export function imageSides(f: { path: string; status: string; old?: string }): { before?: string; after?: string } {
+  const s = f.status[0]
+  return { ...(s !== 'A' && s !== '?' && (s !== 'R' || f.old) && { before: f.old ?? f.path }), ...(s !== 'D' && { after: f.path }) }
+}
+// V28: lines taken out in one place and added in another: a moved block is one run of at least MOVED_LINES lines with words
+// and MOVED_CHARS characters (spaces aside), alike but for the spaces around each line; a line edited inside it stays
+// plain. Found from a line there's one of on each side of the whole diff, then grown both ways, so what repeats (a
+// license, the same three closing lines) is never paired. id: the pair's; to: its taken out half; file, line: the other
+// half's; head: the half's first line. ponytail: over MOVED_MAX changed lines, none
+export type Moved = { id: number; to: boolean; file: string; line: number; head: boolean }
+const MOVED_LINES = 3
+const MOVED_CHARS = 40
+const MOVED_MAX = 20_000
+export function movedBlocks<T extends { text: string; old?: number; new?: number; hunk?: number }>(files: Iterable<readonly [string, { lines: T[] }]>) {
+  const out = new Map<T, Moved>()
+  type Run = { file: string; ls: T[]; keys: string[] }
+  type Seen = { old: number; new: number; at: { old?: [Run, number]; new?: [Run, number] } }
+  const seen = new Map<string, Seen>()
+  const gone: Run[] = []
+  let n = 0
+  for (const [file, { lines }] of files) {
+    let run: Run | undefined
+    let was = ''
+    for (const l of lines) {
+      const side = (l.old === undefined) === (l.new === undefined) ? undefined : l.new === undefined ? 'old' : 'new'
+      if (!side) {
+        run = undefined
+        continue
+      }
+      if (++n > MOVED_MAX) return out
+      if (!run || was !== `${side}${l.hunk}`) (run = { file, ls: [], keys: [] }), side === 'old' && gone.push(run)
+      was = `${side}${l.hunk}`
+      const key = l.text.slice(1).trim()
+      run.ls.push(l), run.keys.push(key)
+      if (!key) continue
+      const k = seen.get(key) ?? { old: 0, new: 0, at: {} }
+      k[side]++, (k.at[side] = [run, run.ls.length - 1]), seen.set(key, k)
+    }
+  }
+  let id = 0
+  for (const a of gone)
+    for (let i = 0; i < a.ls.length; i++) {
+      const k = seen.get(a.keys[i])
+      if (out.has(a.ls[i]) || k?.old !== 1 || k.new !== 1) continue
+      const [b, j] = k.at.new!
+      const same = (d: number) => a.keys[i + d] !== undefined && a.keys[i + d] === b.keys[j + d] && !out.has(a.ls[i + d]) && !out.has(b.ls[j + d])
+      const at = [0]
+      for (const step of [-1, 1]) for (let d = step; same(d) || same(d + step); d += step) if (same(d)) at.push(d) // one line edited: past it
+      const words = at.map(d => a.keys[i + d]).filter(Boolean)
+      if (words.length < MOVED_LINES || words.join('').replace(/\s/g, '').length < MOVED_CHARS) continue
+      const top = Math.min(...at)
+      const line = (r: Run, x: number) => (r.ls[x].old ?? r.ls[x].new)!
+      id++
+      for (const d of at) {
+        out.set(a.ls[i + d], { id, to: true, file: b.file, line: line(b, j + top), head: d === top })
+        out.set(b.ls[j + d], { id, to: false, file: a.file, line: line(a, i + top), head: d === top })
+      }
+    }
+  return out
+}
+export type ImageHow = 'slider' | 'side' | 'overlay' | 'changes'
+export type ImageSize = { w: number; h: number }
+// two pictures at one scale in one frame as wide as the wider: each one's share of its width (%), and the frame's width
+// at most (theirs, and under IMAGE_TALL px high). A size not known (loading, an SVG with none): the whole frame
+const IMAGE_TALL = 480
+export function imageFit(a?: ImageSize, b?: ImageSize) {
+  if (!a?.w || !b?.w || !a.h || !b.h) return { widths: [100, 100] as const, differ: false }
+  const w = Math.max(a.w, b.w), h = Math.max(a.h, b.h)
+  return { widths: [(a.w / w) * 100, (b.w / w) * 100] as const, differ: a.w !== b.w || a.h !== b.h, max: Math.round(Math.max(160, Math.min(w, (IMAGE_TALL * w) / h))) }
+}
+// U39: an answer's selected words (the Reader's), as a quote in a message: each line after >, its indent kept (code), no
+// trailing spaces nor blank lines past one; '' when there's nothing in it
+export function quoteOf(text: string) {
+  const t = text.replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n').split('\n').map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '')
+  if (!t.trim()) return ''
+  return t.includes('\n') ? t.split('\n').map(l => (l ? `> ${l}` : '>')).join('\n') : `> ${t.trim().replace(/\s+/g, ' ')}`
+}
 export const withPaths = (text: string, paths: string[]) => [text.trim(), paths.map(pathText).join('\n')].filter(Boolean).join('\n\n')
 // Q9: what a drop on a bubble sends: what you said to do with it, the text or link dropped, then each file's or
 // picture's path on a line of its own, as a paste into a prompt box gives them (withPaths)

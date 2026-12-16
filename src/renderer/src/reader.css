@@ -123,3 +123,10 @@
 @supports (corner-shape: squircle) { [data-look='frosted'] :is(.rd-ask, .rd-tool pre) { corner-shape: squircle; } }
 /* V10: a tool call's pill trimmed to its capitals (styles.css' V21), its height kept */
 @supports (text-box: trim-both cap alphabetic) { .rd-tool-pill { text-box: trim-both cap alphabetic; padding-block: calc(1px + (1lh - 1cap) / 2); } }
+
+/* U38: another tab of the workspace at work while this one is idle: a line over the box, a click goes to it */
+.rd-pulse { display: flex; align-items: center; gap: var(--sp-2); max-width: var(--rd-measure); width: calc(100% - 40px); height: var(--h-s); margin: 0 auto; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--fg); font-size: var(--fs-1); }
+.rd-pulse[data-tone='waiting'] { border-color: color-mix(in srgb, var(--waiting) 55%, var(--line)); }
+.rd-pulse:hover { background: var(--hover); }
+.rd-pulse b { font-weight: 600; white-space: nowrap; }
+.rd-pulse-last { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); text-align: left; }

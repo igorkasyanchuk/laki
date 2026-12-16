@@ -10,6 +10,7 @@ import { Icon, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
 import { type Block, ghRefs, type Inline, loneRef, mediaRefs, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
 import { LinkPeek } from './LinkPeek'
+import { hexOf } from './color'
 import type { Peek } from './LinkPeek'
 
 // a Markdown file as the page it's written to be (markdown.ts' tree, as React nodes: nothing in it is HTML); links
@@ -372,13 +373,6 @@ function Mermaid({ text }: { text: string }) {
 // K4: an extension's diagram elements (the UI kit's .k-diagram, its code in a <pre>, already sanitized), drawn as a
 // chart above in the theme's colors: its variables as mermaid's base theme (a directive before the code). One that
 // can't be drawn keeps its code, the error as its tip
-const hexOf = (x: CanvasRenderingContext2D, bg: string, c: string) => {
-  x.fillStyle = bg // over the background: a translucent --hover as it looks
-  x.fillRect(0, 0, 1, 1)
-  x.fillStyle = c
-  x.fillRect(0, 0, 1, 1)
-  return `#${[...x.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('')}` // mermaid's colors parse hex, not oklch or display-p3
-}
 function themeLine(dark: boolean) {
   const cs = getComputedStyle(document.documentElement)
   const v = (k: string, or: string) => cs.getPropertyValue(k).trim() || or

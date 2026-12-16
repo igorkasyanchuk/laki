@@ -5,6 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { plainLine } from '../../shared/island'
+import { botLiveWork, type LiveItem } from '../../shared/botLive'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
@@ -20,8 +21,9 @@ import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
+import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
@@ -31,7 +33,7 @@ import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
 import { Folded, LoneRefs } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
-import { ask as confirm, askText, BotFace, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
+import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
 import './bots.css'
 
@@ -374,7 +376,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
                   mounted (React's "unsupported" case: they piled up, their effects never cleaned up) */}
               {find && <BotFind key={`find-${b.id}`} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
               {tab === 'chat' ? (
-                <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} />
+                <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} onTasks={() => setTab('tasks')} />
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
@@ -541,6 +543,55 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:' }
 // U32: a command's output (botProcOut: masked, the last 32 KB), read every 2 s while it works; its end in sight unless you
 // scrolled up
+// U37: what goes on in the background while its chat is still: its agents at work or asking (a click opens the tab), its
+// commands (a click: its output), its tasks that wait (a click: Tasks; ✓ marks it done). Only what waits on you has the
+// waiting color. From the view alone; nothing of it: nothing drawn. Folded to its line, kept on this Mac
+const LIVE_OPEN = 'laki.botLive'
+function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: View; thread?: string; onTasks?: () => void; onErr: (e: string) => void }) {
+  const [open, setOpen] = useState<boolean>(() => kept(LIVE_OPEN, true))
+  const [log, setLog] = useState('')
+  const items = botLiveWork(b, view, thread)
+  if (!items.length) return null
+  const n = (s: LiveItem['status']) => items.filter(x => x.status === s).length
+  const [waits, works, held] = [n('waiting'), n('running'), n('held')]
+  const done = (id?: string) => void (onErr(''), api.call('botSet', { id: b.id, tasks: b.tasks!.map(t => (t.id === id ? { ...t, state: 'done' } : t)) }).catch(fail(onErr)))
+  const mark = (s: LiveItem['status']) => (s === 'held' ? <Icon name="clock" size={11} /> : <Glyph s={s} />)
+  const from = Math.min(...items.map(x => x.since ?? Infinity))
+  const proc = b.procs?.find(p => `p:${p.pid}:${p.at}` === log)
+  const what = (x: LiveItem) => (
+    <>
+      {mark(x.status)}
+      <span className="bot-live-name">{x.kind === 'task' ? plainLine(x.name, 60) : x.name}</span>
+      {x.since && <Elapsed since={x.since} />}
+      <span className="bot-live-last muted">{[x.kind === 'task' && (x.quiet ? 'its agent isn’t at work now' : x.on ? `waits on ${WAIT_ON[x.on]}` : 'waits'), x.last && plainLine(x.last, 90)].filter(Boolean).join(': ')}</span>
+    </>
+  )
+  return (
+    <section className="bot-live" data-tone={waits ? 'waiting' : works ? 'running' : 'held'} aria-label="In the background">
+      <button type="button" className="bot-live-head" aria-expanded={open} onClick={() => (setOpen(!open), keep(LIVE_OPEN, !open))}>
+        {mark(waits ? 'waiting' : works ? 'running' : 'held')}
+        {[waits && `${waits} waiting for you`, works && `${works} working in the background`, held && `${held} task${held > 1 ? 's' : ''} waiting${items.some(x => x.status === 'held' && !x.on) ? '' /* one doesn't say on what */ : ', not on you'}`].filter(Boolean).join(' · ')}
+        {from < Infinity && <Elapsed since={from} />}
+        <Icon name="chevron" size={10} />
+      </button>
+      {open && (
+        <div className="bot-live-items">
+          {items.map(x =>
+            x.kind === 'task' ? (
+              <div key={x.key} className="bot-live-task">
+                <button type="button" className="bot-live-item" data-tip={`${x.name}: open Tasks`} onClick={onTasks}>{what(x)}</button>
+                <IconButton icon="check" title="Mark done" onClick={() => done(x.task)} />
+              </div>
+            ) : (
+              <button key={x.key} type="button" className="bot-live-item" data-tip={x.kind === 'tab' ? 'Open its tab' : x.name} {...(x.kind === 'proc' && { 'aria-expanded': log === x.key })} onClick={() => (x.kind === 'tab' ? openExternal(wsLink(x.ws!, x.tab)) : setLog(log === x.key ? '' : x.key))}>{what(x)}</button>
+            ),
+          )}
+        </div>
+      )}
+      {open && proc && <BotProcLog bot={b.id} p={proc} />}
+    </section>
+  )
+}
 function BotProcLog({ bot, p }: { bot: string; p: NonNullable<BotView['procs']>[number] }) {
   const [log, setLog] = useState<BotProcOut>()
   const [err, setErr] = useState('')
@@ -664,17 +715,15 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
   )
 }
 
-// refused before it asked (bots.ts botMay, ai.ts aiAsk): the text back in the box; any other failure its chat says
-const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |no such thread|\d+ messages wait already)|( is at work in its| is off: turn it on| a day: more tomorrow)/
 // F9: its chat and, beside it, the thread you opened (a message's Start a thread, its chip, the bar's Threads): a chat of
 // its own under a head (its title: a click renames it; Close thread or Open again; ×); a narrow window: over the chat,
 // ‹ back to it. Its memory, tasks, vault and limits are the bot's; one of its chats at work at a time (the daemon's)
-function BotChats({ b, view, open, setOpen, onVault, onPage }: { b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void; onPage?: (p: string) => void }) {
+function BotChats({ b, view, open, setOpen, onVault, onPage, onTasks }: { b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void; onPage?: (p: string) => void; onTasks?: () => void }) {
   const th = b.threads?.find(t => t.id === open)
   const [err, setErr] = useState('')
   const op = (o: object) => (setErr(''), api.call<BotThread>('botThread', { id: b.id, thread: th?.id, ...o }).catch(fail(setErr)))
   const start = (m: AiMsg) => api.call<BotThread>('botThread', { id: b.id, op: 'new', from: m.at, title: m.text.split('\n').find(l => l.trim())?.replace(/^[#>*\s-]+/, '').replace(/^(.{40,56}?)[\s,.;:].*$/, '$1…'), quote: m.text }).then(t => setOpen(t.id))
-  const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} />
+  const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} onTasks={onTasks} />
   if (!th) return main
   const rename = () => void askText('Rename the thread', { value: th.title, ok: 'Rename' }).then(title => void (title?.trim() && op({ op: 'rename', title })))
   return (
@@ -899,7 +948,7 @@ function BotGoal({ b, onErr }: { b: BotView; onErr: (e: string) => void }) {
   )
 }
 const onFront = (f: () => void) => (window.addEventListener('focus', f), window.addEventListener('blur', f), () => (window.removeEventListener('focus', f), window.removeEventListener('blur', f)))
-function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void }) {
+function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void; onTasks?: () => void }) {
   const chat = `bot:${b.id}${thread ? `:${thread.id}` : ''}`
   const lift = useToastLift()
   const [d, setD] = useState<ChatData>()
@@ -1044,8 +1093,11 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
           Start a thread
         </button>
       ),
-      foot: m.route && m.route.to !== 'here' ? (
-        <RouteChip b={b} m={m} view={view} onThread={onThread} />
+      foot: m.unsent || (m.route && m.route.to !== 'here') ? (
+        <>
+          {m.unsent && <Unsent b={b} m={m} />}
+          <RouteChip b={b} m={m} view={view} onThread={onThread} />
+        </>
       ) : ts.length ? (
         <span className="bot-thread-chips">
           {ts.map(t => (
@@ -1100,6 +1152,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage }: { b: B
       </div>
       <div className="ai-dock">
         {!thread && <BotBatches b={b} presets={view.presets} />}
+        <BotLiveStrip b={b} view={view} thread={thread?.id} onTasks={onTasks} onErr={setErr} />
         {!!d?.queue?.length && (
           <div className="ai-queue" aria-label="Waiting to be sent">
             <span className="muted small">{d.busy ? 'Sent together when this answer ends:' : 'Sending…'}</span>

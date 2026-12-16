@@ -170,6 +170,8 @@
       .isl-n:not(:empty)::before { content: '●'; margin-right: 5px; font-size: 9px; vertical-align: 1px; }
       .isl-flow { margin-right: 6px; font-size: 11px; font-weight: 600; color: var(--running); font-variant-numeric: tabular-nums; } /* the workflow runs going */
       .isl-flow.waiting { color: var(--waiting); }
+      button.isl-flow { padding: 1px 5px; border: 0; border-radius: 6px; background: none; font-family: inherit; cursor: default; } /* it asks: its question's card */
+      button.isl-flow:hover, button.isl-flow:focus-visible { background: color-mix(in srgb, var(--waiting) 22%, transparent); }
       /* the talk pill open (floater.ts wingRender): the left wing the mic's level, 5 bars; the right who gets it. A still
          dot instead of the bars under reduced motion */
       #bar.winged > .isl { display: none; }
@@ -207,6 +209,7 @@
       .i-chip + .i-right { margin-left: 6px; }
       .i-right { margin-left: auto; color: #9aa0ad; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .i-q { font-size: 13px; }
+      .i-q.long { max-height: 220px; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; } /* a workflow's question: may quote a whole answer */
       .i-explain { display: flex; align-items: baseline; gap: 7px; font-size: 12px; line-height: 1.4; } /* a command ask's ? (E) */
       #island .i-explain .q { flex: none; width: 20px; height: 20px; padding: 0; text-align: center; font-weight: 600; color: #9aa0ad; border-radius: 50%; }
       #island .i-explain .q:hover { color: #e8eaf0; border-color: var(--accent); }

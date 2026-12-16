@@ -328,3 +328,21 @@ test("a finished card has the turn's riskiest line, in the Inbox and on the isla
   assert.equal(riskOk({ file: 'a', reason: 'auth', line: 'x'.repeat(500) })!.line.length, RISK_LINE)
   for (const no of [undefined, null, 'x', {}, { file: 'a', reason: 'b' }, { file: 'a', reason: 'b', line: '' }, { file: 1, reason: 'b', line: 'x' }]) assert.equal(riskOk(no), undefined)
 })
+
+test("B8: the Inbox has the workflow runs that wait on you, under the agents' asks and over what's at work, with their choices", () => {
+  const run = (id: string, o: object = {}) => ({ id, workflow: 'w', source: 'yours', project: 'p', name: id, status: 'waiting', at: 1, wait: { kind: 'ask', question: 'Which?', options: ['A', 'B'] }, ...o })
+  const view = {
+    workspaces: [{ id: 'a', name: 'fix', project: 'p' }],
+    tabs: [{ id: 't1', workspace: 'a', kind: 'agent', name: 'claude', status: 'running' }, { id: 't2', workspace: 'a', kind: 'agent', name: 'codex', status: 'waiting' }],
+    flows: [run('pick'), run('ship', { at: 2, wait: { kind: 'confirm', question: 'Open a PR?', options: ['Do it', 'Stop the run'] } }), run('going', { status: 'running', wait: undefined })],
+  } as any
+  assert.deepEqual(stateOf({ ...view, tabs: [] }), { state: 'waiting', needs: 2, working: 0, blocked: 0 }, 'the icon says one waits')
+  const items = inboxOf(view)
+  assert.deepEqual(items.map(i => i.run?.id ?? i.tab), ['t2', 'pick', 'ship', 't1'])
+  const cards = inboxCards(items)
+  assert.deepEqual(cards.map(c => c.title), ['fix · codex', 'Workflow pick', 'Workflow ship', 'fix · claude'])
+  assert.deepEqual(cards[1].actions, [{ text: 'A', flow: { id: 'pick', n: 0, q: 'Which?' } }, { text: 'B', flow: { id: 'pick', n: 1, q: 'Which?' } }])
+  assert.deepEqual([cards[1].click, cards[2].click], [undefined, true], "a confirm's: no key answers it")
+  assert.match(cards[2].body, /^Open a PR\? \(before it does something others see\)$/)
+  assert.deepEqual(inboxCards([{ tab: '', title: 'x', body: 'y', kind: 'ask', run: { id: 'a b', q: 'x', options: ['A'], to: 'laki://workflows/w' } }]), [], 'not a run: no card')
+})

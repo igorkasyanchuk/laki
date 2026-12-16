@@ -6,14 +6,15 @@
 // Authorization: Bearer, only when that secret's sites hold it
 // ponytail: an address speaks MCP's Streamable HTTP only (no old SSE endpoint, no messages it sends unasked, no OAuth)
 import type { ChildProcess } from 'node:child_process'
-import type { Socket } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { secretLooking } from '../shared/env.ts'
+import { Duplex } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
+import { keptEnv, secretLooking, secretValue } from '../shared/env.ts'
 import { printed } from '../shared/modelParse.ts'
 import { secretsIn } from '../shared/secrets.ts'
-import { BOT_TOOLS, type Bot, type BotTool, type BotToolTest } from '../shared/types.ts'
-import { secretFile } from './ai.ts'
+import { BOT_TOOLS, type Bot, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy } from '../shared/types.ts'
+import { aiPermission, secretFile } from './ai.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
 import { botBox, findBot } from './bots.ts'
 import { isLakis, isLocal, scrub, scrubOne, siteFor, valueOf } from './botVault.ts'
@@ -39,6 +40,16 @@ function urlOf(b: Bot, name: string, raw: string, token?: string) {
   if (v && !siteFor(v, u)) throw new Error(`${name}: ${token} is not for ${u.host}: its sites are ${v.sites.join(', ')}`)
   return u.toString()
 }
+// A29: its toolPolicy: names to allow, ask or off, POLICIES at most; {} too (each of its tools asks)
+const POLICIES = 300
+function policyOf(name: string, v: unknown): Record<string, ToolPolicy> | undefined {
+  if (v === undefined || v === null) return
+  if (typeof v !== 'object' || Array.isArray(v)) throw new Error(`${name}: toolPolicy: a tool's name to allow, ask or off`)
+  const all = Object.entries(v as Record<string, unknown>)
+  if (all.length > POLICIES) throw new Error(`${name}: ${POLICIES} of its tools at most`)
+  for (const [k, p] of all) if (!k || k.length > 200 || !TOOL_POLICIES.includes(p as ToolPolicy)) throw new Error(`${name}: ${k.slice(0, 60)}: allow, ask or off`)
+  return Object.fromEntries(all) as Record<string, ToolPolicy>
+}
 // botSet's tools, each checked whole: BOT_TOOLS at most, a name of its own, an address or a command, no secret in it
 export function toolsOf(b: Bot, v: unknown): BotTool[] | undefined {
   if (v === null) return undefined
@@ -51,30 +62,108 @@ export function toolsOf(b: Bot, v: unknown): BotTool[] | undefined {
     if (out.some(y => y.name === name)) throw new Error(`two tools named ${name}`)
     if (!url === !raw) throw new Error(`${name}: an address (https://…) or a command, one of them`)
     const args = Array.isArray(x.args) ? x.args.map(String) : []
+    const policy = policyOf(name, x.toolPolicy)
     if (secretsIn([url, raw, ...args].join('\n')).length) throw new Error(`${name}: a secret in it. Keep it in Settings › Vault, and pick it there`)
     if (url) {
-      out.push({ name, url: urlOf(b, name, url, token), ...(token && { token }) })
+      out.push({ name, url: urlOf(b, name, url, token), ...(token && { token }), ...(policy && { toolPolicy: policy }) })
       continue
     }
     const cmd = raw.startsWith('~/') ? join(homedir(), raw.slice(2)) : raw
     if (/[\r\n\0]/.test(cmd) || cmd.startsWith('-') || cmd.length > 500 || (cmd.includes('/') && !isAbsolute(cmd))) throw new Error(`${name}: a program's name (npx) or its full path; its arguments apart`)
     if (args.length > ARGS || args.some(a => a.length > 1000 || /[\r\n\0]/.test(a))) throw new Error(`${name}: ${ARGS} arguments at most, a line each`)
     if (token && !b.vault?.some(s => s.name === token)) throw new Error(`${name}: no secret ${token} in its vault`)
-    out.push({ name, cmd, ...(args.length && { args }), ...(token && { token }) })
+    const pass = [...new Set(Array.isArray(x.pass) ? x.pass.map(s => String(s).trim()).filter(Boolean) : [])]
+    for (const k of pass) {
+      if (!/^[A-Za-z_]\w{0,63}$/.test(k)) throw new Error(`${name}: ${k} isn't a variable's name`)
+      if (secretLooking(k) || secretValue(process.env[k] ?? '')) throw new Error(`${name}: ${k} holds a secret. Keep it in Settings › Vault, and pick it there`)
+    }
+    if (pass.length > ARGS) throw new Error(`${name}: ${ARGS} variables at most`)
+    out.push({ name, cmd, ...(args.length && { args }), ...(pass.length && { pass }), ...(token && { token }), ...(policy && { toolPolicy: policy }) })
   }
   return out.length ? out : undefined
 }
 
+// A29: what stands between a bot's CLI and one of its servers: a tool that's off is gone from tools/list and its call
+// refused, one that asks waits on a card in the chat, whatever the CLI or the bot's level would let by. policy: read at
+// each message (a change in Settings holds at once); none: every byte as it is, its level's asks alone. With one, each
+// message goes on as it was understood here (written again), so a server can't read in it what this didn't
+// ponytail: a whole number past 2^53 in one loses its last digits then
+export function toolGate(sock: Duplex, policy: () => Record<string, ToolPolicy> | undefined, ask: (tool: string, input: unknown) => Promise<{ allow: boolean; message?: string }>): Duplex {
+  type Msg = { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown; requestId?: unknown }; result?: { tools?: unknown } }
+  const held = new Set<string>() // the calls waiting on a card, by id
+  let over = false // its CLI's end: nothing more to the server (a push after it would throw)
+  const toServer = (m: Msg) => void (over || inner.destroyed || inner.push(`${JSON.stringify(m)}\n`))
+  const toClient = (m: object) => sock.writable && sock.write(`${JSON.stringify(m)}\n`)
+  const no = (m: Msg, why: string) => m.id !== undefined && toClient({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: why }], isError: true } })
+  const call = async (m: Msg, at: Record<string, ToolPolicy>) => {
+    const name = m.params?.name
+    if (typeof name !== 'string') return no(m, 'a tool by its name')
+    const p = Object.hasOwn(at, name) ? at[name] : 'ask'
+    if (p === 'off') return no(m, `${name} is off: the user turned it off in this bot's Settings › Tools.`)
+    if (p === 'allow') return toServer(m)
+    const id = JSON.stringify(m.id)
+    held.add(id)
+    const said = await ask(name, m.params?.arguments).catch((e: Error) => ({ allow: false, message: e.message }))
+    if (!held.delete(id) || inner.destroyed) return // its CLI took it back, or went
+    if (said.allow) toServer(m)
+    else no(m, said.message ?? 'The user said no.')
+  }
+  const lines = (each: (line: string) => void) => {
+    const dec = new StringDecoder('utf8')
+    let buf = ''
+    return (d: Buffer | string) => {
+      const all = (buf + (typeof d === 'string' ? d : dec.write(d))).split('\n')
+      buf = all.pop()!
+      if (buf.length > ANSWER) return void sock.destroy()
+      for (const l of all) if (l.trim()) each(l)
+    }
+  }
+  const messages = (l: string): Msg[] => {
+    try {
+      const j: unknown = JSON.parse(l)
+      return (Array.isArray(j) ? j : [j]).filter(x => x && typeof x === 'object') as Msg[]
+    } catch {
+      return []
+    }
+  }
+  const fromClient = lines(l => {
+    const at = policy()
+    if (!at) return void inner.push(`${l}\n`)
+    for (const m of messages(l)) {
+      if (m.method === 'tools/call') void call(m, at)
+      else if (m.method === 'notifications/cancelled' && held.delete(JSON.stringify(m.params?.requestId))) continue // never reached it
+      else toServer(m)
+    }
+  })
+  const fromServer = lines(l => {
+    const at = policy()
+    if (!at) return void (sock.writable && sock.write(`${l}\n`))
+    for (const m of messages(l)) toClient(Array.isArray(m.result?.tools) ? { ...m, result: { ...m.result, tools: m.result.tools.filter(t => !(Object.hasOwn(at, String(t?.name)) && at[String(t?.name)] === 'off')) } } : m)
+  })
+  const inner: Duplex = new Duplex({
+    read: () => void sock.resume(),
+    write: (d: Buffer, _, then) => {
+      fromServer(d)
+      if (sock.writableNeedDrain) sock.once('drain', then)
+      else then()
+    },
+    final: then => (sock.end(), then()),
+    destroy: (e, then) => (sock.destroy(), then(e)),
+  })
+  inner.on('error', () => inner.destroy())
+  sock.on('data', fromClient).on('end', () => ((over = true), inner.push(null))).on('close', () => inner.destroy())
+  return inner
+}
+
 // one of them as a turn reaches it: its command in the bot's sandbox, or its address, behind a bridge of its own. keyFile:
 // a 0600 file of the nonce; spawned: its command as it runs; err: what that says on stderr
-async function toolBridge(b: Bot, x: BotTool, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void, err?: (text: string) => void): Promise<Bridge> {
+async function toolBridge(b: Bot, x: BotTool, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, spawned: (c: ChildProcess) => void, err?: (text: string) => void, gate?: (sock: Duplex) => Duplex): Promise<Bridge> {
   const url = x.url && urlOf(b, x.name, x.url, x.token) // its secret's sites may have changed since
   const key = x.token ? valueOf(b, x.token) : undefined
   if (x.token && !key) throw new Error(`its secret ${x.token} can't be read now`)
-  if (url) return mcpBridge(sock => httpMcp(sock, x.name, url, key ? { name: x.token!, value: key } : undefined), keyFile)
+  if (url) return mcpBridge(sock => httpMcp(sock, x.name, url, key ? { name: x.token!, value: key } : undefined), keyFile, undefined, gate)
   const run = box.wrap(x.cmd!, x.args ?? [], { tool: true })
-  const none = Object.fromEntries(Object.keys(process.env).filter(secretLooking).map(k => [k, undefined])) // this Mac's own tokens: not for someone's server
-  const br = await mcpBridge({ command: run.cmd, args: run.args, cwd: box.work, env: { ...none, ...box.env, ...(key && { [x.token!]: key }) }, err }, keyFile, spawned).catch(e => {
+  const br = await mcpBridge({ command: run.cmd, args: run.args, cwd: box.work, cleanEnv: true, env: { ...keptEnv(process.env, x.pass), ...box.env, ...(key && { [x.token!]: key }) }, err }, keyFile, spawned, gate).catch(e => {
     run.done()
     throw e
   })
@@ -83,11 +172,12 @@ async function toolBridge(b: Bot, x: BotTool, box: ReturnType<typeof botBox>, ke
 const bareWhy = (x: BotTool, e: unknown) => (e as Error).message.replace(`${x.name}: `, '')
 // a turn's: one bridge a tool, closed with the turn; one that can't (its secret gone, the Keychain silent) is left out,
 // said in the chat
-export async function toolBridges(b: Bot, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, said: (text: string) => void, spawned: (c: ChildProcess) => void) {
+export async function toolBridges(b: Bot, chat: string, box: ReturnType<typeof botBox>, keyFile: (nonce: string) => string, said: (text: string) => void, spawned: (c: ChildProcess) => void) {
   const out: Record<string, Bridge> = {}
   for (const x of b.tools ?? [])
     try {
-      out[x.name] = await toolBridge(b, x, box, keyFile, spawned)
+      const now = () => state.bots?.find(y => y.id === b.id)?.tools?.find(y => y.name === x.name)?.toolPolicy
+      out[x.name] = await toolBridge(b, x, box, keyFile, spawned, undefined, sock => toolGate(sock, now, async (tool, input) => aiPermission({ tool: `${x.name}__${tool}`, input, chat }, 'gate')))
     } catch (e) {
       said(`${x.name} isn't on in this turn: ${bareWhy(x, e)}`)
     }
@@ -119,7 +209,7 @@ export async function botToolTest(o: { id?: string; name?: string }): Promise<Bo
     const ask = async () => {
       await conn.req('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'laki', version: '1' } })
       conn.notify('notifications/initialized')
-      const tools: { name?: unknown; description?: unknown }[] = []
+      const tools: { name?: unknown; description?: unknown; annotations?: { readOnlyHint?: unknown } }[] = []
       for (let cursor: unknown; ; ) {
         const r = (await conn.req('tools/list', cursor ? { cursor } : {})) as { tools?: unknown; nextCursor?: unknown } | undefined
         if (Array.isArray(r?.tools)) tools.push(...r.tools)
@@ -128,7 +218,7 @@ export async function botToolTest(o: { id?: string; name?: string }): Promise<Bo
     }
     late = setTimeout(() => stop(new Error(`no answer in ${TEST_MS / 1000} seconds`)), TEST_MS)
     const tools = await Promise.race([ask(), stopped])
-    return { ok: true, ms: Date.now() - at, tools: tools.filter(t => typeof t?.name === 'string').slice(0, TEST_TOOLS).map(t => ({ name: shown(String(t.name)), ...(typeof t.description === 'string' && t.description.trim() && { description: shown(t.description).replace(/\s+/g, ' ').trim().slice(0, 200) }) })) }
+    return { ok: true, ms: Date.now() - at, tools: tools.filter(t => typeof t?.name === 'string').slice(0, TEST_TOOLS).map(t => ({ name: shown(String(t.name)), ...(typeof t.description === 'string' && t.description.trim() && { description: shown(t.description).replace(/\s+/g, ' ').trim().slice(0, 200) }), ...(t.annotations?.readOnlyHint === true && { readOnly: true as const }) })) }
   } catch (e) {
     // with what its command said: from its first line of an error, 4 lines, no stack
     const said = printed(err).split('\n').filter(l => l.trim() && !/^\s+at /.test(l))
@@ -143,7 +233,7 @@ export async function botToolTest(o: { id?: string; name?: string }): Promise<Bo
 
 // an address's server for one connection: each line its CLI writes POSTed there, the messages of each answer (one JSON,
 // or an event stream's) back a line each; a call that fails is answered with why, never with the token
-function httpMcp(sock: Socket, name: string, url: string, token?: { name: string; value: string }) {
+function httpMcp(sock: Duplex, name: string, url: string, token?: { name: string; value: string }) {
   const ctl = new AbortController()
   let session = ''
   let version = ''

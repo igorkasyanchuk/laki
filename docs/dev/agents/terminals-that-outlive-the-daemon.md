@@ -27,7 +27,8 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   setting is on and the host is up; a `HostPty`'s pid is -1 until the host says, and the host signals the job (`group`).
   A host that goes ends its terminals with a line saying so, and is started again for the next ones: one that doesn't
   start (or turns this daemon away) is tried again after 1, 5 and 15 s, then every minute while the setting is on
-  (`retry`; `LAKI_PTY_RETRY_MS`), and at once as a new terminal starts (`ptyWake`; that one runs in the daemon).
+  (`retry`; `LAKI_PTY_RETRY_MS`), and at once as a new terminal starts (`ptyWake`; that one runs in the daemon). Once one is up no wait is left (a turned-away
+  first try begins one), and the early host is waited for once (`up`): after it died, one is started here.
 - **A lost connection** (`regain`: a bad frame or a refused one closes it while the host runs on): with terminals open,
   they're kept, nothing told exited, while it's dialed again at 0.1, 0.4, 1.2 and 2.2 s, then every 2 s (`GRACE`, 15 s:
   a Mac waking from sleep; `LAKI_PTY_GRACE_MS`), and on past it while the host's process lives (`alive`; `LONG`, 5
@@ -38,12 +39,17 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   forgets what the host runs that this daemon doesn't hold, but one a live tab still holds (`ptyHooks`' `keep`, core's
   `ptyHeld`: told gone for a lost connection, `ptyLost`, its pty.json entry kept): core takes it back (`regained`,
   `adoptPty`, as a restart's). No host there (refused, its socket gone, its process gone), another pid, or none in time:
-  as before (`gone`). While it's down, new tabs' terminals run in the daemon (`ptyTakes`). A test's
+  as before (`gone`). No answer is never "gone" (R41, R42): `ask` throws `Lost` when the connection closes or 5 s pass
+  (`LAKI_PTY_ASK_MS`), and only the host's own `gone` ends a terminal. A `HostPty` that `waiting` is attached again by
+  `takeBack`, one at a time, from the same offset, after 0.5, 1, 2, 5 and then every 15 s, its screen saying so after the
+  third (`slow`); a connection dropped again leaves them to the next `regain`. What's told gone for a lost connection is
+  never sent `forget`. While it's down, new tabs' terminals run in the daemon (`ptyTakes`). A test's
   daemon drops it on SIGUSR2 (main.ts, `inRig` only; test/ptyhost.test.ts).
 - **A daemon that starts** (`core.ptyAdopt`, before `restoreAll`): lists the host's terminals; each live one whose tab
   is still here gets its `Session` back (`spawnTab`'s `adopt`: nothing started), the mirror drawn from the host's buffer
   (`Session.replay`: muted, so old queries get no answer and old hooks and OSC 7501 reports aren't heard twice). The
-  rest are ended. `restoreAll` leaves adopted tabs alone; the others start again as before (resume). With the setting off,
+  rest are ended. One the host doesn't answer for yet gets its `Session` empty, its buffer drawn as it comes (`onLate`;
+  a window that looks at it gets a snapshot then), so its agent isn't started twice. `restoreAll` leaves adopted tabs alone; the others start again as before (resume). With the setting off,
   a host left from when it was on is quit (`ptyGone`): nothing runs unseen.
 - **Keys.** `LAKI_HOOK` and `LAKI_TAB_TOKEN` are per start and live in the program's environment, which survives:
   `<data>/pty.json` (0600) keeps them by tab with the host's id, so hooks and `laki` calls stay the tab's own, and a

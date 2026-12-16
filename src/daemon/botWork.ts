@@ -16,10 +16,12 @@ import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
 import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxWindow } from '../shared/ctxWindow.ts'
 import { DONE_ASK } from '../shared/botDone.ts'
 import { printed } from '../shared/modelParse.ts'
+import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
 import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
@@ -682,7 +684,7 @@ export function botPage(o: { id?: string; path?: string }) {
   const { p, inside } = pageFile(b, raw)
   return { src: `/bot-page/${urlKey(`bot-page:${b.id}`)}/${encodeURIComponent(b.id)}/${inside.split(sep).map(encodeURIComponent).join('/')}`, name: basename(p), path: p, size: statSync(p).size, web: WEB.test(readFileSync(p, 'utf8')) }
 }
-export function botPageHttp(path: string): { code: number; headers: Record<string, string>; body: string | Buffer } {
+export function botPageHttp(path: string, theme = new URLSearchParams()): { code: number; headers: Record<string, string>; body: string | Buffer } {
   const bad = (code: number, body: string) => ({ code, headers: { 'content-type': 'text/plain' }, body })
   const m = /^\/bot-page\/([^/]*)\/([^/]+)\/(.+)$/.exec(path)
   const id = (() => {
@@ -706,7 +708,7 @@ export function botPageHttp(path: string): { code: number; headers: Record<strin
         'referrer-policy': 'no-referrer',
         'x-content-type-options': 'nosniff',
       },
-      body: readFileSync(pageFile(findBot(id), rel).p),
+      body: themedPage(readFileSync(pageFile(findBot(id), rel).p, 'utf8'), theme), // V26: the app's colors, when its address has them
     }
   } catch {
     return bad(404, 'no such page')
@@ -835,10 +837,10 @@ export async function botNewMade(act: { id: string; text?: string }, rpc: (metho
 
 // ---------- 3.9 laki_bot_run: a shell command of a bot at Ask me or Full (OpenRouter's and Your endpoint's only shell),
 // under its sandbox (bots.ts botBox), in its work folder, one of its folders or a project's (read only there); Ask me
-// asks first (aiPermission's Bash: Always for this bot counts), Full doesn't; 5 minutes at most, Stop ends it (its
-// group), its output's last RUN_OUT back. Never the daemon's env: a plain one, its proxy's when its sites are a list
+// asks first (aiPermission's Bash, its folder and whether it stays running on the card: Always for this bot counts, a
+// background one's apart), Full doesn't; 5 minutes at most, Stop ends it (its
+// group), its output's last RUN_OUT back. Never the daemon's env: a plain one (env.ts keptEnv), its proxy's when its sites are a list
 const RUN_OUT = 64 << 10
-const ENV_KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM']
 // background: started and back at once with its pid (a few at once: each its own call), its output's last RUN_OUT kept;
 // ps: its commands, each one's pid, state and output's end; stop: one by its pid (its group), the user's Stop in its
 // Activity too (botProcStop). PROCS_AT at work a bot at most, the last PROCS_KEPT ended kept to read.
@@ -957,11 +959,12 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const mineNow = procs.get(b.id) ?? []
   if (o.background && mineNow.filter(x => x.exit === undefined).length >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`) // before Ask me's card
   if (b.level === 'ask') {
-    const r = await aiPermission({ tool: 'Bash', input: { command: cmd }, chat: turnChat(b.id, o.botChat) })
+    const home = realOf(homedir())
+    const r = await aiPermission({ tool: 'Bash', input: { command: cmd, cwd: within(home, cwd) ? `~${cwd.slice(home.length)}` : cwd, ...(o.background ? { background: true } : {}) }, chat: turnChat(b.id, o.botChat) })
     if (!r.allow) throw new Error(r.message ?? 'The user said no.')
   }
   const run = box.wrap('/bin/sh', ['-c', cmd])
-  const env = { ...Object.fromEntries(ENV_KEEP.filter(k => process.env[k]).map(k => [k, process.env[k]!])), ...box.env }
+  const env = { ...keptEnv(process.env), ...box.env }
   if (o.background) {
     const c = spawn(run.cmd, run.args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))

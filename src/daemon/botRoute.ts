@@ -77,8 +77,9 @@ export function routeParse(b: Bot, out: string): (BotRoute & { sure: boolean; ra
 
 // ---------- the dispatch itself (ai.ts aiAsk calls dispatch; a chat's insides through ai.ts' routeInner, read as it runs:
 // the two import each other)
-export type RouteInner = { ask: Ask; say: (chat: string, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => AiMsg; msgs: (chat: string) => AiMsg[]; changed: (chat: string) => void; hold: (chat: string, stop?: () => void) => void; free: (chat: string) => void; busy: (chat: string) => boolean; stop: (chat: string) => void; unqueue: (chat: string, text: string) => void; forget: (chat: string, at: number) => boolean; card: (chat: string, text: string, options: string[], act: AiAct) => Promise<void> }
-type Ask = (o: { chat: string; text: string; images?: string[]; queue?: boolean; target?: string }) => Promise<unknown>
+export type RouteInner = { ask: Ask; say: (chat: string, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => AiMsg; msgs: (chat: string) => AiMsg[]; changed: (chat: string) => void; hold: (chat: string, stop?: () => void) => void; free: (chat: string) => void; busy: (chat: string) => boolean; quitting: () => boolean; stop: (chat: string) => void; unqueue: (chat: string, text: string) => void; forget: (chat: string, at: number) => boolean; card: (chat: string, text: string, options: string[], act: AiAct) => Promise<void> }
+// was: the message as it stands in that chat already: it goes to the chat's end as the ask takes it, and stays where it is if it's refused
+type Ask = (o: { chat: string; text: string; images?: string[]; queue?: boolean; target?: string }, was?: AiMsg) => Promise<unknown>
 const WAIT_MS = 10 * 60_000 // a not-sure message's card, then here
 const waits = new Map<string, NodeJS.Timeout>() // its card's id → its timer
 const title = (b: Bot, id?: string) => b.threads?.find(t => t.id === id)?.title ?? id ?? ''
@@ -86,10 +87,14 @@ const firstLine = (s: string) => s.replace(/\n\nMentioned:\n[\s\S]*$/, '').split
 // a router bot's main chat, the user's own message: where it goes, then there. undefined: a turn here as before (it says
 // nothing more). The box's thread (target) is sure; else the model, ROUTE_MS at most (busy meanwhile: what's sent then
 // waits in the queue, routed one by one). stopped: your Stop while the model was asked (or the bot's): the message stays
-// in the chat, no turn for it
-export async function dispatch(b: Bot, chat: string, text: string, images: string[], target: string | undefined, ask: Ask, onCost: (usd?: number) => void): Promise<{ text: string; stopped?: true } | undefined> {
+// in the chat, no turn for it. R43: it's in the chat (routing) before the model is asked, so a restart in between loses
+// nothing (routeResume); here: that message, for the turn to take over
+export async function dispatch(b: Bot, chat: string, text: string, images: string[], target: string | undefined, ask: Ask, onCost: (usd?: number) => void): Promise<{ text: string; stopped?: true; here?: AiMsg } | undefined> {
   let r: (BotRoute & { sure?: boolean; rank?: string[] }) | undefined = routeSure(b, text, target)
+  let m: AiMsg | undefined
   if (!r) {
+    m = Object.assign(routeInner.say(chat, 'user', text, images), { routing: true as const })
+    routeInner.changed(chat)
     const ctl = new AbortController()
     let stopped = false as boolean // set by hold's; never ROUTE_MS's own abort: that one is 'here'
     routeInner.hold(chat, () => ((stopped = true), ctl.abort()))
@@ -101,15 +106,18 @@ export async function dispatch(b: Bot, chat: string, text: string, images: strin
     } finally {
       routeInner.free(chat)
     }
+    if (stopped && routeInner.quitting()) throw new Error('stopped') // Laki's own stop: still routing, for the next start
     if (stopped) {
-      routeInner.say(chat, 'user', text, images)
+      delete m.routing
       routeInner.say(chat, 'error', 'stopped')
       return { text: '', stopped }
     }
   }
-  if (!r || r.to === 'here') return
-  if (r.sure === false) return waitFor(b, chat, text, images, r.rank ?? [])
-  return go(b, chat, routeInner.say(chat, 'user', text, images), { to: r.to, by: r.by, ...(r.thread && { thread: r.thread }), ...(r.bot && { bot: r.bot }), ...(r.projects && { projects: r.projects }), ...(r.why && { why: r.why }) }, ask)
+  if (!r || r.to === 'here') return m && { text: '', here: m }
+  if (m) delete m.routing
+  m ??= routeInner.say(chat, 'user', text, images)
+  if (r.sure === false) return waitFor(b, chat, m, r.rank ?? [])
+  return go(b, chat, m, { to: r.to, by: r.by, ...(r.thread && { thread: r.thread }), ...(r.bot && { bot: r.bot }), ...(r.projects && { projects: r.projects }), ...(r.why && { why: r.why }) }, ask)
 }
 // it goes there: its route on the message (the chip), then the user's own words asked in that thread (a new one made
 // from it first); a bot's: an offer, nothing sent. What Telegram's reply says
@@ -122,13 +130,13 @@ function go(b: Bot, chat: string, m: AiMsg, r: BotRoute, ask: Ask): { text: stri
       return { text: '' }
     }
   m.route = r
+  delete m.unsent
   routeInner.changed(chat)
   if (r.thread) void ask({ chat: botChat(b.id, r.thread), text: m.text, images: m.images, queue: true }).catch(e => routeInner.say(chat, 'error', `Not sent to “${title(b, r.thread)}”: ${(e as Error).message}`))
   return { text: r.to === 'bot' ? `→ better for ${state.bots?.find(x => x.id === r.bot)?.name ?? r.bot}: send it there from Laki's window` : `→ ${title(b, r.thread)}` }
 }
 // not sure: the message waits under a card (the threads it ranked, New task, Answer here); WAIT_MS unanswered: here
-function waitFor(b: Bot, chat: string, text: string, images: string[], rank: string[]) {
-  const m = routeInner.say(chat, 'user', text, images)
+function waitFor(b: Bot, chat: string, m: AiMsg, rank: string[]) {
   const options = [...rank.map(id => title(b, id)), 'New task', 'Answer here']
   const id = randomBytes(6).toString('hex')
   routeInner.msgs(chat).push({ role: 'ai', text: 'Where does this go?', at: Date.now(), ask: { id, options, act: { kind: 'route', id: b.id, ids: rank, label: 'Dispatch', text: String(m.at) } } })
@@ -148,10 +156,24 @@ function hereAfter(bot: string, card: string, ms: number) {
   }
   waits.set(card, setTimeout(late, ms).unref())
 }
+// m asked again in its own chat, not routed: whether it was taken (a turn, or its queue). Refused (the bot paused, its
+// cap, a full queue): it stays with its words and why, and Retry (R43)
+function askHere(chat: string, m: AiMsg, ask: Ask) {
+  let taken = true
+  void ask({ chat, text: m.text, images: m.images, queue: true, target: 'here' }, m).catch(e => {
+    if (taken) return // its turn's own error: said in the chat already
+    delete m.routing
+    m.unsent = (e as Error).message
+    routeInner.changed(chat)
+  })
+  return (taken = !routeInner.msgs(chat).includes(m)) // an ask refuses, or takes it, before it waits on anything
+}
 // as the daemon starts (main.ts): the cards left open by the one before, each what was left of its 10 minutes (past
-// them: now)
+// them: now); a message it was still working out (R43): here, once
 export function routeResume() {
   if (!botsOn(state.settings)) return
+  for (const b of state.bots ?? [])
+    if (botMsgs(b.id).some(m => m.routing)) for (const m of routeInner.msgs(botChat(b.id)).filter(m => m.routing)) askHere(botChat(b.id), m, routeInner.ask)
   for (const b of state.bots ?? [])
     if (b.router && !b.off)
       for (const m of botMsgs(b.id)) if (askOpen(m) && m.ask!.act?.kind === 'route') hereAfter(b.id, m.ask!.id, Math.min(WAIT_MS, Math.max(0, (m.at ?? 0) + WAIT_MS - Date.now())))
@@ -210,6 +232,8 @@ function halt(w: Workspace): void {
 export function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = routeInner.ask): { said: string; stopped: { id: string; name: string }[] } {
   const was = m.route
   let stopped: { id: string; name: string }[] = []
+  // here first: refused, nothing moves (it's still where it went)
+  if (to.to === 'here' && !askHere(chat, m, ask)) return { said: 'Not sent: why is under it, with Retry.', stopped }
   if (was?.thread && was.thread !== to.thread) {
     const oc = botChat(b.id, was.thread)
     const ran = withdraw(oc, m)
@@ -220,13 +244,7 @@ export function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = r
     if (n) void routeInner.card(oc, `Stopped ${n} workspace${n > 1 ? 's' : ''} started for this message. Archived, ${n > 1 ? 'their branches and uncommitted changes are' : 'its branch and uncommitted changes are'} kept.\n\n${stopped.map(w => `- ${w.name}`).join('\n')}`, [n > 1 ? 'Archive them' : 'Archive it', 'Keep'], { kind: 'archive', id: stopped[0].id, label: stopped[0].name, items: stopped.map(w => ({ id: w.id, label: w.name })) })
   }
   const left = stopped.length ? ` Stopped in “${title(b, was!.thread)}”: ${stopped.map(w => w.name).join(', ')} (Archive or Keep there).` : ''
-  if (to.to === 'here') {
-    const msgs = routeInner.msgs(chat)
-    msgs.splice(msgs.indexOf(m), 1)
-    routeInner.changed(chat)
-    void ask({ chat, text: m.text, images: m.images, queue: true, target: 'here' }).catch(e => routeInner.say(chat, 'error', `Not sent: ${(e as Error).message}`)) // here: not routed again
-    return { said: `Answering here.${left}`, stopped }
-  }
+  if (to.to === 'here') return { said: `Answering here.${left}`, stopped }
   const said = go(b, chat, m, { ...to, by: 'you' }, ask).text
   return { said: left ? `${said}.${left}` : said, stopped }
 }
@@ -234,7 +252,7 @@ export function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = r
 export function botRouteMove(o: { id?: string; at?: unknown; to?: unknown; thread?: unknown }) {
   const b = findBot(o.id)
   const chat = botChat(b.id)
-  const m = routeInner.msgs(chat).find(x => x.role === 'user' && x.at === Number(o.at) && x.route)
+  const m = routeInner.msgs(chat).find(x => x.role === 'user' && x.at === Number(o.at) && (x.route || x.unsent))
   if (!m) throw new Error('no such routed message')
   if (!['thread', 'new', 'here'].includes(String(o.to))) throw new Error('to: thread, new or here')
   if (o.to === 'thread' && !b.threads?.some(t => t.id === o.thread && !t.archived)) throw new Error('no such thread open')

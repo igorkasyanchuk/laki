@@ -54,6 +54,11 @@ test('cli: flow check reads workflow files with no daemon: ✓ a good one, ✗ a
   const good = await rig.cli('flow', 'check', join(dir, 'good.md'))
   assert.equal(good.code, 0, good.err)
   assert.equal(good.out.trim(), `✓ Good  ${join(dir, 'good.md')}`)
+  // W16: one that runs, but tests a true-or-false field against yes: a warning, exit 0; a $ budget with a profile's name: none
+  writeFileSync(join(rig.repo, 'warn.md'), '# Warn\nbudget: $5\n\n## start\nnext: a\n\n## a\nagent: work\nschema: {"type":"object","properties":{"ok":{"type":"boolean"}}}\n> hi\nnext: c\n\n## c\nchoice: steps.a.json.ok equals "yes"\n- yes → e\n- no → e\n\n## e\nend: success\n')
+  const warn = await rig.cli('flow', 'check', join(rig.repo, 'warn.md'))
+  assert.equal(warn.code, 0, warn.err)
+  assert.deepEqual(warn.out.trim().split('\n').slice(1), ['  warning: c: steps.a.json.ok is true or false, never "yes": test it with equals "true"'])
   const bad = await rig.cli('flow', 'check', join(dir, 'bad.md'))
   assert.equal(bad.code, 1)
   assert.match(bad.out, /^✗ Bad /m)

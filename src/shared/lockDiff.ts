@@ -1,0 +1,216 @@
+// F19: what a lock file's change means, offline: each package added, taken out or at another version, direct or not, a
+// major bump, one that runs a script as it installs, one from anywhere but its usual registry. Pure, line by line for
+// pnpm's, yarn's, Cargo's and Bundler's (no YAML or TOML parser here), JSON.parse for npm's. undefined: not one of them,
+// over LOCK_MAX, or it can't be read (the raw diff then). Names and addresses are the repo's: text to show, never trusted
+export type LockChange = { name: string; from?: string; to?: string; direct?: true; major?: true; script?: true; source?: string } // from alone: gone; to alone: new; source: not the usual registry's
+export type LockDiff = { changes: LockChange[]; added: number; removed: number; changed: number; direct: number; transitive: number; more?: number; orphan?: true } // orphan: the manifest beside it didn't change
+export const LOCK_MAX = 12 << 20 // both sides
+const CHANGES_MAX = 300
+type Pkg = { name: string; version: string; script?: boolean; source?: string }
+type Lock = { pkgs: Pkg[]; direct: Set<string> }
+
+// each lock file and the manifest beside it that asks for its packages
+const KINDS: [name: RegExp, manifest: string, read: (text: string) => Lock | undefined][] = [
+  [/^(package-lock|npm-shrinkwrap)\.json$/, 'package.json', npm],
+  [/^pnpm-lock\.yaml$/, 'package.json', pnpm],
+  [/^yarn\.lock$/, 'package.json', yarn],
+  [/^Cargo\.lock$/, 'Cargo.toml', cargo],
+  [/^Gemfile\.lock$/, 'Gemfile', gems],
+]
+const base = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const kindOf = (path: string) => KINDS.find(k => k[0].test(base(path)))
+export const manifestOf = (path: string) => (k => k && path.slice(0, path.length - base(path).length) + k[1])(kindOf(path))
+
+// a package's address when it isn't its usual registry's: without a user or password, short
+const REGISTRY = /^(https:\/\/(registry\.npmjs\.org|registry\.yarnpkg\.com|rubygems\.org)(\/|$)|registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index|sparse\+https:\/\/index\.crates\.io\/)/
+const sourceOf = (url: unknown) => (typeof url === 'string' && url && !REGISTRY.test(url) ? url.replace(/\/\/[^/@\s]*@/, '//').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 160) : undefined)
+
+const obj = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
+const DEPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+function npm(text: string): Lock | undefined {
+  let j: Record<string, unknown>
+  try {
+    j = obj(JSON.parse(text))
+  } catch {
+    return
+  }
+  if (!j.lockfileVersion) return
+  const pkgs: Pkg[] = []
+  const direct = new Set<string>()
+  if (j.packages) {
+    for (const [key, v] of Object.entries(obj(j.packages))) {
+      const p = obj(v)
+      const at = key.lastIndexOf('node_modules/')
+      if (at < 0) for (const d of DEPS) for (const n of Object.keys(obj(p[d]))) direct.add(n) // the project itself, or one of its workspaces
+      else if (p.link !== true) pkgs.push({ name: key.slice(at + 13), version: String(p.version ?? ''), ...(p.hasInstallScript === true && { script: true }), source: sourceOf(p.resolved) })
+    }
+    return { pkgs, direct }
+  }
+  // version 1: a tree; what the project asks for isn't said, so direct is what no package requires
+  const needed = new Set<string>()
+  const walk = (deps: unknown) => {
+    for (const [name, v] of Object.entries(obj(deps))) {
+      const p = obj(v)
+      const version = String(p.version ?? '')
+      const url = /^(git|https?|file|github)\b/.test(version)
+      pkgs.push({ name, version, source: sourceOf(url ? version : p.resolved) })
+      for (const n of Object.keys(obj(p.requires))) needed.add(n)
+      walk(p.dependencies)
+    }
+  }
+  walk(j.dependencies)
+  for (const p of pkgs) if (!needed.has(p.name)) direct.add(p.name)
+  return { pkgs, direct }
+}
+
+const bare = (s: string) => s.trim().replace(/^(['"])(.*)\1$/, '$2')
+// name@version of a key: /foo@1.2.3(react@18), foo@1.2.3, '@a/b@1.2.3', /foo/1.2.3_react@18 (pnpm 7's)
+const AT = /^\/?((?:@[^/@]+\/)?[^/@]+)@([^(]+)/
+function pnpm(text: string): Lock | undefined {
+  if (!/^lockfileVersion:/m.test(text)) return
+  const pkgs: Pkg[] = []
+  const direct = new Set<string>()
+  let top = '', deps = false
+  let p: Pkg | undefined
+  for (const l of text.split(/\r?\n/)) {
+    const m = /^( *)(.+?):(?: (.*))?$/.exec(l)
+    if (!m) continue
+    const [, pad, k, v = ''] = m
+    const key = bare(k)
+    const at = pad.length
+    if (at === 0) (top = key), (deps = DEPS.includes(key)), (p = undefined)
+    else if (deps && at === 2 && top !== 'importers') direct.add(key) // one project's, before importers
+    else if (top === 'importers' && at === 4) deps = DEPS.includes(key)
+    else if (top === 'importers' && at === 6 && deps) direct.add(key)
+    else if (top === 'packages' && at === 2) {
+      const n = AT.exec(key) ?? /^\/((?:@[^/]+\/)?[^/]+)\/(\d[^/_(]*)/.exec(key)
+      const url = n ? /^(https?:|git|file:)/.test(n[2]) : true
+      pkgs.push((p = { name: n?.[1] ?? key, version: url ? '' : n![2], source: url ? sourceOf(n?.[2] ?? key) : undefined }))
+    } else if (top === 'packages' && at === 4 && p) {
+      if (key === 'name') p.name = bare(v)
+      else if (key === 'version') p.version = bare(v)
+      else if (key === 'requiresBuild') p.script = v === 'true'
+      else if (key === 'resolution') p.source ??= sourceOf(/(?:tarball|repo): ([^,}\s]+)/.exec(v)?.[1])
+    }
+  }
+  return { pkgs, direct }
+}
+
+const decoded = (s: string) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+const YARN_NAME = /^"?((?:@[^/"]+\/)?[^@"]+)@/
+function yarn(text: string): Lock | undefined {
+  const berry = /^__metadata:/m.test(text)
+  if (!berry && !/^# yarn lockfile v1/m.test(text)) return
+  const pkgs: Pkg[] = []
+  const direct = new Set<string>()
+  const needed = new Set<string>()
+  let p: Pkg | undefined
+  let own = false // the project itself or a workspace of it (berry)
+  let deps = false
+  for (const l of text.split(/\r?\n/)) {
+    if (/^\S.*:$/.test(l)) {
+      const name = YARN_NAME.exec(l)?.[1]
+      ;(own = /@workspace:/.test(l)), (deps = false), (p = name && !own ? { name, version: '' } : undefined)
+      if (p) pkgs.push(p)
+      continue
+    }
+    const m = /^( +)("[^"]+"|[^\s:]+):? ?(.*)$/.exec(l)
+    if (!m) continue
+    const key = bare(m[2])
+    const v = bare(m[3])
+    if (m[1].length === 2) {
+      deps = DEPS.includes(key)
+      if (p && key === 'version') p.version = v
+      else if (p && key === 'resolved') p.source = sourceOf(v)
+      else if (p && key === 'resolution' && v.includes('__archiveUrl=')) p.source = sourceOf(decoded(v.slice(v.indexOf('__archiveUrl=') + 13))) // an npm one fetched from another address
+      else if (p && key === 'resolution') p.source = /@(npm|patch|workspace|virtual|link|portal):/.test(v) ? undefined : sourceOf(v.slice(v.indexOf('@', 1) + 1))
+    } else if (deps) (own ? direct : needed).add(key)
+  }
+  if (!berry) for (const x of pkgs) if (!needed.has(x.name)) direct.add(x.name) // version 1 doesn't say what the project asks for
+  return { pkgs, direct }
+}
+
+function cargo(text: string): Lock | undefined {
+  const pkgs: Pkg[] = []
+  const direct = new Set<string>()
+  const blocks = text.split(/^\[\[package\]\]\r?$/m).slice(1)
+  if (!blocks.length) return
+  for (const b of blocks) {
+    const of = (k: string) => new RegExp(`^${k} = "([^"]*)"`, 'm').exec(b)?.[1]
+    const name = of('name')
+    if (!name) return
+    const source = of('source')
+    if (source) pkgs.push({ name, version: of('version') ?? '', source: sourceOf(source) })
+    else for (const d of (/^dependencies = \[([^\]]*)\]/m.exec(b)?.[1] ?? '').matchAll(/"([^"\s]+)[^"]*"/g)) direct.add(d[1]) // a crate of the repo's own
+  }
+  return { pkgs, direct }
+}
+
+function gems(text: string): Lock | undefined {
+  if (!/^(GEM|GIT|PATH|DEPENDENCIES)\r?$/m.test(text)) return
+  const pkgs: Pkg[] = []
+  const direct = new Set<string>()
+  let top = '', remote = ''
+  for (const l of text.split(/\r?\n/)) {
+    if (/^\S/.test(l)) (top = l.trim()), (remote = '')
+    else if (/^ {2}remote: /.test(l)) remote = l.slice(10).trim()
+    else if (top === 'DEPENDENCIES') (n => n && direct.add(n))(/^ {2}([^\s!]+)/.exec(l)?.[1])
+    else if (top !== 'PATH') (m => m && pkgs.push({ name: m[1], version: m[2], source: sourceOf(remote) }))(/^ {4}([^\s(]+) \(([^)]+)\)$/.exec(l)) // PATH: the repo's own gem
+  }
+  return { pkgs, direct }
+}
+
+const major = (v: string) => /^v?(\d+)\./.exec(v)?.[1]
+const parts = (v: string) => v.split(/[.+-]/).map(x => (/^\d+$/.test(x) ? x.padStart(12, '0') : x)).join('.')
+const byVersion = (a: Pkg, b: Pkg) => (parts(a.version) < parts(b.version) ? -1 : 1)
+// before, after: the whole files ('': none, a new or deleted lock file); manifest: its package.json, Gemfile… is among the
+// changes (undefined: not known)
+export function lockDiff(before: string, after: string, filename: string, manifest?: boolean): LockDiff | undefined {
+  const read = kindOf(filename)?.[2]
+  if (!read || before.length + after.length > LOCK_MAX) return
+  const none: Lock = { pkgs: [], direct: new Set() }
+  const a = before.trim() ? read(before) : none
+  const b = after.trim() ? read(after) : none
+  if (!a || !b) return
+  // by name: each version it's at, once
+  const group = (l: Lock) => l.pkgs.reduce((m, p) => (m.get(p.name) ?? m.set(p.name, new Map()).get(p.name)!).set(`${p.version}|${p.source ?? ''}`, p) && m, new Map<string, Map<string, Pkg>>())
+  const was = group(a), now = group(b)
+  const changes: LockChange[] = []
+  for (const name of new Set([...was.keys(), ...now.keys()])) {
+    const w = was.get(name) ?? new Map<string, Pkg>(), n = now.get(name) ?? new Map<string, Pkg>()
+    const gone = [...w].flatMap(([k, p]) => (n.has(k) ? [] : [p])).sort(byVersion)
+    const came = [...n].flatMap(([k, p]) => (w.has(k) ? [] : [p])).sort(byVersion)
+    for (let i = 0; i < Math.max(gone.length, came.length); i++) {
+      const [f, t] = [gone[i], came[i]]
+      const [x, y] = [f && major(f.version), t && major(t.version)]
+      changes.push({
+        name: name.slice(0, 120),
+        ...(f && { from: f.version.slice(0, 60) }),
+        ...(t && { to: t.version.slice(0, 60) }),
+        ...((t ? b : a).direct.has(name) && { direct: true }),
+        ...(x && y && x !== y && { major: true }),
+        ...(t?.script && { script: true }),
+        ...(t?.source && { source: t.source }),
+      })
+    }
+  }
+  const rank = (c: LockChange) => (c.source || c.script ? 0 : c.direct ? 1 : c.major ? 2 : 3)
+  changes.sort((x, y) => rank(x) - rank(y) || (x.name < y.name ? -1 : 1))
+  const n = (f: (c: LockChange) => unknown) => changes.filter(f).length
+  return {
+    changes: changes.slice(0, CHANGES_MAX),
+    added: n(c => c.from === undefined),
+    removed: n(c => c.to === undefined),
+    changed: n(c => c.from !== undefined && c.to !== undefined),
+    direct: n(c => c.direct),
+    transitive: n(c => !c.direct),
+    ...(changes.length > CHANGES_MAX && { more: changes.length - CHANGES_MAX }),
+    ...(manifest === false && changes.length > 0 && { orphan: true }),
+  }
+}

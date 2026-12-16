@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
+import { MENU_SYMBOLS, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -431,4 +431,25 @@ test('B2: shareStep turns Recording mode and Quiet on as a share starts and off 
   assert.deepEqual(r.set, { recording: false })
   assert.deepEqual(shareStep(SHARE_IDLE, { on: false, sharing: true, recording: false, quiet: false }).set, {}, 'off: nothing')
   assert.deepEqual([sharingIn('launchd\nCptHost\nzoom.us\n'), sharingIn('launchd\nzoom.us\n'), sharingIn('  screencapture\n')], [true, false, true])
+})
+
+// V25: macOS 26's menus: Laki's own items with their SF Symbol
+test('menuSymbolsOn: macOS 26 (Darwin 25) on; before it, and Linux: none', () => {
+  for (const [platform, release, on] of [['darwin', '25.0.0', true], ['darwin', '27.2.0', true], ['darwin', '24.6.0', false], ['linux', '26.1.0', false], ['darwin', '', false]] as const) assert.equal(menuSymbolsOn(platform, release), on, `${platform} ${release}`)
+})
+test('withSymbols: by an item’s words, its submenu’s too; not one ticked, a role’s, unknown or with an icon; an empty or failing image: no icon at all', () => {
+  const img = (name: string) => ({ name, isEmpty: () => name === MENU_SYMBOLS.Board })
+  const items = [
+    { label: 'New Task…' }, { label: 'About Laki' }, { label: 'Open Laki' }, { label: 'End Quiet (until 9:00)' }, { label: 'Board' }, { label: 'my agent' },
+    { label: 'Recording Mode', type: 'checkbox' }, { label: 'Copy', role: 'copy' }, { label: 'Reload', icon: 'own' }, { type: 'separator' },
+    { label: 'Quiet', submenu: [{ label: 'Settings…' }] },
+  ]
+  const got = withSymbols(items, img, 'Laki')
+  const name = (i: number) => (got[i] as { icon?: { name?: string } }).icon?.name
+  assert.deepEqual([0, 1, 2, 3].map(name), ['square.and.pencil', 'info.circle', 'macwindow', 'moon.zzz'])
+  for (const i of [4, 5, 6, 7, 9]) assert.ok(!('icon' in got[i]), JSON.stringify(items[i]))
+  assert.equal((got[8] as { icon?: unknown }).icon, 'own')
+  assert.equal((got[10] as any).submenu[0].icon.name, 'gearshape')
+  assert.ok(!('icon' in withSymbols([{ label: 'Board' }], () => { throw new Error('no such symbol') })[0]))
+  assert.deepEqual(withSymbols(items, undefined), items, 'off: as they were')
 })

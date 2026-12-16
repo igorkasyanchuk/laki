@@ -385,7 +385,7 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 [data-look='frosted'] .diff-file-card .sp-dir { color: var(--muted); } /* the head: the file's name first to the eye, its folder muted */
 @supports (corner-shape: squircle) { [data-look='frosted'] .diff-file-card { corner-shape: squircle; } }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='none'])[data-look='frosted'] .diff-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--t-spring-soft) var(--spring-soft); }
+  html:not([data-motion='none'])[data-look='frosted'] .diff-fold { display: grid; grid-template-rows: 1fr; grid-template-columns: minmax(0, 1fr) /* never its longest line's: the diff scrolls sideways itself */; transition: grid-template-rows var(--t-spring-soft) var(--spring-soft); }
   html:not([data-motion='none'])[data-look='frosted'] .diff-fold[data-shut] { grid-template-rows: 0fr; }
   @starting-style { html:not([data-motion='none'])[data-look='frosted'] .diff-fold[data-grow] { grid-template-rows: 0fr; } }
   html:not([data-motion='none'])[data-look='frosted'] .diff-fold-in { min-height: 0; overflow: clip; }

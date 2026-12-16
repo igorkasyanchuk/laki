@@ -554,7 +554,7 @@ test('laki mcp: resources (a diff, a plan, memory) and prompts (the templates); 
   assert.equal(by[3].result.contents[0].mimeType, 'text/x-diff')
   assert.match(by[4].result.contents[0].text, /- run npm test before a commit/)
   assert.match(by[5].result.contents[0].text, /No plan yet/)
-  assert.deepEqual(by[6].result.resourceTemplates.map((x: any) => x.uriTemplate), ['laki://ws/{id}/diff', 'laki://ws/{id}/plan', 'laki://project/{id}/memory'])
+  assert.deepEqual(by[6].result.resourceTemplates.map((x: any) => x.uriTemplate), ['laki://ws/{id}/diff', 'laki://ws/{id}/plan', 'laki://project/{id}/memory', 'laki://project/{id}/spec/{slug}', 'laki://ws/{id}/artifact/{name}'])
   const fix = by[7].result.prompts.find((x: any) => x.name === 'Fix it')
   assert.deepEqual(fix.arguments.map((a: any) => a.name), ['prompt', 'branch']) // a date is stamped, not asked
   const d = new Date() // the local date, as when.ts' stamp writes it (the UTC one is another day near midnight)
@@ -601,7 +601,7 @@ test("laki backup and restore: a note and a workflow come back in another world;
   const out = DATA_SECRETS.filter(n => !BACKUP_KEEP.includes(n))
   const glob = (g: string) => new RegExp(`^${g.replace(/[.]/g, '\\.').replace(/\*/g, '.*')}$`)
   for (const n of names) {
-    assert.ok(['manifest.json', ...BACKUP_KEEP].includes(n.split('/')[0]), n)
+    assert.ok(['manifest.json', 'storage', ...BACKUP_KEEP].includes(n.split('/')[0]), n)
     assert.ok(!out.some(g => glob(g).test(n.split('/')[0])), n)
     assert.ok(!n.endsWith('.tmp'), n)
   }

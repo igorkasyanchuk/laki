@@ -4,7 +4,7 @@
 // is its menu: open, archive, delete; Done's ⋯ archives the merged ones. A to-do takes screenshots and files pasted or dropped
 // in: their paths go after its text as it starts.
 import { quickKind } from './appCtx'
-import { type DragEvent, type FormEvent, type MouseEvent, useEffect, useState } from 'react'
+import { type DragEvent, type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { AgentMap, type MapLook } from './AgentMap'
 import { hasCap } from '../../shared/caps'
 import { BOARD, type BoardCol, boardCol } from '../../shared/nextStep'
@@ -15,6 +15,7 @@ import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
 import { Icon, IconButton, Page, TurnTime, act, useLift } from './ui'
+import { useFlipXY } from './flipXY'
 import './board.css'
 import './pagetitle.css'
 
@@ -66,6 +67,8 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       const tabs = view.tabs.filter(t => t.workspace === w.id)
       return { w, tabs, col: boardCol(w, view.tabs, { merge: api.merge(w), git: view.projects.find(p => p.id === w.project)?.git !== false }) }
     })
+  const board = useRef<HTMLDivElement>(null)
+  useFlipXY(board, look === 'board' ? cards.map(c => `${c.col} ${c.w.id}`).join() : '') // V24: a card that goes to another column flies there
   const todos = view.todos ?? []
   const start = (t: Todo) => {
     if (starting.includes(t.id)) return
@@ -107,7 +110,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       {look !== 'board' ? (
         <AgentMap view={view} look={look} api={api} />
       ) : (
-      <div className="board">
+      <div className="board" ref={board}>
         <section className="board-col">
           <h3>
             Backlog <span className="board-count">{todos.length || ''}</span>
@@ -217,7 +220,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                 const last = tabs.find(t => t.kind === 'agent' && t.last)?.last
                 return (
                   // a click anywhere opens it; from the keyboard its name does (a button), its ⋯ is one of its own
-                  <div key={w.id} className={`board-card opens ${going[w.id] ? 'busy' : ''}`} {...act(e => api.open(w.id, e.currentTarget))} onContextMenu={e => api.menu(e, w)}>
+                  <div key={w.id} data-flip={w.id} data-flip-in={col} className={`board-card opens ${going[w.id] ? 'busy' : ''}`} {...act(e => api.open(w.id, e.currentTarget))} onContextMenu={e => api.menu(e, w)}>
                     <div className="board-foot">
                       <Glyph s={w.setup ? 'running' : rollup(tabs)} />
                       <button type="button" className="board-name" onClick={e => (e.stopPropagation(), api.open(w.id, e.currentTarget.closest<HTMLElement>('.board-card') ?? undefined))}>

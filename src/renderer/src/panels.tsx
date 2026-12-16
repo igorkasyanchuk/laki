@@ -26,7 +26,7 @@ import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import type { Deck } from '../../daemon/slides'
 import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
-import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
+import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths } from './text'
 import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, BigPic, closeTo, colorVar, copyImage, escapes, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
@@ -2935,7 +2935,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
 // Reply to selected terminal text (Term's pill): the quote, a box for your words; Enter puts both in the agent's prompt
 // (unsent, for you to finish there), ⌘⏎ sends them (after its turn, if it's working). To the tab's own agent (App's
 // replyTo: an agent tab, a shell running one). Esc or a click outside closes it
-export function ReplyPop({ from, text, at, to, onAdd, onSend, onClose }: { from: TabView; text: string; at: { x: number; y: number }; to: TabView[]; onAdd: (to: TabView, msg: string) => Promise<unknown>; onSend: (to: TabView, msg: string) => Promise<unknown>; onClose: () => void }) {
+export function ReplyPop({ from, text, quote, at, to, onAdd, onSend, onClose }: { from: TabView; text: string; quote?: true /* the Reader's words: > lines, not fenced output */; at: { x: number; y: number }; to: TabView[]; onAdd: (to: TabView, msg: string) => Promise<unknown>; onSend: (to: TabView, msg: string) => Promise<unknown>; onClose: () => void }) {
   const [words, setWords] = useState('')
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -2949,7 +2949,7 @@ export function ReplyPop({ from, text, at, to, onAdd, onSend, onClose }: { from:
     return () => (window.removeEventListener('keydown', key, true), window.removeEventListener('mousedown', click, true))
   }, [])
   const target = to[0]
-  const msg = () => replyText(text, words, target?.id === from.id ? undefined : from.name)
+  const msg = () => quote ? [quoteOf(text), words.trim()].filter(Boolean).join('\n\n') : replyText(text, words, target?.id === from.id ? undefined : from.name)
   const go = (send: boolean) => {
     if (!target || busy) return
     setBusy(true)
@@ -3435,7 +3435,7 @@ export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; br
 }
 // a paused rebase, merge, cherry-pick or revert in its folder (the view's gitOp), over each agent tab's prompt: what,
 // its conflicts, and the one next step (Resolve: the agent fixes them; Continue once none are left); Abort in the ⋯
-export function GitOpStrip({ ws, onAct }: { ws: { id: string; gitOp?: GitOp }; onAct: (how: 'resolve' | 'continue') => Promise<unknown> }) {
+export function GitOpStrip({ ws, onAct, onHand }: { ws: { id: string; gitOp?: GitOp }; onAct: (how: 'resolve' | 'continue') => Promise<unknown>; onHand?: () => void }) {
   const [busy, setBusy] = useState(false)
   const op = ws.gitOp
   if (!op) return null
@@ -3448,7 +3448,12 @@ export function GitOpStrip({ ws, onAct }: { ws: { id: string; gitOp?: GitOp }; o
         <span className="queue-what" title={op.conflicts.join('\n') || undefined}>
           {opWords(op)}: {opLeft(op)}{files && <span className="mono"> ({files})</span>}. To undo it: Abort, in the workspace's ⋯.
         </span>
-        <button type="button" disabled={busy} onClick={() => (setBusy(true), void onAct(how).finally(() => setBusy(false)))}>
+        {how === 'resolve' && onHand && (
+          <button type="button" data-tip="Pick each place yourself: Mine, Theirs, Both or your own words" onClick={onHand}>
+            By hand
+          </button>
+        )}
+        <button type="button" disabled={busy} data-tip={how === 'resolve' ? 'Its agent resolves them' : undefined} onClick={() => (setBusy(true), void onAct(how).finally(() => setBusy(false)))}>
           {how === 'resolve' ? 'Resolve' : 'Continue'}
         </button>
       </div>

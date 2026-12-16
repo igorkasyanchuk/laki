@@ -10,7 +10,8 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
-import { type Collision, generatedOf, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
+import { LOCK_MAX, type LockDiff, lockDiff } from '../shared/lockDiff.ts'
+import { type Collision, generatedOf, lockReadable, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { FILE_MAX } from '../shared/types.ts'
@@ -99,6 +100,26 @@ const AB = ['--src-prefix=a/', '--dst-prefix=b/']
 // which files' diffs aren't here (untracked: past those; truncated: cut by the size cap), so Review never marks one
 // viewed unread; path: that one file's diff alone (Review's Load diff)
 const UNTRACKED_MAX = 100
+const UNQUOTED = ['-c', 'core.quotePath=false'] // names as they are, in the text as in files
+// git diff --raw --numstat -z's files: the raw half's status (A, D, R, else M) and a rename's old name, the other's +/-
+export function statFiles(z: string) {
+  const at = z.split('\0')
+  const how = new Map<string, { status: string; old?: string }>()
+  const files: { path: string; add: number; del: number; status: string; old?: string }[] = []
+  for (let i = 0; i < at.length; i++) {
+    const raw = /^:\d+ \d+ \S+ \S+ ([A-Z])/.exec(at[i])?.[1]
+    if (raw) {
+      const old = raw === 'R' || raw === 'C' ? at[++i] : undefined
+      how.set(at[++i], { status: 'ADR'.includes(raw) ? raw : raw === 'C' ? 'A' : 'M', ...(raw === 'R' && { old }) })
+      continue
+    }
+    const [add, del, ...p] = at[i].split('\t')
+    if (del === undefined) continue
+    const path = p.join('\t') || at[(i += 2)] // a rename's: no name here, then the old one and the new
+    files.push({ path, add: Number(add) || 0, del: Number(del) || 0, status: 'M', ...how.get(path) })
+  }
+  return files
+}
 export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean, path?: string) {
   const ws = findWs(ref)
   if (path !== undefined && (typeof path !== 'string' || !path || path.startsWith('/') || path.split('/').includes('..'))) throw new Error(`${String(path)}: a file of the workspace, by its path in it`)
@@ -106,26 +127,20 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
   if (since !== undefined && (!/^[0-9a-f]{7,64}$/.test(since) || !(await git(ws, 'merge-base', '--is-ancestor', since, 'HEAD').then(() => true, () => false)))) throw new Error(`${since.slice(0, 12)} isn't a commit of this branch`)
   const from = since ?? (await diffBase(ws, uncommitted))
   const [text, numstat, untracked] = await Promise.all([
-    exec(ws, 'git', ['diff', '--no-color', '--no-ext-diff', ...AB, ...(noSpace ? ['-w'] : []), '-M', from, ...only]).then(r => r.stdout.replace(/\n$/, '')),
-    git(ws, 'diff', '--numstat', '-M', from, ...only),
-    git(ws, 'ls-files', '--others', '--exclude-standard', ...only),
+    exec(ws, 'git', [...UNQUOTED, 'diff', '--no-color', '--no-ext-diff', ...AB, ...(noSpace ? ['-w'] : []), '-M', from, ...only]).then(r => r.stdout.replace(/\n$/, '')),
+    git(ws, 'diff', '--raw', '--numstat', '-z', '-M', from, ...only),
+    git(ws, ...UNQUOTED, 'ls-files', '--others', '--exclude-standard', ...only),
   ])
-  const files = numstat
-    .split('\n')
-    .filter(Boolean)
-    .map(l => {
-      const [add, del, ...p] = l.split('\t')
-      return { path: p.join('\t'), add: Number(add) || 0, del: Number(del) || 0, status: 'M' }
-    })
+  const files = statFiles(numstat)
   let out = text
   const allNew = untracked.split('\n').filter(Boolean)
   const newFiles = allNew.slice(0, UNTRACKED_MAX)
   // a host's in one go, each after a NUL (git's diff of a file with one says Binary files … differ)
-  const each = 'for f; do printf "\\000"; git diff --no-color --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$f"; done; true'
+  const each = 'for f; do printf "\\000"; git -c core.quotePath=false diff --no-color --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$f"; done; true'
   const diffs = !ws.host
     ? await Promise.all(
         newFiles.map(f =>
-          run('git', ['diff', '--no-color', ...AB, '--no-index', '--', '/dev/null', f], { cwd: ws.path, maxBuffer: 16 << 20 }).then(
+          run('git', [...UNQUOTED, 'diff', '--no-color', ...AB, '--no-index', '--', '/dev/null', f], { cwd: ws.path, maxBuffer: 16 << 20 }).then(
             r => r.stdout,
             e => String(e.stdout ?? ''), // exit 1: there are differences
           ),
@@ -1120,7 +1135,21 @@ export async function sourceGuess(o: { ws: string; words?: unknown }) {
   return []
 }
 
-export async function fileRead(o: { ws: string; path: string; base?: boolean; storage?: boolean; uncommitted?: boolean; media?: boolean; stat?: boolean; all?: boolean }) { // stat: its size and time only (an open artifact's look for a change)
+// F19: both sides of a lock file read whole here (over the window's 512 KB), lock: what changed in it; none: can't be read
+// ponytail: this Mac's only, a host's shows its diff
+async function lockRead(ws: Workspace, abs: string, uncommitted: boolean, manifest?: boolean): Promise<{ size: number; lock?: LockDiff }> {
+  const rel = abs.slice(ws.path.length + 1)
+  if (ws.host || !lockReadable(rel)) return { size: 0 }
+  const size = await stat(abs).then(s => (s.isFile() ? s.size : 0), () => 0)
+  if (size > LOCK_MAX) return { size }
+  const [before, after] = await Promise.all([
+    run('git', ['--no-optional-locks', 'show', `${await diffBase(ws, uncommitted)}:${rel}`], { cwd: ws.path, maxBuffer: LOCK_MAX }).then(r => r.stdout, e => (/maxBuffer/i.test(String(e.message)) ? undefined : '')), // new here: none
+    size ? readFile(abs, 'utf8').catch(() => '') : '',
+  ])
+  const lock = before === undefined ? undefined : lockDiff(before, after, rel, manifest)
+  return { size, ...(lock && { lock }) }
+}
+export async function fileRead(o: { ws: string; path: string; base?: boolean; storage?: boolean; uncommitted?: boolean; media?: boolean; stat?: boolean; all?: boolean; lock?: { manifest?: boolean } }) { // lock: F19, a lock file's change as packages (lockDiff), never its text; stat: its size and time only (an open artifact's look for a change)
   let ws = findWs(o.ws)
   if (o.storage) {
     // a file in its storage folder (the status bar's Artifacts), never on a host: read as one of its own; never a
@@ -1130,6 +1159,7 @@ export async function fileRead(o: { ws: string; path: string; base?: boolean; st
     ws = { ...ws, path: ws.storage }
   }
   const abs = inside(ws, o.path)
+  if (o.lock) return lockRead(ws, abs, o.uncommitted === true, o.lock.manifest)
   if (o.base) {
     const mime = IMAGES[extname(abs).slice(1).toLowerCase()]
     if (!mime) throw new Error(`${o.path} isn't an image`)

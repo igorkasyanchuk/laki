@@ -9,3 +9,13 @@ export function flipMoves(was: ReadonlyMap<string, number>, now: ReadonlyMap<str
   }
   return moves.length > max ? null : moves
 }
+// V24: the same both ways (flipXY.ts: the Board's cards, My Desk's tiles); left: it went to another list (in), a column's
+export type Spot = { x: number; y: number; in?: string }
+export function flipMovesXY(was: ReadonlyMap<string, Spot>, now: ReadonlyMap<string, Spot>, max = 40): { id: string; dx: number; dy: number; left: boolean }[] | null {
+  const moves: { id: string; dx: number; dy: number; left: boolean }[] = []
+  for (const [id, n] of now) {
+    const w = was.get(id)
+    if (w && (Math.abs(w.x - n.x) >= 1 || Math.abs(w.y - n.y) >= 1)) moves.push({ id, dx: w.x - n.x, dy: w.y - n.y, left: w.in !== n.in })
+  }
+  return moves.length > max ? null : moves
+}

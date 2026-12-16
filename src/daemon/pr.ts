@@ -73,7 +73,7 @@ export function opOf(path: string): Omit<GitOp, 'conflicts'> | undefined {
   if (has('CHERRY_PICK_HEAD')) return { kind: 'cherry-pick' }
   if (has('REVERT_HEAD')) return { kind: 'revert' }
 }
-const opConflicts = async (w: Workspace) => (await git(w, '--no-optional-locks', 'diff', '--name-only', '-z', '--diff-filter=U').catch(() => '')).split('\0').filter(Boolean).slice(0, 50)
+export const opConflicts = async (w: Workspace) => (await git(w, '--no-optional-locks', 'diff', '--name-only', '-z', '--diff-filter=U').catch(() => '')).split('\0').filter(Boolean).slice(0, 50)
 let opping = false
 export async function scanOps() {
   if (opping) return
@@ -950,12 +950,18 @@ function overToYou(ws: Workspace, text: string) {
 }
 
 // tellAgent types text into the workspace's agent, now or when its turn ends
-function tellAgent(ws: Workspace, text: string) {
+export function tellAgent(ws: Workspace, text: string) {
   const tab = agentOf(ws)
   if (!tab) throw new Error(`${ws.id} has no running agent`)
   const r = send({ target: tab.id, text, whenIdle: true })
   wsLog(ws, `to ${tab.name}: ${'queued' in r ? `queued (${r.queued} waiting): it's ${rtOf(tab.id).status}${rtOf(tab.id).limit ? ', at its usage limit' : ''}` : 'typed in'}: ${text.split('\n')[0].slice(0, 120)}`)
   return r
+}
+
+// git under an agent's turn: HEAD and files would move while it writes (but: its own call, from its turn, is its own doing)
+export function atWork(ws: Workspace, what: string, but?: string) {
+  const t = tabsOf(ws.id).find(t => t.kind === 'agent' && t.id !== but && rtOf(t.id).status === 'running')
+  if (t) throw new Error(`${t.name} is at work in ${ws.name ?? ws.id}: ${what} once its turn ends (or stop it first)`)
 }
 
 // F8: Update (the status bar's ↓n): the base merged into the workspace's branch when that is clean (merge-tree said so:
@@ -966,11 +972,7 @@ function tellAgent(ws: Workspace, text: string) {
 // git <kind> --continue (no editor: GIT_EDITOR=true) or --abort, no hooks
 export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: string } }) {
   const ws = findWs(o.ws)
-  // git under an agent's turn: HEAD and files would move while it writes (its own call, from its turn, is its own doing)
-  const busy = () => {
-    const t = tabsOf(ws.id).find(t => t.kind === 'agent' && t.id !== o.from?.tab && rtOf(t.id).status === 'running')
-    if (t) throw new Error(`${t.name} is at work in ${ws.name ?? ws.id}: update once its turn ends (or stop it first)`)
-  }
+  const busy = () => atWork(ws, 'update', o.from?.tab)
   if (o.how === 'resolve' || o.how === 'continue' || o.how === 'abort') {
     const op = ws.host ? undefined : opOf(ws.path)
     if (!op) throw new Error(`${ws.name ?? ws.id} has no paused rebase, merge, cherry-pick or revert`)
@@ -1052,7 +1054,7 @@ export async function prLog(o: { ws: string; job: string }) {
 // #C1: the files merging its base in conflicts in, for its agent: each with its places and kind (a lock file: regenerate
 // it), fenced and said to be data (a file's name is the repo's, anyone's); '' when merge-tree gave none
 // a file's name in a prompt: a control character (a newline) shown as \\xNN, not a line of its own
-const pathShown = (p: string) => p.replace(/[\x00-\x1f\x7f]/g, c => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
+export const pathShown = (p: string) => p.replace(/[\x00-\x1f\x7f]/g, c => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
 export async function conflictLines(ws: Workspace) {
   const m = await mergeCheck(ws).catch(() => ({}) as Awaited<ReturnType<typeof mergeCheck>>)
   if (!m.conflicts?.length) return ''

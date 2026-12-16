@@ -37,6 +37,26 @@ export function dropDraft(id: string) {
   globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from: id, to: '', text: '' } }))
 }
 
+// U40: a deleted draft as Undo puts it back: a tab's (its id) or a chat's (its key, with its pictures' paths), each where
+// it was, never over what's been typed there since. Gives how many stayed out (that, or their tab gone)
+export type Kept = { key: string; chat?: true; text: string; images?: string[] }
+export async function putBack(was: Kept[], box: { taken: (d: Kept) => Promise<boolean>; put: (d: Kept) => Promise<unknown> }) {
+  let left = 0
+  for (const d of was)
+    try {
+      if (await box.taken(d)) left++
+      else await box.put(d)
+    } catch {
+      left++
+    }
+  return left
+}
+// a tab's, in this window's box too, if drawn (as carryDraft's to)
+export function setDraft(id: string, text: string) {
+  drafts.set(id, text)
+  globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from: '', to: id, text } }))
+}
+
 // U35: the Laki AI boxes' own drafts (PromptInput.tsx useDraft: by chat, this window's storage, no daemon's), for ⌘K's
 // Drafts: the bots' ("bot:<id>", a thread's "bot:<id>:<thread>") and Laki AI's own ("ai:"); a removed bot's, a spec's
 // or an extension's chat: none. A picture with no words counts too
@@ -52,3 +72,6 @@ export const chatDraftRows = (all: Record<string, ChatDraft>, bots: { id: string
     const t = b && thread ? b.threads?.find(x => x.id === thread) : undefined
     return b && (!thread || t) ? [{ ...row, label: `Bot · ${b.name}${t ? ` › ${t.title}` : ''}`, bot: b.id, ...(t && { thread: t.id }) }] : []
   })
+
+// refused before it asked (bots.ts botMay, ai.ts aiAsk): the text back in the box; any other failure its chat says
+export const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |no such thread|\d+ messages wait already)|( is at work in its| is off: turn it on| a day( \(.*\))?: more tomorrow)/

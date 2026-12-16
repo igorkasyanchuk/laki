@@ -93,3 +93,35 @@ test("U32: a background command's Log: its output while it runs and once it ende
   const cli = await fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'botProcOut', params: { id: b.id, pid } }) })
   assert.match(await cli.text(), /only Laki's window reads/)
 })
+
+// S38: at Ask me, its card says the folder and whether it stays running; Always for one it waits for never lets the same
+// one through in the background
+test("S38: a command's card: its folder, that it stays running; Always for it asks again in the background", { skip: process.platform !== 'darwin' }, async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Runner', level: 'ask' })
+  const open = async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.findLast((m: any) => m.ask?.perm && m.ask.picked === undefined)
+  const run = (args: object) => {
+    or.answers.push(call('laki_bot_run', args), reply({ content: 'Done.' }))
+    return rig.rpc('botAsk', { id: b.id, text: 'run it' })
+  }
+  const first = run({ cmd: 'echo kept' })
+  const a = await until(open, 'its card')
+  assert.match(a.text, /on `echo kept`\?.* Folder: `~?\/[^`]*\/bots\/[^`]+\/work`\.$/)
+  assert.deepEqual(a.ask.options, ['Allow once', 'Always: echo kept …', 'Deny'])
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: a.ask.id, n: 1 })
+  await first
+  await run({ cmd: 'echo kept' })
+  assert.equal(await open(), undefined, 'kept: not asked')
+  assert.deepEqual(JSON.parse(text(or.hits.at(-1)!.body.messages.at(-1))), { exit: 0, out: 'kept\n' })
+  const back = run({ cmd: 'echo kept', background: true })
+  const c = await until(open, 'asked again')
+  assert.match(c.text, / Stays running after the reply\.$/)
+  assert.deepEqual(c.ask.options, ['Allow once', 'Always: echo kept …, in the background', 'Deny'])
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: c.ask.id, n: 2 })
+  await back
+  assert.match(text(or.hits.at(-1)!.body.messages.at(-1)), /The user said no/)
+  assert.deepEqual((await rig.rpc('state')).bots.find((x: any) => x.id === b.id).allowTools, ['Bash(echo kept:*)'])
+})

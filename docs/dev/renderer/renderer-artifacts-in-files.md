@@ -166,8 +166,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   hunks (the Files preview's own: FilePreview's `comment`, a line number's click or a selection's *Comment*: `FileNote`,
   Body's `add` into `reviewNotesSet`'s list with side RIGHT, `send` as `fileNoteText` through `toAgent`); a click opens `CommentBox`: the PR, or the agent (a paste or drop: PromptInput's `keepFile`, imageSave or
   fileSave, its path a `📎 ` line of the text, reviewNotes.ts `attachments` drawn as chips; `forGitHub` leaves them out of
-  what GitHub gets, counted); an image, `IMAGE`, is `ImageDiff`: `PanelApi.read` with `base`
-  for before, as `<img>`, SVG too, a click for full size), Review (`PRSection` from `Info.tsx` with the open
+  what GitHub gets, counted); an image, `IMAGE`, is `ImageDiff` (`imageSides`: a rename's before by its `old` path;
+  both there: `ImageCompare`; a lock file, `lockReadable`, has `LockCard` over its diff: `PanelApi.lock`, fileRead's
+  `lock: { manifest }`, shared/lockDiff.ts in the daemon): `PanelApi.read` with `base` for before, as `<img>`, SVG too, a click for full size), Review (`PRSection` from `Info.tsx` with the open
   threads' count; `ThreadCard`s: file:line, a click previews it there, each comment's author, `ago` of its `at` and its
   body as `Folded` Markdown; resolved ones in a `<details>`; a ```` ```suggestion ```` block (`text.ts` `suggestionOf`: 3+
   backticks or tildes, the first one) as `Suggested`, a small diff of the file's lines now (`linesAt`, `PanelApi.read`

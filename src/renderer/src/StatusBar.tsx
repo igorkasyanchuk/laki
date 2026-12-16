@@ -3,6 +3,7 @@ import type { AppCtx } from './appCtx'
 import { type AgentUsage, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
 import { type AiCredits, aiOn, costWords, DISK_LOW, type MachineLoad, type WorkspaceView } from '../../shared/types'
 import { BgButton } from './BgTasks'
+import { WorkspacePulse } from './WorkspacePulse'
 import { FLOW_ENDED } from '../../shared/workflow'
 import { Icon, IconButton, type MenuItem, MidText, Num } from './ui'
 import { conflictWords, PRStatus } from './Info'
@@ -12,9 +13,10 @@ import { tabAgent } from '../../shared/install'
 import { TunnelButton } from './Tunnel'
 import { TurnButton } from './TurnStrip'
 import { WidgetStrip } from './Widgets'
-import { api, openExternal } from './api'
+import { api, bridge, openExternal } from './api'
 import { clock, csWord, shortPath } from './text'
 import { hasCap } from '../../shared/caps'
+import { opLeft, opWords } from '../../shared/nextStep'
 import { hhmm } from '../../shared/tray'
 import { settingsOf, wsName } from './appCtx'
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -109,7 +111,7 @@ function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (t
 }
 
 export function statusBarOf(app: AppCtx) {
-  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
+  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, selectTab, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
   // #C1: the files merging its base in conflicts in, each opening in its Review tab; a lock file: regenerate it
   const conflictItems = (w: WorkspaceView): MenuItem[] => [
     { head: `Conflicts with ${w.base}` },
@@ -126,6 +128,7 @@ export function statusBarOf(app: AppCtx) {
       ...(w && costsOn && w.cost?.warn ? [{ label: `Spent $${w.cost.usd.toFixed(2)}`, icon: 'coins' as const, sub: costWords(w.cost), run: () => {} }] : []),
       ...(w && git && w.stat?.behind ? behindMenu(w) : []),
       ...(w && git && w.stat?.conflicts?.length ? conflictItems(w) : []),
+      ...(w?.gitOp && bridge && hasCap(view, 'conflicts') ? [{ label: `${opWords(w.gitOp)}: ${opLeft(w.gitOp)}`, icon: 'conflict' as const, sub: 'Resolve them here', run: () => setDialog({ conflicts: w.id }) }] : []),
       ...(w?.pr?.stuck ? stuckItems(w) : []),
       ...(w?.artifacts && w.storage ? [{ label: `Artifacts: ${w.artifacts}`, icon: 'folder' as const, run: toggleArtifacts }] : []),
       ...(w && !project?.kind && portUp ? [{ label: `Open $PORT ${w.port}`, icon: 'globe' as const, run: () => openPort(w.port) }] : []),
@@ -199,6 +202,7 @@ export function statusBarOf(app: AppCtx) {
               )}
               {tab?.kind === 'agent' && tab.workspace === ws.id && settings.turnChanges !== false && <TurnButton key={tab.id} tab={tab} api={turnApi(ws.id)} onMenu={openMenu} /> /* F1: the focused agent's kept turns */}
               <BgButton tabs={view.tabs.filter(t => t.workspace === ws.id && t.preset === 'claude')} api={{ bgOutput: readerApi.bgOutput!, send: readerApi.send }} />
+              <WorkspacePulse tabs={view.tabs} ws={ws.id} active={tab?.id} call={call} openMenu={openMenu} onFail={fail} onOpen={t => selectTab(t)} />
               {git && (
                 // short (no branch prefix, cut), all of it on hover; a click shows it whole, its base too
                 <button
@@ -215,6 +219,12 @@ export function statusBarOf(app: AppCtx) {
                 // F8: its base has commits it hasn't (as this clone has the base: no fetch): Update merges it in, or rebases
                 <button className="sb-behind" data-tip={`${ws.stat.behind} commit${ws.stat.behind > 1 ? 's' : ''} behind ${ws.base}${ws.stat.clean ? ': merging it in is clean' : ws.stat.clean === false ? ': merging it in conflicts' : ''} · click: update`} onClick={e => openMenu(e, behindMenu(ws))}>
                   ↓{ws.stat.behind}
+                </button>
+              )}
+              {git && ws.gitOp && bridge && hasCap(view, 'conflicts') && (
+                // F17: git stopped in the middle of a merge, a rebase…: its conflicts by hand
+                <button className="sb-behind sb-conflicts" data-tip={`${opWords(ws.gitOp)}: ${opLeft(ws.gitOp)} · click: resolve them here`} onClick={() => setDialog({ conflicts: ws.id })}>
+                  <Icon name="conflict" size={11} /> {opWords(ws.gitOp)} · {ws.gitOp.conflicts.length || 'ready'}
                 </button>
               )}
               {git && !!ws.stat?.conflicts?.length && !(ws.pr?.state === 'OPEN' && ws.pr.conflict) && (

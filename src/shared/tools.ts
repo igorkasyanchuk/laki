@@ -7,10 +7,11 @@ import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_FORMAT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
+import { type Collision, overlapLines } from './overlap.ts'
 import { AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
-import { WORKFLOW_FORMAT } from './workflow.ts'
+import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
 import { UI_GUIDE } from './uiBlock.ts'
 import { fenced, untrusted } from './fence.ts'
@@ -781,7 +782,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'write',
     world: true,
     description: "Only in a bot's chat: a batch of 3+ tasks, or tasks on one file or target. Its map steps run at once, each in its own worktree, its result in its own file (read only unless it names writeScope: the folder, file or glob it changes, several with commas; a change outside it, or a read-only step's, holds the batch; two with one writeScope go in turn); then its one reduce step writes the answer from every result. The user runs it from a card (Run plan, Run sequentially, Cancel): end your turn then. You hear when it's done or a step fails. cancel (alone): stop one of yours, its workspaces kept.",
-    inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (one, last), writeScope?, readOnly?, size?: S|M|L, preset?, model?, effort? } each; none given: Laki picks' }, cancel: str('a batch of yours to stop: its id or title') }),
+    inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (last), writeScope?, readOnly?, schema? (JSON Schema for its result), size?: S|M|L, preset?, model?, effort? } each; else Laki picks' }, cancel: str('a batch of yours to stop: its id or title') }),
     run: a => rpc('botPlan', { project: a.project, title: a.title, steps: a.steps, cancel: a.cancel }),
   },
   {
@@ -935,9 +936,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_diff',
     title: "A workspace's diff",
     does: 'read',
-    description: "A workspace's changes against its base branch, as a unified diff (uncommitted: only what isn't committed yet).",
-    inputSchema: obj({ ws: str('a workspace id'), uncommitted: { type: 'boolean', description: 'only what isn’t committed yet (against HEAD)' } }, ['ws']),
-    run: async a => (await rpc('diff', { ws: a.ws, uncommitted: a.uncommitted === true })).diff || 'no changes',
+    description: "A workspace's changes against its base, a unified diff; uncommitted: against HEAD; overlaps: who else edits those lines.",
+    inputSchema: obj({ ws: str('a workspace id'), uncommitted: { type: 'boolean' }, overlaps: { type: 'boolean' } }, ['ws']),
+    run: async a => a.overlaps === true ? overlapLines(await rpc<Collision[]>('overlapCheck', { ws: a.ws }), await rpc<View>('state'), to => `laki_send to ${to}`) : (await rpc('diff', { ws: a.ws, uncommitted: a.uncommitted === true })).diff || 'no changes',
   },
   {
     name: 'laki_schedules',
@@ -1182,7 +1183,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj({ id: str('its file name: letters, digits, - _'), text: str('the whole Markdown file'), project: str('a project id: saved in that repo; default: yours') }, ['id', 'text']),
     run: async a => {
       const w = await rpc('flowSave', { id: a.id, text: a.text, source: a.project ? 'project' : 'yours', project: a.project || undefined, by: 'agent' })
-      return { id: w.id, source: w.source, name: w.name, problems: w.problems?.length ? [...w.problems, "see laki_guide('workflow')"] : w.problems }
+      return { id: w.id, source: w.source, name: w.name, problems: w.problems?.length ? [...w.problems, "see laki_guide('workflow')"] : w.problems, ...((h => h.length && !w.problems?.length ? { warnings: h } : {})(boolTests(parseFlow(String(a.text)).workflow))) }
     },
   },
   {

@@ -434,9 +434,9 @@ export function AiPage({
                     <div key={c.at} className="ai-call" data-tip={c.error ? `Failed: ${c.error}` : c.ask}>
                       <span className={`ai-ok ${c.ok ? 'ok' : 'bad'}`} role="img" aria-label={c.ok ? 'ok' : 'failed'}><Icon name={c.ok ? 'check' : 'x'} size={12} /></span>
                       <span className="ai-ask">{c.ask || '(an image)'}</span>
-                      {cost && <span className="mono">{c.backend === 'codex' || c.backend === 'grok' || c.backend === 'gemini' || c.backend === 'opencode' ? 'plan' : money(c.cost)}</span>}
+                      {cost && <span className="mono">{c.backend === 'codex' || c.backend === 'grok' || c.backend === 'gemini' || c.backend === 'opencode' ? 'plan' : c.backend === 'apple' ? 'free' : money(c.cost)}</span>}
                       <span className="ai-meta">
-                        {AI_FROM[aiFromOf(c)]} · {BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {c.ask === VOICE_ASK ? 'talk: ' : <>{tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · </>}{(c.ms / 1000).toFixed(1)}s
+                        {AI_FROM[aiFromOf(c)]} · {c.backend === 'apple' ? "Apple's model" : BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {c.ask === VOICE_ASK ? 'talk: ' : <>{tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · </>}{(c.ms / 1000).toFixed(1)}s
                         · {ago(c.at)}
                       </span>
                     </div>

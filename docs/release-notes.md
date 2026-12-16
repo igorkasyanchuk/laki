@@ -5,6 +5,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Resolve conflicts by hand: when git stops in a merge, a rebase or a cherry-pick, the status bar's ⚠ opens each conflicted file with *Mine*, *Theirs*, *Both*, *Edit*, or *Send this one to agent*; *Continue* goes on once none is left. *Mine* is always your branch, in a rebase too.
+- A workflow that asks you is in *Needs you*, in the menu bar's Inbox and on the notch's island, with its choices: answer it there. It counts on the Dock's badge, and *yes* or *no* to the talk key answers a harmless one.
+- Quick asks on this Mac (Settings › AI): Explain, Read out, Improve prompt, Prompt blame and a bot's Dispatch can run on Apple's on-device model: free, offline, nothing sent. Off until you turn it on; needs macOS 26 with Apple Intelligence. [Try it](laki://settings/ai?spot=Quick%20asks%20on%20this%20Mac)
 - A workflow's Agent, AI call or Bot block can have an output schema: its answer is JSON checked against it, asked for once more when it doesn't match, and an If or a Case tests its fields (`{{steps.triage.json.risk}}`). Pick one to start from in the inspector.
 - A project can be a part of a monorepo: list its folders in its settings (*Folders of the monorepo*), and its new worktrees check out only those and the root files, agents and scripts start in the first, and Changes and Review show them first, *Whole repo* a click away.
 - An agent's ask with a key, a token or a password in it says so over its choices (*Contains a secret: API key (sk_l••••)*), and only you answer it: no rule, *Allow N safe*, hotkey or spoken yes does.
@@ -33,7 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - When an agent asks to replace a note, the card shows the new text itself, and a git action's card its turns or commits.
 - A bot's own tools can't reach your private network or Laki itself: an address on the internet or on this Mac only, checked at each connection, and its token is scrubbed from errors too.
 - Changes Laki couldn't save before it quit (a full disk) are offered back as it starts: *Put it back…* or *Discard*.
-- Terminals that outlive the daemon: when their host crashes, Laki starts it again by itself, a few tries apart.
+- Terminals that outlive the daemon: when their host crashes, Laki starts it again by itself, within a second or so, then a few tries apart.
 - Live transcription keeps going past a minute of talking, and a recording a crash left on disk goes as Laki starts.
 - A bot's question shows its buttons once: the bar over the box offers them only while the card is scrolled out of view.
 - Stop while a bot works out where your message goes really stops it: the message stays in its chat, unanswered, instead of starting a turn there.
@@ -56,6 +59,34 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The sheet that asks you to allow a repo's workflow marks changed commands and prompts inside a parallel or a for-each too, and an agent's changed output schema.
 - Electron 45.7.0, with Chromium's, V8's, ANGLE's, Skia's and WebRTC's latest security fixes, for the window and every page Laki shows.
 - Two ways a WebSocket client could stop Laki's background service (memory, a crash) are closed (ws 8.23.2).
+- A bot's *Always* says what it keeps on its button: `git log …`, or *exact command* for a program that does whatever it's told (`rm`, `node`, `curl`, `ssh`…); one that redirects (`>`, `<`) or holds a secret is asked each time. A broad one kept before is asked again.
+- A bot's command card names its folder, and says when the command stays running after the reply; *Always* for one it waits for no longer lets the same one run in the background.
+- A bot's own MCP server (a command) gets `PATH`, `HOME` and the like of this Mac's environment, no longer `DATABASE_URL`, `KUBECONFIG` or the rest; *Variables it gets* adds one by name.
+- A terminal whose host answers late, or whose connection to it drops twice in a row, goes on where it was: it no longer freezes, and an agent at work there is no longer ended, as Laki starts too.
+- Several workspaces made at once in a monorepo project no longer fail on `.git/config`'s lock while the spare worktree follows its folders.
+- `laki backup` (and Settings' *Back up…*) takes extensions' data, workflows' history and your browser recordings too, says what it leaves out, and *With artifacts* (`--artifacts`) adds the workspaces' artifacts, their size shown first. A restore never removes what an older backup has none of.
+- A message to a bot with *Entry point* on is in its chat at once and survives a restart while Dispatch works out where it goes; *Send elsewhere › Answer here* refused (the bot off, its cap) keeps the message, why, and *Retry*.
+- Over a bot's box, what goes on in the background while its chat is still: its agents at work or asking (a click opens the tab), its commands (a click: their output) and the tasks that wait, with their time.
+- The status bar, the tab strip's *+N* and the Reader say when another tab of the workspace works or waits on you: which, for how long, its last words; a click goes there, *Stop* ends its turn.
+- Select words in an answer in the Reader and *Reply* shows under them, as in the terminal: they go as a quote with what you add; ⌥ held starts a workspace, a tab or asks Laki AI with them, and ⌘K has it too.
+- Drafts (⌘K): deleting one has *Undo*, a bot's and Laki AI's with their pictures; both tabs show their count, and those chats' drafts can be ticked, sent and deleted like a tab's. `laki drafts delete` prints what it deleted.
+- The Board's cards fly to the column they move to, and My Desk's tiles slide aside as one is dropped or resized (not with *Motion: None* or Reduce motion).
+- On macOS 26, Laki's menus (the menu bar's, the Dock's, a page's right click) have a symbol by each item.
+- A bot's page opens in the app's colors instead of flashing white, and may use them (`--laki-bg`, `--laki-fg`, `--laki-accent`…); one with a background of its own looks as it was made.
+- Changed images compare in Changes and Review as on the Proof card: Slider, Side by side, Overlay, and Changes, which lights only what differs. A renamed image shows what it was.
+- Changes and Review list a renamed or deleted file as such, by its own name.
+- Moved code steps back in Changes and Review: a block taken out in one place and added in another is muted, with *Moved to* and *Moved from* that jump between the two; a line edited inside it stays bright.
+- A changed lock file says what it means in Changes and Review: the direct packages added, removed and upgraded, how many more came along, a major bump, and in red an install script or an address that isn't the usual registry's, with *Ask the agent why* and *Show raw diff*. For npm, pnpm, yarn, Cargo and Bundler.
+- laki mcp serves specs, brainstorms and a workspace's text artifacts as resources, to read, complete and subscribe to.
+- A bot's MCP server: each of its tools *Allow*, *Ask* or *Off* (Settings › Tools, after a Test). Off, the bot never sees it; one it gets later asks.
+- laki overlaps: who else edits the same lines of a file now, and the *laki send* that tells them; agents have it too (laki_diff's overlaps).
+- A bot's batch steps can name a JSON Schema: each result is checked, asked for once more when it doesn't match, and the reduce gets them as one list.
+- Telegram: a workflow's harmless question (an *Ask you*, a breakpoint) has buttons there; one that ships, sends, merges or deletes, and any confirm, stays text. */status* lists the runs that wait on you.
+- A finished turn's push says its riskiest changed line, when it has one (a sign-in, a migration, a big delete), secrets masked.
+- Workflows: a For each's items and a called workflow give their blocks' JSON answer, field by field; a test of a true-or-false field against *yes* is pointed out, and the log says what each test saw.
+- Review in the Frosted design: a diff with long lines scrolls sideways again; its lines were cut at the edge.
+- A bot hears when the agent it messaged ends, even if you answered its question meanwhile: another idle tab of that workspace no longer counts as the end, which left its task waiting for good.
+- Over a bot's chat, a waiting task says what it waits for and whether it's on you (only then in the waiting color); a click opens Tasks, ✓ marks it done.
 
 ## 0.97.0 · Dec 15, 2026
 

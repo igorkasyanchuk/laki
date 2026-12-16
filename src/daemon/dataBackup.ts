@@ -3,6 +3,8 @@
 // state.json (the view's state as it is in memory, without this Mac's remote access: MACHINE), notes and To-dos, specs
 // and brainstorms, workflows, extensions' folders, Laki AI's chats, the prompt history, the Review tab's unsent comments and
 // bots' folders (never a .vault: a bot's secrets stay on this Mac, its vault kept as this Mac restores): KEEP, an allowlist, so the
+// extensions' data (R44: not their logs, kept copies nor secrets), workflows' history, and of the workspaces' storage folders
+// the browser recordings (storage/<folder>/flows); with artifacts (--artifacts) all they hold. The
 // rest of the data folder (daemon.json's token, pty.json, tap-key, Laki AI's keys, accounts, logs, temp files, the
 // trash: core.ts' DATA_SECRETS and the like) never goes in. Restore takes only KEEP's names back (anything else in the
 // archive, a link or a path out of it, is refused or dropped), refuses one from a newer state schema and, unless
@@ -10,21 +12,25 @@
 // restarts (main.ts shutdown calls apply as it stops: nothing else writes the folder by then). The user's alone:
 // gates.ts' AGENT_NO, REMOTE_NO and ANSWER_NO
 import { spawn } from 'node:child_process'
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { VERSION } from '../shared/version.ts'
-import { writeAtomic } from '../shared/conn.ts'
+import { move, writeAtomic } from '../shared/conn.ts'
+import { SCRATCH } from '../shared/storage.ts'
 import { BACKUP_DIR } from '../shared/types.ts'
 import { agentsBusy, changed, log, save, settingsSet, state, STATE_V, view } from './core.ts'
 import { alertShow } from './alerts.ts'
 import { BACKUP_KEEP as KEEP, dir } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
+import { SECRETS_DIR } from './secrets.ts'
 import { rescueRead } from './stateSave.ts'
+import { storageRoot } from './storage.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync'] as const // this Mac's remote access and tunnels: their keys stay here
-const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env)
-export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots', number>
+const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work', 'widget-data/laki', 'widget-data/*.log', 'widget-data/*.log.1', 'widget-data/*.history'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
+const THEIRS = new Set(['bots', 'widget-data', 'workflow-history']) // in KEEP since: a backup without one leaves this Mac's as it is
+export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { artifacts?: number /* files, when they went in */ }
 // secrets: the names whose values stay in this Mac's Keychain (envKeys.ts; a bot's vault: bot:<id>:<NAME>), never in the archive
 export type Manifest = { laki: string; stateV: number; made: number; counts: Counts; secrets?: { names: string[]; note: string } }
 
@@ -43,7 +49,7 @@ const json = (f: string) => {
   }
 }
 // what a data folder holds (root: the data folder or a restore's staging), with its state
-export function countsOf(root: string, s: { projects?: unknown[]; workspaces?: unknown[] }): Counts {
+export function countsOf(root: string, s: { projects?: unknown[]; workspaces?: unknown[] }, folders = entries(join(root, 'storage')).map(n => join(root, 'storage', n))): Counts {
   return {
     projects: s.projects?.length ?? 0,
     workspaces: s.workspaces?.length ?? 0,
@@ -55,13 +61,45 @@ export function countsOf(root: string, s: { projects?: unknown[]; workspaces?: u
     prompts: (a => (Array.isArray(a) ? a.length : 0))(json(join(root, 'prompts.json'))),
     bots: entries(join(root, 'bots')).filter(n => n !== 'owner.md').length, // About you's file (bots.ts ownerFile): not a bot
     reviewComments: entries(join(root, 'review-notes')).filter(n => n.endsWith('.json')).reduce((n, f) => n + (a => (Array.isArray(a) ? a.length : 0))(json(join(root, 'review-notes', f))?.notes), 0),
+    recordings: folders.reduce((n, d) => n + recordings(d).length, 0),
   }
+}
+// R44: a workspace's storage folder: its browser recordings (browse.ts browserFlowSave), or every plain file in it, as
+// paths in it; not its secrets, its scratch, nor what isn't a plain file (a link: a restore refuses it)
+// its agents write there: a folder of it that is a link leads out of it, so nothing is read or put back through one
+const linked = (d: string, file: string) => {
+  for (let p = dirname(file); p !== '.'; p = dirname(p)) if (lstatSync(join(d, p), { throwIfNoEntry: false })?.isSymbolicLink()) return true
+  return false
+}
+const recordings = (d: string) => (linked(d, join('flows', '_')) ? [] : entries(join(d, 'flows'))).filter(n => n.endsWith('.json') && lstatSync(join(d, 'flows', n), { throwIfNoEntry: false })?.isFile()).map(n => join('flows', n))
+function filesOf(d: string, at = ''): string[] {
+  let l: import('node:fs').Dirent[] = []
+  try {
+    l = readdirSync(join(d, at), { withFileTypes: true })
+  } catch {}
+  return l.flatMap(e => (e.isDirectory() ? (e.name === SECRETS_DIR || e.name === '.vault' || (!at && e.name === SCRATCH) ? [] : filesOf(d, join(at, e.name))) : e.isFile() && !e.name.startsWith('._') && !e.name.endsWith('.tmp') ? [join(at, e.name)] : []))
+}
+const folders = () => state.workspaces.flatMap(w => (w.storage && existsSync(w.storage) ? [w.storage] : []))
+// what --artifacts would add: files and their bytes. One file under two names (a hard link) goes in once: a restore
+// takes none
+function artifactsOf() {
+  const seen = new Set<string>()
+  const files: { folder: string; file: string }[] = []
+  let bytes = 0
+  for (const folder of folders())
+    for (const file of filesOf(folder)) {
+      const st = lstatSync(join(folder, file), { throwIfNoEntry: false })
+      if (!st?.isFile() || (st.nlink > 1 && seen.size === seen.add(`${st.dev}:${st.ino}`).size)) continue
+      files.push({ folder, file })
+      bytes += st.size
+    }
+  return { files, bytes }
 }
 
 // the system's tar; COPYFILE_DISABLE: macOS's tar adds no ._ copies of extended attributes
-function tar(args: string[]): Promise<string> {
+function tar(args: string[], ms = 10 * 60_000): Promise<string> {
   return new Promise((res, rej) => {
-    const p = spawn('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 10 * 60_000 })
+    const p = spawn('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: ms })
     let out = ''
     let err = ''
     p.stdout.setEncoding('utf8').on('data', d => (out += d)) // its file names: a character split between two reads kept whole
@@ -76,7 +114,10 @@ const fileIn = (file: unknown) => {
 }
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
-export async function dataBackup(p: { file?: unknown }) {
+// dryRun: only what the artifacts would add (Settings' tick, laki backup --artifacts --dry-run)
+export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRun?: unknown }): Promise<{ file: string; bytes: number; manifest?: Manifest; artifacts?: { files: number; bytes: number } }> {
+  const art = p.artifacts === true || p.dryRun === true ? artifactsOf() : undefined
+  if (p.dryRun === true) return { file: '', bytes: 0, artifacts: { files: art!.files.length, bytes: art!.bytes } }
   const file = fileIn(p.file)
   if (existsSync(file)) throw new Error(`${file} is already there: pick another name`)
   const stage = mkdtempSync(join(dir, '.backup-'))
@@ -84,14 +125,19 @@ export async function dataBackup(p: { file?: unknown }) {
   try {
     const s: Record<string, unknown> = JSON.parse(envJson({ ...state, v: STATE_V })) // secret values null: the Keychain has them (manifest's secrets)
     for (const k of MACHINE) delete s[k]
-    const counts = countsOf(dir, state)
+    const counts: Counts = { ...countsOf(dir, state, folders()), ...(art && { artifacts: art.files.length }) }
     const names = [...envKept(), ...(state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => `bot:${b.id}:${v.name}`))]
     const manifest: Manifest = { laki: VERSION, stateV: STATE_V, made: Date.now(), counts, ...(names.length && { secrets: { names, note: "Their values aren't in this archive: they stay in this Mac's Keychain (or its data folder's env-keys and each bot's vault folder). Restored on this Mac, they're read back from there; on another Mac, set each one again in Settings (its env, a profile's or a project's, the phone push, a bot's Vault)." } }) }
     writeFileSync(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 })
     writeFileSync(join(stage, 'state.json'), JSON.stringify(s, null, 2), { mode: 0o600 })
     const rest = KEEP.filter(n => n !== 'state.json' && existsSync(join(dir, n)))
+    // the workspaces' folders as storage/<name>, wherever each is: a link to it in the stage, its files by name
+    const theirs = art?.files ?? folders().flatMap(folder => recordings(folder).map(file => ({ folder, file })))
+    if (theirs.length) mkdirSync(join(stage, 'storage'))
+    for (const folder of new Set(theirs.map(x => x.folder))) symlinkSync(folder, join(stage, 'storage', basename(folder)))
+    writeFileSync(join(stage, 'list'), ['manifest.json', ...theirs.map(x => join('storage', basename(x.folder), x.file))].map(n => `${n}\0`).join('')) // read first (bsdtar), so before any name: the manifest leads
     closeSync(openSync(part, 'wx', 0o600)) // its mode before tar writes: state.json has your settings' env, the webhook
-    await tar(['-czf', part, ...SKIP.flatMap(x => ['--exclude', x]), '-C', stage, 'manifest.json', 'state.json', ...(rest.length ? ['-C', dir, ...rest] : [])])
+    await tar(['-czf', part, ...SKIP.flatMap(x => ['--exclude', x]), '-C', stage, '--null', '-T', join(stage, 'list'), 'state.json', ...(rest.length ? ['-C', dir, ...rest] : [])], art && 3600_000)
     renameSync(part, file)
     log(`backup: ${file}`)
     return { file, bytes: statSync(file).size, manifest }
@@ -170,7 +216,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     const n = raw.replace(/^\.\//, '')
     const parts = n.split('/')
     if (!n || parts.at(-1)?.startsWith('._')) continue
-    if (isAbsolute(raw) || parts.includes('..') || !['manifest.json', ...KEEP].includes(parts[0])) throw new Error(`not a Laki backup: it has ${raw}`)
+    if (isAbsolute(raw) || parts.includes('..') || !['manifest.json', 'storage', ...KEEP].includes(parts[0])) throw new Error(`not a Laki backup: it has ${raw}`)
     if (parts.includes('.vault')) throw new Error(`not a Laki backup: it has ${raw} (a bot's vault is never in one)`)
   }
   // only plain files and folders, before anything is extracted (tar -tv's first letter): a link, soft or hard (one to a
@@ -186,9 +232,10 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     const s = json(join(stage, 'state.json'))
     if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not a Laki backup: its state.json is unreadable')
     const dropped = drop(stage)
-    const [here, there] = [countsOf(dir, state), countsOf(stage, s)]
+    const [here, there]: Counts[] = [countsOf(dir, state, folders()), countsOf(stage, s)]
     if (!existsSync(join(stage, 'bots'))) there.bots = here.bots // none in it: this Mac's stay (moveIn)
-    const rows = (Object.keys(manifest.counts ?? {}) as (keyof Counts)[]).map(what => ({ what, now: here[what], backup: there[what] }))
+    if (manifest.counts?.artifacts !== undefined) (here.artifacts = artifactsOf().files.length), (there.artifacts = manifest.counts.artifacts)
+    const rows = (Object.keys(manifest.counts ?? {}) as (keyof Counts)[]).map(what => ({ what, now: here[what] ?? 0, backup: there[what] ?? 0 }))
     const aside = join(dir, `backup-before-restore-${stamp()}`)
     if (p.dryRun) return { dryRun: true, manifest, rows, dropped, aside }
     if (pending) throw new Error('a restore is already under way: Laki is restarting') // one started while this was read
@@ -259,6 +306,28 @@ export function apply() {
     rmSync(stage, { recursive: true, force: true })
   }
 }
+// R44: the workspaces' files of a backup, each put in this Mac's folder of that workspace (the one it has now, else
+// <storage>/<name>; never a path the archive's state names): what's there stays, a file of the same name goes aside. One that can't: said, the rest go on (it's
+// still in the archive)
+function storageIn(stage: string, aside: string, into: string) {
+  const s = json(join(into, 'state.json'))
+  const root = into === dir ? storageRoot() : join(into, 'storage')
+  let moved = false
+  for (const name of entries(join(stage, 'storage'))) {
+    const to = (into === dir && folders().find(f => basename(f) === name)) || join(root, name)
+    for (const file of filesOf(join(stage, 'storage', name)))
+      try {
+        if (linked(to, file)) throw new Error(`${dirname(file)} is a link there: left in the archive`)
+        if (lstatSync(join(to, file), { throwIfNoEntry: false })) mkdirSync(dirname(join(aside, 'storage', name, file)), { recursive: true, mode: 0o700 }), move(join(to, file), join(aside, 'storage', name, file))
+        mkdirSync(dirname(join(to, file)), { recursive: true, mode: 0o700 })
+        move(join(stage, 'storage', name, file), join(to, file))
+      } catch (e) {
+        log(`restore: storage${sep}${name}${sep}${file}: ${(e as Error).message}`)
+      }
+    for (const w of (Array.isArray(s?.workspaces) ? s.workspaces : []) as { storage?: unknown }[]) if (typeof w?.storage === 'string' && basename(w.storage) === name && w.storage !== to) (w.storage = to), (moved = true) // another Mac's path
+  }
+  if (moved) writeAtomic(join(into, 'state.json'), JSON.stringify(s, null, 2), 0o600)
+}
 // each of names: what's here moved aside, the backup's moved in; a step that fails puts back each one moved, last
 // first (the backup's to the stage, what was here from aside), so the data is as it was, not half a restore
 export function moveIn(stage: string, aside: string, into = dir, names: readonly string[] = KEEP) {
@@ -266,7 +335,7 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
   try {
     mkdirSync(aside, { recursive: true, mode: 0o700 })
     for (const name of names) {
-      if (name === 'bots' && !existsSync(join(stage, name))) continue // a backup from before bots went in (or none then): this Mac's stay, not set aside
+      if (THEIRS.has(name) && !existsSync(join(stage, name))) continue // a backup from before they went in (or none then): this Mac's stay, not set aside
       const m = { name, hadOld: false, hadNew: false }
       moved.push(m)
       if (existsSync(join(into, name))) renameSync(join(into, name), join(aside, name)), (m.hadOld = true)
@@ -284,6 +353,7 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
         try {
           if (existsSync(join(aside, 'bots', id, f)) && existsSync(join(into, 'bots', id)) && !existsSync(join(into, 'bots', id, f))) renameSync(join(aside, 'bots', id, f), join(into, 'bots', id, f))
         } catch {} // left in aside: the restore stands
+    if (names === KEEP) storageIn(stage, aside, into)
     log(`restore: done; what was here is in ${aside} (a bot's vault and work folder there too, when that bot isn't in the backup)`)
     return true
   } catch (e) {

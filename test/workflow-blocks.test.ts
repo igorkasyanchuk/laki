@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { check, FLOW_ENDED, flowVars, hints, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
-import { fresh, until } from './helpers.ts'
+import { fresh, openrouter, reply, until } from './helpers.ts'
 
 // parallel: commands (and AI calls, webhooks) at once, join all or any
 const PAR = (join: string, kids: string) => `# Par
@@ -397,4 +397,33 @@ test("a webhook block at Laki's own port is refused; another service on this Mac
   t.after(() => srv.close())
   await rig.rpc('flowSave', { id: 'own', text: flow(`http://localhost:${(srv.address() as AddressInfo).port}/x`) })
   assert.equal((await ended()).status, 'done')
+})
+
+// W11, W16: a schema's answer out of a for-each block and a called workflow; what an If or a Case tested, said
+test("W11: a for-each block's items and a called workflow give their blocks' JSON, each field by name; W16: the log says the value a test saw", async t => {
+  const says = ['{"risk":"low","who":{"name":"ann"}}', '{"risk":"high"}', '{"risk":"none","ok":true}', '{"ok":true}']
+  const or = await openrouter(t, says.map(content => reply({ content }, { prompt_tokens: 1, completion_tokens: 1, cost: 0.001 })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const RISK = '{"type":"object","required":["risk"],"properties":{"risk":{"type":"string"},"who":{"type":"object"},"ok":{"type":"boolean"}}}'
+  const OK = '{"type":"object","required":["ok"],"properties":{"ok":{"type":"boolean"}}}'
+  await rig.rpc('flowSave', { id: 'sub', text: `# Sub\nruns in: main\n\n## start\ninput: none\nnext: judge\n\n## judge\nllm: x/fast\nschema: ${RISK}\n> judge\nok: done\nerror: done\n\n## done\nend: success\n` })
+  const text = `# Loop\nruns in: main\n\n## start\ninput: none\nnext: loop\n\n## loop\neach: ["a","b"]\n  ## rate\n  llm: x/fast\n  schema: ${RISK}\n  > rate {{item}}\n  ## note\n  run: echo {{steps.rate.json.risk}}\nok: call\nfail: e\n\n## call\nworkflow: sub\nok: last\nfail: e\n\n## last\nllm: x/fast\nschema: ${OK}\n> ok?\nok: sure\nerror: e\n\n## sure\nchoice: steps.last.json.ok equals "yes"\n- yes \u2192 e\n- no \u2192 again\n\n## again\ncase: steps.last.json.ok\n- equals "true" \u2192 e\n- else \u2192 e\n\n## e\nend: success\n`
+  const saved = await rig.rpc('flowSave', { id: 'loop', text })
+  assert.deepEqual(saved.problems, [])
+  const { id } = await rig.rpc('flowStart', { workflow: 'loop', project: p.id })
+  const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id })), 'the end', 20000)
+  assert.equal(r.status, 'done', r.log.join('\n'))
+  const v = (k: string) => r.vars[`steps.${k}`]
+  assert.deepEqual([v('loop.items[0].json.risk'), v('loop.items[1].json.risk'), v('loop.items[0].json.who.name'), v('loop.items[1].json.who.name')], ['low', 'high', 'ann', undefined])
+  assert.deepEqual([v('loop.items[0].json'), v('loop.items[0].output'), v('loop.items[1].output')], [says[0], 'low', 'high'])
+  assert.deepEqual([v('call.json'), v('call.json.risk'), v('call.json.ok')], [says[2], 'none', 'true'])
+  const why = (b: string) => r.decisions.find((d: any) => d.block === b)
+  assert.deepEqual([why('sure').exit, why('sure').why], ['no', 'steps.last.json.ok doesn\'t equal "yes" (true)'])
+  assert.equal(why('again').why, 'steps.last.json.ok equals "true" (true)')
+  // said before it runs too: a hint, not a problem
+  const wf = parse(text, 'loop').workflow
+  assert.deepEqual(hints(wf).filter(h => /never/.test(h)), ['sure: steps.last.json.ok is true or false, never "yes": test it with equals "true"'])
+  assert.ok(flowVars(wf).some(x => x.name === 'steps.loop.items[0].json.risk'))
 })
