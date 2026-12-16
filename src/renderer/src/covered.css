@@ -1,0 +1,5 @@
+/* F24: an added line a test ran, one none did, one whose file changed after the report; a file's 14/18 tested */
+.dl:is(.cov-hit, .cov-miss, .cov-old) > .dl-plus { --cov: var(--done); border-radius: 0; background: linear-gradient(var(--cov), var(--cov)) 0 50% / 2px 100% no-repeat; }
+.dl.cov-miss > .dl-plus { background: repeating-linear-gradient(var(--waiting) 0 4px, transparent 4px 7px) 0 0 / 2px 100% no-repeat; } .dl.cov-old > .dl-plus { --cov: color-mix(in srgb, var(--muted) 55%, transparent); }
+.cov-pill { flex: none; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--done) 14%, transparent); color: var(--fg); font-size: var(--fs-1); white-space: nowrap; }
+.cov-pill.miss { background: color-mix(in srgb, var(--waiting) 18%, transparent); } .cov-pill.miss:hover { background: color-mix(in srgb, var(--waiting) 30%, transparent); } .cov-pill.old { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted); }

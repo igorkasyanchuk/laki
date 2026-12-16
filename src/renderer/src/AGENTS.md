@@ -128,7 +128,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Proof.tsx` | The Proof card (verify.ts): what Laki saw of a checked turn itself, a line each: its scripts with their end (a click opens the output Laki kept), the Preview's pictures (before and after) |
 | `src/renderer/src/ImageCompare.tsx` | Two pictures against each other (Slider, Side by side, Overlay, Changes: their difference), at one scale from the top left: a changed image (Diff.tsx ImageDiff), the Proof card |
 | `src/renderer/src/Conflicts.tsx`, `conflicts.css` | a paused merge's or rebase's conflicts by hand (lazy; the status bar's ⚠, the card over the prompt's By hand, ⌘K): Mine, Theirs, Both, Edit or one to the agent, then Continue |
-| `src/renderer/src/Covered.tsx` | F24: the diff's added lines a test ran or didn't (`useCoverage`: the lines' classes, a file's `14/18 tested`) |
+| `src/renderer/src/Covered.tsx`, `covered.css` | F24: the diff's added lines a test ran or didn't (`useCoverage`: the lines' classes, a file's `14/18 tested`) |
 | `src/renderer/src/imageCompare.css` | ImageCompare.tsx's rules |
 | `src/renderer/src/triggerWords.ts` | T4: what a scheduled task starts on, in words (`EVENT_WORDS`, `triggerWords`): Schedules.tsx, and a bot's routine on an event (BotTabs.tsx, W7) |
 | `src/renderer/src/Schedules.tsx` | Scheduled tasks (the clock at the bottom of the sidebar, or ⌘K): a prompt for an agent at the times a line of English says (shared/when.ts), in a new workspace each run, in the project's folder (no worktree) or in one of its workspaces |

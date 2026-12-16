@@ -6,6 +6,7 @@ import { askTests, type Coverage, covered } from '../../shared/lcov'
 import { changeLine, type DiffLine, type FileDiff } from './Diff'
 import { ago } from './Info'
 import type { PanelApi } from './SidePanel'
+import './covered.css'
 
 const added = (l: DiffLine) => l.new !== undefined && !l.ctx && changeLine(l)
 export type Covers = { cls: (path: string, l: DiffLine) => string; pill: (path: string, fd: FileDiff | undefined) => React.ReactNode }

@@ -15,6 +15,7 @@ import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuIte
 import { tileOld } from './text'
 import { ago } from './Info'
 import { CellButton, status, type WidgetApi, WidgetBody } from './Widgets'
+import './desk.css'
 
 export type DeskApi = WidgetApi & {
   place(id: string, places: WidgetPlace[], on?: boolean): Promise<unknown> // its places (and on: turned on with it)
