@@ -113,6 +113,14 @@ const fileIn = (file: unknown) => {
   return file
 }
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+// where a restore puts what's here: a folder of its own, never one a restore of the same second made (a failed one's
+// rollback removes it)
+const asideNew = () => {
+  const at = join(dir, `backup-before-restore-${stamp()}`)
+  let to = at
+  for (let n = 2; existsSync(to); n++) to = `${at}-${n}`
+  return to
+}
 
 // dryRun: only what the artifacts would add (Settings' tick, laki backup --artifacts --dry-run)
 export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRun?: unknown }): Promise<{ file: string; bytes: number; manifest?: Manifest; artifacts?: { files: number; bytes: number } }> {
@@ -236,7 +244,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     if (!existsSync(join(stage, 'bots'))) there.bots = here.bots // none in it: this Mac's stay (moveIn)
     if (manifest.counts?.artifacts !== undefined) (here.artifacts = artifactsOf().files.length), (there.artifacts = manifest.counts.artifacts)
     const rows = (Object.keys(manifest.counts ?? {}) as (keyof Counts)[]).map(what => ({ what, now: here[what] ?? 0, backup: there[what] ?? 0 }))
-    const aside = join(dir, `backup-before-restore-${stamp()}`)
+    const aside = asideNew()
     if (p.dryRun) return { dryRun: true, manifest, rows, dropped, aside }
     if (pending) throw new Error('a restore is already under way: Laki is restarting') // one started while this was read
     pending = { stage, aside }
@@ -270,7 +278,7 @@ export function stateRescue(p: { do?: unknown; force?: unknown }, stop: () => vo
   if (!p.force && agentsBusy(view())) throw new Error('agents are working: stop them first, or restore with force (their turns end)')
   if (!rescueRead(file)) throw new Error(`${kept.file} can't be read: nothing was changed`)
   const stage = mkdtempSync(join(dir, '.restore-'))
-  const aside = join(dir, `backup-before-restore-${stamp()}`)
+  const aside = asideNew()
   try {
     copyFileSync(file, join(stage, 'state.json'))
   } catch (e) {

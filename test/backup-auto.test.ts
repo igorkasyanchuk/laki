@@ -208,9 +208,13 @@ test("R44: extensions' data, workflows' history and browser recordings in a back
   const out = mkdtempSync(join(rig.home, 'x-'))
   execFileSync('tar', ['-xzf', full, '-C', out])
   assert.throws(() => execFileSync('grep', ['-rlF', 'fake-secret', out]), (e: { status?: number }) => e.status === 1, 'no secret in it')
+  const asides: string[] = []
   const again = async (f: string) => {
-    await rig.rpc('dataRestore', { file: f, force: true })
+    const { aside } = await rig.rpc('dataRestore', { file: f, force: true })
+    assert.ok(!asides.includes(aside), 'a folder of its own, in the same second too')
+    asides.push(aside)
     await until(() => !existsSync(D('daemon.lock')), 'the restore moved in and the daemon gone')
+    assert.ok(asides.every(x => existsSync(join(x, 'state.json'))), "what was here kept, an earlier restore's too")
     await rig.stop()
     await rig.start()
   }
