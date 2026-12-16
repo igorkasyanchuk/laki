@@ -935,7 +935,7 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   since, it says only that it was checked before (`laki ship` adds it when current, `--proof` also when not, `--no-proof` never);
   *Quick check (on this Mac · free)*, with Laki AI on or off, where Apple's model is ready (macOS 26 with Apple Intelligence),
   has it read a short brief of the branch (its files, what its lock files mean, debug lines left in, the riskiest code; secrets
-  masked) and names up to 5 things to look at twice, each a click from its file. Nothing leaves this Mac, and Ship never
+  masked) and names up to 5 things to look at twice. A click opens its line in the sheet; *Send to agent* (or *Send all to agent*) has the agent check it. Edit or tick something after, and the notes dim: *Changed since: check again*. Nothing leaves this Mac, and Ship never
   waits for it; a small model misses things.
   *Add reading order* (when the Review tab's Walk through has one for these changes; off until you tick it, then kept
   for the project) adds *How to read this* after it: each step's title and why, its files, a risky one marked *read with

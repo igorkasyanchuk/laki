@@ -1,6 +1,7 @@
 // X31: Ship's Quick check: what a small model on this Mac reads of a branch before it ships, BRIEF_MAX characters at most
 // (its whole context is a few pages): the files, what its lock files mean, what was left in, and the hunks to read with
 // care; blocks that only moved are left out, secrets masked. And its answer, checked. Pure: test/pre-ship.test.ts
+import { fenced, untrusted } from './fence.ts'
 import type { LockDiff } from './lockDiff.ts'
 import { movedBlocks } from './moved.ts'
 import { maskSecrets } from './secrets.ts'
@@ -112,3 +113,11 @@ export function preShipNotes(text: string, o: Pick<PreShipIn, 'diff' | 'files'>)
     .sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level))
     .slice(0, NOTES_MAX)
 }
+
+// U47: what a run read: the files left out and the diff's mark (Stat.fp: moves with any edit). One not known yet says nothing
+export type QuickRan = { left: string[]; fp?: string }
+export const quickRan = (left: string[], fp?: string): QuickRan => ({ left: left.toSorted(), fp })
+export const quickStale = (ran: QuickRan, now: QuickRan) => JSON.stringify(ran.left) !== JSON.stringify(now.left) || (!!ran.fp && !!now.fp && ran.fp !== now.fp)
+// U47: its notes for the agent, one or all: a small model's words about the code, so data
+export const quickAsk = (notes: PreShipNote[]) =>
+  `Laki's Quick check, a small model on this Mac that can be wrong, named ${notes.length > 1 ? 'these' : 'this'} as worth a second look before this branch ships. Check ${notes.length > 1 ? 'each' : 'it'} against the code, fix what's real, and say what isn't.\n${untrusted('Its words')}\n${fenced(notes.map(n => `${n.file}${n.line ? `:${n.line}` : ''}: ${n.note}`).join('\n'))}`

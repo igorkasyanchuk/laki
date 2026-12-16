@@ -50,7 +50,7 @@
   `walkFresh` calls current (no more than a quarter of its hunks in Everything else); `shipDraft` gives it as `walk`
   (none: no box). `preShip` (X31, daemon/preShip.ts; Laki's window alone; `ws`, `left`: the unticked files; `can`: only
   whether it can run) has Apple's on-device model (ai.ts `aiHere`: never another backend, `fastElse` or not) read
-  shared/preShip.ts' brief (6,000 characters, masked) and gives `notes` (5 at most). The daemon writes it: the call carries a flag, never the text. A repo with a PR template (core.ts `prTemplate`: the first of shared/prTemplate.ts'
+  shared/preShip.ts' brief (6,000 characters, masked) and gives `notes` (5 at most; U47: `quickStale` by the files left out and `Stat.fp`, `quickAsk` a note fenced for the agent). The daemon writes it: the call carries a flag, never the text. A repo with a PR template (core.ts `prTemplate`: the first of shared/prTemplate.ts'
   `PR_TEMPLATES`, GitLab's `MR_TEMPLATES`, a regular file inside the worktree through `inside`, its first 20 KB; on a
   host one that isn't a link) gets `fillTemplate`'s body: its HTML comments gone, the answer and the task under its first
   heading like a description (What, Summary, Description, Changes), else before its first heading, its checklists as

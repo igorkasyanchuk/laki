@@ -2,7 +2,7 @@
 // its +/− and its diff a click away), on the right the commit's and the PR's words (shipDraft's to start: no model
 // asked) and the PR's switches; a line on top with what to know first (Done check, Collision radar, behind its base)
 import type { Call } from '../../shared/api'
-import { Fragment, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SecretFound, WorkspaceView } from '../../shared/types'
 import type { SplitLayer } from '../../shared/split'
 import { clipHash } from '../../shared/osc52'
@@ -66,6 +66,19 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [on, setOn] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
   const [diffs, setDiffs] = useState<Map<string, FileDiff> | null>(null)
+  // U47: a Quick check's line, in its file's diff open in the sheet: scrolled to (the nearest one there), lit a moment
+  const [spot, setSpot] = useState<{ path: string; line: number } | null>(null)
+  const spotAt = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!spot || open !== spot.path || !diffs) return
+    const far = (x: HTMLElement) => Math.abs(Number(x.dataset.new) - spot.line)
+    const el = [...(spotAt.current?.querySelectorAll<HTMLElement>('[data-new]') ?? [])].reduce<HTMLElement | undefined>((a, x) => (a && far(a) <= far(x) ? a : x), undefined)
+    if (!el) return
+    el.scrollIntoView({ block: 'center' })
+    el.classList.add('fr-flash')
+    const t = setTimeout(() => el.classList.remove('fr-flash'), 1600)
+    return () => (clearTimeout(t), el.classList.remove('fr-flash'))
+  }, [spot, open, diffs])
   // U5: hunks left out of a file changed in place (its diff's boxes); a new read of the diffs forgets them (their indexes
   // move), and a file that had some left out is unpicked then: nothing you left out goes without a new pick
   const [cut, setCut] = useState<Map<string, Set<number>>>(new Map())
@@ -260,7 +273,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             </Fragment>
           ))}
         </div>
-        <QuickCheck call={call} ws={ws.id} left={all.filter(f => !on.has(f.path)).map(f => f.path)} onFile={p => (all.some(f => f.path === p) ? () => (setDet('full'), setOpen(p)) : undefined)} />
+        <QuickCheck call={call} ws={ws.id} left={all.filter(f => !on.has(f.path)).map(f => f.path)} fp={ws.stat?.fp} onFile={(p, line) => (all.some(f => f.path === p) ? () => (setDet('full'), setOpen(p), setSpot(line ? { path: p, line } : null)) : undefined)} />
         {err && <div className="warn small">{err}</div>}
         {bodyDone && <div className="muted small">{bodyDone}</div>}
         {pick && (
@@ -444,7 +457,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
                   </span>
                   {hunks[f.path] && <span className="muted small">{`${hunks[f.path].length} of ${diffs?.get(f.path)?.hunks.length} hunks`}</span>}
                 </div>
-                {open === f.path && <div className="sp-diff ship-diff">{diffs ? <DiffRows fd={diffs.get(f.path) ?? NO_DIFF} split={false} cls={l => lineClass(l)} row={() => ({})} head={l => (f.status === 'M' && l.hunk !== undefined && (diffs.get(f.path)?.hunks.length ?? 0) > 1 ? <label className="ship-hunk"><input type="checkbox" aria-label={`Commit hunk ${l.hunk + 1} of ${f.path}`} checked={on.has(f.path) && !cut.get(f.path)?.has(l.hunk)} onChange={e => hunkSet(f.path, l.hunk!, e.target.checked)} /> {l.text}</label> : l.text)} /> : <div className="muted small">Loading…</div>}</div>}
+                {open === f.path && <div ref={spotAt} className="sp-diff ship-diff">{diffs ? <DiffRows fd={diffs.get(f.path) ?? NO_DIFF} split={false} cls={l => lineClass(l)} row={l => ({ 'data-new': l.new }) as HTMLAttributes<HTMLDivElement>} head={l => (f.status === 'M' && l.hunk !== undefined && (diffs.get(f.path)?.hunks.length ?? 0) > 1 ? <label className="ship-hunk"><input type="checkbox" aria-label={`Commit hunk ${l.hunk + 1} of ${f.path}`} checked={on.has(f.path) && !cut.get(f.path)?.has(l.hunk)} onChange={e => hunkSet(f.path, l.hunk!, e.target.checked)} /> {l.text}</label> : l.text)} /> : <div className="muted small">Loading…</div>}</div>}
               </div>
             ))}
           </div>

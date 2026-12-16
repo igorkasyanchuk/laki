@@ -42,6 +42,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What a bot still has to hear survives a restart, a model that is down (tried again after 1, 5 and 15 minutes) and a day's spend limit. Behind its open question, *N updates waiting · Show now*.
 - A helper tab isn't put to sleep while a bot still has to read its answer, or while its command runs in the background (20 minutes at most). Grok and Antigravity that go on by themselves show as working.
 - `laki consult` on claude signs in from its sandbox on a Mac: a Claude account takes a `claude setup-token` (Settings › Agents & profiles › Accounts › *Setup-token…*), which its process never sees. With none, and no key, it says so at once. [Try it](laki://settings/agents)
+- Quick check's notes open their line in the sheet, go to the agent on a click (*Send to agent*, or all of them), and dim once you edit or tick something after: *Changed since: check again*.
 
 ## 0.98.0 · Dec 16, 2026
 
