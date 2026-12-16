@@ -242,7 +242,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
   }
   // only plain files and folders, before anything is extracted (tar -tv's first letter): a link, soft or hard (one to a
   // file of yours would be written through), a FIFO or a device is refused; drop() after the extract stays as a second line
-  const listed = await tar(['-tvzf', file], undefined, { LC_TIME: 'C' }) // its months in English, for listedBytes
+  const listed = await tar(['-tvzf', file], undefined, { LC_TIME: 'C', LC_ALL: undefined, LC_CTYPE: process.env.LC_ALL || process.env.LC_CTYPE }) // its months in English, for listedBytes (LC_ALL is over LC_TIME); its names as they're written
   for (const l of listed.split('\n').filter(Boolean))
     if (!/^[-d]/.test(l)) throw new Error(`not a Laki backup: it has ${l[0] === 'l' ? 'a link' : l[0] === 'h' ? 'a hard link' : 'something not a file or folder'} (${l.trim()})`)
   const full = noRoom(listedBytes(listed), freeHere())

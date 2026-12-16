@@ -30,7 +30,11 @@ export class CmdMarks<M extends Marker> {
       if (!running) this.drop(was) // the prompt drawn again
       this.now = at && { at, ...(o.k === 'B' && { b: at, x }) }
       if (running && !was.end) return (was.end = mark()), was // no D: ended, how isn't known
-    } else if (o.k === 'B' && was && !running) (was.b?.dispose(), (was.b = mark()), (was.x = x))
+    } else if (o.k === 'B' && was && !running) {
+      if (was.b === was.at) this.drop(was), (was.at = mark() ?? was.at), (was.b = was.at) // a shell with no A: its prompt again
+      else was.b?.dispose(), (was.b = mark())
+      was.x = x
+    }
     else if (o.k === 'C' && was && !running) {
       was.out = mark()
       if (!was.out) return

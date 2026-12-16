@@ -14,7 +14,8 @@ export function termCmds(term: Terminal) {
   const mark = (n?: number) => term.registerMarker(n) as IMarker | undefined // none on the alternate screen, whatever its type says
   const b = () => term.buffer.normal
   const now = () => b().baseY + b().cursorY
-  let sel: { c: Cmd<IMarker>; y: number } | undefined // the one jumped to, and where that scrolled
+  let sel: { c: Cmd<IMarker>; y: number } | undefined // the one jumped to, and the first row in view then
+  let going: { y: number; at: number } | undefined // the last jump's, till its scroll (Smooth scrolling's, 125 ms) is over
   const paint = (c: Cmd<IMarker>, el?: HTMLElement) => el && (el.classList.add('cmd-bar'), (el.dataset.exit = c.exit === undefined ? '' : c.exit ? 'bad' : 'ok'), el.classList.toggle('on', sel?.c === c))
   const draw = (c: Cmd<IMarker>) => {
     if (bars.has(c)) return void paint(c, bars.get(c)!.element)
@@ -24,9 +25,9 @@ export function termCmds(term: Terminal) {
     d.onRender(el => paint(c, el))
     d.onDispose(() => bars.delete(c))
   }
-  const pick = (c?: Cmd<IMarker>) => {
+  const pick = (c?: Cmd<IMarker>, y = 0) => {
     const was = sel?.c
-    sel = c && { c, y: term.buffer.active.viewportY }
+    sel = c && { c, y }
     for (const x of [was, c]) if (x) paint(x, bars.get(x)?.element)
   }
   const hook = term.parser.registerOscHandler(133, d => {
@@ -46,13 +47,17 @@ export function termCmds(term: Terminal) {
     jump(by: -1 | 1): boolean {
       const list = marks.live()
       if (!list.length || term.buffer.active.type !== 'normal') return false
-      const { viewportY: top, baseY } = term.buffer.active
+      const { viewportY, baseY } = term.buffer.active
+      const top = going && Date.now() - going.at < 400 ? Math.min(going.y, baseY) : viewportY
       const i = stepCmd(list.map(c => c.at.line), sel?.y === top ? list.indexOf(sel.c) : -1, top, baseY, by)
       if (i === undefined) return false
+      const y = Math.min(list[i]?.at.line ?? baseY, baseY)
+      going = { y, at: Date.now() }
       if (i === list.length) term.scrollToBottom(), pick()
-      else term.scrollToLine(list[i].at.line), pick(list[i])
+      else term.scrollToLine(y), pick(list[i], y)
       return true
     },
+    any: () => marks.live().length > 0,
     // a command and what it printed: the one that row y of the screen is in (a right click), else the one jumped to, else the last
     text(y?: number) {
       if (term.buffer.active.type !== 'normal') return

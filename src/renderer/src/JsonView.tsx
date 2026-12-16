@@ -3,7 +3,7 @@
 // own chunk, out of the window's first load. U35: a filter over it (a log's rows; a tree's keys and values, the way to each
 // opened), Fold all and Unfold, and a value's JSONPath to copy (jsonTree.ts). U42: the tree by keys (a role="tree", one
 // row of it in the Tab order: nextRow), a row's Copy path, and Copy N rows of a log as it's filtered and sorted
-import { useDeferredValue, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { JsonShown } from './text'
 import { FOUND_MAX, hasWords, jsonFind, jsonPath, kidsOf, nextRow, rowsWith, unfoldAll, within } from './jsonTree'
 import { Icon } from './ui'
@@ -87,6 +87,9 @@ export default function JsonView({ shown, size, cut }: { shown: JsonShown; size:
   const [at, setAt] = useState('$')
   const [pathCopied, setPathCopied] = useState<string>()
   const treeEl = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (at !== '$' && !treeEl.current?.querySelector('.jt-row[tabindex="0"]')) setAt('$') // the file changed, and that value is gone
+  }, [root, at])
   const flipOne = (path: string) => {
     const next = new Set(flips)
     if (!next.delete(path)) next.add(path)

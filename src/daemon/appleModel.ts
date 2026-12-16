@@ -49,7 +49,9 @@ function run(bin: string, req: object, ms: number, signal?: AbortSignal) {
 type Reply = Record<string, unknown>
 type Warm = { bin: string; gone?: true; answered: number; ask: (req: object, ms: number, signal?: AbortSignal) => Promise<Reply> }
 class Gone extends Error {}
-const single = new Set<string>() // the builds that can't, by path and time
+const single = new Map<string, number>() // the builds that can't, by path and time, and since when: tried again after SINGLE_MS (it may have been a busy Mac)
+const SINGLE_MS = 30 * 60_000
+const alone = (bin: string) => Date.now() - (single.get(buildOf(bin)) ?? -Infinity) < SINGLE_MS
 const HELLO_MS = 5000
 const buildOf = (bin: string) => `${bin}|${statSync(bin, { throwIfNoEntry: false })?.mtimeMs}`
 let warm: Warm | undefined
@@ -98,7 +100,7 @@ async function start(bin: string): Promise<Warm | undefined> {
   })
   // what it is, first: an older build reads to the end of its input and never answers this
   const hello = await w.ask({ op: 'status' }, HELLO_MS).catch((e: Error) => e)
-  if (hello instanceof Error) return void ((w.gone = true), c.kill('SIGKILL'), single.add(buildOf(bin)))
+  if (hello instanceof Error) return void ((w.gone = true), c.kill('SIGKILL'), single.set(buildOf(bin), Date.now()))
   learnt(bin, hello)
   return w
 }
@@ -107,7 +109,7 @@ const learnt = (bin: string, r: Reply) => (known = { bin, at: Date.now(), state:
 
 async function served(bin: string, req: { op: string }, ms: number, signal?: AbortSignal): Promise<Reply> {
   const told = () => (req.op === 'status' ? fresh(bin) : undefined) // by the ask before it, or as it started
-  for (let again = 0; again < 2 && !single.has(buildOf(bin)); again++) {
+  for (let again = 0; again < 2 && !alone(bin); again++) {
     if (signal?.aborted) throw new Error('stopped')
     if (!warm || warm.gone || warm.bin !== bin) warm = await start(bin)
     if (!warm) break
@@ -118,7 +120,7 @@ async function served(bin: string, req: { op: string }, ms: number, signal?: Abo
       return await w.ask(req, ms, signal)
     } catch (e) {
       if (!(e instanceof Gone)) throw e
-      if (w.answered < 2) single.add(buildOf(bin)) // it answered its status alone, and ended
+      if (w.answered < 2) single.set(buildOf(bin), Date.now()) // it answered its status alone, and ended
     }
   }
   return told() ?? run(bin, req, ms, signal)

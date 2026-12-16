@@ -128,12 +128,12 @@ export function menusOf(app: AppBase) {
 
   // U43: a shell's command (a right click on it; its tab's menu: the one ⌘↑ went to, else the last): what it printed
   const cmdItems = (id: string, run = cmdsIn.get(id)?.text()): MenuItem[] => {
-    const to = agentTab(byId(id)?.workspace ?? '')
+    const to = view?.tabs.find(t => t.workspace === byId(id)?.workspace && t.kind === 'agent' && t.status !== 'exited')
     if (!run?.out.trim()) return []
     const sub = run.cmd.split('\n')[0].slice(0, 80) || undefined
     return [
       { label: "Copy this command's output", icon: 'copy', sub, run: () => void navigator.clipboard.writeText(run.out).then(() => done('Copied its output'), fail) },
-      ...(to && to.status !== 'exited' ? [{ label: 'Send to the agent…', icon: 'reply', sub: `The command and what it printed, to ${to.name}, with your words`, run: () => app.cur.current.setReply({ tab: to.id, text: `$ ${run.cmd}\n${run.out.length > CMD_SENT ? '…' : ''}${run.out.slice(-CMD_SENT)}`, x: innerWidth / 2, y: innerHeight / 3 }) } as MenuItem] : []),
+      ...(to ? [{ label: 'Send to the agent…', icon: 'reply', sub: `The command and what it printed, to ${to.name}, with your words`, run: () => app.cur.current.setReply({ tab: to.id, text: `$ ${run.cmd}\n${run.out.length > CMD_SENT ? '…' : ''}${run.out.slice(-CMD_SENT)}`, x: innerWidth / 2, y: innerHeight / 3 }) } as MenuItem] : []),
     ]
   }
 

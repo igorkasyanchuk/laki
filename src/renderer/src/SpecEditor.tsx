@@ -78,7 +78,7 @@ const DiagramBlock = createReactBlockSpec(
                   }}
                 />
               </Modal>,
-              document.body,
+              document.querySelector('.app') ?? document.body, // in it: plans.css's rules for it start there
             )}
           {reading && <ReadDiagram value={value} onClose={() => setReading(false)} />}
         </div>

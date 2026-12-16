@@ -81,7 +81,7 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   const k = e.key.toLowerCase()
   // ⌘⇧N: the tab bar's +, its menu (shell, each agent, command) to pick from with the keys
   if (e.shiftKey && k === 'n') return void (e.preventDefault(), e.stopPropagation(), dialog || document.querySelector<HTMLElement>('.newtab-btn')?.click())
-  const inCmds = (by: -1 | 1) => !e.shiftKey && !dialog && !!cmdsIn.get((e.target as HTMLElement | null)?.closest?.<HTMLElement>('.term[data-tab]')?.dataset.tab ?? '')?.jump(by)
+  const cmds = e.shiftKey || dialog ? undefined : cmdsIn.get((e.target as HTMLElement | null)?.closest?.<HTMLElement>('.term[data-tab]')?.dataset.tab ?? '')
   // the fixed ones (shared/keys.ts FIXED)
   const act: Record<string, () => void> = {
     e: () => ws && openIn(editor),
@@ -92,8 +92,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     o: openProject,
     d: () => git && togglePanel('changes'), // a profile row's own ⌘D (Duplicate) skips it: below
     // U43: in a shell's terminal with its commands marked, from one to the next; ⇧⌘↑ ⇧⌘↓, the workspace all the same
-    arrowup: () => inCmds(-1) || moveWs(-1),
-    arrowdown: () => inCmds(1) || e.repeat || moveWs(1), // held down past the last command: no further
+    arrowup: () => cmds?.jump(-1) || moveWs(-1),
+    arrowdown: () => cmds?.jump(1) || (e.repeat && cmds?.any()) || moveWs(1), // held down past the last command: no further
   }
   if (/^[1-9]$/.test(k)) act[k] = () => (n => (n < 0 ? openReview() : groups[n] && selectGroup(groups[n])))(Number(k) - 1 - (reviewTab ? 1 : 0)) // the review's tab first: ⌘1
   if (!act[k] || (e.shiftKey && k !== 'arrowup' && k !== 'arrowdown' && k !== '+')) return

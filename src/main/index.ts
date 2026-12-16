@@ -173,9 +173,9 @@ app.on('web-contents-created', (_e, wc) => {
   if (wc.session === session.fromPartition(BROWSER)) googleSignIn(wc)
   // S40: the windows' offline frames stay where the app put them; and no WebRTC past a proxy (Laki's own pages have none):
   // a CSP says nothing of either
-  if (wc.getType() === 'window') {
+  if (wc.getType() === 'window' && ![BROWSER, PREVIEW].some(p => wc.session === session.fromPartition(p))) { // not a page's own popup (a sign-in's): as its page
     wc.on('will-frame-navigate', e => !e.isSameDocument && !allowFrameNavigate(e.frame?.url, e.url) && e.preventDefault())
-    if (![BROWSER, PREVIEW].some(p => wc.session === session.fromPartition(p))) wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp') // a sign-in popup of a page's: as its page
+    wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   }
   wc.on('before-input-event', (_e, i) => holdKey(i)) // Q15: a key with Right Option held for talk is a chord, not talk
   wc.on('will-attach-webview', (e, prefs, params) => {
