@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { preShipBrief } from '../src/shared/preShip.ts'
+import { diffPath } from '../src/shared/diffPath.ts'
 import { codesOf, stripHidden } from '../src/shared/types.ts'
 import { fileRisk, hunkKey, hunksOf, REST, riskOf, risksOf, topRiskLine, type Walk, WALK_MAX, walkCheck, walkFold, walkFresh, walkInput, walkMd, walkPrompt, walkSpoken, walkWithout, type WalkStep } from '../src/shared/walk.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
@@ -43,7 +44,7 @@ test('walk: a diff\'s hunks by file and new start (a file with none at 0, a dele
   assert.equal(hs.at(-1)!.text, '@@ -5 +5 @@\n-x\n+y', 'no cut marker in it')
   assert.deepEqual(hs.map(h => riskOf(h) ?? ''), ['', '', 'deletes', '', 'lockfile'])
   const quoted = hunksOf('diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/x b/x\n@@ -2 +2 @@\n-c\n+d')
-  assert.deepEqual(quoted.map(h => hunkKey(h).replace('\0', ':')), [':1', 'x:2'], "a quoted name's hunks kept, under '' as diffByFile keys them")
+  assert.deepEqual(quoted.map(h => hunkKey(h).replace('\0', ':')), ['café.txt:1', 'x:2'], "a quoted name's hunks under its name, as diffByFile keys them")
   assert.equal(riskOf({ file: 'db/migrate/20261122_add.rb', start: 1 }), 'migration')
   assert.equal(riskOf({ file: 'schema.sql', start: 1 }), 'migration')
   assert.equal(riskOf({ file: 'src/auth/session.ts', start: 1 }), 'auth')
@@ -63,6 +64,20 @@ test("walk: fileRisk: a file's riskOf words once each, from its hunks; risksOf: 
   assert.deepEqual(fileRisk([{ file: 'db/migrate/1_add.rb', start: 1, text: '@@ -0,0 +1 @@\n+x' }, { file: 'db/migrate/1_add.rb', start: 9, text: big }]), ['migration', 'deletes'], 'both, each once')
   assert.deepEqual([...risksOf(DIFF)], [['gone.ts', ['deletes']], ['yarn.lock', ['lockfile']]])
   assert.equal(risksOf('').size, 0)
+})
+
+// R55: a diff header's path, however git writes it
+test('diffPath: a space, " b/" in the name, a quoted one with its escapes, a rename', () => {
+  for (const [l, want] of [
+    ['a/docs/my notes.md b/docs/my notes.md', 'docs/my notes.md'],
+    ['a/x b/y.ts b/x b/y.ts', 'x b/y.ts'],
+    ['"a/it\\"s \\303\\251\\t.ts" "b/it\\"s \\303\\251\\t.ts"', 'it"s é\t.ts'],
+    ['"a/my file.ts" "b/my file.ts"', 'my file.ts'],
+    ['a/old.ts b/new name.ts', 'new name.ts'],
+    ['a/b b/b', 'b'],
+    ['nonsense', undefined],
+  ] as const) assert.equal(diffPath(`diff --git ${l}`), want, l)
+  assert.deepEqual(hunksOf('diff --git a/x b/y.ts b/x b/y.ts\n@@ -1 +1 @@\n+a').map(h => h.file), ['x b/y.ts'])
 })
 
 // S46: Trojan Source

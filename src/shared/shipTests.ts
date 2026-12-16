@@ -2,6 +2,8 @@
 // git diff -D -M): in test files only, a deleted one (a moved one isn't, unless it moved out of the tests); an added skip, ignore or only (focus skips the rest); and a file
 // whose assertion lines went (not moved: the same line added elsewhere in the diff) well past the ones it gained. Ship's
 // sheet warns with it (never stops), the Proof card counts it. Pure, no dependencies: test/ship-tests.test.ts
+import { diffPath } from './diffPath.ts'
+
 export type Weakened = { file: string; kind: 'deleted' | 'skip' | 'asserts'; line?: number; text?: string; lost?: number }
 
 export const TEST_PATH = /(^|\/)(__tests__|__test__)\/|\.(test|spec)\.[^/]+$|_test\.go$|(^|\/)test_[^/]*\.py$|_test\.py$|_spec\.rb$/
@@ -19,8 +21,7 @@ export function findWeakenedTests(diff: string): Weakened[] {
   let hunk = false // past a file's header: a removed "-- x" line isn't its --- line
   for (const l of diff.split('\n')) {
     if (l.startsWith('diff --git ')) {
-      const m = / b\/(.+)$/.exec(l)
-      files.push((f = { path: m ? m[1] : '', deleted: false, added: [], removed: [] }))
+      files.push((f = { path: diffPath(l) ?? '', deleted: false, added: [], removed: [] }))
       hunk = false
     } else if (!f) continue
     else if (l.startsWith('@@')) (hunk = true), (next = Number(/\+(\d+)/.exec(l)?.[1] ?? 0))

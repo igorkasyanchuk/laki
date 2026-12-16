@@ -10,6 +10,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
+import { diffPath } from '../shared/diffPath.ts'
 import { type Coverage, LCOV_MAX, parseLcov } from '../shared/lcov.ts'
 import { LOCK_MAX, type LockDiff, lockDiff } from '../shared/lockDiff.ts'
 import { type Collision, generatedOf, lockReadable, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
@@ -159,8 +160,8 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
   for (const f of over) files.push({ path: f, add: 0, del: 0, status: 'A' })
   const MAX = 4 << 20
   // the files whose diff the cap cuts into or off (by its header: diffFiles' way)
-  const heads = out.length > MAX ? [...out.matchAll(/^diff --git a\/.* b\/(.*)$/gm)] : []
-  const truncated = heads.flatMap((m, i) => ((heads[i + 1]?.index ?? out.length) > MAX ? [m[1]] : []))
+  const heads = out.length > MAX ? [...out.matchAll(/^diff --git .*$/gm)] : []
+  const truncated = heads.flatMap((m, i) => ((heads[i + 1]?.index ?? out.length) > MAX ? [diffPath(m[0]) ?? ''] : []))
   return { base: ws.base, from, files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out, ...((over.length || truncated.length) && { omitted: { untracked: over, truncated } }) }
 }
 const CUT = '\n… (cut)'

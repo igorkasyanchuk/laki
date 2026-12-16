@@ -18,6 +18,7 @@ import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { still } from './motion'
 import type { FileContent, PanelApi, PRFiles, Thread } from './SidePanel'
 import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/types'
+import { diffPath } from '../../shared/diffPath'
 import { codesOf, HIDDEN, hiddenIn } from '../../shared/types'
 
 // what load gives, again every few seconds while the window is in front, and on reload()
@@ -228,7 +229,7 @@ export const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndex
 export const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 
 // the diff of one file, without its header lines
-const fileOf = (l: string) => l.match(/ b\/(.*)$/)?.[1] ?? ''
+const fileOf = (l: string) => diffPath(l) ?? ''
 
 // a diff line with its line numbers: old (the base's) and new (the branch's); a hunk header has neither. hunk: which
 // of the file's hunks it's in, at: its index in that hunk's body (the hunk header has none); ctx: an unchanged line from

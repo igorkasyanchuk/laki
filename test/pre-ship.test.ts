@@ -1,7 +1,7 @@
 // X31: Ship's Quick check: the brief a small model on this Mac reads, its answer, and that nothing else ever reads it
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -60,7 +60,7 @@ test('X31: the answer: JSON about files of the change, a line only where a hunk 
   for (const bad of ['', 'Looks good to me!', '{"notes":', '{"notes":"x"}', '{}']) assert.equal(preShipNotes(bad, o), undefined, bad)
 })
 
-test("X31: preShip: Apple's model on this Mac alone; not ready, off, or on Linux: no button, and no other backend stands in", async t => {
+test("X31: preShip: Apple's model on this Mac alone; not ready, or on Linux: no button, and no other backend stands in", async t => {
   const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
   const or = await openrouter(t, [])
   const rig = await fresh(t, { env: { FAKE_API_KEY: 'fake-secret', LAKI_AI_API: or.url, LAKI_APPLE_MODEL: m.bin } })
@@ -77,19 +77,23 @@ test("X31: preShip: Apple's model on this Mac alone; not ready, off, or on Linux
   assert.deepEqual(await can(), { ready: true })
   writeFileSync(join(ws.path, 'a.ts'), 'console.log("left in")\n')
   writeFileSync(join(ws.path, 'kept-out.ts'), 'debugger\n')
+  mkdirSync(join(ws.path, 'docs b'))
+  writeFileSync(join(ws.path, 'docs b', 'my notes.md'), 'TODO spaced\n')
+  writeFileSync(join(ws.path, 'it"s.md'), 'TODO quoted\n')
   execFileSync('git', ['add', '-A'], { cwd: ws.path })
   m.say('```json\n{"notes":[{"file":"a.ts","line":1,"note":"Debug output left in","level":"high"},{"file":"kept-out.ts","note":"Not shipped"}]}\n```')
-  const r = await rig.rpc('preShip', { ws: ws.id, left: ['kept-out.ts'] })
+  const r = await rig.rpc('preShip', { ws: ws.id, left: ['kept-out.ts', 'docs b/my notes.md', 'it"s.md'] })
   assert.deepEqual([r.ready, r.notes], [true, [{ file: 'a.ts', line: 1, note: 'Debug output left in', level: 'high' }]])
   const asked = m.log().findLast((x: any) => x.op === 'complete').prompt as string
-  assert.ok(asked.length <= BRIEF_MAX && /a\.ts:1: console\.log/.test(asked) && !asked.includes('kept-out'), asked)
+  assert.ok(asked.length <= BRIEF_MAX && /a\.ts:1: console\.log/.test(asked) && !/kept-out|spaced|quoted|notes/.test(asked), asked)
   m.say()
   await assert.rejects(rig.rpc('preShip', { ws: ws.id }), /can't be read/, 'words, not JSON')
+  // Laki AI off: this one is on this Mac and free, so it stays (R55)
+  await rig.rpc('settingsSet', { ai: { on: false } })
+  assert.deepEqual(await can(), { ready: true })
   // it can't now: said, and the backend never hears of it
   m.set('downloading')
   await assert.rejects(rig.rpc('preShip', { ws: ws.id }), /on this Mac/)
-  assert.deepEqual(await can(), { ready: false })
-  await rig.rpc('settingsSet', { ai: { on: false } })
   assert.deepEqual(await can(), { ready: false })
   assert.equal(or.hits.length, 0)
   const cli = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.info().token}`, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'preShip', params: { ws: ws.id } }) })

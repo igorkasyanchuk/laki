@@ -933,7 +933,7 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   *Add what Laki checked* (on when the last Done check saw what ships) puts *Checked by Laki* at the description's end,
   there to edit: each script, pass or fail and how long, the second opinion's verdict and what the turn touched; changed
   since, it says only that it was checked before (`laki ship` adds it when current, `--proof` also when not, `--no-proof` never);
-  *Quick check (on this Mac · free)*, with Laki AI on and where Apple's model is ready (macOS 26 with Apple Intelligence),
+  *Quick check (on this Mac · free)*, with Laki AI on or off, where Apple's model is ready (macOS 26 with Apple Intelligence),
   has it read a short brief of the branch (its files, what its lock files mean, debug lines left in, the riskiest code; secrets
   masked) and names up to 5 things to look at twice, each a click from its file. Nothing leaves this Mac, and Ship never
   waits for it; a small model misses things.

@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Risk Hold holds everything: what you queued for the agent, and a workflow, a bot or a scheduled task that goes on from the turn, wait for *Keep* too. *Undo turn* keeps the queue held, closing the card keeps the turn held, and a restart asks again.
 - Resolving conflicts by hand keeps your picks and what you typed in *Edit* when the window closes (Esc, ×) or reloads.
 - Check first and a run condition's command get none of Laki's own environment but PATH, HOME and their like; *Check first* also watches `package.json`, a Makefile and a script named without its extension.
+- Quick check runs with Laki AI off too: it's Apple's model on this Mac, and free. A file you unticked stays out of it whatever its name (spaces, quotes), and a diff finds every file by its real name.
 
 ## Next
 

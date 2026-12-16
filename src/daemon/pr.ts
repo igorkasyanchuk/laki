@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { diffPath } from '../shared/diffPath.ts'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
@@ -1260,9 +1261,9 @@ function diffLines(text: string) {
   let hunk = false
   for (const l of text.split('\n')) {
     if (l.startsWith('diff --git ')) {
-      const g = /^diff --git a\/.* b\/(.*)$/.exec(l)
-      f = g ? { LEFT: new Set(), RIGHT: new Set() } : undefined // a header it can't read (a quoted path): its lines count for no file
-      if (g) m.set(g[1], f!)
+      const path = diffPath(l)
+      f = path ? { LEFT: new Set(), RIGHT: new Set() } : undefined // a header it can't read: its lines count for no file
+      if (path) m.set(path, f!)
       hunk = false
       continue
     }
@@ -1676,8 +1677,8 @@ export function diffFiles(text: string) {
   let f: (typeof files)[number] | undefined
   let hunk = false // past the file's header: +++ and --- are lines then
   for (const l of text.split('\n')) {
-    const g = /^diff --git a\/.* b\/(.*)$/.exec(l)
-    if (g) (files.push((f = { path: g[1], status: 'M', add: 0, del: 0 })), (hunk = false))
+    const path = l.startsWith('diff --git ') ? diffPath(l) : undefined
+    if (path) (files.push((f = { path, status: 'M', add: 0, del: 0 })), (hunk = false))
     else if (!f) continue
     else if (l.startsWith('@@')) hunk = true
     else if (!hunk) f.status = l.startsWith('new file') ? 'A' : l.startsWith('deleted file') ? 'D' : l.startsWith('rename from') ? 'R' : f.status

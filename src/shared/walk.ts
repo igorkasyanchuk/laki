@@ -1,6 +1,7 @@
 // The Review tab's Walk through (R13): a diff's hunks in a guided order, 3 to 7 steps, by Laki AI (the daemon's
 // reviewSteps); the hunks, the answer's check and the fold that puts every hunk in exactly one step. Pure:
 // test/walk.test.ts
+import { diffPath } from './diffPath.ts'
 import { maskSecrets } from './secrets.ts'
 import { hiddenIn, showHidden } from './types.ts'
 import { RISK_LINE } from './tray.ts' // there, not here: the window's first load has tray.ts, and none of this
@@ -23,7 +24,7 @@ export const startOf = (head: string) => Number(HEAD.exec(head)?.[1] ?? 0)
 // a diff's hunks in order, each with its text (the @@ line and its body; a hunkless file's its header lines)
 export function hunksOf(diff: string): (HunkRef & { text: string })[] {
   const out: (HunkRef & { text: string })[] = []
-  let file: string | undefined // the file's name as diffByFile reads it ('': a quoted one); undefined: before the first
+  let file: string | undefined // the file's name as diffByFile reads it; undefined: before the first
   let head: string[] = [] // a file's header, while it has no hunk
   let cur: (HunkRef & { text: string }) | null = null
   const end = () => {
@@ -32,7 +33,7 @@ export function hunksOf(diff: string): (HunkRef & { text: string })[] {
   for (const l of (diff.endsWith(CUT) ? diff.slice(0, -CUT.length) : diff).split('\n')) {
     if (l.startsWith('diff --git ')) {
       end()
-      file = / b\/(.*)$/.exec(l)?.[1] ?? ''
+      file = diffPath(l) ?? ''
       head = [l]
       cur = null
     } else if (file === undefined) continue
