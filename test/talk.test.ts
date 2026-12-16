@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, liveJoin, phoneCall, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
+import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
 import { VOICE_MODELS } from '../src/shared/voiceModels.ts'
 import { liveStart, liveStop, speechRun, speechSweep } from '../src/main/speech.ts'
@@ -245,6 +245,41 @@ test("the phone's talk button: routeOf's pick as its call; nothing named, the ta
   assert.equal('none' in phoneCall({ target: { kind: 'default' }, rest: 'hm', how: '' }, { tabs: tabs }), true, 'nothing named, nothing waiting: asked who')
 })
 
+// M8: workflows from the phone: started with Full access, a harmless ask answered at Answer only too
+test("the phone's talk button: Run <workflow> starts it at Full access, opens its Run sheet when it needs something first; a short answer goes to the one run that asks, never a Confirm's", () => {
+  const start = { kind: 'start' }
+  const list = talkFlows([
+    { id: 'deploy-check', name: 'Deploy check', source: 'yours', problems: [], blocks: [start, { kind: 'agent' }] },
+    { id: 'nightly', name: 'Nightly', source: 'project', project: 'site', problems: [], blocks: [start] },
+    { id: 'triage', name: 'Triage bug', source: 'yours', problems: [], blocks: [{ kind: 'start', inputs: [{ optional: true }, {}] }] },
+    { id: 'strange', name: 'Strange one', source: 'project', project: 'shop', untrusted: true, problems: [], blocks: [start] },
+    { id: 'tpl', name: 'A template', source: 'builtin', problems: [], blocks: [start] },
+    { id: 'bad', name: 'Broken', source: 'yours', problems: ['x'], blocks: [start] },
+    { id: 'agents', name: 'An agent wrote', source: 'yours', problems: [], byAgent: true, blocks: [start] },
+  ])
+  assert.deepEqual(list.map(f => [f.key, f.ask]), [['yours::deploy-check', undefined], ['project:site:nightly', undefined], ['yours::triage', 'inputs'], ['project:shop:strange', 'untrusted']])
+  const idle: RouteTab[] = [{ tab: 't1', name: 'checkout-flow', status: 'running', project: 'shop' }]
+  const call = (text: string, o: Partial<Parameters<typeof phoneCall>[1]> = {}) => phoneCall(routeOf(text, { tabs: idle, flows: list, projects, aiOn: true }), { tabs: idle, flows: list, projects, ...o })
+  assert.deepEqual(call('Run deploy check.', { front: 't1' }), { method: 'flowStart', params: { workflow: 'deploy-check', source: 'yours', project: 'shop', trigger: 'voice' }, to: 'workflow Deploy check' })
+  assert.deepEqual(call('Run nightly: only the api', { front: 't1' }), { method: 'flowStart', params: { workflow: 'nightly', source: 'project', project: 'site', task: 'only the api', trigger: 'voice' }, to: 'workflow Nightly' }, "a project's own: there")
+  assert.deepEqual(call('Run triage bug.'), { open: 'laki://workflows/triage?source=yours&run=1', to: 'Triage bug needs its inputs' })
+  assert.deepEqual(call('Run strange one.'), { open: 'laki://workflows/strange?source=project&project=shop&run=1', to: "Strange one isn't allowed yet" })
+  for (const text of ['Run deploy check.', 'Run triage bug.']) assert.match((call(text, { answerOnly: true }) as { none: string }).none, /^Answer only: the workflow .* starts on the Mac/)
+
+  const run = (more: Partial<PhoneRun> = {}): PhoneRun => ({ id: 'r1', name: 'Deploy check', kind: 'ask', quick: true, question: 'Try again?', options: ['Yes', 'No'], ...more })
+  for (const answerOnly of [false, true]) {
+    assert.deepEqual(call('Yes.', { answerOnly, runs: [run()] }), { method: 'flowAnswer', params: { id: 'r1', n: 0, q: 'Try again?' }, to: 'Deploy check: Yes' })
+    assert.deepEqual(call('blue', { answerOnly, runs: [run({ options: ['Green', 'Blue', 'Red'] })] }), { method: 'flowAnswer', params: { id: 'r1', n: 1, q: 'Try again?' }, to: 'Deploy check: Blue' }, "a choice's own words")
+  }
+  const none = (o: object) => (call('Yes.', { answerOnly: true, ...o }) as { none: string }).none
+  assert.match(none({ runs: [run({ kind: 'confirm' })] }), /^Answer only/)
+  assert.match(none({ runs: [run({ quick: undefined, question: 'Ship it?' })] }), /^Answer only/, 'one that ships: a tap')
+  assert.match(none({ runs: [run(), run({ id: 'r2' })] }), /2 workflows ask/)
+  const asks: RouteTab[] = [{ ...idle[0], status: 'waiting' }]
+  assert.equal((phoneCall(routeOf('Yes.', { tabs: asks, projects }), { tabs: asks, runs: [run()], answerOnly: true }) as { method: string }).method, 'send', 'an agent that waits goes first')
+  assert.equal((call('make it darker', { front: 't1', runs: [run()] }) as { method: string }).method, 'send', 'not an answer: the tab in front')
+})
+
 test("earconsOn: Fn's and the talk key's sounds on by default, off with notifications' sound None unless turned on, never in Quiet", () => {
   assert.equal(earconsOn({}, false), true)
   assert.equal(earconsOn(undefined, false), true)
@@ -468,4 +503,90 @@ test('Cloud live: pieces joined: words said in both once, one sentence through a
   assert.equal(liveJoin('Open the.', 'API docs', { pause: 100 }), 'Open the API docs')
   assert.equal(liveJoin('Wait…', 'What?', { pause: 100 }), 'Wait… what?')
   assert.equal(liveJoin('Зроби кнопку.', 'Кнопку синьою', { over: true, pause: 0 }), 'Зроби кнопку синьою')
+})
+
+// E9: Cloud live's line of pieces, with no microphone: in order, one at a time; what wasn't written down goes whole, alone
+const wait = (ms = 0) => new Promise(r => setTimeout(r, ms))
+const heardAs = (text: string, cost?: number) => ({ text, before: 100, after: 100, cost })
+test('liveQueue: pieces in order, one at a time, joined; their cost added up; a quiet one adds nothing', async () => {
+  const on: [string, string][] = []
+  let at = 0
+  let most = 0
+  const q = liveQueue<string>({ on: (t, usd) => on.push([t, liveUsd(usd)]), cancel: () => assert.fail('nothing to call off'), send: async p => ((most = Math.max(most, ++at)), await wait(2), at--, p === '-' ? { quiet: 900 } : heardAs(p, 0.002)) })
+  q.add('Fix the.'), q.add('The login page.', true), q.add('-'), q.add('Then ship it.')
+  assert.deepEqual(await q.stop(), { text: 'Fix the login page. Then ship it.', usd: 0.006, tail: 100 })
+  assert.equal(most, 1)
+  assert.deepEqual(on, [['Fix the.', '~$0.002'], ['Fix the login page.', '~$0.004'], ['Fix the login page. Then ship it.', '~$0.006']])
+  assert.equal(liveUsd(0.123), '~$0.12')
+})
+test('liveQueue: one that fails ends the live words: only it and what came after is left, what was written is kept (nothing paid twice)', async () => {
+  const sent: string[] = []
+  let off = 0
+  const q = liveQueue<string>({ on: () => {}, cancel: () => off++, send: async p => (sent.push(p), await wait(1), p === 'b' ? Promise.reject(new Error('429')) : heardAs(p)) })
+  q.add('a'), q.add('b', true), q.add('c')
+  await wait(15)
+  assert.equal(q.failed(), true)
+  q.add('d')
+  assert.deepEqual(await q.stop(), { text: 'a', usd: 0, tail: 100, rest: { p: 'b', over: true } })
+  assert.deepEqual([sent, off], [['a', 'b'], 1], 'nothing sent after it')
+})
+test('liveQueue: a slow network: past LIVE_WAITING waiting no more is sent, and Stop never hangs on them', async () => {
+  let go = () => {}
+  const sent: string[] = []
+  const q = liveQueue<string>({ on: () => {}, cancel: () => go(), send: p => (sent.push(p), new Promise((_, no) => (go = () => no(new Error('stopped'))))) })
+  q.add('p0')
+  await wait(1)
+  for (let i = 1; i <= LIVE_WAITING; i++) q.add(`p${i}`)
+  assert.equal(q.failed(), true)
+  assert.deepEqual(await q.stop(), { text: '', usd: 0, tail: 0, rest: { p: 'p0', over: false } })
+  assert.deepEqual(sent, ['p0'])
+})
+test('liveQueue: Esc with one on its way: its late words go nowhere, a Stop under way gives nothing', async () => {
+  let answer = (_: ReturnType<typeof heardAs>) => {}
+  let off = 0
+  const q = liveQueue<string>({ on: () => assert.fail('after Esc'), cancel: () => off++, send: () => new Promise(ok => (answer = ok)) })
+  q.add('a')
+  await wait(1)
+  const done = q.stop()
+  q.drop(), q.drop()
+  answer(heardAs('a'))
+  assert.deepEqual(await done, { text: '', usd: 0, tail: 0 })
+  assert.equal(off, 1)
+})
+test('liveQueue: a limit a recording (B10): told once, the words kept, the last piece too', async () => {
+  const told: number[] = []
+  const q: ReturnType<typeof liveQueue<string>> = liveQueue<string>({ on: () => {}, cancel: () => assert.fail('never dropped'), cap: 0.02, capped: usd => told.push(usd), send: async p => heardAs(p, 0.01) })
+  q.add('one'), q.add('two')
+  await wait(5)
+  q.add('three')
+  assert.deepEqual(await q.stop(), { text: 'one two three', usd: 0.03, tail: 100 })
+  assert.deepEqual(told, [0.02])
+})
+test('livePieces: cut mid-word, the old recorder goes on a little; Esc ends it at once, its timer too; a Stop writes it down', async () => {
+  const recs: { stopped: number }[] = []
+  const rec = () => {
+    const r = { stopped: 0 }
+    recs.push(r)
+    const n = recs.length
+    return { at: Date.now() - 5000, stop: async () => (r.stopped ||= performance.now(), `piece ${n}`) } // each past LIVE_HARD_MS already
+  }
+  const esc = livePieces<string>({ rec, on: () => assert.fail('after Esc'), cancel: () => {}, send: async () => heardAs('x') })
+  esc.level(1)
+  assert.deepEqual(recs.map(r => !!r.stopped), [false, false], 'both record: the overlap')
+  esc.drop()
+  assert.deepEqual(recs.map(r => !!r.stopped), [true, true], 'off at once')
+  esc.level(1)
+  assert.equal(recs.length, 2, 'and none started after')
+  const sent: string[] = []
+  const l = livePieces<string>({ rec, on: () => {}, cancel: () => {}, send: async p => (sent.push(await p.blob), heardAs(await p.blob)) })
+  l.level(1)
+  const t = performance.now()
+  assert.equal((await l.stop()).text, 'piece 3 piece 4')
+  assert.ok(performance.now() - t < 200, 'never waits for the overlap to end')
+  assert.deepEqual(sent, ['piece 3', 'piece 4'])
+})
+// M10: the phone's button records live only when Cloud live is what Settings › Voice has (a phone has no Laki Speech)
+test("the phone's Cloud live: on with Engine Cloud, Live transcription on and Live engine Cloud live", () => {
+  assert.equal(liveOn({ engine: 'cloud', live: true, liveEngine: 'cloud' }, false), true)
+  for (const v of [undefined, { engine: 'cloud' }, { engine: 'cloud', live: true }, { engine: 'cloud', liveEngine: 'cloud' }, { engine: 'local', live: true, liveEngine: 'cloud' }, { engine: 'cloud', live: true, liveEngine: 'cloud', on: false }] as Parameters<typeof liveOn>[0][]) assert.equal(liveOn(v, false), false, JSON.stringify(v))
 })

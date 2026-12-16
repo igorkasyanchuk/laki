@@ -140,6 +140,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SettingsNotify.tsx` | Settings › Notifications, out of Settings.tsx (test/docs.test.ts SETTINGS_MAX): Quiet, macOS notifications and their sounds, the per-event table (macOS, card, phone, sound), the window's edge glow and the Dock's bounce |
 | `src/renderer/src/SettingsKeys.tsx` | Settings › Keys' fields, out of Settings.tsx (test/docs.test.ts SETTINGS_MAX): `KeyField` (Record, then the keys), `KeysSection` (each shortcut, its clash), `HotkeyField` (the global hotkeys) |
 | `src/renderer/src/SettingsSystem.tsx` | Settings › General's system parts, out of Settings.tsx (SETTINGS_MAX): `StorageUse`, `UpdatesField` and `GoBack`, `CliField` (the laki command), `UninstallField`, `BackupField`, `wrapNew` |
+| `src/renderer/src/recent.ts` | U41: the last 20 toasts of half an hour with an Undo, and errors' (`recentAdd`, pure), and this window's store of them (`recent`: `useToasts` adds, undoes once) |
+| `src/renderer/src/RecentActions.tsx` | ⌘K › Recent actions (lazy, `drafts.css`): `recent.ts`' list, an Undo after its toast is gone |
 | `src/renderer/src/DraftsSheet.tsx` | ⌘K › Drafts (lazy, `drafts.css`): every tab's unsent text, this workspace's or all, to edit, send or delete, one or the ticked ones |
 | `src/renderer/src/JsonView.tsx` | a `.json` file's tree and a `.jsonl` log's sortable table in the file preview (lazy, `json.css`), a filter, Fold all and Unfold, a double click: one record as pretty JSON, its JSONPath |
 | `src/renderer/src/jsonTree.ts` | JsonView's finding and paths, with no React: `jsonPath`, `jsonFind` (what a filter keeps of a tree), `rowsWith`, `unfoldAll` |

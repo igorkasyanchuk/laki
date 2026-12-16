@@ -236,7 +236,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   if (p.allow && !b.steps.some(x => x.status === 'failed' && x.outside?.length)) throw new Error(`no step of ${b.title} changed more than its plan allows`)
   aiCardDone(botNow(b.bot), b.id) // decided: its row's buttons, not the card's
   if (p.allow) {
-    // A34: one with a schema isn't done yet: its result is read against it as any other's (asked once more when it doesn't match)
+    // A34: one with a schema isn't done yet: its result is read against it first (asked once more when it doesn't match)
     const over = b.steps.filter(x => x.status === 'failed' && x.outside?.length)
     for (const x of over) Object.assign(x, { status: x.schema ? 'running' : 'done', allowed: [...(x.allowed ?? []), ...x.outside!], outside: undefined, why: undefined, ...(x.schema && { end: undefined }) })
     b.status = r.status === 'running' ? 'reducing' : 'running'

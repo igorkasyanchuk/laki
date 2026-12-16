@@ -251,6 +251,7 @@ export const FIND: [string, string, string?][] = [
   ['voice', 'Live transcription', 'live words as you talk partial preview stream speech to text on this mac dictation apple recognition'],
   ['voice', 'Hold Fn to talk', 'push to talk fn globe key hold voice dictation'],
   ['voice', 'Test the microphone', 'mic test check input device level playback hear record speech model heard voice dictation'],
+  ['voice', 'Limit a recording', 'cloud live cost cap spend dollars per recording utterance limit stop voice'],
   ['voice', 'Stop after silence', 'silence quiet auto stop end recording timeout 30 seconds minute voice dictation'],
   ['voice', 'Lock by double tap', 'double tap fn twice lock hands free keep listening toggle voice dictation'],
   ['voice', 'Keep the last transcripts', 'history earlier transcript again copy send undo recent voice dictation memory'],

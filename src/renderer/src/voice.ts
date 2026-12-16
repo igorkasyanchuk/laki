@@ -11,7 +11,8 @@ import type { SpeechLine } from '../../shared/speech'
 import { api, bridge } from './api'
 import { wsShown } from './text'
 import { levels, MIC, wavB64 } from './voiceRec'
-import { FLAT, FN0, type FnDo, type FnState, fnStep, HOLD_MS, QUIET_MS, quietSay, silenceEnd, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import type { LiveSaid } from './voiceCloudLive'
+import { FLAT, FN0, type FnDo, type FnState, fnStep, HOLD_MS, liveUsd, QUIET_MS, quietSay, silenceEnd, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 
 let settings: VoiceSettings = {}
 let tabs: TabView[] = [] // which terminal's agent shows a menu (its ask): no typing into it
@@ -44,7 +45,7 @@ const WARN_MS = 20000 // Q6: the bar counts down this long before the cap
 // it typed taken back)
 // partial: what live transcription has so far (liveMode: its exact text comes from the engine's, hybrid, or is its own,
 // device; cloud: written a piece at a time on OpenRouter, B5)
-export type VoicePhase = { partial?: string; liveMode?: 'hybrid' | 'device' | 'cloud'; swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void }
+export type VoicePhase = { partial?: string; liveMode?: 'hybrid' | 'device' | 'cloud'; swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; usd?: number /* B10: what Cloud live's pieces cost so far */; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void }
 let now: VoicePhase = { phase: 'idle' }
 const subs = new Set<() => void>()
 const set = (v: VoicePhase) => ((now = v), subs.forEach(f => f()))
@@ -189,12 +190,12 @@ async function cloudStart(stream: MediaStream, target: HTMLElement | null) {
   try {
     const { cloudLive } = await import('./voiceCloudLive') // its own chunk: most never turn it on
     if (gone) return
-    const id = crypto.randomUUID()
     const at = Date.now()
+    let full = '' // B10: your limit a recording reached: said with what it cost, the words typed, not sent
     const l = cloudLive(stream, {
-      send: async audio => (await api.call('voiceLiveChunk', { id, audio })).text,
-      cancel: () => void api.call('voiceLiveChunk', { id, end: true }).catch(() => {}), // gone already, or the daemon is: nothing to call off
-      on: text => rec && set({ ...now, partial: text }),
+      on: (text, usd) => rec && set({ ...now, partial: text, usd }),
+      cap: settings.maxUtteranceUsd,
+      capped: usd => ((full = `Stopped at your limit a recording (${liveUsd(usd)})`), stop(true, true)),
     })
     const heard = hearing(stream.getAudioTracks()[0]?.label)
     const meterOff = levels(stream, x => (heard(x), l.level(x)))
@@ -206,11 +207,12 @@ async function cloudStart(stream: MediaStream, target: HTMLElement | null) {
       rec = null
       if (!send || Date.now() - at < SHORT_MS) return l.drop(), off(), send ? say('Too short: hold Fn, or the mic, while you talk') : why ? say(why) : set({ phase: 'idle' })
       ear('send')
-      set({ phase: 'writing', partial: now.partial, liveMode: 'cloud' })
+      set({ phase: 'writing', partial: now.partial, liveMode: 'cloud', usd: now.usd })
       const mine = (cloudOff = () => l.drop())
-      const text = l.stop()
+      const said = l.stop()
       off()
-      void write(text, target, !only, force).finally(() => cloudOff === mine && (cloudOff = undefined))
+      const notes = said.then(r => [full, r.fallback && 'Live words stopped: the rest written after'], () => [])
+      void write(said.then(r => r.said), target, !only, force, notes).finally(() => cloudOff === mine && (cloudOff = undefined))
     }
     rec = { stop, at: target }
     set({ ...now, liveMode: 'cloud' })
@@ -284,19 +286,20 @@ export const heardText = async (audio: Blob) => (await api.call<{ text: string }
 
 // the write under way; Esc while it works makes it another's, so its text goes nowhere
 let writing = 0
-async function write(what: Promise<{ audio: string } | { text: string }>, target: HTMLElement | null, may: boolean, force = false) {
+async function write(what: Promise<LiveSaid>, target: HTMLElement | null, may: boolean, force = false, notes?: Promise<(string | false | undefined)[]>) { // notes: said beside what came of it
   const mine = ++writing
   try {
     const said = await what
     if (mine !== writing) return // Esc as Cloud live's last piece was written: nothing of it is sent
-    const { text, fixed, fillers, swaps } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[] }>('voiceText', said)
+    const { text, fixed, fillers, swaps, cut } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[]; cut?: string }>('voiceText', said)
+    const more = [...((await notes) ?? []), cut && `the end wasn't written down: ${cut}`].filter(Boolean)
     if (mine !== writing) return
     set({ phase: 'idle' })
     if (text) remember(text)
     const typed = !!text && (await insert(text, target, may, force))
     // Q6: typed into a field: Undo takes it back (as ⌘Z there would)
     const back = typed && typedIn && (typedIn instanceof HTMLTextAreaElement || typedIn instanceof HTMLInputElement) ? swaps : undefined // a terminal's typing can't be taken back a word at a time
-    if (text && (typed || fixed?.length || fillers) && now.phase === 'idle') say([now.said, typed && 'Typed', fixed?.length && `Word fixes: ${fixed.join(', ')}`, fillers && `${fillers} filler word${fillers > 1 ? 's' : ''} removed`].filter(Boolean).join(' · '), typed ? () => typedIn && undoIn(typedIn) : undefined, back?.length ? back : undefined)
+    if ((more.length || (text && (typed || fixed?.length || fillers))) && now.phase === 'idle') say([now.said, ...more, typed && 'Typed', fixed?.length && `Word fixes: ${fixed.join(', ')}`, fillers && `${fillers} filler word${fillers > 1 ? 's' : ''} removed`].filter(Boolean).join(' · '), typed ? () => typedIn && undoIn(typedIn) : undefined, back?.length ? back : undefined)
   } catch (e) {
     if (mine === writing) say((e as Error).message)
   }

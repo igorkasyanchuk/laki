@@ -214,6 +214,7 @@ function ModelOptions({ now, x }: { now?: VoiceModel[]; x?: number }) {
 // B5: Live transcription's engine: what writes the words as you talk, each with its price up front; Cloud live says what it
 // costs and what it sends before it's on
 const FREE = voicePerMinute({ prompt: 0 })!.label
+const LIVE_CAPS = [0, 0.01, 0.02, 0.05, 0.1, 0.25] // B10: Limit a recording's, dollars
 function LiveEnginePick({ v, now, asking, setAsking, onChange }: { v: VoiceSettings; now?: VoiceModel[]; asking: boolean; setAsking: (on: boolean) => void; onChange: (v: VoiceSettings) => void }) {
   const cloud = v.engine === 'cloud'
   const by = liveEngineOf(v)
@@ -249,8 +250,17 @@ function LiveEnginePick({ v, now, asking, setAsking, onChange }: { v: VoiceSetti
               </select>
             </label>
           )}
+          {by === 'cloud' && (
+            <label data-tip="As its live pieces reach it, the recording stops and what you said so far is typed, never sent">
+              Limit a recording
+              <select value={LIVE_CAPS.includes(v.maxUtteranceUsd ?? 0) ? v.maxUtteranceUsd ?? 0 : 0} onChange={e => onChange({ ...v, maxUtteranceUsd: Number(e.target.value) || undefined })}>
+                {LIVE_CAPS.map(n => <option key={n} value={n}>{n ? `$${n}` : 'None'}</option>)}
+              </select>
+            </label>
+          )}
         </div>
       )}
+      {on && by === 'cloud' && v.vocab !== false && <p className="small muted">With Your project’s words on, its pieces go with the names of your workspaces, branches and tabs, and of the files the workspace in front changed (never a .env or a key’s).</p>}
       {asking && cloud && (
         <div className="live-ask" role="group" aria-label="Turn on Cloud live?">
           <p className="small warn">

@@ -18,6 +18,7 @@ import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHist
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
 import { useSecretHint } from './secretHint'
+import { liveUsd } from '../../shared/talk'
 import { cloudVoice, fnOn, historyOpen, liveSet, voiceLive, voiceLiveBy, voiceLiveHere, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
 
 // what an extension's action gives a prompt box: its insert at the cursor, its files attached
@@ -646,6 +647,7 @@ export function VoiceBar() {
             <>
               <Icon name="mic" />
               {v.phase === 'listening' && v.liveMode && <b className="voice-live">LIVE</b>}
+              {!!v.usd && <span className="muted" data-tip="What this recording cost so far, on OpenRouter">{liveUsd(v.usd)}</span>}
               {v.phase === 'listening' && <VoiceLevel />}
               <span>
                 {v.phase !== 'listening' ? 'Writing it down… Esc drops it' : v.quiet ?? (v.locked ? `Locked: Fn to ${how} · Esc drops it` : v.held ? `Listening… let go of Fn to ${how} · Esc drops it` : v.enter === 'send' ? `Listening… ⏎ sends${how === 'send' ? '' : ', the mic inserts'} · Esc drops it` : v.enter ? `Listening… ⏎ or the mic to ${how} · Esc drops it` : `Listening… ${fnOn() ? 'Fn or the mic' : 'the mic'} to ${how} · Esc drops it`)}

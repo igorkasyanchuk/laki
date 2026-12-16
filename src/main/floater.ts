@@ -2,7 +2,7 @@
 // island at the notch, the pinned circle, drops on the bar, dragging it, the talk key's pill (Q2) and its dictation,
 // whether Laki is in front (setFront), Fn's watch; main's floats IPC and the bubbles' own (each checks its window:
 // floater, card, menu, voice, talkW)
-import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, talkDefault, type TalkFlow, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
+import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef, talkDefault, type TalkFlow, talkFlows, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
@@ -863,26 +863,18 @@ ipcMain.handle('talk-send', async (e, tab: unknown, said: unknown, project: unkn
 // wrote), each by its key and what its card says; asked as the pill opens. Start: as Workflows' Run would, in the
 // project last talked to (a project's own: its project), the words after as its task; one that needs inputs, isn't
 // allowed yet or runs in a workspace to pick (here) opens in Workflows instead, on its Run sheet
-const flowRefs = new Map<string, { id: string; source: string; project?: string }>()
+const flowRefs = new Map<string, FlowRef>()
 ipcMain.handle('talk-flows', async e => {
   if (!fromTalk(e)) return []
   const l = await rpc<WorkflowItem[]>('flowList', {}).catch(() => [] as WorkflowItem[])
   flowRefs.clear()
-  return l
-    .filter(w => w.source !== 'builtin' && !w.problems.length && !w.byAgent)
-    .map((w): TalkFlow => {
-      const key = `${w.source}:${w.project ?? ''}:${w.id}`
-      flowRefs.set(key, { id: w.id, source: w.source, ...(w.project && { project: w.project }) })
-      const inputs = w.blocks.some(b => b.kind === 'start' && b.inputs?.some(i => !i.optional && i.default === undefined))
-      const ask = w.untrusted ? 'untrusted' : inputs ? 'inputs' : w.where === 'here' ? 'here' : undefined
-      return { key, name: w.name, blocks: w.blocks.length, ...(w.budget && { budget: budgetText(w.budget) }), ...(ask && { ask }) }
-    })
+  return talkFlows(l).map(({ ref, item, ...f }): TalkFlow => (flowRefs.set(f.key, ref), { ...f, ...(item.budget && { budget: budgetText(item.budget) }) }))
 })
 ipcMain.handle('talk-flow', async (e, key: unknown, how: unknown, task: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   const f = typeof key === 'string' ? flowRefs.get(key) : undefined
   if (!f) return { error: 'that workflow is gone' }
-  if (how === 'open') return openLink(`laki://workflows/${encodeURIComponent(f.id)}?source=${f.source}${f.project ? `&project=${encodeURIComponent(f.project)}` : ''}&run=1`), { opened: true }
+  if (how === 'open') return openLink(flowLink(f)), { opened: true }
   const ps = floats.route?.projects ?? []
   const project = f.project ?? (ps.some(p => p.id === talkProject) ? talkProject : ps[0]?.id)
   if (!project) return { error: 'which project? Open Laki and add one' }

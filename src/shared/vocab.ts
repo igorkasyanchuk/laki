@@ -6,6 +6,8 @@
 export const VOCAB_MAX = 100
 export type VocabWs = { id: string; name?: string; branch?: string; project: string; hidden?: boolean; tabs?: string[] }
 export type VocabIn = { focused?: string; files?: string[]; workspaces: VocabWs[]; projects: { id: string; name?: string; hidden?: boolean }[]; agents?: string[] }
+// a changed file whose very name is nobody's business (B7): never a word to send
+const PRIVATE_FILE = /^\.env|credential|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx)$/i
 // at most VOCAB_MAX, the focused workspace's first (its name, branch, tabs, changed files), then the rest; nothing
 // hidden (Recording mode's Private), each once
 export function vocabOf(v: VocabIn): string[] {
@@ -20,7 +22,7 @@ export function vocabOf(v: VocabIn): string[] {
     add(f.name)
     add(f.branch?.split('/').pop())
     f.tabs?.forEach(add)
-    for (const p of v.files ?? []) add(p.split('/').pop()?.replace(/\.[^.]+$/, ''))
+    for (const f of (v.files ?? []).map(p => p.split('/').pop()!)) if (!PRIVATE_FILE.test(f)) add(f.replace(/\.[^.]+$/, ''))
   }
   for (const w of shown) w !== f && (add(w.name), add(w.branch?.split('/').pop()), w.tabs?.forEach(add))
   for (const p of v.projects) if (!p.hidden) add(p.name)

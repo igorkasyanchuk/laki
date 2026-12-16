@@ -63,6 +63,20 @@ export type RouteTab = TalkTo & { project?: string; alias?: string }
 export type RouteTo = { kind: 'tab'; tab: string } | { kind: 'ai' } | { kind: 'new'; project?: string } | { kind: 'note' } | { kind: 'todo'; project?: string } | { kind: 'flow'; flows: string[] } | { kind: 'default' } // flow: the workflows it may be, by key
 export type RouteFlow = { key: string; name: string } // a workflow the pill may start: its key (source, project, id), its name
 export type TalkFlow = RouteFlow & { blocks: number; budget?: string; ask?: 'inputs' | 'untrusted' | 'here' } // ask: why it opens in Workflows instead of starting (inputs to give, not allowed yet, a workspace to pick)
+// flowList's items the talk key and the phone's button may start: not a template, none with problems or an agent wrote
+export type FlowRef = { id: string; source: string; project?: string }
+type FlowItem = FlowRef & { name: string; problems: string[]; byAgent?: boolean; untrusted?: boolean; where?: string; blocks: { kind: string; inputs?: { optional?: boolean; default?: unknown }[] }[] }
+export const talkFlows = <T extends FlowItem>(l: T[]): (TalkFlow & { ref: FlowRef; item: T })[] =>
+  l
+    .filter(w => w.source !== 'builtin' && !w.problems.length && !w.byAgent)
+    .map(w => {
+      const inputs = w.blocks.some(b => b.kind === 'start' && b.inputs?.some(i => !i.optional && i.default === undefined))
+      const ask = w.untrusted ? 'untrusted' : inputs ? 'inputs' : w.where === 'here' ? 'here' : undefined
+      return { key: `${w.source}:${w.project ?? ''}:${w.id}`, name: w.name, blocks: w.blocks.length, ...(ask && { ask }), ref: { id: w.id, source: w.source, ...(w.project && { project: w.project }) }, item: w }
+    })
+// its Run sheet in Workflows
+export const flowLink = (f: FlowRef) => `laki://workflows/${encodeURIComponent(f.id)}?source=${f.source}${f.project ? `&project=${encodeURIComponent(f.project)}` : ''}&run=1`
+export const FLOW_ASKS: Record<NonNullable<TalkFlow['ask']>, string> = { inputs: 'needs its inputs', untrusted: "isn't allowed yet", here: 'runs in a workspace you pick' }
 export type Route = { target: RouteTo; rest: string; how: string }
 const LAT: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ё: 'e', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'iu', я: 'ia' }
 // lower case, marks off, Cyrillic in Latin letters (cheap: a table), - _ . / @ as spaces
@@ -153,10 +167,36 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]
 
 // the phone's talk button (Phone.tsx PhoneTalk): what routeOf picked, as the call that does it: a message to a tab, a
 // new workspace, Laki AI's ask. Nothing named: the tab in front, else the newest that waits on you. At Answer only
-// (remote access' D7) only a message to a tab that waits on you: the rest is the Mac's or Full access'
-export type PhoneCall = { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
-export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answerOnly?: boolean }): PhoneCall {
+// (remote access' D7) only a message to a tab that waits on you: the rest is the Mac's or Full access'. M8: "Run <workflow>"
+// starts it (Full access; one that needs something of you first opens its Run sheet: open). A short answer (yes, no, a
+// choice's own words) while no agent waits goes to the one workflow run that asks something harmless (quick), at Answer
+// only too; a Confirm's and what ships, merges or deletes stay a tap's
+export type PhoneRun = { id: string; name: string; kind: string; quick?: true; question: string; options: string[] }
+export type PhoneCall = { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
+// which choice a short answer is: yes or no of two (flowSpoken), or one's own words
+const runPick = (w: PhoneRun, text: string) => {
+  if (w.kind !== 'ask' || !w.quick) return
+  const yes = spokenAnswer(text)
+  const own = w.options.findIndex(x => norm(x) === norm(text))
+  return own >= 0 ? own : yes && flowSpoken(w, yes)
+}
+export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answerOnly?: boolean; flows?: (TalkFlow & { ref: FlowRef })[]; runs?: PhoneRun[]; projects?: { id: string }[] }): PhoneCall {
   const t = r.target
+  if (t.kind === 'flow') {
+    if (o.answerOnly) return { none: `Answer only: ${r.how} starts on the Mac, or with Full access` }
+    const fs = t.flows.flatMap(k => o.flows?.find(f => f.key === k) ?? [])
+    if (fs.length !== 1) return { none: fs.length ? `Which one? ${fs.map(f => f.name).join(', ')}: say “Run” and its whole name` : 'That workflow is gone' }
+    const [{ ref, name, ask }] = fs
+    if (ask) return { open: flowLink(ref), to: `${name} ${FLOW_ASKS[ask]}` }
+    const project = ref.project ?? o.tabs.find(x => x.tab === o.front)?.project ?? o.projects?.[0]?.id
+    if (!project) return { none: 'Which project? Add one on the Mac first' }
+    return { method: 'flowStart', params: { workflow: ref.id, source: ref.source, project, ...(r.rest && { task: r.rest.slice(0, 4000) }), trigger: 'voice' }, to: `workflow ${name}` }
+  }
+  if (t.kind === 'default' && r.rest && !o.tabs.some(x => x.status === 'waiting')) {
+    const hits = (o.runs ?? []).flatMap(w => (n => (n === undefined ? [] : [{ w, n }]))(runPick(w, r.rest)))
+    if (hits.length === 1) return { method: 'flowAnswer', params: { id: hits[0].w.id, n: hits[0].n, q: hits[0].w.question }, to: `${hits[0].w.name}: ${hits[0].w.options[hits[0].n]}` }
+    if (hits.length) return { none: `${hits.length} workflows ask: answer them in Needs you` }
+  }
   if (!r.rest) return { none: r.how ? `Nothing after “${r.how}”: say it again with what to do` : 'Nothing heard' }
   const tab = (id?: string) => o.tabs.find(x => x.tab === id)
   const waiting = o.tabs.filter(x => x.status === 'waiting').sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
@@ -257,6 +297,103 @@ export function liveJoin(had: string, next: string, o: { over?: boolean; pause?:
   }
   return `${a} ${b}`
 }
+// E9: Cloud live's pieces in line, one on its way at a time (voiceCloudLive.ts records them; here so it's tested with no
+// microphone). add: a piece, over: it begins with the last one's end. One that fails, or LIVE_WAITING waiting (a slow
+// network), ends the live words: what's left (rest: the first not written down) goes whole as you stop, and only that, so
+// nothing said is lost nor paid for twice (B7). cap (B10): dollars; at it capped is called, once
+export type LiveHeard = { text: string; before: number; after: number; cost?: number } | { quiet: number } // the quiet around its words, or all of it, ms
+export function liveQueue<P>(o: { send: (p: P) => Promise<LiveHeard>; cancel: () => void; on: (text: string, usd: number) => void; cap?: number; capped?: (usd: number) => void }) {
+  let text = ''
+  let tail = 0 // the quiet after the last piece's speech (with what silent pieces came since)
+  let usd = 0
+  let waiting = 0
+  let failed = false // no more live words
+  let over = false // dropped (Esc), or done
+  let told = false
+  let chain = Promise.resolve()
+  const left: { p: P; over: boolean }[] = []
+  return {
+    failed: () => failed,
+    add(p: P, overlap = false) {
+      if (over) return
+      left.push({ p, over: overlap })
+      if (failed) return
+      if (++waiting > LIVE_WAITING) return void (failed = true)
+      chain = chain
+        .then(async () => {
+          if (failed || over) return
+          const r = await o.send(p)
+          if (over) return
+          left.shift() // itself: they go in order
+          if ('quiet' in r) return void (tail += r.quiet)
+          text = liveJoin(text, r.text, { over: overlap, pause: tail + r.before })
+          tail = r.after
+          usd += r.cost ?? 0
+          o.on(text, usd)
+          if (o.cap && usd >= o.cap && !told) (told = true), o.capped?.(usd)
+        })
+        .catch(() => void (failed = true)) // what's left goes whole, and says why if that fails too
+        .finally(() => void waiting--)
+    },
+    async stop(): Promise<{ text: string; usd: number; tail: number; rest?: { p: P; over: boolean } }> {
+      if (failed) o.cancel() // one still on its way is in what's left
+      await chain
+      if (over) return { text: '', usd, tail } // Esc meanwhile
+      over = true
+      return { text, usd, tail, ...(left.length > 0 && { rest: left[0] }) }
+    },
+    drop() {
+      if (over) return
+      over = true
+      o.cancel()
+    },
+  }
+}
+// the pieces themselves, cut as you talk (pieceEnd) into that line: rec starts a recorder on the microphone (at: when),
+// its stop gives what it recorded. One cut mid-word records LIVE_OVERLAP_MS more while the next has begun; a Stop or an
+// Esc ends that at once, no recorder nor timer left behind (B7)
+export type LivePiece<B> = { at: number; blob: Promise<B> }
+export function livePieces<B>(o: { rec: () => { at: number; stop: () => Promise<B> } } & Parameters<typeof liveQueue<LivePiece<B>>>[0]) {
+  const q = liveQueue<LivePiece<B>>(o)
+  let piece = o.rec()
+  let cut = false // the one under way began mid-word: it starts with the last one's end
+  let over = false
+  let loud = Date.now() // when it last heard something
+  let late: { t: ReturnType<typeof setTimeout>; end: () => void } | undefined
+  const flush = () => late && (clearTimeout(late.t), late.end())
+  return {
+    // the microphone's level, every 80 ms (voiceRec.ts levels)
+    level(l: number) {
+      if (over) return
+      if (l >= FLAT) loud = Date.now()
+      const how = q.failed() ? undefined : pieceEnd(Date.now() - piece.at, Date.now() - loud)
+      if (!how) return
+      const [old, was] = [piece, cut]
+      flush()
+      piece = o.rec()
+      cut = how === 'cut'
+      const blob = how === 'gap' ? old.stop() : new Promise<B>(ok => {
+        const end = () => ((late = undefined), void old.stop().then(ok))
+        late = { end, t: setTimeout(end, LIVE_OVERLAP_MS) }
+      })
+      q.add({ at: old.at, blob }, was)
+    },
+    stop() {
+      over = true
+      flush()
+      q.add({ at: piece.at, blob: piece.stop() }, cut)
+      return q.stop()
+    },
+    drop() {
+      over = true
+      flush()
+      void piece.stop()
+      q.drop()
+    },
+  }
+}
+// B10: what a recording cost so far, beside the words: ~$0.004
+export const liveUsd = (usd: number) => `~$${usd < 0.0995 ? usd.toFixed(3) : usd.toFixed(2)}`
 // Stop after silence (settings.voice.silence: seconds, one of SILENCES; unset: off): a recording with nothing heard that
 // long ends by itself: what was said before typed (never sent: nobody let go of a key), or dropped when it heard nothing
 export const SILENCES: [number, string][] = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes']]

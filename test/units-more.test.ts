@@ -2569,7 +2569,7 @@ test('recentActions: the last 20 of half an hour, Undo and errors only, undone o
   recent.add({ id: 1, at: Date.now(), text: 'Archived a', undo: async () => { n++; await sleep(5); if (no) throw new Error('its branch is gone') } })
   const two = [recent.undo(1), recent.undo(1)]
   assert.equal(recent.get()[0].busy, true)
-  await assert.rejects(two[0], /its branch is gone/)
+  assert.equal(await two[0], 'its branch is gone')
   await two[1]
   assert.deepEqual([n, recent.get()[0].why, recent.get()[0].undone], [1, 'its branch is gone', undefined])
   no = false

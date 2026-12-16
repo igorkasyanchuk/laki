@@ -1,15 +1,21 @@
 // Live transcription by Cloud live (B5, Settings › Voice, asked for there): what you say goes to a speech-to-text model on
-// OpenRouter a piece at a time as you talk (the daemon's voiceLiveChunk), and its words so far show in the bar. Each piece
-// is a recorder of its own on the same microphone (a MediaRecorder's chunks after its first don't decode alone), cut at a
-// quiet moment or, mid-word, with a little overlap (talk.ts pieceEnd); one with no speech in it goes nowhere, and one's
-// quiet ends are cut off first (speechSpan). One piece is on its way at a time. The whole is recorded too: a piece
-// that fails, or too many waiting (a slow network), ends the live words, and the recording goes whole as you stop,
-// so nothing said is lost
-import { FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, pieceEnd, speechSpan } from '../../shared/talk'
+// OpenRouter a piece at a time as you talk (the daemon's voiceLiveChunk), and its words so far show in the bar (a phone's
+// talk button: M10). Each piece is a recorder of its own on the same microphone (a MediaRecorder's chunks after its first
+// don't decode alone), cut at a quiet moment or, mid-word, with a little overlap (talk.ts pieceEnd); one with no speech in
+// it goes nowhere, and one's quiet ends are cut off first (speechSpan). One piece is on its way at a time (talk.ts
+// livePieces, liveQueue). The whole is recorded too: after a piece that fails, or too many waiting, the recording goes from there to
+// its end as you stop (the daemon's voiceText joins it to the live words), so nothing said is lost nor paid for twice
+import { livePieces, speechSpan } from '../../shared/talk'
+import { api } from './api'
 import { base64, wavOf } from './text'
-import { pcmOf, RATE, wavB64 } from './voiceRec'
+import { pcmOf, RATE } from './voiceRec'
 
-export function cloudLive(stream: MediaStream, o: { send: (audio: string) => Promise<string>; cancel: () => void; on: (text: string) => void }) {
+// what voiceText takes as you stop. before: the live words the audio goes on from (over: it begins with their end;
+// pause: the quiet between, ms)
+export type LiveSaid = { text: string } | { audio: string; before?: string; over?: boolean; pause?: number }
+
+export function cloudLive(stream: MediaStream, o: { on: (text: string, usd: number) => void; cap?: number; capped?: (usd: number) => void }) {
+  const id = crypto.randomUUID()
   const recorder = () => {
     const r = new MediaRecorder(stream)
     const parts: Blob[] = []
@@ -18,68 +24,37 @@ export function cloudLive(stream: MediaStream, o: { send: (audio: string) => Pro
     r.start()
     return { at: Date.now(), stop: () => (r.state !== 'inactive' && r.stop(), blob) }
   }
+  const ms = (n: number) => (n / RATE) * 1000
   const whole = recorder()
-  let piece = recorder()
-  let text = ''
-  let tail = 0 // the quiet after the last piece's speech, ms (with what silent pieces came since)
-  let waiting = 0
-  let failed = false // no more live words: the whole recording goes
-  let over = false // dropped (Esc), or done
-  let chain = Promise.resolve()
-  let loud = Date.now() // when it last heard something
-  const take = (cutBefore: boolean, blob: Promise<Blob>) => {
-    if (failed || over) return
-    if (++waiting > LIVE_WAITING) return void (failed = true)
-    chain = chain
-      .then(async () => {
-        if (failed || over) return
-        const rec = await blob
-        if (!rec.size) return // ended as it began: nothing to decode
-        const pcm = await pcmOf(rec)
-        const ms = (n: number) => (n / RATE) * 1000
-        const span = speechSpan(pcm, RATE)
-        if (!span) return void (tail += ms(pcm.length))
-        const said = await o.send(base64(wavOf(pcm.slice(...span), RATE)))
-        if (over) return
-        text = liveJoin(text, said, { over: cutBefore, pause: tail + ms(span[0]) })
-        tail = ms(pcm.length - span[1])
-        o.on(text)
-      })
-      .catch(() => void (failed = true)) // the recording goes whole, and says why if that fails too
-      .finally(() => void waiting--)
-  }
-  let cut = false // the piece under way began mid-word: it starts with the last one's end
-  const turn = (how: 'gap' | 'cut') => {
-    const old = piece
-    const was = cut
-    piece = recorder()
-    cut = how === 'cut'
-    take(was, how === 'cut' ? new Promise(ok => setTimeout(() => void old.stop().then(ok), LIVE_OVERLAP_MS)) : old.stop())
-  }
+  const live = livePieces<Blob>({
+    ...o,
+    rec: recorder,
+    cancel: () => void api.call('voiceLiveChunk', { id, end: true }).catch(() => undefined), // gone already, or the daemon is: nothing to call off
+    send: async p => {
+      const rec = await p.blob
+      if (!rec.size) return { quiet: 0 } // ended as it began: nothing to decode
+      const pcm = await pcmOf(rec)
+      const span = speechSpan(pcm, RATE)
+      if (!span) return { quiet: ms(pcm.length) }
+      const r = await api.call('voiceLiveChunk', { id, audio: base64(wavOf(pcm.slice(...span), RATE)) })
+      return { text: r.text, cost: r.cost, before: ms(span[0]), after: ms(pcm.length - span[1]) }
+    },
+  })
   return {
-    // the microphone's level, every 80 ms (voiceRec.ts levels)
-    level(l: number) {
-      if (over) return
-      if (l >= FLAT) loud = Date.now()
-      const how = failed ? undefined : pieceEnd(Date.now() - piece.at, Date.now() - loud)
-      if (how) turn(how)
-    },
-    // done talking: the last piece's words too, then the text; or the whole recording, if a piece failed
-    async stop(): Promise<{ text: string } | { audio: string }> {
-      take(cut, piece.stop())
+    level: live.level,
+    // done talking: the last piece's words too, then the text; after a piece that failed, the words before it and the
+    // recording from there (fallback). usd: what its pieces cost
+    async stop(): Promise<{ said: LiveSaid; usd: number; fallback?: true }> {
+      const done = live.stop()
       const all = whole.stop()
-      if (failed) o.cancel() // one still on its way: its words are in the whole
-      await chain
-      if (over) return { text: '' } // Esc meanwhile
-      over = true
-      return failed ? { audio: await wavB64(await all) } : { text }
+      const r = await done
+      if (!r.rest) return { said: { text: r.text }, usd: r.usd }
+      const pcm = (await pcmOf(await all)).slice(Math.round(((r.rest.p.at - whole.at) / 1000) * RATE))
+      const span = speechSpan(pcm, RATE)
+      if (!span && r.text) return { said: { text: r.text }, usd: r.usd } // only quiet was left
+      return { said: { audio: base64(wavOf(pcm, RATE)), ...(r.text && { before: r.text, over: r.rest.over, pause: Math.round(r.tail + ms(span![0])) }) }, usd: r.usd, fallback: true }
     },
-    drop() {
-      if (over) return
-      over = true
-      void piece.stop()
-      void whole.stop()
-      o.cancel()
-    },
+    // Esc: every recorder off at once, and the piece on its way called off
+    drop: () => (live.drop(), void whole.stop()),
   }
 }

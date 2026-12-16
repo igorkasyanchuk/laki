@@ -4,6 +4,7 @@
 // gets its length, its model and its dollars (logVoice). OpenRouter's models and prices too (voiceModels)
 import { type VoiceModel, type VoiceSpend, liveEngineOf, VOICE_ASK, VOICE_MODEL, VOICE_PIECE, voiceFillers, voiceFix, voiceOn, voicePerMinute, voicePrice } from '../shared/types.ts'
 import { audioMs, VOICE_MODELS } from '../shared/voiceModels.ts'
+import { liveJoin } from '../shared/talk.ts'
 import { VOCAB_MAX, vocabFix, vocabOf, vocabSuggest, yourWords } from '../shared/vocab.ts'
 import { aiComplete, aiUsage, api, errOf, logCall, num, readKey, type Reply } from './ai.ts'
 import { clients, git, presets, promptList, state } from './core.ts'
@@ -20,6 +21,7 @@ function logVoice(model: string, ms: number, ask: string, cost?: unknown) {
   try {
     logCall({ at: Date.now(), from: 'voice', backend: 'openrouter', model: model.slice(0, 120), in: 0, out: 0, ms, tools: 0, ok: true, ask, ...(usd !== undefined && { cost: usd, ...(said === undefined && { est: true as const }) }) })
   } catch {} // a full disk: the words still go in
+  return usd
 }
 // Settings › Voice's line: the last 30 days' recordings in the cloud, from the same log
 export async function voiceSpend(): Promise<VoiceSpend> {
@@ -28,13 +30,22 @@ export async function voiceSpend(): Promise<VoiceSpend> {
 }
 // B5: Cloud live's pieces (voiceCloudLive.ts): a few seconds of WAV each, one at a time per recording, its words back as
 // they were heard (the whole, joined, is cleaned by voiceText as you stop). end: Esc: the one under way is called off.
-// Only with Cloud live on: nothing else of Laki sends audio as you talk
+// Only with Cloud live on: nothing else of Laki sends audio as you talk. cost (B10): the piece's dollars, as the log has
+// them. B7: the project's words are looked up once a recording (a minute at most), not a git diff a piece
 const LIVE_PIECE_MS = 10_000
 const liveCalls = new Map<string, AbortController>()
-export async function voiceLiveChunk(o: { id?: unknown; audio?: unknown; end?: unknown }): Promise<{ text: string }> {
+const liveTerms = new Map<string, { at: number; terms: Promise<string[]> }>()
+const TERMS_MS = 60_000
+function termsFor(id: string) {
+  for (const [k, x] of liveTerms) if (Date.now() - x.at > TERMS_MS) liveTerms.delete(k)
+  const x = liveTerms.get(id) ?? { at: Date.now(), terms: voiceVocab().catch(() => []) }
+  liveTerms.set(id, x)
+  return x.terms
+}
+export async function voiceLiveChunk(o: { id?: unknown; audio?: unknown; end?: unknown }): Promise<{ text: string; cost?: number }> {
   const id = typeof o.id === 'string' && /^[\w-]{1,64}$/.test(o.id) ? o.id : ''
   if (!id) throw new Error('id: the recording')
-  if (o.end === true) return liveCalls.get(id)?.abort(), { text: '' }
+  if (o.end === true) return liveTerms.delete(id), liveCalls.get(id)?.abort(), { text: '' }
   const v = state.settings?.voice
   if (!voiceOn(state.settings) || v?.live !== true || liveEngineOf(v) !== 'cloud') throw new Error('Cloud live is off: Settings › Voice')
   if (liveCalls.has(id)) throw new Error('one piece at a time')
@@ -44,9 +55,10 @@ export async function voiceLiveChunk(o: { id?: unknown; audio?: unknown; end?: u
   const call = new AbortController()
   liveCalls.set(id, call)
   try {
-    const terms = v.vocab === false ? [] : await voiceVocab().catch(() => [])
+    const terms = v.vocab === false ? [] : await termsFor(id)
     const m: unknown = v.liveModel
-    return { text: (await transcribe(audio, 'wav', (typeof m === 'string' && m.trim()) || sttModel(), terms, call.signal)).trim().slice(0, 4000) }
+    const r = await transcribe(audio, 'wav', (typeof m === 'string' && m.trim()) || sttModel(), terms, call.signal)
+    return { text: r.text.trim().slice(0, 4000), ...(r.usd !== undefined && { cost: r.usd }) }
   } finally {
     liveCalls.delete(id)
   }
@@ -54,18 +66,27 @@ export async function voiceLiveChunk(o: { id?: unknown; audio?: unknown; end?: u
 const sttModel = () => (m => (typeof m === 'string' && m.trim()) || VOICE_MODEL)(state.settings?.voice?.model as unknown)
 // format: the recording's (a Telegram voice note's ogg; else wav)
 const AUDIO_FORMATS = ['wav', 'mp3', 'ogg', 'oga', 'm4a', 'webm', 'flac']
-export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown }) {
+// before: Cloud live's words the audio goes on from (a piece failed there: voiceCloudLive.ts), over and pause as liveJoin
+// takes them; the audio can't be written down: those words all the same, and why (cut)
+export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown; before?: unknown; over?: unknown; pause?: unknown }) {
   if (!voiceOn(state.settings)) throw new Error('Voice is off: turn it on in Settings › Voice')
   const terms = state.settings?.voice?.vocab === false ? [] : await voiceVocab().catch(() => []) // #V1: this project's words
   if (typeof o.text === 'string') return voiceAi(voiceClean(o.text.slice(0, 20000), terms), terms) // the talk key's on-device engine wrote it down (main's laki-speech): Cloud's cleanup only
   const audio = typeof o.audio === 'string' ? o.audio : ''
   if (!audio) throw new Error('no audio')
   if (audio.length > MAX_AUDIO) throw new Error('a recording up to 9 minutes')
-  if (state.settings?.voice?.engine === 'local') return voiceAi(voiceClean(await voiceLocalText(audio, String(o.format ?? 'wav'), terms), terms), terms) // a Whisper here (voiceLocal.ts): no key, no network
-  return voiceAi(voiceClean(await transcribe(audio, String(o.format ?? 'wav'), sttModel(), terms), terms), terms)
+  const before = typeof o.before === 'string' ? o.before.slice(0, 20000) : ''
+  const format = String(o.format ?? 'wav')
+  let cut = ''
+  const heard = await (state.settings?.voice?.engine === 'local' ? voiceLocalText(audio, format, terms) /* a Whisper here (voiceLocal.ts): no key, no network */ : transcribe(audio, format, sttModel(), terms).then(r => r.text)).catch((e: Error) => {
+    if (!before) throw e
+    return (cut = e.message), ''
+  })
+  return { ...(await voiceAi(voiceClean(before ? liveJoin(before, heard, { over: o.over === true, pause: Number(o.pause) || 0 }) : heard, terms), terms)), ...(cut && { cut }) }
 }
-// a recording to OpenRouter, its words back; live: a piece of one (its signal calls it off; a busy provider isn't waited for)
-async function transcribe(audio: string, format: string, model: string, terms: string[], live?: AbortSignal): Promise<string> {
+// a recording to OpenRouter, its words back; live: a piece of one (its signal calls it off; a busy
+// provider isn't waited for, but a rate limit is, once, shortly: B7)
+async function transcribe(audio: string, format: string, model: string, terms: string[], live?: AbortSignal): Promise<{ text: string; usd?: number }> {
   const key = readKey()
   if (!key) throw new Error('no OpenRouter API key: Settings › Voice')
   // rate-limited (429) or the provider busy (5xx): tried again after VOICE_AGAIN, then said so with OpenRouter's words
@@ -85,8 +106,7 @@ async function transcribe(audio: string, format: string, model: string, terms: s
     const j: Reply = await res.json().catch(() => ({}))
     if (res.ok && !j.error) {
       if (typeof j.text !== 'string') throw new Error("OpenRouter's answer broke off: try again") // '' is silence; none, words lost
-      logVoice(model, audioMs(audio), live ? VOICE_PIECE : VOICE_ASK, j.usage?.cost)
-      return j.text
+      return { text: j.text, usd: logVoice(model, audioMs(audio), live ? VOICE_PIECE : VOICE_ASK, j.usage?.cost) }
     }
     if (res.status === 400 && prompt && /prompt/i.test(JSON.stringify(j.error ?? ''))) { // the provider won't take a prompt: without it
       prompt = ''
@@ -94,8 +114,8 @@ async function transcribe(audio: string, format: string, model: string, terms: s
       continue
     }
     const busy = res.status === 429 || res.status >= 500
-    if (busy && !live && n < VOICE_AGAIN.length) {
-      await new Promise(r => setTimeout(r, VOICE_AGAIN[n]))
+    if (live ? res.status === 429 && n < 1 : busy && n < VOICE_AGAIN.length) {
+      await new Promise(r => setTimeout(r, live ? Math.min(400, VOICE_AGAIN[0]) : VOICE_AGAIN[n]))
       continue
     }
     const raw = typeof j.error === 'string' ? undefined : j.error?.metadata?.raw // the provider's own error: words, or its JSON

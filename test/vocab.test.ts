@@ -45,3 +45,8 @@ test('#V9: your words: a term a line, `term = heard as, …` gives word fixes; s
   const prompts = ['fix useSession in checkout-flow', 'useSession again, see README.md', 'checkout-flow is slow', 'once-only here', 'GraphQL and GraphQL']
   assert.deepEqual(vocabSuggest(prompts, ['shop', 'Laki'], ['laki']), ['shop', 'useSession', 'checkout-flow'])
 })
+
+test('vocabOf: a changed file whose name is private (.env, a key, credentials) is never a word to send (B7)', () => {
+  const files = ['.env', 'app/.env.production', 'id_rsa', 'keys/id_ed25519.pub', 'certs/prod.pem', 'tls/server.key', 'aws-credentials.json', 'CREDENTIALS', 'store.p12', 'src/useKeyboard.ts', 'docs/environment.md']
+  assert.deepEqual(vocabOf({ focused: 'w', files, workspaces: [{ id: 'w', name: 'ws', project: 'p' }], projects: [] }), ['ws', 'useKeyboard', 'environment'])
+})

@@ -27,7 +27,7 @@ export function RecentActions({ onClose }: { onClose: () => void }) {
               {x.why && <div className="err small">Not undone: {x.why}</div>}
             </div>
             {x.undo && (
-              <button type="button" disabled={x.undone || x.busy} onClick={() => void recent.undo(x.id).catch(() => {}) /* said in its row */}>
+              <button type="button" disabled={x.undone || x.busy} onClick={() => void recent.undo(x.id) /* refused: said in its row */}>
                 {x.undone ? 'Undone' : 'Undo'}
               </button>
             )}

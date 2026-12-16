@@ -312,7 +312,7 @@ test('voice: each cloud recording is counted (length, model, dollars; nothing sa
   await rig.rpc('settingsSet', { voice: { engine: 'cloud', live: true, liveEngine: 'cloud', liveModel: 'openai/whisper-large-v3-turbo', fixes: 'pineapple → Laki' } })
   for (const bad of [{ audio: '' }, { audio: wavFor(10_500) }, { audio: Buffer.from('no wav').toString('base64') }, { audio: 5 }]) await assert.rejects(piece(bad), /up to 10 seconds of WAV/)
   await assert.rejects(piece({ id: '../x' }), /id: the recording/)
-  assert.deepEqual(await piece({}), { text: 'Pineapple piece' }, 'as it was heard: cleaned once, whole')
+  assert.deepEqual(await piece({}), { text: 'Pineapple piece', cost: (0.012 / 60) * (2.5 / 60) }, 'as it was heard: cleaned once, whole; its dollars (B10)')
   assert.equal(or.hits.at(-1)!.body.model, 'openai/whisper-large-v3-turbo', 'a model of its own')
   assert.equal((await rig.rpc('voiceText', { text: 'Pineapple piece' })).text, 'Laki piece', 'the whole: your word fixes, nothing sent')
   await rig.rpc('voiceText', { audio: wavFor(1000) })
@@ -2157,4 +2157,31 @@ test("ai: Quick asks on this Mac: only the quick helpers, nothing to the backend
   assert.equal(or.hits.length, 3)
   const calls = readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(c => c.backend === 'apple')
   assert.deepEqual(calls.map((c: any) => [c.ok, c.cost ?? 0]), [[true, 0], [false, 0], [false, 0]])
+})
+
+// B7: Cloud live pays for what's said once: a rate limit waited out shortly, the project's words looked up once a
+// recording, and after a piece that failed only the rest of the recording goes, joined to the live words
+test('voice: Cloud live: a 429 tried once more; its words kept for the recording; voiceText goes on from the live words, and keeps them when the rest fails', async t => {
+  const busy = { status: 429, error: { message: 'rate-limited' } }
+  const or = await openrouter(t, [busy, { text: 'one' }, busy, busy, { text: 'two' }, { text: 'three' }, { text: 'The end.' }, { status: 400, error: { message: 'bad audio' } }])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_VOICE_AGAIN: '10,20' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-voice' })
+  const voice = { engine: 'cloud', live: true, liveEngine: 'cloud', words: 'alphaWord' }
+  await rig.rpc('settingsSet', { voice })
+  const piece = (id = 'r1') => rig.rpc('voiceLiveChunk', { id, audio: wavFor(2500) })
+  const prompt = () => or.hits.at(-1)!.body.prompt as string
+  assert.equal((await piece()).text, 'one', 'a 429, then its words')
+  assert.match(prompt(), /alphaWord/)
+  await rig.rpc('settingsSet', { voice: { ...voice, words: 'betaWord' } })
+  await assert.rejects(piece(), /OpenRouter 429/)
+  assert.equal(or.hits.length, 4, 'once more, not for ever')
+  assert.equal((await piece()).text, 'two')
+  assert.match(prompt(), /alphaWord/, 'the same recording: not looked up again')
+  await rig.rpc('voiceLiveChunk', { id: 'r1', end: true })
+  assert.equal((await piece()).text, 'three')
+  assert.match(prompt(), /betaWord/)
+  assert.equal((await rig.rpc('voiceText', { audio: wavFor(1000), before: 'um, fix the login', over: true, pause: 0 })).text, 'fix the login the end.')
+  const cut = await rig.rpc('voiceText', { audio: wavFor(1000), before: 'fix the login' })
+  assert.equal(cut.text, 'fix the login')
+  assert.match(cut.cut, /bad audio/)
 })

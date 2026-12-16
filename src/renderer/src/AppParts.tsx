@@ -535,7 +535,7 @@ export function useToasts() {
     const at = Date.now()
     recent.add({ id, at, text, undo, label, err }) // U41: ⌘K's Recent actions has it after the toast is gone
     const kept = recent.get().some(x => x.id === id && x.undo)
-    setNotes(l => [...l.filter(x => !x.busy && x.text !== text), { id, at, text, undo: kept ? () => void recent.undo(id).catch(fail) : undo, label, ok, err }]) // the same words again: once, its timer anew
+    setNotes(l => [...l.filter(x => !x.busy && x.text !== text), { id, at, text, undo: kept ? () => void recent.undo(id).then(why => why && fail(new Error(why))) : undo, label, ok, err }]) // the same words again: once, its timer anew
     setTimeout(() => setNotes(l => l.filter(x => x.id !== id)), ms ?? (undo ? 8000 : 6000)) // each its own
   }
   const done = (text: string, undo?: () => void) => toast(text, undo, undefined, true) // a success, with a check

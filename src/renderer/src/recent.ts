@@ -19,8 +19,8 @@ export const recent = {
   get: () => list,
   sub: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
   add: (t: Parameters<typeof recentAdd>[1]) => put(recentAdd(list, t)),
-  // the toast's Undo and the sheet's: once. Refused: why, and it may be tried again
-  undo: async (id: number) => {
+  // the toast's Undo and the sheet's: once. Refused: why (in its row, and given back), and it may be tried again
+  undo: async (id: number): Promise<string | undefined> => {
     const x = list.find(x => x.id === id)
     if (!x?.undo || x.undone || x.busy) return
     const set = (more: Partial<Recent>) => put(list.map(y => (y.id === id ? { ...y, busy: undefined, why: undefined, ...more } : y)))
@@ -29,8 +29,9 @@ export const recent = {
       await x.undo()
       set({ undone: true })
     } catch (e) {
-      set({ why: (e as Error).message })
-      throw e
+      const why = (e as Error).message
+      set({ why })
+      return why
     }
   },
 }

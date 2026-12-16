@@ -10,9 +10,11 @@ import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
 import { Icon, Num } from './ui'
 import { still } from './motion'
-import { phoneCall, type PhoneCall, routeOf, type RouteTab } from '../../shared/talk'
-import { recordMic, wavB64 } from './voiceRec'
+import { liveUsd, phoneCall, type PhoneCall, type PhoneRun, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { levels, MIC, recordMic, wavB64 } from './voiceRec'
+import type { LiveSaid } from './voiceCloudLive'
 import { api } from './api'
+import type { WorkflowItem } from '../../shared/workflow'
 
 export type BarItem = { key: string; icon: IconName; label: string; on: boolean; run: () => void; n?: number }
 export type QuietApi = { until?: number; set: (o: { off?: true; minutes?: number; until?: number }) => void }
@@ -191,16 +193,52 @@ export function useDrawerSwipe(on: boolean, open: boolean, set: (open: boolean) 
 }
 
 // the phone's talk button: tap to talk and tap again, or hold and let go (HOLD_TALK); the words (the daemon's voiceText)
-// go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, else
-// the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
-export type PhoneTalkCtx = { tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; front?: string }
+// go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, "Run
+// <workflow>" (M8; a short answer goes to the run that asks), else the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
+export type PhoneTalkCtx = { tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; live?: { cap?: number } /* Cloud live is on (M10) */ }
+type Rec = { stop: (keep: boolean) => Promise<{ said: LiveSaid; note?: string } | null> }
+async function wholeRec(): Promise<Rec> {
+  const r = await recordMic()
+  return {
+    stop: async keep => {
+      const b = await r.stop(keep)
+      return b && { said: { audio: await wavB64(b) } }
+    },
+  }
+}
+// M10: Cloud live on: the words in the pill as you talk, as the app's bar has them (voiceCloudLive.ts)
+async function liveRec(o: { cap?: number; on: (text: string) => void; capped: () => void }): Promise<Rec> {
+  const stream = await navigator.mediaDevices.getUserMedia(MIC)
+  const off = () => stream.getTracks().forEach(t => t.stop())
+  try {
+    const { cloudLive } = await import('./voiceCloudLive') // its own chunk: most never turn it on
+    const at = Date.now()
+    let note = ''
+    const l = cloudLive(stream, { cap: o.cap, on: (text, usd) => o.on(`${text.length > 120 ? `…${text.slice(-120)}` : text}${usd ? ` · ${liveUsd(usd)}` : ''}`), capped: usd => ((note = `Stopped at your limit a recording (${liveUsd(usd)})`), o.capped()) })
+    const meterOff = levels(stream, l.level)
+    const max = setTimeout(o.capped, VOICE_MAX_MS)
+    return {
+      stop: async keep => {
+        clearTimeout(max), meterOff()
+        if (!keep || Date.now() - at < VOICE_SHORT_MS) return l.drop(), off(), null
+        const said = l.stop()
+        off()
+        return said.then(r => ({ said: r.said, ...(note && { note }) }))
+      },
+    }
+  } catch (e) {
+    off()
+    throw e
+  }
+}
 const HOLD_TALK = 450
 function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
   const [phase, setPhase] = useState<'' | 'rec' | 'hear' | 'route'>('')
   const [msg, setMsg] = useState('')
-  const rec = useRef<Awaited<ReturnType<typeof recordMic>> | null>(null)
+  const rec = useRef<Rec | null>(null)
   const down = useRef(0)
-  const next = useRef<{ c: Exclude<PhoneCall, { none: string }>; timer: number } | null>(null)
+  const flows = useRef<ReturnType<typeof talkFlows<WorkflowItem>>>([]) // "Run <name>"'s, asked as the mic opens
+  const next = useRef<{ c: Extract<PhoneCall, { method: string }>; timer: number } | null>(null)
   const said = useRef(0)
   const flash = (m: string) => (setMsg(m), clearTimeout(said.current), (said.current = window.setTimeout(() => setMsg(''), 3500)))
   useEffect(() => () => (clearTimeout(said.current), next.current && clearTimeout(next.current.timer), void rec.current?.stop(false)), [])
@@ -209,8 +247,9 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     setPhase('rec')
     setMsg('Listening… tap to stop')
     quit.current = false
+    if (t.flowsOn) void api.call<WorkflowItem[]>('flowList', {}).then(l => (flows.current = talkFlows(l)), () => {}) // none: "Run…" is a message, as before
     try {
-      rec.current = await recordMic()
+      rec.current = await (t.live ? liveRec({ ...t.live, on: text => rec.current && setMsg(text), capped: () => void stop() }) : wholeRec())
       if (quit.current) void stop()
     } catch (e) {
       setPhase('')
@@ -221,16 +260,17 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     const r = rec.current
     rec.current = null
     if (!r) return void (quit.current = true)
-    const blob = await r.stop(true)
-    if (!blob) return void (setPhase(''), setMsg(''))
     setPhase('hear')
     setMsg('Writing it down…')
     try {
-      const text = (await api.call<{ text: string }>('voiceText', { audio: await wavB64(blob) })).text
-      const c = phoneCall(routeOf(text, { tabs: t.tabs, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: false, todo: false }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly })
+      const heard = await r.stop(true)
+      if (!heard) return void (setPhase(''), setMsg(''))
+      const { text, cut } = await api.call<{ text: string; cut?: string }>('voiceText', heard.said)
+      const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: false, todo: false }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects })
       if ('none' in c) return void (setPhase(''), flash(c.none))
+      if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))
       setPhase('route')
-      setMsg(`→ ${c.to}: ${'text' in c.params ? c.params.text : c.params.prompt}`)
+      setMsg(`${[heard.note, cut && `The end wasn't written down: ${cut}`].filter(Boolean).map(x => `${x}. `).join('')}→ ${c.to}${(s => s && `: ${s}`)('text' in c.params ? c.params.text : 'prompt' in c.params ? c.params.prompt : 'task' in c.params ? c.params.task : '')}`)
       next.current = { c, timer: window.setTimeout(() => void go(), 2000) }
     } catch (e) {
       setPhase('')
@@ -244,8 +284,8 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     clearTimeout(n.timer)
     setPhase('')
     const c = n.c // send and wsNew kept while the Mac is out of reach (outbox.ts), as the bar's
-    await (c.method === 'aiAsk' ? api.call('aiAsk', c.params) : api.callKept<unknown>(c.method, c.params)).then(
-      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : `Sent to ${c.to}`),
+    await (c.method === 'send' || c.method === 'wsNew' ? api.callKept<unknown>(c.method, c.params) : api.call<unknown>(c.method, c.params)).then(
+      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : `Sent to ${c.to}`),
       (e: Error) => flash(`Not sent: ${e.message}`),
     )
   }
@@ -267,7 +307,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
         type="button"
         className={`pb-talk ${phase === 'rec' ? 'on' : ''}`}
         aria-pressed={phase === 'rec'}
-        aria-label={phase === 'rec' ? 'Stop and send' : 'Talk: an agent by its name, New task, or Laki AI first'}
+        aria-label={phase === 'rec' ? 'Stop and send' : 'Talk: an agent by its name, New task, Run and a workflow, or Laki AI first'}
         disabled={phase === 'hear'}
         onPointerDown={() => (phase === 'rec' ? void stop() : phase === '' && ((down.current = Date.now()), void start()))}
         onPointerUp={() => phase === 'rec' && down.current && Date.now() - down.current > HOLD_TALK && ((down.current = 0), void stop())}

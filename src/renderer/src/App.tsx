@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { profileOn, stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { liveOn, profileOn, stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/stamp'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -2224,7 +2224,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
           items={phoneItems}
           quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
           // its talk button (Phone.tsx PhoneTalk): each live agent by its workspace's name (its tab's as an alias)
-          talk={voiceRecords(settings.voice) ? { tabs: view.tabs.flatMap(t => (w => (t.kind === 'agent' && t.status !== 'exited' && w && !w.archived ? [{ tab: t.id, name: wsName(w), status: t.status, at: t.needAt, project: w.project, alias: t.name }] : []))(view.workspaces.find(x => x.id === t.workspace))), projects: view.projects.map(p => ({ id: p.id, name: p.name })), aiOn: aiOn(settings), aiWord: settings.voice?.aiWord, front: ws ? tabByWs[ws.id] : undefined } : undefined}
+          talk={voiceRecords(settings.voice) ? { tabs: view.tabs.flatMap(t => (w => (t.kind === 'agent' && t.status !== 'exited' && w && !w.archived ? [{ tab: t.id, name: wsName(w), status: t.status, at: t.needAt, project: w.project, alias: t.name }] : []))(view.workspaces.find(x => x.id === t.workspace))), projects: view.projects.map(p => ({ id: p.id, name: p.name })), aiOn: aiOn(settings), aiWord: settings.voice?.aiWord, front: ws ? tabByWs[ws.id] : undefined, flowsOn, runs: (view.flows ?? []).flatMap(r => (r.status === 'waiting' && r.wait && 'options' in r.wait && 'question' in r.wait ? [{ id: r.id, name: r.name, kind: r.wait.kind, ...(r.quick && { quick: true as const }), question: r.wait.question, options: r.wait.options }] : [])), open: openExternal, ...(liveOn(settings.voice, false) && { live: { cap: settings.voice?.maxUtteranceUsd } }) } : undefined}
         />
       )}
 

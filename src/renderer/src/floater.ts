@@ -17,7 +17,7 @@ import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
+import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
@@ -1377,7 +1377,7 @@ function talkPage() {
     phase = 'answer'
     if (fs.length !== 1) return void (say(`Which one? ${fs.map(f => f.name).join(', ')}: say “Run” and its whole name`, true), after(5000))
     const f = fs[0]
-    if (f.ask) return void (void bridge?.talkFlow?.(f.key, 'open'), say(`${f.name} ${f.ask === 'inputs' ? 'needs its inputs' : f.ask === 'untrusted' ? "isn't allowed yet" : 'runs in a workspace you pick'}: opening it in Workflows`), after(2500))
+    if (f.ask) return void (void bridge?.talkFlow?.(f.key, 'open'), say(`${f.name} ${FLOW_ASKS[f.ask]}: opening it in Workflows`), after(2500))
     asking = {
       text,
       go: async () => {
