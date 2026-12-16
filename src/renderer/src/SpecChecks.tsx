@@ -57,7 +57,7 @@ function Item({ b, c, scripts, onSet }: { b: Blk; c?: SpecCheck; scripts: string
         <option value="">No check</option>
         {scripts.map(s => <option key={s} value={s}>{s}</option>)}
       </select>
-      {c?.script && <input className="mono" value={args} aria-label={`Arguments for “${text}”`} placeholder="cart.spec" spellCheck={false} onChange={e => setArgs(e.target.value)} onBlur={keep} onKeyDown={e => e.key === 'Enter' && keep()} />}
+      {c?.script && <input className="mono" value={args} aria-label={`Arguments for “${text}”`} placeholder="Arguments" spellCheck={false} onChange={e => setArgs(e.target.value)} onBlur={keep} onKeyDown={e => e.key === 'Enter' && keep()} />}
       {says && <span className={`small ${c!.run!.by === 'agent' ? 'muted' : c!.run!.ok ? 'spec-ok' : 'warn'}`} data-tip={c!.run!.by === 'agent' ? 'Ticked on its agent’s word: nothing ran' : `Laki ran ${c!.run!.label}`}>{says}</span>}
     </li>
   )

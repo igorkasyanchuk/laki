@@ -645,6 +645,6 @@ dialog.sd-modal:not([open]) { display: none; }
 .spec-checks ul { list-style: none; margin: var(--sp-5) 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .spec-checks li { display: flex; align-items: center; gap: var(--sp-4); }
 .spec-check-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spec-checks li > input { width: 200px; min-width: 0; }
+.spec-checks li > select { flex: none; width: 110px; } .spec-checks li > input { flex: none; width: 180px; } .spec-checks li > span:last-child:not(:first-child) { flex: none; white-space: nowrap; }
 .spec-ok { color: var(--done); }
 .brief .bn-block-content[data-content-type='checkListItem']::after { flex: none; align-self: center; margin-left: var(--sp-4); font-size: var(--fs-1); white-space: nowrap; }
