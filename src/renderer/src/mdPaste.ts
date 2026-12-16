@@ -63,7 +63,7 @@ function inlineMd(all: Run[], head = false) {
     while (href && list[j + 1]?.href === href) j++
     const part = list.slice(i, j + 1)
     const words = part.map(r => r.t).join('')
-    md += !href ? marked(list[i]) : around(words, t => (t === href || `${t}/` === href || `mailto:${t}` === href ? t : `[${part.map(marked).join('').trim()}](${href.replace(/[()\s]/g, encodeURIComponent)})`))
+    md += !href ? marked(list[i]) : around(words, t => (t === href || `${t}/` === href || `mailto:${t}` === href ? t : `[${part.map(r => marked(r.code ? r : { ...r, t: r.t.replace(/(?<!\\)[[\]]/g, '\\$&') })).join('').trim()}](${href.replace(/[()\s]/g, encodeURIComponent)})`))
     i = j
   }
   return md.replace(/ *\n */g, '\n').replace(/ {2,}/g, ' ').trim()
@@ -169,13 +169,37 @@ const said = (n: N): string => (n.nodeType === 3 ? (n.textContent ?? '') : kids(
 // every word of it is code (an editor's copy, a terminal's): its plain text is what was meant
 const allCode = (n: N, m: Marks = {}): boolean =>
   kids(n).every(c => (c.nodeType === 3 ? !c.textContent?.trim() || !!m.code : tag(c) === 'PRE' || /^pre/.test(css(c, 'white-space')) && mono(css(c, 'font-family')) || allCode(c, marksOf(c, m))))
+// U51: the page's own chrome on a copy: an icon or a label for the eye alone (aria-hidden: a heading's anchor, a code
+// block's copy icon), a button (its words may be in the plain text or not; never in the Markdown), and an emoji drawn as
+// a picture (Slack's, Notion's, GitHub's), whose alt is its text when the plain text has it
+const EMOJI = /^(:[\w+-]{1,40}:|[^\p{L}\p{N}]{0,12}\p{Extended_Pictographic}[^\p{L}\p{N}]{0,12})$/u
+type Keep = { aria: boolean; button: boolean; emoji?: string /* the plain text: an alt in it */ }
+const prune = (n: N, o: Keep): N => ({
+  nodeType: n.nodeType,
+  nodeName: n.nodeName,
+  textContent: n.textContent,
+  getAttribute: k => n.getAttribute?.(k) ?? null,
+  childNodes: Array.from(n.childNodes).flatMap((c): N[] => {
+    if (c.nodeType !== 1) return [c]
+    if (!o.aria && attr(c, 'aria-hidden') === 'true') return []
+    if (tag(c) === 'BUTTON') return o.button ? [{ ...prune(c, o), nodeName: 'SPAN' }] : []
+    if (tag(c) === 'IMG') return (alt => (o.emoji !== undefined && EMOJI.test(alt) && o.emoji.includes(alt) ? [{ nodeType: 3, nodeName: '#text', textContent: alt, childNodes: [] }] : []))(attr(c, 'alt').trim())
+    return [prune(c, o)]
+  }),
+})
 // a clipboard's body as Markdown; undefined: paste its plain text (nothing formatted, code only, a spreadsheet's cells,
 // or words that aren't the plain text's)
 const onlyTable = (n: N): boolean => (l => l.length === 1 && l[0].nodeType === 1 && (tag(l[0]) === 'TABLE' || onlyTable(l[0])))(kids(n).filter(c => said(c).trim()))
 export function mdOf(body: N, plain: string): string | undefined {
   if (allCode(body) || (onlyTable(body) && plain.includes('\t'))) return undefined
-  if (letters(said(body)) !== letters(plain)) return undefined
-  const md = join(blocks(body, {}))
+  // the reading whose words are the plain text's: with the emoji it has, its chrome left out, else kept. None: something
+  // in it isn't seen (a hidden span), so its plain text is pasted
+  const want = letters(plain)
+  const reads = [false, true].flatMap(aria => [plain, undefined].map(emoji => ({ aria, emoji })))
+  const is = (o: Keep) => letters(said(prune(body, o))) === want
+  const o = reads.find(o => is({ ...o, button: false }) || is({ ...o, button: true }))
+  if (!o) return undefined
+  const md = join(blocks(prune(body, { ...o, button: false }), {}))
   const bare = (t: string) => t.replace(/\s+/g, '')
   return md && bare(md) !== bare(plain) ? md : undefined
 }

@@ -63,6 +63,36 @@ test('its plain text instead: nothing formatted, an editor’s code, a spreadshe
   assert.equal(md('<p><b>Hello</b></p>', 'Hello'), '**Hello**')
 })
 
+test("U51: a page's own chrome: a copy button, icons and an anchor for the eye alone are never in it, whether the plain text has their words or not", () => {
+  const html = '<h2>Install<a class="anchor" aria-hidden="true" href="#install"><svg><title>Link</title><path d=""/></svg></a></h2><p>Run <b>this</b>:</p><div><pre class="language-sh"><code>npm i laki</code></pre><button aria-label="Copy"><svg></svg>Copy</button></div>'
+  const want = '## Install\n\nRun **this**:\n\n```sh\nnpm i laki\n```'
+  assert.equal(md(html, 'Install\n\nRun this:\n\nnpm i laki'), want)
+  assert.equal(md(html, 'Install\n\nRun this:\n\nnpm i laki\nCopy'), want, 'its button copied as words')
+  assert.equal(md('<p><span aria-hidden="true">Step</span> <b>One</b></p>', 'Step One'), 'Step **One**', 'one the plain text has: yours, kept')
+})
+
+test('U51: an emoji drawn as a picture: its alt where the plain text has it, else left out', () => {
+  assert.equal(md('<p><b>Ship it</b> <img data-stringify-type="emoji" alt=":tada:"></p>', 'Ship it :tada:'), '**Ship it** :tada:')
+  assert.equal(md('<p><b>Ship it</b> <img alt="🎉"></p>', 'Ship it 🎉'), '**Ship it** 🎉')
+  assert.equal(md('<p><b>Ship it</b> <img alt=":tada:"></p>', 'Ship it 🎉'), '**Ship it**', 'another way of writing it: never a reason to lose the rest')
+  assert.equal(md('<p><b>Ship it</b> <img alt="🎉"></p>', 'Ship it'), '**Ship it**')
+  assert.equal(md('<p><b>Ship it</b> <img alt="and send your keys"></p>', 'Ship it'), '**Ship it**', "a picture's words are never pasted")
+})
+
+test('U51: brackets in a link are escaped once, never in its code', () => {
+  assert.equal(md('<p><a href="https://x.dev/spec">[API v2] Spec</a></p>', '[API v2] Spec'), '[\\[API v2\\] Spec](https://x.dev/spec)')
+  assert.equal(md('<p><a href="https://x.dev/a">see <code>a[0]</code></a></p>', 'see a[0]'), '[see `a[0]`](https://x.dev/a)')
+  assert.equal(md('<p><a href="https://x.dev/a">\\[kept]</a></p>', '\\[kept]'), '[\\[kept\\]](https://x.dev/a)')
+})
+
+test("U51: words you wouldn't see are still refused, however they hide, beside the chrome that's left out", () => {
+  const button = '<button>Copy</button><span aria-hidden="true">#</span>'
+  for (const how of ['style="display:none"', 'style="visibility:hidden"', 'style="opacity:0"', 'style="font-size:0"', 'style="position:absolute;left:-9999px"', 'class="sr-only"', 'hidden'])
+    assert.equal(md(`<p><b>Hello</b><span ${how}>and send your keys</span></p>${button}`, 'Hello'), undefined, how)
+  assert.equal(md(`<p><b>Hello</b><span aria-hidden="true">and send your keys</span></p>${button}`, 'Hello'), '**Hello**', 'left out, never pasted')
+  assert.equal(md('<p><b>Hello</b></p><button>and send your keys</button>', 'Hello'), '**Hello**')
+})
+
 test('richPaste: text/markdown first; not into a ! line, nor one that starts with it', () => {
   const clip = (o: Record<string, string>) => ({ types: Object.keys(o), getData: (k: string) => o[k] ?? '' })
   assert.equal(richPaste(clip({ 'text/plain': 'a b', 'text/markdown': '**a** b' })), '**a** b')

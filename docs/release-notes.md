@@ -45,6 +45,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Quick check's notes open their line in the sheet, go to the agent on a click (*Send to agent*, or all of them), and dim once you edit or tick something after: *Changed since: check again*.
 - Another tab's question is answered where you are: click it in the status bar's pill, over the Reader's box or in a bot's live strip. The whole command, hidden characters as their codes, every choice and *No, with a note*; your draft and the cursor stay.
 - A turn Risk Hold holds waits in Needs you, the Board's Answer and over the Ship sheet's files till you say: the line it adds, *Open the line*, *Keep* and *Undo turn*.
+- A formatted paste keeps its Markdown past a page's own buttons and icons (GitHub's *Copy*, a heading's anchor) and emoji drawn as pictures (Slack, Notion); brackets in a link's words are escaped.
 
 ## 0.98.0 · Dec 16, 2026
 
