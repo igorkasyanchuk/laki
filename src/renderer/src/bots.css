@@ -192,6 +192,7 @@
 button.bot-live-item:hover { background: var(--hover); }
 .bot-live-task { display: flex; align-items: center; } .bot-live-task > .bot-live-item { flex: 1; }
 .bot-live-name { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-live-ws { flex: 0 1 auto; max-width: 25%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-live-last { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* U12: While you were away: a row a bot (its icon and name open its chat, its counts its Activity), its Done: lines
    under it, two lines each (Show more), links live (laki:// in the app); a failed one in --error; × dismisses */

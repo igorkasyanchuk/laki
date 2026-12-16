@@ -543,7 +543,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:' }
 // U32: a command's output (botProcOut: masked, the last 32 KB), read every 2 s while it works; its end in sight unless you
 // scrolled up
-// U37: what goes on in the background while its chat is still: its agents at work or asking (a click opens the tab), its
+// U37: what goes on in the background while its chat is still: its agents and shells at work or asking (a click opens the tab; U45: an agent's Stop beside it), its
 // commands (a click: its output), its tasks that wait (a click: Tasks; ✓ marks it done). Only what waits on you has the
 // waiting color. From the view alone; nothing of it: nothing drawn. Folded to its line, kept on this Mac
 const LIVE_OPEN = 'laki.botLive'
@@ -562,6 +562,7 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
     <>
       {mark(x.status)}
       <span className="bot-live-name">{x.kind === 'task' ? plainLine(x.name, 60) : x.name}</span>
+      {x.wsName && <span className="bot-live-ws muted">{x.wsName}</span>}
       {x.since && <Elapsed since={x.since} />}
       <span className="bot-live-last muted">{[x.kind === 'task' && (x.quiet ? 'its agent isn’t at work now' : x.on ? `waits on ${WAIT_ON[x.on]}` : 'waits'), x.last && plainLine(x.last, 90)].filter(Boolean).join(': ')}</span>
     </>
@@ -582,8 +583,13 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
                 <button type="button" className="bot-live-item" data-tip={`${x.name}: open Tasks`} onClick={onTasks}>{what(x)}</button>
                 <IconButton icon="check" title="Mark done" onClick={() => done(x.task)} />
               </div>
+            ) : x.kind === 'tab' ? (
+              <div key={x.key} className="bot-live-task">
+                <button type="button" className="bot-live-item" data-tip="Open its tab" onClick={() => openExternal(wsLink(x.ws!, x.tab))}>{what(x)}</button>
+                {view.tabs.find(t => t.id === x.tab)?.kind === 'agent' && <IconButton icon="stop" title="Stop its turn" onClick={() => void (onErr(''), api.call('stopAll', { tab: x.tab }).catch(fail(onErr)))} />}
+              </div>
             ) : (
-              <button key={x.key} type="button" className="bot-live-item" data-tip={x.kind === 'tab' ? 'Open its tab' : x.name} {...(x.kind === 'proc' && { 'aria-expanded': log === x.key })} onClick={() => (x.kind === 'tab' ? openExternal(wsLink(x.ws!, x.tab)) : setLog(log === x.key ? '' : x.key))}>{what(x)}</button>
+              <button key={x.key} type="button" className="bot-live-item" data-tip={x.name} aria-expanded={log === x.key} onClick={() => setLog(log === x.key ? '' : x.key)}>{what(x)}</button>
             ),
           )}
         </div>

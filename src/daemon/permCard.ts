@@ -31,12 +31,14 @@ export const LAKI_WHY = 'It reaches outside Laki or changes something of yours, 
 export const BODY_SHOWN = 4000 // a permission card's body, whole up to here (tools.ts allowed refuses a longer one)
 // Always for this bot's entry (S37): a tool's name; a shell command's program and subcommand in Claude Code's style
 // (Bash(gh pr:*)); or the command word for word (Bash(rm -rf build)) when those two don't say what it does: a program that
-// runs, changes or sends whatever it's told (EXACT), an option or nothing in the second word (git -c …), a first word that
+// runs, changes or sends whatever it's told (EXACT; EXACT_PAIRS: a program and its subcommand, npm run), an option or nothing in the second word (git -c …), a first word that
 // isn't a plain name (A=1 git …). One that chains, substitutes or redirects (; && | ` $( < > and a new line), or has a
 // secret in it, is asked each time. One left running in the background (botShell's, claude's run_in_background) has
 // entries of its own: BashBackground(…)
 const CHAINED = /[;&|`\n<>]|\$\(/
 const EXACT = new Set(['rm', 'node', 'python', 'bash', 'sh', 'zsh', 'ruby', 'perl', 'curl', 'wget', 'nc', 'ssh', 'scp', 'fish', 'dash', 'php', 'bun', 'deno', 'osascript', 'awk', 'find', 'xargs', 'env', 'sudo', 'exec', 'eval', 'command', 'nohup', 'time', 'rsync', 'sftp', 'mv', 'cp', 'ln', 'dd', 'tee', 'chmod', 'chown', 'kill', 'pkill', 'killall', 'open', 'source', 'tsx', 'ts-node'])
+// S41: two words that still don't say what it does: they run, send, change or delete whatever comes after them
+const EXACT_PAIRS = new Set(['npm run', 'npm run-script', 'npm exec', 'npm x', 'pnpm run', 'pnpm exec', 'pnpm dlx', 'yarn run', 'yarn exec', 'yarn dlx', 'cargo run', 'go run', 'uv run', 'poetry run', 'docker run', 'docker exec', 'docker container', 'docker compose', 'kubectl exec', 'kubectl delete', 'kubectl apply', 'gh api', 'git config', 'git push', 'git reset', 'git clean'])
 const cmdOf = (i: Record<string, unknown>) => String(i.command ?? '').trim()
 const shellOf = (i: Record<string, unknown>) => (inBack(i) ? 'BashBackground' : 'Bash')
 // its first two words, when every command that starts with them is of one kind
@@ -44,7 +46,7 @@ function kindOf(cmd: string) {
   const [prog = '', sub = ''] = cmd.split(/\s+/)
   const name = prog.split('/').pop()!.replace(/[\d.]+$/, '').toLowerCase() // /bin/rm, python3.12, RM (a Mac's disk finds it); '' for . (source)
   const kind = `${prog} ${sub}`
-  return /^[\w./+-]+$/.test(prog) && name && !EXACT.has(name) && sub && !sub.startsWith('-') && kind.length <= 60 /* its button's */ ? kind : undefined
+  return /^[\w./+-]+$/.test(prog) && name && !EXACT.has(name) && !EXACT_PAIRS.has(`${name} ${sub.toLowerCase()}`) && sub && !sub.startsWith('-') && kind.length <= 60 /* its button's */ ? kind : undefined
 }
 // undefined: nothing to keep, asked each time
 export function toolKey(tool: string, i: Record<string, unknown>): string | undefined {

@@ -32,6 +32,20 @@ test('parseConflict: CRLF kept, no newline at the end, a ======= that is text', 
 })
 
 test("parseConflict: markers that can't be read for sure: none, never a guess", () => {
-  for (const bad of ['<<<<<<< HEAD\nx\n', '<<<<<<< HEAD\nx\n=======\ny\n', '<<<<<<< HEAD\nx\n>>>>>>> main\n', 'x\n>>>>>>> main\n', '<<<<<<< a\n<<<<<<< b\n=======\n>>>>>>> b\n=======\n>>>>>>> a\n', '<<<<<<< HEAD\nTitle\n=======\nx\n=======\ny\n>>>>>>> main\n'])
+  for (const bad of ['<<<<<<< HEAD\nx\n', '<<<<<<< HEAD\nx\n=======\ny\n', '<<<<<<< HEAD\nx\n>>>>>>> main\n', '<<<<<<< a\n<<<<<<< b\n=======\n>>>>>>> b\n=======\n>>>>>>> a\n', '<<<<<<< HEAD\nTitle\n=======\nx\n=======\ny\n>>>>>>> main\n'])
     assert.equal(parseConflict(bad), undefined, bad)
+})
+
+test('parseConflict: a >>>>>>> that is the file\'s own text (R46): before the first place always; after one, only when a side had it and not the closing line', () => {
+  assert.deepEqual(parseConflict('>>>>>>> quote\nx\n======='), ['>>>>>>> quote\nx\n======='], 'a ======= with no newline at the end too')
+  const place = '<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> main\n'
+  assert.deepEqual(parseConflict(`>>>>>>> quote\n${place}`), ['>>>>>>> quote\n', { mine: 'x\n', theirs: 'y\n', line: 2 }])
+  const after = `${place}z\n>>>>>>> quote\nend\n`
+  assert.equal(parseConflict(after), undefined, 'which of the two closed it is not known')
+  assert.deepEqual(parseConflict(after, false, ['>>>>>>> quote']), [{ mine: 'x\n', theirs: 'y\n', line: 1 }, 'z\n>>>>>>> quote\nend\n'])
+  // the quote is in a side: the first > is the side's own, so nothing is sure
+  const inside = '<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> quote\nz\n>>>>>>> main\n'
+  assert.equal(parseConflict(inside, false, ['>>>>>>> quote']), undefined)
+  assert.equal(parseConflict(`${place}x\n>>>>>>> main\n`, false, ['>>>>>>> main']), undefined, "git's label and the file's own line are the same")
+  assert.equal(parseConflict('<<<<<<< HEAD\nx\n=======', false, ['>>>>>>> quote']), undefined, 'one not closed')
 })

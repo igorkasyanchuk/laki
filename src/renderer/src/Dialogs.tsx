@@ -52,6 +52,7 @@ const NotesPage = lazy(() => import('./Notes')) // BlockNote with it: loaded as 
 const BriefPage = lazy(() => import('./Brief')) // Labs; BlockNote with it: loaded as it opens
 const Conflicts = lazy(() => import('./Conflicts').then(m => ({ default: m.Conflicts }))) // F17: loaded as it opens
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
+const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
 const ToolbarSheet = lazy(() => import('./ToolbarSheet').then(m => ({ default: m.ToolbarSheet }))) // loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
 // what a lazy page shows while its code loads (the first open): its frame, not the workspace under it for a moment;
@@ -839,6 +840,11 @@ export function Dialogs({ app }: { app: AppCtx }) {
       {dialog === 'drafts' && (
         <Lazy quiet title="Drafts" onClose={() => setDialog(null)}>
           <DraftsSheet app={app} onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
+      {dialog === 'recent' && (
+        <Lazy quiet title="Recent actions" onClose={() => setDialog(null)}>
+          <RecentActions onClose={() => setDialog(null)} />
         </Lazy>
       )}
       {typeof dialog === 'object' && dialog && 'conflicts' in dialog && (

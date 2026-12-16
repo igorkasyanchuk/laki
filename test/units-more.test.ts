@@ -36,6 +36,7 @@ import { menuModel } from '../src/renderer/src/menuModel.ts'
 import { SNAP_MAX, SNAP_VERSION, snapOf, snapshotOf } from '../src/renderer/src/snapshot.ts'
 import { hexToOklch, inP3, oklchToHex, p3Boost } from '../src/renderer/src/color.ts'
 import { OUT_DESK, OUT_MAX, type OutItem, outAdd, outbox, outCall, outDesk, outDrop, outFlush, outParams, outReplay, outText, reconnecting } from '../src/renderer/src/outbox.ts'
+import { RECENT_MAX, RECENT_MS, recent, type Recent, recentAdd, recentOf } from '../src/renderer/src/recent.ts'
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
@@ -2546,4 +2547,32 @@ test('movedBlocks: a block moved across files or re-indented is paired, a line e
   assert.equal(movedBlocks([['a.ts', { lines: gone(1, big) }], ['b.ts', { lines: made(1, big) }]]).size, 0)
   const most = big.slice(0, 9000)
   assert.equal(movedBlocks([['a.ts', { lines: gone(1, most) }], ['b.ts', { lines: made(1, most) }]]).size, 18_000)
+})
+
+// U41: Recent actions: what could be undone and the errors, after their toast
+test('recentActions: the last 20 of half an hour, Undo and errors only, undone once; a refused Undo says why and stays', async () => {
+  const undo = () => {}
+  const add = (l: Recent[], id: number, more = {}) => recentAdd(l, { id, at: id * 1000, text: `t${id}`, undo, ...more })
+  let l: Recent[] = []
+  for (let i = 1; i <= 25; i++) l = add(l, i)
+  assert.deepEqual([l.length, l[0].id, l.at(-1)!.id], [RECENT_MAX, 6, 25])
+  assert.equal(recentOf(l, 20_000 + RECENT_MS).length, 5, 'half an hour old: gone')
+  assert.equal(add([], 1, { label: 'Open' }).length, 0, 'another button is no undo')
+  assert.equal(add([], 1, { label: 'Undo' }).length, 1)
+  assert.equal(add([], 1, { undo: undefined }).length, 0, 'nothing to undo')
+  const err = add(add([], 1, { undo: undefined, err: true, text: 'no' }), 2, { undo: undefined, err: true, text: 'no' })
+  assert.deepEqual(err.map(x => [x.id, x.err, x.undo]), [[2, true, undefined]], 'the same error once')
+  assert.equal(add([], 1, { label: 'Open', err: true })[0].undo, undefined)
+
+  let n = 0
+  let no = true
+  recent.add({ id: 1, at: Date.now(), text: 'Archived a', undo: async () => { n++; await sleep(5); if (no) throw new Error('its branch is gone') } })
+  const two = [recent.undo(1), recent.undo(1)]
+  assert.equal(recent.get()[0].busy, true)
+  await assert.rejects(two[0], /its branch is gone/)
+  await two[1]
+  assert.deepEqual([n, recent.get()[0].why, recent.get()[0].undone], [1, 'its branch is gone', undefined])
+  no = false
+  await recent.undo(1), await recent.undo(1)
+  assert.deepEqual([n, recent.get()[0].why, recent.get()[0].undone, recent.get()[0].busy], [2, undefined, true, undefined], 'done once')
 })

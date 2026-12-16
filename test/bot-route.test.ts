@@ -6,7 +6,8 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Bot } from '../src/shared/types.ts'
-import { mentionedWs, routeParse, routeSure } from '../src/daemon/botRoute.ts'
+import { askHere, mentionedWs, routeParse, routeSure } from '../src/daemon/botRoute.ts'
+import { routeInner } from '../src/daemon/ai.ts'
 import { state } from '../src/daemon/core.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
@@ -81,6 +82,14 @@ test('A26: a router bot: its message to the named thread (no turn here), bad JSO
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
   await until(async () => (await chat('t1')).some((m: any) => m.role === 'user' && m.text === 'the map is slow'), 'asked in Map')
   assert.deepEqual((await chat()).find((m: any) => m.text === 'the map is slow').route, { to: 'thread', thread: 't1', by: 'you' })
+  // Answer here, by hand: the message itself goes to a turn, once (R48)
+  await idle('t1')
+  await rig.rpc('botAsk', { id: bot.id, text: 'the map is still slow' })
+  const card2 = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'route' && !m.ask.picked), 'its card')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card2.ask.id, n: 2 })
+  await until(async () => (await chat()).some((m: any) => m.role === 'ai' && m.text === 'Answering here.'), 'said so')
+  await idle()
+  assert.deepEqual((await chat()).filter((m: any) => m.text === 'the map is still slow').map((m: any) => m.unsent), [undefined], 'once')
 
   // Send elsewhere: from Docs to Map; Docs told, Map asked
   await idle('t1')
@@ -278,6 +287,53 @@ for (const how of ['a crash', 'a stop'] as const)
     await rig.start()
     assert.equal((await st()).chat.filter((m: any) => m.text === 'keep me').length, 1, 'and not again')
   })
+
+// R48: taken or refused is what the ask says, not what the chat holds as it's called
+test('R48: an ask refused later than at once leaves the message with why; one that fails after it was taken does not', async t => {
+  const changed = routeInner.changed
+  t.after(() => void (routeInner.changed = changed))
+  routeInner.changed = () => {}
+  const m = () => ({ role: 'user' as const, text: 'go', at: 1, routing: true as const }) as Parameters<typeof askHere>[1]
+  const late = m()
+  assert.equal(await askHere('bot:x', late, async () => { await new Promise(r => setTimeout(r, 5)); throw new Error('no key') }), false)
+  assert.deepEqual([late.unsent, late.routing], ['no key', undefined])
+  const ran = m()
+  assert.equal(await askHere('bot:x', ran, async (_o, _was, ok) => { ok?.(); await new Promise(r => setTimeout(r, 5)); throw new Error('its turn failed') }), true)
+  await new Promise(r => setTimeout(r, 15))
+  assert.equal(ran.unsent, undefined)
+  const odd = m()
+  assert.equal(await askHere('bot:x', odd, async () => ({})), false, 'answered, never taken: said too')
+  assert.ok(odd.unsent)
+})
+
+test('R48: several messages a restart caught being routed: answered here oldest first; the bot off: each kept with why', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'On it.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Lead' })
+  await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Map' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'hello there' })
+  const st = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  await until(async () => (s => !s.busy && s.chat.at(-1)?.role === 'ai')(await st()), 'a chat on disk')
+  await rig.rpc('botSet', { id: bot.id, router: true })
+  const caught = async (...texts: string[]) => {
+    await rig.stop()
+    const f = readdirSync(rig.data, { recursive: true }).map(f => join(rig.data, String(f))).find(f => f.includes(bot.id) && f.endsWith('.json') && readFileSync(f, 'utf8').includes('hello there'))!
+    const j = JSON.parse(readFileSync(f, 'utf8'))
+    const at = Date.now()
+    j.chat.push(...texts.map((text, i) => ({ role: 'user', text, at: at - i * 1000, routing: true }))) // the newest first in the file
+    writeFileSync(f, JSON.stringify(j))
+    await rig.start()
+  }
+  await caught('second', 'first')
+  await until(async () => (s => !s.busy && !s.queue?.length && s.chat.filter((m: any) => m.text === 'On it.').length === 3)(await st()), 'both answered')
+  assert.deepEqual((await st()).chat.slice(2).map((m: any) => [m.text, m.routing]), [['first', undefined], ['On it.', undefined], ['second', undefined], ['On it.', undefined]])
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  await caught('fourth', 'third')
+  const kept = await until(async () => (l => l.length === 2 && l.every((m: any) => m.unsent) && l)((await st()).chat.filter((m: any) => ['third', 'fourth'].includes(m.text))), 'why, on each')
+  assert.ok(kept.every((m: any) => /Lead is off/.test(m.unsent) && !m.routing))
+})
 
 test('R43: Send elsewhere › here refused (the bot off): the message stays with why, where it went untouched; Retry asks it', async t => {
   const isRouter = (body: any) => String(body.messages?.[0]?.content ?? '').startsWith('You route one message')

@@ -72,7 +72,7 @@ function ConflictFile({ ws, path, op, call, kept, again, done, toast }: { kept: 
     return () => void (on = false)
   }, [ws, path])
   useEffect(() => void (f && (kept[path] = { was: f.was, takes })), [f, takes])
-  const parts = useMemo(() => (f?.text === undefined ? undefined : parseConflict(f.text, f.swap)), [f])
+  const parts = useMemo(() => (f?.text === undefined ? undefined : parseConflict(f.text, f.swap, f.own)), [f])
   if (!f) return err ? <Failed err={err} again={again} /> : <p className="muted">Loading…</p>
   const places = parts ? placesIn(parts) : []
   const open = places.filter((_, i) => !takes[i]).length

@@ -2245,6 +2245,7 @@ if (core.askPty.on)
     .then(() => alertShow({ title: 'Keep terminals alive when Laki restarts?', text: "Your agents' terminals then run in a process of their own: Laki's updates and restarts leave them running, and they come back as they were. New terminals from then on.", choices: ['Turn on', 'Not now'] }, 'notice', 'Laki'))
     .then(a => (a as { timedOut?: boolean }).timedOut || core.settingsSet({ ptyHostAsked: true, ...((a as { choice?: string }).choice === 'Turn on' && { ptyHost: true }) }))
     .catch(e => log(`ptyHost: no notice (${(e as Error).message})`))
+void Promise.resolve().then(backupMod.restoreSaid) // R47
 // T10: remote access about to turn itself off: a push with Keep and a line in the window; off: a notice with Turn on again
 remoteMod.remoteHooks.warn = text => (phoneMod.phoneRemoteIdle(text), broadcastApps({ ev: 'remoteIdle', text }))
 remoteMod.remoteHooks.off = (text, again) =>

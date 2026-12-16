@@ -68,6 +68,16 @@ test('#B2: the default folder (~/Documents/Laki backups) is made the first time,
   await until(() => existsSync(folder) && readdirSync(folder).some(n => /^laki-weekly-.*\.tgz$/.test(n)), 'a backup in the folder it made', 20000)
 })
 
+test("R47: a listing's bytes, bsdtar's and GNU tar's; noRoom keeps 50 MB over them", async () => {
+  process.env.LAKI_HOME = join(tmpdir(), 'laki-none') // dataBackup.ts' import: never yours
+  const { listedBytes, noRoom } = await import('../src/daemon/dataBackup.ts')
+  const bsd = '-rw-------  0 igor   staff    1200 Dec 16 18:22 storage/a 5 Jan 1 x.md\ndrwx------  0 igor   staff       0 Dec  6  2025 notes/\n'
+  const gnu = '-rw------- igor/domain users 300 2026-12-16 18:22 state.json\n'
+  assert.equal(listedBytes(bsd + gnu), 1500)
+  assert.equal(noRoom(1e9, 2e9), undefined)
+  assert.match(noRoom(3e9, 3e9)!, /takes 3\.1 GB to unpack and 3\.0 GB is free/)
+})
+
 test("a restore's move that fails midway is rolled back: what was here is back, nothing half restored", async () => {
   const home = mkdtempSync(join(tmpdir(), 'laki-restore-'))
   process.env.LAKI_HOME = join(home, 'data') // dataBackup.ts' import: never yours
@@ -236,6 +246,12 @@ test("R44: extensions' data, workflows' history and browser recordings in a back
   assert.deepEqual(list(through).filter(n => n.startsWith('storage/')), [], 'nothing read through a link')
   await again(full)
   assert.deepEqual(readdirSync(out2), ['auth.json'], 'nothing written through one')
+  // R47: what wasn't put back is said as Laki starts, once
+  const app = await connect(rig)
+  const skipped = await until(() => app.events.find((e: any) => e.ev === 'notice' && /restored/.test(e.title)), 'the skipped files said')
+  assert.equal(skipped.title, "2 files weren't restored")
+  assert.match(skipped.text, /flows is a link there.*reports is a link there|reports is a link there.*flows is a link there/)
+  await until(() => JSON.parse(readFileSync(D('state.json'), 'utf8')).restoreSkipped === undefined, 'not said again')
   for (const d of ['flows', 'reports']) rmSync(join(store, d))
   await again(full)
   put(join(store, 'reports', 'new.md'), '# New')
@@ -244,6 +260,13 @@ test("R44: extensions' data, workflows' history and browser recordings in a back
   const old = join(rig.home, 'old.tgz')
   execFileSync('tar', ['-czf', old, '-C', out, ...readdirSync(out)])
   put(D('widget-data', 'clock.kv.json'), '{"streak":8}')
+  // R47: the dry run says what stays, as it stays; too little room: refused before anything is unpacked
+  const rows = (await rig.rpc('dataRestore', { file: old, dryRun: true })).rows
+  assert.deepEqual(rows.find((r: any) => r.what === 'recordings'), { what: 'recordings', now: 1, backup: 1 })
+  put(D('test-disk-full'), '')
+  await assert.rejects(rig.rpc('dataRestore', { file: old, force: true }), /not enough disk space: the backup takes \d+ MB to unpack and 0 MB is free\. Nothing was changed/)
+  rmSync(D('test-disk-full'))
+  assert.deepEqual(readdirSync(rig.data).filter(n => n.startsWith('.restore-')), [])
   await again(old)
   assert.equal(readFileSync(D('widget-data', 'clock.kv.json'), 'utf8'), '{"streak":8}')
   assert.ok(existsSync(D('workflow-history', 'yours-x', '1.md')) && existsSync(join(store, 'flows', 'login.json')) && existsSync(join(store, 'reports', 'new.md')))

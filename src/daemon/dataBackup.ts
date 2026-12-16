@@ -12,7 +12,7 @@
 // restarts (main.ts shutdown calls apply as it stops: nothing else writes the folder by then). The user's alone:
 // gates.ts' AGENT_NO, REMOTE_NO and ANSWER_NO
 import { spawn } from 'node:child_process'
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { VERSION } from '../shared/version.ts'
@@ -21,7 +21,7 @@ import { SCRATCH } from '../shared/storage.ts'
 import { BACKUP_DIR } from '../shared/types.ts'
 import { agentsBusy, changed, log, save, settingsSet, state, STATE_V, view } from './core.ts'
 import { alertShow } from './alerts.ts'
-import { BACKUP_KEEP as KEEP, dir } from './dir.ts'
+import { BACKUP_KEEP as KEEP, dir, inRig } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
 import { rescueRead } from './stateSave.ts'
@@ -30,6 +30,7 @@ import { storageRoot } from './storage.ts'
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync'] as const // this Mac's remote access and tunnels: their keys stay here
 const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work', 'widget-data/laki', 'widget-data/*.log', 'widget-data/*.log.1', 'widget-data/*.history'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
 const THEIRS = new Set(['bots', 'widget-data', 'workflow-history']) // in KEEP since: a backup without one leaves this Mac's as it is
+const STAYS = { bots: 'bots', storage: 'recordings' } as const // R47: such a folder's count in a dry run (the workspaces' storage too; widget-data and workflow-history have none)
 export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { artifacts?: number /* files, when they went in */ }
 // secrets: the names whose values stay in this Mac's Keychain (envKeys.ts; a bot's vault: bot:<id>:<NAME>), never in the archive
 export type Manifest = { laki: string; stateV: number; made: number; counts: Counts; secrets?: { names: string[]; note: string } }
@@ -97,9 +98,9 @@ function artifactsOf() {
 }
 
 // the system's tar; COPYFILE_DISABLE: macOS's tar adds no ._ copies of extended attributes
-function tar(args: string[], ms = 10 * 60_000): Promise<string> {
+function tar(args: string[], ms = 10 * 60_000, env: NodeJS.ProcessEnv = {}): Promise<string> {
   return new Promise((res, rej) => {
-    const p = spawn('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: ms })
+    const p = spawn('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'], timeout: ms })
     let out = ''
     let err = ''
     p.stdout.setEncoding('utf8').on('data', d => (out += d)) // its file names: a character split between two reads kept whole
@@ -212,6 +213,18 @@ export function weeklyOffer(file: string) {
 let pending: { stage: string; aside: string; names?: readonly string[]; done?: () => void } | undefined // names: those alone (stateRescue's state.json); done: once they're in
 export const restoring = () => !!pending
 
+// R47: the bytes a listing's files take (tar -tv's size, the number before its date; bsdtar's and GNU tar's), and, when
+// this disk hasn't that and ROOM more, why not
+const ROOM = 50 << 20
+const gb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`)
+export const listedBytes = (list: string) => list.split('\n').reduce((n, l) => n + (l[0] === '-' ? Number(/\s(\d+)\s+(?:\d{4}-\d\d-\d\d|[A-Z][a-z]{2}\s+\d{1,2})\s/.exec(l)?.[1] ?? 0) : 0), 0)
+export const noRoom = (bytes: number, free: number) => (free < bytes + ROOM ? `not enough disk space: the backup takes ${gb(bytes + ROOM)} to unpack and ${gb(free)} is free. Nothing was changed` : undefined)
+const freeHere = () => {
+  if (inRig() && existsSync(join(dir, 'test-disk-full'))) return 0
+  const s = statfsSync(dir)
+  return s.bavail * s.bsize
+}
+
 // a restore: dryRun says what changes (counts here and in the archive); else it's staged and the daemon restarts
 // (stop), apply moving it in as it stops
 export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?: boolean }, stop: () => void) {
@@ -229,8 +242,11 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
   }
   // only plain files and folders, before anything is extracted (tar -tv's first letter): a link, soft or hard (one to a
   // file of yours would be written through), a FIFO or a device is refused; drop() after the extract stays as a second line
-  for (const l of (await tar(['-tvzf', file])).split('\n').filter(Boolean))
+  const listed = await tar(['-tvzf', file], undefined, { LC_TIME: 'C' }) // its months in English, for listedBytes
+  for (const l of listed.split('\n').filter(Boolean))
     if (!/^[-d]/.test(l)) throw new Error(`not a Laki backup: it has ${l[0] === 'l' ? 'a link' : l[0] === 'h' ? 'a hard link' : 'something not a file or folder'} (${l.trim()})`)
+  const full = noRoom(listedBytes(listed), freeHere())
+  if (full) throw new Error(full)
   const stage = mkdtempSync(join(dir, '.restore-'))
   try {
     await tar(['-xzf', file, '-C', stage, ...SKIP.flatMap(x => ['--exclude', x])])
@@ -241,7 +257,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not a Laki backup: its state.json is unreadable')
     const dropped = drop(stage)
     const [here, there]: Counts[] = [countsOf(dir, state, folders()), countsOf(stage, s)]
-    if (!existsSync(join(stage, 'bots'))) there.bots = here.bots // none in it: this Mac's stay (moveIn)
+    for (const [folder, what] of Object.entries(STAYS) as ['bots' | 'storage', 'bots' | 'recordings'][]) if (!existsSync(join(stage, folder))) there[what] = here[what] // none in it: this Mac's stay (moveIn, storageIn)
     if (manifest.counts?.artifacts !== undefined) (here.artifacts = artifactsOf().files.length), (there.artifacts = manifest.counts.artifacts)
     const rows = (Object.keys(manifest.counts ?? {}) as (keyof Counts)[]).map(what => ({ what, now: here[what] ?? 0, backup: there[what] ?? 0 }))
     const aside = asideNew()
@@ -317,7 +333,8 @@ export function apply() {
 // R44: the workspaces' files of a backup, each put in this Mac's folder of that workspace (the one it has now, else
 // <storage>/<name>; never a path the archive's state names): what's there stays, a file of the same name goes aside. One that can't: said, the rest go on (it's
 // still in the archive)
-function storageIn(stage: string, aside: string, into: string) {
+function storageIn(stage: string, aside: string, into: string): string[] {
+  const skipped: string[] = []
   const s = json(join(into, 'state.json'))
   const root = into === dir ? storageRoot() : join(into, 'storage')
   let moved = false
@@ -330,11 +347,23 @@ function storageIn(stage: string, aside: string, into: string) {
         mkdirSync(dirname(join(to, file)), { recursive: true, mode: 0o700 })
         move(join(stage, 'storage', name, file), join(to, file))
       } catch (e) {
+        skipped.push(`${name}${sep}${file}: ${(e as Error).message}`)
         log(`restore: storage${sep}${name}${sep}${file}: ${(e as Error).message}`)
       }
     for (const w of (Array.isArray(s?.workspaces) ? s.workspaces : []) as { storage?: unknown }[]) if (typeof w?.storage === 'string' && basename(w.storage) === name && w.storage !== to) (w.storage = to), (moved = true) // another Mac's path
   }
+  if (s && skipped.length) (s.restoreSkipped = { n: skipped.length, first: skipped.slice(0, 5) }), (moved = true) // said as the next daemon starts (restoreSaid)
   if (moved) writeAtomic(join(into, 'state.json'), JSON.stringify(s, null, 2), 0o600)
+  return skipped
+}
+// R47: the files the last restore couldn't put back, once, as Laki starts
+export function restoreSaid() {
+  const r = state.restoreSkipped
+  if (!r) return
+  delete state.restoreSkipped
+  save()
+  const more = r.n - r.first.length
+  void Promise.resolve(alertShow({ title: `${r.n} file${r.n === 1 ? " wasn't" : "s weren't"} restored`, text: `Still in the backup; the rest is back. ${r.first.join('; ')}${more > 0 ? `; ${more} more in daemon.log` : ''}`.slice(0, 900) }, 'notice', 'Laki')).catch(e => log(`restore: no notice (${(e as Error).message})`))
 }
 // each of names: what's here moved aside, the backup's moved in; a step that fails puts back each one moved, last
 // first (the backup's to the stage, what was here from aside), so the data is as it was, not half a restore

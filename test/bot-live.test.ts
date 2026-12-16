@@ -9,12 +9,28 @@ const ws = (id: string, from?: object, more: object = {}) => ({ id, name: `ws ${
 const tab = (id: string, workspace: string, status: 'running' | 'waiting' | 'idle', more: object = {}) => ({ id, workspace, name: id, kind: 'agent' as const, status, ...more })
 const keys = (...a: Parameters<typeof botLiveWork>) => botLiveWork(...a).map(x => x.key)
 
-test('botLiveWork: its workspaces’ agents at work or asking, what waits first, then the longest at it; nothing: none', () => {
-  const view = { workspaces: [ws('a', {}), ws('b', {}), ws('mine'), ws('gone', {}, { archived: 1 })], tabs: [tab('a1', 'a', 'running', { runAt: 200, last: 'Writing tests', preset: 'grok' }), tab('a2', 'a', 'running', { runAt: 100 }), tab('b1', 'b', 'waiting', { runAt: 50, needAt: 300 }), tab('b2', 'b', 'idle'), tab('m', 'mine', 'running', { runAt: 1 }), tab('g', 'gone', 'running', { runAt: 1 }), { ...tab('sh', 'a', 'running', { runAt: 1 }), kind: 'shell' as const }] }
+test('botLiveWork: its workspaces’ agents and shells at work or asking, what waits first, then the longest at it; nothing: none', () => {
+  const view = { workspaces: [ws('a', {}), ws('b', {}), ws('mine'), ws('gone', {}, { archived: 1 })], tabs: [tab('a1', 'a', 'running', { runAt: 200, last: 'Writing tests', preset: 'grok' }), tab('a2', 'a', 'running', { runAt: 100 }), tab('b1', 'b', 'waiting', { runAt: 50, needAt: 300 }), tab('b2', 'b', 'idle'), tab('m', 'mine', 'running', { runAt: 1 }), tab('g', 'gone', 'running', { runAt: 1 }), { ...tab('sh', 'a', 'running', { runAt: 400 }), kind: 'shell' as const }, { ...tab('pre', 'a', 'running', { runAt: 1 }), kind: 'preview' as never }] }
   const l = botLiveWork(bot(), view)
-  assert.deepEqual(l.map(x => x.key), ['t:b1', 't:a2', 't:a1'])
-  assert.deepEqual([l[0].since, l[0].status, l[2].name, l[2].last, l[2].preset, l[2].ws, l[2].tab], [300, 'waiting', 'ws a', 'Writing tests', 'grok', 'a', 'a1'])
+  assert.deepEqual(l.map(x => x.key), ['t:b1', 't:a2', 't:a1', 't:sh'])
+  assert.deepEqual([l[0].since, l[0].status, l[2].wsName, l[2].last, l[2].preset, l[2].ws, l[2].tab], [300, 'waiting', 'ws a', 'Writing tests', 'grok', 'a', 'a1'])
   assert.deepEqual(keys(bot(), { workspaces: [ws('mine')], tabs: [tab('m', 'mine', 'running')] }), [])
+})
+
+// U45: the tabs of one workspace are told apart; its name beside them once several workspaces are at work
+test('botLiveWork: names: several tabs in one workspace by their own, a lone default one by its workspace’s', () => {
+  const three = [tab('1', 'a', 'running', { runAt: 1, name: 'fable visual ux', preset: 'claude' }), tab('2', 'a', 'running', { runAt: 2, name: 'grok bold wave', preset: 'grok' }), tab('3', 'a', 'waiting', { name: 'claude', preset: 'claude' })]
+  const names = (tabs: ReturnType<typeof tab>[], workspaces = [ws('a', {}), ws('b', {})]) => botLiveWork(bot(), { workspaces, tabs }).map(x => [x.name, x.wsName])
+  assert.deepEqual(names(three), [['claude', undefined], ['fable visual ux', undefined], ['grok bold wave', undefined]])
+  const lone = tab('4', 'b', 'running', { runAt: 3, name: 'claude 2', preset: 'claude' })
+  assert.deepEqual(names([...three, lone]), [['claude', 'ws a'], ['fable visual ux', 'ws a'], ['grok bold wave', 'ws a'], ['ws b', undefined]])
+  assert.deepEqual(names([lone]), [['ws b', undefined]])
+  assert.deepEqual(names([{ ...lone, name: 'fix login' }]), [['fix login', undefined]])
+  assert.deepEqual(names([{ ...lone, kind: 'shell' as never, name: 'dev server', preset: undefined } as never, three[0]]), [['fable visual ux', 'ws a'], ['dev server', 'ws b']])
+  assert.deepEqual(names([lone], [ws('b', {}, { name: undefined })]), [['claude 2', undefined]])
+  // a shell at work isn't its agent: the task that waits on one still says so
+  const l = botLiveWork(bot({ tasks: [{ id: 'k', text: 'x', state: 'waiting', ws: ['a'], waitOn: 'agent' }] }), { workspaces: [ws('a', {})], tabs: [{ ...tab('sh', 'a', 'running', { runAt: 1 }), kind: 'shell' as const }] })
+  assert.deepEqual(l.map(x => [x.key, x.quiet]), [['t:sh', undefined], ['k:k', true]])
 })
 
 test('botLiveWork: a workspace one of its tasks names, once; one moved elsewhere (unfollowed) isn’t its', () => {

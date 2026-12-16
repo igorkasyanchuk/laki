@@ -393,6 +393,12 @@ test('toolKey: a program and its subcommand, or the very command; toolOk: no rm 
     ['RM build', 'Bash(RM build)', 'exact command'],
     ['. ./env.sh', 'Bash(. ./env.sh)', 'exact command'],
     ['mv build dist', 'Bash(mv build dist)', 'exact command'],
+    // S41: two words that run, send or change whatever comes next
+    ['npm run test', 'Bash(npm run test)', 'exact command'],
+    ['/opt/homebrew/bin/npm RUN test', 'Bash(/opt/homebrew/bin/npm RUN test)', 'exact command'],
+    ['gh api repos/o/r', 'Bash(gh api repos/o/r)', 'exact command'],
+    ['git config user.name', 'Bash(git config user.name)', 'exact command'],
+    ['cargo test --all', 'Bash(cargo test:*)', 'cargo test …'],
     [`echo ${'a'.repeat(80)}`, `Bash(echo ${'a'.repeat(80)})`, 'exact command'],
   ] as const) {
     assert.equal(key(command), kept)
@@ -414,16 +420,27 @@ test('toolKey: a program and its subcommand, or the very command; toolOk: no rm 
     ['Bash(curl -s:*)', 'curl -s https://a.com'],
     ['Bash(git -c:*)', 'git -c a=b log'],
     ['Bash(git:*)', 'git push'],
+    // S41: kept as two words before it, and the same command only
+    ['Bash(npm run test)', 'npm run deploy'],
+    ['Bash(gh api repos/o/r)', 'gh api -X DELETE repos/o/r'],
+    ['Bash(git config user.name)', 'git config core.hooksPath /tmp/x'],
+    ['Bash(npm run:*)', 'npm run test'],
+    ['Bash(gh api:*)', 'gh api repos/o/r'],
+    ['Bash(git config:*)', 'git config user.name'],
+    ['Bash(git push:*)', 'git push --force'],
+    ['Bash(docker run:*)', 'docker run -v /:/x alpine'],
+    ['Bash(uv run:*)', 'uv run x.py'],
     ['Bash', 'ls'],
   ]) assert.ok(!toolOk(kept, 'Bash', { command }), `${kept}: ${command} asked`)
   assert.ok(toolOk('Bash(git log:*)', 'Bash', { command: 'git log -3' }) && toolOk('Bash(git status:*)', 'Bash', { command: 'git status' }))
   // S38: one left running is kept, and let through, apart
   for (const how of [{ background: true }, { run_in_background: true }]) {
-    assert.equal(key('npm run dev', how), 'BashBackground(npm run:*)')
-    assert.ok(!toolOk('Bash(npm run:*)', 'Bash', { command: 'npm run dev', ...how }) && toolOk('BashBackground(npm run:*)', 'Bash', { command: 'npm run dev', ...how }))
+    assert.equal(key('npm run dev', how), 'BashBackground(npm run dev)')
+    assert.equal(key('vite build --watch', how), 'BashBackground(vite build:*)')
+    assert.ok(!toolOk('Bash(vite build:*)', 'Bash', { command: 'vite build', ...how }) && toolOk('BashBackground(vite build:*)', 'Bash', { command: 'vite build', ...how }))
   }
-  assert.ok(!toolOk('BashBackground(npm run:*)', 'Bash', { command: 'npm run dev' }))
-  assert.equal(toolKeyLabel('BashBackground(npm run:*)'), 'npm run …, in the background')
+  assert.ok(!toolOk('BashBackground(vite build:*)', 'Bash', { command: 'vite build' }))
+  assert.equal(toolKeyLabel('BashBackground(vite build:*)'), 'vite build …, in the background')
   assert.deepEqual([toolKey('Read', {}), toolKeyLabel('Read'), toolOk('Read', 'Read', {}), toolOk('Read', 'Write', {})], ['Read', 'Read', true, false])
 })
 

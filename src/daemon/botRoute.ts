@@ -78,8 +78,8 @@ export function routeParse(b: Bot, out: string): (BotRoute & { sure: boolean; ra
 // ---------- the dispatch itself (ai.ts aiAsk calls dispatch; a chat's insides through ai.ts' routeInner, read as it runs:
 // the two import each other)
 export type RouteInner = { ask: Ask; say: (chat: string, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => AiMsg; msgs: (chat: string) => AiMsg[]; changed: (chat: string) => void; hold: (chat: string, stop?: () => void) => void; free: (chat: string) => void; busy: (chat: string) => boolean; quitting: () => boolean; stop: (chat: string) => void; unqueue: (chat: string, text: string) => void; forget: (chat: string, at: number) => boolean; card: (chat: string, text: string, options: string[], act: AiAct) => Promise<void> }
-// was: the message as it stands in that chat already: it goes to the chat's end as the ask takes it, and stays where it is if it's refused
-type Ask = (o: { chat: string; text: string; images?: string[]; queue?: boolean; target?: string }, was?: AiMsg) => Promise<unknown>
+// was: the message as it stands in that chat already: it goes to the chat's end as the ask takes it, and stays where it is if it's refused; accepted: called as the ask takes it (R48)
+type Ask = (o: { chat: string; text: string; images?: string[]; queue?: boolean; target?: string }, was?: AiMsg, accepted?: () => void) => Promise<unknown>
 const WAIT_MS = 10 * 60_000 // a not-sure message's card, then here
 const waits = new Map<string, NodeJS.Timeout>() // its card's id → its timer
 const title = (b: Bot, id?: string) => b.threads?.find(t => t.id === id)?.title ?? id ?? ''
@@ -152,40 +152,50 @@ function hereAfter(bot: string, card: string, ms: number) {
     const c = b && routeInner.msgs(botChat(bot)).find(x => x.ask?.id === card)
     if (!b || !c?.ask?.act || !askOpen(c)) return
     c.ask.picked = 'Answer here (10 minutes)'
-    routePick(b, botChat(bot), c.ask.act, c.ask.options.length - 1)
+    void routePick(b, botChat(bot), c.ask.act, c.ask.options.length - 1)
   }
   waits.set(card, setTimeout(late, ms).unref())
 }
 // m asked again in its own chat, not routed: whether it was taken (a turn, or its queue). Refused (the bot paused, its
-// cap, a full queue): it stays with its words and why, and Retry (R43)
-function askHere(chat: string, m: AiMsg, ask: Ask) {
-  let taken = true
-  void ask({ chat, text: m.text, images: m.images, queue: true, target: 'here' }, m).catch(e => {
-    if (taken) return // its turn's own error: said in the chat already
-    delete m.routing
-    m.unsent = (e as Error).message
-    routeInner.changed(chat)
+// cap, a full queue), whenever that comes: it stays with its words and why, and Retry (R43, R48)
+export function askHere(chat: string, m: AiMsg, ask: Ask): Promise<boolean> {
+  return new Promise(done => {
+    let accepted = false
+    const refused = (why: string) => {
+      if (accepted) return // its turn's own error: said in the chat already
+      delete m.routing
+      m.unsent = why
+      routeInner.changed(chat)
+      done(false)
+    }
+    ask({ chat, text: m.text, images: m.images, queue: true, target: 'here' }, m, () => ((accepted = true), done(true))).then(
+      () => refused('it was not taken'),
+      e => refused((e as Error).message),
+    )
   })
-  return (taken = !routeInner.msgs(chat).includes(m)) // an ask refuses, or takes it, before it waits on anything
+}
+// the messages a restart caught still being worked out: here, oldest first, each taken or refused before the next (R48)
+const resumeHere = async (chat: string) => {
+  for (const m of routeInner.msgs(chat).filter(m => m.routing).sort((x, y) => x.at - y.at)) await askHere(chat, m, routeInner.ask)
 }
 // as the daemon starts (main.ts): the cards left open by the one before, each what was left of its 10 minutes (past
 // them: now); a message it was still working out (R43): here, once
 export function routeResume() {
   if (!botsOn(state.settings)) return
   for (const b of state.bots ?? [])
-    if (botMsgs(b.id).some(m => m.routing)) for (const m of routeInner.msgs(botChat(b.id)).filter(m => m.routing)) askHere(botChat(b.id), m, routeInner.ask)
+    if (botMsgs(b.id).some(m => m.routing)) void resumeHere(botChat(b.id))
   for (const b of state.bots ?? [])
     if (b.router && !b.off)
       for (const m of botMsgs(b.id)) if (askOpen(m) && m.ask!.act?.kind === 'route') hereAfter(b.id, m.ask!.id, Math.min(WAIT_MS, Math.max(0, (m.at ?? 0) + WAIT_MS - Date.now())))
 }
 // the card's pick (ai.ts aiAnswer): a thread it ranked, New task or Answer here; by you
-export function routePick(b: Bot, chat: string, act: AiAct, n: number, ask: Ask = routeInner.ask) {
+export async function routePick(b: Bot, chat: string, act: AiAct, n: number, ask: Ask = routeInner.ask) {
   for (const [k, x] of waits) if (routeInner.msgs(chat).some(m => m.ask?.id === k && m.ask.act === act)) clearTimeout(x), waits.delete(k)
   const m = routeInner.msgs(chat).find(x => x.role === 'user' && x.at === Number(act.text))
   if (!m) return 'That message is gone.'
   const ids = act.ids ?? []
   const to: BotRoute = n < ids.length ? { to: 'thread', thread: ids[n], by: 'you' } : n === ids.length ? { to: 'new', by: 'you' } : { to: 'here', by: 'you' }
-  return place(b, chat, m, to, ask).said
+  return (await place(b, chat, m, to, ask)).said
 }
 // U31: what a model may have of a chat: its asks and answers, less a withdrawn ask's whole turn (a late answer too)
 export function heard(chat: AiMsg[]) {
@@ -229,11 +239,11 @@ function halt(w: Workspace): void {
 // Send elsewhere (the chip's menu), or a pick: from where it went (withdrawn there; the workspaces its turn started
 // stopped and followed no more, with a card there: Archive them, Keep), to the new place, by you. Here: the message
 // asked again in the main chat. ponytail: a workspace whose wsNew hasn't got to its record yet isn't seen
-export function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = routeInner.ask): { said: string; stopped: { id: string; name: string }[] } {
+export async function place(b: Bot, chat: string, m: AiMsg, to: BotRoute, ask: Ask = routeInner.ask): Promise<{ said: string; stopped: { id: string; name: string }[] }> {
   const was = m.route
   let stopped: { id: string; name: string }[] = []
   // here first: refused, nothing moves (it's still where it went)
-  if (to.to === 'here' && !askHere(chat, m, ask)) return { said: 'Not sent: why is under it, with Retry.', stopped }
+  if (to.to === 'here' && !(await askHere(chat, m, ask))) return { said: 'Not sent: why is under it, with Retry.', stopped }
   if (was?.thread && was.thread !== to.thread) {
     const oc = botChat(b.id, was.thread)
     const ran = withdraw(oc, m)

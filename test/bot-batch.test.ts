@@ -351,3 +351,56 @@ test('A30: a step with a schema: its JSON checked; a wrong one asked once more, 
   const sum = await until(() => rig.fakeLog().find((l: any) => l.args?.some((a: string) => a.includes('hush: sum it up')))?.args.find((a: string) => a.includes('hush: sum it up')), "its reduce's prompt")
   assert.match(sum, /inputs\/results\.json/)
 })
+
+test('A34: a step with a schema that also changed a file outside its scope: allowed, its JSON is still checked; a wrong one is asked once more, the files you allowed not held again', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Typed' })
+  await rig.rpc('botSet', { id: bot.id, wip: 4 })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  const step = (id: string) => saved().steps.find((x: any) => x.id === id)
+  const path = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === step(id).workspaceId)
+  const end = async (id: string, last: string) => {
+    const tab = step(id).tabId
+    await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: last } })
+  }
+  const schema = { type: 'object', required: ['risk'], properties: { risk: { enum: ['low', 'high'] } } }
+  const map = (x: string) => ({ title: `Read ${x}`, prompt: `hush: read ${x}`, schema, writeScope: `docs/${x}/` })
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Risks', steps: [map('a'), map('b'), { phase: 'reduce', title: 'Sum up', prompt: 'hush: sum it up', schema, readOnly: true }] }), reply({ content: 'Run it.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'risks' })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(() => step('m1').tabId && step('m2').tabId, 'two at work')
+  for (const id of ['m1', 'm2']) writeFileSync(join((await path(id)).path, 'stray.md'), 's')
+  await end('m1', 'Here:\n```json\n{"risk":"low"}\n```')
+  await end('m2', '{"risk":"maybe"}')
+  await until(() => saved().status === 'held', 'held')
+  assert.deepEqual([step('m1').outside, step('m2').outside], [['stray.md'], ['stray.md']])
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id, allow: true })
+  // the right one is JSON alone now; the wrong one is asked again, its reduce waits for it
+  await until(() => step('m1').status === 'done', 'm1')
+  assert.deepEqual(JSON.parse(readFileSync(step('m1').outputPath, 'utf8')), { risk: 'low' })
+  assert.deepEqual([step('m2').status, step('m2').fixed, saved().status, step('r').status], ['running', true, 'running', 'waiting'])
+  await until(async () => /didn't match the schema: \$\.risk/.test((await rig.screen(step('m2').tabId)).replace(/\s+/g, ' ')), 'asked once more', 15000)
+  await end('m2', '{"risk":"high"}')
+  const r = await until(() => (x => x.tabId && x)(step('r')), 'its reduce: not held for stray.md again')
+  const at = join((await path('r')).storage, `batch-${saved().id}`, 'inputs')
+  assert.deepEqual(JSON.parse(readFileSync(join(at, 'results.json'), 'utf8')), [{ step: 'Read a', data: { risk: 'low' } }, { step: 'Read b', data: { risk: 'high' } }])
+  // its reduce the same way: wrong twice fails the batch with why, never a done with no JSON
+  writeFileSync(join((await path('r')).path, 'README.md'), 'changed')
+  await end('r', 'no JSON')
+  await until(() => saved().status === 'held', 'its reduce held')
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id, allow: true })
+  assert.deepEqual([saved().status, step('r').status], ['reducing', 'running'])
+  await until(async () => /didn't match the schema/.test((await rig.screen(r.tabId)).replace(/\s+/g, ' ')), 'the reduce asked once more', 15000)
+  await end('r', '{"risk":"high"}')
+  await until(() => saved().status === 'done', 'done')
+  assert.deepEqual(JSON.parse(readFileSync(step('r').outputPath, 'utf8')), { risk: 'high' })
+})

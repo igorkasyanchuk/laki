@@ -38,12 +38,19 @@ function npm(text: string): Lock | undefined {
   const pkgs: Pkg[] = []
   const direct = new Set<string>()
   if (j.packages) {
+    const alias: [dir: string, name: string][] = [] // S42: another package in that one's folder (npm:other@1): both names shown
     for (const [key, v] of Object.entries(obj(j.packages))) {
       const p = obj(v)
       const at = key.lastIndexOf('node_modules/')
       if (at < 0) for (const d of DEPS) for (const n of Object.keys(obj(p[d]))) direct.add(n) // the project itself, or one of its workspaces
-      else if (p.link !== true) pkgs.push({ name: key.slice(at + 13), version: String(p.version ?? ''), ...(p.hasInstallScript === true && { script: true }), source: sourceOf(p.resolved) })
+      else if (p.link !== true) {
+        const own = key.slice(at + 13)
+        const name = typeof p.name === 'string' && p.name && p.name !== own ? `${own} -> ${p.name}` : own
+        if (name !== own) alias.push([own, name])
+        pkgs.push({ name, version: String(p.version ?? ''), ...(p.hasInstallScript === true && { script: true }), source: sourceOf(p.resolved) })
+      }
     }
+    for (const [own, name] of alias) if (direct.has(own)) direct.add(name)
     return { pkgs, direct }
   }
   // version 1: a tree; what the project asks for isn't said, so direct is what no package requires
@@ -71,6 +78,7 @@ function pnpm(text: string): Lock | undefined {
   const pkgs: Pkg[] = []
   const direct = new Set<string>()
   let top = '', deps = false
+  let res = false // in a package's resolution, over several lines (S42)
   let p: Pkg | undefined
   for (const l of text.split(/\r?\n/)) {
     const m = /^( *)(.+?):(?: (.*))?$/.exec(l)
@@ -86,11 +94,14 @@ function pnpm(text: string): Lock | undefined {
       const n = AT.exec(key) ?? /^\/((?:@[^/]+\/)?[^/]+)\/(\d[^/_(]*)/.exec(key)
       const url = n ? /^(https?:|git|file:)/.test(n[2]) : true
       pkgs.push((p = { name: n?.[1] ?? key, version: url ? '' : n![2], source: url ? sourceOf(n?.[2] ?? key) : undefined }))
+    } else if (top === 'packages' && at > 4 && p && res) {
+      if (key === 'tarball' || key === 'repo') p.source ??= sourceOf(bare(v.replace(/[,}\s]+$/, '')))
     } else if (top === 'packages' && at === 4 && p) {
+      res = key === 'resolution'
       if (key === 'name') p.name = bare(v)
       else if (key === 'version') p.version = bare(v)
       else if (key === 'requiresBuild') p.script = v === 'true'
-      else if (key === 'resolution') p.source ??= sourceOf(/(?:tarball|repo): ([^,}\s]+)/.exec(v)?.[1])
+      else if (key === 'resolution') p.source ??= sourceOf(bare(/(?:tarball|repo): ([^,}\s]+)/.exec(v)?.[1] ?? ''))
     }
   }
   return { pkgs, direct }
@@ -102,6 +113,17 @@ const decoded = (s: string) => {
   } catch {
     return s
   }
+}
+// a berry resolution's address when it isn't the registry's: a patch:'s is its inner package's (encoded once more for each
+// one around it), an npm one's its __archiveUrl=, a portal: or link: only when it leads out of the folder it's in
+function berrySource(v: string): string | undefined {
+  const ref = v.slice(v.indexOf('@', 1) + 1)
+  const inner = /^patch:([^#]*)/.exec(ref)?.[1]
+  if (inner !== undefined) return berrySource(decoded(inner))
+  const from = /__archiveUrl=([^&#]*)/.exec(ref)?.[1]
+  if (from) return sourceOf(decoded(from))
+  if (/^(portal|link):/.test(ref)) return /:\/|\.\./.test(decoded(ref).split('::')[0]) ? sourceOf(ref.split('::')[0]) : undefined
+  return /^(npm|workspace|virtual):/.test(ref) ? undefined : sourceOf(ref)
 }
 const YARN_NAME = /^"?((?:@[^/"]+\/)?[^@"]+)@/
 function yarn(text: string): Lock | undefined {
@@ -128,8 +150,7 @@ function yarn(text: string): Lock | undefined {
       deps = DEPS.includes(key)
       if (p && key === 'version') p.version = v
       else if (p && key === 'resolved') p.source = sourceOf(v)
-      else if (p && key === 'resolution' && v.includes('__archiveUrl=')) p.source = sourceOf(decoded(v.slice(v.indexOf('__archiveUrl=') + 13))) // an npm one fetched from another address
-      else if (p && key === 'resolution') p.source = /@(npm|patch|workspace|virtual|link|portal):/.test(v) ? undefined : sourceOf(v.slice(v.indexOf('@', 1) + 1))
+      else if (p && key === 'resolution') p.source = berrySource(v)
     } else if (deps) (own ? direct : needed).add(key)
   }
   if (!berry) for (const x of pkgs) if (!needed.has(x.name)) direct.add(x.name) // version 1 doesn't say what the project asks for

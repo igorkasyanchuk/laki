@@ -114,6 +114,20 @@ test('F17: conflicts by hand: each place picked, a whole side, one to the agent;
   assert.equal(g(ws.path, 'status', '--porcelain'), '')
   assert.deepEqual([existsSync(join(ws.path, 'gone.txt')), [...readFileSync(join(ws.path, 'pic.bin'))]], [false, [0, 2]])
 
+  // R46: a line of the file's own that looks like a conflict's end stays; one left of a conflict is still refused
+  const doc = (top: string) => `${top}\n\nkeep\nkeep\nkeep\n\n>>>>>>> quoted\nTitle\n=======`
+  write(rig.repo, 'doc.md', doc('0')), commit(rig.repo, 'doc'), g(ws.path, 'merge', '-q', base)
+  write(rig.repo, 'doc.md', doc('main')), commit(rig.repo, 'doc main')
+  write(ws.path, 'doc.md', doc('mine')), commit(ws.path, 'doc mine')
+  fails(ws.path, 'merge', base)
+  const m = await read('doc.md')
+  assert.deepEqual([m.whole, m.own], [undefined, ['>>>>>>> quoted']])
+  const picked = takeParts(parseConflict(m.text, m.swap, m.own)!, ['mine'])!
+  assert.equal(picked, doc('mine'))
+  await assert.rejects(apply({ path: 'doc.md', was: m.was, text: `${picked}\n>>>>>>> ${base}\n` }), /still has conflict markers/)
+  assert.deepEqual(await apply({ path: 'doc.md', was: m.was, text: picked }), { left: 0 })
+  await rig.rpc('wsUpdate', { ws: ws.id, how: 'continue' })
+
   // a rebase: Mine is your branch though git calls it theirs, and the branch is named
   write(rig.repo, 'list.txt', list('main 2', 'main'))
   commit(rig.repo, 'main again')
