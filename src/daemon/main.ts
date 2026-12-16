@@ -107,6 +107,7 @@ import { envNames, envPreWrap, envStash } from './envKeys.ts'
 import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
+import { type Follower, followNew, followsOff } from './botFollow.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
@@ -355,6 +356,7 @@ const api = {
   botBatchStep: (p: Parameters<typeof botBatch.botBatchStep>[0]) => botBatch.botBatchStep(p), // A19: its Batches row's profile, model, effort
   botBatchRetry: (p: Parameters<typeof botBatch.botBatchRetry>[0]) => botBatch.botBatchRetry(p), // held: its failed steps again, or reduce: on with the rest
   botAnswer: (p: { id?: string; ask?: string; n?: number; thread?: string; byClient?: string }, c) => (b => aiAnswer({ id: String(p?.ask ?? ''), n: Number(p?.n), chat: botsMod.botAskChat(b, p?.thread).chat, ...(p?.byClient && (clientBots.clientAsked(p.byClient, b.id), { origin: `${clientsMod.clientName(p.byClient)}'s answer`, client: p.byClient })) }, aiRpcOf(c)))(botsMod.findBot(p?.id)), // X12: a client's answer to a bot's plain question (never a card); yours: aiAnswer's
+  botShowNow: (p: In<typeof botsMod.botShowNow>) => botsMod.botShowNow(p), // R58: its updates now, over its open question
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_remember: a bot's chat's only (call() gives its bot); laki_bot_allow: Never ask, its own chat's, on only from the user's own message
   botThread: (p: In<typeof botsMod.botThread>) => botsMod.botThread(p), // F9: a side thread's new, rename, close, open (the window's)
@@ -436,7 +438,7 @@ const api = {
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p), browserFlowSave: (p: In<typeof core.browserFlowSave>) => core.browserFlowSave(p), // A7: Record in Take over's flow
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
   wsFork: (p: { id: string }) => core.wsFork(p.id),
-  tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, byBot, ...p }: Parameters<typeof core.addTab>[1] & { ws: string; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; byBot?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
+  tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, byBot, follow, ...p }: Parameters<typeof core.addTab>[1] & { ws: string; follow?: Follower; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; byBot?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)
     // an agent's: no command of its own, but a plain one (an orchestrator's dev server, laki new --tab) once you allow it
     // what addTab would refuse (no such workspace, a preset, a model…): before any question
@@ -454,12 +456,13 @@ const api = {
     const parent = core.agentTab(caller) ?? core.agentTab(from)
     const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, parent: parent?.id }) : undefined
     if (fit) {
-      if (p.prompt) core.send({ target: fit.id, text: p.prompt })
+      if (p.prompt) core.send({ target: fit.id, text: p.prompt, follow })
       else resourcesMod.wake(fit.id)
       return { ...fit, reused: true }
     }
     // its tab.new: the agent's (MCP's from alone: its preset unknown; MCP outside Laki and Laki AI say so themselves)
     const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || typeof byBot === 'string') && { helper: true }) }) // U20: a helper
+    if (spec.kind === 'agent') followNew(t, follow, p.prompt)
     core.layoutPlace(t, p.beside, p.edge) // beside a pane, or the one you're on (settings.splitNew)
     if (t.parentTab) resourcesMod.helperTidy(t.parentTab)
     return t
@@ -1840,6 +1843,9 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
     if (method === 'tabNew' && params && typeof params === 'object') params = { ...params, byBot: bot } // U20: a bot's tab is a helper (anyone else's byBot: dropped)
+    // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
+    if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
+    if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')) // its own close: nothing to tell it
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // fake grok: records its args, answers each prompt (no hooks: Laki reads its screen and title), then goes quiet;
-// "ask…" waits on a permission prompt (its title says Action Required) until y; "long N" answers N lines; "tui" goes to
+// "ask…" waits on a permission prompt (its title says Action Required) until y; "long N" answers N lines; "later" goes on by itself 4 s after its answer; "tui" goes to
 // the alternate screen as a full-screen TUI (a title row, its chat in the rows under it, an input box at the bottom),
 // where each answer's line is drawn as a new frame, the chat's older rows scrolled off its top (laki screen --reply)
 // Laki AI over ACP (daemon/aiAcp.ts): `grok agent … stdio` speaks ACP as the acp-agent fake does, its args and env logged
@@ -41,6 +41,7 @@ const draw = () => {
 const turn = t => {
   title('⠋ - Thinking - s - grok')
   if (t.startsWith('ask')) return void ((asking = t), title('⚠ Action Required - s - grok'), process.stdout.write('allow? (y/n)\r\n'))
+  if (t === 'later') setTimeout(() => turn('long 3000'), 4000) // answers, then goes on by itself
   if (t === 'tui') return void ((tui = true), process.stdout.write('\x1b[?1049h'), draw(), title('s - grok'))
   if (tui) chat.push(`> ${t}`)
   const n = Number(/^long (\d+)$/.exec(t)?.[1] ?? 0)

@@ -177,6 +177,8 @@
 .bots-off-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
 /* U10: an open question docked over the composer (BotChat), its answers and Open; a pager past one */
 .bot-dock { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 auto var(--sp-2); width: min(100%, 740px); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--waiting); border-radius: var(--r-m); background: var(--panel); box-shadow: var(--lift-1); }
+.bot-held { display: flex; align-items: center; gap: var(--sp-2); margin: 0 auto var(--sp-1); width: min(100%, 740px); padding: 0 var(--sp-3); color: var(--muted); }
+.bot-held span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-dock-q { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .bot-dock-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .bot-dock-pager { display: inline-flex; align-items: center; gap: var(--sp-1); }

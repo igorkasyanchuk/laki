@@ -599,7 +599,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true /* R58: bots.ts RETRY */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -698,7 +698,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message
     call.error = msg
-    say(t, 'error', msg)
+    if (p.again && !ctl.signal.aborted && !r.calls) (t.chat = t.chat.slice(0, t.chat.findLastIndex(m => m.role === 'user'))), changed(t) // R58: asked again soon
+    else say(t, 'error', msg)
     throw new Error(msg)
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
@@ -741,7 +742,7 @@ export const routeInner: RouteInner = {
   card: async (chat, text, options, act) => (await withLose(act, act.items ?? []), (t => (t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options, act } }), changed(t)))(thread(chat))),
 }
 export const aiWake: BotWake = {
-  ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
+  ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local, undefined, o?.took) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
   stop: chat => void busy.get(chat)?.(),
   busy: chat => busy.has(chat),
   full: () => busy.size >= AI_AT_ONCE,

@@ -2,11 +2,6 @@
 "## Next" (add that heading above the newest version if it isn't there). `npm run dmg` turns "## Next" into the
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
-- Characters you can't see in an added line (a direction override, a zero-width space: Trojan Source) show as their codes in every diff, are the first thing to read with care, and Ship names the files that have them.
-- Risk Hold holds everything: what you queued for the agent, and a workflow, a bot or a scheduled task that goes on from the turn, wait for *Keep* too. *Undo turn* keeps the queue held, closing the card keeps the turn held, and a restart asks again.
-- Resolving conflicts by hand keeps your picks and what you typed in *Edit* when the window closes (Esc, ×) or reloads.
-- Check first and a run condition's command get none of Laki's own environment but PATH, HOME and their like; *Check first* also watches `package.json`, a Makefile and a script named without its extension.
-- Quick check runs with Laki AI off too: it's Apple's model on this Mac, and free. A file you unticked stays out of it whatever its name (spaces, quotes), and a diff finds every file by its real name.
 
 ## Next
 
@@ -38,6 +33,14 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An agent that stops with its own to-dos still open gets one line from Laki: finish them, or say what each one waits on. Once per message of yours, never when it asks you something or is over a spend cap; a quiet row in the Reader says so. Settings › Agents & profiles turns it off.
 - Formatted text (a doc, a web page, an issue) pastes into a prompt box as Markdown: headings, lists, links, tables and code stay. Code and terminal copies paste as they were; ⇧⌘V pastes plain text.
 - A page on this Mac or a private network (Tailscale's too, never an address on the internet) with a self-signed certificate opens in Laki's browser after a card: what's wrong, whose it is and its fingerprint, then *Trust this time*. An agent's browser asks you the same and never trusts one by itself.
+- Characters you can't see in an added line (a direction override, a zero-width space: Trojan Source) show as their codes in every diff, are the first thing to read with care, and Ship names the files that have them.
+- Risk Hold holds everything: what you queued for the agent, and a workflow, a bot or a scheduled task that goes on from the turn, wait for *Keep* too. *Undo turn* keeps the queue held, closing the card keeps the turn held, and a restart asks again.
+- Resolving conflicts by hand keeps your picks and what you typed in *Edit* when the window closes (Esc, ×) or reloads.
+- Check first and a run condition's command get none of Laki's own environment but PATH, HOME and their like; *Check first* also watches `package.json`, a Makefile and a script named without its extension.
+- Quick check runs with Laki AI off too: it's Apple's model on this Mac, and free. A file you unticked stays out of it whatever its name (spaces, quotes), and a diff finds every file by its real name.
+- A bot hears the end of every turn its own message starts, once, in the chat or thread that sent it: an agent asleep, one Laki reads by its screen, a helper it opened or reused. An agent that quits, is closed, stopped or stuck is told too, and so is a message of its taken out of the queue.
+- What a bot still has to hear survives a restart, a model that is down (tried again after 1, 5 and 15 minutes) and a day's spend limit. Behind its open question, *N updates waiting · Show now*.
+- A helper tab isn't put to sleep while a bot still has to read its answer, or while its command runs in the background (20 minutes at most). Grok and Antigravity that go on by themselves show as working.
 
 ## 0.98.0 · Dec 16, 2026
 

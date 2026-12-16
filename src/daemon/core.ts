@@ -81,6 +81,7 @@ import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunn
 import { stuck, stuckScan } from './stuck.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
+import { followGone, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
@@ -254,7 +255,7 @@ export const gitTidyMod: { loose?: (p: Project) => Promise<number> } = {} // B8:
 export const checkHooks: { will?: (tab: Tab) => boolean; prompt?: (tab: Tab, prompt: unknown) => void } = {} // verify.ts': a check follows this turn's end (the app waits for it to notify); A1b: a prompt the agent took (yours pauses Laki's goal)
 // each turn's start (claude's UserPromptSubmit: its first hook, before any edit) and end
 export const turnStarts = new Set<(tab: Tab) => void>()
-export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean }) => void>()
+export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number /* an API error: Laki sends continue in so many ms */ }) => void>()
 // and each turn that stops to ask (a moment after its hook: the menu it draws, askOf's options; none read: none)
 export const turnWaits = new Set<(tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => void>()
 // and each Done check's end (verify.ts say), each change of a workspace's PR (pr.ts prEvents: the pr.* events): Bots' wake-ups
@@ -661,7 +662,6 @@ export function writeHooks() {
   writeFileSync(statusSh, STATUS_SH)
   chmodSync(statusSh, 0o755)
 }
-
 
 const ARGS_REFUSED = /cannot be used with|cannot be used multiple times|unexpected argument|unknown option|unrecognized (option|argument)|error: unknown/i
 
@@ -2745,10 +2745,9 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
     if (t.draft) c.draft = t.draft
     ws.closed = [c, ...(ws.closed ?? [])].slice(0, CLOSED_MAX)
   }
+  followGone(t, rt.get(id)?.status) // a bot that waits on it
   sessions.get(id)?.kill()
-  sessions.delete(id)
-  asleep.delete(id)
-  rt.delete(id)
+  sessions.delete(id), asleep.delete(id), rt.delete(id)
   typedBy.delete(id), treeAgents.delete(id)
   screensMod.screenForget(id) // #S1: its kept screen too
   state.tabs = state.tabs.filter(x => x !== t)
@@ -3994,7 +3993,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       if (state.settings?.contextMeter !== false || state.settings?.costs !== false) setTimeout(() => meterRead(tab, true) && changed(), 1000) // its answer's usage, written by now (both off: none, as meterTick)
       for (const f of turnEnds)
         try {
-          f(tab, { last: last ? String(last) : undefined, limit: r.limit, failed: (p.state === 'failed' || out) && !r.limit }) // this turn's answer: r.last may be an earlier one's
+          f(tab, { last: last ? String(last) : undefined, limit: r.limit, failed: (p.state === 'failed' || out) && !r.limit, ...(r.failed && goesOn && { again: CONTINUE_MS }) }) // this turn's answer: r.last may be an earlier one's
         } catch (e) {
           log(`turn ${tab.id}: ${(e as Error).message}`)
         }
@@ -4007,7 +4006,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
     case 'interrupted':
       r.status = 'idle'
       r.turnFrom = r.waitFrom = r.waited = undefined
-      loopEnd(r)
+      loopEnd(r), followStopped(tab)
       break
   }
   changed()
@@ -4109,7 +4108,7 @@ function interrupted(id: string, s: Session) {
       if (!escEnded(s.screenText(15), agent) || (r.status === 'waiting' && s.ask())) return
       r.status = 'idle'
       r.escAt = r.perm = r.held = r.permCmd = r.permCut = undefined // the ask is over, as every hook but a wait says (turn)
-      changed()
+      followStopped(state.tabs.find(t => t.id === id)), changed()
     }, ms)
 }
 
@@ -4148,6 +4147,7 @@ export function sweepRunning(now = Date.now()) {
     // running (a send it took no turn for: a /command) ends as a quiet screen does
     const native = screen && t.preset !== 'acp' && s ? rootOf(s)?.state : undefined
     if (native === 'working' || native === 'blocked') continue
+    if (screen && !native && s && !s.exited && r?.status === 'idle' && !r.limit && !asleep.has(t.id) && now - s.lastOutput < QUIET && now - (r.idleAt ?? now) > 2000 && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) Object.assign(r, { status: 'running', since: now, done: false }), changed() // R59: at work again (a quiet spell taken for its end, or one it began itself)
     if (screen && !native && s && !s.exited && r && r.status !== 'idle') {
       const asks = ASKS.test(s.title)
       if (asks && r.status === 'running') turn({ tab: t.id, state: 'waiting' })
@@ -4163,7 +4163,7 @@ export function sweepRunning(now = Date.now()) {
       turn({ tab: t.id, state: 'idle' })
       continue
     }
-    r.status = 'idle'
+    if (((r.status = 'idle'), r.escAt)) (r.escAt = undefined), followStopped(t) // an Esc its screen said nothing of
     changed()
     if (t.queue?.length) setTimeout(() => deliver(t.id), 800) // what waited for this turn's end (autoPR's too)
   }

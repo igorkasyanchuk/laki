@@ -1173,6 +1173,15 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             ))}
           </div>
         )}
+        {/* R58: what its workspaces told it since, held behind its question */}
+        {b.waits && !d?.busy && (
+          <div className="bot-held small" role="status">
+            <span title={b.waits.titles.join('\n')}>{`${b.waits.n} update${b.waits.n > 1 ? 's' : ''} waiting: ${b.waits.titles.join(' · ')}`}</span>
+            <button className="link" title="Let it read them now; its question stays open" onClick={() => api.call('botShowNow', { id: b.id }).catch(fail(setErr))}>
+              Show now
+            </button>
+          </div>
+        )}
         {docked?.ask && !d?.busy && (
           <div className="bot-dock" role="region" aria-label={`${b.name} asks`}>
             <span className="bot-dock-q">{docked.ask.questions ? `${docked.ask.questions.length} questions: ${docked.ask.questions[0].text}` : docked.text.split('\n').find(l => l.trim()) ?? 'A question'}</span>

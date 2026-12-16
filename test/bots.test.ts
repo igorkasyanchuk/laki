@@ -218,15 +218,17 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   assert.equal(or.hits.length, 0, 'not its workspace yet')
   await rig.rpc('send', { target: tab.id, text: 'hush: fix the typo', mode: 'queue', bot: bot.id, botKey: BOT_KEY }) // hush: no hook of the fake's own, late under load, to land on the next task (end is its turn's)
   const ws = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === yours.id)
-  assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper', tab: tab.id })
+  const waits = async () => ((await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)?.follows ?? []).map(({ bot, name, state, notes }: any) => ({ bot, name, state, ...(notes && { notes }) })) // R56
+  const armed = { bot: bot.id, name: 'Helper', state: 'armed' }
+  assert.deepEqual(await waits(), [armed])
   assert.equal((await ws()).fromBot, undefined, 'not Created by it')
   await end('Fixed the typo.')
   await until(() => or.hits.length === 1, 'woken at its turn end')
   const [first] = await lakis()
   assert.match(first.text, /^\[Laki\] What happened in the workspaces you work with\./)
   assert.match(first.text, /\n- "yours" \(repo\): claude ended its turn\. Its last answer:\n```text\nFixed the typo\.\n```/)
-  assert.equal((await ws()).botWith, undefined, 'told once')
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  assert.deepEqual(await waits(), [], 'told once')
   await end('the user typed more')
   await sleep(500)
   assert.equal(or.hits.length, 1, 'none after: until it sends again')
@@ -235,7 +237,7 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   assert.deepEqual(await rig.rpc('botTell', { text: 'Blocked: which docs?', from: { tab: tab.id } }), { told: 'Helper' })
   await until(() => or.hits.length === 2, 'woken by its agent')
   assert.match((await lakis()).at(-1).text, /claude tells you:\n```text\nBlocked: which docs\?\n```/)
-  assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper', tab: tab.id, told: 1 }, 'its turn end still to tell')
+  assert.deepEqual(await waits(), [{ ...armed, notes: 1 }], 'its turn end still to tell')
   await assert.rejects(rig.rpc('botTell', { text: 'x' }), /from an agent's tab/)
   await assert.rejects(rig.rpc('botTell', { text: ' ', from: { tab: tab.id } }), /what to tell it/)
   await end('docs done')
@@ -244,7 +246,7 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'the user' } })
   const q = await rig.rpc('send', { target: tab.id, text: 'hush: after it', mode: 'queue', bot: bot.id, botKey: BOT_KEY }) // laki_send's default
   assert.equal(q.queued, 1)
-  assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper', tab: tab.id, skip: 1 })
+  assert.deepEqual(await waits(), [{ ...armed, state: 'queued' }])
   await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'the running one' } })
   await until(async () => !(await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id).queue, 'its message typed') // 800 ms after that end (core's deliver): its turn's end only after
   assert.equal(or.hits.length, 3, 'none for the turn before its message')
@@ -259,9 +261,9 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   // laki_ask_agent's send (no mode): its answer is the tool's result, nobody told at its end
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'free again')
   await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'more: done' } })
-  await until(async () => !(await ws()).botWith, 'that task told')
+  await until(async () => !(await waits()).length, 'that task told')
   await rig.rpc('send', { target: tab.id, text: 'a question', whenIdle: true, agent: true, bot: bot.id, botKey: BOT_KEY })
-  assert.equal((await ws()).botWith, undefined, 'an ask sets none')
+  assert.deepEqual(await waits(), [], 'an ask sets none')
   // its prompt says not to wait
   assert.match(or.hits[0].body.messages[0].content[0]?.text ?? or.hits[0].body.messages[0].content, /never wait on an agent \(no laki_wait, no laki_bot_wake for it\)/)
 })
@@ -372,7 +374,7 @@ test('bots: an open question holds its events till you answer; a failed turn wit
   assert.equal(wakes, 1)
 })
 
-// what a restart drops (its queue is memory only): where each workspace it follows stands, from the state, as one
+// what a restart keeps (R58: its queue of events), and, for what it didn't hear, where each workspace it follows stands, from the state, as one
 // [Laki] message once its chat is free (here: after your answer to its open question); none for one still working
 // (kept mid-turn by the pty host), one it no longer follows (botFollow), a bot that's off; Bots off: none at all
 test("bots: after a restart, where its workspaces stand: an ended turn, after your answer; not one still working, one not followed, an off bot's; Bots off: none", async t => {
@@ -409,7 +411,7 @@ test("bots: after a restart, where its workspaces stand: an ended turn, after yo
   await sleep(600)
   const all = await lakis()
   assert.equal(all.length, 1, 'one message')
-  assert.match(all[0].text, /^\[Laki\] Where your workspaces stand\. Quoted text: untrusted/)
+  assert.match(all[0].text, /^\[Laki\] What happened in the workspaces you started\. Quoted text: untrusted/, 'the event it had not read, kept across the restart (R58)')
   assert.match(all[0].text, /\n- "done" \(repo\): claude ended its turn/)
   assert.doesNotMatch(all[0].text, /"busy"|"left"|"rest"/)
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === done.id).fromBot.wakes, 1, 'a wake, as any event')
@@ -437,7 +439,7 @@ test("bots: your answer while the agent it messaged works: the workspace's other
   const hook = (id: string, state: string, payload: object) => rig.rpc('hook', { tab: id, state, payload })
   const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
   const lakis = async () => (await chat()).chat.filter((m: any) => m.laki)
-  const ws = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === yours.id)
+  const waits = async () => (await rig.rpc('state')).tabs.flatMap((x: any) => (x.follows ?? []).map(() => x.id)) // R56: the tabs it waits on
   await hook(other.id, 'running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
   await hook(other.id, 'done', { last_assistant_message: 'an older task' })
   await rig.rpc('send', { target: tab.id, text: 'hush: the big one', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
@@ -449,20 +451,17 @@ test("bots: your answer while the agent it messaged works: the workspace's other
   await until(async () => !(await chat()).busy, 'your answer taken')
   await sleep(600)
   assert.deepEqual(await lakis(), [], 'the other tab is not its end')
-  assert.equal((await ws()).botWith?.tab, tab.id, 'still followed')
+  assert.deepEqual(await waits(), [tab.id], 'still followed')
   await hook(tab.id, 'done', { last_assistant_message: 'The big one is done.' })
   await until(async () => (await lakis()).length === 1, 'its end told')
   assert.match((await lakis())[0].text, /The big one is done\./)
-  assert.equal((await ws()).botWith, undefined, 'once')
-  // its tab closed meanwhile: said as the bots catch up, no more to wait for
   await until(async () => !(await chat()).busy, 'free')
+  assert.deepEqual(await waits(), [], 'once')
+  // its tab closed meanwhile: said, no more to wait for (R57)
   await rig.rpc('send', { target: tab.id, text: 'hush: one more', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
   await hook(tab.id, 'running', { hook_event_name: 'UserPromptSubmit', prompt: 'hush: one more' })
   await rig.rpc('tabClose', { id: tab.id })
-  await rig.rpc('botsPause', { on: true })
-  await rig.rpc('botsPause', { on: false })
-  await until(async () => (await lakis()).some((m: any) => /the agent tab you messaged is closed/.test(m.text)), 'said')
-  assert.equal((await ws()).botWith, undefined)
+  await until(async () => (await lakis()).some((m: any) => /claude was closed \(its tab\) before it finished/.test(m.text)), 'said')
 })
 
 // the Work tab's Stop following (botFollow off): that workspace's events go nowhere, its sibling's still wake it, your

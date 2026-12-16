@@ -4157,7 +4157,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   agent may do it only to the helper tabs it opened (`laki tab --reuse` sends a new task to an idle or asleep one of them
   instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). A helper (a tab an agent opens
   in its own workspace, or a bot opens) you never typed in sleeps 5 minutes after its turn ends (Settings › Resources ›
-  *Helpers after*), its chat kept; in the tab bar the finished ones fold behind a *+N* chip beside their agent's tab
+  *Helpers after*), its chat kept (not while a bot still has to read its answer, nor while its command runs in the background, 20 minutes at most); in the tab bar the finished ones fold behind a *+N* chip beside their agent's tab
   (one that asks, works or is selected stays out), whose menu opens, promotes to a tab of its own or puts to sleep each,
   and closes the finished ones. `laki consult <ws> [--preset
   claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,

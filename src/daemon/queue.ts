@@ -17,6 +17,7 @@ import { hostUp, toHost } from './hosts.ts'
 import { limitReset } from './limits.ts'
 import { memoryFirst } from './agentCmd.ts'
 import { riskGate } from './phone.ts'
+import { followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
 import { save } from './stateSave.ts'
 import { widgetEvent } from './widgets.ts'
 // ---------- typing into agents, queue
@@ -83,7 +84,7 @@ export function textFor(tab: Tab, text: string): string | Promise<string> {
 // what it reads must not run a shell command or answer a permission prompt)
 // steer: the user's own follow-up from the app (Send later, Reader, a reply, a review comment): with its profile's Send into
 // the running turn it goes in now; Laki's own sends (PR fixes, workflows, laki ask, schedules) keep turn boundaries: queued
-export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean }) {
+export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean; follow?: Follower /* a bot's: told of its turn's end (botFollow.ts) */ }) {
   const tab = resolveTarget(p.target)
   if (p.vars) p = { ...p, text: varsIn(tab, p.text) } // an action's: its {{branch}}… now, queued or not
   if (p.agent && !tracked(tab)) throw new Error(`${tab.name} isn't an agent: an agent's messages go to agents only (ask the user to run it there)`)
@@ -100,6 +101,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
   if (tracked(tab) && capOver(tab.workspace)) {
     // over its workspace's spend cap (cap.ts): it waits in the queue until you add to the cap or remove it
     tab.queue = [...(tab.queue ?? []), p.text]
+    followOn(tab, p.follow, p.text, woke)
     save()
     changed()
     return { tab: tab.id, queued: tab.queue.length, over: true }
@@ -110,12 +112,14 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     // unless it asks something, hit a limit, is waking, or has a queue (that goes first, in order)
     if (p.steer && r.status === 'running' && !r.limit && !woke && !tab.queue?.length && steerable(tab)) {
       typeInto(s!, textFor(tab, p.text)) // not woke: its live session
+      followOn(tab, p.follow)
       changed()
       return { tab: tab.id, sent: true, steered: true }
     }
     if (r.status !== 'idle' || r.limit || tab.queue?.length || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
       if (!tab.queue?.length) delete tab.queueHeld // a new queue: not held by an old Stop all
       tab.queue = [...(tab.queue ?? []), p.text]
+      followOn(tab, p.follow, p.text, woke)
       save()
       changed()
       return { tab: tab.id, queued: tab.queue.length }
@@ -123,6 +127,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
   }
   typeInto(s!, textFor(tab, noteFirst(tab, p.text))) // woken ones are running: queued above
   promptTyped(tab, p.text)
+  followOn(tab, p.follow)
   if (tracked(tab)) r.status = 'running'
   changed()
   return { tab: tab.id, sent: true }
@@ -142,6 +147,7 @@ export async function sendMode(p: Parameters<typeof send>[0], mode: (typeof SEND
   const busy = r.status === 'running' && !r.limit && !asleep.has(tab.id) && !!s && !s.exited && !capOver(tab.workspace)
   if (mode === 'queue' || !busy) return send({ ...p, whenIdle: true })
   if (mode === 'steer' && steerable(tab)) return send({ ...p, whenIdle: true, steer: true }) // a queue ahead of it: queued after it, as it says
+  followInterrupt(tab, p.follow)
   input(tab.id, '\x1b')
   for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
   // its end not seen yet (codex says none on an Esc: sweepRunning's), or it asks something now: queued, it goes as the
@@ -173,6 +179,7 @@ export function deliver(id: string) {
   if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace) || inFlight.has(id) || riskGate.held?.(id)) return false // held: Risk Hold's Keep delivers (turns.ts)
   const msg = tab.queue.shift()!
   if (!tab.queue.length) delete tab.queue
+  followTyped(tab, msg)
   save()
   wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
   const note = r.noteDue
@@ -187,6 +194,7 @@ export function deliver(id: string) {
 function undelivered(tab: Tab, s: Session, msg: string, note?: string) {
   if (!state.tabs.includes(tab)) return
   tab.queue = [msg, ...(tab.queue ?? [])]
+  followBack(tab, msg)
   const r = rtOf(tab.id)
   if (note) r.noteDue ??= note
   const up = sessions.get(tab.id)
@@ -273,7 +281,9 @@ export const dndTick = () => void (state.dnd && !dndOn() && dndEnd())
 
 export function clearQueue(target: string) {
   const tab = resolveTarget(target)
+  const was = tab.queue ?? []
   delete tab.queue
+  followQueue(tab, was, [])
   delete tab.queueHeld
   save()
   changed()
@@ -292,6 +302,7 @@ export function queueSet(p: { tab: string; queue: unknown; was: unknown }) {
   if (q.length && !tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
   if (q.length) tab.queue = q
   else delete tab.queue
+  followQueue(tab, was, q)
   save()
   changed()
   return { queue: q }

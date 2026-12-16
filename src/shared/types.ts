@@ -568,7 +568,7 @@ export type Workspace = {
   fromTab?: string // …and that agent's tab (the one that ran laki new): Created by on the worker, its asks in that tab
   suggests?: Suggestion[] // #5: tasks its agents suggested (laki suggest, daemon/suggest.ts): the open ones' cards, the answered kept to refuse again
   client?: string // T1: the trusted client (an app outside Laki: laki client) that started it, by its name then: Created by
-  botWith?: { id: string; name: string; tab?: string; skip?: number; told?: number } // Bots: a bot that messaged its agent (tab) and didn't start it: told of that tab's next turn end or question, once (bots.ts botSent: skip, the ends before its message's turn; told, its agent's laki_tell_bot)
+  botWith?: { /* before R56: each tab's follows now (bots.ts botsWire takes it over) */ id: string; name: string; tab?: string; skip?: number; told?: number } // Bots: a bot that messaged its agent (tab) and didn't start it: told of that tab's next turn end or question, once (bots.ts botSent: skip, the ends before its message's turn; told, its agent's laki_tell_bot)
   fromBot?: { id: string; name: string; thread?: string /* F9: started from that thread of its: its events wake that one */; wakes?: number; stopped?: true; unfollowed?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it; unfollowed: you stopped following it here (the bot's Work tab), your messages don't bring it back, Follow again does
   autoArchived?: number // the merged PR it was archived for (settings.archiveMerged): once, so an Undo stays
   touchedAt?: number // settings.archiveIdle's: the last look it saw, or when it was restored (ms)
@@ -800,7 +800,11 @@ export const GOAL_SAYS: Record<GoalState, string> = { working: 'working', paused
 export type SignedOutView = { agent: string; step: 'out' | 'opened' | 'in'; account?: string; waiting?: boolean; at: number }
 // X26: a finished turn held until you say (turns.ts): the line, masked, why; its trees before and after, for Undo turn
 export type RiskHeld = { file: string; line: string; reason: string; at: number; before: string; after: string }
+// R56: a bot waits for the end of the turn its message starts here (daemon/botFollow.ts). msg: the queued message (a hash of it); woke: it waits for
+// the tab to wake; notes: its agent's laki_tell_bot so far
+export type BotFollow = { id: string; bot: string; name: string; thread?: string; state: 'queued' | 'armed' | 'told'; msg?: string; woke?: true; at: number; notes?: number }
 export type Tab = {
+  follows?: BotFollow[]
   riskHeld?: RiskHeld // R50: kept across a restart; gone as you keep or undo it, or its next turn starts
   id: string
   workspace: string
@@ -1595,7 +1599,10 @@ export const BOT_SENDS = 50 // a day, to other bots
 export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
 export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
-export type BotView = Bot & { quietTill?: string /* K5, L7: quiet or snoozed now, till then */; spentDay?: number /* L4: today's spend, its asks and its workspaces' (cap.ts botSpent) */; capDay?: number /* with today's raise */; batches?: BotBatchView[] /* W8: its batches going, and the last one ended */; procs?: BotProc[] /* laki_bot_run background's: at work, and the last ended */; claudeToken?: 'needed' | 'set' /* its sandboxed claude's sign-in (claudeSignIn.ts): none yet, or its token; none needed: unset */; state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
+// R58: one that holds its bot's updates till it's answered: not a tidy-up card (a tab, a to-do, a memory line to remove,
+// a workspace to archive), which Laki does whenever you say, other messages after it or not
+export const askHolds = (m: AiMsg) => askOpen(m) && !['tab', 'todo', 'memory', 'archive'].includes(m.ask!.act?.kind ?? '')
+export type BotView = Bot & { waits?: { n: number; titles: string[] } /* R58: updates behind its open question (botShowNow) */; quietTill?: string /* K5, L7: quiet or snoozed now, till then */; spentDay?: number /* L4: today's spend, its asks and its workspaces' (cap.ts botSpent) */; capDay?: number /* with today's raise */; batches?: BotBatchView[] /* W8: its batches going, and the last one ended */; procs?: BotProc[] /* laki_bot_run background's: at work, and the last ended */; claudeToken?: 'needed' | 'set' /* its sandboxed claude's sign-in (claudeSignIn.ts): none yet, or its token; none needed: unset */; state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
 // a bot's command in the background (botWork.ts botShell): exit once it ended ('stopped': yours or its Stop)
 export type BotProc = { pid: number; cmd: string; at: number; exit?: number | string; end?: number; adopted?: true } // adopted: R29, left running by a daemon that was killed, taken back
 export type BotToolTest = { ok: true; ms: number; tools: { name: string; description?: string; readOnly?: true /* it says it only reads: a hint, never a permission */ }[] } // botToolTest: what one of its MCP servers has, 100 at most
@@ -2257,7 +2264,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 371
+export const API = 372
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

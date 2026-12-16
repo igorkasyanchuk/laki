@@ -70,10 +70,8 @@ gets `Workspace.fromBot { id, name }` (`botMade`). `ponytail:` what it reads (`l
 core's hooks for the moments a workspace changes: `turnEnds` (a turn's end, a usage limit, an error; a clean end with a Done
 check to follow (`checkHooks.will`, not a goal's tab: the goal checks it, no Done check runs): its answer is held for it, a tick later), `turnWaits` (the agent asks the user), `checkEnds` (verify.ts
 `say`: passed, failed, over to you) and `prChanges` (pr.ts `prEvents`, the extensions' pr.* events: opened, checks
-failed or passed, a review, merged, closed). Only for a workspace with `fromBot`, or `botWith` (a bot's send to a workspace
-it didn't start, `botSent` from botWork.ts `botCalled`: that tab's next turn end, question or Done check end is told
-once (`event`'s end: done, ask; a failed check's working keeps it), no `wakes` counted; `skip`: the ends before its
-message's own turn, a send queued behind a running one; its agent's tells capped at 5 a task, `told`; the bot's prompt says not to wait on an agent, no `laki_wait` nor
+failed or passed, a review, merged, closed). Only for a workspace with `fromBot`; and for a tab it sent something to,
+wherever that is, by a follow (below), no `wakes` counted; its agent's tells capped at 5 a task, `told`; the bot's prompt says not to wait on an agent, no `laki_wait` nor
 `laki_bot_wake` for it), its bot there and on, Bots on. An agent tells its workspace's bot itself with `laki_tell_bot`
 (`laki bot tell <text>`, `botTell`: its own tab by `from`; none works with it: refused), a line of the same queue: an event
 line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what
@@ -95,9 +93,9 @@ answer taken as it is; meanwhile (`doneAsked`) the view's `last` drops the `Done
 the answer, not the line asked about; Stop (`botStop`: `botQuiet`) drops its events and stops following all of
 them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0. botSystem tells it a
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
-After a restart (the queue is memory only): `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a
+After a restart: `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a
 question open, reads where each workspace it follows stands from the state (a pty-host-kept tab mid-turn reads running:
-none for it; of one it only messaged, `botWith.tab` alone, or another idle tab would end the follow; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
+none for it; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
 one `stand` line each, skipping one with events already queued; a message of only those heads `Where your workspaces
 stand`. The Work tab (Bots.tsx `BotWork`) lists the view's workspaces with its `fromBot`, by project: the sidebar
 row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> of WAKE_MAX` (shared) or stopped,
@@ -336,3 +334,20 @@ artifacts, workspaces, vault, on, off, rm; `laki plan --bot <name>` (`bot:<id>`:
 agent's, a client's or remote access). `botSet`'s level, folders, sites and Never ask: the window's alone (call()).
 
 Later additions (R11 on: fresh chats, done, Workspaces at once, Pause all, threads, teams, suggestions…): [bots-more.md](bots-more.md).
+
+**Follows** (R56, `botFollow.ts`, `Tab.follows`: `BotFollow { id, bot, name, thread?, state, msg?, at }`): a bot's `send`,
+`tabNew` (opened or reused) or queued message makes one on that tab, for the chat or thread it came from: `queued` (its
+message waits, known by a hash, `msg`; an edit keeps it), `armed` (typed: the next turn end, question, Done check end,
+exit, close, Esc or stuck notice is its), `told` (its event is queued, not read yet). One event, however the turn ended: by a hook, by
+its screen, asleep and woken. A queued message removed by you is told. Gone once a turn of the bot read the event
+(`followsRead`), it was stopped, or it closed the tab itself (`followsOff`). `Workspace.botWith` (older) becomes one as
+it loads.
+
+**What it hasn't read** (R57, bots.ts `Ev`, `pending`): `<bot>/events.json` (0600, the words masked as in its chat), written before a wake and
+emptied of an event once a turn read it (`evDone`). A wake that failed (no model, the network) leaves nothing in the chat and tries again
+after 1, 5 and 15 minutes (`RETRY`, `LAKI_BOT_RETRY_MS`), then says so; past its day's spend it waits for the next day
+(`botsNewDay`). A usage limit or an error Laki sends *continue* for is told as still working, its end once it's real.
+
+**Behind a question** (R58): only cards that wait on your answer hold its events (types.ts `askHolds`: not a to-do's, a
+memory's, a tab's or an archive's), and only in that chat. `BotView.waits { n, titles }` draws *N updates waiting: … ·
+Show now* over the composer; `botShowNow { id }` (GATES: the user's) lets one wake through, the question left open.

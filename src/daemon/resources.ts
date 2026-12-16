@@ -18,6 +18,8 @@ import { ranOf, scriptLog } from './scriptLogs.ts'
 import { gitFacts } from './gitTidy.ts'
 import { buildSweep } from './buildOut.ts'
 import { Session } from './session.ts'
+import { meterView } from './meters.ts'
+import { BG_MS } from './stuck.ts'
 import { widgetEvent } from './widgets.ts'
 import type { turnsDrop, turnsKept } from './turns.ts'
 import { safeOn } from './safe.ts'
@@ -325,11 +327,18 @@ export function helperFit(ws: string, o: { preset: string; name?: string; model?
   return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && isLive(t) && tabStatus(t.id) === 'idle' && !t.queue?.length && !rt.get(t.id)?.limit)
 }
 export function helperTidy(parent: string, now = Date.now()) {
-  const idle = helpersOf(parent).filter(t => !t.userTouched && !asleep.has(t.id) && tabStatus(t.id) === 'idle' && !t.queue?.length && !cantSleep(t))
+  const idle = helpersOf(parent).filter(t => !t.userTouched && !asleep.has(t.id) && tabStatus(t.id) === 'idle' && !t.queue?.length && !cantSleep(t) && !stillNeeded(t, now))
   for (const t of idle.sort((a, b) => (a.usedAt ?? 0) - (b.usedAt ?? 0)).slice(0, Math.max(0, idle.length - HELPERS))) {
     const s = sessions.get(t.id)
     if (s && !s.exited) toSleep(t, s), log(`helper ${t.id} of ${parent} asleep: more than ${HELPERS} idle (${Math.round((now - (t.usedAt ?? now)) / 60000)} min unused)`)
   }
+}
+// R59: asleep it would lose something: a bot hasn't read its result yet (botFollow.ts; a day at most), or its chat left a
+// command running in the background, which its process' end kills (BG_MS at most: a watcher never ends)
+function stillNeeded(t: Tab, now: number) {
+  if (t.follows?.some(f => now - f.at < 86_400_000 && state.bots?.some(b => b.id === f.bot && !b.off))) return true
+  const r = rt.get(t.id)
+  return now - (r?.endAt ?? r?.idleAt ?? now) < BG_MS && !!meterView(t).background?.now.length
 }
 function cantSleep(t: Tab) {
   const r = rt.get(t.id)
@@ -345,7 +354,7 @@ function sleepy(t: Tab, now: number) {
   const min = t.helper && !t.userTouched && help > 0 && all > 0 ? Math.min(help, all) : all // U20: a helper you never touched: sooner
   const s = sessions.get(t.id)
   const ws = state.workspaces.find(w => w.id === t.workspace)
-  return !!(min > 0 && s && !s.exited && !asleep.has(t.id) && !s.attachedClients().length && !cantSleep(t) && now - Math.max(rt.get(t.id)?.idleAt ?? now, s.lookedAt) > min * 60000 && ws && !ws.archived && !ws.autoFix && !ws.autoReview && !ws.autoMerge)
+  return !!(min > 0 && s && !s.exited && !asleep.has(t.id) && !s.attachedClients().length && !cantSleep(t) && !stillNeeded(t, now) && now - Math.max(rt.get(t.id)?.idleAt ?? now, s.lookedAt) > min * 60000 && ws && !ws.archived && !ws.autoFix && !ws.autoReview && !ws.autoMerge)
 }
 export async function sleepTick(now = Date.now()) {
   suspendSync() // a restart's tab started by a look (restoreNow): its workspace resumed here

@@ -1,0 +1,203 @@
+// R56 to R58: a bot waits on an agent's tab for its message's turn to end (daemon/botFollow.ts), and what it hears is kept
+// till a turn of its has read it (bots.ts' events)
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+
+const call = (name: string, args: object) => reply({ content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+async function world(t: TestContext, env: Record<string, string> = {}, answer?: (body: any) => object) {
+  const or = await openrouter(t, [], answer ?? (() => or.answers.shift() ?? reply({ content: 'Seen.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_QUIET_MS: '700', LAKI_BOT_RETRY_MS: '300,300,300', ...env } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const tabs = async () => (await rig.rpc('state')).tabs
+  const chatOf = (thread?: string) => rig.rpc('aiState', { chat: `bot:${bot.id}${thread ? `:${thread}` : ''}` })
+  const lakis = async (thread?: string) => (await chatOf(thread)).chat.filter((m: any) => m.laki).map((m: any) => m.text as string)
+  const heard = async (n: number, thread?: string) => {
+    await until(async () => (await lakis(thread)).length >= n && !(await chatOf(thread)).busy, `${n} from Laki`)
+    return (await lakis(thread)).slice(n - 1).join('\n')
+  }
+  const waits = async () => (await tabs()).flatMap((x: any) => (x.follows ?? []).map((f: any) => `${x.id} ${f.state}`))
+  const agent = async (preset: string, name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset, name })
+    const tab = await until(() => rig.tab(ws.id), 'its agent')
+    await until(async () => /> $/m.test(await rig.screen(tab.id)) && (await tabs()).find((x: any) => x.id === tab.id).status === 'idle', `${name} up`)
+    return { ws: ws.id as string, tab: tab.id as string }
+  }
+  const hook = (tab: string, state: string, payload: object) => rig.rpc('hook', { tab, state, payload })
+  const turn = (tab: string) => hook(tab, 'running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
+  const end = (tab: string, last: string) => hook(tab, 'done', { last_assistant_message: last })
+  const send = (target: string, text: string, more = {}) => rig.rpc('send', { target, text, mode: 'queue', ...as, ...more })
+  return { or, rig, p, bot, as, tabs, chatOf, lakis, heard, waits, agent, hook, turn, end, send }
+}
+
+test('R56: an agent asleep, claude by its hooks and grok by its screen: one wake, at the end of the turn its message starts', async t => {
+  const { or, rig, agent, send, heard, waits } = await world(t)
+  for (const [i, preset] of (['claude', 'grok'] as const).entries()) {
+    const { tab } = await agent(preset, preset)
+    if (preset === 'grok') await rig.rpc('send', { target: tab, text: 'hello' }), await until(async () => /answer: hello/.test(await rig.screen(tab)) && (await rig.tab(tab))?.status !== 'running', 'its chat')
+    await until(() => rig.rpc('tabSleep', { tab }).catch(() => false), `${preset} asleep`, 15000)
+    const r = await send(tab, `do ${preset} things`)
+    assert.equal(r.queued, 1)
+    assert.deepEqual(await waits(), [`${tab} queued`])
+    const said = await heard(i + 1)
+    assert.match(said, new RegExp(`"${preset}" \\(repo\\): ${preset} ended its turn`))
+    await sleep(1500)
+    assert.equal(or.hits.length, i + 1, `${preset}: once`)
+    assert.deepEqual(await waits(), [])
+  }
+})
+
+test("R56: a new tab's prompt and a reused tab's are waited on as a send is; three tabs at once each wake it in the thread that asked; a message taken out of the queue is told", async t => {
+  const { or, rig, p, bot, as, agent, send, turn, end, heard, lakis, waits, chatOf } = await world(t)
+  const { ws, tab } = await agent('claude', 'yours')
+  const made = await rig.rpc('tabNew', { ws, preset: 'claude', prompt: 'look at it', name: 'helper', ...as })
+  assert.match(await heard(1), /claude ended its turn\. Its last answer:\n```text\nanswer: look at it/)
+  const again = await rig.rpc('tabNew', { ws, preset: 'claude', prompt: 'and again', name: 'helper', reuse: true, ...as })
+  assert.deepEqual([again.id, again.reused], [made.id, true])
+  assert.match(await heard(2), /answer: and again/)
+  assert.equal(or.hits.length, 2)
+
+  // from a side thread, to three tabs of one workspace: each told there, whatever the order
+  or.answers.push(reply({ content: 'A plan.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'a plan' })
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Cart' })
+  const three = [tab, made.id, (await rig.rpc('tabNew', { ws, preset: 'claude', name: 'c' })).id]
+  await until(async () => /> $/m.test(await rig.screen(three[2])), 'the third up')
+  or.answers.push(...three.map((x, i) => call('laki_send', { target: `${ws}/${x}`, text: `hush: part ${i}` })), reply({ content: 'Sent.' }))
+  await rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'all three' })
+  assert.deepEqual((await waits()).sort(), three.map(x => `${x} armed`).sort())
+  for (const x of three) await turn(x)
+  for (const [n, i] of [2, 0, 1].entries()) {
+    await end(three[i], `part ${i} is done`)
+    assert.match(await heard(n + 1, th.id), new RegExp(`part ${i} is done`))
+  }
+  assert.equal((await lakis()).length, 2, 'none of it in the main chat')
+  assert.deepEqual(await waits(), [])
+
+  // queued behind the user's turn: that end is told to nobody; taken out of the queue: told
+  await turn(tab)
+  await send(tab, 'hush: later')
+  await rig.rpc('queueSet', { tab, queue: ['hush: later, please'], was: ['hush: later'] })
+  assert.deepEqual(await waits(), [`${tab} queued`], 'edited: the same one')
+  await rig.rpc('queueSet', { tab, queue: [], was: ['hush: later, please'] })
+  assert.match(await heard(3), /"yours" \(repo\): claude: your queued message was removed by the user before its agent got it/)
+  assert.deepEqual(await waits(), [])
+  await end(tab, "the user's own")
+  await sleep(500)
+  assert.equal((await lakis()).length, 3)
+  assert.equal((await chatOf()).busy, false)
+  assert.ok(p.id)
+})
+
+test("R56, R57: a restart mid-turn: told once it ends; the agent's process killed, Esc, and its tab closed: told once each, over", async t => {
+  const { or, rig, agent, send, turn, end, heard, waits, lakis } = await world(t)
+  const { tab } = await agent('claude', 'yours')
+  await send(tab, 'hush: the big one')
+  await turn(tab)
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await rig.start()
+  assert.deepEqual(await waits(), [`${tab} armed`])
+  await sleep(500)
+  assert.equal(or.hits.length, 0, 'still at work')
+  await end(tab, 'The big one is done.')
+  assert.match(await heard(1), /The big one is done\./)
+
+  const { tab: two } = await agent('claude', 'theirs')
+  await send(two, 'slow one')
+  await until(async () => (await rig.screen(two)).includes('esc to interrupt'), 'at work')
+  await sleep(200)
+  await rig.rpc('input', { tab: two, data: '\x1b' })
+  assert.match(await heard(2), /claude was stopped \(Esc\) before it finished/)
+  assert.deepEqual(await waits(), [])
+
+  await send(two, 'slow two')
+  await until(async () => /slow two[^]*esc to interrupt/.test(await rig.screen(two)) && (await rig.rpc('state')).tabs.find((x: any) => x.id === two).status === 'running', 'at work again')
+  const pid = (await rig.rpc('resources')).tabs.find((x: any) => x.tab === two).procs.find((x: any) => /fakes\/claude|claude/.test(x.cmd)).pid
+  execFileSync('kill', ['-9', String(pid)])
+  assert.match(await heard(3), /claude stopped: its process ended mid-turn/)
+  assert.deepEqual(await waits(), [])
+  await sleep(500)
+  assert.equal((await lakis()).length, 3)
+})
+
+test('R57: an API error Laki continues after, and a usage limit, are told on the way; the end once', async t => {
+  const { rig, agent, send, heard, waits, lakis } = await world(t, { LAKI_CONTINUE_MS: '1200' })
+  await rig.rpc('settingsSet', { continueOnError: true })
+  const { tab } = await agent('claude', 'yours')
+  await send(tab, 'apierror please')
+  assert.match(await heard(1), /claude stopped on an API error; Laki sends continue in 1 s/)
+  assert.deepEqual(await waits(), [`${tab} armed`])
+  assert.match(await heard(2), /claude ended its turn\. Its last answer:\n```text\nanswer: continue/)
+  assert.deepEqual(await waits(), [])
+  await send(tab, 'limit please')
+  assert.match(await heard(3), /claude hit its usage limit; Laki goes on with it at \d\d:\d\d/)
+  assert.deepEqual(await waits(), [`${tab} armed`])
+  await rig.rpc('watchLimits', { now: Date.now() + 3 * 3600_000 })
+  assert.match(await heard(4), /answer: continue/)
+  await sleep(400)
+  assert.equal((await lakis()).length, 4)
+})
+
+test('R58: what it hears waits behind its question, shown and let through; not behind a tidy-up card; a model that fails is asked again; a day over its spend and a restart lose none', async t => {
+  let down = 0
+  const { or, rig, bot, agent, send, turn, end, heard, lakis, waits, chatOf } = await world(t, {}, () => (down-- > 0 ? { status: 500, error: { message: 'down' } } : (or.answers.shift() ?? reply({ content: 'Seen.' }))))
+  const { ws, tab } = await agent('claude', 'yours')
+  const spare = (await rig.rpc('tabNew', { ws, preset: 'none', cmd: 'cat' }).catch(() => rig.rpc('tabNew', { ws }))).id
+  const view = async () => (await rig.rpc('state')).bots[0]
+  const task = async (last: string) => (await send(tab, `hush: ${last}`), await turn(tab), await end(tab, last))
+  // a tidy-up card: nothing waits behind it, and it's still there to answer
+  or.answers.push(call('laki_remove', { kind: 'tab', id: spare }), reply({ content: '' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'remove that tab' })
+  const card = (await chatOf()).chat.findLast((m: any) => m.ask)
+  assert.equal(card.ask.act.kind, 'tab')
+  await task('one')
+  assert.match(await heard(1), /one/)
+  assert.equal((await chatOf()).chat.find((m: any) => m.ask?.id === card.ask.id).ask.picked, undefined)
+  await rig.rpc('aiAnswer', { id: card.ask.id, n: 1, chat: `bot:${bot.id}` })
+  // a question: they wait, shown; Show now lets them through
+  or.answers.push(call('laki_ask', { question: 'Which one?', options: ['A', 'B'] }), reply({ content: '' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'ask me' })
+  await task('two')
+  await until(async () => (await view()).waits?.n === 1, 'it waits, said')
+  assert.deepEqual((await view()).waits.titles, ['"yours" (repo): claude ended its turn'])
+  assert.equal((await lakis()).length, 1)
+  // kept across a restart, in a file of its own
+  const file = join(rig.data, 'bots', bot.id, 'events.json')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.match(readFileSync(file, 'utf8'), /two/)
+  await rig.stop()
+  await rig.start()
+  await until(async () => (await view()).waits?.n === 1, 'still waiting')
+  await rig.rpc('botShowNow', { id: bot.id })
+  assert.match(await heard(2), /two/)
+  await until(() => !existsSync(file), 'read')
+  assert.equal((await view()).waits, undefined)
+  await rig.rpc('botAsk', { id: bot.id, text: 'never mind' })
+  // the model down twice: asked again, its chat none the wiser; down for good: said once
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.status === 'idle', 'its agent back')
+  down = 2
+  await task('three')
+  assert.match(await heard(3), /three/)
+  assert.equal((await chatOf()).chat.filter((m: any) => m.role === 'error').length, 0)
+  down = 4
+  await task('four')
+  await until(async () => (await chatOf()).chat.filter((m: any) => m.role === 'error').length === 1, 'said')
+  assert.deepEqual(await waits(), [])
+  // over its spend a day: held, and told the next day
+  await rig.rpc('botSet', { id: bot.id, cap: 0.01 })
+  const n = (await lakis()).length
+  await task('five')
+  await until(async () => (await chatOf()).chat.some((m: any) => /a day.*until then/.test(m.text)), 'said once')
+  assert.equal((await lakis()).length, n)
+  await rig.rpc('botSet', { id: bot.id, cap: null })
+  await rig.rpc('scheduleTick', { now: Date.now() + 61_000 })
+  await task('six')
+  assert.match(await heard(n + 1), /five[^]*six/)
+})

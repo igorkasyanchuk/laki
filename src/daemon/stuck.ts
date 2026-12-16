@@ -2,10 +2,11 @@
 // the workspace's fromTab: Created by). Why it stopped and the next step go into the lead's own chat (queued for its
 // turn's end, as Laki's own sends are), on the worker's tab view (stuck: laki wait's line, the workers dock's row), and
 // in the workspace's log. Once per stretch: the key (its kind and the turn it hit) is kept on the tab (state.json), so a
-// restart doesn't say it again; a Stop you pressed, a clean end or a tab you closed never counts
+// restart doesn't say it again; a Stop you pressed, a clean end or a tab you closed never counts. R57: a bot that waits on it is told the same way
 import type { Tab, TabStuck } from '../shared/types.ts'
 import { log, rtOf, save, send, sessions, state, tracked, wsLog } from './core.ts'
 import { meterView } from './meters.ts'
+import { followHooks } from './botFollow.ts'
 
 export const SILENT_MS = Number(process.env.LAKI_STUCK_SILENT_MS) || 10 * 60_000 // no output, or retrying an API error, this long
 export const BG_MS = Number(process.env.LAKI_STUCK_BG_MS) || 20 * 60_000 // its turn ended with a background task still running
@@ -39,15 +40,18 @@ export function stuckWords(t: Tab, kind: TabStuck['kind'], o: { reset?: number; 
 // a worker's stuck stretch: on its view, then told to its lead once (key: the kind and the turn it hit)
 export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuckWords>[2] = {}) {
   const ws = state.workspaces.find(w => w.id === t.workspace)
-  if (!ws?.fromTab || !tracked(t)) return // no lead: the user's own workspace, told as before
+  // R57: a bot that waits on it (botFollow.ts) hears of it too; a limit and a failed turn its turn's end tells it (bots.ts)
+  const bots = kind !== 'limit' && kind !== 'failed' && !!followHooks.on?.(t)
+  if (!ws || (!ws.fromTab && !bots) || !tracked(t)) return // no lead: the user's own workspace, told as before
   const r = rtOf(t.id)
   const key = `${kind}:${r.stretchAt ?? 0}` // the stretch since its turn began (runAt goes as it idles)
   const { why, next } = stuckWords(t, kind, o)
-  r.stuck = { kind, why, next, at: Date.now() }
+  if (ws.fromTab) r.stuck = { kind, why, next, at: Date.now() }
   if (t.stuckTold === key) return
   t.stuckTold = key
   save()
   wsLog(ws, `${t.name} stuck: ${why}`)
+  if (bots) followHooks.tell?.(t, `stopped: ${why}. Next: ${next}`, undefined, kind === 'exited' ? 'done' : 'working') // a process gone ends it; a silence or a retry may yet come to an end
   const lead = state.tabs.find(x => x.id === ws.fromTab)
   const s = lead && sessions.get(lead.id)
   if (!lead || !s || s.exited || !tracked(lead)) return // its lead gone: the view and laki wait say it
@@ -61,7 +65,7 @@ export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuck
 // a running worker's long silence or retry, and an ended turn's background task (core's sweepRunning, every few seconds)
 export function stuckScan(t: Tab, now: number) {
   const ws = state.workspaces.find(w => w.id === t.workspace)
-  if (!ws?.fromTab) return
+  if (!ws?.fromTab && !followHooks.on?.(t)) return
   const r = rtOf(t.id)
   const s = sessions.get(t.id)
   if (!s || s.exited) return

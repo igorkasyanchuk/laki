@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { connect, fresh, sleep, until } from './helpers.ts'
+import { BOT_KEY, connect, fresh, sleep, until } from './helpers.ts'
 import { prefixOk } from '../src/shared/types.ts'
 
 test('rejects a wrong token and a foreign Origin', async t => {
@@ -664,6 +664,62 @@ test("A18: reuse or reap: --reuse hands a new task to an idle or asleep helper; 
   const r = await rig.cli('tab', ws.id, '--reuse', '--preset', 'claude', '--name', 'helper a', '--prompt', 'hush: yours')
   assert.equal(r.code, 0, r.err)
   assert.match(r.out, /\(\w+\): reused, the prompt sent to it/)
+})
+
+test("R59: a helper a bot waits on, or with a command in the background, isn't put to sleep at 5 minutes (a day, 20 minutes at most); an idle one is", async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '300' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lead' })
+  const lead = (await until(() => rig.tab(ws.id))).id
+  const from = { ws: ws.id, tab: lead }
+  const tab = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  const helper = async (name: string) => {
+    const h = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name, prompt: `hush: ${name}`, from })
+    await rig.rpc('hook', { tab: h.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x', session_id: `chat-${name}` } })
+    await rig.rpc('hook', { tab: h.id, state: 'done', payload: { last_assistant_message: 'done', session_id: `chat-${name}` } })
+    await until(async () => (await tab(h.id))?.status === 'idle' && (await tab(h.id))?.resumeId, `${name} idle with a chat`)
+    return h.id as string
+  }
+  const min = (n: number) => Date.now() + n * 60e3
+  const [plain, bg, bot] = [await helper('plain'), await helper('bg'), await helper('bot')]
+  // one left a server running: its chat says so
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const said = [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_b', name: 'Bash', input: { command: 'npm run dev', description: 'dev server', run_in_background: true } }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_b', content: 'Command running in background with ID: bx1.' }] }, toolUseResult: { backgroundTaskId: 'bx1' } },
+  ]
+  writeFileSync(join(dir, 'chat-bg.jsonl'), said.map(x => JSON.stringify(x) + '\n').join(''))
+  await rig.rpc('hook', { tab: bg, state: 'start', payload: { session_id: 'chat-bg' } })
+  await until(async () => (await tab(bg)).background?.now.length, 'its background command seen')
+  // a bot waits for the third's next turn, queued and never begun
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Helper' })
+  await rig.rpc('send', { target: bot, text: 'hush: part 2', mode: 'queue', bot: b.id, botKey: BOT_KEY })
+  await until(async () => (await tab(bot)).follows?.length === 1, 'waited on')
+  await rig.rpc('hook', { tab: bot, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'hush: part 2' } })
+  await rig.rpc('hook', { tab: bot, state: 'done', payload: { last_assistant_message: 'part 2 done' } })
+  await until(async () => (await tab(bot)).status === 'idle' && !(await tab(bot)).queue?.length, 'its turn over, the bot not told (no key)')
+  assert.equal((await tab(bot)).follows?.length, 1)
+  const slept = async (n: number) => (await rig.rpc('sleepTick', { now: min(n) })) as string[]
+  assert.deepEqual((await slept(4)).filter(x => x !== lead), [], 'under 5 minutes: none')
+  assert.deepEqual(await slept(6), [plain], 'the idle one only')
+  assert.deepEqual(await slept(19), [], 'the background command: till 20 minutes')
+  assert.deepEqual(await slept(21), [bg])
+})
+
+test("R59: an agent Laki reads by its screen, idle, then at work by itself by its title: running again", async t => {
+  const rig = await fresh(t, { env: { LAKI_QUIET_MS: '700' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'grok', name: 'lead' })
+  const id = (await until(() => rig.tab(ws.id))).id
+  const status = async () => (await rig.tab(ws.id))?.status
+  await until(async () => (await status()) === 'idle' && /> $/m.test(await rig.screen(id)), 'up')
+  await rig.rpc('send', { target: id, text: 'later' })
+  await until(async () => (await status()) === 'running', 'at work')
+  await until(async () => (await status()) === 'idle', 'idle')
+  await until(async () => (await status()) === 'running', 'at work again, by itself', 9000)
+  await until(async () => (await status()) === 'idle', 'and over', 20000)
 })
 
 test("U20: an agent's helper is stamped so; idle, it sleeps after 5 minutes while the others keep 8 hours; woken by a message, its chat kept; touched or promoted, the 8 hours", async t => {

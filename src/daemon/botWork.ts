@@ -32,7 +32,7 @@ import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { botsWake, botAdd, botDraft, botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botSent, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { botsNewDay, botsWake, botAdd, botDraft, botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -125,6 +125,7 @@ export function botsTick(t = now()) {
   for (const b of state.bots ?? []) if (b.snooze && b.snooze <= t) delete b.snooze, (moved = true) // L7: a snooze past: gone (the flip below wakes it)
   for (const b of state.bots ?? []) if (!!restTill(b, t) !== quietWas.has(b.id)) (quietWas.has(b.id) ? quietWas.delete(b.id) : quietWas.add(b.id)), (moved = true)
   if (moved) save(), changed()
+  botsNewDay()
   if (state.bots?.some(b => b.quiet) || moved) botsWake()
 }
 
@@ -988,13 +989,11 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
 
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
-// laki_send's (a mode) sets who's told of its end; laki_ask_agent's (none) has its answer as the tool's result already
 export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string) {
   if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat)
   if (method !== 'send') return
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
-  if (params?.mode) botSent(w, bot, tab, r as { queued?: unknown; steered?: unknown }) // that tab's next turn end wakes it (bots.ts)
   aiBotDid(turnChat(bot, chat), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
 }
 // R15: Pause all and Resume (the Bots page, ⌘K, laki bot pause|resume): settings.botsPaused (bots.ts botsPaused)

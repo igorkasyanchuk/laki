@@ -20,3 +20,8 @@ it (`wake`: `waking` counts it up for `suspendSync`, which queues Resume; a gray
 agent starts all the same; a message sent meanwhile is queued (core's `send`) and goes once it's up: after `spawnTab`
 (whose resumed tab is idle) it's running again, as the other wake's, so sweepRunning types the queue once its screen
 settles (before, only the last turn's end's 800 ms `deliver` could, when it happened to come after the spawn).
+
+R59 (`resources.ts` `stillNeeded`): never asleep, by `sleepTick` or the helpers' tidy (`helperTidy`), while a bot hasn't
+read what it waits on there (`Tab.follows`, a day at most) or the chat's background command runs (meters' `background`,
+`BG_MS`, 20 minutes past the turn's end at most). And an agent read by its screen that is idle goes back to running when its
+title or screen says it works (`sweepRunning`: `BUSY`, output within `QUIET`, 2 s past its end).
