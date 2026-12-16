@@ -61,17 +61,19 @@ function linked(b: Bot, x: BotTool): BotTool & { env?: Record<string, string> } 
   const to = toolsOf(b, [{ name: x.name, ...(s.url ? { url: s.url } : { cmd: s.command, args }), token: x.token }])![0]
   return { ...to, ...(own.length && { env: Object.fromEntries(own) }) }
 }
-// what a linked one is now, for its picks: its command or address ('': out of reach)
+// what a linked one is now, for its picks: its command or address, and the variables it gets ('': out of reach)
 function linkAs(b: Bot, x: BotTool) {
   try {
-    const { url, cmd, args } = linked(b, x)
-    return createHash('sha256').update(JSON.stringify([url, cmd, args])).digest('hex').slice(0, 16)
+    const { url, cmd, args, env } = linked(b, x)
+    return createHash('sha256').update(JSON.stringify([url, cmd, args, ...(env ? [env] : [])])).digest('hex').slice(0, 16)
   } catch {
     return ''
   }
 }
 // its picks as they count now: a link's whose project changed the server under them, each Allow asks again
 const policyNow = (b: Bot, x?: BotTool) => (x?.toolPolicy && x.fromProject && linkAs(b, x) !== x.fromProject.as ? (Object.fromEntries(Object.entries(x.toolPolicy).map(([k, v]) => [k, v === 'allow' ? 'ask' : v])) as Record<string, ToolPolicy>) : x?.toolPolicy)
+// for the window: those picks, not the kept ones, so what it shows is what counts, and it never sends an old Allow back
+export const toolsNow = (b: Bot) => b.tools?.map(x => (x.fromProject && x.toolPolicy ? { ...x, toolPolicy: policyNow(b, x) } : x))
 const sameLink = (a: BotTool, f: BotTool['fromProject'], token: string) => a.fromProject?.project === f?.project && a.fromProject?.server === f?.server && (a.token ?? '') === token
 // A29: its toolPolicy: names to allow, ask or off, POLICIES at most; {} too (each of its tools asks)
 const POLICIES = 300

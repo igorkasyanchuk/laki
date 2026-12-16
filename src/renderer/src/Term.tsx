@@ -451,7 +451,7 @@ export function Term({
         onContextMenu={e => {
           const r = xt?.term.element?.querySelector('.xterm-screen')?.getBoundingClientRect()
           const run = onCmdMenu && r && xt!.term.modes.mouseTrackingMode === 'none' ? cmdsIn.get(tab)?.text(Math.floor(((e.clientY - r.top) / r.height) * xt!.term.rows)) : undefined
-          if (run) e.preventDefault(), onCmdMenu!(e, run)
+          if (run?.out.trim()) e.preventDefault(), onCmdMenu!(e, run) // it printed nothing: no menu of it
         }}
         data-tab={readOnly ? undefined : tab} // App's Send and next key: an agent's ⏎, then the next tab
         // files dropped on it: their paths, typed in (quoted for a shell), as Finder's drop does in Terminal; the window's

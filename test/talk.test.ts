@@ -561,6 +561,9 @@ test('liveQueue: a limit a recording (B10): told once, the words kept, the last 
   q.add('three')
   assert.deepEqual(await q.stop(), { text: 'one two three', usd: 0.03, tail: 100 })
   assert.deepEqual(told, [0.02])
+  const own: ReturnType<typeof liveQueue<string>> = liveQueue<string>({ on: () => {}, cancel: () => {}, cap: 0.01, capped: () => assert.fail('you stopped it, not the limit'), send: async p => heardAs(p, 0.01) })
+  own.add('one')
+  await own.stop()
 })
 test('livePieces: cut mid-word, the old recorder goes on a little; Esc ends it at once, its timer too; a Stop writes it down', async () => {
   const recs: { stopped: number }[] = []

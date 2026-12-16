@@ -336,6 +336,7 @@ export function liveQueue<P>(o: { send: (p: P) => Promise<LiveHeard>; cancel: ()
         .finally(() => void waiting--)
     },
     async stop(): Promise<{ text: string; usd: number; tail: number; rest?: { p: P; over: boolean } }> {
+      told = true // it's ending already: the last piece's cost stops nothing
       if (failed) o.cancel() // one still on its way is in what's left
       await chain
       if (over) return { text: '', usd, tail } // Esc meanwhile

@@ -282,7 +282,7 @@ export async function turnTold(o: { tab?: string }): Promise<{ n: number; files:
 // riskiest, else the first one) isn't told as done until you say: a card with the line, Keep or Undo turn. Anything that
 // can't be read in HOLD_MS, or no such line: told as ever. false: not told (undone, or it works again)
 const HOLD_MS = 4000
-const holds = new Map<string, () => void>() // a held tab's card: closed as its next turn starts
+const holds = new Map<string, () => void>() // a held tab's card: closed as its next turn starts, or ends (codex says no start): its Undo is the last turn's
 riskGate.of = tab => {
   const phrases = (state.settings?.riskHold ?? []).filter(p => typeof p === 'string' && p.trim())
   const ws = phrases.length ? wsFor(tab) : undefined
@@ -292,7 +292,7 @@ async function heldLine(tab: Tab, ws: Workspace, phrases: string[]): Promise<Ris
   const risk = await cuts.get(tab.id)?.risk
   const t = cuts.get(tab.id)?.turn
   if (!t) return
-  const hit = matchesRiskHold(risk, phrases)
+  const hit = risk?.line[0] === '+' ? matchesRiskHold(risk, phrases) : undefined // the riskiest may be one it took out
   if (risk && hit) return { ...risk, reason: hit }
   const paths = t.files.filter(f => f.add > 0 && f.add <= 5000 && !isTestPath(f.path)).slice(0, 200).map(f => f.path)
   return paths.length ? holdLine(await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', t.before, t.after, '--', ...paths]), phrases) : undefined
@@ -303,7 +303,8 @@ async function heldFor(tab: Tab, ws: Workspace, phrases: string[]): Promise<bool
   const line = await within(heldLine(tab, ws, phrases), HOLD_MS).catch(e => (said(ws, e), undefined))
   if (!line) return true
   if (cuts.get(tab.id) !== t || rtOf(tab.id).status !== 'idle') return false // it works again: that turn's end says
-  const gone = new Promise<void>(ok => holds.set(tab.id, ok))
+  let over = false // another turn since: that one's end tells
+  const gone = new Promise<void>(ok => holds.set(tab.id, () => ((over = true), ok())))
   const what = `${line.reason} · ${line.file}: ${line.line}`
   wsLog(ws, `${tab.name}'s turn held: ${what}`)
   phoneLong(tab, `${ws.name ?? ws.id}: a finished turn is held. Keep it or undo it in Laki`, 'long', what)
@@ -312,7 +313,7 @@ async function heldFor(tab: Tab, ws: Workspace, phrases: string[]): Promise<bool
   try {
     const a = (await Promise.resolve().then(() => ask('alert')).catch(() => ask('notice') /* the app isn't open: it waits there */)) as { choice?: string; closed?: true }
     if (a.choice === UNDO) return await turnUndo({ tab: tab.id }).then(() => false, e => (void alertShow({ title: 'Not undone', text: (e as Error).message, to: tab.id }, 'notice', 'Laki'), true))
-    return !a.closed || rtOf(tab.id).status === 'idle'
+    return !over
   } catch (e) {
     return said(ws, e), true
   } finally {
@@ -333,6 +334,7 @@ turnStarts.add(tab => {
   c.turn = rtOf(tab.id).changes = undefined // the card is the last turn's: not while the next one works or asks
 })
 turnEnds.add(tab => {
+  holds.get(tab.id)?.()
   const ws = wsFor(tab)
   if (ws) cutOf(tab.id).risk = turnEnded(tab, ws)
 })

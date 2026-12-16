@@ -428,6 +428,7 @@ test('toolKey: a program and its subcommand, or the very command; toolOk: no rm 
     ['Bash(gh api:*)', 'gh api repos/o/r'],
     ['Bash(git config:*)', 'git config user.name'],
     ['Bash(git push:*)', 'git push --force'],
+    ['Bash(git submodule:*)', 'git submodule foreach rm -rf .'],
     ['Bash(docker run:*)', 'docker run -v /:/x alpine'],
     ['Bash(uv run:*)', 'uv run x.py'],
     ['Bash', 'ls'],
