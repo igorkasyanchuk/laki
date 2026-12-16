@@ -34,7 +34,7 @@ import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { batchOf, batchPicks, batchReply, batchText } from './askBatch.ts'
-import { LAKI_OP, LAKI_WHY, PERM_WHY, permShows, toolKey, toolKeyLabel, toolOk } from './permCard.ts'
+import { LAKI_OP, LAKI_WHY, PERM_WHY, hasHidden, permShows, toolKey, toolKeyLabel, toolOk, unhide } from './permCard.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
@@ -2542,11 +2542,12 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   const file = String(i.file_path ?? i.notebook_path ?? '')
   if (b?.level && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool) && !botWritable(b, file)) return { allow: false, message: `${file || 'that file'}: outside your work folder and Read & write folders. Write there, or start a workspace to change a project.` }
   const keep = !held && b && toolKey(tool, i) // what Always for this bot would keep, said on its button (S37); none for a command asked each time
-  const options: string[] = b ? ['Allow once', ...(keep ? [`Always: ${toolKeyLabel(keep)}`] : []), 'Deny'] : [...AI_PERM]
+  const always = !hasHidden([tool, i]) // S44: none for what has characters you can't see
+  const options: string[] = b ? ['Allow once', ...(keep ? [`Always: ${toolKeyLabel(keep)}`] : []), 'Deny'] : AI_PERM.filter((_, n) => n !== 1 || always)
   const deny = options.length - 1
   const id = randomBytes(6).toString('hex')
-  const { what, more } = permShows(i)
-  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what}\`` : ''}? ${LAKI_OP.test(tool) ? LAKI_WHY : PERM_WHY}${more}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
+  const { what, more } = permShows(i, tool)
+  const m: AiMsg = { role: 'ai', text: `May I use **${unhide(tool)}**${what ? ` on \`${what}\`` : ''}? ${LAKI_OP.test(tool) ? LAKI_WHY : PERM_WHY}${more}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
   t.chat.push(m)
   changed(t)
   return new Promise(resolve => {
@@ -2555,7 +2556,7 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
       perms.delete(id)
       m.ask!.picked = options[n] ?? 'Not answered'
       if (n === 1 && keep) (b.allowTools = [...new Set([...(b.allowTools ?? []), keep])].slice(-50)), save()
-      else if (n === 1 && !b) (t.allowed ??= new Set()).add(tool)
+      else if (n === 1 && !b && always) (t.allowed ??= new Set()).add(tool)
       changed(t)
       resolve(n >= 0 && n < deny ? { allow: true } : { allow: false, message: n === deny ? 'The user said no: do without it, or ask them another way.' : 'The user did not answer: do without it.' })
     }

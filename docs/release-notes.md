@@ -8,6 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Coverage in the diff: with an LCOV report in the worktree, each added line shows whether a test ran it, a file says *14/18 tested*, and a click asks the agent for tests on the rest. Laki only reads the report.
 - Quick check before you ship: Apple's on-device model reads a short brief of the branch and names what to look at twice. Free, nothing leaves this Mac, and Ship never waits for it. Needs macOS 26 with Apple Intelligence.
 - A shell's commands: with shell integration (OSC 133; fish has it, zsh and bash take a few lines), each command gets a bar, green or red. ⌘↑ and ⌘↓ go between them, a right click copies one's output or sends it to the agent.
+- A bot's permission card shows a command's hidden characters (a direction override, a zero-width space) as their codes, says so, and has no *Always* for one.
 - Blue and orange changes: added and deleted lines, and what went well or failed, in two colors you can tell apart when red and green look alike. Every theme. [Try it](laki://settings/appearance?spot=Change%20colors)
 - *Compare sizes* in Preview: the page as a phone, a tablet and a desktop, live, side by side.
 - *Reply* on selected words in a bot's chat and Laki AI's, and by keys (⇧ and the arrows) in the Reader too.

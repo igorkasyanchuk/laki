@@ -374,6 +374,22 @@ test('permShows: a command whole, past its line or over several in a block; the 
   assert.equal(permShows({ command: 'sleep 9', run_in_background: true }).more, ' Stays running after the reply.', "claude's own")
 })
 
+// S44: what a card would not show you
+test('permShows, toolKey: a direction override or a zero-width character is shown as its code, said, and never Always', () => {
+  const rlo = { command: 'cat safe\u202Etxt.sh' }
+  assert.deepEqual(permShows(rlo), { what: 'cat safe<U+202E>txt.sh', more: ' **Has hidden characters**, each shown here as its code.' })
+  assert.match(permShows({ command: `echo ${'a'.repeat(400)}\u200B` }).more, /Has hidden characters.*\n\n```text\necho a+<U\+200B>\n```$/)
+  const more = permShows({ url: 'https://a\u200B.example', sql: 'x\u2066y', body: 'Hi\u{E0041}\r\nyou' })
+  assert.equal(more.what, 'https://a<U+200B>.example')
+  for (const s of ['"sql": "x<U+2066>y"', 'Hi<U+E0041>\nyou']) assert.ok(more.more.includes(s), s)
+  assert.match(permShows({ command: 'ls', cwd: '~/a\u202Eb' }).more, /^ \*\*Has hidden characters\*\*, .* Folder: `~\/a<U\+202E>b`\.$/)
+  assert.match(permShows({ path: 'a' }, 'db__re\u200Bad').more, /Has hidden characters/, "in the tool's name")
+  assert.equal(toolKey('Bash', { command: 'gh pr view' }), 'Bash(gh pr:*)')
+  for (const c of ['gh pr view \u202E1', 'gh pr view\u200B']) assert.equal(toolKey('Bash', { command: c }), undefined, JSON.stringify(c))
+  assert.deepEqual([toolKey('db__read', { q: ['x\u200B'] }), toolKey('db__re\u200Bad', {}), toolKey('db__read', { q: 'x' })], [undefined, undefined, 'db__read'])
+  assert.equal(toolOk('Bash(gh pr:*)', 'Bash', { command: 'gh pr view \u202E1' }), false, 'nor let through by an earlier Always')
+})
+
 // S37: what Always keeps of a command, its words on the button, and what it then lets through unasked
 test('toolKey: a program and its subcommand, or the very command; toolOk: no rm -rf, node -e, curl nor redirection let through by another', () => {
   const key = (command: string, more = {}) => toolKey('Bash', { command, ...more })
