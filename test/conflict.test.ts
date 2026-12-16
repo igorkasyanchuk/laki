@@ -1,6 +1,7 @@
 // F17: a conflicted file's markers (shared/conflict.ts): read into places, written back with each one's pick
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { markTokens, pairSides } from '../src/renderer/src/text.ts'
 import { conflictDrafts, parseConflict, placesIn, type Take, takeParts, takeText } from '../src/shared/conflict.ts'
 
 const take = (text: string, ...t: Take[]) => takeParts(parseConflict(text)!, t)
@@ -82,4 +83,26 @@ test('conflictDrafts: picks and Edit text by workspace and file, for the file as
   const c = conflictDrafts({ read: () => '{"w\\u0000a":{"was":1}', write: () => {} })
   c.set('w', 'a', { was: 'x', takes: ['mine'] })
   assert.deepEqual(c.get('w', 'a', 'x'), ['mine'])
+})
+
+test('V38: pairSides: the lines both sides have, the words that differ where they part, a line alone with none', () => {
+  const { mine, theirs } = pairSides('function total(a) {\n  return a * 2\n}\n', 'function total(a) {\n  log(a)\n  return a * 3\n}\n')
+  assert.deepEqual(mine.map(l => [l.text, !!l.same]), [['function total(a) {', true], ['  return a * 2', false], ['}', true]])
+  assert.deepEqual(theirs.map(l => [l.text, !!l.same]), [['function total(a) {', true], ['  log(a)', false], ['  return a * 3', false], ['}', true]])
+  assert.deepEqual([mine[1].words!.filter(w => w[1]), theirs[1].words, theirs[2].words!.filter(w => w[1])], [[['2', true]], undefined, [['3', true]]], 'the line like it, past a new one')
+  const far = pairSides('  for (const i of items) sum += i.price * i.qty\n', '  if (!items) return 0 // none\n  for (const i of items) sum += i.price - i.off\n')
+  assert.deepEqual([!!far.theirs[0].words, !!far.theirs[1].words], [false, true], 'the most like it, not the first')
+  const one = pairSides('const n = 1\r\n', 'const n = 2\r\n')
+  assert.deepEqual(one.mine[0].words!.filter(w => w[1]), [['1', true]])
+  assert.deepEqual(one.theirs[0], { text: 'const n = 2', words: [['const n = ', false], ['2', true]] })
+  assert.deepEqual(pairSides('', 'a\n\nb'), { mine: [], theirs: [{ text: 'a' }, { text: '' }, { text: 'b' }] }, 'deleted on one side')
+  assert.equal(pairSides('x'.repeat(600), 'y').mine[0].words, undefined, 'too long to mark')
+  const big = Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n')
+  assert.equal(pairSides(big, `new\n${big}`).theirs.length, 501, 'past the table: in order')
+})
+
+test('V38: markTokens: the colored tokens cut at the marked words, nothing lost', () => {
+  assert.deepEqual(markTokens([['k', 'const'], ['', ' total = '], ['n', '12']], [['const ', false], ['total', true], [' = 1', false], ['2', true]]), [['k', 'const', false], ['', ' ', false], ['', 'total', true], ['', ' = ', false], ['n', '1', false], ['n', '2', true]])
+  assert.deepEqual(markTokens([['', 'ab']]), [['', 'ab', false]])
+  assert.equal(markTokens([['', 'abc']], [['a', true]]).map(x => x[1]).join(''), 'abc', 'marks that end early')
 })

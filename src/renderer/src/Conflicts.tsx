@@ -7,8 +7,10 @@ import type { GitOp } from '../../shared/types'
 import { conflictDrafts, type ConflictFile as File, parseConflict, type Place, placesIn, type Take, takeParts, takeText } from '../../shared/conflict'
 import { opLeft, opWords } from '../../shared/nextStep'
 import type { AppCtx } from './appCtx'
-import { localStore } from './Diff'
+import { hiddenChips, localStore } from './Diff'
+import { highlight } from './highlight'
 import { Modal } from './panels'
+import { markTokens, pairSides, type SideLine } from './text'
 import { Icon } from './ui'
 import './conflicts.css'
 
@@ -112,7 +114,7 @@ function ConflictFile({ ws, path, op, call, again, done, toast }: { ws: string; 
           {parts!.map((p, k) => {
             if (typeof p === 'string') return <Around key={k} text={p} first={k === 0} last={k === parts!.length - 1} />
             const n = ++i
-            return <PlaceCard key={k} p={p} take={takes[n]} pick={t => pick(n, t)} sent={sent.includes(p.line)} send={() => send(p)} what={op.kind} />
+            return <PlaceCard key={k} p={p} path={path} take={takes[n]} pick={t => pick(n, t)} sent={sent.includes(p.line)} send={() => send(p)} what={op.kind} />
           })}
           {!places.length && <p className="small">No conflict markers are left in it.</p>}
         </div>
@@ -148,16 +150,43 @@ function Around({ text, first, last }: { text: string; first: boolean; last: boo
   const cut = ls.length > (first || last ? NEAR : 2 * NEAR + 1)
   return <pre className="cf-near muted">{(cut ? [...(first ? [] : ls.slice(0, NEAR)), '…', ...(last ? [] : ls.slice(-NEAR))] : ls).join('\n')}</pre>
 }
-function PlaceCard({ p, take, pick, sent, send, what }: { p: Place; take?: Take; pick: (t?: Take) => void; sent: boolean; send: () => void; what: string }) {
+// its lines as code, each in the file's colors, the words that differ from the other side's marked; a character you
+// wouldn't see as its code (S46)
+function Code({ path, lines, max, diff }: { path: string; lines: SideLine[]; max?: number; diff?: boolean /* a side: the lines the other hasn't, tinted */ }) {
+  const toks = useMemo(() => highlight(path, lines.map(l => l.text).join('\n')), [path, lines])
+  return (
+    <>
+      {lines.slice(0, max).map((l, i) => (
+        <div key={i} className={diff && !l.same ? 'cf-diff' : undefined}>
+          {hiddenChips(l.text) ?? (l.text ? markTokens(toks[i] ?? [], l.words).map(([c, t, on], k) => (on ? <mark key={k} className={`wd wd-add ${c}`}>{t}</mark> : <span key={k} className={c || undefined}>{t}</span>)) : ' ')}
+        </div>
+      ))}
+      {max !== undefined && lines.length > max && <div className="muted">{`… ${lines.length - max} more line${lines.length - max === 1 ? '' : 's'}`}</div>}
+    </>
+  )
+}
+const plain = (t: string): SideLine[] => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/).map(text => ({ text })) : [])
+const RESULT = 8 // lines of the result shown
+function PlaceCard({ p, path, take, pick, sent, send, what }: { p: Place; path: string; take?: Take; pick: (t?: Take) => void; sent: boolean; send: () => void; what: string }) {
   const edit = typeof take === 'object'
+  const sides = useMemo(() => pairSides(p.mine, p.theirs), [p])
+  const result = useMemo(() => (take === 'both' || typeof take === 'object' ? plain(takeText(p, take)) : undefined), [p, take])
+  const [before, setBefore] = useState(false)
+  const was = useMemo(() => plain(p.base ?? ''), [p])
   const side = (s: 'mine' | 'theirs', says: string) => (
     <figure className={`cf-side ${take === s || take === 'both' ? 'on' : ''}`}>
       <figcaption className="small muted">{says}</figcaption>
-      <pre>{p[s] || <i className="muted">nothing: deleted here</i>}</pre>
+      <pre>{p[s] ? <Code path={path} lines={sides[s]} diff /> : <i className="muted">nothing: deleted here</i>}</pre>
     </figure>
   )
   return (
     <section className={`cf-place ${take ? 'done' : ''}`} aria-label={`The conflict at line ${p.line}`}>
+      {before && (
+        <figure className="cf-side">
+          <figcaption className="small muted">Before both changes</figcaption>
+          <pre>{was.length ? <Code path={path} lines={was} /> : <i className="muted">nothing: both added it</i>}</pre>
+        </figure>
+      )}
       {edit ? (
         <textarea className="mono" aria-label="The text to keep" spellCheck={false} autoFocus value={take.text} rows={Math.min(20, take.text.split('\n').length + 1)} onChange={e => pick({ text: e.target.value })} />
       ) : (
@@ -165,6 +194,12 @@ function PlaceCard({ p, take, pick, sent, send, what }: { p: Place; take?: Take;
           {side('mine', 'Mine')}
           {side('theirs', 'Theirs')}
         </div>
+      )}
+      {result && (
+        <figure className="cf-side cf-result">
+          <figcaption className="small muted">Result</figcaption>
+          <pre>{result.length ? <Code path={path} lines={result} max={RESULT} /> : <i className="muted">nothing: the lines go</i>}</pre>
+        </figure>
       )}
       <div className="row">
         <span className="seg" role="group" aria-label="What to keep">
@@ -177,6 +212,11 @@ function PlaceCard({ p, take, pick, sent, send, what }: { p: Place; take?: Take;
             Edit
           </button>
         </span>
+        {p.base !== undefined && (
+          <button type="button" className="link small" aria-pressed={before} onClick={() => setBefore(x => !x)}>
+            {before ? 'Hide before' : 'Before'}
+          </button>
+        )}
         <span className="grow" />
         <button type="button" className="link small" disabled={sent} data-tip={`Asks this workspace's agent to resolve this one alone; the ${what} stays paused`} onClick={send}>
           <Icon name="agent" size={12} /> {sent ? 'Sent to the agent' : 'Send this one to agent'}

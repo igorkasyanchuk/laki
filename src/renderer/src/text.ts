@@ -1243,6 +1243,60 @@ export function wordDiff(oldLine: string, newLine: string): { old: WordSpans; ne
   return { old: spans(a, keepA), new: spans(b, keepB) }
 }
 
+// V38: a conflict's two sides line by line: the lines both have (same), and where they part, each line with its words
+// against the one like it on the other side (wordDiff; a line alone there: none). Over SIDES_MAX lines a side: by place
+// in order alone (the table below is their product)
+const SIDES_MAX = 400
+export type SideLine = { text: string; same?: true; words?: WordSpans }
+export function pairSides(mine: string, theirs: string): { mine: SideLine[]; theirs: SideLine[] } {
+  const split = (t: string) => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/) : [])
+  const [a, b] = [split(mine), split(theirs)]
+  const out: { mine: SideLine[]; theirs: SideLine[] } = { mine: [], theirs: [] }
+  let tries = SIDES_MAX
+  const part = (x: string[], y: string[]) => {
+    const marks = { x: new Map<number, WordSpans>(), y: new Map<number, WordSpans>() }
+    let from = 0 // each line with the one most like it among the other side's next few
+    x.forEach((l, i) => {
+      let best: { w: NonNullable<ReturnType<typeof wordDiff>>; k: number; like: number } | undefined
+      for (let k = from; k < Math.min(y.length, from + 4) && tries-- > 0; k++) {
+        const w = wordDiff(l, y[k])
+        const like = w ? w.old.reduce((n, [t, on]) => n + (on ? 0 : t.trim().length), 0) / Math.max(l.length, y[k].length) : 0
+        if (w && like > (best?.like ?? 0)) best = { w, k, like }
+      }
+      if (best) marks.x.set(i, best.w.old), marks.y.set(best.k, best.w.new), (from = best.k + 1)
+    })
+    out.mine.push(...x.map((text, i) => ({ text, ...(marks.x.has(i) && { words: marks.x.get(i)! }) })))
+    out.theirs.push(...y.map((text, i) => ({ text, ...(marks.y.has(i) && { words: marks.y.get(i)! }) })))
+  }
+  if (a.length > SIDES_MAX || b.length > SIDES_MAX) return part(a, b), out
+  const lcs = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+  let [i, j, i0, j0] = [0, 0, 0, 0] // i0, j0: where the lines not shared since begin
+  while (i < a.length && j < b.length)
+    if (a[i] === b[j]) {
+      part(a.slice(i0, i), b.slice(j0, j))
+      out.mine.push({ text: a[i], same: true }), out.theirs.push({ text: b[j], same: true })
+      ;[i0, j0] = [++i, ++j]
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) i++
+    else j++
+  part(a.slice(i0), b.slice(j0))
+  return out
+}
+// a line's colored tokens cut where its word marks begin and end: [class, text, marked]
+export function markTokens(toks: readonly (readonly [string, string])[], words?: WordSpans): [string, string, boolean][] {
+  if (!words) return toks.map(([c, t]) => [c, t, false])
+  const out: [string, string, boolean][] = []
+  let [k, used] = [0, 0]
+  for (const [c, t] of toks)
+    for (let at = 0; at < t.length; ) {
+      const [w, on] = words[k] ?? [t.slice(at), false]
+      const n = Math.min(t.length - at, w.length - used)
+      if (n <= 0) (k++, (used = 0))
+      else out.push([c, t.slice(at, at + n), on]), (at += n), (used += n)
+    }
+  return out
+}
+
 // a chat search's hit (shared/types ChatHit) among the Reader's messages: the newest one by who said it whose time span
 // holds the hit's and whose words hold its excerpt (spaces as one), else by the words alone; -1: not among them (yet)
 export function saidAt(said: { who: string; text: string; at?: number; end?: number }[], hit: { who: string; text: string; at?: number }): number {
