@@ -9,6 +9,7 @@ import type { Clipped } from '../../shared/osc52'
 import { Backdrop } from './Backdrop'
 import { BrowserPane } from './Browser'
 import { AgentLive } from './AgentLive'
+import { WakeStrip } from './WakeStrip'
 import { BranchStrip, CheckStrip, GitOpStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, SchedStrip, wsTasks, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
 import { Glyph as ExtGlyph, inWs, status as extStatus, WidgetBody, WidgetPanel } from './Widgets'
 import { type DbRows, edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
@@ -220,6 +221,7 @@ export function bodyOf(app: AppCtx) {
                         {t.kind === 'agent' && <SetupStrip ws={view?.workspaces.find(x => x.id === t.workspace)} onOpen={id => selectTab({ id, workspace: t.workspace })} />}
                         <SignInStrip tab={t} onAct={act => void call('signIn', { tab: t.id, act }).catch(fail)} />
                         <McpStrip tab={t} onAct={(name, act) => void call<{ ws?: string; tab?: string }>('mcpSignIn', { tab: t.id, name, act }).then(r => r.ws && r.tab && (setReveal(x => [...x, r.ws!]), selectTab({ id: r.tab, workspace: r.ws })), fail)} />
+                        <WakeStrip tab={t} onOff={() => void call('wakeOn', { tab: t.id, off: true }).catch(fail)} />
                         <GoalStrip tab={t} onCmd={cmd => void call('send', { target: t.id, text: cmd }).catch(fail)} onOwn={a => void call(a === 'clear' ? 'goalClear' : 'goalSet', { tab: t.id, ...(a === 'resume' && { resume: true }) }).catch(fail)} />
                         {!hookHid.includes(t.id) && <HookStrip tab={t} onCopy={copy} onHide={() => setHookHid(h => [...h, t.id])} />}
                         {/* Send later's for this tab: its timers, also over the sidebar's foot */}

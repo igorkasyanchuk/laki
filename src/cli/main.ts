@@ -100,7 +100,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'watch' && a === '--events') flags.events = argv[++i] ?? '' // laki watch's kinds
   else if (!textOnly && args[0] === 'events' && ['--ws', '--type', '--once'].includes(a)) a === '--ws' ? wsRefs.push(argv[++i] ?? '') : a === '--once' ? (flags.once = true) : (flags.type = argv[++i] ?? '') // laki events' only
   else if (!textOnly && args[0] === 'rename' && a === '--asked') flags.asked = true // laki rename's only: elsewhere it's a word
-  else if (!textOnly && args[0] === 'wait-on' && a === '--done') flags.done = true // laki wait-on's only
+  else if (!textOnly && args[0] === 'wait-on' && (a === '--done' || a === '--until')) a === '--done' ? (flags.done = true) : (flags.until = argv[++i] ?? '') // laki wait-on's only
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
   else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
@@ -1251,7 +1251,13 @@ async function main() {
       // its agent asks something or starts a turn again (wsSet's waitingOn)
       const ws = (flags.ws as string) || process.env.LAKI_WORKSPACE
       const text = flags.done ? '' : rest.join(' ').trim()
-      if (!ws || (!flags.done && !text)) throw new Error('usage: laki wait-on "<what>" [--ws <ws>] | --done (in a Laki tab: its workspace)')
+      // A36: --until: its agent's tab woken by one message as that comes; --done calls that off too
+      if (flags.until !== undefined) {
+        const r = await rpc('wakeOn', { until: String(flags.until), ...(text && { text }), from: caller() })
+        return out(r, r.met ? `Already: ${r.met}. Nothing to wait for` : `Waits on ${r.on}: end your turn, Laki wakes you with one message (a day at most)`)
+      }
+      if (flags.done && process.env.LAKI_TAB) await rpc('wakeOn', { off: true, from: caller() }).catch(() => {}) // no agent's tab: none to call off
+      if (!ws || (!flags.done && !text)) throw new Error('usage: laki wait-on "<what>" [--ws <ws>] | --until checks|merged|review|ws:<id> | --done (in a Laki tab: its workspace)')
       await rpc('wsSet', { id: ws, waitingOn: text || null, from: caller() })
       return out({ ok: true, waitingOn: text || null }, text ? `${ws} waits on ${text}` : `${ws} isn't waiting on anything`)
     }

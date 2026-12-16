@@ -12,6 +12,7 @@
 //   testParent     2 s    keep   a test's daemon goes with its test process (the rig only)
 //   scanPorts      5 s    slow   listening ports by workspace (lsof), branches followed (syncBranches)
 //   flowTick       5 s    keep   workflow runs' waits (workflow.ts)
+//   wakeTick       5 s    keep   agents waiting to be woken (wakeOn.ts)
 //   phoneTick      5 s    keep   phone taps, only while an ask waits for one (phone.ts)
 //   scanStats      10 s   slow   each workspace's diff size (git)
 //   factsTick      10 s   pause  extensions' workspace facts

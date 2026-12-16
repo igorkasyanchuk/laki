@@ -9,6 +9,7 @@ import { fromTab, type Params } from './agentAsks.ts'
 import { AGENT_NO, AGENT_SETTINGS_OK, FROM, REMOTE_KEYS, REMOTE_NO } from './gates.ts'
 import { isAgent, MASK, neverAsks, type Tab, type Workspace } from '../shared/types.ts'
 import { wrapBin } from './wrapBox.ts'
+import { wakeOff } from './wakeOn.ts'
 
 // a settingsSet that changes one of these (sent back unchanged is fine: Settings saves them all)
 const changes = (p: Params, keys: (k: string) => boolean) => Object.keys(p ?? {}).some(k => keys(k) && JSON.stringify(p[k]) !== JSON.stringify((core.state.settings as Record<string, unknown> | undefined)?.[k]))
@@ -296,6 +297,7 @@ export function agentSend(p: Params) {
   }
   if (!by) {
     core.youTyped(tab.id, String(p.text ?? ''), false, p.enter !== false)
+    if (p.enter !== false && !p.by && !p.byClient) wakeOff(tab.id) // A36
     if (p.enter !== false && !p.by && !p.byClient && core.tracked(tab)) core.promptKeep(p.text, tab.workspace) // a prompt you sent an agent (not an insert, a command, Laki AI's or a side chat's: by)
   }
   else if (core.tracked(tab)) p.agent = true
@@ -305,7 +307,10 @@ export function agentSend(p: Params) {
 // keys: an agent's into a terminal of its own workspace make it the agent's (as a send does); yours give it back
 export function typed(p: Params, tab: string, data: string) {
   if (core.agentCaller(p.from)) core.agentTyped(tab)
-  else core.youTyped(tab, data, true)
+  else {
+    if (/(?:^|[^\x1b])\r$/.test(data) && core.rtOf(tab).status === 'idle') wakeOff(tab) // A36: a prompt of yours; not a key to its ask
+    core.youTyped(tab, data, true)
+  }
 }
 // keys (input) ask as a send does, a terminal attached to as a screen read; an event (emit, #3) with another workspace's
 // ws: its workflows and extensions run there, so it asks as a send does (target: the event, text: its data)

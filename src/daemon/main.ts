@@ -109,6 +109,7 @@ import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { type Follower, followNew, followsOff } from './botFollow.ts'
+import { wakeOn, wakeTick } from './wakeOn.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
@@ -552,6 +553,7 @@ const api = {
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: (p: In<typeof turnDiff>) => (turnsSeen(p), turnDiff(p)), // Changes' This turn
   turnTold: (p: In<typeof turnTold>) => turnTold(p), // B9: a finished turn's changes and riskiest line, for what's read out
+  wakeOn: (p: In<typeof wakeOn>) => wakeOn(p), // A36: laki wait-on --until, its strip's ×
   riskKeep: (p: In<typeof riskKeep>) => riskKeep(p), // U50: a turn Risk Hold holds: kept
   turnUndo: async (p: In<typeof turnUndo>) => (r => (core.streakReset(core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a turn undone'), r))(await turnUndo(p)), // the Reader's card's Undo
   turnList: (p: In<typeof turnList>) => (turnsSeen(p), turnList(p)), // F1: a workspace's kept turns (the strip under a tab, Changes' picker)
@@ -2339,6 +2341,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('shellTick', 2000, core.shellTick, { idle: 'pause' })
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })
+  ticks.register('wakeTick', Number(process.env.LAKI_WAKE_MS) || 5000, () => wakeTick()) // A36
   ticks.register('longTurnTick', 60000, () => longTurnTick())
   ticks.register('ticketTick', Number(process.env.LAKI_TICKET_TICK_MS || 30000), () => ticketTick(), { idle: 'slow' }) // linked tickets: each due workspace's script
   ticks.register('policyTick', 300000, policyTick)

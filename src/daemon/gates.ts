@@ -619,6 +619,7 @@ export const GATES: Record<string, Gate> = {
   wsRestack: { who: 'from', agent: { no: 'move a stacked workspace onto its new base and push it again (the user does: its next step)' }, remote: 'full' },
   wsRestore: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: a worker's it started as it is, another asks you (main.ts restoreAsk); none sandboxed (boxNo)
   wsRm: { who: 'from', agent: 'own', remote: 'full', client: { scope: 'remove', ws: 'id' } },
+  wakeOn: { who: 'from', agent: 'ok', remote: 'answer' }, // A36: an agent's own tab only (wakeOn.ts)
   wsSet: { who: 'from', agent: 'own', remote: 'answer' },
   wsToProject: { who: 'from', agent: 'own', remote: 'full' }, // No project's workspace made a project (projectAdd's)
   wsSpend: { who: 'from', agent: 'own', remote: 'answer', read: true },

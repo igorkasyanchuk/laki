@@ -145,3 +145,14 @@ the prompt hook) starts over. Claude that says nothing took it in 20 s: the held
 failure, an Esc, with a secret or a form asked, in plan mode, safe mode, a workflow's tab, a goal's, something queued there or
 you're typing (`halfTyped`: not sent yet, looked at again as the line goes; a message of yours sent meanwhile, `sentSince`, goes instead), its background work still going (bgHold.ts `bgBusy`) or over a spend cap (`capOver`). The
 Reader draws it as a quiet row (`nudgeSaid`, `.rd-nudge`), not as your message. `test/nudge.test.ts`.
+
+### Woken later (A36, `daemon/wakeOn.ts`)
+
+`laki wait-on --until checks|merged|review|ws:<id>` (RPC `wakeOn`, MCP `laki_wait_on`) sets `Tab.wakeOn` on the agent's own tab:
+one at a time, `WAKE_TTL` (a day) at most, in state.json. `wakeTick` (5 s) compares it with what Laki knows, never with events, so
+a restart in between misses nothing: `prCame` (pure) on the last PR scan, `wsCame` on the other workspace's tabs (at work, a queue, a Done
+check or a held turn: not yet). `head` is the PR's head as it was set when the branch was past it: those checks say nothing of the push
+waited for. Its PR is scanned once a minute meanwhile, the background refresh off or not. As it comes, or the PR closes or merges
+first, one `send` `whenIdle` (so behind a queue, a held turn, a spend cap), names from GitHub fenced; nothing in Safe mode till it's
+left. `wakeOff` (rpcGates.ts: your send, or ⏎ typed in its idle terminal) and the strip's × (WakeStrip.tsx) end it, with the workspace's
+`waitingOn` it set. No command of anyone's runs for it.

@@ -538,7 +538,7 @@ export type Workspace = {
   named?: true // you named it (renamed it, or typed its name as it was made): an agent's rename is refused unless you asked (laki rename --asked), a page's title never renames it
   schedule?: string // the scheduled task that made it (its clock in the sidebar)
   muted?: boolean // no notifications from its tabs
-  waitingOn?: { text: string; at: number } // Waiting on… (wsSet's waitingOn, laki wait-on): what it waits on, out of Needs you and the counts (nextStep.ts heard) until its agent asks something new or starts a turn
+  waitingOn?: { text: string; at: number; wake?: true /* A36: its agent's wakeOn's: gone with it */ } // Waiting on… (wsSet's waitingOn, laki wait-on): what it waits on, out of Needs you and the counts (nextStep.ts heard) until its agent asks something new or starts a turn
   mutedBy?: 'project' // the view's: muted because its project is (Mute project), not on its own
   important?: boolean // its agents' asks and finishes as cards on screen, until answered or closed (main's addCard)
   private?: boolean // Recording mode (settings.recording) hides it (veiled); its project's private too
@@ -804,7 +804,11 @@ export type RiskHeld = { file: string; line: string; n?: number /* U50: its line
 // R56: a bot waits for the end of the turn its message starts here (daemon/botFollow.ts). msg: the queued message (a hash of it); woke: it waits for
 // the tab to wake; notes: its agent's laki_tell_bot so far
 export type BotFollow = { id: string; bot: string; name: string; thread?: string; state: 'queued' | 'armed' | 'told'; msg?: string; woke?: true; at: number; notes?: number }
+// A36: what wakes an agent later (daemon/wakeOn.ts): until checks, merged, review or ws:<id>; pr: its number; head: the PR's head then, when
+// the branch was past it; rev: its reviews then
+export type WakeOn = { until: string; text: string; at: number; pr?: number; head?: string; rev?: string }
 export type Tab = {
+  wakeOn?: WakeOn
   follows?: BotFollow[]
   riskHeld?: RiskHeld // R50: kept across a restart; gone as you keep or undo it, or its next turn starts
   id: string
