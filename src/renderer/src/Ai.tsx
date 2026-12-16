@@ -39,8 +39,13 @@ const EXAMPLES = [
   'Take the PR from workspace ABC and start a new codex session to review it',
 ]
 export const BACKENDS = AI_BACKENDS
-// its box, the caret at its end (after what was just put in)
-export const focusComposer = () => void setTimeout(() => (el => el && (el.focus(), el.setSelectionRange(el.value.length, el.value.length)))(document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')))
+// a chat's box (the nearest to its thread: two chats may be open), the caret at its end, after what was just put in
+export const focusComposer = (from: Element | null) => void setTimeout(() => {
+  let el: HTMLTextAreaElement | null = null
+  for (let p = from; p && !el; p = p.parentElement) el = p.querySelector('.ai-composer textarea')
+  el?.focus()
+  el?.setSelectionRange(el.value.length, el.value.length)
+})
 const PLAN = 'Runs on your plan through its CLI: no cost shown.'
 // how each one is paid for, the side panel's words
 export const PAYS: Record<AiBackend, string> = {
@@ -219,7 +224,7 @@ export function AiPage({
           <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
             <div className="ai-thread" aria-live="polite" ref={threadEl}>
-              <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer())} />
+              <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
               <ScrollEdge glass />
               <div className="ai-col">
                 {note && <div className="ai-note">{note}</div>}

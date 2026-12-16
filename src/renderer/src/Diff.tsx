@@ -352,7 +352,7 @@ export function Near({ root, lines, map, on, first, children }: { root: RefObjec
     </div>
   )
 }
-const capture = (el: Element, id: number) => {
+export const capture = (el: Element, id: number) => {
   try {
     el.setPointerCapture(id)
   } catch {} // a pointer already gone (a synthetic one): its move just isn't followed

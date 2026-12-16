@@ -1123,7 +1123,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   return (
     <>
       <div className="ai-thread" aria-live="polite" ref={threadEl}>
-        <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer())} />
+        <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
         <ScrollEdge glass />
         <PageRuns>
         <LoneRefs.Provider value={lone}>

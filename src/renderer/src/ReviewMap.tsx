@@ -3,6 +3,7 @@
 // (riskOf's), comments, find's matches, and the part in view. A press goes to that file, further down a long one; held, it
 // follows. One file alone: the change map by lines (Diff.tsx ChangeMap). For the eye: the file list has it all in words
 import { type RefObject, useEffect, useRef, useState } from 'react'
+import { capture } from './Diff'
 import type { ReviewSeg } from './text'
 
 export function ReviewMap({ at, segs, go }: { at: RefObject<HTMLElement | null>; segs: ReviewSeg[]; go: (path: string) => void }) {
@@ -60,7 +61,7 @@ export function ReviewMap({ at, segs, go }: { at: RefObject<HTMLElement | null>;
       className="fr-map"
       aria-hidden
       style={{ left: box.left, top: box.top, height: box.h }}
-      onPointerDown={e => (e.currentTarget.setPointerCapture?.(e.pointerId), (drag.current = true), press(e))}
+      onPointerDown={e => (capture(e.currentTarget, e.pointerId), (drag.current = true), press(e))}
       onPointerMove={e => drag.current && press(e)}
       onPointerUp={() => (drag.current = false)}
       onPointerCancel={() => (drag.current = false)}

@@ -444,7 +444,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
     const go = () => {
       const { path, at } = changesFile
       if (changesFile.ws !== ws || !path || !d || Date.now() - at > CHANGES_FILE_MS) return
-      if (!files.some(f => f.path === path)) return void (turn && !inTurn && setScope('turn'))
+      if (!files.some(f => f.path === path)) return void (inTurn ? setTurnN(undefined) : turn && (setTurnN(undefined), setScope('turn')))
       Object.assign(changesFile, { ws: '', path: '' })
       setDirsShut(new Set())
       setOpen(o => new Set([...o, path]))

@@ -105,5 +105,5 @@ export function ReaderReply({ scroll, answer, quick, onQuick, onReply, onSelecti
     return () => (clearTimeout(t), box.removeEventListener('mouseup', up), box.removeEventListener('mousedown', hide), box.removeEventListener('wheel', hide), removeEventListener('keydown', key, true), document.removeEventListener('selectionchange', moved), void (answer || (last = undefined)))
   }, [])
   const el = pill && <SelPill pill={pill} quick={quick} onQuick={onQuick} onReply={onReply} onSelection={onSelection && ((text, how) => onSelection(quoteOf(text), how))} onDone={() => setPill(null)} />
-  return el && answer ? createPortal(<div style={{ position: 'relative', zIndex: 'var(--z-pop)' }}>{el}</div>, scroll.current?.closest('dialog') ?? document.querySelector('.app') ?? document.body) : el // a glass panel's blur would hold it in
+  return el && answer ? createPortal(<div style={{ position: 'fixed', top: 0, left: 0, zIndex: 'var(--z-pop)' }}>{el}</div>, scroll.current?.closest('dialog') ?? document.querySelector('.app') ?? document.body) : el // a glass panel's blur would hold it in
 }

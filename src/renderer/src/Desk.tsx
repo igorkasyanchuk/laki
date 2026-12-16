@@ -369,14 +369,14 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
             const s = laid.find(x => x.id === t.id)!
             return (
               <div key={t.id} data-flip={t.id} popover={big === t.id ? 'manual' : undefined} role={big === t.id ? 'dialog' : undefined} aria-label={big === t.id ? w.name : undefined} tabIndex={-1} className={`desk-tile ${big === t.id ? 'big' : ''} ${drag === t.id ? 'dragging' : ''} ${live?.id === t.id && !drag ? 'sizing' : ''} ${w.on ? '' : 'off'}`} style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}`, order: s.y * DESK_COLS + s.x, '--h': s.h } as CSSProperties}>
-                <div className="desk-head" onPointerDown={e => big === t.id || move(e, s)} onContextMenu={e => tileMenu(e, w)} data-tip={drag || big === t.id ? undefined : 'Drag to put it anywhere on the grid'}>
+                <div className="desk-head" onPointerDown={e => big === t.id || move(e, s)} onContextMenu={e => (big === t.id ? e.preventDefault() : tileMenu(e, w)) /* a menu would open under it */} data-tip={drag || big === t.id ? undefined : 'Drag to put it anywhere on the grid'}>
                   <FreshDot w={w} />
                   <b>{w.name}</b>
                   {w.scope === 'workspace' && <span className="small muted" data-tip="Per workspace: the one you selected last">{wsName ?? 'no workspace'}</span>}
                   <span className={`small ${w.error && !w.running && w.on ? 'warn' : 'muted'}`}>{w.on ? status(w) : w.sample ? 'off · made-up data' : 'off'}</span>
                   <span className="grow" />
                   {big === t.id ? <IconButton icon="x" title="Back to the Desk (Esc)" onClick={() => setBig(null)} /> : <IconButton icon="expand" title={`Expand ${w.name}`} onClick={() => setBig(t.id)} />}
-                  <IconButton icon="more" title={w.name} onClick={e => tileMenu(e, w)} />
+                  {big !== t.id && <IconButton icon="more" title={w.name} onClick={e => tileMenu(e, w)} />}
                 </div>
                 <div className="desk-body">{w.button && !w.full ? <CellButton w={w} api={api} /> : <WidgetBody w={w} full={w.full} api={api} sample={!w.on && w.sample} />}</div>
                 {!w.on && (
