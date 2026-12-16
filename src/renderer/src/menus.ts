@@ -9,10 +9,12 @@ import { tabsOf, move } from '../../shared/layout'
 import { modeItems, readable } from './Reader'
 import { api, bridge } from './api'
 import { xterms } from './Term'
+import { cmdsIn } from './termCmds'
 import { hasCap } from '../../shared/caps'
 import type { Collision } from '../../shared/overlap'
 import { ROW_MARKS, rowMarkUsed, rowMarkSet } from './settingsBase'
 import { desktopsOn, moveItems } from './desktops'
+const CMD_SENT = 8000 // a command's output sent to an agent: its end, the errors are there
 export function menusOf(app: AppBase) {
   const { accountsOf, apps, archive, artPage, attachable, byId, call, closeTabs, copy, copyTab, done, extItems, fail, floated, floatTab, flowMenu, fold, folded, forkWs, groupMoves, groups, inReader, isTerm, kh, laterCancel, laterChange, laterNow, mark, markUnread, newIn, newWord, openIn, openInItems, prMenu, projOf, rail, rawKind, readerOn, refreshPR, restore, rmItem, runMenu, selectTab, setArtView, setDialog, setGroups, setOverlapsAt, setRead, setSharing, settings, setWsId, showInfo, showPanel, sortItems, split, stepItem, tabByWs, termIn, termsOk, termWhere, toast, view } = app
   // a workspace's first agent tab; ● again on a tab, as if its turn ended unseen (until it's looked at again)
@@ -124,6 +126,17 @@ export function menusOf(app: AppBase) {
   // a terminal or a browser has none
   const runItems = (w: WorkspaceView): MenuItem[] => (rawKind(w) === 'projects' ? [{ label: 'Run', icon: 'run', key: 'n', items: runMenu(w) }] : [])
 
+  // U43: a shell's command (a right click on it; its tab's menu: the one ⌘↑ went to, else the last): what it printed
+  const cmdItems = (id: string, run = cmdsIn.get(id)?.text()): MenuItem[] => {
+    const to = agentTab(byId(id)?.workspace ?? '')
+    if (!run?.out.trim()) return []
+    const sub = run.cmd.split('\n')[0].slice(0, 80) || undefined
+    return [
+      { label: "Copy this command's output", icon: 'copy', sub, run: () => void navigator.clipboard.writeText(run.out).then(() => done('Copied its output'), fail) },
+      ...(to && to.status !== 'exited' ? [{ label: 'Send to the agent…', icon: 'reply', sub: `The command and what it printed, to ${to.name}, with your words`, run: () => app.cur.current.setReply({ tab: to.id, text: `$ ${run.cmd}\n${run.out.length > CMD_SENT ? '…' : ''}${run.out.slice(-CMD_SENT)}`, x: innerWidth / 2, y: innerHeight / 3 }) } as MenuItem] : []),
+    ]
+  }
+
   const tabMenu = (ids: string[]): MenuItem[] => {
     const ts = ids.map(byId).filter((t): t is TabView => !!t)
     const g = groups.find(g => tabsOf(g).includes(ids[0]))
@@ -144,6 +157,7 @@ export function menusOf(app: AppBase) {
         ? [{ label: 'Set goal', icon: 'target', items: (['test', 'lint', 'format'] as const).map(k => ({ label: `Until ${k} passes…`, icon: 'target', run: () => void askText('Set a goal', { text: `Laki sends it, then runs the project's ${k} script after each of its turns and sends back what fails: 12 turns at most, or the same failure 3 times. A message of yours pauses it.`, placeholder: 'Make the failing tests pass', ok: 'Start' }).then(x => void (x?.trim() && call('goalSet', { tab: ts[0].id, text: x.trim(), check: k }).catch(fail))) }) as MenuItem) } as MenuItem]
         : []),
       ...(ts.length === 1 ? [{ label: 'Copy contents', icon: 'copy', sub: 'Its whole terminal as text, the scrollback too', run: () => copyTab(ts[0]) } as MenuItem] : []),
+      ...(ts.length === 1 && ts[0].kind === 'shell' ? cmdItems(ts[0].id) : []),
       // C1: an extension from the selection (its first line the command), else the last command its shell marked
       ...(ts.length === 1 && ts[0].kind === 'shell' && hasCap(view, 'widget.term') ? [{ label: 'Make a tile from this command', icon: 'panel', sub: 'An extension that runs it: the selection (the command, then what it printed), else its last command', run: () => void call<{ id: string }>('widgetFromTerm', { tab: ts[0].id, text: xterms.get(ts[0].id)?.getSelection() || undefined }).then(r => setDialog({ extension: r.id }), () => {}) } as MenuItem] : []),
       ts[0].share
@@ -268,5 +282,5 @@ export function menusOf(app: AppBase) {
     // a head or a line with nothing of its own left under it goes too
     return kept.filter((i, n) => (i === null ? n > 0 && kept[n - 1] !== null && n < kept.length - 1 : 'head' in i ? !!kept[n + 1] && !('head' in kept[n + 1]!) : true))
   }
-  return { wsMenu: (w: WorkspaceView) => only(wsMenu(w), true), tabMenu: (ids: string[]) => only(tabMenu(ids)), fileMenu: (w: WorkspaceView, file: string, dir: boolean, page?: boolean) => only(fileMenu(w, file, dir, page)), projectActions: (p: Project, badge?: boolean) => only(projectActions(p, badge)), showItems: () => only(showItems()), canOverlap, checkOverlaps }
+  return { wsMenu: (w: WorkspaceView) => only(wsMenu(w), true), tabMenu: (ids: string[]) => only(tabMenu(ids)), fileMenu: (w: WorkspaceView, file: string, dir: boolean, page?: boolean) => only(fileMenu(w, file, dir, page)), projectActions: (p: Project, badge?: boolean) => only(projectActions(p, badge)), showItems: () => only(showItems()), cmdMenu: (id: string, run: { cmd: string; out: string }) => only(cmdItems(id, run)), canOverlap, checkOverlaps }
 }

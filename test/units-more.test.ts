@@ -28,6 +28,8 @@ import { ciBreak, ciShort, draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '.
 import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
 import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
+import { CmdMarks, cmdText } from '../src/shared/osc133.ts'
+import { osc133, stepCmd } from '../src/renderer/src/termLines.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../src/shared/helper.ts'
@@ -2575,4 +2577,57 @@ test('recentActions: the last 20 of half an hour, Undo and errors only, undone o
   no = false
   await recent.undo(1), await recent.undo(1)
   assert.deepEqual([n, recent.get()[0].why, recent.get()[0].undone, recent.get()[0].busy], [2, undefined, true, undefined], 'done once')
+})
+
+// ---------- U43: a shell's commands by their OSC 133 marks (shared/osc133.ts, the terminal's bars and ⌘↑ ⌘↓)
+test('osc133: A, B, C, D and its exit code; anything else no mark', () => {
+  assert.deepEqual(osc133('A'), { k: 'A' })
+  assert.deepEqual(osc133('A;cl=m;aid=12'), { k: 'A' })
+  assert.deepEqual([osc133('B'), osc133('C;cmdline_url=ls')], [{ k: 'B' }, { k: 'C' }])
+  assert.deepEqual([osc133('D'), osc133('D;'), osc133('D;0'), osc133('D;127;aid=1'), osc133('D;-1')], [{ k: 'D' }, { k: 'D' }, { k: 'D', exit: 0 }, { k: 'D', exit: 127 }, { k: 'D', exit: -1 }])
+  assert.deepEqual([osc133('D;no'), osc133('D;1x'), osc133(`D;${'9'.repeat(40)}`)], [{ k: 'D' }, { k: 'D' }, { k: 'D' }], 'no code it can read: ended, how unknown')
+  assert.deepEqual([osc133(''), osc133('P;k=i'), osc133('AB'), osc133('a'), osc133(';D')], [undefined, undefined, undefined, undefined, undefined])
+})
+test('a shell\'s commands: what each printed, the ones a snapshot carries over, none from a prompt left or drawn again', async () => {
+  const { Terminal } = (await import('@xterm/headless')).default
+  const open = () => {
+    const term = new Terminal({ cols: 20, rows: 6, scrollback: 50, allowProposedApi: true })
+    const marks = new CmdMarks<any>()
+    const mark = (n?: number) => term.registerMarker(n)
+    term.parser.registerOscHandler(133, d => (o => (o && marks.take(o, mark, term.buffer.active.cursorX), true))(osc133(d)))
+    const cursor = () => term.buffer.normal.baseY + term.buffer.normal.cursorY
+    return { term, marks, mark, cursor, write: (s: string) => new Promise<void>(r => term.write(s.replace(/\n/g, '\r\n').replace(/<(\w[^>]*)>/g, '\x1b]133;$1\x07'), r)), said: () => marks.live().map(c => ({ ...cmdText(term.buffer.normal, c, cursor() + 1)!, exit: c.exit, ended: !!c.end })) }
+  }
+  const a = open()
+  await a.write('<A>$ <B>echo hi\n<C>hi\n<D;0><A>$ <A>$ <B>^C\n<D;130><A>$ <B>false\n<C><D;1><A>$ <B>printf x\n<C>a long line that wraps here<D;0>')
+  assert.deepEqual(a.said(), [
+    { cmd: 'echo hi', out: 'hi', exit: 0, ended: true },
+    { cmd: 'false', out: '', exit: 1, ended: true },
+    { cmd: 'printf x', out: 'a long line that wraps here', exit: 0, ended: true }, // its last line has no break
+  ])
+  await a.write('\n<A>$ <B>make\n<C>one\n')
+  assert.deepEqual(a.said().at(-1), { cmd: 'make', out: 'one', exit: undefined, ended: false })
+  // the window's terminal, opened now: the same rows, the mirror's marks, then what comes
+  const b = open()
+  await b.write(Array.from({ length: a.cursor() }, (_, i) => a.term.buffer.normal.getLine(i)!).map((l, i) => (l.isWrapped || !i ? '' : '\n') + l.translateToString(true)).join('') + '\n')
+  b.marks.load(a.marks.send(a.cursor()), b.cursor(), b.mark)
+  assert.deepEqual(b.said(), a.said())
+  for (const x of [a, b]) await x.write('two\n<D;2><A>$ <B>')
+  assert.deepEqual(b.said().at(-1), { cmd: 'make', out: 'one\ntwo', exit: 2, ended: true })
+  b.marks.load(a.marks.send(a.cursor()), b.cursor(), b.mark) // at a prompt: what's run next is kept too
+  await b.write('ls\n<C>x\n<D;0>')
+  assert.deepEqual(b.said().at(-1), { cmd: 'ls', out: 'x', exit: 0, ended: true })
+  await b.write(`<A>$ <B>seq\n<C>${'n\n'.repeat(80)}<D;0>`)
+  assert.deepEqual(b.said().length, 0, 'out of the scrollback: gone')
+  b.marks.load([{ at: -999, out: -998 }], b.cursor(), b.mark)
+  assert.equal(b.marks.list.length, 0)
+  await b.write('<C><D;0><D>')
+  assert.equal(b.marks.list.length, 0, 'marks out of order')
+})
+test('⌘↑ ⌘↓ over a shell\'s commands: the last one from the end, then one by one; past the last, the end; then not ours', () => {
+  const at = [2, 10, 40, 95]
+  assert.equal(stepCmd(at, -1, 100, 100, -1), 3, 'at the end')
+  assert.deepEqual([stepCmd(at, 3, 95, 100, -1), stepCmd(at, 0, 2, 100, -1), stepCmd(at, 1, 10, 100, 1), stepCmd(at, 3, 95, 100, 1)], [2, 0, 2, 4])
+  assert.deepEqual([stepCmd(at, -1, 41, 100, -1), stepCmd(at, -1, 1, 100, -1), stepCmd(at, -1, 41, 100, 1), stepCmd(at, -1, 96, 100, 1)], [2, 0, 3, 4], 'scrolled by hand: from what is in view')
+  assert.equal(stepCmd(at, -1, 100, 100, 1), undefined)
 })

@@ -6,7 +6,8 @@
 .jv-find { flex: none; width: 24ch; max-width: 100%; height: var(--h-s); font-size: var(--fs-1); }
 .jv-scroll { overflow: auto; }
 .jv-table { border-collapse: collapse; font-family: var(--mono); font-size: var(--fs-1); }
-.jv-table th { position: sticky; top: 0; background: var(--bg); text-align: left; cursor: var(--cur-act); white-space: nowrap; }
+.jv-table th { position: sticky; top: 0; background: var(--bg); text-align: left; white-space: nowrap; }
+.jv-table th button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: var(--cur-act); }
 .jv-table th, .jv-table td { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jv-table tbody tr:hover { background: var(--hover); }
 .jv-table .jv-num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -19,6 +20,9 @@
 .jt-key::after { content: ':'; color: var(--muted); }
 .jt-string { color: var(--add); overflow: hidden; text-overflow: ellipsis; }
 .jt-hit { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: var(--r-xs); }
-.jt-number { color: var(--accent); }
-.jt-kids { padding-left: var(--sp-4); }
+.jt-number { color: var(--tc-orange); } /* as code's: a key is the accent */
+.jt-kids { margin-left: 0.6em; padding-left: var(--sp-4); border-left: 1px solid var(--line); } /* a guide under its ▾ */
+.jt-copy { flex: none; border: 0; background: none; padding: 0 var(--sp-1); color: var(--muted); cursor: var(--cur-act); opacity: 0; }
+.jt-row:hover > .jt-copy, .jt-row:focus-visible > .jt-copy, .jt-copy.on { opacity: 1; }
+.jt-copy.on { color: var(--add); }
 .jv-pre { max-height: 60vh; overflow: auto; font-family: var(--mono); font-size: var(--fs-1); white-space: pre; }

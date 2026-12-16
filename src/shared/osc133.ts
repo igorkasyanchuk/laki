@@ -1,0 +1,111 @@
+// U43: a shell's own marks (OSC 133, "shell integration": zsh, bash and fish with iTerm2's, VS Code's, kitty's or
+// starship's): A a new prompt, B the command starts, C it runs (its output starts), D it ended (its exit code). Kept by
+// both emulators: the daemon's mirror (session.ts, all the while) and the window's (Term.tsx, which gets the mirror's with
+// its snapshot, then follows). Pure but for the marker it's handed (xterm's registerMarker). test/units-more.test.ts
+export type Osc133 = { k: 'A' | 'B' | 'C' | 'D'; exit?: number }
+export function osc133(data: string): Osc133 | undefined {
+  const m = /^([ABCD])(?:;([\s\S]*))?$/.exec(data)
+  if (!m) return
+  const n = m[1] === 'D' ? /^-?\d{1,10}(?=;|$)/.exec(m[2] ?? '')?.[0] : undefined
+  return { k: m[1] as Osc133['k'], ...(n !== undefined && { exit: Number(n) }) }
+}
+
+type Marker = { readonly line: number; readonly isDisposed: boolean; dispose(): void }
+// a command run: at its prompt's row, b and x where it was typed, out its output's first row, end the row after its last
+// (part: the last one has no line break); exit unset: still at work, or the shell didn't say
+export type Cmd<M extends Marker = Marker> = { at: M; b?: M; x?: number; out?: M; end?: M; part?: boolean; exit?: number }
+// the same over the wire (attach): rows from the cursor's; no out: the prompt you're at
+export type CmdSent = { at: number; b?: number; x?: number; out?: number; end?: number; part?: boolean; exit?: number }
+export const CMDS_MAX = 300 // ponytail: the last ones; more needs no marker each
+
+export class CmdMarks<M extends Marker> {
+  list: Cmd<M>[] = [] // the ones run, the oldest first
+  private now?: Cmd<M> // the prompt you're at, or the command at work
+  // a mark, the cursor in column x; the command it changed (it runs, or it ended), if any
+  take(o: Osc133, mark: (offset?: number) => M | undefined, x: number): Cmd<M> | undefined {
+    const was = this.now
+    const running = !!was?.out
+    if (o.k === 'A' || (o.k === 'B' && !was)) {
+      const at = mark()
+      if (!running) this.drop(was) // the prompt drawn again
+      this.now = at && { at, ...(o.k === 'B' && { b: at, x }) }
+      if (running && !was.end) return (was.end = mark()), was // no D: ended, how isn't known
+    } else if (o.k === 'B' && was && !running) (was.b?.dispose(), (was.b = mark()), (was.x = x))
+    else if (o.k === 'C' && was && !running) {
+      was.out = mark()
+      if (!was.out) return
+      this.list.push(was)
+      this.trim()
+      return was
+    } else if (o.k === 'D' && was) {
+      this.now = undefined
+      if (!running) return void this.drop(was) // ⌃C at the prompt
+      was.end = mark()
+      was.part = x > 0
+      was.exit = o.exit
+      return was
+    }
+  }
+  // those still in the scrollback
+  live() {
+    if (this.list.some(c => c.at.isDisposed || c.at.line < 0)) this.list = this.list.filter(c => !c.at.isDisposed && c.at.line >= 0)
+    return this.list
+  }
+  send(cursor: number): CmdSent[] {
+    const rel = (m?: M) => (m && !m.isDisposed && m.line >= 0 ? m.line - cursor : undefined)
+    const at = this.now && !this.now.out && rel(this.now.at)
+    return [
+      ...this.live().flatMap(c => (out => (out === undefined ? [] : [{ at: rel(c.at)!, b: rel(c.b), x: c.x, out, end: rel(c.end), part: c.part, exit: c.exit }]))(rel(c.out))),
+      ...(typeof at === 'number' ? [{ at, b: rel(this.now!.b), x: this.now!.x }] : []),
+    ]
+  }
+  // the mirror's, for a screen just drawn from its snapshot (the cursor where the mirror's is)
+  load(sent: CmdSent[], cursor: number, mark: (offset?: number) => M | undefined) {
+    this.clear()
+    const put = (n?: number) => (typeof n === 'number' && cursor + n >= 0 ? mark(n) : undefined)
+    for (const c of sent.slice(-CMDS_MAX - 1)) {
+      const at = put(c.at)
+      const out = at && put(c.out)
+      if (at && c.out === undefined) this.now = { at, b: put(c.b), x: c.x }
+      else if (at && out) this.list.push({ at, out, b: put(c.b), x: c.x, end: put(c.end), part: c.part, exit: c.exit })
+      else at?.dispose()
+    }
+    const last = this.list.at(-1)
+    if (!this.now && last && !last.end) this.now = last // at work: its D is on its way
+  }
+  clear() {
+    this.list.forEach(c => this.drop(c))
+    if (this.now && !this.now.out) this.drop(this.now)
+    this.list = []
+    this.now = undefined
+  }
+  private trim() {
+    while (this.list.length > CMDS_MAX) this.drop(this.list.shift())
+  }
+  private drop(c?: Cmd<M>) {
+    for (const m of [c?.at, c?.b, c?.out, c?.end]) m?.dispose()
+  }
+}
+
+type Rows = { length: number; getLine(i: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined }
+// rows from..to (not to itself) as text, a wrapped line as one
+export function rowsText(b: Rows, from: number, to: number): string[] {
+  const out: string[] = []
+  for (let i = from; i < Math.min(to, b.length); i++) {
+    const l = b.getLine(i)
+    if (!l) continue
+    const t = l.translateToString(true)
+    if (l.isWrapped && out.length) out[out.length - 1] += t
+    else out.push(t)
+  }
+  return out
+}
+const OUT_MAX = 64 << 10
+// what was typed and what it printed (C to D; at work: up to now, rows). Gone from the scrollback: unset
+export function cmdText(b: Rows, c: Cmd, rows: number): { cmd: string; out: string } | undefined {
+  if (!c.out || c.out.isDisposed) return
+  const by = c.b && !c.b.isDisposed ? c.b.line : c.at.line
+  const cmd = rowsText(b, by, Math.max(by + 1, c.out.line)).join(' ').slice(c.b ? c.x : 0).trim()
+  const end = !c.end ? rows : c.end.isDisposed ? c.out.line : c.end.line + (c.part ? 1 : 0)
+  return { cmd, out: rowsText(b, c.out.line, end).join('\n').trimEnd().slice(-OUT_MAX) }
+}

@@ -49,3 +49,19 @@ export function unfoldAll(root: unknown, max = 2000): Set<object> {
   }
   return open
 }
+
+// U42: the tree by keys: where a key goes from row i of the rows drawn (level: 1 and up; open: an object's or array's,
+// unset for a plain value): a row's number, or 'flip' (fold or open it); undefined: not a key of the tree's, or nowhere to go
+export type JsonRow = { level: number; open?: boolean }
+export function nextRow(rows: JsonRow[], i: number, key: string): number | 'flip' | undefined {
+  const row = rows[i]
+  if (!row) return
+  if (key === 'ArrowDown') return i + 1 < rows.length ? i + 1 : i
+  if (key === 'ArrowUp') return Math.max(0, i - 1)
+  if (key === 'Home') return 0
+  if (key === 'End') return rows.length - 1
+  if (key === 'ArrowRight') return row.open === false ? 'flip' : row.open && rows[i + 1]?.level > row.level ? i + 1 : i
+  if (key === 'ArrowLeft') return row.open ? 'flip' : (up => (up < 0 ? i : up))(rows.findLastIndex((r, j) => j < i && r.level < row.level))
+}
+// a path inside another's value (a row folded away with it), by jsonPath's own steps
+export const within = (path: string, outer: string) => path.startsWith(outer) && /^[.[]/.test(path.slice(outer.length))

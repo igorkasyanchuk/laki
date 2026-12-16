@@ -21,3 +21,15 @@ export function cellRange(i: number, n: number, cols: number, top: number) {
   const last = i + n - 1
   return { start: { x: (i % cols) + 1, y: top + 1 + Math.floor(i / cols) }, end: { x: (last % cols) + 1, y: top + 1 + Math.floor(last / cols) } }
 }
+
+// U43: ⌘↑ ⌘↓ over a shell's commands (termCmds.ts): which of them, by their prompts' rows. sel: the one jumped to last (-1:
+// none, or scrolled since); top: the first row in view; base: the view's lowest. lines.length: past the last one, the
+// end; undefined: at the end already, nothing after it
+export { osc133 } from '../../shared/osc133.ts'
+export function stepCmd(lines: number[], sel: number, top: number, base: number, by: -1 | 1): number | undefined {
+  if (sel >= 0) return Math.max(0, sel + by)
+  if (by < 0) return top >= base ? lines.length - 1 : Math.max(0, lines.findLastIndex(l => l < top))
+  if (top >= base) return
+  const i = lines.findIndex(l => l > top)
+  return i < 0 ? lines.length : i
+}

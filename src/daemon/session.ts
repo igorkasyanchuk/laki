@@ -10,6 +10,7 @@ import headless from '@xterm/headless'
 import type { IMarker } from '@xterm/headless'
 import serializeAddon from '@xterm/addon-serialize'
 import { askOf, STEPS, stepAt } from '../shared/ask.ts'
+import { CmdMarks, cmdText, type CmdSent, osc133 } from '../shared/osc133.ts'
 import type { Ask } from '../shared/types.ts'
 import { PROGRAM_REPLY, ProgramRecords } from './program.ts'
 
@@ -116,35 +117,12 @@ export class Session {
   private settle?: ReturnType<typeof setTimeout>
   tabToken = '' // S12: this start's token, LAKI_TAB_TOKEN in its env: a call with it is this tab's (core.ts tabOfToken)
   hookKey = '' // this start's key, LAKI_HOOK in its env: what its hooks carry (core.ts spawnTab, hookOk)
-  lastRun?: { cmd: string; out: string } // C1: OSC 133's last finished command (B to C: its line; C to D: what it printed), a shell's with shell integration
-  private mk: { b?: [number, number]; c?: number } = {}
-
-  // C1: OSC 133 B (the command starts after the prompt), C (it runs: its output starts), D (it ended): the last one's
-  // command and output as text, its wrapped lines joined. ponytail: 64 KB of output, the scrollback's lines only
-  private mark(k: string) {
-    const b = this.term.buffer.active
-    const y = b.baseY + b.cursorY
-    if (k === 'A') this.mk = {}
-    else if (k === 'B') this.mk = { b: [b.cursorX, y] }
-    else if (k === 'C' && this.mk.b) this.mk.c = y
-    else if (k === 'D' && this.mk.b && this.mk.c !== undefined) {
-      const text = (from: number, to: number) => {
-        const out: string[] = []
-        for (let i = from; i < to; i++) {
-          const l = b.getLine(i)
-          if (!l) continue
-          const t = l.translateToString(true)
-          if (l.isWrapped && out.length) out[out.length - 1] += t
-          else out.push(t)
-        }
-        return out
-      }
-      const [bx, by] = this.mk.b
-      const cmd = text(by, Math.max(by + 1, this.mk.c)).join(' ').slice(bx).trim()
-      const out = text(this.mk.c, b.cursorX ? y + 1 : y).join('\n').slice(-(64 << 10))
-      if (cmd) this.lastRun = { cmd, out }
-      this.mk = {}
-    }
+  private cmds = new CmdMarks<IMarker>() // U43: its shell's commands, by their OSC 133 marks (an agent's tab: none)
+  // C1: the last one that ended: its line and what it printed. ponytail: 64 KB of it, the scrollback's lines only
+  get lastRun(): { cmd: string; out: string } | undefined {
+    const c = this.cmds.live().findLast(x => x.end)
+    const r = c && cmdText(this.term.buffer.normal, c, 0)
+    return r?.cmd ? r : undefined
   }
 
   constructor(tab: string, file: string, args: string[], opts: { cwd: string; env: Record<string, string>; cols?: number; rows?: number; pty?: (o: PtyOpts) => Pty }) {
@@ -157,7 +135,12 @@ export class Session {
     this.term.onTitleChange(t => (this.title = t))
     this.term.parser.registerOscHandler(7717, d => (this.muted || this.onHook(d), true))
     this.term.parser.registerOscHandler(7501, d => (this.programReport(d), true))
-    this.term.parser.registerOscHandler(133, d => (d.startsWith('A') && this.program.prompt(), this.mark(d[0]), false)) // a new prompt; a command's marks
+    this.term.parser.registerOscHandler(133, d => {
+      const o = osc133(d)
+      if (o?.k === 'A') this.program.prompt() // a new prompt
+      if (o && !this.agent && this.term.buffer.active.type === 'normal') this.cmds.take(o, n => this.term.registerMarker(n), this.term.buffer.active.cursorX)
+      return false
+    })
     this.term.parser.registerEscHandler({ final: 'c' }, () => (this.program.clear(), false)) // RIS
     this.term.onWriteParsed(() => this.turn?.alt && this.term.buffer.active.type === 'alternate' && this.turnSnap())
     // headless replies go to the PTY only while no client answers instead
@@ -241,14 +224,16 @@ export class Session {
   // attach hands the snapshot to reply; live data for this client follows it, in order, on the same channel.
   // reply gets null when a newer attach (or a detach) of the same client came first. ro: one that only shows it (an
   // extension's terminal in a cell): it can't answer queries, so it never becomes the responder
-  attach(c: Client, cols: number | undefined, rows: number | undefined, reply: (r: { snapshot: string; cols: number; rows: number } | null) => void, ro = false) {
+  attach(c: Client, cols: number | undefined, rows: number | undefined, reply: (r: { snapshot: string; cols: number; rows: number; cmds?: CmdSent[] } | null) => void, ro = false) {
     if (cols && rows) this.resize(cols, rows)
     const st = { ready: false, ro, pending: [] as string[], size: cols && rows ? ([cols, rows] as [number, number]) : undefined }
     this.clients.set(c, st)
     // the callback runs once the headless terminal parsed everything written so far
     this.term.write('', () => {
       if (this.clients.get(c) !== st) return reply(null)
-      reply({ snapshot: this.snapshot(), cols: this.term.cols, rows: this.term.rows })
+      const b = this.term.buffer.normal
+      const cmds = this.cmds.send(b.baseY + b.cursorY)
+      reply({ snapshot: this.snapshot(), cols: this.term.cols, rows: this.term.rows, ...(cmds.length > 0 && { cmds }) })
       if (st.pending.length) c.send({ ev: 'data', tab: this.tab, d: st.pending.join('') })
       st.ready = true
       st.pending = []

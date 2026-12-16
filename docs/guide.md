@@ -1636,7 +1636,9 @@ A JSON file opens as a *Tree* (or *Raw*): each object and array folds, two level
 (otherwise *Table* is off, its tooltip says why): a column per key, a click on a head sorts it (up, down, as it was),
 numbers on the right, empty and nested cells dimmed. A strip over them says how many rows and keys and its size; a
 double click shows one value or row as pretty JSON with *Copy JSON* (a tree's value has *Copy path* too, its JSONPath:
-`$.items[3].name`). Its *Filter* keeps a log's rows with the words in any value (*12 / 340 rows*), or a tree's keys and
+`$.items[3].name`, as its row does under the pointer). By keys: ↑ ↓ go over a tree's rows, → opens one or goes into it, ←
+folds it or goes to the one it's in, ⏎ shows its JSON, ⌘C copies the value and ⌥⌘C its path. *Copy 12 rows* copies a log's
+rows as they're filtered and sorted. Its *Filter* keeps a log's rows with the words in any value (*12 / 340 rows*), or a tree's keys and
 values that have them, the way to each opened; *Fold all* and *Unfold* (the outer levels first in a big file). Past 512 KB only the start is read (a log's whole
 lines): *Load all* reads up to 32 MB.
 A PowerPoint deck (`.pptx`, up to 50 MB) shows as its slides, read only: text, shapes, pictures, tables, and a
@@ -3339,7 +3341,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘⇧N | the tab bar's ＋ menu: shell, an agent preset or a command, picked with ↑↓ and ⏎ (or the item's letter) |
 | ⌘1…⌘9 | tabs |
 | Esc | close a dialog or menu |
-| ⌘↑ / ⌘↓ | previous / next workspace |
+| ⌘↑ / ⌘↓ | previous / next workspace; in a terminal whose shell marks its commands (*A shell's commands*), the one before or after, and ⇧⌘↑ / ⇧⌘↓ the workspace |
 | ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |
 | ⌘J | the next tab that needs you (waiting first, then done unseen), across workspaces |
 | ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |
@@ -4568,6 +4570,32 @@ address shows there. An SSH host isn't in it: Laki connects out to it, and it ca
 Laki's window: *Allow this terminal* or *Deny*. Settings › Security › *Terminals* lists the ones you allowed (its tty,
 what started it, when, its last call) with *Revoke*: its next call asks again. One goes when its shell exits, or after 12
 hours with no call. The terminal Laki's daemon was started from shows as *started Laki* and stays.
+
+### A shell's commands
+
+A shell that marks its commands (OSC 133, *shell integration*: fish 4 does by itself, and so do iTerm2's, VS Code's and
+kitty's scripts) gets a bar beside each prompt in its tab: green it went well, red it failed, grey at work or not said.
+⌘↑ and ⌘↓ go from one to the next, ⌘↓ past the last one to the end. A right click on one, or its tab's menu (the one you
+went to, else the last): *Copy this command's output*, and *Send to the agent…*, which quotes the command and the end of
+what it printed to the workspace's agent with your words. Not in an agent's tab, nor over a full-screen app (vim).
+
+Laki never edits your shell's files. To turn it on yourself, in `~/.zshrc`, after your prompt is set:
+
+```bash
+laki_ended() { printf '\e]133;D;%s\a\e]133;A\a' $? }
+laki_runs() { printf '\e]133;C\a' }
+precmd_functions=(laki_ended $precmd_functions)
+preexec_functions+=(laki_runs)
+PS1+=$'%{\e]133;B\a%}'
+```
+
+or in `~/.bashrc` (bash 4.4 or newer; macOS's own is 3.2):
+
+```bash
+PROMPT_COMMAND='printf "\e]133;D;%s\a\e]133;A\a" $?'"${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+PS0='\e]133;C\a'
+PS1+='\[\e]133;B\a\]'
+```
 
 ### With Laki closed
 

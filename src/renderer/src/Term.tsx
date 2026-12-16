@@ -6,7 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { useEffect, useRef, useState } from 'react'
+import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react'
 import { predictTyping } from './termPredict'
 import type { PredictMode } from './termPredict'
 import { api, bridge, openExternal } from './api'
@@ -25,6 +25,7 @@ import { still } from './motion'
 import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
 import { osc52, pasteSafe } from '../../shared/osc52'
+import { cmdsIn, termCmds } from './termCmds'
 
 export const xterms = new Map<string, Terminal>() // per tab: the KeyBar asks for its cursor-key mode
 // K1: two views of one terminal in a window (an extension's cell and its full view) share the window's socket: it
@@ -78,6 +79,8 @@ export function Term({
   onClip,
   pasteGuard,
   predict,
+  shell = false,
+  onCmdMenu,
 }: {
   tab: string
   active?: boolean
@@ -105,6 +108,8 @@ export function Term({
   onClip?: (text: string) => void // OSC 52: a program's copy (vim's, tmux's, over ssh), parsed (shared/osc52.ts); none: dropped
   pasteGuard?: (text: string) => Promise<'safe' | 'as-is' | undefined> | undefined // text to paste: a promise when it asks first (Body's: another tab's program copied it)
   predict?: PredictMode // #9: an SSH host's tab: Settings › Terminal › Predict typing (termPredict.ts)
+  shell?: boolean // U43: a shell's tab: its commands by their OSC 133 marks (termCmds.ts)
+  onCmdMenu?: (e: ReactMouseEvent, run: { cmd: string; out: string }) => void // a right click on one of them
   glide?: boolean // Settings › Terminal › Smooth cursor (termCursor.ts), off under Motion: None and Reduce motion
 }) {
   const copy = useRef(copyOnSelect)
@@ -302,6 +307,8 @@ export function Term({
       p.registerOscHandler(52, d => (!readOnly && bridge && (c => c && props.current.onClip?.(c.text))(osc52(d)), true)),
     ]
 
+    const cmds = shell && !readOnly ? termCmds(term) : undefined
+    if (cmds) cmdsIn.set(tab, cmds)
     let alive = true
     const peers = views.get(tab) ?? new Map<() => void, boolean>()
     views.set(tab, peers)
@@ -312,7 +319,7 @@ export function Term({
         const r = await api.callAny('attach', { tab, ...(sizing() && { cols: term.cols, rows: term.rows }), ...(readOnly && { ro: true }) }) // ro: it can't answer the program's queries (disableStdin), so never the responder
         if (!alive) return
         term.reset()
-        term.write(r.snapshot, where) // the scroll button as the snapshot leaves it
+        term.write(r.snapshot, () => (where(), alive && cmds?.load(r.cmds))) // the scroll button as the snapshot leaves it
       } catch (e) {
         if (alive && !quiet) term.write(`\r\n\x1b[2m[${(e as Error).message}]\x1b[0m\r\n`) // quiet: a closed tab's, going
       }
@@ -385,6 +392,8 @@ export function Term({
       window.removeEventListener('focus', mine)
       document.removeEventListener('visibilitychange', mine)
       hooks.forEach(h => h.dispose())
+      cmds?.dispose()
+      if (cmdsIn.get(tab) === cmds) cmdsIn.delete(tab)
       if (xterms.get(tab) === term) xterms.delete(tab)
       term.dispose()
     }
@@ -438,6 +447,12 @@ export function Term({
       <div
         className="term"
         ref={box}
+        // a shell's command right clicked (the row's): copy or send what it printed; an app with the mouse has its own
+        onContextMenu={e => {
+          const r = xt?.term.element?.querySelector('.xterm-screen')?.getBoundingClientRect()
+          const run = onCmdMenu && r && xt!.term.modes.mouseTrackingMode === 'none' ? cmdsIn.get(tab)?.text(Math.floor(((e.clientY - r.top) / r.height) * xt!.term.rows)) : undefined
+          if (run) e.preventDefault(), onCmdMenu!(e, run)
+        }}
         data-tab={readOnly ? undefined : tab} // App's Send and next key: an agent's ⏎, then the next tab
         // files dropped on it: their paths, typed in (quoted for a shell), as Finder's drop does in Terminal; the window's
         // own drop (a folder becomes a project) then leaves it

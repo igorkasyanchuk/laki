@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FOUND_MAX, jsonFind, jsonPath, rowsWith, unfoldAll } from '../src/renderer/src/jsonTree.ts'
+import { FOUND_MAX, jsonFind, jsonPath, nextRow, rowsWith, unfoldAll, within } from '../src/renderer/src/jsonTree.ts'
 import { jsonOf } from '../src/renderer/src/text.ts'
 import { fresh } from './helpers.ts'
 
@@ -65,4 +65,18 @@ test("U35: a value's JSONPath, what a filter keeps of a tree and of a log's rows
   assert.equal(unfoldAll(root).size, 5)
   assert.ok(unfoldAll(Array.from({ length: 100 }, () => Array.from({ length: 100 }, () => [1])), 2000).size < 30, 'a big one stops at about 2,000 rows')
   assert.equal(unfoldAll(3).size, 0)
+})
+
+test('U42: the tree by keys: a row up or down, → opens then goes in, ← folds then goes to the one it is in; what folds away with a row', () => {
+  // $ > a (folded), b > (b.x, b.y), c
+  const rows = [{ level: 1, open: true }, { level: 2, open: false }, { level: 2, open: true }, { level: 3 }, { level: 3 }, { level: 2 }]
+  const go = (i: number, key: string) => nextRow(rows, i, key)
+  assert.deepEqual([go(0, 'ArrowDown'), go(5, 'ArrowDown'), go(1, 'ArrowUp'), go(0, 'ArrowUp'), go(3, 'Home'), go(0, 'End')], [1, 5, 0, 0, 0, 5])
+  assert.deepEqual([go(1, 'ArrowRight'), go(2, 'ArrowRight'), go(3, 'ArrowRight')], ['flip', 3, 3], 'folded: opened; open: its first; a value: stays')
+  assert.deepEqual([go(2, 'ArrowLeft'), go(4, 'ArrowLeft'), go(1, 'ArrowLeft'), go(5, 'ArrowLeft')], ['flip', 2, 0, 0])
+  assert.equal(nextRow([{ level: 1 }], 0, 'ArrowLeft'), 0)
+  assert.equal(nextRow([{ level: 1, open: true }], 0, 'ArrowRight'), 0, 'an empty one')
+  assert.equal(go(0, 'a'), undefined)
+  assert.equal(nextRow(rows, -1, 'ArrowDown'), undefined)
+  assert.deepEqual([within('$.a.b', '$.a'), within('$.a[0]', '$.a'), within('$.ab', '$.a'), within('$.a', '$.a')], [true, true, false, false])
 })

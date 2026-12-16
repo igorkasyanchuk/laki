@@ -257,3 +257,9 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 /* No, with a note (Diff.tsx useSayWhy): its button beside the no; a refused certificate's card (AppParts.tsx CertCard) */
 .opt-no { display: flex; gap: var(--sp-1); min-width: 0; } .need-opts .opt-no > :first-child { flex: 1; min-width: 0; } .opt-no > .opt-note { flex: none; display: grid; place-items: center; color: var(--muted); } .opt-no > .opt-note:is(:hover, [aria-expanded='true']) { color: var(--fg); }
 .page-cert { width: 400px; } .page-cert dl { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-2); } .page-cert dt { color: var(--muted); } .page-cert dd { margin: 0; min-width: 0; overflow-wrap: anywhere; } .page-cert .mono span { display: inline-block; }
+
+/* U43: a shell's commands (termCmds.ts): a bar beside each prompt, in the pane's own left edge */
+.term .cmd-bar { pointer-events: none; translate: -6px; border-left: 2px solid var(--muted); opacity: 0.6; }
+.term .cmd-bar[data-exit='ok'] { border-color: var(--done); }
+.term .cmd-bar[data-exit='bad'] { border-color: var(--error); opacity: 1; }
+.term .cmd-bar.on { border-left-width: 4px; opacity: 1; }
