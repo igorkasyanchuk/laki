@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { createServer } from 'node:http'
 import { createServer as createUnixServer } from 'node:net'
 import { test } from 'node:test'
@@ -2676,4 +2677,17 @@ test('V33: a dragged node or frame lines up with the others, edges and middles, 
   assert.deepEqual(lineUp(b, [{ x: 400, y: 900, w: 10, h: 10 }]), { x: 103, y: 500, guides: [] }, 'too far')
   assert.deepEqual(lineUp(b, []), { x: 103, y: 500, guides: [] })
   assert.equal(lineUp(b, [{ x: 100, y: 0, w: 50, h: 50 }], 2).x, 103, 'a smaller reach')
+})
+
+test("V40: lerpPositions: a diagram's nodes on their way: where they were, eased out, where they go; a new one in its place, one gone left out", () => {
+  const n = (id: string, x: number, y: number) => ({ id, position: { x, y }, data: id })
+  const from = [n('a', 0, 0), n('b', 10, 10), n('gone', 5, 5)]
+  const to = [n('a', 100, -40), n('b', 10, 10), n('new', 7, 7)]
+  const at = (t: number) => lerpPositions(from, to, t).map(x => [x.id, x.position.x, x.position.y])
+  assert.deepEqual(at(0), [['a', 0, 0], ['b', 10, 10], ['new', 7, 7]])
+  assert.deepEqual(at(0.5), [['a', 87.5, -35], ['b', 10, 10], ['new', 7, 7]], 'most of the way by half the time')
+  assert.deepEqual(lerpPositions(from, to, 1), to)
+  assert.deepEqual(at(7), at(1), 'a late frame: there')
+  assert.deepEqual(at(-1), at(0))
+  assert.equal(lerpPositions(from, to, 0.5)[0].data, 'a', 'all else is to’s')
 })

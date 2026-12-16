@@ -187,6 +187,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/reconnect.ts` | the socket's reconnects (api.ts): how long to wait after a close, and what a page coming back (visible again, the network back: a phone's tab thawed) does at once. Pure: test/reconnect.test.ts |
 | `src/renderer/src/ReviewMap.tsx` | V30: the review's map: a segment a file at its diff's right edge, with what each has and the part in view; a press goes there |
 | `src/renderer/src/ask-pop.css` | AskPop.tsx' card: what it asks scrolls between its head and its choices (the App chunk's, as ship.css) |
+| `src/renderer/src/diagramMove.ts` | V40: `lerpPositions`: a diagram's nodes between two layouts (Tidy, undo, redo: diagram.tsx' `glide`), pure |
 | `src/renderer/src/popBig.css` | V36: the frame of an element opened over the window in the top layer (`.pop-big.big`: a My Desk tile, a bot's page card), its backdrop's fade |
 | `src/renderer/src/reviewFile.ts` | #C1: a file to open in the Review tab (the status bar's conflicts list): kept until that workspace's Review shows it (FullReview reads it as its files come), and said by an event to one open already |
 | `src/renderer/src/runs.ts` | a scheduled task's run in a glyph and words (the Schedules page's log, the Calendar): small, so neither page pulls in the other |

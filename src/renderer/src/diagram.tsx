@@ -15,6 +15,8 @@ import type { Diagram, DiagramEdge, DiagramNode } from './specmd'
 import { CONTAINERS, ENDS, LINES as LINE_KINDS, SEQ, layoutDiagram, refOk } from './specmd'
 import { ask, Icon as AppIcon, useNear } from './ui'
 import { type Guide, snap } from './snap'
+import { springStill } from './spring'
+import { GLIDE_MAX, GLIDE_MS, lerpPositions } from './diagramMove'
 import { hexOf } from './color'
 import { diagramToMermaid, diagramToSvg, type Palette } from './diagramExport'
 
@@ -875,7 +877,35 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
     onNodesChange(cs)
   }
   const catalog = !!KINDS[kind].catalog
-  const now = () => JSON.stringify(fromFlow(kind, nodes, edges, dir))
+  // V40: Tidy, undo and redo: the nodes glide to their places (edges after them). What's saved, copied, exported and kept
+  // for undo is where they end (settled), never a frame between; a press or a key lands them first, then acts
+  const ends = useRef<FNode[] | null>(null) // where they go, till the nodes are those
+  const raf = useRef(0)
+  const settled = () => ends.current ?? nodes
+  useEffect(() => void (!raf.current && (ends.current = null)), [nodes])
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  const land = () => {
+    if (!raf.current) return
+    cancelAnimationFrame(raf.current)
+    raf.current = 0
+    setNodes(ends.current!)
+  }
+  const glide = (next: FNode[]) => {
+    cancelAnimationFrame(raf.current)
+    raf.current = 0
+    if (springStill() || next.length > GLIDE_MAX) return void ((ends.current = null), setNodes(next))
+    const from = new Map(nodes.map((n) => [n.id, n]))
+    const to = next.map((n) => ((a) => (a && a.width === n.width && a.height === n.height ? { ...n, measured: a.measured } : n))(from.get(n.id))) // measured already: its arrows stay drawn as it goes
+    ends.current = to
+    const t0 = performance.now()
+    const step = (t: number) => {
+      const p = (t - t0) / GLIDE_MS
+      raf.current = p < 1 ? requestAnimationFrame(step) : 0
+      setNodes(lerpPositions(nodes, to, p))
+    }
+    raf.current = requestAnimationFrame(step)
+  }
+  const now = () => JSON.stringify(fromFlow(kind, settled(), edges, dir))
   // Close with unsaved changes asks first (Esc never closes it: SpecEditor's Modal)
   const base = useMemo(() => JSON.stringify(fromFlow(kind, init.nodes, init.edges, value.dir ?? KINDS[kind].dir)), [kind, init])
   const close = async () => {
@@ -891,21 +921,29 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
     const t = setTimeout(mark, 250)
     return () => clearTimeout(t)
   }, [nodes, edges, dir])
-  const show = (d: Diagram) => { const f = toFlow(d); setNodes(f.nodes); setEdges(f.edges); setDir(d.dir) }
+  // the view on where they'll be, as they go; out: only when some would be out of it (undo, redo)
+  const fitTo = (ns: FNode[], out = false) => {
+    const r = document.querySelector('.sd-modal .react-flow')?.getBoundingClientRect()
+    if (!r || !ns.length) return
+    const b = getNodesBounds(ns), v = rf.getViewport()
+    const [x, y] = [b.x * v.zoom + v.x, b.y * v.zoom + v.y]
+    if (out && x >= 0 && y >= 0 && x + b.width * v.zoom <= r.width && y + b.height * v.zoom <= r.height) return
+    void rf.setViewport(getViewportForBounds(b, r.width, r.height, 0.1, 1.2, '40px'), { duration: springStill() ? 0 : 250 })
+  }
+  const show = (d: Diagram, out = false) => { const f = toFlow(d); glide(f.nodes); setEdges(f.edges); setDir(d.dir); fitTo(f.nodes, out) }
   const travel = (back: boolean) => {
     const h = hist.current
     mark() // a change not taken yet
     if (back ? h.past.length < 2 : !h.future.length) return
     if (back) h.future.push(h.past.pop()!)
     else h.past.push(h.future.pop()!)
-    show(JSON.parse(h.past.at(-1)!))
+    show(JSON.parse(h.past.at(-1)!), true)
   }
   const travelNow = useRef(travel)
   travelNow.current = travel
   // Tidy: every node laid out again along its arrows (to: that way from now on)
   const tidy = (to = dir) => {
-    show(layout(fromFlow(kind, nodes, edges, to), true))
-    setTimeout(() => void rf.fitView({ maxZoom: 1.2, duration: 250 }), 50)
+    show(layout(fromFlow(kind, settled(), edges, to), true))
   }
   // a sequence's lifelines reach under its last message
   useEffect(() => {
@@ -1024,13 +1062,15 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
   }
   const save = async () => {
     setBusy(true)
-    try { await onSave(fromFlow(kind, nodes, edges, dir), await exportPng(nodes).catch(() => null)) } finally { setBusy(false) }
+    const at = settled()
+    if (raf.current) land(), await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))) // the picture is of the page: drawn where they end
+    try { await onSave(fromFlow(kind, at, edges, dir), await exportPng(at).catch(() => null)) } finally { setBusy(false) }
   }
   const saveNow = useRef(save)
   saveNow.current = busy ? async () => {} : save // ⌘S's: this render's nodes, not the first's
 
   return (
-    <div className="sd-modal">
+    <div className="sd-modal" onPointerDownCapture={land} onKeyDownCapture={land} onDropCapture={land}>
       <div className="sd-toolbar">
         <span className="eyebrow">{KINDS[kind].title}</span>
         {!catalog && KINDS[kind].shapes.map((s) => <button key={s} onClick={() => add(s)}>+ {s}</button>)}
@@ -1040,7 +1080,7 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
         {!catalog && <button onClick={() => tidy()} title="Lay every node out again, along its arrows">Tidy</button>}
         {KINDS[kind].dirs && <button onClick={() => tidy(dir === 'down' ? 'right' : 'down')} title="Lay it out the other way">{dir === 'down' ? 'Tidy →' : 'Tidy ↓'}</button>}
         <span className="grow" />
-        <CopyAs kind={kind} get={() => fromFlow(kind, nodes, edges, dir)} />
+        <CopyAs kind={kind} get={() => fromFlow(kind, settled(), edges, dir)} />
         <button onClick={() => void close()} title="Close (asks first when something isn't saved)">Close</button>
         <button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
       </div>

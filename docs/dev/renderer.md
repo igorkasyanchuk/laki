@@ -21,6 +21,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Folds](renderer/folds.md): styles.css: with motion (not Motion:
 - [Capsules' depth](renderer/capsules-depth.md): styles.css `.capsule` (the class is `capsule`, not `glass`:
 - [Concentric corners](renderer/concentric-corners.md): styles.css: a container sets `--r-out` (its radius token) and `--pad` (its padding);
+- [My Desk](renderer/desk.md): `Desk.tsx`: extensions as tiles on a grid, its tabs, a held tile's drag and landing, Expand
 - [Desktops (Labs)](renderer/desktops.md): `settings.desktops`, shared/desktops.ts, daemon/desktops.ts, desktops.tsx: projects grouped into desktops, the sidebar's head switching them;
 - [Sidebar on the right](renderer/sidebar-on-the-right.md): `settings.sideRight` reverses `.app`'s and `.body`'s rows in CSS (nothing remounts), mirrors the handles and edges, keeps the traffic lights' room
 - [Bulk Delete and Archive](renderer/bulk-delete-and-archive.md): the sidebar's picked rows asked about with a row each (`chooseRows`, `AskRowView`, wsRow.ts), `bulkRisk` over them, Archive instead, Undo, one ask for what the trash couldn't keep
