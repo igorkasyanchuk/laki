@@ -4,11 +4,13 @@
 // page nothing and listens to nothing from it. In a bot's chat a line that is only its path is a card; its frame is made
 // at Run, never by itself (a page in an old message or one a wake-up brought runs nothing)
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
 import { hexOf } from './color'
 import { pageQuery } from '../../shared/pageTheme'
+import { popoverCollapse, popoverExpand } from './spring'
 import { Icon, IconButton, useEscape } from './ui'
+import './popBig.css'
 
 export type PageInfo = { src: string; name: string; path: string; size: number; web: boolean }
 const PAGE = /\.html?$/i
@@ -101,15 +103,17 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
   const [open, setOpen] = useState(false)
   const on = !!runs?.on.includes(k)
   const big = on && open
+  const was = useRef<DOMRect>(undefined) // V36: where it was as Open was pressed: it grows from there, and back
   useLayoutEffect(() => {
-    if (!big) return
-    card.current?.showPopover()
-    card.current?.focus() // Esc is the window's, not a page's that had the keys
+    if (!big || !card.current) return
+    popoverExpand(card.current, was.current)
+    card.current.focus() // Esc is the window's, not a page's that had the keys
   }, [big])
+  const close = () => popoverCollapse(card.current, () => flushSync(() => setOpen(false)))
   if (!info) return <>{fallback}</>
   return (
-    <div ref={card} className={`bot-page-card ${big ? 'big' : ''}`} popover={big ? 'manual' : undefined} role={big ? 'dialog' : undefined} aria-label={big ? info.name : undefined} tabIndex={-1}>
-      {big && <OnEscape run={() => setOpen(false)} />}
+    <div ref={card} className={`bot-page-card pop-big ${big ? 'big' : ''}`} popover={big ? 'manual' : undefined} role={big ? 'dialog' : undefined} aria-label={big ? info.name : undefined} tabIndex={-1}>
+      {big && <OnEscape run={close} />}
       <div className="bot-page-head">
         <Icon name="globe" size={13} />
         <b>{info.name}</b>
@@ -118,12 +122,12 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
         {on && <IconButton icon="refresh" title="Reload the page" onClick={reload} />}
         {on && !big && <IconButton icon="stop" title="Stop the page" onClick={() => runs?.stop(k)} />}
         {!big && (
-          <button type="button" className="small" onClick={() => (on || runs?.run(k), setOpen(true))}>
+          <button type="button" className="small" onClick={() => ((was.current = card.current?.getBoundingClientRect()), on || runs?.run(k), setOpen(true))}>
             Open
           </button>
         )}
         {bridge?.openPath && <IconButton icon="folder" title="Show in Finder" onClick={() => void bridge!.openPath!(folder(info.path))} />}
-        {big && <IconButton icon="x" title="Back to the chat (Esc)" onClick={() => setOpen(false)} />}
+        {big && <IconButton icon="x" title="Back to the chat (Esc)" onClick={close} />}
       </div>
       <Web info={info} />
       {on ? (

@@ -5,7 +5,7 @@
 // was, so nothing slides as a page first draws or as a group's items come. An item come or gone, a change of its size
 // (Density, the zoom) or the window's puts them back without moving. Motion: Off / Reduce motion: styles.css' catch-all.
 // The rail's list too, down it: its fill is the pick's icon's (.rail-icon), not the whole button with its word. In
-// Frosted a segmented control's pick and Settings' section slide too (looks/frosted.css: a thumb on the spring, a
+// Frosted a segmented control's pick, Settings' section and My Desk's tab (V37, desk.css) slide too (looks/frosted.css: a thumb on the spring, a
 // moment's stretch as it travels: data-moving, the rail's and the Reader's switch too); every other look keeps their fills standing still. A project's
 // workspace row's pick (.sel) slides in the default look and Frosted, the tab bar's in Frosted (its capsule: the
 // default's open tab is an underline in its own color, no fill), drawn as the list's ::before by styles.css and
@@ -14,8 +14,8 @@
 // (useFlip) have landed
 import { animateSpring, springStop } from './spring.ts'
 import { haptic } from './haptic.ts'
-const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .tab-list, .project-ws'
-const SLIDES_IN = 'frosted' // the look .seg and .settings-nav slide in
+const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .desk-tabs, .tab-list, .project-ws'
+const SLIDES_IN = 'frosted' // the look .seg, .settings-nav and .desk-tabs slide in
 const LISTS_IN = new Set(['', 'frosted']) // the looks .project-ws slides in (.tab-list: SLIDES_IN's only)
 const LISTS = '.tab-list, .project-ws'
 const MOVING_MS = 180
@@ -92,7 +92,7 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
       animateSpring(g, 'translate', { pseudo: '::before', from: was, to: [was[0] + dx, was[1] + dy], velocity: vel })
     }
   }
-  if (!still && !stillNow() && g.matches('.seg, .settings-nav, .tab-list, .rail-list, .reader-switch')) {
+  if (!still && !stillNow() && g.matches('.seg, .settings-nav, .desk-tabs, .tab-list, .rail-list, .reader-switch')) {
     // where it was from where it goes (Frosted's drop left behind as it moves: looks/frosted.css f-drip)
     g.style.setProperty('--ind-dx', `${was[0] - parseFloat(g.style.getPropertyValue('--ind-x'))}px`)
     g.style.setProperty('--ind-dy', `${was[1] - parseFloat(g.style.getPropertyValue('--ind-y'))}px`)
@@ -118,7 +118,7 @@ const bg = (e: HTMLElement) => {
 function filled(g: HTMLElement, pick: Element | null) {
   if (g.matches('.tab-list')) return document.documentElement.dataset.look !== SLIDES_IN
   if (g.matches(LISTS)) return !LISTS_IN.has(document.documentElement.dataset.look ?? '') || !!g.closest('.sidebar[data-style="cards"]') // a card's border is its pick
-  if (g.matches('.seg, .settings-nav')) return document.documentElement.dataset.look !== SLIDES_IN // its own fill elsewhere
+  if (g.matches('.seg, .settings-nav, .desk-tabs')) return document.documentElement.dataset.look !== SLIDES_IN // its own fill elsewhere
   if (!(pick instanceof HTMLElement) || g.matches('.reader-switch, .rail-list')) return false // the Reader switch's slide is a fill itself; the rail's pick is styles.css' or Frosted's (looks/frosted.css: its fill slides too)
   const plain = [...g.children].find((c): c is HTMLElement => c !== pick && c instanceof HTMLElement && c.tagName === pick.tagName && !c.matches(':hover'))
   const p = bg(pick)

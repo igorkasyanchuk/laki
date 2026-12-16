@@ -1,3 +1,69 @@
-/* V29: My Desk: how fresh a tile's data is (full: in time, hollow: late), and one opened over the window */
+/* My Desk's rules (Desk.tsx; the window's App chunk, as ship.css, out of the first load): extensions as tiles in a 12-column grid (DESK_COLS, rows DESK_ROW px, GAP 10px), each
+   with a head to drag and a corner to resize */
+.desk-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 40px; gap: var(--sp-4); } /* each tile in its own cell (deskLayout): gaps stay */
+.desk-grid:is(.sizing, .moving) { background-image: radial-gradient(circle, color-mix(in srgb, var(--muted) 50%, transparent) 1.5px, transparent 2px); background-size: var(--cw, 80px) 50px; background-position: -5px -5px; } /* the cells' corners while a tile moves or grows (--cw: a cell and its gap, Desk.tsx' track; rows DESK_ROW + 10) */
+.desk-grid.moving { user-select: none; cursor: grabbing; } .desk-grid.moving .desk-head { cursor: grabbing; }
+.desk-grid:is(.sizing, .moving) iframe { pointer-events: none; } /* a frame would take the pointer's moves (a drag's, a resize's) */
+.desk-grid.sizing { user-select: none; cursor: nwse-resize; }
+.page-body > .desk-empty { max-width: 460px; margin: 72px auto; }
+.desk-tile { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); }
+/* V35: the tile held follows the pointer (Desk.tsx sets its translate), a little bigger; where it lands is a glass outline
+   of its size, and it settles there on a spring */
+.desk-tile.dragging { z-index: 3; scale: 1.02; box-shadow: var(--lift-3); } .desk-tile.dragging.to-tab { opacity: 0.6; } /* over a tab: the tab shows through */
+[data-look='frosted'] .desk-tile.dragging { backdrop-filter: blur(18px); }
+.desk-slot { border: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent); border-radius: var(--r-l); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none']) .desk-tile { transition: scale var(--t-spring-soft) var(--spring-soft), box-shadow var(--t-fast), opacity var(--t-fast); } }
+.page-body:has(> .desk-grid.moving) { overflow-x: hidden; } /* a tile held past the page's side: no scroll of its own */
+.desk-tile.sizing { outline: 2px solid var(--accent); outline-offset: -1px; }
+.desk-head { flex: none; display: flex; align-items: center; gap: var(--sp-4); height: var(--h-l); padding: 0 var(--sp-2) 0 var(--sp-5); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; touch-action: none; }
+.desk-head > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk-head > .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.desk-body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4) var(--sp-5); }
+.desk-body .widget-frame { height: 100%; }
+.page-body:has(> .desk-grid) { padding-bottom: 96px; } /* a bottom tile's corner clear of the AI button (.ai-fab), so it resizes */
+.desk-size { position: absolute; right: 0; bottom: 0; z-index: 2; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--muted) 60%, transparent) 50% 58%, transparent 58% 70%, color-mix(in srgb, var(--muted) 60%, transparent) 70% 78%, transparent 78%); }
+.desk-dims { position: absolute; right: 20px; bottom: 4px; padding: 1px var(--sp-3); border-radius: var(--r-s); background: var(--accent); color: var(--accent-fg, #fff); font: var(--fs-1) var(--mono); }
+.desk-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); max-width: 420px; margin: 80px auto; text-align: center; }
+.desk-empty > .icon-svg { color: var(--accent-ink); }
+.narrow .desk-grid { grid-template-columns: 1fr; }
+.narrow .desk-tile { grid-column: 1 / -1 !important; grid-row: span var(--h) !important; } /* one column, top to bottom: the style's order */
+.narrow .desk-head { touch-action: auto; cursor: default; } /* no cells to drag it to (Desk.tsx' move): the page scrolls */
+/* its Build with Laki AI, and a tile Laki AI made: off, with its sample, until you look */
+.desk-build .nw-composer { margin: 0; }
+.desk-files { display: flex; flex-wrap: wrap; gap: var(--sp-3); } .desk-files .tag { display: inline-flex; align-items: center; gap: var(--sp-3); } .desk-files .link { padding: 0 var(--sp-1); line-height: 1; }
+.desk-tile.off { border-style: dashed; }
+.desk-tile.off .desk-body { opacity: 0.85; }
+.desk-off { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-5); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); font-size: var(--fs-2); }
+.desk-off > svg { color: var(--accent-ink); }
+.desk-off > button { height: 24px; padding: 0 var(--sp-4); font-size: var(--fs-2); }
+.desk-empty > .row { justify-content: center; gap: var(--sp-4); }
+.page-body.wide > .desk-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: 0 0 18px; } /* .wide's margin: 0 would put the tiles right under it */
+.desk-tab { display: inline-flex; align-items: center; gap: var(--sp-3); height: var(--h-l); padding: 0 var(--sp-5); border: none; border-bottom: 2px solid transparent; border-radius: var(--r-l) var(--r-l) 0 0; background: none; background-clip: padding-box; color: var(--muted); font-size: var(--fs-3); }
+.desk-tab:hover { background: var(--hover); color: var(--fg); }
+.desk-tab.on { border-bottom-color: var(--tab-c, var(--accent)); background: linear-gradient(to top, color-mix(in srgb, var(--tab-c, var(--accent)) 14%, transparent), transparent); color: var(--fg); font-weight: 600; } /* a line under it in its color, the accent without one */
+.desk-tab.over { border-bottom-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--fg); }
+.desk-tabs > .desk-tab-name { align-self: center; }
+.desk-tabs > .ib { align-self: center; margin-left: 4px; }
+.desk-tab-name { width: 140px; height: var(--h-m); }
+.desk-tab[style*='--tab-c'] > .icon-svg { color: var(--tab-c); } /* its color: the icon in it, else a dot */
+.desk-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--tab-c); }
+/* V29: My Desk: how fresh a tile's data is (full: in time, hollow: late), (one opened over the window: popBig.css) */
 .desk-fresh { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--done); } .desk-fresh.old { background: none; border: 1.5px solid var(--waiting); }
-.desk-tile.big { position: fixed; inset: 5vh 5vw; width: auto; height: auto; margin: 0; padding: 0; color: var(--fg); outline: none; box-shadow: var(--lift-3); -webkit-app-region: no-drag; } .desk-tile.big::backdrop { background: rgb(0 0 0 / 0.45); } .desk-tile.big > .desk-head { cursor: default; }
+/* V37: a tile held over a tab: the tab comes up to it. In Frosted the tabs are a glass capsule, the pick's pill gliding
+   under them (slide.ts; several rows too), its color a dot and a soft tint; every other look keeps its underline */
+.desk-tab.over { scale: 1.06; }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none']) .desk-tab { transition: scale var(--t-spring) var(--spring), background-color var(--t-fast), color var(--t-fast); } }
+[data-look='frosted'] .page-body.wide > .desk-tabs { position: relative; width: fit-content; max-width: 100%; box-sizing: border-box; padding: var(--sp-1); border-radius: calc(var(--h-m) / 2 + var(--sp-1)); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] .desk-tabs > .desk-tab { position: relative; z-index: 1; height: var(--h-m); padding: 0 var(--sp-5); border: 0; border-radius: var(--r-pill); background: none; }
+[data-look='frosted'] .desk-tabs > .desk-tab:hover { background: var(--f-well); }
+[data-look='frosted'] .desk-tabs > .desk-tab.on { background: color-mix(in srgb, var(--tab-c, transparent) 12%, var(--f-fill-up)); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
+[data-look='frosted'] .desk-tabs.slid > .desk-tab.on { background: color-mix(in srgb, var(--tab-c, transparent) 12%, transparent); box-shadow: none; }
+[data-look='frosted'] .desk-tabs > .desk-tab.over { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
+[data-look='frosted'] .desk-tabs > :is(.ib, .desk-tab-name) { position: relative; z-index: 1; }
+[data-look='frosted'] .desk-tabs > .desk-tab-name { border-radius: var(--r-pill); }
+[data-look='frosted'] .desk-tabs.slid::before { content: ''; position: absolute; left: 0; top: 0; z-index: 0; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); border-radius: var(--r-pill); background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none'], .away)[data-look='frosted'] .desk-tabs.slid:not([data-still])::before { transition: translate var(--ind-t, var(--t-spring)) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring), scale var(--t-spring) var(--spring); }
+  html:not([data-motion='none'], .away)[data-look='frosted'] .desk-tabs.slid[data-moving]::before { scale: 1.05 0.94; }
+}
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .page-body.wide > .desk-tabs { background: var(--panel); } }

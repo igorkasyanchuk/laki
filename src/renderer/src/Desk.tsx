@@ -6,16 +6,20 @@
 // placed here, a tile with its sample data, off until you turn it on. App.tsx passes a DeskApi.
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { emojiOf, iconLook } from '../../shared/icons'
-import { DESK_COLS, DESK_ROW, DESK_TILE, type DeskTab, type DeskTile, deskLayout, placesOf, type WidgetPlace, type WidgetView } from '../../shared/types'
+import { DESK_COLS, DESK_ROW, DESK_TILE, deskCell, type DeskTab, type DeskTile, deskLayout, placesOf, type WidgetPlace, type WidgetView } from '../../shared/types'
 import { api as daemon, bridge } from './api'
 import { Modal } from './panels'
 import { type Img, PromptInput, useDraft } from './PromptInput'
 import { useFlipXY } from './flipXY'
+import { haptic } from './haptic'
+import { animateSpring, popoverCollapse, popoverExpand, springStop } from './spring'
 import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuItem, Page, TAB_COLORS, useEscape, useMenu } from './ui'
 import { tileOld } from './text'
 import { ago } from './Info'
 import { CellButton, status, type WidgetApi, WidgetBody } from './Widgets'
+import { flushSync } from 'react-dom'
 import './desk.css'
+import './popBig.css'
 
 export type DeskApi = WidgetApi & {
   place(id: string, places: WidgetPlace[], on?: boolean): Promise<unknown> // its places (and on: turned on with it)
@@ -141,7 +145,28 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   const base = deskLayout(shown)
   const at = (t: DeskTile) => deskLayout(base.map(x => (x.id === t.id ? t : x)), t.id)
   const laid = live ? at(live) : base
-  useFlipXY(grid, laid.map(t => `${t.id} ${t.x} ${t.y} ${t.w} ${t.h}`).join(), live?.id) // V24: the ones that make room glide; never the one held
+  // V35: let go, the tile held lands in its cell from where the pointer left it, at its speed: its own translate off first
+  // (useFlipXY measures it in its cell), then the spring
+  const landing = useRef<{ id: string; x: number; y: number; v: number[] } | null>(null) // its center and its speed (px/s) as it was let go
+  const tileEl = (id: string) => grid.current?.querySelector<HTMLElement>(`[data-flip="${CSS.escape(id)}"]`)
+  useLayoutEffect(() => {
+    const el = landing.current && !drag ? tileEl(landing.current.id) : undefined
+    if (el) el.style.translate = ''
+  })
+  useFlipXY(grid, `${live ? 'held ' : ''}${laid.map(t => `${t.id} ${t.x} ${t.y} ${t.w} ${t.h}`).join()}`, live?.id ?? landing.current?.id) // V24: the ones that make room glide; never the one held
+  useLayoutEffect(() => {
+    const l = landing.current
+    if (!l || drag) return
+    landing.current = null
+    const el = tileEl(l.id) // none: it went to another tab
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const a = animateSpring(el, 'translate', { from: [l.x - r.left - r.width / 2, l.y - r.top - r.height / 2], to: [0, 0], velocity: l.v })
+    if (!a) return
+    el.style.zIndex = '2' // over the ones it lands beside
+    a.addEventListener('finish', () => el.style.removeProperty('z-index'))
+    a.addEventListener('cancel', () => el.style.removeProperty('z-index'))
+  })
   const cellW = (el: HTMLElement) => (el.clientWidth - GAP * (DESK_COLS - 1)) / DESK_COLS
   // after a move or a resize: every tile of the tab saved in its cell, so the ones it pushed down stay there
   const keep = (t: DeskTile) => (to => save(tiles.map(x => to.find(y => y.id === x.id) ?? x)))(at(t))
@@ -216,17 +241,20 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
     )
     setLive(t)
   }
-  // the head: the tile to the cell under the pointer (where on it it was taken kept), the ones in its way moved down as
-  // it goes; onto a tab of the bar: to that tab; Esc: back where it was. Under 4px it's a click
+  // the head: the tile follows the pointer (where on it it was taken kept), the cell it's over outlined, the ones in its way
+  // moved down as it goes; onto a tab of the bar: to that tab; Esc: back where it was. Under 4px it's a click. Its place is
+  // set on the element itself: a render only as the cell changes
   const move = (e: ReactPointerEvent, t: DeskTile & { x: number; y: number }) => {
     const el = grid.current
     // a phone's one column (.narrow) has no cells to put it in: the tiles keep the desktop's
     if (!el || e.button !== 0 || el.closest('.narrow') || (e.target as HTMLElement).closest('button')) return
     e.preventDefault()
+    const tile = tileEl(t.id)
+    if (!tile) return
     const cell = cellW(el)
     const g = el.getBoundingClientRect()
-    const [ox, oy] = [e.clientX - g.left - t.x * (cell + GAP), e.clientY - g.top - t.y * (DESK_ROW + GAP)]
     const [sx, sy] = [e.clientX, e.clientY]
+    let speed = [{ t: e.timeStamp, x: sx, y: sy }] // its last 80 ms, for its speed as it's let go
     let now: DeskTile = t
     let to: string | null = null
     let going = false
@@ -235,25 +263,41 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       el,
       at => {
         if (!going && Math.hypot(at.x - sx, at.y - sy) < 4) return
-        if (!going) (going = true), setDrag(t.id), setLive(t)
-        const over = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>('[data-desk-tab]')?.dataset.deskTab
-        setOver((to = over && over !== tab ? over : null))
-        if (to) return // where it was on this tab stays shown
+        if (!going) (going = true), springStop(tile, 'translate'), setDrag(t.id), setLive(t)
         const r = el.getBoundingClientRect()
-        const [x, y] = [clamp(Math.round((at.x - ox - r.left) / (cell + GAP)), 0, DESK_COLS - t.w), Math.max(0, Math.round((at.y - oy - r.top) / (DESK_ROW + GAP)))]
-        if (x !== now.x || y !== now.y) setLive((now = { ...t, x, y }))
+        const [dx, dy] = [at.x - sx - (r.left - g.left), at.y - sy - (r.top - g.top)] // a scroll meanwhile counts
+        tile.style.translate = `${dx}px ${dy}px`
+        const ms = performance.now()
+        speed = [...speed.filter(s => ms - s.t <= 80), { t: ms, x: at.x, y: at.y }]
+        const over = document.elementsFromPoint(at.x, at.y).map(x => x.closest<HTMLElement>('[data-desk-tab]')).find(Boolean)?.dataset.deskTab // under the tile held
+        if ((over && over !== tab ? over : null) !== to) setOver((to = over && over !== tab ? over : null)), to && haptic('alignment')
+        if (to) return // where it was on this tab stays shown
+        const { x, y } = deskCell(t, dx, dy, cell + GAP, DESK_ROW + GAP)
+        if (x !== now.x || y !== now.y) haptic('alignment'), setLive((now = { ...t, x, y }))
       },
-      cancel => (cancel ? undefined : to ? ends.current.moveTo(t.id, to) : now !== t && ends.current.keep(now), setLive(null), setDrag(null), setOver(null)), // Esc: back where it was
+      cancel => {
+        if (!going) return
+        const b = tile.getBoundingClientRect()
+        const s = speed.filter(p => performance.now() - p.t <= 80)
+        const ms = s.length > 1 ? s.at(-1)!.t - s[0].t : 0
+        const v = (k: 'x' | 'y') => (ms > 0 ? clamp(((s.at(-1)![k] - s[0][k]) * 1000) / ms, -4000, 4000) : 0)
+        landing.current = { id: t.id, x: b.left + b.width / 2, y: b.top + b.height / 2, v: cancel ? [0, 0] : [v('x'), v('y')] }
+        if (!cancel) to ? ends.current.moveTo(t.id, to) : now !== t && ends.current.keep(now) // Esc: back where it was
+        setLive(null), setDrag(null), setOver(null)
+      },
     )
   }
   // V29: a tile over the window, as a bot's page card opens (BotPage.tsx PageCard): the same element in the top layer, so
   // its frame isn't loaded again. Esc, ×: back in its cell
+  // V36: grown out of its cell and back into it (spring.ts)
   const [big, setBig] = useState<string | null>(null)
-  useEscape(big ? () => setBig(null) : null)
+  const bigFrom = useRef<DOMRect>(undefined)
+  const grow = (id: string) => ((bigFrom.current = tileEl(id)?.getBoundingClientRect()), setBig(id))
+  const shrink = () => popoverCollapse(big ? tileEl(big) : undefined, () => flushSync(() => setBig(null)))
+  useEscape(big ? shrink : null)
   useLayoutEffect(() => {
-    const el = big ? grid.current?.querySelector<HTMLElement>(`[data-flip="${CSS.escape(big)}"]`) : undefined
-    el?.showPopover()
-    el?.focus()
+    const el = big ? tileEl(big) : undefined
+    if (el) popoverExpand(el, bigFrom.current), (bigFrom.current = undefined), el.focus()
     if (big && !el) setBig(null) // taken off the Desk meanwhile
   }, [big, shown.some(t => t.id === big)])
   const addable = widgets.filter(w => !here.includes(w))
@@ -367,16 +411,16 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
           {/* in the order saved, whatever the cells: a frame moved in the page loads again */}
           {shown.map(t => {
             const w = here.find(x => x.id === t.id)!
-            const s = laid.find(x => x.id === t.id)!
+            const s = (drag === t.id ? base : laid).find(x => x.id === t.id)! // held: its own cell, its translate from there
             return (
-              <div key={t.id} data-flip={t.id} popover={big === t.id ? 'manual' : undefined} role={big === t.id ? 'dialog' : undefined} aria-label={big === t.id ? w.name : undefined} tabIndex={-1} className={`desk-tile ${big === t.id ? 'big' : ''} ${drag === t.id ? 'dragging' : ''} ${live?.id === t.id && !drag ? 'sizing' : ''} ${w.on ? '' : 'off'}`} style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}`, order: s.y * DESK_COLS + s.x, '--h': s.h } as CSSProperties}>
+              <div key={t.id} data-flip={t.id} popover={big === t.id ? 'manual' : undefined} role={big === t.id ? 'dialog' : undefined} aria-label={big === t.id ? w.name : undefined} tabIndex={-1} className={`desk-tile pop-big ${big === t.id ? 'big' : ''} ${drag === t.id ? `dragging ${over ? 'to-tab' : ''}` : ''} ${live?.id === t.id && !drag ? 'sizing' : ''} ${w.on ? '' : 'off'}`} style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}`, order: s.y * DESK_COLS + s.x, '--h': s.h } as CSSProperties}>
                 <div className="desk-head" onPointerDown={e => big === t.id || move(e, s)} onContextMenu={e => (big === t.id ? e.preventDefault() : tileMenu(e, w)) /* a menu would open under it */} data-tip={drag || big === t.id ? undefined : 'Drag to put it anywhere on the grid'}>
                   <FreshDot w={w} />
                   <b>{w.name}</b>
                   {w.scope === 'workspace' && <span className="small muted" data-tip="Per workspace: the one you selected last">{wsName ?? 'no workspace'}</span>}
                   <span className={`small ${w.error && !w.running && w.on ? 'warn' : 'muted'}`}>{w.on ? status(w) : w.sample ? 'off · made-up data' : 'off'}</span>
                   <span className="grow" />
-                  {big === t.id ? <IconButton icon="x" title="Back to the Desk (Esc)" onClick={() => setBig(null)} /> : <IconButton icon="expand" title={`Expand ${w.name}`} onClick={() => setBig(t.id)} />}
+                  {big === t.id ? <IconButton icon="x" title="Back to the Desk (Esc)" onClick={shrink} /> : <IconButton icon="expand" title={`Expand ${w.name}`} onClick={() => grow(t.id)} />}
                   {big !== t.id && <IconButton icon="more" title={w.name} onClick={e => tileMenu(e, w)} />}
                 </div>
                 <div className="desk-body">{w.button && !w.full ? <CellButton w={w} api={api} /> : <WidgetBody w={w} full={w.full} api={api} sample={!w.on && w.sample} />}</div>
@@ -395,6 +439,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
               </div>
             )
           })}
+          {drag && !over && (s => s && <div className="desk-slot" aria-hidden style={{ gridColumn: `${s.x + 1} / span ${s.w}`, gridRow: `${s.y + 1} / span ${s.h}` }} />)(laid.find(x => x.id === drag))}
         </div>
       )}
     </Page>

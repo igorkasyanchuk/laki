@@ -1,0 +1,10 @@
+/* V36: an element opened over the window in the top layer (spring.ts popoverExpand): My Desk's tile (Desk.tsx) and a bot's
+   page card (BotPage.tsx), one frame for both: inset, its corners, a glass head, the backdrop fading in and out */
+.pop-big.big { position: fixed; inset: 5vh 5vw; display: flex; flex-direction: column; width: auto; height: auto; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--f-r, var(--r-xl)); overflow: hidden; background: var(--panel); color: var(--fg); outline: none; box-shadow: var(--lift-3); -webkit-app-region: no-drag; }
+.pop-big.big::backdrop { background: rgb(0 0 0 / 0.45); }
+.pop-big.big > :first-child { flex: none; min-height: var(--h-l); padding-inline: var(--sp-5) var(--sp-3); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 4%, transparent); cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .pop-big.big::backdrop { transition: background-color var(--t-spring-soft) ease-out; }
+  @starting-style { html:not([data-motion='none']) .pop-big.big::backdrop { background-color: transparent; } }
+}
+.pop-big.big[data-closing]::backdrop { background-color: transparent; }

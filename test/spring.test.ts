@@ -2,7 +2,7 @@
 // at first, a still one settles in its time, and its velocity at t is what it began with at 0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { animateSpring, SPRING, SPRING_MAX, SPRING_SOFT, springAt, springKeyframes } from '../src/renderer/src/spring.ts'
+import { animateSpring, popFit, SPRING, SPRING_MAX, SPRING_SOFT, springAt, springKeyframes } from '../src/renderer/src/spring.ts'
 
 test('springKeyframes: from to to, a start velocity carries it further at first, bounded in time', () => {
   for (const s of [SPRING, SPRING_SOFT, { stiffness: 100, damping: 40, mass: 1 } /* overdamped */]) {
@@ -38,4 +38,11 @@ test("animateSpring: a retarget starts from the running animation's currentTime,
   assert.equal(made.length, 2)
   assert.equal(made[1].frames[0].translate, `${springAt(0, 100, 0, SPRING, 0.04)[0]}px`)
   assert.notEqual(made[1].frames[0].translate, `${springAt(0, 100, 0, SPRING, 0.5)[0]}px`)
+})
+
+test('V36: popFit: where an element over the window is drawn to look as it did in its place', () => {
+  const big = { left: 64, top: 40, width: 1152, height: 720 }
+  assert.deepEqual(popFit({ left: 400, top: 300, width: 288, height: 360 }, big), { at: [336, 260], k: [0.25, 0.5] })
+  assert.deepEqual(popFit(big, big), { at: [0, 0], k: [1, 1] })
+  assert.deepEqual(popFit({ left: 164, top: 40, width: 0, height: 0 }, { ...big, width: 0, height: 0 }, 2), { at: [50, 0], k: [0, 0] }, 'a zoomed page, an empty box')
 })

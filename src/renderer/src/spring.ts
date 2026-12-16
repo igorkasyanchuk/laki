@@ -73,3 +73,49 @@ export function animateSpring(el: Element, prop: string, o: { from: number[]; to
 }
 export const springStop = (el: Element, prop: string, pseudo?: string) => live.get(el)?.get(`${pseudo ?? ''}|${prop}`)?.a.cancel()
 const strip = (s: Spring) => Object.fromEntries(Object.entries(s).filter(([, x]) => x !== undefined)) as Spring
+
+// V36: an element that opens over the window in the top layer (a popover: My Desk's tile, a bot's page card), grown out of
+// its own place and back into it, on one spring: the same element all along, so its frame never loads again. Its class
+// big and its popover are the caller's (React's): popoverExpand as they're drawn (from: its box before), popoverCollapse
+// before they go, done (flushSync) dropping them as the spring lands. Motion: None or Reduce motion: at once
+const MOVE_OFF = ['translate', 'scale', 'transform', 'transition']
+function stillBox(el: HTMLElement) { // its box without what it's animating: !important wins over an animation
+  const was = MOVE_OFF.map(p => [p, el.style.getPropertyValue(p)])
+  for (const [p] of was) el.style.setProperty(p, 'none', 'important')
+  const r = el.getBoundingClientRect()
+  for (const [p, v] of was) v ? el.style.setProperty(p, v) : el.style.removeProperty(p)
+  return r
+}
+// where it is drawn as `small` while its box is `big`: its translate (the zoomed px of its own) and its scale, from its top left corner
+export const popFit = (small: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>, big: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>, zoom = 1) => ({ at: [(small.left - big.left) / zoom, (small.top - big.top) / zoom], k: [small.width / (big.width || 1), small.height / (big.height || 1)] })
+export function popoverExpand(el: HTMLElement, from?: DOMRect) {
+  el.showPopover?.()
+  if (!from?.width || springStill()) return
+  const { at, k } = popFit(from, stillBox(el), el.currentCSSZoom || 1)
+  el.style.transformOrigin = '0 0'
+  animateSpring(el, 'scale', { from: k, to: [1, 1], unit: '', ...SPRING_SOFT })
+  animateSpring(el, 'translate', { from: at, to: [0, 0], ...SPRING_SOFT })
+}
+export function popoverCollapse(el: HTMLElement | null | undefined, done: () => void) {
+  if (el?.hasAttribute('data-closing')) return
+  if (!el || springStill()) return done()
+  const big = stillBox(el)
+  // its own place, read as it will be: out of the top layer and back, unseen (no paint between)
+  el.removeAttribute('popover'), el.classList.remove('big')
+  const home = stillBox(el)
+  el.classList.add('big'), el.setAttribute('popover', 'manual'), el.showPopover?.()
+  if (!home.width) return done()
+  const { at, k } = popFit(home, big, el.currentCSSZoom || 1)
+  el.setAttribute('data-closing', '') // its backdrop fades (popBig.css)
+  el.style.transformOrigin = '0 0'
+  animateSpring(el, 'scale', { from: [1, 1], to: k, unit: '', ...SPRING_SOFT })
+  const a = animateSpring(el, 'translate', { from: [0, 0], to: at, ...SPRING_SOFT })
+  el.style.translate = `${at[0]}px ${at[1]}px`, (el.style.scale = k.join(' ')) // where it ends: no flash of it whole before done
+  const end = () => {
+    springStop(el, 'scale') // may be a few frames longer than the translate: never on the box it goes back to
+    done()
+    for (const p of ['translate', 'scale', 'transform-origin']) el.style.removeProperty(p)
+    el.removeAttribute('data-closing')
+  }
+  a ? a.finished.then(end, end) : end()
+}

@@ -46,6 +46,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Another tab's question is answered where you are: click it in the status bar's pill, over the Reader's box or in a bot's live strip. The whole command, hidden characters as their codes, every choice and *No, with a note*; your draft and the cursor stay.
 - A turn Risk Hold holds waits in Needs you, the Board's Answer and over the Ship sheet's files till you say: the line it adds, *Open the line*, *Keep* and *Undo turn*.
 - A formatted paste keeps its Markdown past a page's own buttons and icons (GitHub's *Copy*, a heading's anchor) and emoji drawn as pictures (Slack, Notion); brackets in a link's words are escaped.
+- My Desk: a tile you drag follows the pointer, its landing place outlined, and settles there as you let go; *Expand* grows it out of its cell and back, as a bot's page does out of its chat. In Frosted its tabs are a glass capsule with a gliding pick.
 
 ## 0.98.0 · Dec 16, 2026
 

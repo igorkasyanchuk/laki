@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { deskLayout } from '../src/shared/types.ts'
+import { deskCell, deskLayout } from '../src/shared/types.ts'
 import { fixtureWidgets, fresh } from './helpers.ts'
 
 test("the Desk's tiles: each in its cell, gaps kept, one in the way pushed down, unplaced ones as the flow put them", () => {
@@ -27,6 +27,20 @@ test("the Desk's tiles: each in its cell, gaps kept, one in the way pushed down,
   assert.deepEqual(at(deskLayout(base.map(t => (t.id === 'a' ? { ...t, x: 8, y: 0 } : t)), 'a')), { a: [8, 0, 4, 6], b: [4, 6, 6, 2], c: [4, 2, 4, 3] })
   // out of the grid: back in it; a new one in the first spot it fits after the placed ones
   assert.deepEqual(at(deskLayout([{ id: 'a', w: 20, h: 0, x: -3, y: -1 }, { id: 'n', w: 4, h: 6 }])), { a: [0, 0, 12, 1], n: [0, 1, 4, 6] })
+})
+
+test('V35: the cell a held tile is over: the nearest one, inside the grid, and the others make room', () => {
+  const t = { x: 2, y: 1, w: 4, h: 6 }
+  const at = (dx: number, dy: number) => Object.values(deskCell(t, dx, dy, 80, 50))
+  assert.deepEqual(at(0, 0), [2, 1])
+  assert.deepEqual([at(39, 24), at(41, 26)], [[2, 1], [3, 2]], 'half a cell on: the next')
+  assert.deepEqual([at(-9999, -9999), at(9999, 100)], [[0, 0], [8, 3]], 'never out of the grid')
+  const tiles = [{ id: 'a', ...t }, { id: 'b', x: 6, y: 0, w: 4, h: 4 }, { id: 'c', x: 0, y: 8, w: 3, h: 3 }]
+  const held = { ...tiles[0], ...deskCell(t, 320, -60, 80, 50) }
+  const laid = deskLayout([held, ...tiles.slice(1)], 'a')
+  assert.deepEqual(laid.find(x => x.id === 'a'), { id: 'a', x: 6, y: 0, w: 4, h: 6 }, 'where it is held')
+  assert.equal(laid.find(x => x.id === 'b')!.y, 6, 'the one under it moves down')
+  assert.deepEqual([laid.find(x => x.id === 'c')!.x, laid.find(x => x.id === 'c')!.y], [0, 8], 'one out of its way stays')
 })
 
 test('extensions: in several places at once (desk among them)', async t => {

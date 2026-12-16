@@ -1762,6 +1762,10 @@ export function deskLayout<T extends DeskTile>(tiles: T[], first?: string): (T &
   return done
 }
 
+// V35: the cell a tile taken by its head is over, dx and dy px from its own (each a column of col px, a row of row): the
+// nearest one, inside the grid's width, never over its top
+export const deskCell = (t: DeskBox, dx: number, dy: number, col: number, row: number) => ({ x: Math.min(DESK_COLS - t.w, Math.max(0, Math.round(t.x + dx / col))), y: Math.max(0, Math.round(t.y + dy / row)) })
+
 // remote access (core.ts): who may open it, until when (ms; none: until stopped), and once cloudflared has one, its URL and the link
 // with the token
 // open: no email (mail ''), anyone with the link; pin: Laki's PIN instead of an email (shown here, typed on the page),

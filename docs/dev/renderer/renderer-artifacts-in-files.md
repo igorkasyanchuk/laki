@@ -235,6 +235,10 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   if it fails); `whereNow` names the Desk's tiles by id. `pending`
   (and `pendingTabs`): the tiles and tabs just saved (`DeskApi.save`, one `settingsSet`), shown until the settings
   bring them back.
+  V35: a tile held follows the pointer by its own `translate` (a render only as its cell, types.ts `deskCell`, changes; `haptic('alignment')` then), its
+  cell outlined (`.desk-slot`), and lands on `animateSpring` from where and how fast it was let go. V36: *Expand* is spring.ts `popoverExpand`, back
+  `popoverCollapse` (the same element in the top layer, popBig.css; a bot's page card too), so its frame never loads again. V37: `.desk-tabs` slides
+  in Frosted (slide.ts, desk.css).
 - **`Picker.tsx`**: development mode's element picker (the rail's *Pick*, `data-rail="picker"`, else the side head's
   crosshair beside Help; `settings.pickerKey`, unset: `PICKER_KEY` ⇧⌘C, '' none, App's capture-phase keys (`keyLabel`)
   before everything, so over dialogs too; Settings' `KeyField` records it; `settings.devMode`): a

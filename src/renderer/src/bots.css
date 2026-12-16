@@ -310,10 +310,7 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-page-web { margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
 .bot-page-box { height: 260px; min-height: 120px; max-height: 80vh; padding-bottom: var(--sp-4); overflow: hidden; resize: vertical; } /* as tall as you drag it: the strip under the frame is the handle's */
 .bot-page-frame { display: block; width: 100%; height: 100%; border: none; background: var(--panel); } /* a page of another color scheme gets its own opaque canvas (white) from the browser */
-/* Open: the same card over the window, in the top layer (a popover: its own look undone) */
-.bot-page-card.big { position: fixed; inset: 0; display: flex; flex-direction: column; width: auto; height: auto; margin: 0; padding: 0; border: none; border-radius: 0; background: var(--bg); color: var(--fg); outline: none; -webkit-app-region: no-drag; }
-.bot-page-card.big .bot-page-head { padding: var(--sp-2) var(--sp-4); }
-.app.electron:not(.full) .bot-page-card.big .bot-page-head { min-height: 38px; padding-left: 84px; }
+/* Open: the same card over the window, in the top layer (popBig.css) */
 .bot-page-card.big .bot-page-box { flex: 1; height: auto !important; max-height: none; padding: 0; resize: none; } /* its dragged height (inline) is the chat's */
 .bot-page-run { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; height: 260px; border: none; background: var(--hover); color: var(--muted); font-size: var(--fs-3); }
 .bot-page-run:hover { color: var(--fg); }
