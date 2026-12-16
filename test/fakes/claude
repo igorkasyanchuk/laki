@@ -65,6 +65,8 @@ if (args[0] === '-p' && args[args.indexOf('--output-format') + 1] === 'json') {
   if (prompt.startsWith('cat ')) { // a consult's Read (S27): the file, or why not (its sandbox's refusal)
     try { return done(fs.readFileSync(prompt.slice(4).trim(), 'utf8')) } catch (e) { return done(`refused ${e.code}`) }
   }
+  // "upstream…" (a consult's): a model call to ANTHROPIC_BASE_URL with its token, as the stream-json one's below
+  if (prompt.startsWith('upstream')) return fetch(`${process.env.ANTHROPIC_BASE_URL ?? 'http://127.0.0.1:9'}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${process.env.CLAUDE_CODE_OAUTH_TOKEN}` }, body: '{}' }).then(async r => done(`${r.status} ${await r.text()}`), e => done(`failed ${e.message}`))
   if (prompt.startsWith('words')) return done(`Just words: ${prompt}`)
   if (prompt.startsWith('slow')) return setTimeout(() => {}, 60000)
   if (prompt.startsWith('data')) return done('Done.\n\n```json\n{"data": {"n": 9}}\n```')

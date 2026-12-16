@@ -41,6 +41,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot hears the end of every turn its own message starts, once, in the chat or thread that sent it: an agent asleep, one Laki reads by its screen, a helper it opened or reused. An agent that quits, is closed, stopped or stuck is told too, and so is a message of its taken out of the queue.
 - What a bot still has to hear survives a restart, a model that is down (tried again after 1, 5 and 15 minutes) and a day's spend limit. Behind its open question, *N updates waiting · Show now*.
 - A helper tab isn't put to sleep while a bot still has to read its answer, or while its command runs in the background (20 minutes at most). Grok and Antigravity that go on by themselves show as working.
+- `laki consult` on claude signs in from its sandbox on a Mac: a Claude account takes a `claude setup-token` (Settings › Agents & profiles › Accounts › *Setup-token…*), which its process never sees. With none, and no key, it says so at once. [Try it](laki://settings/agents)
 
 ## 0.98.0 · Dec 16, 2026
 

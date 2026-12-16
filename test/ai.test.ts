@@ -131,7 +131,7 @@ test('ai: OpenRouter runs the laki tools until it answers; the key stays in its 
 })
 
 test('A17: laki consult: one answer from another agent in the workspace folder, read only, no tab left; kept for Info, 0600; another workspace asks first', async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { env: { ANTHROPIC_API_KEY: 'fake-secret' } }) // its sandbox hides a Mac's Keychain (R60)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
   const two = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'two' })

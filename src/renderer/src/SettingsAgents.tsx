@@ -905,15 +905,42 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
 export type SkillInfo = { agent: string; skill?: string; name: string; path: string; state: 'missing' | 'installed' | 'outdated'; foreign?: boolean; mcp?: string; mcpIn?: string } // mcpIn: a config file the lines go in; skill: laki (none: an older daemon's), laki-widget, laki-orchestrate or laki-specs
 
 // Settings › Agents & profiles' accounts (the daemon's accounts.ts): who each signs in as, and what to do with them
-export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Promise<AgentUsage[]>; add: (agent: AccountAgent, name: string) => Promise<Account>; rename: (id: string, name: string) => Promise<unknown>; mark: (id: string, o: { letters?: string; color?: string }) => Promise<unknown>; remove: (a: AccountView) => Promise<unknown>; login: (a: AccountView) => Promise<unknown> }
+export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Promise<AgentUsage[]>; add: (agent: AccountAgent, name: string) => Promise<Account>; rename: (id: string, name: string) => Promise<unknown>; mark: (id: string, o: { letters?: string; color?: string }) => Promise<unknown>; remove: (a: AccountView) => Promise<unknown>; login: (a: AccountView) => Promise<unknown>; token: (id: string, token: string) => Promise<unknown> }
 
 // an agent's accounts: its own sign-in, then the ones added; a click on the circle makes one the default for new
 // sessions (running tabs keep theirs), Sign in opens a terminal with the agent's login in its folder
 // fallback: Auto fallback's order (settings.limitFallback): a tab at its plan limit goes on on the next of these
 // paused (settings.limitFallbackPaused): skipped by it for now, their number and sign-in kept
+// a claude account's setup-token (R60, the daemon's claudeSignIn.ts): what laki consult's claude and a bot's sign in with in
+// macOS's sandbox, which hides the Keychain; kept as Laki AI's key is, never shown again
+function SetupToken({ v, save, done }: { v: AccountView; save: AccountsApi['token']; done: () => void }) {
+  const [token, setToken] = useState('')
+  const [err, setErr] = useState('')
+  const go = (t: string) => save(v.id, t).then(done, (e: Error) => setErr(e.message))
+  return (
+    <div>
+      <p className="muted small">
+        <code>laki consult</code> and bots run claude in macOS's sandbox, which hides your Keychain, where claude keeps its sign-in. {v.boxToken ? 'A token is kept for this account.' : <>In a terminal, run <code>claude setup-token</code> (a year, on your plan), then paste what it prints.</>}
+      </p>
+      <div className="row">
+        <input type="password" value={token} placeholder="sk-ant-oat01-…" aria-label={`${v.name}: setup-token`} autoComplete="off" spellCheck={false} autoFocus onChange={e => setToken(e.target.value)} onKeyDown={e => e.key === 'Enter' && token.trim() && void go(token)} />
+        <button type="button" className="primary" disabled={!token.trim()} onClick={() => void go(token)}>
+          Save
+        </button>
+        {v.boxToken && (
+          <button type="button" onClick={() => void go('')}>
+            Remove
+          </button>
+        )}
+      </div>
+      {err && <p className="warn small">{err}</p>}
+    </div>
+  )
+}
 export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback, paused = [], onPause }: { agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void; paused?: string[]; onPause?: (ids: string[]) => void }) {
   const [names, setNames] = useState<Record<string, string>>({})
   const [letters, setLetters] = useState<Record<string, string>>({})
+  const [tokenOf, setTokenOf] = useState('') // the account whose setup-token is open
   const mine = views.filter(v => v.agent === agent)
   const added = mine.filter(v => v.id !== HOME_ACCOUNT) // #9: their badges (accountMark)
   const most = mostRoom(usage, agent)
@@ -964,12 +991,18 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
           )}
           {paused.includes(v.id) && fallback.includes(v.id) && <span className="tag">paused</span>}
           {!v.signedIn && <span className="tag tag-conflict">not signed in</span>}
+          {v.boxToken !== undefined && (
+            <button type="button" aria-expanded={tokenOf === v.id} data-tip="What claude signs in with in macOS's sandbox: laki consult, bots" onClick={() => setTokenOf(x => (x === v.id ? '' : v.id))}>
+              {v.boxToken ? 'Setup-token ✓' : 'Setup-token…'}
+            </button>
+          )}
           <button type="button" onClick={() => api.login(v)}>
             {v.signedIn ? 'Sign in again' : 'Sign in'}
           </button>
           {v.id !== HOME_ACCOUNT && <IconButton icon="trash" title="Remove account (its sign-in too)" onClick={() => api.remove(v).then(reload, () => {})} />}
         </div>
       ))}
+      {mine.filter(v => v.id === tokenOf).map(v => <SetupToken key={v.id} v={v} save={api.token} done={() => (setTokenOf(''), reload())} />)}
       {onFallback && mine.length > 1 && (
         <p className="muted small">
           {fallback.filter(id => mine.some(v => v.id === id)).length > 1

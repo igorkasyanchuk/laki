@@ -150,6 +150,7 @@ export function Pages({ app }: { app: AppCtx }) {
       if (!(await ask(`Remove the account ${a.name}?`, { text: `Its sign-in goes with it (${a.email ?? 'its folder'}, and Claude's Keychain item for it). Its chats stay: they're shared. Tabs on it start on the default next time.`, ok: 'Remove', danger: true }))) throw new Error('kept')
       return call('accountRm', { id: a.id })
     },
+    token: (account, token) => call('accountToken', { account, token }),
     login: a => call<WorkspaceView>('accountLogin', { id: a.id, agent: a.agent }).then(w => (setDialog(null), showNew(w.id))),
   }
   // the Artifacts in the side panel's Files (the strip's ⋯ › Open in Files)

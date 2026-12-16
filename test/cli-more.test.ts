@@ -738,7 +738,7 @@ test('laki send <ws> - and laki new --prompt -: the text from stdin; nothing on 
 })
 
 test('A17: laki consult <ws> "<question>": the answer printed, no tab made; a flag it lacks refused', async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { env: { ANTHROPIC_API_KEY: 'fake-secret' } }) // its sandbox hides a Mac's Keychain (R60)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
   const before = (await rig.rpc('state')).tabs.length

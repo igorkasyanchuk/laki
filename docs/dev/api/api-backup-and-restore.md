@@ -103,7 +103,9 @@
   codex, grok, agy, opencode; its model and effort when given, the model through core's `modelCheck`) with `cwd` the workspace's folder and `read` (claude's
   `--tools Read,Grep,Glob`; codex with no shell; an ACP agent with no MCP server and its asks refused; agy's own tools run as its settings allow, ponytail), S27: in the wrapper sandbox (wrapBox.ts `consultBox`: the workspace and its repo's git read, no other workspace's or project's files, nothing of the data folder but the call's own, no SECRET_HOME; no sandbox on this computer: a sandboxed caller's refused in rpcGates' `boxNo`), one prompt, one
   answer, its process group gone as it ends or as its caller goes (`gone`). Another workspace's: `crossAsk` first; an
-  archived or SSH one refused. Each kept (`ConsultRecord`: who asked, agent, model, prompt, answer, ms, cost, ok or why) in
+  archived or SSH one refused. R60: on a Mac the sandbox hides the Keychain, so claude signs in as a sandboxed bot does (`claudeSignIn.ts` `boxSignIn`: a key of the env's, else
+  the account's setup-token by a sentinel through `claudeProxy.ts`; `accountToken { account, token }`, the user's alone, Settings › Agents & profiles; `AccountView.boxToken`: one is kept); neither:
+  `CONSULT_SIGN_IN`, before anything starts. Each kept (`ConsultRecord`: who asked, agent, model, prompt, answer, ms, cost, ok or why) in
   `<data>/consults/<ws>.json` (0600, the newest 50; the answer through share.ts `redact`), a `consult` event; `consultList` reads them, newest first (Info's
   *Consultations*, the `consults` cap; an agent its own workspace's only: `OWN_READS`).
   `schema` (`--schema f.json`, the file read by the CLI; API 365): `shared/jsonSchema.ts` `askJson` asks for JSON only, checks

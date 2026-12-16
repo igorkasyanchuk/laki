@@ -46,6 +46,7 @@ export const GATES: Record<string, Gate> = {
   ...Object.fromEntries(TICKS.map(k => [k, TICK_GATE])), // first: a row of its own below wins
   accountAdd: { who: 'from', agent: { no: "add or sign in to one of the user's accounts" }, remote: 'no' },
   accountLogin: { who: 'from', agent: { no: "add or sign in to one of the user's accounts" }, remote: 'no' },
+  accountToken: { who: 'from', agent: { no: "set a claude account's sign-in token (the user's)" }, remote: 'no' },
   accountRm: { who: 'from', agent: { no: "remove one of the user's accounts (its sign-in goes with it)" }, remote: 'no' },
   accountSet: { who: 'from', agent: { no: "rename one of the user's accounts" }, remote: 'no' },
   accounts: { who: 'open', agent: 'ok', remote: 'answer', read: true },

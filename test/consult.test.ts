@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh } from './helpers.ts'
+
+// S27's sandbox hides a Mac's Keychain (R60): the rest sign in with a key
+const KEY = { ANTHROPIC_API_KEY: 'fake-secret' }
 
 // S27: laki_consult's agent in the wrapper sandbox (wrapBox.ts consultBox), read only: its own workspace read, not Laki's
 // data folder (daemon.json: the daemon's token), not another workspace's or its project's checkout; a key it read is
 // redacted before it's kept or answered; consultList is an agent's own workspace's only (rpcGates' OWN_READS). The real
 // sandbox-exec on a Mac (bubblewrap on Linux when it's there; none: the reads aren't checked)
 test("S27: a consult reads its own workspace only, its answer redacted; consultList is an agent's own workspace's", async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { env: KEY })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const one = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
   const two = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'two' })
@@ -37,9 +42,45 @@ test("S27: a consult reads its own workspace only, its answer redacted; consultL
   assert.ok((await rig.rpc('consultList', { ws: one.id })).length >= 1)
 })
 
+// R60: that sandbox hides the Keychain, where claude keeps its sign-in: the account's setup-token, by a sentinel through
+// Laki's proxy (claudeProxy.ts), or a key of the env's; neither: refused before it starts
+test('R60: a sandboxed consult on claude signs in with the setup-token or a key of yours; with neither it says so, claude never started', { skip: process.platform !== 'darwin' && 'a Mac\'s Keychain' }, async t => {
+  const seen: string[] = []
+  const api = createServer((q, r) => (seen.push(String(q.headers.authorization)), q.resume().on('end', () => r.end('{"ok":true}'))))
+  await new Promise<void>(ok => api.listen(0, '127.0.0.1', ok))
+  t.after(() => api.close())
+  const rig = await fresh(t, { env: { LAKI_TEST_ANTHROPIC_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`, ANTHROPIC_API_KEY: '' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
+  const runs = () => (existsSync(join(rig.home, 'fake.log')) ? rig.fakeLog() : []).filter(l => l.bin === 'claude' && l.args[0] === '-p')
+  const ask = (prompt: string) => rig.rpc('tabConsult', { ws: ws.id, preset: 'claude', prompt })
+  await assert.rejects(ask('side: x'), /^Error: Sandboxed consult cannot read macOS Keychain\. Add a setup-token in Settings > Agents & profiles \(claude setup-token\) or use laki ask\.$/)
+  assert.equal(runs().length, 0, 'claude never started')
+
+  const token = 'sk-ant-fake-token-for-tests-only'
+  const saved = async () => (await rig.rpc('accounts')).find((a: any) => a.agent === 'claude').boxToken
+  assert.equal(await saved(), false)
+  await assert.rejects(rig.rpc('accountToken', { account: 'home', token: 'nope' }), /claude setup-token prints one/)
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await assert.rejects(rig.rpc('accountToken', { account: 'home', token, from: { ws: ws.id, tab: tab.id } }), /sign-in token/)
+  await rig.rpc('accountToken', { account: 'home', token })
+  assert.equal(await saved(), true)
+  assert.equal((await ask('upstream please')).answer, '200 {"ok":true}', 'through the proxy')
+  assert.deepEqual(seen, [`Bearer ${token}`], 'the real token only upstream')
+  const run = runs().at(-1)
+  assert.match(run.env.CLAUDE_CODE_OAUTH_TOKEN, /^sk-ant-oat01-laki-/)
+  for (const x of [run, await rig.rpc('state'), await rig.rpc('accounts'), await rig.rpc('consultList', { ws: ws.id }), readFileSync(join(rig.data, 'state.json'), 'utf8'), await rig.rpc('log', {}).catch(() => '')]) assert.ok(!JSON.stringify(x).includes(token), 'nowhere else')
+
+  // a key in your env outranks it: as it is, no proxy
+  await rig.rpc('accountToken', { account: 'home', token: '' })
+  await rig.rpc('settingsSet', { env: { ANTHROPIC_API_KEY: 'fake-secret' } })
+  assert.match((await ask('side: x')).answer, /^Answer from p-session/)
+  assert.deepEqual([runs().at(-1).env.ANTHROPIC_API_KEY, runs().at(-1).env.CLAUDE_CODE_OAUTH_TOKEN], ['fake-secret', undefined])
+})
+
 // S34: in No project, whose folder (in Laki's data folder) holds every one of its workspaces'
 test("S34: a consult in No project reads its own folder, never another's there", async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { env: KEY })
   if (process.platform === 'linux') writeFileSync(join(rig.home, 'bin', 'bwrap'), `#!/bin/sh\ntr '\\0' '\\n' <&3 > '${rig.home}/bwrap.args'\n[ "$1" = --args ] && shift 2\nexec "$@"\n`, { mode: 0o755 })
   const one = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'one idea' })
   const two = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'two ideas' })
@@ -63,7 +104,7 @@ test("S27: with no OS sandbox, a sandboxed agent's consult is refused; the user'
 })
 
 test("--schema: a consult's JSON checked, one follow-up naming what was wrong; --quiet prints it alone, exit 1 when it still doesn't match", async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { env: KEY })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'q' })
   const file = join(rig.home, 'answer.schema.json')

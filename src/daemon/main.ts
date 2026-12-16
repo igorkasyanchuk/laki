@@ -91,6 +91,7 @@ import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillSet } from './skill.ts'
+import { boxTokenSaved, claudeToken } from './claudeSignIn.ts'
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
@@ -741,7 +742,8 @@ const api = {
   },
   // #1 Use reset: one of an account's plan-limit resets (Codex's), on Laki's own card first whoever asks (accounts.ts)
   usageReset: (p: In<typeof usageReset>) => (only => (only && !only.includes(String(p?.agent)) ? Promise.reject(new Error(`your organization's policy doesn't allow ${String(p?.agent)}`)) : usageReset(p)))(policy()?.agents),
-  accounts: () => accountViews(),
+  accounts: () => accountViews().then(l => (process.platform === 'darwin' ? l.map(v => (v.agent === 'claude' ? { ...v, boxToken: boxTokenSaved(v.id) } : v)) : l)),
+  accountToken: (p: In<typeof claudeToken>) => claudeToken({ account: String(p.account ?? ''), token: p.token }).then(r => (core.changed(), r)), // R60: a claude account's setup-token: a consult's sandbox, a bot's
   accountAdd: (p: In<typeof accountAdd>) => accountAdd(p),
   accountSet: (p: In<typeof accountSet>) => accountSet(p),
   accountRm: (p: In<typeof accountRm>) => accountRm(p),

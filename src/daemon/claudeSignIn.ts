@@ -5,7 +5,7 @@
 // plan) as CLAUDE_CODE_OAUTH_TOKEN, which outranks /login's (code.claude.com/docs/en/authentication), kept per claude
 // account as Laki AI's key is (keychain.ts keyWriteSafe: claude-token:<account>); or with what its env already has (a key, a
 // gateway, a cloud: CLAUDE_AUTH_ENV), which outranks both. Checked before it starts, so it never reaches the dialog. The
-// token goes in its env only: never on argv, in a log or in the view (it says needed or set)
+// token (R60: laki consult's sandboxed claude's too) goes in its env only: never on argv, in a log or in the view (it says needed or set)
 import { join } from 'node:path'
 import { HOME_ACCOUNT } from '../shared/types.ts'
 import { accountIds, accountNamed, accountUsed } from './accounts.ts'
@@ -15,7 +15,8 @@ import { keyFiles, keyRead, keyUnread, keyWrite, keyWriteSafe } from './keychain
 export const CLAUDE_AUTH_ENV = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']
 export const BOX_SIGN_IN =
   "claude can't sign in from this bot's sandbox: at Ask me and Full, macOS's sandbox hides your Keychain, where claude keeps its sign-in. Give it a token of its own in the bot's Settings › Runs with (claude setup-token), or set its Permissions to Laki only"
-export const BOX_LOCKED = "claude's token for this bot is in your Keychain, wrapped: Laki's window unwraps it, so open Laki and ask again"
+export const BOX_LOCKED = "claude's token is in your Keychain, wrapped: Laki's window unwraps it, so open Laki and ask again"
+export const CONSULT_SIGN_IN = 'Sandboxed consult cannot read macOS Keychain. Add a setup-token in Settings > Agents & profiles (claude setup-token) or use laki ask.'
 const slot = (account: string): [string, string] => [`claude-token:${account}`, join(dir, `claude-token-${account.replace(/[^\w.-]/g, '_')}`)]
 keyFiles(() => accountIds('claude').map(slot)) // keychain.ts keySweep's
 const tokenOf = (account: string) => keyRead(...slot(account))
@@ -31,11 +32,13 @@ export function boxSignIn(env: Record<string, string | undefined>, account = acc
 // the view's word on it (a bot's claudeToken): needed, set (its token signs it in, or one saved is still wrapped), none
 // (it needs none)
 export const boxSignInState = (env: Record<string, string | undefined>, account?: string) => (s => ('no' in s ? (s.no === BOX_LOCKED ? 'set' : 'needed') : s.add.CLAUDE_CODE_OAUTH_TOKEN ? 'set' : undefined))(boxSignIn(env, account))
-// how a claude signed in, for signInHelp: its token (a bot's sandbox), its env's own way (a key, a gateway), or /login's
-export type SignInWay = 'token' | 'env' | 'login'
+// one saved for an account (Settings › Agents & profiles, a Mac's only): never the token itself
+export const boxTokenSaved = (account: string) => !!tokenOf(account) || keyUnread(slot(account)[0])
+// how a claude signed in, for signInHelp: its token (a bot's sandbox, a consult's), its env's own way (a key, a gateway), or /login's
+export type SignInWay = 'token' | 'consult' | 'env' | 'login'
 export const signInWay = (env: Record<string, string | undefined>, tokened?: boolean): SignInWay => (tokened ? 'token' : own(env) ? 'env' : 'login')
 
-// Settings › Runs with's token for a claude account ('' or null: removed); the user's alone (gates.ts)
+// Settings › Runs with's (a bot's) or Agents & profiles' token for a claude account ('' or null: removed); the user's alone (gates.ts)
 export async function claudeToken(o: { token?: string | null; account?: string }) {
   const account = o.account ?? accountUsed('claude')
   if (account !== HOME_ACCOUNT && accountNamed(account)?.agent !== 'claude') throw new Error(`no claude account ${String(account)}`)
@@ -52,6 +55,7 @@ export function signInHelp(e: Error, how: SignInWay): Error {
   if (!AUTH_FAIL.test(e.message) || e.message === BOX_SIGN_IN || e.message === BOX_LOCKED) return e
   const said = e.message.trim().replace(/\s+/g, ' ').slice(0, 200)
   if (how === 'token') return new Error(`claude refused this bot's token (it said: ${said}). Make a new one: in a terminal, claude setup-token, then paste it in the bot's Settings › Runs with`)
+  if (how === 'consult') return new Error(`claude refused this account's setup-token (it said: ${said}). Make a new one: in a terminal, claude setup-token, then paste it in Settings › Agents & profiles`)
   if (how === 'env') return new Error(`claude refused the sign-in its env gives it (it said: ${said}). Check the key or token in its profile's env (Settings › Agents) or Settings › General's`)
   return new Error(`claude isn't signed in (it said: ${said}). In a terminal, run claude and type /login, then ask again`)
 }

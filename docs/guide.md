@@ -3732,7 +3732,7 @@ title large at the top and small in the glass head once you scroll.
 - *Accounts* (Claude Code and Codex, at the top of each one's group in *Agents & profiles*): your other sign-ins, say a
   work and a personal plan. *Add … account* makes a folder for it in Laki's data folder (given to the agent as
   `CLAUDE_CONFIG_DIR` or `CODEX_HOME`) and opens a terminal with the agent's own sign-in there (`claude auth login`,
-  `codex login`); *Sign in again* does that later. Its settings, skills, plugins, commands, agents and chats are your
+  `codex login`); *Sign in again* does that later. A Claude account's *Setup-token…* keeps the token `claude setup-token` prints for what runs in macOS's sandbox, `laki consult` and bots (kept as Laki AI's key is, never shown again). Its settings, skills, plugins, commands, agents and chats are your
   own folder's (`~/.claude`, `~/.codex`), linked in, so a chat resumes on any account; only the sign-in is its own
   (and Claude's ↑ prompt history). Each row says who it signs in as, its plan, and *most room* on the one with clearly
   more of its 5-hour window left. The circle picks the default: new sessions start on it (a profile can pick one of
@@ -4161,7 +4161,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   (one that asks, works or is selected stays out), whose menu opens, promotes to a tab of its own or puts to sleep each,
   and closes the finished ones. `laki consult <ws> [--preset
   claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
-  in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; another workspace's asks
+  in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; on a Mac it runs in a sandbox that hides the Keychain, so claude needs a setup-token (*Accounts*' *Setup-token…*) or a key in its profile's env; another workspace's asks
   you first; each one is under Info's *Consultations*. With `--schema f.json` (`laki ask` too; `anyOf`, `oneOf`, `pattern`, and `format`'s `date-time`, `uri` and `email` are checked too) the answer is JSON that
   matches that JSON Schema (type, properties, required, items, enum, bounds): one that doesn't gets one follow-up naming
   what was wrong, then exit 1 with it; `--quiet` prints the JSON alone. `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a

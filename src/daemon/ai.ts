@@ -38,7 +38,7 @@ import { LAKI_OP, LAKI_WHY, PERM_WHY, hasHidden, permShows, toolKey, toolKeyLabe
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
-import { boxSignIn, signInHelp, signInWay, type SignInWay } from './claudeSignIn.ts'
+import { BOX_SIGN_IN, boxSignIn, CONSULT_SIGN_IN, signInHelp, signInWay, type SignInWay } from './claudeSignIn.ts'
 import { claudeProxyFor } from './claudeProxy.ts'
 import { execGroup, own } from './resources.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
@@ -1159,9 +1159,17 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
       ? ['-p', '--output-format', 'json', '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', o.read ? 'Read,Grep,Glob' : '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
       : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
   mkdirSync(home, { recursive: true })
-  const env = { ...process.env, ...state.settings?.env, ...pre?.env, ...acct, ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
+  const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...pre?.env, ...acct, ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
   let answer = ''
+  let proxy: Awaited<ReturnType<typeof claudeProxyFor>> | undefined
   try {
+    // R60: a consult's sandbox hides the Keychain, where claude keeps its sign-in: a bot's way (cli, above all S19): the
+    // account's setup-token by a sentinel through Laki's proxy; none: refused before it starts
+    const signIn = box && backend === 'claude' ? boxSignIn(env, pre?.account) : { add: {} as Record<string, string> }
+    if ('no' in signIn) throw new Error(signIn.no === BOX_SIGN_IN ? CONSULT_SIGN_IN : signIn.no)
+    const token = signIn.add.CLAUDE_CODE_OAUTH_TOKEN
+    proxy = token && !env.ANTHROPIC_BASE_URL ? await claudeProxyFor(token) : undefined
+    Object.assign(env, signIn.add, proxy?.env)
     const out = await new Promise<string>((ok, no) => {
       // a group of its own: a stop or a timeout ends its MCP servers and tools too
       const r = box ? box(backend, args, [cfg, sys?.file].filter((f): f is string => !!f)) : { cmd: backend, args, done: () => {} }
@@ -1178,7 +1186,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
         continue
       }
       if (backend === 'claude' && j.type === 'result') {
-        if (j.is_error) throw signInHelp(new Error(j.result || j.subtype), signInWay(env)) // signed out: said with what to do
+        if (j.is_error) throw signInHelp(new Error(j.result || j.subtype), token ? 'consult' : signInWay(env)) // signed out: said with what to do
         text = j.result ?? ''
         call.cost = j.total_cost_usd
         call.in = (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + (j.usage?.cache_creation_input_tokens ?? 0)
@@ -1195,6 +1203,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
     call.error = (e as Error).message
     throw e
   } finally {
+    proxy?.done()
     for (const f of [cfg, sys?.file]) if (f) rmSync(f, { force: true })
     call.ms = Date.now() - call.at
     o.onCall?.(call, answer) // an extension's log: its seconds, cost and answer

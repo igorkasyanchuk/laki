@@ -920,7 +920,7 @@ export function accountMark(a: { id: string; name: string; letters?: string; col
 // the agent's own sign-in (~/.claude, ~/.codex): an account with no folder of Laki's
 export const HOME_ACCOUNT = 'home'
 // who an account signs in as (accounts): its email and plan, read from its folder; signedIn: it has a sign-in
-export type AccountView = { id: string; agent: AccountAgent; name: string; dir: string; letters?: string; color?: string; email?: string; plan?: string; signedIn: boolean; default: boolean }
+export type AccountView = { id: string; agent: AccountAgent; name: string; dir: string; letters?: string; color?: string; email?: string; plan?: string; signedIn: boolean; default: boolean; boxToken?: boolean /* R60: claude's, on a Mac: a setup-token is kept for its sandboxed runs (laki consult, a bot), never the token */ }
 
 // what a notification is about: an agent waiting for you, done with its turn, at a usage limit; a plan limit nearly used (the app's own: usage)
 export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error' // OSC 7501's (daemon/program.ts)
