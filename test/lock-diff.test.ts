@@ -6,15 +6,16 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { LOCK_MAX, lockDiff, type LockChange, manifestOf } from '../src/shared/lockDiff.ts'
+import { preShipBrief } from '../src/shared/preShip.ts'
 import { lockReadable } from '../src/shared/overlap.ts'
 import { fresh } from './helpers.ts'
 
-const says = (c: LockChange) => `${c.name} ${c.from ?? '-'} ${c.to ?? '-'}${c.direct ? ' direct' : ''}${c.major ? ' major' : ''}${c.script ? ' script' : ''}${c.source ? ` ${c.source}` : ''}`
+const says = (c: LockChange) => `${c.name} ${c.from ?? '-'} ${c.to ?? '-'}${c.direct ? ' direct' : ''}${c.major ? ' major' : ''}${c.script ? ' script' : ''}${c.source ? ` ${c.source}` : ''}${c.swapped ? ' swapped' : ''}${c.tarball ? ` tarball of ${c.tarball}` : ''}`
 const list = (before: string, after: string, file: string) => lockDiff(before, after, file)!.changes.map(says)
 
 test('lockDiff: package-lock 3: direct and not, a major, an install script, two versions of one, another source', () => {
   const lock = (root: object, pk: object) => JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies: root }, 'packages/app': { devDependencies: { vite: '^6' } }, 'node_modules/app': { link: true, resolved: 'packages/app' }, ...pk } })
-  const r = 'https://registry.npmjs.org/x/-/x.tgz'
+  const r = undefined
   const a = lock({ react: '^18' }, { 'node_modules/react': { version: '18.3.1', resolved: r }, 'node_modules/ms': { version: '2.0.0', resolved: r }, 'node_modules/old': { version: '1.0.0', resolved: r }, 'node_modules/same': { version: '1.0.0', resolved: r } })
   const b = lock({ react: '^19', evil: '1' }, {
     'node_modules/react': { version: '19.1.0', resolved: r }, 'node_modules/ms': { version: '2.1.3', resolved: r }, 'node_modules/debug/node_modules/ms': { version: '2.0.0', resolved: r },
@@ -50,6 +51,53 @@ test('lockDiff: pnpm-lock: 9, and 6 and 5 with their keys', () => {
   const six = (k: string) => `lockfileVersion: '6.0'\n\ndependencies:\n  esbuild:\n    specifier: ^0.20.0\n    version: 0.20.0\n\npackages:\n\n  ${k}:\n    resolution: {integrity: sha512-x}\n    requiresBuild: true\n    dev: false\n`
   assert.deepEqual(list(six('/esbuild@0.20.0'), six('/esbuild@0.21.0(peer@1.0.0)'), 'pnpm-lock.yaml'), ['esbuild 0.20.0 0.21.0 direct script'])
   assert.deepEqual(list(six('/@esbuild/linux/0.20.0_peer@1'), six('/@esbuild/linux/0.21.0'), 'pnpm-lock.yaml'), ['@esbuild/linux 0.20.0 0.21.0 script'])
+})
+
+// S43: the same version with other contents
+test('lockDiff: a hash swapped under one version, an address that is another package, and what is neither', () => {
+  const npm = (p: object, at = 'node_modules/ms') => JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies: { ms: '2' } }, [at]: { version: '2.0.0', resolved: 'https://registry.npmjs.org/ms/-/ms-2.0.0.tgz', integrity: 'sha512-a==', ...p } } })
+  const l = (a: string, b: string) => list(a, b, 'package-lock.json')
+  assert.deepEqual(l(npm({}), npm({ integrity: 'sha512-b==' })), ['ms 2.0.0 2.0.0 direct swapped'])
+  assert.deepEqual(l(npm({}), npm({ resolved: 'https://registry.npmjs.org/@evil%2fms/-/ms-2.0.0.tgz' })), ['ms 2.0.0 2.0.0 direct tarball of @evil/ms'])
+  assert.deepEqual(l('', npm({ resolved: 'https://registry.yarnpkg.com/evil/-/evil-2.0.0.tgz' })), ['ms - 2.0.0 direct tarball of evil'])
+  const alias = { name: 'new', resolved: 'https://registry.npmjs.org/new/-/new-2.0.0.tgz' }
+  assert.deepEqual(l('', npm(alias)), ['ms -> new - 2.0.0 direct'], 'an npm: alias says its name')
+  assert.deepEqual(l(npm({ integrity: 'sha1-a=' }), npm({ integrity: 'sha512-b==' })), [], 'sha1 to sha512')
+  assert.deepEqual(l(npm({ integrity: undefined }), npm({})), [], 'a hash now there')
+  assert.deepEqual(l(npm({ integrity: 'sha1-a=' }), npm({ integrity: 'sha1-a= sha512-b==' })), [], 'one more')
+  assert.deepEqual(l(npm({}), JSON.stringify({ lockfileVersion: 3, packages: { ...JSON.parse(npm({})).packages, 'node_modules/a/node_modules/ms': { version: '2.0.0', integrity: 'sha512-b==' } } })), ['ms 2.0.0 2.0.0 direct swapped'], 'a second copy of it, with other contents')
+  assert.deepEqual((d => [d.changed, d.added])(lockDiff(npm({}), npm({ integrity: 'sha512-b==' }), 'package-lock.json')!), [1, 0])
+
+  const pnpm = (sum: string, more = '') => `lockfileVersion: '9.0'\n\npackages:\n\n  b@1.0.0:\n    resolution: {integrity: ${sum}${more}}\n`
+  assert.deepEqual(list(pnpm('sha512-a=='), pnpm('sha512-b=='), 'pnpm-lock.yaml'), ['b 1.0.0 1.0.0 swapped'])
+  assert.deepEqual(list(pnpm('sha512-a=='), pnpm('sha512-a==', ', tarball: https://registry.npmjs.org/evil/-/evil-1.0.0.tgz'), 'pnpm-lock.yaml'), ['b 1.0.0 1.0.0 tarball of evil'])
+  const yarn = (sum: string, key = 'ms@^2.0.0', name = 'ms') => `# yarn lockfile v1\n\n\n${key}:\n  version "2.0.0"\n  resolved "https://registry.yarnpkg.com/${name}/-/${name}-2.0.0.tgz#${'a'.repeat(40)}"\n  integrity ${sum}\n`
+  assert.deepEqual(list(yarn('sha512-a=='), yarn('sha512-b=='), 'yarn.lock'), ['ms 2.0.0 2.0.0 direct swapped'])
+  assert.deepEqual(list(yarn('sha512-a=='), yarn('sha512-a==', undefined, 'evil'), 'yarn.lock'), ['ms 2.0.0 2.0.0 direct tarball of evil'])
+  assert.deepEqual(list('', yarn('sha512-a==', '"ms@npm:new@^2.0.0"', 'new'), 'yarn.lock'), ['ms - 2.0.0 direct'])
+  const berry = (sum: string, res = 'ms@npm:2.0.0', key = 'ms@npm:^2') => `__metadata:\n  version: 8\n  cacheKey: 10c0\n\n"${key}":\n  version: 2.0.0\n  resolution: "${res}"\n  checksum: ${sum}\n`
+  assert.deepEqual(list(berry('10c0/aa'), berry('10c0/bb'), 'yarn.lock'), ['ms 2.0.0 2.0.0 swapped'])
+  assert.deepEqual(list(berry('10c0/aa'), berry('10/bb'), 'yarn.lock'), [], 'another compression of its zip')
+  assert.deepEqual(list(berry('10c0/aa'), berry('10c0/aa', 'evil@npm:2.0.0'), 'yarn.lock'), ['ms 2.0.0 2.0.0 tarball of evil'])
+  assert.deepEqual(list('', berry('10c0/aa', 'new@npm:2.0.0', 'ms@npm:new@^2'), 'yarn.lock'), ['ms - 2.0.0'])
+  const cargo = (sum: string) => `version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "${sum}"\n`
+  assert.deepEqual(list(cargo('aa'), cargo('bb'), 'Cargo.lock'), ['serde 1.0.0 1.0.0 swapped'])
+  const gem = (sum: string) => `GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (3.0.0)\n\nCHECKSUMS\n  rack (3.0.0) sha256=${sum}\n`
+  assert.deepEqual(list(gem('aa'), gem('bb'), 'Gemfile.lock'), ['rack 3.0.0 3.0.0 swapped'])
+  const bun = (sum: string) => `{ "lockfileVersion": 1, "packages": { "ms": ["ms@2.0.0", "", {}, "${sum}"] } }`
+  assert.deepEqual(list(bun('sha512-a=='), bun('sha512-b=='), 'bun.lock'), ['ms 2.0.0 2.0.0 swapped'])
+  // uv and Poetry: by file; a wheel more is no swap
+  const uv = (...files: string[]) => `version = 1\n\n[[package]]\nname = "idna"\nversion = "3.7"\nsource = { registry = "https://pypi.org/simple" }\nwheels = [\n${files.map(f => `    { url = "https://files.pythonhosted.org/packages/${f.split(' ')[0]}", hash = "sha256:${f.split(' ')[1]}", size = 1 },\n`).join('')}]\n`
+  assert.deepEqual(list(uv('a.whl aa'), uv('a.whl aa', 'b.whl bb'), 'uv.lock'), [])
+  assert.deepEqual(list(uv('a.whl aa', 'b.whl bb'), uv('a.whl aa', 'b.whl cc'), 'uv.lock'), ['idna 3.7 3.7 swapped'])
+  const poetry = (sum: string) => `[[package]]\nname = "idna"\nversion = "3.7"\nfiles = [\n    {file = "idna.whl", hash = "sha256:${sum}"},\n]\n\n[metadata]\nlock-version = "2.0"\n`
+  assert.deepEqual(list(poetry('aa'), poetry('bb'), 'poetry.lock'), ['idna 3.7 3.7 direct swapped'])
+  const old = (sum: string) => `[[package]]\nname = "Idna"\nversion = "3.7"\n\n[metadata]\nlock-version = "1.1"\n\n[metadata.files]\nidna = [\n    {file = "idna.whl", hash = "sha256:${sum}"},\n]\n`
+  assert.deepEqual(list(old('aa'), old('bb'), 'poetry.lock'), ['Idna 3.7 3.7 direct swapped'])
+  // Quick check's brief names it
+  const path = 'package-lock.json'
+  const brief = preShipBrief({ diff: '', files: [{ path, add: 1, del: 1 }], locks: [{ path, d: lockDiff(npm({}), npm({ integrity: 'sha512-b==' }), path)! }] })
+  assert.match(brief, /ms 2\.0\.0 to 2\.0\.0, the same version with another hash/)
 })
 
 // S42: a package from elsewhere the summary didn't see

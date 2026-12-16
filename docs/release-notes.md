@@ -16,6 +16,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The riskiest changed line on a finished turn's card opens its file in Changes, and is read out with the finish when finishes are.
 - Review has a map at its right edge when a change has several files: each as tall as its share, with what to read with care, your comments and what Find found. A press goes there.
 - Lock files of uv, Poetry and Bun open as the packages they changed, as npm's and the others do.
+- A lock file's package swapped under the same version (another hash, or an address that is another package's) is named in red, in Changes, Review and Quick check.
 - Diagrams: *Copy Mermaid* and *Copy SVG*, a map of a big one, its tools in a bar over the drawing. The Canvas tab's frames line up as you drag, and take a Mac's, a tablet's or a phone's size.
 - My Desk: *Expand* a tile over the window; a dot says whether its data is fresh or late.
 - A bot's tool can be linked from a project's MCP server, instead of typed again. A workflow's harmless question has buttons in Slack, as in Telegram.

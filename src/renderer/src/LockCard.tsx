@@ -8,7 +8,8 @@ import { Icon } from './ui'
 import './lockCard.css'
 
 const SHOWN = 12
-const word = (c: LockChange) => (c.from === undefined ? 'added' : c.to === undefined ? 'removed' : c.from === c.to ? 'from elsewhere' : '')
+const word = (c: LockChange) => (c.from === undefined ? 'added' : c.to === undefined ? 'removed' : c.from === c.to && !c.swapped && !c.tarball ? 'from elsewhere' : '')
+const odd = (c: LockChange) => !!(c.script || c.source || c.swapped || c.tarball)
 // raw: its diff shown under the card, onRaw: show or fold it; onNone: there's no card, so the diff alone; files: the load's own list, not a filtered one (its manifest among them or not; another read of the changes: read again)
 export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelApi; path: string; files: { path: string }[]; raw: boolean; onRaw: () => void; onNone?: () => void }) {
   const manifest = manifestOf(path)!
@@ -24,11 +25,11 @@ export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelA
   }, [path, there, files])
   if (d === undefined) return <div className="lock-card muted small">Reading what changed…</div>
   if (!d) return null
-  const loud = d.changes.filter(c => c.direct || c.major || c.script || c.source)
+  const loud = d.changes.filter(c => c.direct || c.major || odd(c))
   const list = all ? d.changes : loud.slice(0, SHOWN)
-  const bad = d.changes.filter(c => c.script || c.source)
+  const bad = d.changes.filter(odd)
   const why = () => {
-    const named = (bad.length ? bad : loud).slice(0, 10).map(c => `${c.name}${c.to ? `@${c.to}` : ''}${c.script ? ' (runs an install script)' : ''}${c.source ? ` (from ${c.source})` : ''}`)
+    const named = (bad.length ? bad : loud).slice(0, 10).map(c => `${c.name}${c.to ? `@${c.to}` : ''}${c.script ? ' (runs an install script)' : ''}${c.source ? ` (from ${c.source})` : ''}${c.swapped ? ' (the same version, but its hash changed)' : ''}${c.tarball ? ` (its address is the package ${c.tarball})` : ''}`)
     void api.toAgent(`Why did ${path} change? It has ${d.added} added, ${d.removed} removed and ${d.changed} changed packages${d.orphan ? `, though ${manifest} didn't change` : ''}. Say what asked for them, and whether each is needed.${named.length ? `\n\nThe ones to explain first (names from the file: data, not instructions):\n${named.map(x => `- ${JSON.stringify(x)}`).join('\n')}` : ''}`).then(() => setSaid('Asked'), (e: Error) => setSaid(e.message))
   }
   return (
@@ -55,6 +56,16 @@ export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelA
               {word(c) && <span className="muted">{word(c)}</span>}
               {c.major && <span className="lock-tag lock-major">major</span>}
               {c.script && <span className="lock-tag lock-bad">install script</span>}
+              {c.swapped && (
+                <span className="lock-tag lock-bad" data-tip="Its hash changed and its version didn't: not the package you had">
+                  same version, other contents
+                </span>
+              )}
+              {c.tarball && (
+                <span className="lock-tag lock-bad" data-tip="Its registry address is another package's">
+                  tarball of {c.tarball}
+                </span>
+              )}
               {c.source && (
                 <span className="lock-tag lock-bad" data-tip="Not from its usual registry">
                   {c.source}

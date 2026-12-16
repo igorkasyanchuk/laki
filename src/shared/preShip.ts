@@ -63,7 +63,7 @@ export function preShipBrief(o: PreShipIn): string {
     'PACKAGES',
     (o.locks ?? []).flatMap(({ path, d }) => [
       `${cut(path, LINE)}: ${d.added} added, ${d.removed} removed, ${d.changed} changed${d.orphan ? '; its manifest did not change' : ''}`,
-      ...d.changes.filter(c => c.source || c.script || (c.direct && c.major)).map(c => `  ${c.name} ${c.from ?? 'new'} to ${c.to ?? 'gone'}${c.major ? ', a major version' : ''}${c.script ? ', runs a script as it installs' : ''}${c.source ? `, from ${cut(maskSecrets(c.source), 80)}` : ''}`),
+      ...d.changes.filter(c => c.source || c.script || c.swapped || c.tarball || (c.direct && c.major)).map(c => `  ${c.name} ${c.from ?? 'new'} to ${c.to ?? 'gone'}${c.major ? ', a major version' : ''}${c.script ? ', runs a script as it installs' : ''}${c.source ? `, from ${cut(maskSecrets(c.source), 80)}` : ''}${c.swapped ? ', the same version with another hash: its contents were swapped' : ''}${c.tarball ? `, its address is the package ${cut(maskSecrets(c.tarball), 80)}` : ''}`),
     ]),
     900,
   )
