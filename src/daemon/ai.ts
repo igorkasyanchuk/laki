@@ -40,7 +40,7 @@ import { dir, walkFile } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { BOX_SIGN_IN, boxSignIn, CONSULT_SIGN_IN, signInHelp, signInWay, type SignInWay } from './claudeSignIn.ts'
 import { claudeProxyFor } from './claudeProxy.ts'
-import { execGroup, own } from './resources.ts'
+import { execGroup, helperSpare, own } from './resources.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
 import { toolBridges } from './botTools.ts'
 import { accountEnv, accountUsed, accountView } from './accounts.ts'
@@ -57,7 +57,7 @@ import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
-import { botAct } from './botActs.ts'
+import { botAct, helperClose } from './botActs.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -214,7 +214,7 @@ async function aboutWidget(id: string) {
 }
 // the AI's tools: the MCP server's (laki_schedule_add too: it acts only when asked), but laki_progress, laki_spec_done (an agent's Spec) and agents' memory (an agent's own; it keeps the user's with laki_memory_write),
 // and the skill's
-const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').filter(t => !['laki_progress', 'laki_memory', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
+const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').filter(t => !['laki_progress', 'laki_memory', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
 
 // ---------- the key: a file only you can read, never in state.json or the view
 
@@ -1882,6 +1882,14 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   if (act && !act.label) throw none(act)
   // a bot's archive, on the user's own message or its own turn (no hand-off): done at once, Restore under it
   const b = botOf(t.id)
+  // A41: helpers it opened itself, done, never touched by you: closed at once, in its Activity with Reopen
+  if (act?.kind === 'tab' && b) {
+    const tabs = (act.items ?? [act]).flatMap(i => state.tabs.find(x => x.id === i.id) ?? [])
+    if (tabs.length && tabs.every(x => helperSpare(x, b.id))) {
+      for (const x of tabs) helperClose(b.id, x, t.own ? 'your message' : (t.origin ?? 'Laki'))
+      return { closed: tabs.map(x => x.name), note: `Closed, no question: your own helper${tabs.length === 1 ? '' : 's'}, done and untouched by the user, who can reopen ${tabs.length === 1 ? 'it' : 'them'} in your Activity. Go on.${left()}` }
+    }
+  }
   let others: string[] = [] // a bot's own turn: the workspaces it didn't start (its card says so; never ask refuses them)
   if (act?.kind === 'archive' && b) {
     const wsOf = (id: string) => state.workspaces.find(w => w.id === id)

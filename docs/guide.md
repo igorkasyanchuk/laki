@@ -3053,13 +3053,15 @@ only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message 
 Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or
 archives (with Restore) at once, and from a routine, a check-in or its own follow-up too, but then only a workspace
 it started: another one is a card that says "It isn't a workspace I started.", and Never ask me leaves it alone. Its
-*Activity* tab lists what it did on its own, by day (where each came from at the right; an archive's Restore), and
+*Activity* tab lists what it did on its own, by day (where each came from at the right; an archive's Restore, a closed
+helper tab's Reopen), and
 the list shows "3 on its own today". The rest (another bot's ask,
 a failing PR, a routine, a delete) it asks about with one card, and does at your Yes; one question at a time, a typed
 yes or no answers it. *Never ask me* (Settings › General, or "never ask me" in its chat) stops the asking: it decides
 by its instructions and memory, does what a card would have asked as its turn ends and says what it chose; a delete,
 a failing PR's merge and your words passed to an agent it leaves to you, and a secret is still yours to type. Your
-words to an agent go verbatim, once, marked as yours.
+words to an agent go verbatim, once, marked as yours. A tab it opened for a helper of its own it closes without asking,
+once the helper is done and only if you never wrote in it; a tab of yours it never reuses, and asks before closing.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
 new kind of action asked once: *Allow once*, *Always: …*, *Deny*) or *Full* (type FULL to turn it on). *Always* says what

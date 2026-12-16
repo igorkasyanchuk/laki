@@ -542,7 +542,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 // Activity: what it did on its own (a wake-up, a check-in, a routine, another bot, Telegram; never your own word: the
 // chat has those), by day, newest first (botActs); a click opens the workspace, a merge's its PR; an archive's Restore
 // while the workspace is still archived
-const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:' }
+const DID: Record<BotAct['kind'], string> = { tab: 'Closed its helper', merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:' }
 // U32: a command's output (botProcOut: masked, the last 32 KB), read every 2 s while it works; its end in sight unless you
 // scrolled up
 // U37: what goes on in the background while its chat is still: its agents and shells at work or asking (a click opens the tab; U45: an agent's Stop beside it), its
@@ -705,6 +705,11 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
                     <span className="grow" />
                     <span className="muted small">{a.origin}</span>
                   </button>
+                  {a.kind === 'tab' && w?.closed?.some(c => c.at === a.closed) && (
+                    <button className="small" onClick={() => void (setErr(''), api.call('tabReopen', { ws: w.id, index: w.closed!.findIndex(c => c.at === a.closed) }).catch(fail(setErr)))}>
+                      Reopen
+                    </button>
+                  )}
                   {a.kind === 'archive' && w?.archived && (
                     <button className="small" onClick={() => void restore(w.id)}>
                       Restore

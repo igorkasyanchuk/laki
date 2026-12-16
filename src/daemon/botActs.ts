@@ -5,12 +5,13 @@
 // S14: every laki_bot_http with a vault secret is one too (botVault.ts), the user's own turn's as well
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { BotAct } from '../shared/types.ts'
+import type { BotAct, Tab } from '../shared/types.ts'
 import { maskSecrets } from '../shared/secrets.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { changed, log, state } from './core.ts'
+import { changed, closeTab, log, state } from './core.ts'
 import { dir } from './dir.ts'
 import { hidden } from './phone.ts'
+import { helperSpare } from './resources.ts'
 
 const ACTS_MAX = 500
 const PAGE = 100
@@ -56,6 +57,18 @@ export function botAct(id: string, a: Omit<BotAct, 'at'>) {
     log(`bot ${id}: its activity not written: ${(e as Error).message}`)
   }
   changed()
+}
+
+// A41: a helper a bot opened, closed without asking you: only one that's done and you never touched (helperSpare); kept as
+// a tab you closed is, its row here with Reopen
+export function helperClose(id: string, t: Tab, origin: string) {
+  if (!helperSpare(t, id)) return false
+  const ws = state.workspaces.find(w => w.id === t.workspace)
+  closeTab(t.id, {})
+  const c = ws?.closed?.[0]
+  if (c) while (ws!.closed!.some(x => x !== c && x.at === c.at)) c.at++ // two in one millisecond: each its own
+  botAct(id, { kind: 'tab', ...(ws && { ws: ws.id, project: ws.project }), label: t.name, origin, ...(c && { closed: c.at }) })
+  return true
 }
 
 // S14: each secret's last use (a request that went, not one refused): when and to which host, Settings › Vault's line

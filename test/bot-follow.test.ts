@@ -236,3 +236,69 @@ test('R58: what it hears waits behind its question, shown and let through; not b
   await task('six')
   assert.match(await heard(n + 1), /five[^]*six/)
 })
+
+test("A41: a bot reuses only tabs it opened; closes its own done helper with no card, in its Activity with Reopen; one you touched, or at work, still asks; close: gone once read", async t => {
+  const { or, rig, bot, as, tabs, agent, chatOf, heard, send, turn, end, waits } = await world(t)
+  const { ws, tab } = await agent('claude', 'yours')
+  const has = async (id: string) => (await tabs()).some((x: any) => x.id === id)
+  const at = async (id: string) => (await tabs()).find((x: any) => x.id === id)
+  const open = async (o: object = {}) => {
+    const x = await rig.rpc('tabNew', { ws, preset: 'claude', name: 'helper', ...o, ...as })
+    await until(async () => (await at(x.id))?.status === 'idle' && /> $/m.test(await rig.screen(x.id)), 'up')
+    return x.id as string
+  }
+  // the user's idle claude is never taken
+  const one = await open({ reuse: true })
+  assert.notEqual(one, tab)
+  assert.equal((await at(one)).byBot, bot.id)
+  assert.equal((await rig.rpc('tabNew', { ws, preset: 'claude', reuse: true, ...as })).id, one, 'its own is')
+  assert.equal((await rig.rpc('tabNew', { ws, preset: 'none', byBot: bot.id, cmd: 'cat' }).catch(() => ({})) as any).byBot, undefined, "a caller's own word: dropped")
+  const acts = async () => (await rig.rpc('botActs', { id: bot.id })).acts
+  const remove = async (id: string) => {
+    or.answers.length = 0 // a card ends its turn: its last line not asked for
+    or.answers.push(call('laki_remove', { kind: 'tab', id }), reply({ content: 'Done.' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'tidy up' })
+    return (await chatOf()).chat.findLast((m: any) => m.ask && m.ask.picked === undefined)?.ask
+  }
+  // its own, done: no card, a row with what Reopen needs
+  assert.equal(await remove(one), undefined)
+  assert.equal(await has(one), false)
+  const row = (await acts())[0]
+  assert.deepEqual([row.kind, row.label, row.ws, row.origin], ['tab', 'helper', ws, 'your message'])
+  const closed = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).closed
+  const back = await rig.rpc('tabReopen', { ws, index: closed.findIndex((c: any) => c.at === row.closed) })
+  assert.equal((await at(back.id)).byBot, undefined, 'reopened by you: yours')
+  // yours, one at work, one waited on, one you wrote in: a card each
+  const no = async (id: string, why: string) => {
+    const ask = await remove(id)
+    assert.equal(ask?.act?.kind, 'tab', why)
+    await rig.rpc('aiAnswer', { id: ask.id, n: 1, chat: `bot:${bot.id}` })
+    assert.ok(await has(id), why)
+  }
+  await no(tab, "the user's")
+  const two = await open()
+  await send(two, 'hush: more')
+  await turn(two)
+  await no(two, 'at work')
+  await end(two, 'More is done.')
+  assert.match(await heard(1), /More is done\./)
+  assert.deepEqual(await waits(), [])
+  assert.equal((await at(two)).userTouched, undefined, "its bot's messages are no touch of yours")
+  await rig.rpc('send', { target: two, text: 'and mine' })
+  await until(async () => (await at(two)).status === 'idle', 'idle again')
+  await no(two, 'touched')
+  assert.notEqual((await rig.rpc('tabNew', { ws, preset: 'claude', name: 'helper', reuse: true, ...as })).id, two, 'nor reused')
+  // close: once its result was read; not one you wrote in meanwhile
+  const three = (await rig.rpc('tabNew', { ws, preset: 'claude', name: 'three', prompt: 'look at it', close: true, ...as })).id
+  assert.match(await heard(2), /answer: look at it/)
+  await until(async () => !(await has(three)), 'closed once read')
+  assert.deepEqual([(await acts())[0].label, (await acts())[0].origin], ['three', 'its result read'])
+  const four = (await rig.rpc('tabNew', { ws, preset: 'claude', name: 'four', prompt: 'hush: again', close: true, ...as })).id
+  await until(async () => (await waits()).includes(`${four} armed`), 'its prompt in')
+  await rig.rpc('send', { target: four, text: 'hush: me too' })
+  await turn(four)
+  await end(four, 'Both.')
+  assert.match(await heard(3), /Both\./)
+  await sleep(400)
+  assert.ok(await has(four), 'touched: stays')
+})

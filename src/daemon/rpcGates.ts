@@ -297,8 +297,8 @@ export function agentSend(p: Params) {
   }
   if (!by) {
     core.youTyped(tab.id, String(p.text ?? ''), false, p.enter !== false)
-    if (p.enter !== false && !p.by && !p.byClient) wakeOff(tab.id) // A36
-    if (p.enter !== false && !p.by && !p.byClient && core.tracked(tab)) core.promptKeep(p.text, tab.workspace) // a prompt you sent an agent (not an insert, a command, Laki AI's or a side chat's: by)
+    if (p.enter !== false && !p.by && !p.byBot && !p.byClient) wakeOff(tab.id) // A36
+    if (p.enter !== false && !p.by && !p.byBot && !p.byClient && core.tracked(tab)) core.promptKeep(p.text, tab.workspace) // a prompt you sent an agent (not an insert, a command, Laki AI's or a side chat's: by)
   }
   else if (core.tracked(tab)) p.agent = true
   else if (tab.workspace !== by) throw new Error(`${tab.name} isn't an agent, and it's in another workspace: an agent's messages go to agents only (ask the user to run it there)`)

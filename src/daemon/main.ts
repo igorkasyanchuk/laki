@@ -445,7 +445,7 @@ const api = {
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p), browserFlowSave: (p: In<typeof core.browserFlowSave>) => core.browserFlowSave(p), // A7: Record in Take over's flow
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
   wsFork: (p: { id: string }) => core.wsFork(p.id),
-  tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, byBot, follow, ...p }: Parameters<typeof core.addTab>[1] & { ws: string; follow?: Follower; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; byBot?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
+  tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, byBot: ofBot, follow, close, ...p }: Parameters<typeof core.addTab>[1] & { close?: unknown; ws: string; follow?: Follower; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; byBot?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)
     // an agent's: no command of its own, but a plain one (an orchestrator's dev server, laki new --tab) once you allow it
     // what addTab would refuse (no such workspace, a preset, a model…): before any question
@@ -461,14 +461,17 @@ const api = {
     if (spec.kind === 'agent') await resourcesMod.resumeFirst(at).then(fail => fail && core.wsLog(at, `its Resume script failed (${fail}): the new agent starts anyway`))
     // A18: --reuse: an idle or asleep agent tab that fits, sent the prompt (woken) instead of a new one
     const parent = core.agentTab(caller) ?? core.agentTab(from)
-    const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, parent: parent?.id }) : undefined
+    const byBot = typeof ofBot === 'string' ? ofBot : undefined // A41: main.ts' own word, never the caller's
+    const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, parent: parent?.id, bot: byBot }) : undefined
     if (fit) {
+      if (byBot && close === true) fit.closeRead = true
       if (p.prompt) core.send({ target: fit.id, text: p.prompt, whenIdle: true, follow })
       else resourcesMod.wake(fit.id)
       return { ...fit, reused: true }
     }
     // its tab.new: the agent's (MCP's from alone: its preset unknown; MCP outside Laki and Laki AI say so themselves)
-    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || typeof byBot === 'string') && { helper: true }) }) // U20: a helper
+    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
+    if (spec.kind === 'agent' && byBot) (t.byBot = byBot), close === true && (t.closeRead = true), core.save() // A41
     if (spec.kind === 'agent') followNew(t, follow, p.prompt)
     core.layoutPlace(t, p.beside, p.edge) // beside a pane, or the one you're on (settings.splitNew)
     if (t.parentTab) resourcesMod.helperTidy(t.parentTab)
@@ -639,14 +642,14 @@ const api = {
   voiceLiveChunk: (p: In<typeof voiceLiveChunk>) => voiceLiveChunk(p), // B5: Cloud live: a piece of what you say → its words; end: the one under way called off
   voiceSpend: () => voiceSpend(), // B5: Settings › Voice: the last 30 days' minutes and dollars
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
-  send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byClient?: string }) => {
+  send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string }) => {
     stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
     if (mode !== undefined && !core.SEND_MODES.includes(mode)) throw new Error(`mode: ${core.SEND_MODES.join(', ')}`)
     agentSend(p)
     await crossAsk(p, 'send')
-    core.touched(p.target, p.from)
+    if (!p.byBot) core.touched(p.target, p.from)
     return mode ? core.sendMode(p, mode) : core.send(p)
   },
   prompts: () => core.promptList(), // your prompts, newest first: the prompt boxes' history
@@ -1852,7 +1855,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
-    if (method === 'tabNew' && params && typeof params === 'object') params = { ...params, byBot: bot } // U20: a bot's tab is a helper (anyone else's byBot: dropped)
+    if ((method === 'tabNew' || method === 'send') && params && typeof params === 'object') params = { ...params, byBot: bot } // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')) // its own close: nothing to tell it

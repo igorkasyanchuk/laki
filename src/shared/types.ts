@@ -854,6 +854,8 @@ export type Tab = {
   alias?: string // its @name (laki name, ALIAS): other agents send and ask to @name, wherever it runs; one live tab each
   schedule?: string // the scheduled task whose Start fresh run opened it (schedule.ts freshTidy: its old ones closed)
   userTouched?: boolean // you typed in it, messaged or answered it (core's touched): a schedule's tidy never closes it, nor a helper's (resources.ts helperTidy)
+  byBot?: string // A41: the bot that opened it (its id): the only tabs its reuse takes, and it may close them unasked once done, till you touch them (resources.ts helperSpare)
+  closeRead?: true // A41: laki_new_tab's close: closed once its bot has read its result
   parentTab?: string // A18: the agent tab that opened it (laki tab, laki_new_tab): its helper, which that agent may put to sleep
   helper?: boolean // U20: an agent's in its workspace or a bot's: it sleeps after settings.helperSleepAfter (until you touch it) and folds under its parent's tab; false: promoted, a tab of its own
 }
@@ -1627,7 +1629,7 @@ export type BotNext = { kind: 'task' | 'checkin' | 'routine'; at?: number; text:
 // 'check-in', 'routine: <name>', 'another bot: <name>', 'Telegram'; auto: a card Never ask answered Yes
 // http: S14, a laki_bot_http that used a vault secret (botVault.ts): what, where (the path, never a query), which secrets by
 // name, how it ended; never a value, a header or a body
-export type BotAct = { at: number; kind: 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http' | 'task' /* R13: a task marked done while its work wasn't over (force, its why) */; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
+export type BotAct = { at: number; closed?: number /* A41: tab's, its ClosedTab.at: Reopen */; kind: 'tab' /* A41: a helper of its own closed */ | 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http' | 'task' /* R13: a task marked done while its work wasn't over (force, its why) */; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
 // the New bot dialog's starters: a name, an icon, an About and Instructions to edit

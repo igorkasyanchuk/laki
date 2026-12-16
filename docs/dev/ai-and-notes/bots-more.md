@@ -314,3 +314,13 @@ L1–L10, bot files (API 364, cap `bot.files`):
   *Delete previous chats* (botChats, botChatRm each), *Show in Finder*.
 
 `test/bot-kit.test.ts` (bot files).
+
+### Its own helper tabs (A41)
+
+`Tab.byBot` (main.ts tabNew: the dispatcher's word for whose call it is, a caller's own dropped) marks an agent tab a bot opened.
+`helperFit` for a bot takes only those, not one you touched (`userTouched`; its own `send` is no touch: `byBot` there too) or promoted.
+`helperSpare` (resources.ts): one it may close unasked: idle, nothing queued, drafted, held or at work in its background, and no
+bot still waiting on it but with its end told. `laki_remove` (ai.ts `aiQuestion`) of only such tabs closes them at once
+(botActs.ts `helperClose`, kept as a tab you closed), any other is the card; the Activity row (`BotAct` `tab`, `closed`: its ClosedTab's
+`at`) has *Reopen* while it's kept. `laki_new_tab`'s `close` sets `closeRead`: the same close once the bot's wake with its result was
+answered (bots.ts, after `evDone`).
