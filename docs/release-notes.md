@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.100.0 · Dec 17, 2026
 
 - *Show it in Laki*: ask an agent to see something and it opens in Laki's window: a screenshot, two of them before and after, a video, a page, a report. Or a live prototype you pick from, and a form: your answer goes back to it. `laki show --view`, and `laki_show` for agents, bots and Laki AI.
 - An agent sends a file to your phone: a screenshot, a PDF or a short recording, into the workspace's Telegram topic and its Slack thread. Your reply goes to that agent. `laki phone send <file>`
