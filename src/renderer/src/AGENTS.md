@@ -190,6 +190,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SpecChecks.tsx` | A37: under a Spec's page, the script that proves each item and its args (`briefCheckSet`); `badgeCss`: verified, failed or the agent's word after an item in the page |
 | `src/renderer/src/SymbolPop.tsx` | F27: a name looked up from the Review tab: its card (Text search: shared/symbols.ts over `fileSearch`), `symbolUnder` (the name under the pointer) |
 | `src/renderer/src/WakeStrip.tsx` | A36: the strip over an agent that waits to be woken (`Tab.wakeOn`), its × |
+| `src/renderer/src/WorkflowsCall.tsx` | a run's call block on the canvas, opened: its workflow's steps, how each went, their breakpoints (W21) |
 | `src/renderer/src/ask-pop.css` | AskPop.tsx' card: what it asks scrolls between its head and its choices (the App chunk's, as ship.css) |
 | `src/renderer/src/diagramMove.ts` | V40: `lerpPositions`: a diagram's nodes between two layouts (Tidy, undo, redo: diagram.tsx' `glide`), pure |
 | `src/renderer/src/popBig.css` | V36: the frame of an element opened over the window in the top layer (`.pop-big.big`: a My Desk tile, a bot's page card), its backdrop's fade |

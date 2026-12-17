@@ -1564,12 +1564,38 @@ export type FlowSim = { fixture?: string /* W4: the fixture it started from (Sav
 // what it would have been sent (resolvedInputs: its prompt, command or request filled in) and the way it went and why
 // (branchReason: its one way, your answer, a run's, evaluated); skipped: the top-level blocks it never came to (so far)
 export type TraceStep = { block: string; n: number; exit: string; branchReason: string; resolvedInputs?: string; you?: boolean }
-export type SimTrace = { visited: TraceStep[]; skipped: string[] }
-export function simTrace(r: Pick<FlowRun, 'flow' | 'decisions' | 'sim' | 'cur'>): SimTrace {
+// skippedIn: the same for the steps of the calls it came to, by their full <call>/<step> (skipped: the top-level rollup)
+export type SimTrace = { visited: TraceStep[]; skipped: string[]; skippedIn: string[] }
+export function simTrace(r: Pick<FlowRun, 'flow' | 'decisions' | 'sim' | 'cur' | 'inner'>): SimTrace {
   const n: Record<string, number> = {}
   const visited = r.decisions.map(d => (k => ({ block: d.block, n: k, exit: d.exit, branchReason: d.why, ...((w => w && { resolvedInputs: w })(r.sim?.sent.find(x => x.block === d.block && x.n === k)?.what)), ...(d.you && { you: true }) }))((n[d.block] = (n[d.block] ?? 0) + 1)))
   const seen = new Set([...r.decisions.map(d => d.block), r.cur ?? ''].map(b => b.split('/')[0])) // cur: the end it ended on (an end makes no decision)
-  return { visited, skipped: r.flow.blocks.filter(b => !seen.has(b.id)).map(b => b.id) }
+  const came = new Set([...r.decisions.map(d => d.block), r.cur ?? ''].flatMap(b => b.split('/').map((_, i, l) => l.slice(0, i + 1).join('/')))) // each and the calls it's in
+  return { visited, skipped: r.flow.blocks.filter(b => !seen.has(b.id)).map(b => b.id), skippedIn: (r.inner ?? []).filter(b => !came.has(b.id) && came.has(callOf(b.id))).map(b => b.id) }
+}
+const callOf = (id: string) => id.slice(0, Math.max(0, id.lastIndexOf('/')))
+// W21: a run's called workflows' steps, by their call block (a call's in a call by its <call>/<call>): each one's last way
+// in the call's last time through (an earlier loop's isn't this one's), running or waiting where the run is now; skipped:
+// the call is over and never came to it
+export type CallStep = { id: string; name: string; kind: BlockKind; state?: 'running' | 'waiting' | 'done' | 'failed' | 'skipped'; exit?: string; why?: string }
+export function callSteps(r: Pick<FlowRun, 'inner' | 'decisions' | 'cur' | 'status' | 'wait'>): Record<string, CallStep[]> {
+  const out: Record<string, CallStep[]> = {}
+  const going = r.cur ?? ''
+  const over = r.status === 'done' || r.status === 'stopped' // failed: where it stopped shows it
+  const walk = (call: string, all: Decision[]) => {
+    const ends = all.flatMap((d, i) => (d.block === call ? [i] : []))
+    const inIt = going.startsWith(`${call}/`)
+    const now = inIt ? all.slice((ends.at(-1) ?? -1) + 1) : ends.length ? all.slice((ends.at(-2) ?? -1) + 1, ends.at(-1)) : []
+    out[call] = (r.inner ?? []).filter(b => callOf(b.id) === call).map(b => {
+      const d = now.findLast(x => x.block === b.id)
+      const here = inIt && !over && r.wait?.kind !== 'hold' /* parked before it: not in it yet */ && (going === b.id || going.startsWith(`${b.id}/`) || !!b.children?.some(c => c.id === going))
+      const state = here ? (r.status === 'waiting' ? 'waiting' : r.status === 'failed' ? 'failed' : 'running') : d ? (d.bad ? 'failed' : 'done') : !inIt && ends.length ? 'skipped' : undefined
+      if (b.kind === 'call') walk(b.id, now)
+      return { id: b.id, name: blockName(b), kind: b.kind, ...(state && { state }), ...(d && !here && { exit: d.exit, why: d.why }) }
+    })
+  }
+  for (const c of new Set((r.inner ?? []).map(b => callOf(b.id)))) if (!c.includes('/')) walk(c, r.decisions)
+  return out
 }
 export const SHOWN_MAX = 512 << 10 // a Show you's body
 export type FlowView = Omit<FlowRun, 'flow' | 'log' | 'decisions' | 'vars' | 'tabs' | 'resume' | 'shown' | 'inner' | 'calls' | 'par' | 'spans' | 'each'> & { name: string; block?: string; decisions: number; last?: Decision; steps?: number; quick?: true /* quickWait: a word may answer it */ } // the view's: the details come from flowGet; steps: its blocks (U15: the Dock's progress)

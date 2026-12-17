@@ -830,7 +830,7 @@ function enter(r: FlowRun, b: Block, again = false, cut = false): void {
   work(r, b).catch(e => stuck(r, b, `${blockName(b)}: ${(e as Error).message}`))
 }
 
-function leave(r: FlowRun, b: Block, exit: string, why: string, you = false): void {
+function leave(r: FlowRun, b: Block, exit: string, why: string, you = false, detail?: string): void { // detail: why in full, in the log
   if (r.meter?.block === b.id) counted(r) // its agent's turn, ended (or given up on): its cost, even when the run moved on
   if (!live(r) || r.cur !== b.id || r.wait?.kind === 'hold') return // a late event: the run moved on, ended, or is parked
   why = scrub(r, why) // it quotes an answer: kept (a decision, a stuck card), so masked as the log is
@@ -838,7 +838,7 @@ function leave(r: FlowRun, b: Block, exit: string, why: string, you = false): vo
   const usd = spanClose(r, b.id)?.cost
   if (!you && BAD_EXITS.includes(exit) && retry(r, b, why, usd)) return
   decide(r, b, exit, why, you, usd)
-  say(r, `${blockName(b)} → ${exit}: ${why}`)
+  say(r, `${blockName(b)} → ${exit}: ${why}`, detail)
   const host = hostOf(r, b.id)
   if (host) return eachStep(r, host, b, exit, why) // a for-each block's body: its next block, or the next item
   const e = exitsOf(b).find(x => x.name === exit)
@@ -1754,7 +1754,7 @@ function back(r: FlowRun, b: Block, exit: 'ok' | 'fail', words: string) {
   r.vars[`steps.${p}.output`] = words
   if (b.kind === 'end') decide(r, b, exit, words)
   r.cur = p
-  leave(r, call, exit, `${r.calls?.[p]?.name ?? 'its workflow'} ${exit === 'ok' ? 'is done' : b.result ?? 'failed'}: ${clip(words, 80)}`)
+  leave(r, call, exit, `${r.calls?.[p]?.name ?? 'its workflow'} ${exit === 'ok' ? 'is done' : b.result ?? 'failed'}: ${clip(words, 80)}`, false, exit === 'fail' && words.trim() !== clip(words, 80) ? words : undefined) // W21: an 80-character label, its failure whole in the log
 }
 
 // out: its names' values as {{steps.<id>.<name>}}, from its result (an answer's JSON, a command's, a response's)

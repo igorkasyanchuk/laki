@@ -167,3 +167,10 @@ workflow it calls did. Now it finds the block inside that gave it (`jsonFrom`, j
 a call in a call, the one at its end) and checks the answer against that block's schema as the files are now; the block or its schema gone, another
 workflow called: dropped, *not carried over: <call> schema changed*. `test/workflow-runs.test.ts`.
 
+**A call on the run's canvas** (W21): shared `callSteps(r)` gives each call block's steps (`FlowRun.inner`, a call's in it by `<call>/<call>`): the last way
+each went in the call's last time through, *running* or *asks you* where the run is, *skipped* once the call is over without it. The canvas's call block
+says `<workflow> · N steps`; opened (`Lit.steps`, `WorkflowsCall.tsx` `CallSteps`), a row a step, the blocks below moved down by them (`STEP_H`); a click picks
+it (its decisions and State), its dot is a breakpoint by its full id (`flowBreak`, `flowStart`'s `breakpoints`: `enter` checks the block's own id, so a
+nested one parks as any). `simTrace`'s `skippedIn` has those the calls it came to never reached, beside `skipped`'s top-level ones. A called workflow's
+failure is 80 characters on the call's way, whole in the log's detail (`back`, `leave`'s `detail`). `test/workflow-blocks.test.ts`.
+

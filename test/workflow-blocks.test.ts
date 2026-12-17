@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { check, FLOW_ENDED, flowVars, hints, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
+import { callSteps, simTrace } from '../src/shared/workflow.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
 // parallel: commands (and AI calls, webhooks) at once, join all or any
@@ -478,4 +479,61 @@ test("W17: a run's zone: its schedule's first, else the workflow's; its wait and
     assert.match(r.log.join('\n'), new RegExp(`waits until .* ${zone.split('/')[1].replace('_', ' ')} · .* here`))
     await rig.rpc('flowWaitEnd', { id: r.id, act: 'cancel' })
   }
+})
+
+// W21: a called workflow's steps on the run's canvas, and breakpoints on them
+test('W21 callSteps: each step of a call by its full id: its last way, where the run is, what the call never came to; an earlier time through is not this one; simTrace keeps both', () => {
+  const b = (id: string, more: object = {}) => ({ id, kind: 'run', ...more })
+  const d = (block: string, exit = 'ok', more: object = {}) => ({ at: 1, block, exit, why: 'w', ...more })
+  const inner = [b('sub/start', { kind: 'start' }), b('sub/name'), b('sub/fix'), b('sub/deep', { kind: 'call' }), b('sub/deep/one'), b('sub/each', { kind: 'each', children: [b('sub/kid')] })]
+  const at = (o: object) => (s => Object.fromEntries(Object.values(s).flat().map(x => [x.id, x.state])))(callSteps({ inner, status: 'running', ...o } as never))
+  const none = Object.fromEntries(inner.map(x => [x.id, undefined]))
+  assert.deepEqual(at({ decisions: [d('start')], cur: 'start' }), none, 'not there yet')
+  const going = [d('sub/start', 'next'), d('sub/name', 'fail', { bad: true })]
+  assert.deepEqual(at({ decisions: going, cur: 'sub/fix' }), { ...none, 'sub/start': 'done', 'sub/name': 'failed', 'sub/fix': 'running' })
+  assert.equal(at({ decisions: going, cur: 'sub/fix', status: 'waiting', wait: { kind: 'ask' } })['sub/fix'], 'waiting')
+  assert.equal(at({ decisions: going, cur: 'sub/fix', status: 'paused', wait: { kind: 'hold', brk: 'breakpoint' } })['sub/fix'], undefined, 'parked before it')
+  assert.deepEqual([at({ decisions: going, cur: 'sub/deep/one' })['sub/deep'], at({ decisions: going, cur: 'sub/deep/one' })['sub/deep/one']], ['running', 'running'])
+  assert.equal(at({ decisions: going, cur: 'sub/kid' })['sub/each'], 'running', "a for-each's body")
+  const over = [...going, d('sub/fix'), d('sub')]
+  assert.deepEqual(at({ decisions: over, cur: 'after' }), { 'sub/start': 'done', 'sub/name': 'failed', 'sub/fix': 'done', 'sub/deep': 'skipped', 'sub/deep/one': undefined, 'sub/each': 'skipped' })
+  // a loop back into the call: the first time's ways are gone while it runs again
+  assert.deepEqual(at({ decisions: [...over, d('after'), d('sub/start', 'next')], cur: 'sub/name' }), { ...none, 'sub/start': 'done', 'sub/name': 'running' })
+  const t = simTrace({ flow: { blocks: [b('start'), b('sub', { kind: 'call' }), b('after')] }, inner, decisions: going, cur: 'sub/fix' } as never)
+  assert.deepEqual([t.visited.map(x => x.block), t.skipped, t.skippedIn], [['sub/start', 'sub/name'], ['start', 'after'], ['sub/deep', 'sub/each']])
+})
+
+test('W21: a breakpoint on a step inside a called workflow parks the run before it; Continue goes on; a long failure is whole in the log', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  await rig.rpc('flowSave', { id: 'sub', text: SUB })
+  await rig.rpc('flowSave', { id: 'caller', text: CALLER })
+  const run = await rig.rpc('flowStart', { workflow: 'caller', project: p.id, task: 'ann', breakpoints: ['sub/ask'] })
+  let r = await until(async () => (x => x.wait?.kind === 'hold' && x)(await get(run.id)), 'parked')
+  assert.deepEqual([r.cur, r.wait.brk], ['sub/ask', 'breakpoint'])
+  assert.deepEqual(callSteps(r).sub.filter(s => s.state).map(s => [s.id, s.state]), [['sub/start', 'done'], ['sub/name', 'done']])
+  await rig.rpc('flowHold', { id: run.id, on: false })
+  r = await until(async () => (x => x.wait?.kind === 'ask' && x)(await get(run.id)), 'it asks')
+  assert.equal(callSteps(r).sub.find(s => s.id === 'sub/ask')?.state, 'waiting')
+  await rig.rpc('flowAnswer', { id: run.id, n: 0 })
+  r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get(run.id)), 'the end')
+  assert.equal(callSteps(r).sub.find(s => s.id === 'sub/ask')?.state, 'done')
+  // one the canvas sets as it goes: its full id too
+  const two = await rig.rpc('flowStart', { workflow: 'caller', project: p.id, task: 'bo' })
+  await until(async () => (await get(two.id)).wait?.kind === 'ask', 'it asks')
+  assert.deepEqual((await rig.rpc('flowBreak', { id: two.id, block: 'sub/done', on: true })).breakpoints, ['sub/done'])
+  await assert.rejects(rig.rpc('flowBreak', { id: two.id, block: 'sub/nope', on: true }), /which block/)
+  await rig.rpc('flowAnswer', { id: two.id, n: 0 })
+  r = await until(async () => (x => x.wait?.kind === 'hold' && x)(await get(two.id)), 'parked')
+  assert.equal(r.cur, 'sub/done')
+  await rig.rpc('flowStop', { id: two.id })
+  // its failure: 80 characters on the call's way, all of it under that line in the log
+  const words = `It failed because ${'of one thing and another '.repeat(8)}END`
+  await rig.rpc('flowSave', { id: 'sub', text: `# Sub\nruns in: main\n\n## start\ninput: task?\nnext: bad\n\n## bad\nend: failed\n> ${words}\n` })
+  const three = await rig.rpc('flowStart', { workflow: 'caller', project: p.id, task: 'cy' })
+  r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get(three.id)), 'the end')
+  assert.ok(r.decisions.find((x: any) => x.block === 'sub').why.length < 120)
+  const line = r.log.find((l: string) => /sub → fail/.test(l))
+  assert.ok(line.split('\n').slice(1).join('\n').includes('END'), line)
 })

@@ -2534,7 +2534,7 @@ one: no next block, try again or archive starts, its working time stops, and a r
 (`laki flow resume <run>`) goes on from there, without running a finished block again; while it's still pausing,
 *Keep going* takes the pause back. *Stop run* ends it at once (its agents stay as they are, in their tabs).
 A breakpoint (the dot beside a block on the canvas) parks a run before that block each time it comes to it, and *Step*
-runs one block, then parks again. Parked at one with Settings › Phone pushes on, it pushes once: what it's parked before
+runs one block, then parks again. A run's *Run workflow* block opens in place (*Review · 6 steps*): each step of the workflow it runs, *ok*, *error* or *skipped*, with a breakpoint's dot of its own. Parked at one with Settings › Phone pushes on, it pushes once: what it's parked before
 and a few of its variables (a secret's shape masked), with *Continue*, *Step* and *Stop* as buttons where *Answer from
 the phone* is on (Telegram says it as text). Not in Quiet, for a muted workspace, or in Recording mode for a private
 one.

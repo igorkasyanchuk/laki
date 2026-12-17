@@ -14,7 +14,8 @@ import { Grouped } from './Schedules'
 import { bothClocks } from '../../shared/when'
 import { queueOrder, barsOf, EACH_MAX, ACTIONS, leftWords, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, bypassIn, permOf, permWords, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, blockName, branchLabel, type Block, type BlockKind, check, type Calls, hints, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, runOf, SESSIONS, toFile, WAITS, WHERES, OUT_NAME, OUT_TAKEN, RUNS_AT_ONCE, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, trustSays, type TrustLine, pauseText, type WorkHours, type PortableInput } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
-import { budgetFix, simTrace } from '../../shared/workflow'
+import { budgetFix, callSteps, type CallStep, simTrace } from '../../shared/workflow'
+import { CallSteps, stepsIn } from './WorkflowsCall'
 import type { Past } from '../../shared/workflow'
 import { tabAgent } from '../../shared/install'
 import { pageNow } from './api'
@@ -67,7 +68,7 @@ export const ended = (r: { status: FlowRun['status'] }) => FLOW_ENDED.includes(r
 // unsaved edits, by workflow: kept while Laki runs, whatever closes the editor (the rail, another page, a notification)
 const drafts = new Map<string, string>()
 const breaks = new Map<string, string[]>() // each workflow's breakpoints (keyOf): the canvas's dots, its next Start's
-type Brk = { on: string[]; toggle: (id: string) => void } // the canvas's breakpoint dots
+export type Brk = { on: string[]; toggle: (id: string) => void } // the canvas's breakpoint dots
 const keyOf = (w: { id: string; source: WorkflowSource; project?: string }) => `${w.source}/${w.project ?? ''}/${w.id}`
 const navOf = (a: At) => (a.kind === 'index' ? '' : a.kind === 'draft' ? 'draft' : a.kind === 'run' ? `run:${a.id}` : `wf:${JSON.stringify({ id: a.sel.id, source: a.sel.source, project: a.sel.project })}`)
 const atOf = (nav: string): At => (nav === 'draft' ? { kind: 'draft' } : nav.startsWith('run:') ? { kind: 'run', id: nav.slice(4) } : nav.startsWith('wf:') ? { kind: 'wf', sel: JSON.parse(nav.slice(3)) as Sel } : { kind: 'index' })
@@ -597,6 +598,7 @@ const BLANK = toFile({ id: 'workflow', name: 'New workflow', desc: 'What it does
   { id: 'done', kind: 'end', name: 'Done', result: 'success', notify: true, at: [70, 200] },
 ] })
 
+const STEP_H = 22 // a called workflow's step on the canvas (workflows.css' .wf-step)
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 1.5
 // ---------- the canvas: blocks where they are (at), else a column in their order
@@ -633,11 +635,12 @@ function placed(blocks: Block[]): Map<string, [number, number]> {
 }
 
 // an arrow from a to b: down when b is below, sideways when beside, around the side when it goes back up
-function geo(a: [number, number], b: [number, number], i: number, k: number) {
+// h: how tall a is drawn (a call opened: its steps)
+function geo(a: [number, number], b: [number, number], i: number, k: number, h = H) {
   const [ax, ay] = a
   const [bx, by] = b
-  if (by >= ay + H + 14) {
-    const sx = ax + (W * (i + 1)) / (k + 1), sy = ay + H, tx = bx + W / 2, ty = by, dy = Math.max(26, (ty - sy) / 2)
+  if (by >= ay + h + 14) {
+    const sx = ax + (W * (i + 1)) / (k + 1), sy = ay + h, tx = bx + W / 2, ty = by, dy = Math.max(26, (ty - sy) / 2)
     return [sx, sy, sx, sy + dy, tx, ty - dy, tx, ty]
   }
   if (bx >= ax + W) {
@@ -691,7 +694,7 @@ function subOf(b: Block, wf: Workflow) {
   }
 }
 
-type Lit = { state: Record<string, 'running' | 'waiting' | 'done' | 'failed'>; taken: Set<string>; visits: Record<string, number>; live?: string; kids?: Record<string, string>; took?: Record<string, string>; skipped?: Set<string> } // live: the arrow it just took, while it runs; kids: a parallel's children's exits; took: each block's time and cost, under it
+type Lit = { state: Record<string, 'running' | 'waiting' | 'done' | 'failed'>; taken: Set<string>; visits: Record<string, number>; live?: string; kids?: Record<string, string>; took?: Record<string, string>; skipped?: Set<string>; steps?: Record<string, CallStep[]> /* W21: its calls' workflows' steps */ } // live: the arrow it just took, while it runs; kids: a parallel's children's exits; took: each block's time and cost, under it
 // a call's own (onCall): the workflow it runs, by its name, and Open
 export type CallLink = (ref: string) => { name: string; open: () => void } | undefined
 
@@ -699,6 +702,11 @@ export type CallLink = (ref: string) => { name: string; open: () => void } | und
 // onKey: a key while the canvas has the keyboard (Delete, ⌘A, Esc)
 function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, onKey, doomed, lit, onCall, brk }: { brk?: Brk; onCall?: CallLink; wf: Workflow; sel?: string | null; many?: string[]; onPick?: (id: string | null) => void; onMany?: (ids: string[]) => void; onMove?: (moves: [string, [number, number]][]) => void; onMenu?: (e: React.MouseEvent, id: string) => void; onDrop?: (kind: BlockKind, more: Partial<Block> | undefined, at: [number, number]) => void; onKey?: (e: React.KeyboardEvent) => void; doomed?: string | null; lit?: Lit }) {
   const pos = placed(wf.blocks)
+  // W21: the call blocks opened (a run's): what's below one moves down by its steps
+  const [opened, setOpened] = useState<string[]>([])
+  const room = new Map(wf.blocks.flatMap(b => (b.kind === 'call' && opened.includes(b.id) && lit?.steps?.[b.id] ? [[b.id, stepsIn(lit.steps, b.id).length * STEP_H + 6] as const] : [])))
+  const was = new Map(pos)
+  for (const [id, h] of room) for (const [x, p] of was) if (p[1] >= was.get(id)![1] + H) pos.set(x, [pos.get(x)![0], pos.get(x)![1] + h])
   // from: where each block it moves was (the picked ones, when it's one of them)
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; x: number; y: number; moved: boolean; from: [string, [number, number]][] } | null>(null)
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number; add: boolean } | null>(null)
@@ -721,7 +729,7 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
   }
   if (drag) for (const [id, at] of shift(drag)) pos.set(id, at)
   const maxX = Math.max(0, ...[...pos.values()].map(p => p[0])) + W + 140
-  const maxY = Math.max(0, ...[...pos.values()].map(p => p[1])) + H + 80
+  const maxY = Math.max(0, ...[...pos].map(([id, p]) => p[1] + (room.get(id) ?? 0))) + H + 80
   const by = new Map(wf.blocks.map(b => [b.id, b]))
   const down = (e: PE, b: Block) => {
     if (e.button !== 0) return
@@ -778,7 +786,7 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
   for (const a of wf.blocks) {
     const ex = exitsOf(a).filter(e => e.to && by.has(e.to) && e.to !== a.id)
     ex.forEach((e, i) => {
-      const [x0, y0, x1, y1, x2, y2, x3, y3] = geo(pos.get(a.id)!, pos.get(e.to!)!, i, ex.length)
+      const [x0, y0, x1, y1, x2, y2, x3, y3] = geo(pos.get(a.id)!, pos.get(e.to!)!, i, ex.length, H + (room.get(a.id) ?? 0))
       const key = `${a.id}>${e.to}`
       const cls = lit?.live === key ? 'live' : lit?.taken.has(key) ? 'taken' : e.bad ? 'bad' : ''
       const d = `M${x0},${y0} C${x1},${y1} ${x2},${y2} ${x3},${y3}`
@@ -843,6 +851,7 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
               data-kind={b.kind}
               data-state={st}
               data-skipped={lit?.skipped?.has(b.id) || undefined}
+              data-open={room.has(b.id) || undefined}
               onPointerDown={e => down(e, b)}
               onPointerMove={move}
               onPointerUp={up}
@@ -882,7 +891,15 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
                   ))}
                 </div>
               )}
-              {b.kind === 'call' && b.workflow && (l => (l ? <button type="button" className="link wf-call-open" onPointerDown={e => e.stopPropagation()} onClick={l.open}>{l.name} ›</button> : <div className="s">{b.workflow}?</div>))(onCall?.(b.workflow))}
+              {b.kind === 'call' && b.workflow && !lit?.steps?.[b.id] && (l => (l ? <button type="button" className="link wf-call-open" onPointerDown={e => e.stopPropagation()} onClick={l.open}>{l.name} ›</button> : <div className="s">{b.workflow}?</div>))(onCall?.(b.workflow))}
+              {b.kind === 'call' && lit?.steps?.[b.id] && (
+                <>
+                  <button type="button" className="link wf-call-open wf-steps-open" aria-expanded={opened.includes(b.id)} onPointerDown={e => e.stopPropagation()} onClick={() => setOpened(o => (o.includes(b.id) ? o.filter(x => x !== b.id) : [...o, b.id]))}>
+                    {b.workflow} · {lit.steps[b.id].length} steps <Icon name={opened.includes(b.id) ? 'chevronUp' : 'chevron'} size={11} />
+                  </button>
+                  {opened.includes(b.id) && <CallSteps steps={lit.steps} call={b.id} sel={sel} brk={brk} onPick={onPick} />}
+                </>
+              )}
               {(b.max || n > 1) && <span className="tries">{b.max ? `${n}/${b.max.n}` : `×${n}`}</span>}
               {lit?.took?.[b.id] && <span className="wf-took">{lit.took[b.id]}</span>}
               {brk && b.kind !== 'start' && (
@@ -1948,7 +1965,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
   if (!r) return <Ghosts loading={3} />
   const over = ended(r)
   const w = ws.find(x => x.id === r.ws)
-  const lit: Lit = { state: {}, taken: new Set(), visits: r.visits, kids: Object.assign({}, ...Object.values(r.par ?? {})) }
+  const lit: Lit = { state: {}, taken: new Set(), visits: r.visits, kids: Object.assign({}, ...Object.values(r.par ?? {})), steps: callSteps(r) }
   const top = (id?: string) => id?.split('/')[0] // a called block lights its call block
   r.decisions.forEach((d, i) => {
     const next = top(r.decisions[i + 1]?.block ?? r.cur)
@@ -1977,7 +1994,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
   const step = () => api.call<FlowRun>('flowStep', { id }).then(setR, e => api.toast((e as Error).message)) // one block, then parked again
   const setVar = (key: string, value: string) => api.call<FlowRun>('flowVarSet', { id, key, value }).then(setR, e => api.toast((e as Error).message))
   const brk: Brk | undefined = over || r.sim ? undefined : { on: r.breakpoints ?? [], toggle: b => void api.call<FlowRun>('flowBreak', { id, block: b, on: !r.breakpoints?.includes(b) }).then(setR, e => api.toast((e as Error).message)) }
-  const picked = pick ? r.flow.blocks.find(b => b.id === pick) : undefined
+  const picked = pick ? [...r.flow.blocks, ...(r.inner ?? [])].find(b => b.id === pick) : undefined
   const vars = Object.entries(r.vars).filter(([k]) => !pick || k === 'task' || k === 'answer' || k.startsWith(`steps.${pick}.`))
   const decisions = [...r.decisions].reverse().filter(d => !pick || d.block === pick)
   const asking = r.status === 'waiting' && r.wait && 'options' in r.wait ? r.wait : undefined // what it asks you

@@ -302,6 +302,24 @@
 .wf-kid[data-state='done'] { border-left-color: var(--done); }
 .wf-kid[data-state='failed'] { border-left-color: var(--error); }
 .wf-call-open { font-size: var(--fs-1); }
+/* W21: a run's call block, opened: its workflow's steps, a row each (STEP_H) */
+.wf-node[data-open] { height: auto; min-height: 58px; padding-bottom: var(--sp-2); }
+.wf-steps-open { display: flex; align-items: center; gap: var(--sp-1); max-width: 100%; white-space: nowrap; }
+.wf-node[data-kind='call'] .s:empty { display: none; } /* the workflow's name under it, whole */
+.wf-canvas .wf-steps-open svg { position: static; flex: none; }
+.wf-steps { display: flex; flex-direction: column; margin-top: var(--sp-2); cursor: default; }
+.wf-step { display: flex; align-items: center; gap: var(--sp-2); height: 22px; min-width: 0; padding-left: calc(var(--in) * var(--sp-4)); font-size: var(--fs-1); border-radius: var(--r-xs); }
+.wf-step .wf-brk { position: static; flex: none; border-color: var(--muted); opacity: 0.5; }
+.wf-step .wf-brk.on, .wf-step:hover .wf-brk, .wf-step .wf-brk:focus-visible { opacity: 1; }
+.wf-step-gap { flex: none; width: 12px; }
+.wf-step-go { flex: 1; min-width: 0; height: auto; padding: 0 0 0 var(--sp-2); border: 0; border-left: 2px solid var(--kc); border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.wf-step-state { flex: none; color: var(--muted); }
+.wf-step.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.wf-step[data-state='done'] .wf-step-state { color: var(--done); }
+.wf-step[data-state='failed'] .wf-step-state { color: var(--error); }
+.wf-step[data-state='waiting'] .wf-step-state { color: var(--waiting); }
+.wf-step[data-state='running'] .wf-step-state { color: var(--running); }
+.wf-step[data-state='skipped'] { opacity: 0.5; }
 .wf-kid-edit { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
 .wf-kid-row { display: grid; grid-template-columns: 1fr auto auto; gap: var(--sp-3); align-items: center; }
 
