@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.99.0 · Dec 17, 2026
 
 - Risk Hold (Settings › Notifications): a finished turn that adds a line with a phrase of yours (`DROP TABLE`, `rm -rf`) waits for *Keep* or *Undo turn*.
 - Deny with a reason: an agent's permission ask has a note button beside its choices (or N). Say what it should do instead, ⏎ denies and the agent gets your words. Claude Code, Codex and Antigravity, in Needs you, the Reader and under a tab.
