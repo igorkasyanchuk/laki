@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.101.0 · Dec 17, 2026
 
 - An agent's window that waits for your answer is everywhere you look: *Needs you*, the Board, the menu bar's count, a *?* on its bubble, and your phone, where its choices are buttons in Telegram and Slack. `laki_show`
 - *Draw and reply*: the pencil over a picture an agent shows you. Circle what's wrong, and it goes into that agent's prompt. The Reader keeps a card of each window it showed, with what you picked and *Open again*.
