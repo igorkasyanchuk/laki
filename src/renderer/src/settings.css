@@ -125,7 +125,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .open-risk.risk-full { color: var(--waiting); border-color: color-mix(in srgb, var(--waiting) 50%, transparent); }
 /* Settings › Notifications › Follow macOS Focus (Settings.tsx FocusQuiet): its steps and the two commands */
 .focus-quiet > summary { cursor: var(--cur-act); list-style: none; }
-.focus-quiet > ol { margin: var(--sp-3) 0; padding-left: var(--sp-6); display: grid; gap: var(--sp-2); }
+.focus-quiet ol { flex: 1 0 100%; margin: var(--sp-3) 0; padding-left: 3ch; display: grid; gap: var(--sp-2); }
 .focus-cmd { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; flex-wrap: wrap; }
 .focus-cmd > code { user-select: all; }
 /* Settings › Resources: memory by tab and Disk (moved out of styles.css: lazy) */
@@ -182,7 +182,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .account-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .account-who input { padding: var(--sp-1) var(--sp-3); font-weight: 600; width: 100%; max-width: 260px; }
 .account-who .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.account-row > button { flex: none; }
+.account-row > button { flex: none; } .account-row > button.acct-box { flex: 0 1 auto; min-width: 0; text-align: left; }
 .profile-picks { gap: var(--sp-3); flex-wrap: wrap; }
 .profile-picks > input { flex: 1 1 140px; min-width: 0; }
 .preset .row.profile-picks > select { flex: 0 1 auto; width: auto; max-width: 100%; }
@@ -271,8 +271,14 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .set-act :is(select, input) { flex: none; width: auto; }
 .set-head .set-act label { flex-direction: row; align-items: center; color: var(--muted); font-size: var(--fs-2); } /* its words beside it: not .form's stacked field */
 .set-act input[type='number'] { width: 80px; }
-.narrow .set-head.with-act { grid-template-columns: minmax(0, 1fr); }
-.narrow .set-act { grid-column: 1; grid-row: auto; flex-wrap: wrap; }
+.set-act { flex-wrap: wrap; }
+@media (max-width: 1200px) { /* its controls under its words: beside them they ran past the card */
+  .set-head.with-act { grid-template-columns: minmax(0, 1fr); }
+  .set-act { grid-column: 1; grid-row: auto; }
+}
+/* in a narrow window (a big font, a wide list) a line of controls wraps, never runs past its card; a path breaks anywhere */
+.settings-main :is(.row, .seg, .account-row, .in-order) { flex-wrap: wrap; }
+.settings-main .mono { overflow-wrap: anywhere; }
 
 /* Appearance › Design's pick: a card each with the design in small (SettingsLook.tsx DesignMini), drawn by the same
    traits as the window */
@@ -366,3 +372,9 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .change-colors { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--sp-3) var(--sp-4); }
 .change-swatch { grid-column: 1 / -1; display: flex; flex-direction: column; margin: 0; border: 1px solid var(--line); border-radius: var(--r-control); overflow: hidden; font: var(--fs-1) var(--mono); }
 .change-swatch > span { padding: var(--sp-1) var(--sp-3); } .change-swatch > .add { color: var(--add); background: var(--add-bg); } .change-swatch > .del { color: var(--del); background: var(--del-bg); }
+/* a wide control and little room: it goes under its words, at the same end, before they're a column of one word a line */
+.setting-box > label.switch-row { flex-wrap: wrap-reverse; }
+.setting-box > label.switch-row > .switch-text { flex: 1 1 220px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-6); align-items: start; }
+.grid2 .checks { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-2); }
+.narrow .grid2 { grid-template-columns: 1fr; }

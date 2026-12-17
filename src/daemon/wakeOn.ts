@@ -4,10 +4,11 @@
 // for it: each tick reads what Laki knows (the PR scans', the tabs' states), so a restart in between misses nothing; a
 // PR closed without merging, or merged while its checks or review were waited for, ends it too. Your message to that
 // tab, or the × on its strip, calls it off. The message goes as Laki's own sends do (queue.ts: behind its turn, a
-// queue, a held turn, a spend cap), and none in Safe mode: it waits till you leave it
+// queue, a held turn, a spend cap), and none in Safe mode: it waits till you leave it. What comes while the agent isn't
+// running (it crashed, you quit it) is kept with it (came, R69), WAKE_TTL more at most, and told once as it's started again
 import { fenced, untrusted } from '../shared/fence.ts'
 import { HIDDEN, type PR, type Tab, type WakeOn, type Workspace, wsShown } from '../shared/types.ts'
-import { agentTab, changed, checks, findWs, git, log, prOf, resolveTarget, rtOf, save, send, sessions, state, tabsOf, tracked, wsLog } from './core.ts'
+import { agentTab, changed, checks, findWs, git, log, prOf, resolveTarget, rtOf, save, send, sessions, spawnTab, state, tabsOf, tracked, wsLog } from './core.ts'
 import { inRig } from './dir.ts'
 import { riskGate } from './phone.ts'
 import { scanPRs } from './pr.ts'
@@ -66,8 +67,10 @@ function over(tab: Tab) {
   save()
   changed()
 }
-// wakeOn { until, text? }: an agent's, for its own tab; { tab, off }: its strip's ×, or the agent's own laki wait-on --done
-export async function wakeOn(p: { tab?: unknown; until?: unknown; text?: unknown; off?: unknown; from?: unknown }): Promise<{ until?: string; on?: string; till?: number; met?: string; off?: true }> {
+const up = (tab: Tab) => asleep.has(tab.id) || (s => !!s && !s.exited)(sessions.get(tab.id))
+// wakeOn { until, text? }: an agent's, for its own tab; { tab, off }: its strip's ×, or the agent's own laki wait-on
+// --done; { tab, start }: its strip's Start and tell it (what it waited on came while it was stopped)
+export async function wakeOn(p: { tab?: unknown; until?: unknown; text?: unknown; off?: unknown; start?: unknown; from?: unknown }): Promise<{ until?: string; on?: string; till?: number; met?: string; off?: true }> {
   const me = agentTab(p.from)
   if (me && p.tab !== undefined && p.tab !== me.id) throw new Error('only for your own tab')
   const tab = me ?? (p.tab !== undefined ? resolveTarget(String(p.tab)) : undefined)
@@ -75,6 +78,13 @@ export async function wakeOn(p: { tab?: unknown; until?: unknown; text?: unknown
   if (p.off === true) {
     if (tab.wakeOn) over(tab)
     return { off: true }
+  }
+  if (p.start === true) {
+    if (me) throw new Error('you run already')
+    if (!tab.wakeOn?.came) throw new Error('nothing to tell it')
+    if (!up(tab)) spawnTab(tab, { resume: true }), changed()
+    wakeTick()
+    return {}
   }
   if (!me) throw new Error("laki wait-on --until: an agent's own, from its tab") // its words come back to it as Laki's
   const until = String(p.until ?? '').trim()
@@ -133,18 +143,22 @@ export function wakeTick(now = Date.now()) {
     }
     const again = tries.get(w)
     if (again && now < again.at) continue
-    const c = again ? again.c : came(w, ws)
+    const c = w.came ?? (again ? again.c : came(w, ws))
     const late = !c && now - w.at > WAKE_TTL
     if (!c && !late && !again) {
       if (w.pr !== undefined && now - (scanned.get(ws.id) ?? w.at) >= SCAN_MS) look.add(ws.id), scanned.set(ws.id, now)
       continue
     }
-    const s = sessions.get(tab.id)
-    if ((!s || s.exited) && !asleep.has(tab.id)) {
+    if (!up(tab)) {
+      if (c && now - (w.came?.at ?? now) <= WAKE_TTL) {
+        if (!w.came) (w.came = { ...c, at: now }), save(), changed(), wsLog(ws, `${tab.name} isn't running: told that ${c.said} once it's started`)
+        continue
+      }
       over(tab)
       wsLog(ws, `${tab.name} isn't running: not woken for ${says(w)}`)
       continue
     }
+    if (w.came && rtOf(tab.id).status === 'idle') rtOf(tab.id).status = 'running' // just started: told once its screen is quiet, as what's queued for one that wakes
     // its own note, as data under Laki's words (S49): what it wrote, or was made to write, never reads as Laki's
     const note = w.text === says(w) ? '' : `\n${untrusted('Your note from when you began to wait')}\n${fenced(w.text)}`
     try {

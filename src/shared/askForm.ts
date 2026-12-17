@@ -2,7 +2,7 @@
 // property's options ([{ value, label, text, image }]) are cards to pick from. Throws what's wrong, in the agent's words;
 // a field that asks for a secret is refused: what you type goes to the
 // agent. Pure: test/elicit.test.ts
-import { type ElicitField, elicitOf } from './elicit.ts'
+import { type ElicitField, elicitOf, OPTIONS_MAX } from './elicit.ts'
 import { secretField } from './env.ts'
 import { HIDDEN } from './types.ts'
 
@@ -13,8 +13,12 @@ export function askForm(schema: unknown): ElicitField[] {
   if (!props.length || props.length > 30) throw new Error('form: 1 to 30 fields')
   const cards = new Map<string, NonNullable<ElicitField['cards']>>()
   const plain = props.map(([name, raw]) => {
-    const p = raw as { options?: unknown; title?: unknown; format?: unknown } | null
-    if (secretField(name) || (typeof p?.title === 'string' && secretField(p.title)) || p?.format === 'password') throw new Error(`form: "${name}" asks for a secret, and what's typed comes back to you. Use laki_secret (laki secret request): the user types it where no agent sees it`)
+    const p = raw as { type?: unknown; options?: unknown; enum?: unknown; title?: unknown; description?: unknown; format?: unknown } | null
+    // S52: its description too, clause by clause (GitHub token (starts with ghp_)), where you type: a pick isn't a secret
+    const typed = p?.type !== 'boolean' && ![p?.options, p?.enum, (p as { oneOf?: unknown } | null)?.oneOf].some(Array.isArray)
+    if (secretField(name) || (typeof p?.title === 'string' && secretField(p.title)) || (typed && typeof p?.description === 'string' && p.description.split(/[.,;:()!?\n]+/).some(secretField)) || p?.format === 'password') throw new Error(`form: "${name}" asks for a secret, and what's typed comes back to you. Use laki_secret (laki secret request): the user types it where no agent sees it`)
+    const n = [p?.enum, (p as { oneOf?: unknown } | null)?.oneOf].find(Array.isArray)?.length ?? 0
+    if (n > OPTIONS_MAX) throw new Error(`form: ${name} has ${n} options, and a list shows ${OPTIONS_MAX} at most: ask for less at once, or let the user type it`)
     if (!p || !Array.isArray(p.options)) return [name, raw]
     const l = p.options.flatMap(o => (o && typeof o === 'object' && typeof o.value === 'string' && o.value ? [{ value: o.value, label: seen(o.label, 120) || seen(o.value, 120), ...(seen(o.text, 300) && { text: seen(o.text, 300) }), ...(typeof o.image === 'string' && o.image.trim() && { image: o.image.trim() }) }] : []))
     if (!l.length || l.length !== p.options.length || l.length > 12) throw new Error(`form: ${name}'s options: 1 to 12 of { value, label, text, image }`)

@@ -93,8 +93,10 @@ export const GATES: Record<string, Gate> = {
   alertShow: { who: 'from', agent: 'ok', remote: 'full' },
   popupShow: { who: 'from', agent: 'ok', remote: 'full' }, // A20: laki_popup (alerts.ts' rates, a bot's Alerts & popups)
   popupAnswer: { who: 'from', agent: { no: "answer the user's popup (they pick on it)" }, remote: 'answer' },
-  phoneSend: { who: 'from', agent: 'ok', remote: 'no' }, // its own workspace's files, the user's own phone (phoneFile.ts)
+  phoneSend: { who: 'from', agent: 'ok', remote: 'no' }, // its own workspace's files, the user's own phone (phoneFile.ts; byUser, U61: never an agent's)
   popupFile: { who: 'from', agent: { no: "read what a popup shows (the user's window does)" }, remote: 'answer', read: true }, // F34
+  showsRecent: { who: 'from', agent: { no: "list what was shown to the user" }, remote: 'answer', read: true }, // U60
+  showAgain: { who: 'from', agent: { no: "open again what was shown to the user (laki_show shows it anew)" }, remote: 'answer', read: true },
   answer: { who: 'from', agent: { no: "answer an agent's question" }, remote: 'answer', telegram: 'answer' },
   apps: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   laterAdd: { who: 'from', agent: { no: "send a message later (the user does, with ⌘L)" }, remote: 'answer' }, // later.ts; a phone's as a send's (main.ts ANSWER_SAYS)
@@ -231,6 +233,7 @@ export const GATES: Record<string, Gate> = {
   conflictApply: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   conflictAsk: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   conflictRead: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
+  conflictReopen: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   dbRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   detach: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)

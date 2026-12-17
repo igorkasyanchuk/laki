@@ -230,7 +230,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
     if ((e.key === 'Enter' && !e.metaKey && !e.shiftKey && !e.altKey) || (e.key === 'Tab' && !e.shiftKey)) return e.preventDefault(), pick(rows[Math.min(lit, rows.length - 1)]), true
     return false
   }
-  useEffect(() => document.getElementById(`${list}-${lit}`)?.scrollIntoView({ block: 'nearest' }), [lit, list]) // U21: 12 rows and heads scroll
+  useEffect(() => void document.getElementById(`${list}-${lit}`)?.scrollIntoView({ block: 'nearest' }), [lit, list]) // U21: 12 rows and heads scroll; void: it returns a Promise (scrolls.d.ts)
   const up = !!shown && !!box.current && box.current.getBoundingClientRect().bottom + 260 > innerHeight // no room under the box: over it
   const menu = shown && (rows.length > 0 || got.loading || got.err) && (
     <div id={list} className={`pi-complete ${up ? 'up' : ''}`} role="listbox" onMouseDown={e => e.preventDefault() /* the box keeps the focus */}>

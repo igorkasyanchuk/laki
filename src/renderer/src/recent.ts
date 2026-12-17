@@ -1,5 +1,6 @@
 // U41: what you could undo, and the errors you may have missed, after their toast is gone: useToasts (AppParts.tsx)
-// adds each here, ⌘K › Recent actions (RecentActions.tsx) shows them. This window's memory alone: a reload empties it.
+// adds each here, ⌘K › Recent actions (RecentActions.tsx) shows them. This window's alone: a reload keeps the errors
+// (sessionStorage, their words only), never an Undo (U53).
 // The list is pure (recentAdd, recentOf: test/units-more.test.ts); the store under it is the window's
 export type Recent = { id: number; at: number; text: string; undo?: () => unknown; undone?: true; busy?: true; err?: true /* an error's toast, to read again */; why?: string /* its Undo was refused */ }
 export const RECENT_MAX = 20
@@ -12,12 +13,40 @@ export function recentAdd(l: Recent[], t: { id: number; at: number; text: string
   return recentOf([...l.filter(x => undo || x.undo || x.text !== t.text), { id: t.id, at: t.at, text: t.text, ...(undo ? { undo } : { err: true as const }) }], t.at)
 }
 
-let list: Recent[] = []
+export type RecentShow = 'all' | 'err' | 'undo'
+export const recentShown = (l: Recent[], show: RecentShow) => l.filter(x => show === 'all' || (show === 'err' ? x.err : !!x.undo))
+// the errors as a reload gets them back: their own ids (below 0: a toast's are above)
+export const recentKept = (l: Recent[]) => JSON.stringify(l.flatMap(x => (x.err ? [{ at: x.at, text: x.text }] : [])))
+export function recentBack(kept: string | null, now = Date.now()): Recent[] {
+  try {
+    const l: unknown = JSON.parse(kept ?? '[]')
+    return recentOf((Array.isArray(l) ? l : []).flatMap((x, i) => (typeof x?.at === 'number' && typeof x.text === 'string' ? [{ id: -1 - i, at: x.at, text: x.text, err: true as const }] : [])), now)
+  } catch {
+    return []
+  }
+}
+const KEY = 'laki.recent'
+const kept = () => {
+  try {
+    return sessionStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+let list: Recent[] = recentBack(kept())
 const subs = new Set<() => void>()
-const put = (l: Recent[]) => ((list = l), subs.forEach(f => f()))
+const put = (l: Recent[]) => {
+  list = l
+  try {
+    sessionStorage.setItem(KEY, recentKept(l))
+  } catch {}
+  subs.forEach(f => f())
+}
 export const recent = {
   get: () => list,
   sub: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
+  clear: () => put([]),
   add: (t: Parameters<typeof recentAdd>[1]) => put(recentAdd(list, t)),
   // the toast's Undo and the sheet's: once. Refused: why (in its row, and given back), and it may be tried again
   undo: async (id: number): Promise<string | undefined> => {

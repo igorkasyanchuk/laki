@@ -105,6 +105,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   new-workspace page open. An empty folder already there is taken; one with files in it is refused.
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
   way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*.
+- **Recent actions**: ⌘K › *Recent actions* has the last half hour's *Undo* (an archive, a revert, a removed template) and
+  the errors whose message you missed, after it went.
 - **Drafts**: ⌘K › *Drafts* lists what's typed in each tab's box and not sent (*This workspace* or *All*): its workspace,
   tab, whether its agent is at work, the first line. *Edit* opens its tab, the draft in the box; *Send* sends it (queued
   behind a running turn); *Delete* empties it. Tick several to send or delete them at once, after a confirm naming each.
@@ -141,7 +143,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   bar's *⚠ Merging · 2* (or *By hand* on the card over the prompt, or ⌘K) opens each conflicted file: *Mine*, *Theirs*,
   *Both*, *Edit* or *Send this one to agent* for each place, or one whole side (a binary, a file one side deleted). Mine
   is always your branch, in a rebase too. A file with every place picked is saved and `git add`ed, unless it changed
-  since you opened it or an agent is at work there; *Continue* finishes once none is left.
+  since you opened it or an agent is at work there; *Continue* finishes once none is left. One saved by mistake: the
+  resolved files are listed under the rest, and *Reopen* puts that one's conflict back, with the picks you had made.
 - **Labs**: a new install starts with Projects, Board, Schedule, Workflows, My Desk, Notes, the rail's Terminal and Browser, AI and
   Settings. To-dos, Specs, Calendar and the Video, Meme and Timer buttons are one switch away (Settings ›
   General › Pages › *Labs*), or each on its own; ⌘K finds them as *Turn on …*. Achievements start off too (Settings ›
@@ -889,6 +892,7 @@ the next. When the bar is narrow, whole groups
 fold into ⋯ from the right. *Customize toolbar…* (a right click on the bar's empty room, View › Customize Toolbar…, or
 Settings › Theme & type) picks which show and their order (Space shows or hides one, ⌥↑ ⌥↓ move it); a hidden one is in
 ⋯, its key and ⌘K still work. Full screen, Layout and Share live view can be added; ⋯ and Run always stay.
+On a phone held upright the bar is for your tabs: *Commands* and *Show as terminal* are in ⋯, and Run is its icon.
 Tabs keep a readable width (never thinner than about 150 px); those that don't fit go behind a *+N ▾* button, on top
 or bottom (its mark is the most urgent of them: waiting, then stopped, then working; amber when one waits for you, the
 accent when one is done): a click lists every tab of the workspace, the hidden ones first, each with its color, its
@@ -1530,9 +1534,12 @@ line, after the tab restarts.
   are muted, with *Moved to* or *Moved from* to jump to their other half. A lock file (npm, pnpm, yarn, Bun, Cargo, Bundler, uv, Poetry)
   opens on what it means: the direct packages, how many more came along, major bumps, and in red an install script or
   an address that isn't the usual registry's; *Ask the agent why*, or *Show raw diff*. *Revert* (in *Here* only): a hunk's header shows it on hover, and it takes that hunk back
-  to the base. With an LCOV report in the worktree (`coverage/lcov.info` or `lcov.info`, or `.laki.json`'s `"coverage": "<path>"`), each
+  to the base. With an LCOV report in the worktree (`coverage/lcov.info` or `lcov.info`, or `.laki.json`'s `"coverage": "<path>"`; in a
+  project of some folders of a monorepo, each folder's own, put together), each
   added line it knows has a mark by its number: green, a test ran it; dashed amber, none did; gray, the file changed after
   the report. A file says *14/18 tested*, and a click puts an ask for tests on the other lines into the agent's prompt.
+  Review's head has the whole diff's (*112/140 tested · next ↓*): a click or `u` goes to the next added lines no test ran, `⇧U` to
+  the ones before, and *Ask for tests* asks for all of them at once.
   Laki only reads the report: it runs no tests for it, and Ship never waits for one. With Laki AI on, *Prompt?* beside it finds the sentence of yours that asked for that change (Laki AI
   reads your messages to the workspace's agent) and quotes it; *Revise & send fix* sends the agent a correction naming
   the file and lines. ⌥-click a + or − line to pick it, ⇧-click to pick a range in the same hunk, then *Revert these* in the bar
@@ -2226,7 +2233,8 @@ and a mind map start with their columns, quadrants and main idea). In the editor
 circle, one, many), *line* runs it stepped, straight or curved; drag its end onto another node or side to move it, and
 the dot on its middle to move that segment (a double click puts it back). A selected node's row changes its shape,
 fill and layer. A map of the whole diagram shows from 12 shapes on (its button, under the zoom, turns it on or off). *Tidy* lays every node out again along its arrows (*Tidy ↓* top down), ⌘Z and ⇧⌘Z undo and redo,
-⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. *Copy Mermaid* and *Copy SVG*
+⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. *Import Mermaid* (or ⌘V of a `flowchart` on the
+canvas) turns Mermaid text into shapes, beside what's there or in its place. *Copy Mermaid* and *Copy SVG*
 (in read mode too) take it to GitHub, Notion, Figma or a slide. A node's *Link* (double click it)
 points it at a workspace, a PR or a step of the spec's checklist (pick one, or paste a `laki://ws/…` link or a PR's
 address): the drawing then shows its state under the label (working, asks you, idle, merged, open, failed, done), a
@@ -2384,7 +2392,9 @@ reason*, or paste your own; the variables it gives show under it as you edit: `{
 answer, `{{steps.triage.json.risk}}` one field of it, so an If / else tests `steps.triage.json.risk equals "high"` (a
 true-or-false field is `"true"` or `"false"`: the editor says so when a test asks for *yes* or *no*, and the run's log
 has the value each test saw). A For each gives each item's as `{{steps.loop.items[0].json.risk}}`, a called workflow its
-last one as `{{steps.<its block>.json.risk}}`. An
+last one as `{{steps.<its block>.json.risk}}`. A For each can run another workflow per item (*Run workflow* inside it): the
+item goes in through its task or a value (`with task: {{item}}`), and each item's answer comes back as that item's. One that
+merges, ships or approves needs *confirm: each* on that block and asks every time; one with a For each of its own can't run there. An
 answer that doesn't match is asked for once more, told exactly what was wrong; a second wrong one takes the block's
 *error* way, every mismatch in the run's log. Every loop needs a limit (*at most 3 times,
 then…*) or an *Ask you* in it.
@@ -2711,7 +2721,9 @@ Settings › Notifications › *Cache went cold* turns it off.
 `laki alert "Deploy to production now?" --choice Deploy --choice "Not yet"` (or MCP's `laki_alert`): a card at the
 bottom right of your screen, over every app, with a button per choice; your pick goes back to the agent, which goes
 on by it (× says no choice; after 30 minutes it stops waiting). Without choices it just tells you something, and it goes
-by itself once you look at the tab it came from. Its text is Markdown: links open in your browser, **bold**, `code` and
+by itself once you look at the tab it came from. It can carry a picture (`--image shot.png`: click it for the whole one in
+Laki, the card still waiting), how far along something is (`--progress "60 Uploading"`) and, with `--note`, a ✎ beside each
+choice: your words go back with the pick. Its text is Markdown: links open in your browser, **bold**, `code` and
 lists show as such. Agents send one only when you ask, or your instructions (CLAUDE.md, AGENTS.md) say when; never for
 routine news like a reviewed PR. Laki AI the same: when you ask in its chat, or *Your instructions* name alerts;
 Settings › AI › *Important alerts on its own* lets it send them when it thinks you should know.
@@ -2727,7 +2739,8 @@ window (`laki show --view <file|name>`, MCP's `laki_show`; a bot and Laki AI too
 
 - *Files*, up to 12, by a path or words of the name (*latest*: the newest screenshot): pictures (← → between them), a video,
   an HTML or Markdown page, text; a PDF as a card with *Quick Look* and *Open*. When a name fits several, nothing opens and
-  the agent asks you which. `--compare`: two pictures, before and after, with a slider.
+  the agent asks you which. `--compare`: two pictures, before and after: drag the
+  divider across them (with the focus there: ← → by 1%, ⇧ by 10, Space to the middle, 1-4 another way to compare).
 - *A live page*: a prototype with its scripts, in Laki's colors, as on a desktop, a tablet or a phone (*Comment* notes its
   parts for the agent, *To Canvas* keeps a copy on the workspace's canvas). When it asks you something, what you pick is
   shown under it as it would go, and goes only as you click *Send*.
@@ -2735,14 +2748,27 @@ window (`laki show --view <file|name>`, MCP's `laki_show`; a bot and Laki AI too
   agent can't ask for a password or a token this way: that's `laki secret`.
 - *Choices*: up to 6 buttons.
 
+One that waits for your answer is in *Needs you* and on the Board's card, with how long it still waits, and goes to your phone
+as an agent's question does: up to 6 choices (or a form that is one pick) are buttons there, anything else waits for the Mac.
+The menu bar counts it and lists it, and the agent's floating bubble has a *?* under it: a click brings that window up.
+
+An agent changes a window it opened while you look at it (a build's progress, the next step), or closes it: `laki show --id
+<id> …`, `--close` (`id` and `close` in `laki_show`). It changes in place and never comes up again; closed by you, it stays closed.
+
 It shows only the agent's own workspace's files (a bot's: its chat's), never an `.env` or a secret's. One window at a time:
 the next comes as you close it. While you type, or with a dialog open, it waits as a card in the corner with *Show*; ⏎
-picks nothing in it, Esc closes it, and the keyboard goes back where it was. At most 8 cards and windows a minute come from all agents together.
+picks nothing in it, Esc closes it, and the keyboard goes back where it was. Closed it too soon? ⌘K › *Recently shown* (a
+tab's menu has its own) lists the last 20, to look at again: nothing you do there is sent. In the Reader each is a card in
+the chat, with what you answered and *Open again*. The pencil over a picture (in the app) is *Draw and reply*: mark it up, and
+it goes into that agent's prompt, for you to add words and send. At most 8 cards and windows a minute come from all agents together.
 
 **Files to your phone**: `laki phone send <file> --caption "The new login page"` (an agent runs it when you ask, or when it's
 what you wait for and you're away) sends a workspace's file to your phone: into its Telegram topic, and into its Slack
 thread. A picture up to 10 MB shows inline, anything else goes as a file, 50 MB at most. Your reply to it goes to that agent.
+A bot sends one too (what it may show you; `laki_show` with `to: "phone"`), into a Telegram topic and a Slack thread of its own:
+your reply there, or a photo with a few words, goes to the bot. Not with its *Alerts & popups* off, nor in Recording mode.
 Nothing goes while Do not disturb is on, from a muted workspace, or to a Telegram that gets titles only; text with what looks like a key in it never does.
+You can send one too, while quiet or not: an artifact's menu › *Send to phone*, or the phone button of a window that shows a file.
 
 **Secrets**: an agent that needs a token runs `laki secret "Stripe test key"` (or MCP's `laki_secret`). Its tab then
 needs you: a card under it asks for that, with a masked field. What you type goes to a 0600 file in Laki's data
@@ -3048,7 +3074,8 @@ agent's turn ending, asking you, a failed Done check, its PR's checks or review 
 continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification). Stop stops it
 following; your next message starts it again. Its **Workspaces** tab lists the workspaces it started, by project: each
 one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* or *Follow again* (your messages don't
-undo a Stop following there). After Laki restarts, a bot hears where
+undo a Stop following there); then *Working in yours*: those of your own it has a task in, opened a tab in or messaged an
+agent of. After Laki restarts, a bot hears where
 its workspaces stand (a turn that ended or asks you, a check, a PR) once its chat is free. A scheduled task can ask a
 bot: the form's *Run with* lists the bots after the agents; at its times the task goes to the bot's chat as a *Laki*
 line (after its work, as your message would), and the run ends with its answer, the first line its result. Past its
@@ -4491,6 +4518,7 @@ laki dev capture <ws>/<tab> interrupted                 # a developer's, Laki fr
 path=$(laki secret "Stripe test key")                   # in an agent's tab: you type it on a masked card; it gets a 0600 file's path
 laki secret "QA sign-in" --field email:plain --field password   # several on one card: {"email": path, …}
 laki alert "Ship it?" --choice Ship --choice Wait       # an important card on your screen; prints your pick
+laki alert "Keep it?" --image a.png --choice Yes --note  # with a picture; --note: your words come with the pick
 laki notice "fix-login is ready" --to fix-login         # a card in Laki's window, on any page; Open goes to fix-login
 laki screen fix-the-login/claude
 laki screen fix-the-login --reply                       # its agent's last answer, from its chat (a TUI's screen cuts a long one), its last 20 KB; --full: all of it, --offset <byte>: 20 KB from there; Grok's, Antigravity's: its turn as the terminal kept it, asleep or restarted since too
@@ -4531,6 +4559,7 @@ laki show "Smoke test evidence" --open "$LAKI_STORAGE_FOLDER/smoke"   # in a tab
 laki show --view latest                                 # open it in Laki's window now: the newest screenshot; or a path, or words of a name
 laki show --view before.png --view after.png --compare --choice Keep --choice Redo   # before and after; prints your pick
 laki show "Where to?" --form deploy.json                # a form (a flat JSON Schema): prints what you send as JSON
+laki show "62 of 80 tests" --id 1a2b3c4d                # change a window it opened (its id: what laki show printed); --close closes it
 laki phone send report.pdf --caption "The totals"       # a file of this workspace to your phone (Telegram, Slack)
 laki tab <tab> --session                                # its chat's session ID and the command that resumes it
 laki preset ls | preset add claude-ask --perm auto | preset set claude-ask --model opus | preset set reviewer --system "Review only" | preset off codex | preset rm …
@@ -4661,6 +4690,12 @@ address shows there. An SSH host isn't in it: Laki connects out to it, and it ca
 Laki's window: *Allow this terminal* or *Deny*. Settings › Security › *Terminals* lists the ones you allowed (its tty,
 what started it, when, its last call) with *Revoke*: its next call asks again. One goes when its shell exits, or after 12
 hours with no call. The terminal Laki's daemon was started from shows as *started Laki* and stays.
+
+### Go on with a chat in another terminal
+
+An agent tab's menu › *Copy resume command* copies the command that goes on with its chat (`claude --resume …`, `codex
+resume …`), its folder and its account's in front, to paste in iTerm or over ssh; *Copy session ID* copies the ID alone.
+`laki tab <tab> --session` prints both. Close the tab first, or the chat is written from two places.
 
 ### A shell's commands
 

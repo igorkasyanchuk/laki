@@ -264,6 +264,8 @@ export function bgLeft(tab: Tab): BgTask[] {
   }
 }
 
+// F39: a window a chat of this tab's showed, as its transcript has it (showWhat.ts showAgain, past a restart)
+export const chatShow = (tab: string, id: string) => readers.get(tab)?.said.flatMap(x => x.shown ?? []).find(s => s.id === id)
 // the Reader's MCP calls (mcpApps.ts); the newest 200. bumpReader: something to draw came in (a server's apps)
 export const callsOf = (tab: string) => [...(readers.get(tab)?.calls.values() ?? [])].slice(-200)
 export const bumpReader = (tab: string) => void (readers.get(tab) && (readers.get(tab)!.v++, chatTold(tab)))

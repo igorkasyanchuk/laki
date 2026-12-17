@@ -33,7 +33,7 @@
   only), full_screen (`on`, unless false), panel (`UI_PANELS`, `none` shuts it), close; broadcast as `ui`, App's
   `uiRef` does it (`selectTab`, `setLink`, `toggleFull`, `showPanel`, `setDialog(null)`).
 - `stopAll` (U8; `tab`: that one only, Laki AI's `laki_stop`, Q12): every agent tab whose turn is under way gets Esc (its own interrupt, as `longStop`); nothing is killed; a tab with a queue gets `queueHeld`, and `deliver` skips it until `queueResume { tab }` (the queue strip's *Resume queue*) or the queue is cleared. `dndSet { minutes | until | on | off }` (no length: `settings.quietMinutes`, else 60; `on`: until `off`, a week at most, `open` in the view: `laki quiet on`, macOS Focus's Shortcuts automation): Quiet (was Do not disturb; the menu bar's menu, ⌘K, `laki quiet`, Settings › Notifications), `state.dnd` (`since`, `until`, the PRs as it began, a log of turns that ended and asks, a tab's last of each); the view's `dnd: { until }` has the window's `notify` (api.ts `setQuiet`) send nothing but an ask's or an alert's card, and `phone()` push only an important workspace's ask. `dndTick` (20 s) or `off` ends it: `dndDigest`'s lines (what waits still, what finished with its first line, the PRs whose state or checks moved) are kept as `state.digest` (`{ since, until, rows: { kind: 'wait' | 'done' | 'pr', ws, tab?, name, text }[] }`, the view's `digest`; Recording mode drops a private workspace's rows): Shown.tsx' `DigestCard` in the window's corner, grouped, a row opening its tab, until `dndSet { seen }` closes it; no rows, no digest (no card, no notification). App notifies once as it ends (tray.ts `quietSummary`'s counts, a click opening Needs you: `NEEDS` as the tab). While on, the badge sends `quiet` (the until) to main: tray.ts `trayBitmap(state, { quiet })` slashes the mark, `trayTip` says until when, the menu's *Quiet* submenu (`quietChoices`, ⌘K's too) turns into *End Quiet*; api.ts `notify` lets only `quietLets` cards through. `stopAll` and `dndSet` are yours only (`FROM`, `AGENT_NO`).
-- `conflictRead { ws, path }`, `conflictApply { ws, path, was, text | side }`, `conflictAsk { ws, path, line }` (F17, the window's
+- `conflictRead { ws, path }`, `conflictApply { ws, path, was, text | side }`, `conflictReopen { ws, path }` (R52: a resolved one conflicted again, refused once it changed since; GitOp.resolved lists them), `conflictAsk { ws, path, line }` (F17, the window's
   alone; conflicts.ts): one conflicted file of the paused `gitOp` (shared/conflict.ts `ConflictFile`: its text with the
   markers, or `whole`: why only a whole side can be picked; the sides' branches; `was`, its sha1), that file written
   with its places picked or one whole side taken (2 and 3 of git's index, a rebase's swapped) and `git add`ed, after
@@ -109,8 +109,26 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   form, a page that calls `laki.answer` or a control that runs; `popupAnswer` then takes `choice`, `values` (checked by
   elicitContent: what won't do throws and the window stays), `value` (showBridge.ts) or `action` with `value`. All alerts,
   notices and popups together: 8 a minute (`LAKI_ALERTS_A_MINUTE`, tests'), beside each tab's 5.
+- `popupShow { id, … }` (A46, alerts.ts `popupUpdate`): the window of that id changed in place: what's given replaces what it had
+  (files, html, ui and form as one), the rest stays; `close: true` closes it. Its opener's only (`ownerOf`: the tab, the bot's
+  chat, or a shell, as main.ts knows the caller); the last `LIVE` (20), in memory. No card, notification or count in the
+  minute's; `LIVE_MS` (500) apart at least, those between as one. The `popup` event has `update` (showQueue.ts `showPatch`:
+  nothing comes up). `{ id, shown, updated }`, `{ id, closed }` once you closed it, or the answer when it now waits.
+- A window that waits goes to your phone as an ask does (F36, phone.ts `phonePopup`, once waitOn has it): its row in Settings ›
+  Notifications (a question), held at the Mac for `pushAfter`, then checked again (answered, closed, muted, quiet or hidden
+  since: nothing). F37: its choices, or the options of a form of one field (`POPUP_TAPS`, 6), are buttons where an ask's
+  are (`awaiting.popup`; a tap is `popupHooks.pick`, popupAnswer); anything else says *Open Laki on your Mac to answer*.
+  A choice with a secret's shape in it: no buttons. The view's `popups` (`popupWaits`) are in every count too.
 - `phoneSend { path, caption }` (phoneFile.ts; `laki phone send`): the caller's workspace's file to Telegram and Slack;
-  `{ sent, name, size, failed? }`, or why nothing went.
+  `{ sent, name, size, failed? }`, or why nothing went. `{ ws, path, byUser: true }` (U61, the window's: an agent's is
+  refused): yours, while quiet too, `from you` in its caption; every other rule holds. A bot's (A49; `laki_show`'s `to: 'phone'`,
+  a file after another): `chat` is main.ts' own word, the file one of showFile's for that chat, not while Recording mode is on or
+  its `alerts` are off on its own turn, 10 in 10 minutes a bot.
+- `showsRecent` (U60, showWhat.ts `past`): the last 20 windows `popupShow` opened (`id`, `title`, `name`, `at`, `files`' names,
+  `tab`, `ws`), none of a workspace Recording mode hides; `showAgain { id }` gives one back as a window to look at (a new
+  id, its files checked again, those missing in `gone`, no choice, form or answer). Never an agent's to call. `{ id, tab }`
+  (F39, a card in that tab's chat): one it has forgotten is found in what the chat says it showed (meters.ts `chatShow`,
+  never a file the caller names), its files by the names the agent gave, as its own agent's.
 - `popupShow` (A20: `title`, `body` Markdown or HTML, `SHOWN_MAX`, its `<script>`s dropped; `mode` modal or
   popover, a popover while quiet; `choices` up to 6; `notify`): the `popup` event, drawn by Shown.tsx as a workflow's Show
   you (a frame with no script, pictures only); with choices it waits as an alert does and `popupAnswer` (alertAnswer's)
@@ -118,7 +136,7 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   Laki AI or a bot while it's on. A bot's (`by: 'ai'`, its chat) on a turn not from the user's message (alerts.ts
   `botShows`): its `alerts` (botSet, the window's only): off none, notice (the default, kept as none) notices and
   popovers, all alerts and modals too; `POPUP_RATE` (3) an hour at most.
-- `alertShow` (`text`, `title`, `choices` up to 6; `from` the caller's tab; refused with no app connected): `laki alert`'s
+- `alertShow` (`text`, `title`, `choices` up to 6, `image`, `progress`, `note`; `from` the caller's tab; refused with no app connected): `laki alert`'s
   card on screen (the `alert` event; App's card, a browser's dialog); with choices it resolves as `alertAnswer` (`id`,
   a `choice` of its own, or none: closed; refused from an agent) comes, else `timedOut` after `ALERT_WAIT`, then the
   `alertDone` event (daemon/alerts.ts). One without choices from a tab (`tells`) goes (`alertDone`) once a focused

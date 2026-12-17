@@ -7,9 +7,10 @@
 // bot (its answer in the same thread), /bots, a file sent with a task, and an agent's own (laki phone send: slackFile).
 // A turn's end only with Progress on (off by default)
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { readCapped } from '../shared/conn.ts'
+import { readCapped, readJson, writeAtomic } from '../shared/conn.ts'
 import type { Slack, SlackView } from '../shared/types.ts'
 import { changed, fileSave, imageSave, log, save, state } from './core.ts'
 import { dir } from './dir.ts'
@@ -65,7 +66,7 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
   if (!slackOn()) return []
   const { title, body } = pushText({ ...p, options: undefined, note: undefined })
   const text = `*${redact(title)}*${body ? `\n${redact(body).slice(0, 2500)}` : ''}`
-  const opts = p.nonce && p.taps !== false ? (p.options ?? []).filter(o => !ALWAYS.test(o.label)).slice(0, 5) : []
+  const opts = p.nonce && p.taps !== false ? (p.options ?? []).filter(o => !ALWAYS.test(o.label)).slice(0, 6) : []
   const more = p.event === 'waiting' && (p.options?.length ?? 0) > opts.length
   const blocks = [
     { type: 'section', text: { type: 'mrkdwn', text } },
@@ -90,35 +91,55 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
 }
 // an agent's file (phoneFile.ts), to each paired user: in the thread of its workspace's last push there, else of a line
 // that says who it's from (Slack's external upload: an address, the bytes, then it's shared). A reply in that thread goes
-// to the agent (message). ponytail: both maps in memory: after a restart a reply there asks for a bot's name
-const last = new Map<string, SlackRef[]>() // a workspace's newest push
-const threads = new Map<string, string>() // channel:ts → the tab whose file is in it
+// to the agent (message), after a restart too (R68: threads, in <data>/slack-threads.json, 0600, the newest 500; a channel,
+// a message's time and a tab's id, no token and no words)
+const last = new Map<string, SlackRef[]>() // a workspace's newest push. ponytail: in memory: after a restart the next file starts a thread
+const THREADS = 500
+const threadFile = () => join(dir, 'slack-threads.json')
+let kept: Map<string, string> | undefined // channel:ts → the tab whose file is in it
+const threads = () => (kept ??= new Map((l => (Array.isArray(l) ? l.filter(x => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string') : []))(readJson<[string, string][]>(threadFile()))))
+function threadKeep(at: string, tab: string) {
+  const m = threads()
+  m.delete(at)
+  m.set(at, tab)
+  for (const k of m.keys()) if (m.size > THREADS) m.delete(k)
+  try {
+    writeAtomic(threadFile(), JSON.stringify([...m]), 0o600)
+  } catch (e) {
+    log(`slack: ${(e as Error).message}`)
+  }
+}
+const threadsForget = () => ((kept = new Map()), rmSync(threadFile(), { force: true })) // another app, or nobody paired
 const uploadOk = (u: string) => (URL.canParse(u) && (x => x.protocol === 'https:' && /(^|\.)slack\.com$/.test(x.hostname))(new URL(u))) || (API() !== 'https://slack.com/api' && u.startsWith(API().replace(/\/api$/, '/')))
 export async function slackFile(f: PhoneFile) {
   const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') // no <!channel>, no link dressed up
   const head = `${f.caption ? `${plain(f.caption)}\n` : ''}_${plain(f.who)}_`
   let went = 0
   let bad: Error | undefined
-  for (const u of state.slack?.users ?? [])
+  for (const u of state.slack?.users ?? []) {
+    let line: SlackRef | undefined // the line it started a thread with
     try {
       const channel = await dmOf(u.id)
       dms.set(u.id, channel)
-      const ref = last.get(f.ws)?.find(r => r.channel === channel)
+      const ref = last.get(f.ws)?.find(r => r.channel === channel) // a bot's: the thread its first file began
       const ts = ref?.ts ?? (await say(channel, `${head}\n${plain(f.name)}`)).ts
+      if (!ref && ts) line = { channel, ts }
       // an address each: a file is shared once
       const up = await api<{ upload_url?: string; file_id?: string }>('files.getUploadURLExternal', new URLSearchParams({ filename: f.name, length: String(f.data.length) }))
       if (!up.file_id || !uploadOk(String(up.upload_url ?? ''))) throw new Error('Slack gave no address to upload it to')
       const res = await fetch(up.upload_url!, { method: 'POST', body: new Uint8Array(f.data), signal: AbortSignal.timeout(180_000), redirect: 'error' })
       if (!res.ok) throw new Error(`Slack didn't take the file (${res.status})`)
       await api('files.completeUploadExternal', { files: [{ id: up.file_id, title: f.name }], channel_id: channel, ...(ts && { thread_ts: ts }), ...(ref && { initial_comment: head }) })
-      if (ts && f.tab) threads.set(`${channel}:${ts}`, f.tab)
-      if (threads.size > 500) threads.delete(threads.keys().next().value!)
+      if (ts && (f.tab || f.bot)) threadKeep(`${channel}:${ts}`, f.tab ?? f.ws)
+      if (line && f.bot) last.set(f.ws, [...(last.get(f.ws) ?? []).filter(r => r.channel !== channel), line])
       went++
     } catch (e) {
       const m = slackScrub((e as Error).message)
       bad = new Error(/missing_scope/.test(m) ? "the app may not send files yet: add files:write under OAuth & Permissions at api.slack.com, then install it again" : m)
       log(`slack: a file to ${u.id}: ${m}`)
+      if (line) quiet(api('chat.update', { ...line, text: `_${plain(f.who)}: a file didn't go through_` })) // never a name with no file under it
     }
+  }
   if (!went) throw bad ?? new Error('nobody is paired')
 }
 // an ask answered (said: what was picked) or gone: each card says so, its buttons gone
@@ -256,12 +277,15 @@ async function message(ev: Ev) {
   const card = ev.thread_ts ? slackHooks.card?.(channel, ev.thread_ts) : undefined
   if (card) return void (await card(text).then(r => quiet(say(channel, r, thread)), e => quiet(say(channel, `Not done: ${slackScrub((e as Error).message)}`, thread))))
   // a reply under an agent's file: that agent's, once its turn ends
-  const tab = ev.thread_ts ? threads.get(`${channel}:${ev.thread_ts}`) : undefined
-  if (tab && state.tabs.some(t => t.id === tab) && (text || ev.files?.length)) {
+  const its = ev.thread_ts ? threads().get(`${channel}:${ev.thread_ts}`) : undefined
+  const bot = its?.startsWith('bot:') ? state.bots?.find(x => its === `bot:${x.id}`) : undefined // A49: under a bot's file: that bot's
+  const tab = its?.startsWith('bot:') ? undefined : its
+  if (tab && !state.tabs.some(t => t.id === tab)) return void quiet(say(channel, '_Not sent: that tab is closed._', thread))
+  if (tab && (text || ev.files?.length)) {
     const words = async () => [text, ...(await Promise.all((ev.files ?? []).slice(0, 5).map(fileIn))).map(p => p.path)].filter(Boolean).join('\n')
     return void (await words().then(t => slackHooks.call?.('send', { target: tab, text: t, whenIdle: true })).then(() => quiet(say(channel, `_Sent to ${state.tabs.find(t => t.id === tab)?.name ?? 'it'}._`, thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
   }
-  const b = botNamed(text)
+  const b = botNamed(text) ?? (bot && (text || ev.files?.length) ? { id: bot.id, name: bot.name, text } : undefined)
   if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))
   if (!slackHooks.ai) return
   const images: string[] = []
@@ -308,6 +332,7 @@ export async function slackSet(p: { appToken?: unknown; botToken?: unknown; prog
     delete state.slack
     pair = undefined
     sock?.close()
+    threadsForget()
   } else {
     if (p.appToken !== undefined || p.botToken !== undefined) {
       const a = String(p.appToken ?? '').trim()
@@ -317,14 +342,14 @@ export async function slackSet(p: { appToken?: unknown; botToken?: unknown; prog
       const me = await api<{ user_id?: string; team?: string }>('auth.test', {}, 'bot', b)
       await keyWriteSafe(KEYS.app, fileOf('app'), a)
       await keyWriteSafe(KEYS.bot, fileOf('bot'), b)
-      if (s.botUser && s.botUser !== me.user_id) delete s.users // another app: pair again
+      if (s.botUser && s.botUser !== me.user_id) delete s.users, threadsForget() // another app: pair again
       Object.assign(s, { keyed: true, botUser: me.user_id, team: me.team })
       delete s.notice
       sock?.close()
     }
     if (typeof p.progress === 'boolean') p.progress ? (s.progress = true) : delete s.progress
     if (typeof p.off === 'boolean') p.off ? (s.off = true) : delete s.off
-    if (typeof p.unpair === 'string') (s.users = s.users?.filter(x => x.id !== p.unpair)), !s.users?.length && delete s.users
+    if (typeof p.unpair === 'string') (s.users = s.users?.filter(x => x.id !== p.unpair)), !s.users?.length && (delete s.users, threadsForget())
   }
   save()
   sync()

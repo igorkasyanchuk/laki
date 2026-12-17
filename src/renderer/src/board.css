@@ -6,6 +6,7 @@
 button.board-name { min-width: 0; padding: 0; border: none; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: var(--cur-act); }
 button.board-name:hover { background: none; }
 .board-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: hidden; }
+.board-ask { display: flex; align-items: center; gap: var(--sp-3); } .board-ask-says { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* F36: a window of its agent's that waits */
 .board-last { font-size: var(--fs-2); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .board-queue { margin-left: auto; font: inherit; font-size: var(--fs-1); font-weight: 600; padding: 0 var(--sp-3); height: var(--h-s); border-radius: var(--r-pill); display: inline-flex; align-items: center; white-space: nowrap; max-width: 100%; } /* the Merge column's Merge in order (n) */
 .board-queue-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long project name cut, the count kept */
@@ -80,7 +81,8 @@ button.board-name:hover { background: none; }
 [data-look='frosted'] .board-card { border-color: transparent; border-radius: var(--r-l); background: color-mix(in srgb, var(--panel) 72%, transparent); box-shadow: inset 0 1px 0 var(--f-hi), 0 8px 22px -14px var(--f-drop); }
 [data-look='frosted'] .board-card[data-lit] { background-image: radial-gradient(circle 140px at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--fg) 6%, transparent), transparent 70%); } /* T19: the pointer's light */
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .board-card { background: var(--panel); } }
-@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .board-card { transition: scale var(--t-fast) var(--spring); } html:not([data-motion='none'])[data-look='frosted'] .board-card:active { scale: 0.985; } }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .board-card { transition: scale var(--t-fast) var(--spring), translate var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out); } html:not([data-motion='none'])[data-look='frosted'] .board-card:active { scale: 0.985; } }
+@media (hover: hover) { html[data-motion='high'][data-look='frosted'] .board-card:hover { box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-2); } } /* V47: lifted (Motion: High's own hover), its top edge still lit */
 
 /* Frosted: a column's head held at the top as it scrolls (sticky, flush), glass with a soft shadow under it once something
    scrolls beneath: a scroll-state container, as Settings' theme search (looks/frosted.css), its ::before the glass (a

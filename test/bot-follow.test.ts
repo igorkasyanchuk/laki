@@ -392,6 +392,32 @@ test('A42: four tabs, one wake with what came of each; an error at once, the res
   assert.match(await heard(m + 1), /2 of 2 done[^]*unheard/)
 })
 
+test('R64: a wait on two tabs that ends while its bot is Off: what the first said is let go on disk too, read after a restart; one held for no wait at all heals', async t => {
+  const { or, rig, bot, agent, send, turn, end, lakis, chatOf } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const two = [await agent('claude', 'one'), await agent('claude', 'two')]
+  for (const x of two) await send(x.tab, 'hush: your part'), await turn(x.tab)
+  or.answers.push(call('laki_bot_wake', { tabs: two.map(x => x.ws) }), reply({ content: 'I wait.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'wait for them' })
+  const file = join(rig.data, 'bots', bot.id, 'events.json')
+  const kept = () => JSON.parse(readFileSync(file, 'utf8')) as { id: string; hold?: string; text: string }[]
+  await end(two[0].tab, 'part 1 is in')
+  await until(() => existsSync(file) && kept().some(e => e.hold), 'held for the other')
+  await until(async () => !(await chatOf()).busy, 'its turn over')
+  const n = (await lakis()).length
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  await rig.rpc('tabClose', { id: two[1].tab }) // the last it waits on: over at the next tick
+  await rig.rpc('scheduleTick', { now: Date.now() + 5_000 })
+  await until(async () => !(await rig.rpc('state')).bots[0].joins, 'the wait over')
+  assert.deepEqual(kept().map(e => e.hold), [undefined], 'on disk too')
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  writeFileSync(file, JSON.stringify(kept().map(e => ({ ...e, hold: 'gone' })))) // as 0.100 left it
+  await rig.start()
+  await until(() => !kept()[0].hold, 'let go')
+  await rig.rpc('botSet', { id: bot.id, off: false })
+  await until(async () => (await lakis()).length > n, 'heard')
+  assert.match(String((await lakis()).at(-1)), /part 1 is in/)
+})
+
 test('R63: queueMap: moved, edited, taken out, two alike by their order; what the strip says wins', () => {
   assert.deepEqual(queueMap(['a', 'b', 'c'], ['c', 'a', 'b']), [1, 2, 0], 'moved')
   assert.deepEqual(queueMap(['go on', 'go on'], ['go on']), [0, -1], 'the later of two alike, when nobody says')

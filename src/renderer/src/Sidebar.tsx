@@ -24,7 +24,8 @@ import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Wid
 import { planCount } from '../../shared/todos'
 import { phVars, sideVars, sideAttrs } from './SettingsLook'
 import { Video, TimerBar, StopwatchBar, stepsOf, OnboardBar } from './panels'
-import { flowWaits, opLeft, opWords, type StepId } from '../../shared/nextStep'
+import { showPick } from '../../shared/showQueue'
+import { flowWaits, opLeft, popupWaits, opWords, type StepId } from '../../shared/nextStep'
 import { snoozeTimes, usualText } from '../../shared/nextStep'
 import { useRowSwipe } from './swipe'
 import type { SpendView } from './Spend'
@@ -57,7 +58,7 @@ const secretWaits = (view: View) =>
     .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -210,6 +211,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     flowOn: f => call('flowPause', { id: f.id, source: f.source, project: f.project, on: true }).catch(e => toast((e as Error).message)), // a paused workflow's card: on again, it leaves
     flowAnswer: flowsOn ? (r, n) => api.call('flowAnswer', { id: r.id, n, ...(r.wait && 'question' in r.wait && { q: r.wait.question }) }).catch(e => toast((e as Error).message)) : undefined, // M9
     flowOpen: r => setDialog({ workflows: '', run: r.id }),
+    popupOpen: id => setShows(q => showPick(q, id)),
     flowRun: f => setDialog({ workflows: '', ...(f.run ? { run: f.run } : { wf: { id: f.id, source: f.source, ...(f.project && { project: f.project }) } }) }),
     taskRun: s => call('scheduleRun', { id: s.id }).catch(e => toast((e as Error).message)), // R6: a task waiting for locked secrets, run without them
     secretsOpen: () => openExternal(`laki://settings/security?spot=${encodeURIComponent('With Laki closed')}`),
@@ -903,7 +905,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (

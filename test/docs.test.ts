@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { THEMES } from '../src/renderer/src/themes.ts'
 import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
+import { GROUPS } from '../src/shared/tools.ts'
 import { AGENT_NAMES, API } from '../src/shared/types.ts'
 
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
@@ -21,6 +22,46 @@ test("the docs' numbers: API's range and last entry, the achievements, the theme
   const looks = THEMES.filter(t => t.look).length
   assert.match(read('docs/features.md'), new RegExp(`\\b${THEMES.length} themes, ${looks} of which`), 'docs/features.md: N themes, M of which change shapes')
   assert.match(read('docs/guide.md'), new RegExp(`\\b${THEMES.length} themes\\b`), 'docs/guide.md: N themes')
+})
+
+// E12: every file or folder the daemon makes in the data folder is named on docs/trust.md; these say why they aren't: made
+// again from something else, gone within a run, or the test rig's
+const DATA_UNSAID = new Set([
+  'ai', 'check', 'claude-plugin', 'cloudflared', 'gh-shim', 'hooks-late', 'login-path', 'models-cache.json', 'opencode', 'pi', 'scratch', 'shared-skills', 'ssh', 'statusline', 'statusline.sh', 'tool-gates', // Laki's own plumbing: no words of yours
+  'children.json', 'daemon.lock', 'hook-deliveries.json', 'mcp-share.key', 'net-proxy.json', 'pty.json', 'starts.json', // what runs now
+  '.backup-', '.restore-', 'trash', // a backup or a restore under way; Linux's Trash
+  'flows', 'sessions', 'projects', // a run's scratch; an agent's own folders (an account's)
+  'worktrees', // the first row: ~/.laki/worktrees
+  'out.txt', 'opencode.db', '.claude.json', // an agent's own
+  'screens-captured', 'test-disk-full', 'test-disk-low', 'test-load', // the rig's
+])
+test("docs/trust.md names what the daemon keeps in the data folder", () => {
+  const page = read('docs/trust.md')
+  const at = new URL('../src/daemon/', import.meta.url).pathname
+  const found = new Map<string, string>()
+  for (const f of readdirSync(at).filter(f => f.endsWith('.ts'))) for (const m of readFileSync(join(at, f), 'utf8').matchAll(/\bjoin\(dir, '([^'/]+)'/g)) found.set(m[1], f)
+  assert.ok(found.size > 60, `${found.size} names? the scan found too few`)
+  const named = (n: string) => [n, `${n}/`].some(x => page.includes(`\`${x}\``)) || page.includes(`\`${n}/`)
+  assert.deepEqual([...found].filter(([n]) => !DATA_UNSAID.has(n) && !named(n)).map(([n, f]) => `${n} (${f})`), [], 'say on docs/trust.md what it holds (or why not, in DATA_UNSAID)')
+  assert.deepEqual([...DATA_UNSAID].filter(n => !found.has(n)), [], 'DATA_UNSAID: gone from the code')
+})
+
+// E17: a laki_… tool named in a prompt or a doc is one there is (shared/tools.ts GROUPS): a removed or renamed one is
+// taught to every agent otherwise
+const NOT_TOOLS = new Set([
+  'laki_more', // mcp.ts' own: the groups not listed at first
+  'laki_yourname_bot', // a Telegram bot's name
+  'laki_runs', 'laki_ended', // the metrics page's
+  'laki_permission', // claude's permission tool (mcp.ts)
+])
+test('every laki_ tool named in the prompts and the docs is one of GROUPS', () => {
+  const tools = new Set(Object.values(GROUPS).flatMap(g => g.tools))
+  const files = ['src/daemon/bots.ts', 'src/daemon/skill.ts', 'src/daemon/ai.ts', 'src/shared/usage.ts', 'README.md', ...readdirSync(new URL('../docs', import.meta.url)).filter(f => f.endsWith('.md') && !['api-history.md', 'release-notes.md'].includes(f)).map(f => `docs/${f}`)]
+  const gone = files.flatMap(f => {
+    const text = f.endsWith('.ts') ? read(f).replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '') : read(f) // a comment may tell what was
+    return [...new Set([...text.matchAll(/\blaki_[a-z0-9_]*[a-z0-9](?![a-z0-9_*])/g)].map(m => m[0]))].filter(n => !tools.has(n) && !NOT_TOOLS.has(n)).map(n => `${f}: ${n}`)
+  })
+  assert.deepEqual(gone, [], 'name the tool there is now, or say in NOT_TOOLS what it is')
 })
 
 // a sentence added in the middle of a bullet splits its list: the line after one ending in a period goes on in

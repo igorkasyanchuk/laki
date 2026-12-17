@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { diffPath } from '../shared/diffPath.ts'
-import { type Coverage, LCOV_MAX, parseLcov } from '../shared/lcov.ts'
+import { type Coverage, LCOV_MAX, mergeCov, parseLcov } from '../shared/lcov.ts'
 import { LOCK_MAX, type LockDiff, lockDiff } from '../shared/lockDiff.ts'
 import { type Collision, generatedOf, lockReadable, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
@@ -1151,33 +1151,49 @@ async function lockRead(ws: Workspace, abs: string, uncommitted: boolean, manife
   const lock = before === undefined ? undefined : lockDiff(before, after, rel, manifest)
   return { size, ...(lock && { lock }) }
 }
-// F24: the workspace's LCOV report, for the diff's files: the trusted .laki.json's `coverage`, else the usual two; null:
-// none there. Only read, never run for. ponytail: this Mac's only, as lockRead
+// F24: the workspace's LCOV report, for the diff's files: the trusted .laki.json's `coverage`, else the usual two, in each
+// of a part-of-a-repo project's folders (E14: every one there is, put together), else at the repo's top; null: none there.
+// One that's a link out of the worktree isn't read. Only read, never run for. ponytail: this Mac's only, as lockRead
 const LCOV = ['coverage/lcov.info', 'lcov.info']
-const lcovs = new Map<string, { sig: string; found: ReturnType<typeof parseLcov> }>() // by workspace, its last: a diff asks every 15 s, and a report can be 32 MB
+type Report = { path: string; at: number; found: ReturnType<typeof parseLcov> }
+const lcovs = new Map<string, { sig: string; all: Report[] }>() // by workspace, its last: a diff asks every 15 s, and a report can be 32 MB
 export async function coverage(o: { ws: string; paths?: unknown }): Promise<Coverage | null> {
   const ws = findWs(o.ws)
   if (ws.host) return null
   const want = new Set((Array.isArray(o.paths) ? o.paths : []).filter((p): p is string => typeof p === 'string').slice(0, 500))
   const own = trustedCfg(findProject(ws.project)).coverage
-  for (const path of typeof own === 'string' && own.trim() ? [own.trim()] : LCOV) {
-    const abs = resolve(ws.path, path)
-    if (!existsSync(abs)) continue
-    const st = await stat(inside(ws, path))
-    if (!st.isFile() || st.size > LCOV_MAX) continue
-    const sig = JSON.stringify([path, st.mtimeMs, st.size, [...want]])
-    const had = lcovs.get(ws.id)
-    const found = had?.sig === sig ? had.found : parseLcov(await readFile(abs, 'utf8'), [...new Set([ws.path, realpathSync(ws.path)])], want, path)
-    lcovs.delete(ws.id), lcovs.set(ws.id, { sig, found })
-    if (lcovs.size > 8) lcovs.delete(lcovs.keys().next().value!)
-    const files: Coverage['files'] = {}
-    for (const [f, c] of found) {
-      const at = await stat(join(ws.path, f)).then(s => s.mtimeMs, () => Infinity)
-      files[f] = { ...c, ...(at > st.mtimeMs && { old: true }) }
-    }
-    return { path, at: st.mtimeMs, files }
+  const there = async (path: string, strict = false) => {
+    if (!existsSync(resolve(ws.path, path))) return undefined
+    const st = await stat((() => { try { return inside(ws, path) } catch (e) { if (strict) throw e; return '/' } })())
+    return st.isFile() && st.size <= LCOV_MAX ? { path, at: st.mtimeMs, size: st.size } : undefined
   }
-  return null
+  type At = NonNullable<Awaited<ReturnType<typeof there>>>
+  const first = async (paths: string[], strict?: boolean): Promise<At[]> => {
+    for (const p of paths) { const r = await there(p, strict); if (r) return [r] }
+    return []
+  }
+  let list: At[]
+  if (typeof own === 'string' && own.trim()) list = await first([own.trim()], true)
+  else {
+    list = (await Promise.all((ws.paths ?? []).map(d => first(LCOV.map(f => join(d, f)))))).flat()
+    if (!list.length) list = await first(LCOV)
+  }
+  let room = LCOV_MAX // all of them together
+  list = list.filter(r => (room -= r.size) >= 0)
+  if (!list.length) return null
+  const sig = JSON.stringify([list, [...want]])
+  const had = lcovs.get(ws.id)
+  const roots = [...new Set([ws.path, realpathSync(ws.path)])]
+  const all = had?.sig === sig ? had.all : await Promise.all(list.map(async r => ({ path: r.path, at: r.at, found: parseLcov(await readFile(inside(ws, r.path), 'utf8'), roots, want, r.path) })))
+  lcovs.delete(ws.id), lcovs.set(ws.id, { sig, all })
+  if (lcovs.size > 8) lcovs.delete(lcovs.keys().next().value!)
+  const files: Coverage['files'] = {}
+  for (const r of all)
+    for (const [f, c] of r.found) {
+      const at = await stat(join(ws.path, f)).then(s => s.mtimeMs, () => Infinity)
+      files[f] = mergeCov(Object.hasOwn(files, f) ? files[f] : undefined, { ...c, ...(at > r.at && { old: true as const }) })
+    }
+  return { path: all.map(r => r.path).join(', '), at: Math.max(...all.map(r => r.at)), files }
 }
 
 export async function fileRead(o: { ws: string; path: string; base?: boolean; storage?: boolean; uncommitted?: boolean; media?: boolean; stat?: boolean; all?: boolean; lock?: { manifest?: boolean } }) { // lock: F19, a lock file's change as packages (lockDiff), never its text; stat: its size and time only (an open artifact's look for a change)

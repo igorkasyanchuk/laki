@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 // X9: a fake Slack on this Mac: its Web API (each call kept) and its Socket Mode socket (envelopes in, acks kept)
 const APP = 'xapp-1-fake-secret-aaaaaaaaaaaaaaaaaaaa'
@@ -15,6 +15,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
   const acks: any[] = []
   const uploads: number[] = []
   const noScope = { on: false }
+  const noUpload = { on: false }
   let sock: WebSocket | undefined
   let opens = 0
   let ts = 100
@@ -25,7 +26,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
     req.on('end', () => {
       const method = String(req.url).replace(/^\/api\//, '')
       if (req.url === '/files/notes.txt') return res.end('the notes')
-      if (req.url === '/upload/F1') return uploads.push(bytes), res.end('OK')
+      if (req.url === '/upload/F1') return noUpload.on ? ((res.statusCode = 500), res.end('no')) : (uploads.push(bytes), res.end('OK'))
       const body = /urlencoded/.test(req.headers['content-type'] ?? '') ? Object.fromEntries(new URLSearchParams(raw)) : raw ? JSON.parse(raw) : {}
       calls.push({ method, body, auth: req.headers.authorization })
       const ok = (o: object = {}) => res.end(JSON.stringify({ ok: true, ...o }))
@@ -60,6 +61,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
     calls,
     uploads,
     noScope,
+    noUpload,
     acks,
     opens: () => opens,
     up: () => !!sock && sock.readyState === 1,
@@ -271,6 +273,80 @@ test("laki phone send: a file into the workspace's Slack thread; a reply under i
   assert.match(done.thread_ts, /^\d+\.0$/)
   s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'Add the totals', ts: '900.0', thread_ts: done.thread_ts })
   await until(async () => (await rig.screen(tab.id)).includes('Add the totals'), 'the reply at its agent')
+  // R68: after a restart too, the thread's line in a 0600 file with no token; the upload refused: no name left with no file under it
+  const file = join(rig.data, 'slack-threads.json')
+  assert.deepEqual([JSON.parse(readFileSync(file, 'utf8')), statSync(file).mode & 0o777], [[[`DU1:${done.thread_ts}`, tab.id]], 0o600])
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  s.drop()
+  const opens = s.opens()
+  await rig.start()
+  await until(() => s.opens() > opens && s.up(), 'the socket again')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'And the dates', ts: '901.0', thread_ts: done.thread_ts })
+  await until(async () => (await rig.screen(tab.id)).includes('And the dates'), 'the reply at its agent, after a restart')
+  s.noUpload.on = true
+  await assert.rejects(rig.rpc('phoneSend', { path, from }), /Slack didn't take the file \(500\)/)
+  const left = await until(() => s.of('chat.update').at(-1), 'its line')
+  assert.match(left!.body.text, /^_claude · fix-login: a file didn't go through_$/)
+  s.noUpload.on = false
   s.noScope.on = true
   await assert.rejects(rig.rpc('phoneSend', { path, from }), /add files:write under OAuth & Permissions/)
+  await rig.rpc('tabClose', { id: tab.id })
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'Too late', ts: '902.0', thread_ts: done.thread_ts })
+  await until(() => s.of('chat.postMessage').some(c => c.body.text === '_Not sent: that tab is closed._'), 'said so')
+})
+
+test("F37: a window's choices as Slack buttons, a paired person's tap answers it; a longer form on the Mac", async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '150' } })
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '3.0' })
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  const keys = (c: any) => c.blocks.filter((b: any) => b.type === 'actions').flatMap((b: any) => b.elements)
+  const cardOf = async (words: string) => (await until(() => s.of('chat.postMessage').find(c => String(c.body.text).includes(words)), words))!.body
+  const six = ['A', 'B', 'C', 'D', 'E', 'F']
+  const asked = rig.rpc('popupShow', { title: 'Which one?', body: 'x', choices: six })
+  const card = await cardOf('Which one?')
+  assert.deepEqual(keys(card).map((b: any) => b.text.text), six.map((l, i) => `${i + 1}. ${l}`))
+  s.tap('U2', keys(card)[0].value) // not paired
+  s.tap('U1', keys(card)[5].value)
+  assert.equal((await asked).choice, 'F')
+  await until(() => s.of('chat.update').some(c => /_Picked: F_$/.test(c.body.text) && !c.body.blocks.length), 'its card says so')
+  const long = rig.rpc('popupShow', { title: 'Two?', form: { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } } })
+  const told = await cardOf('Two?')
+  assert.deepEqual(keys(told), [])
+  assert.match(told.text, /Open Laki on your Mac to answer/)
+  await rig.rpc('popupAnswer', { id: (await rig.rpc('state')).popups[0].id })
+  await long
+})
+
+test("A49: a bot's files: one thread of its own in Slack; a reply under them goes to that bot", async t => {
+  const s = await fakeSlack(t)
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-sl' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Reporter' })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'report', ...as })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage)), 'its folder')
+  const path = join(me.storage, 'week.pdf')
+  writeFileSync(path, '%PDF-1.4 \0')
+  for (const caption of ['Week 1', 'Week 2']) assert.deepEqual((await rig.rpc('phoneSend', { path, caption, ...as })).sent, ['Slack'])
+  const [one, two] = s.of('files.completeUploadExternal').map(c => c.body)
+  assert.equal(one.thread_ts, two.thread_ts, 'one thread')
+  assert.match(two.initial_comment, /^Week 2\n_Reporter · report_$/)
+  or.answers.push(reply({ content: 'Totals added.' }))
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'Add the totals', ts: '900.0', thread_ts: one.thread_ts })
+  const said = await until(() => s.of('chat.postMessage').find(c => /Totals added/.test(c.body.text)), 'its answer')
+  assert.deepEqual([said!.body.text, said!.body.thread_ts], ['*Reporter:* Totals added.', one.thread_ts])
 })

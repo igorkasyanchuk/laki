@@ -235,8 +235,15 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   // its workspaces: the ones it started
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one', bot: a.id, botKey: BOT_KEY })
   await rig.rpc('botFollow', { id: a.id, ws: ws.id, on: false }) // its events wake it no more: each turn here is the test's
-  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'other' })
-  assert.deepEqual((await A('botWorkspaces', {})).map((x: any) => x.id), [ws.id])
+  const theirs = (await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'other' })).id
+  assert.deepEqual((await A('botWorkspaces', {})).map((x: any) => [x.id, x.why, x.following]), [[ws.id, 'started', false]])
+  // A44: and one of yours a task of its names, or it opened a tab in; yours to ship and archive all the same
+  const note = (await A('botTasks', { op: 'add', text: 'Look at other', ws: [theirs] })).task
+  assert.deepEqual((await A('botWorkspaces', {})).map((x: any) => [x.id, x.why, x.following]), [[ws.id, 'started', false], [theirs, 'task', false]])
+  await A('botTasks', { op: 'set', id: note.id, ws: [] })
+  const opened = await rig.rpc('tabNew', { ws: theirs, preset: 'claude', bot: a.id, botKey: BOT_KEY })
+  assert.deepEqual((await A('botWorkspaces', {})).find((x: any) => x.id === theirs)?.tabs.map((x: any) => x.id), [opened.id])
+  await rig.rpc('tabClose', { id: opened.id })
 
   // a message to another bot: async (its answer back as Laki's line), wait (its answer returned), never the user's word
   or.answers.push(call('laki_bot_message', { to: 'beta', text: 'What do you see?', wait: true }), reply({ content: 'I see three PRs.' }), reply({ content: 'Beta sees three PRs.' }))
@@ -459,6 +466,48 @@ test('toolKey: a program and its subcommand, or the very command; toolOk: no rm 
   assert.ok(!toolOk('BashBackground(vite build:*)', 'Bash', { command: 'vite build' }))
   assert.equal(toolKeyLabel('BashBackground(vite build:*)'), 'vite build …, in the background')
   assert.deepEqual([toolKey('Read', {}), toolKeyLabel('Read'), toolOk('Read', 'Read', {}), toolOk('Read', 'Write', {})], ['Read', 'Read', true, false])
+})
+
+// S45: a git option that runs a program or writes a file never goes with its subcommand's Always
+test('toolKey, toolOk: git fetch --upload-pack, grep -O, log --output, diff --ext-diff, -c: asked, whatever Always git fetch … let through', () => {
+  for (const [sub, command, ok] of [
+    ['fetch', 'git fetch origin main --prune', true],
+    ['grep', "git grep -n 'todo' -- src", true],
+    ['diff', 'git diff --stat --no-ext-diff HEAD~1..HEAD stash@{0}', true],
+    ['log', 'git log --oneline -20 --author=me', true],
+    ['fetch', 'git fetch --upload-pack=/tmp/x origin', false],
+    ['fetch', 'git fetch --upload-pack /tmp/x origin', false],
+    ['fetch', 'git fetch --upload-p=/tmp/x origin', false],
+    ['fetch', 'git fetch "--upload-pack=touch x" .', false],
+    ['fetch', 'git fetch --up\\load-pack=x .', false],
+    ['fetch', 'git fetch {--upload-pack=x,origin}', false],
+    ['fetch', "git fetch $'\\x2d-upload-pack=x' .", false],
+    ['fetch', 'git fetch $OPTS origin', false],
+    ['push-cert', 'git push-cert --receive-pack=x', false],
+    ['ls-remote', 'git ls-remote --exec=x .', false],
+    ['grep', 'git grep -O/tmp/x todo', false],
+    ['grep', 'git grep -nOless todo', false],
+    ['grep', 'git grep --open-files-in-pager=x todo', false],
+    ['log', 'git log -p --output=/Users/me/.zshrc', false],
+    ['diff', 'git diff --output /Users/me/.zshrc', false],
+    ['diff', 'git diff --ext-diff', false],
+    ['log', 'git log -p --textconv', false],
+    ['clone', 'git clone -c core.sshCommand=x a@b:c', false],
+    ['clone', 'git clone --config core.sshCommand=x a@b:c', false],
+    ['clone', 'git clone -u /tmp/x a@b:c', false],
+    ['archive', 'git archive --format=tar HEAD', true],
+    ['archive', 'git archive --remote=. --e=/tmp/x HEAD', false],
+    ['archive', 'git archive -o /Users/me/.zshrc HEAD', false],
+    ['archive', 'git archive -vo/Users/me/.zshrc HEAD', false],
+    ['format-patch', 'git format-patch -o /tmp/x HEAD~1', false],
+    ['status', 'git status -uno -- src', true],
+  ] as const) {
+    assert.equal(toolOk(`Bash(git ${sub}:*)`, 'Bash', { command }), ok, `${command}: ${ok ? 'let through' : 'asked'}`)
+    assert.equal(toolKey('Bash', { command }), ok ? `Bash(git ${sub}:*)` : `Bash(${command})`)
+    if (!ok) assert.ok(!toolOk(`Bash(${command})`, 'Bash', { command: `${command} y` }), 'the very command only')
+  }
+  for (const c of ['git difftool -y HEAD', 'git send-email x.patch']) assert.equal(toolKey('Bash', { command: c }), `Bash(${c})`)
+  assert.ok(!toolOk('Bash(/usr/bin/git fetch:*)', 'Bash', { command: '/usr/bin/git fetch --upload-pack=x .' }))
 })
 
 // 3.9: three levels. Laki only keeps claude -p's Read; Ask me runs its CLI through sandbox-exec (its work folder, its laki

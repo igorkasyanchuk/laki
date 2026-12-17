@@ -7,14 +7,14 @@ import { quickKind } from './appCtx'
 import { type DragEvent, type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { AgentMap, type MapLook } from './AgentMap'
 import { hasCap } from '../../shared/caps'
-import { BOARD, type BoardCol, boardCol } from '../../shared/nextStep'
+import { BOARD, type BoardCol, boardCol, popupWaits } from '../../shared/nextStep'
 import type { QueueStatus, Todo, View, WorkspaceView } from '../../shared/types'
 import { Thumbs } from './Ai'
 import { Glyph, rollup } from './Glyph'
 import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
-import { Icon, IconButton, Page, TurnTime, act, useLift } from './ui'
+import { Icon, IconButton, Page, TimeLeft, TurnTime, act, useLift } from './ui'
 import { useFlipXY } from './flipXY'
 import './board.css'
 import './pagetitle.css'
@@ -31,6 +31,7 @@ export type BoardApi = {
   merge: (w: WorkspaceView) => boolean // its project lets the app merge (nextStep's)
   queue: (ws: WorkspaceView[]) => void // Merge in order: a confirm that lists them, then mergeQueueStart
   queueStop: (project: string) => void
+  popup: (id: string) => void // F36: a window of its agent's that waits: up now
   answer: (tab: string, n: number, label: string) => void // #7: the map's Needs you: an ask's option, right there
 }
 
@@ -61,11 +62,12 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
   const [starting, setStarting] = useState<string[]>([]) // to-dos whose workspace is on its way
   const [over, setOver] = useState('') // the column a to-do is dragged over
   const name = (id: string) => view.projects.find(p => p.id === id)?.name ?? id
+  const waits = popupWaits(view)
   const cards = view.workspaces
     .filter(w => !w.archived && !w.term && projects.some(p => p.id === w.project)) // a project's terminal: not a task
     .map(w => {
       const tabs = view.tabs.filter(t => t.workspace === w.id)
-      return { w, tabs, col: boardCol(w, view.tabs, { merge: api.merge(w), git: view.projects.find(p => p.id === w.project)?.git !== false }) }
+      return { w, tabs, col: boardCol(w, view.tabs, { asks: waits.some(p => p.ws === w.id), merge: api.merge(w), git: view.projects.find(p => p.id === w.project)?.git !== false }) }
     })
   const board = useRef<HTMLDivElement>(null)
   useFlipXY(board, look === 'board' ? cards.map(c => `${c.col} ${c.w.id}`).join() : '') // V24: a card that goes to another column flies there
@@ -242,6 +244,17 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                       </div>
                     )}
                     {last && <div className="board-last">{last}</div>}
+                    {waits.filter(p => p.ws === w.id).map(p => (
+                      <div key={p.id} className="board-ask small">
+                        <span className="board-ask-says" data-tip={`${p.name}: ${p.title}`}>
+                          {p.title}
+                        </span>
+                        <TimeLeft to={p.till} />
+                        <button type="button" className="small" onClick={e => (e.stopPropagation(), api.popup(p.id))}>
+                          Answer
+                        </button>
+                      </div>
+                    ))}
                     {w.pr && (
                       <div className="board-pr">
                         <span className={`ws-pr ${prState(w.pr)}`}>

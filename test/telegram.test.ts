@@ -13,7 +13,7 @@ import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
 import { AI_BACKENDS, wsWords } from '../src/shared/types.ts'
 import { parse as parseFlow, quickWait, safeFlowButtons } from '../src/shared/workflow.ts'
-import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const TOKEN = '11111:fake-secret-fake-secret-fake-secret'
 const ME = 42 // the paired user (a private chat's id is its user's)
@@ -997,6 +997,14 @@ test("laki phone send: a picture as a photo, one Telegram won't take and a PDF a
   assert.deepEqual(b.of('sendDocument').map(c => c.body.document.name), ['tall.png', 'invoice.pdf'])
   assert.equal(b.of('sendPhoto').length, 2)
 
+  // S54: a compressed archive goes, and says it wasn't looked into; a real picture's bytes are never read as words
+  const zip = await rig.rpc('phoneSend', { path: at('logs.zip', 'PK\x03\x04\0\0'), caption: 'The logs', from })
+  assert.equal(zip.note, 'Archive: contents not checked for secrets')
+  assert.match(b.of('sendDocument').at(-1)!.body.caption, /^The logs\s+Archive: contents not checked for secrets\s/)
+  assert.match((await rig.cli('phone', 'send', join(me.storage, 'logs.zip'))).out, /logs\.zip sent to Telegram\nArchive: contents not checked/)
+  await rig.rpc('phoneSend', { path: at('noise.png', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), Buffer.from(` ghp_${'a1B2'.repeat(9)} `)])), from })
+  assert.equal(b.of('sendPhoto').at(-1)!.body.photo.name, 'noise.png')
+
   // a reply to the photo is that agent's
   b.message('Make the button blue', { reply: photo.id })
   await until(async () => (await rig.screen(tab.id)).includes('Make the button blue'), 'the reply at its agent')
@@ -1013,16 +1021,174 @@ test("laki phone send: a picture as a photo, one Telegram won't take and a PDF a
   writeFileSync(join(rig.home, 'mine.txt'), 'private')
   const key = `token: ghp_${'a1B2'.repeat(9)}`
   const late = at('build.log', `${'a line of a build\n'.repeat(300_000)}${key}`), wide = at('wide.txt', Buffer.from(`\ufeff${key}`, 'utf16le')) // past 5 MB; UTF-16
-  for (const [path, why] of [[late, /has what looks like/], [wide, /has what looks like/], [join(me.path, '.env'), /not a file you can show/], [join(rig.home, 'mine.txt'), /not a file you can show|no temp files/], [me.storage, /a folder/], [at('empty.txt', ''), /is empty/], [at('keys.txt', key), /has what looks like/]] as const) await assert.rejects(rig.rpc('phoneSend', { path, from }), why, path)
+  for (const [path, why] of [[late, /has what looks like/], [wide, /has what looks like/], [join(me.path, '.env'), /not a file you can show/], [join(rig.home, 'mine.txt'), /not a file you can show|no temp files/], [me.storage, /a folder/], [at('empty.txt', ''), /is empty/], [at('keys.txt', key), /has what looks like/],
+    // S54: a zero byte doesn't hide one: at its start, UTF-16 with no mark (either order), a database, a late one, a picture by name only
+    [at('nul.txt', `a\0${key}`), /has what looks like/], [at('le.txt', Buffer.from(`Привіт ${key}`, 'utf16le')), /has what looks like/], [at('be.txt', Buffer.from(key, 'utf16le').swap16()), /has what looks like/],
+    [at('app.sqlite', `SQLite format 3\0\x10\0${'\0'.repeat(9000)}${key}\0`), /has what looks like/], [at('late.bin', `${'x\n'.repeat(5000)}\0${key}`), /has what looks like/], [at('fake.png', `not a picture\0${key}`), /has what looks like/]] as const) await assert.rejects(rig.rpc('phoneSend', { path, from }), why, path)
   await assert.rejects(rig.rpc('phoneSend', { path: png }), /in a workspace only/)
   const refused = async (o: object, back: object, why: RegExp) => (await rig.rpc('telegramSet', o), await assert.rejects(rig.rpc('phoneSend', { path: png, from }), why), await rig.rpc('telegramSet', back))
   await refused({ detail: 'titles' }, { detail: '' }, /no more than titles/)
   await refused({ pushOff: true }, { pushOff: false }, /only when you ask there/)
   await rig.rpc('dndSet', { minutes: 30 })
   await assert.rejects(rig.rpc('phoneSend', { path: png, from }), /Do not disturb is on/)
+  // U61: you send one from the window while quiet; an agent can't say it's you, and the rest of the rules hold
+  await assert.rejects(rig.rpc('phoneSend', { ws: w.id, path: png, byUser: true, from }), /an agent can't send a file as the user/)
+  await assert.rejects(rig.rpc('phoneSend', { ws: w.id, path: join(me.path, '.env'), byUser: true }), /not a file you can show/)
+  assert.deepEqual((await rig.rpc('phoneSend', { ws: w.id, path: png, byUser: true })).sent, ['Telegram'])
+  assert.match(b.of('sendPhoto').at(-1)!.body.caption, /from you · fix-login/)
   await rig.rpc('dndSet', { off: true })
   await rig.rpc('wsSet', { id: w.id, muted: true })
   await assert.rejects(rig.rpc('phoneSend', { path: png, from }), /is muted/)
-  assert.equal(b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length, n, 'nothing went')
+  assert.equal(b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length, n + 1, 'nothing went but yours')
   assert.ok(!daemonLog(rig).includes(TOKEN))
+})
+
+test('F36, F37: a window that waits is pushed when you are away: its choices as buttons, a tap answers it; a longer form on the Mac; muted, quiet, Recording or titles only: none or no words', async t => {
+  const { b, rig } = await paired(t, { LAKI_PUSH_HOLD_MS: '300', LAKI_ALERTS_A_TAB: '50', LAKI_ALERTS_A_MINUTE: '50' })
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'shop' })
+  const tab = (await rig.rpc('tabNew', { ws: w.id })).id
+  const ask = (o: object) => rig.rpc('popupShow', { from: { tab, ws: w.id }, ...o })
+  const pushOf = (words: string) => until(() => b.of('sendMessage').find(c => String(c.body.text).includes(words)), `the push: ${words}`)
+  const keys = (c: Call) => (c.body.reply_markup?.inline_keyboard ?? []).flat().filter((k: any) => k.callback_data)
+
+  // choices: a button each, answered once; its message says what was picked
+  const color = ask({ title: 'Which blue?', body: 'Two of them, token sk-ant-api03-fakefakefakefakefakefake', choices: ['Navy', 'Sky'] })
+  const push = (await pushOf('Which blue?'))!
+  assert.match(push.body.text, /in shop asks you/)
+  assert.doesNotMatch(push.body.text, /fakefakefake/, 'a secret masked')
+  assert.deepEqual(keys(push).map((k: any) => k.text), ['1. Navy', '2. Sky'])
+  b.tap(keys(push)[1].callback_data)
+  assert.equal((await color).choice, 'Sky')
+  await until(() => b.of('editMessageText').some(c => /Picked: Sky/.test(c.body.text)), 'its message says so')
+
+  // a form of one choice: its options; answered in Laki: its buttons go
+  const form = ask({ title: 'Size?', form: { type: 'object', properties: { size: { type: 'string', enum: ['s', 'l', 'xl'], enumNames: ['Small', 'Large', 'Large'] } }, required: ['size'] } })
+  const sized = (await pushOf('Size?'))!
+  assert.deepEqual(keys(sized).map((k: any) => k.text), ['1. Small', '2. Large', '3. Large'])
+  const id = (await rig.rpc('state')).popups[0].id
+  b.tap(keys(sized)[2].callback_data) // two of one name: the one tapped
+  assert.deepEqual((await form).values, { size: 'xl' })
+  b.tap(keys(sized)[0].callback_data) // a second tap: nothing
+  assert.deepEqual(await rig.rpc('popupAnswer', { id, values: { size: 's' } }), { gone: true })
+
+  // two fields: on the Mac, and its message changes as you answer there
+  const long = ask({ title: 'Details?', form: { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string', enum: ['x', 'y'] } } } })
+  const told = (await pushOf('Details?'))!
+  assert.deepEqual(keys(told), [])
+  assert.match(told.body.text, /Open Laki on your Mac to answer/)
+  await rig.rpc('popupAnswer', { id: (await rig.rpc('state')).popups[0].id, values: { a: 'q', b: 'x' } })
+  await long
+  const left = ask({ title: 'Closed there?', body: 'x', choices: ['Yes'] })
+  await pushOf('Closed there?')
+  await rig.rpc('popupAnswer', { id: (await rig.rpc('state')).popups[0].id })
+  await left
+  await until(() => b.of('editMessageText').some(c => /Closed there\?[\s\S]*moved on/.test(c.body.text)), 'answered on the Mac: its buttons gone')
+
+  // none: a muted workspace, Quiet, one Recording mode hides; titles only: who, no words, no buttons
+  const none = async (title: string) => {
+    const x = ask({ title, body: 'x', choices: ['Yes'] })
+    const up = await until(() => rig.rpc('state').then(v => v.popups?.[0]), title)
+    await sleep(400)
+    assert.ok(!b.of('sendMessage').some(c => String(c.body.text).includes(title)), title)
+    await rig.rpc('popupAnswer', { id: up.id })
+    await x
+  }
+  await rig.rpc('wsSet', { id: w.id, muted: true })
+  await none('While muted')
+  await rig.rpc('wsSet', { id: w.id, muted: false })
+  await rig.rpc('dndSet', { minutes: 5 })
+  await none('While quiet')
+  await rig.rpc('dndSet', { off: true })
+  // at the Mac: held, then sent if it still waits; hidden meanwhile: not
+  await rig.rpc('presence', { idle: 0, locked: false })
+  await rig.rpc('wsSet', { id: w.id, private: true })
+  const held = ask({ title: 'While held', body: 'x', choices: ['Yes'] })
+  const up = await until(() => rig.rpc('state').then(v => v.popups?.[0]), 'held')
+  await rig.rpc('settingsSet', { recording: true })
+  await sleep(700)
+  assert.ok(!b.of('sendMessage').some(c => String(c.body.text).includes('While held')), 'Recording mode on since')
+  await rig.rpc('settingsSet', { recording: false })
+  await rig.rpc('popupAnswer', { id: up.id })
+  await held
+  const n = b.of('sendMessage').length
+  const later = ask({ title: 'Still there', body: 'x', choices: ['Yes'] })
+  await pushOf('Still there')
+  assert.equal(b.of('sendMessage').length, n + 1, 'once')
+  await rig.rpc('popupAnswer', { id: (await rig.rpc('state')).popups[0].id })
+  await later
+  await rig.rpc('presence', { idle: 9999, locked: true })
+  await rig.rpc('telegramSet', { detail: 'titles' })
+  const plain = ask({ title: 'No words', body: 'x', choices: ['Yes'] })
+  const bare = (await until(() => b.of('sendMessage').slice(n + 1)[0], 'titles only'))!
+  assert.ok(!/No words/.test(bare.body.text) && !keys(bare).length, bare.body.text)
+  await rig.rpc('popupAnswer', { id: (await rig.rpc('state')).popups[0].id })
+  await plain
+})
+
+test("A49: a bot's file: into a topic of its own, its name on it; a reply, or words there, go to that bot; Off, Recording, quiet, a secret, another's file, 10 in 10 minutes: none", async t => {
+  const or = await openrouter(t, [])
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url }, { topics: true })
+  await rig.rpc('telegramSet', { topics: true })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-tg' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Reporter' })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'report', ...as })
+  const yours = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours' })
+  const folders = async (id: string) => (await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === id && x.path && x.storage)), 'its folders')) as { id: string; storage: string; path: string }
+  const [me, other] = [await folders(mine.id), await folders(yours.id)]
+  const at = (dir: string, name: string, data: string | Buffer) => (mkdirSync(dir, { recursive: true }), writeFileSync(join(dir, name), data), join(dir, name))
+  const png = at(me.storage, 'chart.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]))
+  const send = (o: object = {}) => rig.rpc('phoneSend', { path: png, caption: 'This week', ...as, ...o })
+  assert.deepEqual((await send()).sent, ['Telegram'])
+  const photo = b.of('sendPhoto')[0]
+  assert.deepEqual(b.of('createForumTopic').map(c => c.body.name), ['Reporter'])
+  assert.match(photo.body.caption, /^This week\s+<i>Reporter · report<\/i>$/)
+  const topic = Number(photo.body.message_thread_id)
+  // a chat the caller names counts for nothing: whose bot it is, is main's word
+  await assert.rejects(rig.rpc('phoneSend', { path: png, chat: `bot:${bot.id}` }), /in a workspace only/)
+  // a reply to the file, and plain words in its topic
+  or.answers.push(reply({ content: 'Blue it is.' }), reply({ content: 'Sent again.' }))
+  b.message('Make it blue', { reply: photo.id })
+  await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Reporter</b>: Blue it is.'), 'its answer')
+  b.message('and once more', { thread: topic })
+  const last = await until(() => b.of('sendMessage').find(c => c.body.text === '🤖 <b>Reporter</b>: Sent again.'), 'its answer in the topic')
+  assert.equal(last!.body.message_thread_id, topic)
+  // a photo with its words, in a reply: the picture and the words to the bot
+  or.answers.push(reply({ content: 'I see it.' }))
+  b.message('this bar red', { reply: photo.id, photo: [{ file_id: 'p1', file_size: 7 }] })
+  await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Reporter</b>: I see it.'), 'its answer to the picture')
+  const heard = JSON.stringify(or.hits.at(-1)!.body.messages.at(-1))
+  assert.ok(/this bar red/.test(heard) && /image/.test(heard), heard.slice(0, 500))
+  // one it keeps itself (no workspace's)
+  const own = at(join(rig.data, 'bots', bot.id, 'artifacts'), 'report.md', '# Week')
+  assert.deepEqual((await send({ path: own })).sent, ['Telegram'])
+  assert.match(b.of('sendDocument').at(-1)!.body.caption, /<i>Reporter<\/i>$/)
+  // what never goes
+  await assert.rejects(send({ byUser: true, ws: other.id }), /can't send a file as the user/)
+  const n = b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length
+  await assert.rejects(send({ path: at(other.storage, 'theirs.png', 'x') }), /not a file you can show|no temp files/)
+  await assert.rejects(send({ path: at(me.storage, 'key.txt', `token: ghp_${'a1B2'.repeat(9)}`) }), /has what looks like/)
+  await rig.rpc('botSet', { id: bot.id, alerts: 'off' })
+  await assert.rejects(send(), /Alerts & popups is Off on its own/)
+  await rig.rpc('botSet', { id: bot.id, alerts: 'notice' })
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(send(), /Recording mode is on/)
+  await rig.rpc('settingsSet', { recording: false })
+  await rig.rpc('dndSet', { minutes: 5 })
+  await assert.rejects(send(), /Do not disturb is on/)
+  await rig.rpc('dndSet', { off: true })
+  await rig.rpc('wsSet', { id: mine.id, muted: true })
+  await assert.rejects(send(), /is muted/)
+  await rig.rpc('wsSet', { id: mine.id, muted: false })
+  assert.equal(b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length, n)
+  for (let i = 0; i < 8; i++) await send()
+  await assert.rejects(send(), /10 files in 10 minutes at most from a bot/)
+  // the bot gone: its topic too
+  await rig.rpc('botRm', { id: bot.id })
+  await until(() => b.of('deleteForumTopic').some(c => c.body.message_thread_id === topic), 'its topic gone')
 })

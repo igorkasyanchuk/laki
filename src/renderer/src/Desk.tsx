@@ -12,6 +12,7 @@ import { Modal } from './panels'
 import { type Img, PromptInput, useDraft } from './PromptInput'
 import { useFlipXY } from './flipXY'
 import { haptic } from './haptic'
+import { useHeld } from './held'
 import { animateSpring, popoverCollapse, popoverExpand, springStop } from './spring'
 import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuItem, Page, TAB_COLORS, useEscape, useMenu } from './ui'
 import { tileOld } from './text'
@@ -23,7 +24,8 @@ import './popBig.css'
 
 export type DeskApi = WidgetApi & {
   place(id: string, places: WidgetPlace[], on?: boolean): Promise<unknown> // its places (and on: turned on with it)
-  save(o: { tiles?: DeskTile[]; tabs?: DeskTab[] }): void // the tiles' order, sizes and tabs, the tabs: saved at once
+  save(o: { tiles?: DeskTile[]; tabs?: DeskTab[] }): Promise<unknown> // the tiles' order, sizes and tabs, the tabs: saved at once
+  failed(e: Error, again: () => void): void // a save that didn't go: said, with Try again
   build?: (a: DeskAsk) => void // Build with AI: a new extension's page, its first ask this (unset: Laki AI is off)
 }
 export type DeskAsk = { want: string; text: string; images: Img[] } // what's wanted (its id's words), the ask, its screenshots
@@ -49,15 +51,9 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   const [drag, setDrag] = useState<string | null>(null) // the tile being moved
   const sizing = useRef<() => void>(undefined) // a move's or resize's listeners off: closed mid-drag too
   useEffect(() => () => sizing.current?.(), [])
-  // what was just saved, shown until the settings come back with it: no snapping back to the old size or order meanwhile
-  const [pending, setPending] = useState<DeskTile[] | null>(null)
-  const savedKey = JSON.stringify(saved)
-  useEffect(() => setPending(p => (p && JSON.stringify(p) === savedKey ? null : p)), [savedKey]) // every view is a new array: by what it holds
-  const mine = pending ?? saved
-  const [pendingTabs, setPendingTabs] = useState<DeskTab[] | null>(null)
-  const tabsKey = JSON.stringify(savedTabs)
-  useEffect(() => setPendingTabs(p => (p && JSON.stringify(p) === tabsKey ? null : p)), [tabsKey])
-  const tabList = (t => (t.length ? t : [MAIN]))(pendingTabs ?? savedTabs)
+  const [mine, holdTiles] = useHeld(saved) // what was just saved, shown until the settings have it
+  const [myTabs, holdTabs] = useHeld(savedTabs)
+  const tabList = myTabs.length ? myTabs : [MAIN]
   const [cur, setCur] = useState(tabNow)
   const tab = tabList.some(t => t.id === cur) ? cur : tabList[0].id
   const show = (id: string) => {
@@ -79,12 +75,18 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   useEffect(() => void (fresh.length && save(tiles.map(t => (fresh.includes(t.id) ? { ...t, tab } : t)))), [fresh.join()])
   const tidy = (t: DeskTile[]) => [...t, ...mine.filter(s => !t.some(x => x.id === s.id))].map(({ id, w, h, tab, x, y }) => ({ id, w, h, ...(tab && { tab }), ...(x !== undefined && y !== undefined && { x, y }) })) // one off for now keeps its size, cell and tab
   const save = (t: DeskTile[], tabs?: DeskTab[]) => {
-    const all = tidy(t)
-    setPending(all)
-    if (tabs) setPendingTabs(tabs)
-    api.save({ tiles: all, ...(tabs && { tabs }) })
+    put({ tiles: tidy(t), ...(tabs && { tabs }) })
   }
-  const saveTabs = (tabs: DeskTab[]) => (setPendingTabs(tabs), api.save({ tabs }))
+  const saveTabs = (tabs: DeskTab[]) => put({ tabs })
+  // one that fails goes back to the settings' at once, with Try again
+  const puts = useRef(0)
+  const put = (o: { tiles?: DeskTile[]; tabs?: DeskTab[] }) => {
+    const save = api.save(o)
+    const n = ++puts.current
+    if (o.tiles) holdTiles(o.tiles, save)
+    if (o.tabs) holdTabs(o.tabs, save)
+    save.catch((e: Error) => api.failed(e, () => n === puts.current && put(o))) // changed since: the newer one stands
+  }
   const newTab = () => {
     const taken = new Set(tabList.map(t => t.name))
     let k = tabList.length + 1

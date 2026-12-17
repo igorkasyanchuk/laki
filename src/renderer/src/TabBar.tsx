@@ -139,7 +139,7 @@ export function TabList({ app }: { app: AppCtx }) {
   // list's gap and margins; one never drawn (behind +N): --tab-min. Short names: more tabs before +N; settles in a draw or two
   const [mins, setMins] = useState<Record<string, number>>({})
   useLayoutEffect(() => {
-    if (!fit || !box.current) return
+    if (!fit || !box.current || box.current.dataset.one !== undefined) return // one alone gives way: its width then says nothing
     const seen = [...box.current.querySelectorAll<HTMLElement>(':scope > .tab[data-flip]')].map(el => [el.dataset.flip!, Math.min(el.offsetWidth, room.min) + 4] as const)
     setMins(m => (seen.some(([id, w]) => m[id] !== w) ? { ...m, ...Object.fromEntries(seen) } : m))
   })
@@ -296,7 +296,7 @@ export function TabList({ app }: { app: AppCtx }) {
     </>
   )
   return fit ? (
-    <div className="tab-list" ref={box}>
+    <div className="tab-list" ref={box} data-one={shown.length === 1 && hidden.length > 0 ? '' : undefined}>
       {body}
     </div>
   ) : (
@@ -372,6 +372,9 @@ export function TabBar({ app }: { app: AppCtx }) {
   // room for the buttons: the bar less three tabs' least (--tab-min), ⋯ and Run (150), and Terminal | Reader (130) where it shows
   const folded = new Set(narrow || !barW ? [] : collapseOf(groups.map(g => ({ id: g.id, n: g.ids.filter(id => id !== 'reader').length })), barW - 3 * tabMin - 150 - (on.includes('reader') ? 130 : 0)))
   const inBar = new Set(groups.filter(g => !folded.has(g.id)).flatMap(g => g.ids))
+  // a phone held upright: the bar's room is its tabs' (they had none): the switch and Commands are in ⋯, Run is its icon
+  const upright = narrow && barW > 0 && barW < 520
+  if (upright) inBar.delete('reader')
   const page = !ws || ws.browser !== undefined || project?.kind === 'shells'
   const later = () => sendLater(tab?.kind === 'agent' ? tab.id : undefined)
   const briefRm = (b: BriefItem) => ws && briefDelete(ws.id, b, call)
@@ -395,7 +398,7 @@ export function TabBar({ app }: { app: AppCtx }) {
   // an extension's top bar button hidden or folded: in ⋯ as a phone has them (wsMore adds them itself when narrow)
   const extOut = narrow ? [] : ownWidgets.filter(w => !inBar.has(`ext:${w.id}`) && here.some(x => x.id === `ext:${w.id}`))
   const extItems: MenuItem[] = extOut.length ? [{ head: 'Extensions' }, ...extOut.map(w => ({ label: w.name, sub: w.label ?? w.badge, run: () => extClick(w, widgetApi) }))] : []
-  const outside: MenuItem[] = [...here.filter(x => !inBar.has(x.id) && BTN[x.id]?.item).map(x => BTN[x.id].item!()), ...extItems]
+  const outside: MenuItem[] = [...(upright && !page ? [{ label: 'Commands', icon: 'search' as const, run: () => setDialog('palette') }] : []), ...here.filter(x => !inBar.has(x.id) && BTN[x.id]?.item).map(x => BTN[x.id].item!()), ...extItems]
   const full: MenuItem[] = ws ? [{ label: 'Full screen: just this tab', icon: 'maximize', hint: kh('full'), run: () => toggleFull(true) }] : [] // in ⋯, for the bar's room
   const extShown = new Set(groups.find(g => g.id === 'ext' && !folded.has('ext'))?.ids ?? [])
   const customize = (e: React.MouseEvent) => {
@@ -431,8 +434,8 @@ export function TabBar({ app }: { app: AppCtx }) {
       ))}
       {extShown.size > 0 && !(narrow && ws) && <ToolGroup id="ext" label="Extensions"><WidgetStrip widgets={ownWidgets.filter(w => extShown.has(`ext:${w.id}`))} api={widgetApi} place="top" /></ToolGroup> /* a phone: in the ⋯ menu (wsMore) */}
       {ws && (
-        <div className="actions capsule nodrag tool-end">
-          {narrow && !page && <IconButton icon="search" title={kt('Commands', 'palette')} keyId="palette" onClick={() => setDialog('palette')} /> /* a phone has no ⌘K */}
+        <div className="actions capsule nodrag tool-end" data-upright={upright ? '' : undefined}>
+          {narrow && !upright && !page && <IconButton icon="search" title={kt('Commands', 'palette')} keyId="palette" onClick={() => setDialog('palette')} /> /* a phone has no ⌘K */}
           <IconButton icon="more" title="Workspace" className="ws-more" onClick={e => openMenu(e, wsMore(page ? [...extItems, ...full] : [...outside, ...(outside.length ? [null] : []), ...full, { label: 'Layout', icon: 'layers', hint: kh('layout'), items: layoutMenu() }, null, { label: 'Customize toolbar…', icon: 'settings', run: () => setDialog('toolbar') }]), 'right')} />
           {!page && (
             <RunButton

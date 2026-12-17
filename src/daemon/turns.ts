@@ -754,7 +754,7 @@ export async function sideAsk(p: { tab: string; text: string }) {
       const from = s.session ?? tab.resumeId
       if (!from) throw new Error(`${tab.name} has no chat yet: ask once it has started one`)
       // the question on stdin, never argv (ps shows argv to every account); the note in a 0600 file when claude takes one
-      const sys = sysArgs(SIDE_NOTE)
+      const sys = await sysArgs(SIDE_NOTE)
       const args = ['-p', '--output-format', 'json', '--resume', from, ...(s.session ? [] : ['--fork-session']), '--tools', 'Read,Grep,Glob', '--strict-mcp-config', ...sys.args]
       const env = { ...process.env, ...state.settings?.env, ...accountEnv(accountFor(tab, tab.profile)) }
       const out = await new Promise<string>((ok, no) => {

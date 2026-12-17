@@ -11,7 +11,9 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
+import { hidden } from './phone.ts'
 import { plainLine } from '../shared/island.ts'
+import { botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
@@ -111,7 +113,7 @@ export function botsTick(t = now()) {
     }
     // R12: a task waiting WAIT_CHECK with nothing to bring it back (no check-in about it, no workspace of its it follows):
     // asked once (checkedAt) to set a check-in, open it again or close it; a bot off, paused or past its spend skipped
-    const stuck = b.tasks?.filter(x => x.state === 'waiting' && !x.checkedAt && t - (x.waitAt ?? x.at) >= WAIT_CHECK && !checkIn(b, x) && !(x.ws ?? []).some(id => (w => !!w && !w.archived && w.fromBot?.id === b.id && !w.fromBot.stopped && !w.fromBot.unfollowed)(state.workspaces.find(y => y.id === id)))) ?? []
+    const stuck = b.tasks?.filter(x => x.state === 'waiting' && !x.checkedAt && t - (x.waitAt ?? x.at) >= WAIT_CHECK && !checkIn(b, x) && !botWorkspacesOf(b, state.workspaces.filter(w => !w.archived && x.ws?.includes(w.id)), state.tabs).some(({ ws, why }) => (why === 'started' ? !ws.fromBot!.stopped && !ws.fromBot!.unfollowed : state.tabs.some(y => y.workspace === ws.id && y.follows?.some(f => f.bot === b.id && f.state !== 'told'))))) ?? []
     if (stuck.length && !botsPaused() && (() => { try { return botMay(b), true } catch { return false } })()) {
       for (const x of stuck) (x.checkedAt = t), botReport(b.id, `Your task “${x.text}” (${x.id}) has waited ${Math.floor((t - (x.waitAt ?? x.at)) / 86400e3)} days with nothing to bring it back: set a check-in for it (laki_bot_wake), open it again, or mark it done (laki_bot_tasks)`)
       moved = true
@@ -322,17 +324,17 @@ export function botTaskGive(o: { id?: unknown; task?: unknown; to?: unknown }) {
   if (!x) throw new Error(`no task ${String(o.task)}`)
   return taskGive(b, x, o.to, false)
 }
-// ---------- the workspaces it started, in one call: each one's project, its agents' state, its PR with checks, its Done
-// check, its last line (the Workspaces tab shows the same)
+// ---------- the workspaces it works in, in one call: why it's there (A44), each one's project, its agents' state, its PR with
+// checks, its Done check, its last line, its tabs (the Workspaces tab shows the same)
 export function botWorkspaces(o: { bot?: string }) {
   const b = mine(o.bot)
-  return state.workspaces
-    .filter(w => w.fromBot?.id === b.id)
-    .map(w => {
-      const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
+  return botWorkspacesOf(b, state.workspaces, state.tabs)
+    .filter(x => x.why === 'started' || (!x.ws.archived && !hidden(x.ws)))
+    .map(({ ws: w, why, tabs: part }) => {
+      const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent' && (!part || part.includes(t.id)))
       const pr = prOf(w.id)
       const last = tabs.map(t => rtOf(t.id).last).findLast(Boolean)
-      return { id: w.id, name: wsShown(w), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none' } }), ...(checks.get(w.id) && { check: checks.get(w.id)!.status }), ...(last && { last: plainLine(last, 300) }), following: !w.fromBot!.stopped && !w.fromBot!.unfollowed, artifacts: artifacts.get(w.id) ?? 0, ...(links.get(w.id)?.length && { links: links.get(w.id)!.slice(0, 5).map(l => ({ title: l.title, url: l.url })) }) } // A24: laki_artifacts reads them
+      return { id: w.id, name: wsShown(w), why, tabs: tabs.map(t => ({ id: t.id, name: t.name, status: rtOf(t.id).status })), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none' } }), ...(checks.get(w.id) && { check: checks.get(w.id)!.status }), ...(last && { last: plainLine(last, 300) }), following: w.fromBot?.id === b.id ? !w.fromBot.stopped && !w.fromBot.unfollowed : state.tabs.some(t => t.workspace === w.id && t.follows?.some(f => f.bot === b.id && f.state !== 'told')), artifacts: artifacts.get(w.id) ?? 0, ...(links.get(w.id)?.length && { links: links.get(w.id)!.slice(0, 5).map(l => ({ title: l.title, url: l.url })) }) } // A24: laki_artifacts reads them
     })
 }
 

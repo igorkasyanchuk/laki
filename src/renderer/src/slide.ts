@@ -14,7 +14,7 @@
 // (useFlip) have landed
 import { animateSpring, springStop } from './spring.ts'
 import { haptic } from './haptic.ts'
-const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .desk-tabs, .tab-list, .project-ws'
+const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .desk-tabs, .tab-list, .project-ws, .shown-thumbs'
 const SLIDES_IN = 'frosted' // the look .seg, .settings-nav and .desk-tabs slide in
 const LISTS_IN = new Set(['', 'frosted']) // the looks .project-ws slides in (.tab-list: SLIDES_IN's only)
 const LISTS = '.tab-list, .project-ws'
@@ -119,7 +119,7 @@ function filled(g: HTMLElement, pick: Element | null) {
   if (g.matches('.tab-list')) return document.documentElement.dataset.look !== SLIDES_IN
   if (g.matches(LISTS)) return !LISTS_IN.has(document.documentElement.dataset.look ?? '') || !!g.closest('.sidebar[data-style="cards"]') // a card's border is its pick
   if (g.matches('.seg, .settings-nav, .desk-tabs')) return document.documentElement.dataset.look !== SLIDES_IN // its own fill elsewhere
-  if (!(pick instanceof HTMLElement) || g.matches('.reader-switch, .rail-list')) return false // the Reader switch's slide is a fill itself; the rail's pick is styles.css' or Frosted's (looks/frosted.css: its fill slides too)
+  if (!(pick instanceof HTMLElement) || g.matches('.reader-switch, .rail-list, .shown-thumbs')) return false // a shown file's ring (shown.css) is its slide's;  the Reader switch's slide is a fill itself; the rail's pick is styles.css' or Frosted's (looks/frosted.css: its fill slides too)
   const plain = [...g.children].find((c): c is HTMLElement => c !== pick && c instanceof HTMLElement && c.tagName === pick.tagName && !c.matches(':hover'))
   const p = bg(pick)
   return !p.none && (!plain || bg(plain).key !== p.key) // a fill of its own, not the one every button has

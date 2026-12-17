@@ -29,6 +29,13 @@ export function carryDraft(from: string, to: string, save: Save) {
   globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from, to, text } })) // both boxes, if drawn already
   return true
 }
+// F38: a picture for a tab's box (Draw and reply): its Reader takes it, drawn already or as it opens
+const pics = new Map<string, { path: string; url?: string }[]>()
+export function giveDraftPic(id: string, pic: { path: string; url?: string }) {
+  pics.set(id, [...(pics.get(id) ?? []), pic])
+  globalThis.dispatchEvent?.(new CustomEvent('laki-draft-pic', { detail: id }))
+}
+export const takeDraftPics = (id: string) => ((l = pics.get(id) ?? []) => (pics.delete(id), l))()
 // gone from the daemon (⌘K's Drafts sent or deleted it): this window's copy too, and its box if drawn (as carryDraft's from)
 export function dropDraft(id: string) {
   clearTimeout(draftsDue.get(id)?.at)

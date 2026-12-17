@@ -1739,3 +1739,78 @@ test('outsideVar: steps.<id>.json and its fields, an item’s too, are outside t
   assert.match(flow('auto', 'do {{steps.a.json.why}}')[0], /this text comes from outside/)
   assert.deepEqual(flow('plan', 'do {{steps.a.json.why}}'), [])
 })
+
+// W20: a for-each block that runs another workflow per item
+const PER = (body: string, more = '') => `# Per\nruns in: main\n\n## start\ninput: none\nnext: loop\n\n## loop\neach: ["api", "web app"]\n${body}${more}ok: e\nfail: e\n\n## e\nend: success\n`
+test('W20: a call inside a for-each: the file reads back; check: a loop, 4 deep, a for-each in it, what others see without confirm: each, or asking first off, or from the repo', () => {
+  const flow = (id: string, text: string) => parse(text, id).workflow
+  const one = (line: string) => `# One\n## start\ninput: none\nnext: c\n\n## c\n${line}\nok: e\nfail: e\n\n## e\nend: success\n`
+  const files: Record<string, ReturnType<typeof flow>> = { one: flow('one', one('run: echo hi')) }
+  const find = (ref: string) => (files[ref] ? { workflow: files[ref] } : undefined)
+  const per = (more = '') => flow('per', PER(`  ## sub\n  workflow: one\n  with task: {{item}}\n${more}`))
+  const kid = per('  confirm: each\n').blocks.find(x => x.id === 'loop')!.children![0]
+  assert.deepEqual([kid.kind, kid.workflow, kid.with, kid.confirmEach], ['call', 'one', { task: '{{item}}' }, true])
+  assert.deepEqual(parse(toFile(per('  confirm: each\n')), 'per').workflow, per('  confirm: each\n'))
+  assert.deepEqual(check(per(), { find }), [])
+  assert.deepEqual(check(flow('per', PER('  ## sub\n  workflow: gone\n')), { find }), ["sub: no workflow gone here (yours run yours, a project's its project's)"])
+  // round: itself, straight or through the one it runs
+  files.per = per()
+  files.one = flow('one', one('workflow: per'))
+  assert.deepEqual(check(files.per, { find }), ["sub › c: per → one → per goes round: a workflow can't run itself"])
+  assert.deepEqual(check(flow('per', PER('  ## sub\n  workflow: per\n')), { find }), ["sub: per → per goes round: a workflow can't run itself"])
+  // too deep
+  Object.assign(files, { one: flow('one', one('workflow: b')), b: flow('b', one('workflow: c')), c: flow('c', one('workflow: d')), d: flow('d', one('run: echo')) })
+  assert.match(check(per(), { find }).join(), /per → one → b → c → d: workflows run workflows 3 deep at most/)
+  // a for-each of its own, however far down
+  files.one = flow('one', one('workflow: b'))
+  files.b = flow('b', PER('  ## x\n  run: echo\n'))
+  assert.deepEqual(check(per(), { find }), ["sub › c: Per has a for-each block: one can't run inside another"])
+  assert.deepEqual(check(files.one, { find }), [], 'once, outside one: fine')
+  // what others see, once per item, however far down: confirm: each on the block that starts it, asked first, in one you trust
+  files.b = flow('b', one('action: merge'))
+  assert.match(check(per(), { find }).join(), /^sub › c: One's c \(merge[^)]*\) for every item needs confirm: each on sub$/)
+  assert.deepEqual(check(per('  confirm: each\n'), { find }), [])
+  assert.match(check(per('  confirm: each\n'), { find, untrusted: true }).join(), /in a workflow you trust/)
+  files.b = flow('b', one('action: merge · ask first: no'))
+  assert.match(check(per('  confirm: each\n'), { find }).join(), /no ask first: no there/)
+})
+
+test('W20: the workflow runs once per item, the item through with: alone (data to a model); each gives items[n].json and its out: names; a failing one stops it, or continue: yes', async t => {
+  const or = await openrouter(t, ['{"risk":"low"}', '{"risk":"high"}'].map(content => reply({ content }, { prompt_tokens: 1, completion_tokens: 1, cost: 0.001 })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ended = async (id: string) => {
+    const { id: run } = await rig.rpc('flowStart', { workflow: id, project: p.id })
+    return until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run })), 'the end', 20000)
+  }
+  const RISK = '{"type":"object","required":["risk"],"properties":{"risk":{"type":"string"}}}'
+  await rig.rpc('flowSave', { id: 'sub', text: `# Sub\nruns in: main\n\n## start\ninputs: part\nnext: named\n\n## named\nrun: printf '{"len":"%s"}' "$(printf %s "{{inputs.part}}" | wc -c | tr -d ' ')"\nout: len\nok: judge\nfail: bad\n\n## judge\nllm: x/fast\nschema: ${RISK}\n> judge {{inputs.part}} and {{item}}\nok: done\nerror: bad\n\n## done\nend: success\n> judged\n\n## bad\nend: failed\n` })
+  assert.deepEqual((await rig.rpc('flowSave', { id: 'per', text: PER('  ## sub\n  workflow: sub\n  with part: {{item}}\n') })).problems, [])
+  let r = await ended('per')
+  assert.equal(r.status, 'done', r.log.join('\n'))
+  const v = (k: string) => r.vars[`steps.loop.${k}`]
+  assert.deepEqual([v('items[0].json'), v('items[1].json'), v('items[0].json.risk'), v('items[1].json.risk')], ['{"risk":"low"}', '{"risk":"high"}', 'low', 'high'])
+  assert.deepEqual([v('items[0].output'), v('items[0].len'), v('count'), v('failed')], ['judged', '3', '2', '0'])
+  assert.equal(r.decisions.filter((d: any) => d.block === 'sub/judge').length, 2)
+  const asked = or.hits.map((h: any) => JSON.stringify(h.body.messages))
+  assert.match(asked[0], /judge api and \{\{item\}\}/, "the caller's item isn't a variable there: with: gives it")
+  assert.match(asked[1], /```[^`]*web app/, 'more than a word: fenced as data')
+  // a name the item takes is the agent variable again in what it runs
+  await rig.rpc('flowSave', { id: 'sub', text: `# Sub\nruns in: main\n\n## start\ninputs: part\nnext: say\n\n## say\nrun: echo "{{inputs.part}} {{date}}"\nok: done\nfail: done\n\n## done\nend: success\n> {{steps.say.output}}\n` })
+  await rig.rpc('flowSave', { id: 'per', text: PER('as: date\n  ## sub\n  workflow: sub\n  with part: {{date}}\n') })
+  r = await ended('per')
+  assert.match(v('items[0].output'), /^api \d{4}-\d\d-\d\d$/, JSON.stringify(r.vars))
+  // one fails: its fail way there, or the next one with continue: yes
+  await rig.rpc('flowSave', { id: 'per', text: PER('  ## sub\n  workflow: sub\n  with part: {{item}}\n') })
+  await rig.rpc('flowSave', { id: 'sub', text: `# Sub\nruns in: main\n\n## start\ninputs: part\nnext: try\n\n## try\nrun: test "{{inputs.part}}" != api\nok: done\nfail: bad\n\n## done\nend: success\n\n## bad\nend: failed\n` })
+  r = await ended('per')
+  assert.deepEqual([r.decisions.filter((d: any) => d.block === 'sub/try').length, r.decisions.find((d: any) => d.block === 'loop').exit], [1, 'fail'])
+  await rig.rpc('flowSave', { id: 'per', text: PER('  ## sub\n  workflow: sub\n  with part: {{item}}\n').replace('"web app"]\n', '"web app"]\ncontinue: yes\n') })
+  r = await ended('per')
+  assert.deepEqual([r.decisions.find((d: any) => d.block === 'loop').exit, v('count'), v('failed')], ['ok', '2', '1'])
+  // a dry look: its body as one block, what the first item would get
+  const { id } = await rig.rpc('flowStart', { workflow: 'per', project: p.id, simulate: {} })
+  const sim = await until(async () => (x => (FLOW_ENDED.includes(x.status) || x.status === 'waiting') && x)(await rig.rpc('flowGet', { id })), 'simulated')
+  assert.match(sim.sim.sent.find((x: any) => x.block === 'loop').what, /2 items, the first: api\n\nsub: run sub\npart: api/)
+})

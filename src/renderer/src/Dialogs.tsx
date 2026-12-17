@@ -22,15 +22,16 @@ import { type PanelTab, type Changes, type FileContent, FileFinder, type FileLis
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
 import type { ShownHost } from './ShownBody'
 import type { Artifact, ArtifactProps, ArtifactsBar as ArtifactsBarOf } from './Artifacts'
-import { showAside, showDrop, showOpen } from '../../shared/showQueue'
+import { showAside, showDrop, showNow, showOpen, showPick, showTouched } from '../../shared/showQueue'
 import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
+import { phoneOn } from './PanelApis'
 import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
 import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { Picker } from './Picker'
 import { DeskPage } from './Desk'
-import { aiCompleteOf, completeOf, withImages } from './PromptInput'
+import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
@@ -42,6 +43,7 @@ import { KeyOverlay } from './KeyOverlay'
 import { ShipSheet } from './Ship'
 import { ChatSearch } from './ChatSearch'
 import { readerJump } from './Reader'
+import { giveDraftPic } from './drafts'
 import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { Page, Boundary, cardMorph } from './ui'
 import { hasCap } from '../../shared/caps'
@@ -55,6 +57,7 @@ const NotesPage = lazy(() => import('./Notes')) // BlockNote with it: loaded as 
 const BriefPage = lazy(() => import('./Brief')) // Labs; BlockNote with it: loaded as it opens
 const Conflicts = lazy(() => import('./Conflicts').then(m => ({ default: m.Conflicts }))) // F17: loaded as it opens
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
+const RecentShown = lazy(() => import('./RecentShown').then(m => ({ default: m.RecentShown }))) // U60: loaded as it opens
 const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
 const ToolbarSheet = lazy(() => import('./ToolbarSheet').then(m => ({ default: m.ToolbarSheet }))) // loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
@@ -127,9 +130,9 @@ const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
 // the pages in the main area, over the panes
 export function Pages({ app }: { app: AppCtx }) {
   const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, artPage, artView, bgUrl, panelApi,
-    busyWith, byId, call, calOn, cfgSheet, copy, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
+    busyWith, byId, call, calOn, cfgSheet, copy, inReader, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
-    onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply,
+    onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
     replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor,
     setNewImages, setNewInit, setOnboard, setPicking, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShows, settings, settingsKey, setWsId,
     sharing, shotKey, showQ, showNew, shownWidgets, showPanel, specsOn, stale, toast, todosOn, toggleFull, view, whereNow, widgetApi, ws, wsHere, termType,
@@ -246,7 +249,15 @@ export function Pages({ app }: { app: AppCtx }) {
   const upKey = showQ.up?.key // the one drawn now: an answer's reply may come once the next is up
   const closeShown = () => setShows(q => (upKey === undefined ? q : showDrop(q, upKey)))
   const shownHost: ShownHost = {
+    tab: id => (t => t && { name: t.name, go: () => (setDialog(null), selectTab(t.id)), say: text => call<{ queued?: number }>('send', { target: t.id, text, ...(t.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => done(r.queued ? `Queued for ${t.name}: it goes after its turn` : `Sent to ${t.name}`)),
+      ...(bridge?.drawOn && t.kind === 'agent' && t.status !== 'exited' && { draw: async (png: string) => {
+        const k = await redrawn({ path: '', url: png }, (data, ext) => api.call<string>('imageSave', { data, ext, ws: t.workspace }))
+        if (k && inReader(t.id)) giveDraftPic(t.id, k)
+        else if (k) await api.call('send', { target: t.id, text: `${k.path} `, enter: false })
+        return !!k
+      } }) })(view.tabs.find(t => t.id === id)), // any workspace's: byId has the open one's alone
     pane: f => (w => (w && f.path && (f.kind === 'md' || artPage(w, f.path, f.wt)) ? { ...artProps(w, { path: f.path, wt: f.wt }, () => {}), onSource: undefined /* it would open behind this window */ } : undefined))(view.workspaces.find(x => x.id === f.ws)),
+    phone: f => (w => (w && f.path && f.kind !== 'folder' && phoneOn(view) ? () => sendPhone(w, `${f.wt ? w.path : w.storage}/${f.path}`) : undefined))(view.workspaces.find(x => x.id === f.ws && !x.host)),
     abs: f => (w => (w && !w.host && bridge && f.path ? `${f.wt ? w.path : w.storage}/${f.path}` : undefined))(view.workspaces.find(x => x.id === f.ws)),
   }
   return (
@@ -358,12 +369,11 @@ export function Pages({ app }: { app: AppCtx }) {
           spot={typeof dialog === 'object' && dialog && 'spot' in dialog ? dialog.spot : undefined}
         />
       )}
-      {showQ.up && <ShownDialog s={showQ.up} left={showQ.next.length} host={shownHost} onOpenRun={() => (setDialog({ workflows: '', run: showQ.up!.run }), setShows(showAside))} onClose={closeShown} />}
+      {showQ.up && <ShownDialog s={showQ.up} left={showQ.next.length} host={shownHost} onOpenRun={() => (setDialog({ workflows: '', run: showQ.up!.run }), setShows(showAside))} onTouched={() => showQ.up?.id && setShows(q => showTouched(q, showQ.up!.id!))} onAside={() => setShows(q => showAside(q, true))} onClose={closeShown} />}
       <ShownPops
         shows={showQ}
-        notices={
-          (view.digest || notices.length > 0) && [
-            view.digest && <DigestCard key="digest" d={view.digest} onOpen={r => (setDialog(null), r.tab && view.tabs.some(t => t.id === r.tab) ? selectTab(r.tab) : setWsId(r.ws))} onClose={() => void call('dndSet', { seen: true }).catch(() => {})} />,
+        notices={[
+            ...(view.digest ? [<DigestCard key="digest" d={view.digest} onOpen={r => (setDialog(null), r.tab && view.tabs.some(t => t.id === r.tab) ? selectTab(r.tab) : setWsId(r.ws))} onClose={() => void call('dndSet', { seen: true }).catch(() => {})} />] : []),
             ...notices.map(n => {
             // Open: off any page, to its session (a workspace: as you left it); one without choices goes as you do
             const tab = [n.to ? n.to.tab : n.tab].find(id => id && view.tabs.some(t => t.id === id))
@@ -371,8 +381,7 @@ export function Pages({ app }: { app: AppCtx }) {
             const open = tab || w ? () => (setDialog(null), tab ? selectTab(tab) : setWsId(w!.id), !n.choices.length && answerNotice(n)) : undefined
             return <NoticeCard key={n.id} n={n} onAnswer={c => answerNotice(n, c)} onOpen={open} />
           }),
-          ]
-        }
+        ]}
         onShow={k => setShows(q => showOpen(q, k))} onOpenRun={p => (setDialog({ workflows: '', run: p.run }), setShows(q => showDrop(q, p.key)))} onClose={k => setShows(q => showDrop(q, k))} />
       {(t =>
         t && (
@@ -449,7 +458,8 @@ export function Pages({ app }: { app: AppCtx }) {
             ...widgetApi,
             place: (id, place, on) => (on ? extCfg.set(id, { place, on }) : call('widgetSet', { id, place, ...(on !== undefined && { on }) })), // on: a repo's sheet first
             build: aiOn(settings) ? start => setDialog({ extension: '', back: 'desk', start }) : undefined, // a new extension's page, its first ask Build with AI's: it writes one placed on the Desk
-            save: o => void call('settingsSet', { ...(o.tiles && { deskTiles: o.tiles }), ...(o.tabs && { deskTabs: o.tabs }) }).catch(() => {}),
+            save: o => api.call('settingsSet', { ...(o.tiles && { deskTiles: o.tiles }), ...(o.tabs && { deskTabs: o.tabs }) }),
+            failed: (e, again) => toast(`My Desk wasn't saved: ${e.message}`, again, 'Try again', false, true),
           }}
           onClose={() => setDialog(null)}
         />
@@ -626,6 +636,7 @@ export function Pages({ app }: { app: AppCtx }) {
                 await call('mergeQueueStart', { wss: ws.map(w => w.id) })
             },
             queueStop: project => void call('mergeQueueStop', { project }),
+            popup: id => setShows(q => showPick(q, id)),
             answer: (tab, n, label) => void (allowTap(label), call('answer', { tab, n, label })).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
             open: (id, from) => cardMorph(from, () => (setWsId(id), setDialog(null)), () => document.querySelector<HTMLElement>('.main > .body'), 'board-card'), // the card grows into the workspace
             start: t => {
@@ -793,7 +804,7 @@ export function Pages({ app }: { app: AppCtx }) {
 
 // the dialogs over everything (and the keys overlay, between them as it always was)
 export function Dialogs({ app }: { app: AppCtx }) {
-  const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
+  const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setShows, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
   useBriefs(ws?.id, dialog === 'palette' && briefsHere(view, ws)) // ⌘K's Briefs: <title>, read as it opens
   useDesktopSync(view, ws) // Desktops (Labs): a new project's desktop, the open workspace's followed
   useBotAsks(view, id => setDialog({ bots: id })) // Bots (Labs): one that asks you, a notification
@@ -877,6 +888,16 @@ export function Dialogs({ app }: { app: AppCtx }) {
       {dialog === 'drafts' && (
         <Lazy quiet title="Drafts" onClose={() => setDialog(null)}>
           <DraftsSheet app={app} onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
+      {(dialog === 'shown' || (typeof dialog === 'object' && dialog && 'shown' in dialog)) && (
+        <Lazy quiet title="Recently shown" onClose={() => setDialog(null)}>
+          <RecentShown
+            tab={dialog === 'shown' ? undefined : (t => t && { id: t.id, name: t.name })(byId(dialog.shown))}
+            onShow={w => setShows(q => showNow(q, { ...w, key: Date.now() + Math.random() }))}
+            onGone={files => toast(`Not there any more: ${files.join(', ')}`)}
+            onClose={() => setDialog(null)}
+          />
         </Lazy>
       )}
       {dialog === 'recent' && (

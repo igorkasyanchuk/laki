@@ -9,6 +9,9 @@ import { Icon } from './ui'
 
 let on = true
 export const setSecretHint = (v: boolean | undefined) => void (on = v !== false) // App's and the other windows', from the view
+export const secretHintOn = () => on
+// each value into its 0600 file (the daemon's secretKeep), and the line that says where instead of it
+export const keepSecret = (value: string, kind: string, ws?: string): Promise<[string, string]> => api.call<{ path: string }>('secretKeep', { value, label: kind, ws }).then(r => [value, secretLine(r.path, kind)])
 const okayed = new Set<string>() // Send as it is: these exact texts, in memory only
 
 // vault: a bot's box (Bots.tsx): a secret never goes to it, Save to vault… takes it out of the box into the bot's vault form
@@ -29,11 +32,7 @@ export function useSecretHint(text: string, setText: (t: string) => void, o: { w
     setErr('')
     const got: [string, string][] = []
     try {
-      for (const s of spans) {
-        const value = text.slice(s.start, s.end)
-        const { path } = await api.call<{ path: string }>('secretKeep', { value, label: s.kind, ws: o.ws })
-        got.push([value, secretLine(path, s.kind)])
-      }
+      for (const s of spans) got.push(await keepSecret(text.slice(s.start, s.end), s.kind, o.ws))
     } catch (e) {
       setErr((e as Error).message)
     } finally {

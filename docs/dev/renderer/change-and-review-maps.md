@@ -4,6 +4,8 @@
   map's place: a segment a file (text.ts `reviewMap`: its share of the lines, none under `SEG_MIN`), how much of it is
   added and deleted, dots for risk, comments and find's matches, and the part in view, measured from the sections' boxes. A
   press is FullReview's `go(path)`, further into a file taller than the view.
+  Under the pointer (V42): that file's bar wider and `.fr-map-tip` beside it, at once (text.ts `reviewSegSays`; a sibling
+  of the map, as a blur in a blur sees nothing behind it); a drag taps the trackpad (`haptic`) at each file it crosses.
 - **The change map** (Diff.tsx `ChangeMap`, Changes' `sp-body` and the full review's `.fr-diff`): a `--cmap-w` strip at
   the scroller's right edge (a sibling, absolutely placed by the scroller's offsets; the scroller gets `cmap-on`, its
   padding for it). Each hunk (`hunkSpans`: a `.dl-hunk` head to its last row before the next, adding, taking out or

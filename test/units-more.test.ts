@@ -11,7 +11,8 @@ import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/share
 import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, SHARED, writeAtomic } from '../src/shared/conn.ts'
 import { devOrigins } from '../src/daemon/wsGuard.ts'
 import { firstLoad, windowLoad } from '../scripts/size.ts'
-import { INDIRECT, pickTests, resolveModule, unmapped } from '../scripts/test-changed.ts'
+import { INDIRECT, pickTests, resolveModule, uiOnly, unmapped } from '../scripts/test-changed.ts'
+import { MAP_TESTS, mapOf, mergeMap, ran } from '../scripts/test-map.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
 import { DATA_SECRETS } from '../src/daemon/dir.ts'
 import { statFiles } from '../src/daemon/files.ts'
@@ -30,9 +31,9 @@ import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorte
 import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
-import { CmdMarks, cmdText } from '../src/shared/osc133.ts'
+import { barRows, barTip, CmdMarks, cmdText } from '../src/shared/osc133.ts'
 import { osc133, stepCmd } from '../src/renderer/src/termLines.ts'
-import { pillPos, reviewMap, tileOld, withQuote } from '../src/renderer/src/text.ts'
+import { compareAt, compareFade, pillPos, pillSplit, pillUp, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../src/shared/helper.ts'
@@ -41,7 +42,7 @@ import { menuModel } from '../src/renderer/src/menuModel.ts'
 import { SNAP_MAX, SNAP_VERSION, snapOf, snapshotOf } from '../src/renderer/src/snapshot.ts'
 import { hexToOklch, inP3, oklchToHex, p3Boost } from '../src/renderer/src/color.ts'
 import { OUT_DESK, OUT_MAX, type OutItem, outAdd, outbox, outCall, outDesk, outDrop, outFlush, outParams, outReplay, outText, reconnecting } from '../src/renderer/src/outbox.ts'
-import { RECENT_MAX, RECENT_MS, recent, type Recent, recentAdd, recentOf } from '../src/renderer/src/recent.ts'
+import { RECENT_MAX, RECENT_MS, recent, type Recent, recentAdd, recentBack, recentKept, recentOf, recentShown } from '../src/renderer/src/recent.ts'
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
@@ -794,6 +795,27 @@ test('pickTests: a changed test, a source imported directly or through one sourc
   assert.deepEqual(unmapped(both, pickTests(both, imports)), ['src/daemon/lonely.ts'])
   assert.deepEqual(pickTests(['src/daemon/lonely.ts'], imports, { 'src/daemon/lonely.ts': ['test/far.test.ts'] }), [{ test: 'test/far.test.ts', why: ['drives src/daemon/lonely.ts'] }])
   for (const [f, tests] of Object.entries(INDIRECT)) for (const p of [f, ...tests]) assert.ok(existsSync(new URL(`../${p}`, import.meta.url)), `INDIRECT: no ${p}`)
+})
+
+// E13: what V8 saw each test run
+test('test map: a function it ran, not a file it loaded nor what every test runs; the fastest five; a partial run over the last; test:changed falls back on it', () => {
+  const fn = (startOffset: number, count: number) => ({ functionName: 'f', ranges: [{ startOffset, count }] })
+  const r = ran([{ url: 'file:///r/src/daemon/a.ts', functions: [fn(0, 1), fn(10, 2), fn(20, 0)] }, { url: 'file:///r/src/daemon/loaded.ts', functions: [fn(0, 1), fn(9, 0)] }, { url: 'file:///r/test/x.test.ts', functions: [fn(0, 1), fn(5, 1)] }], '/r')
+  assert.deepEqual([...r].map(([f, at]) => [f, [...at]]), [['src/daemon/a.ts', [10]]])
+  const all = Array.from({ length: 10 }, (_, i) => ({ test: `test/t${i}.test.ts`, ms: 100 - i, ran: new Map([['src/core.ts', new Set([1, ...(i < 2 ? [2] : [])])], ['src/b.ts', new Set([i])]]) }))
+  const m = mapOf(all)
+  assert.deepEqual(m['src/core.ts'].map(x => x.test), ['test/t1.test.ts', 'test/t0.test.ts'], 'what all of them run picks none')
+  assert.deepEqual(m['src/b.ts'].map(x => x.test), [9, 8, 7, 6, 5].map(i => `test/t${i}.test.ts`))
+  assert.equal(m['src/b.ts'].length, MAP_TESTS)
+  assert.deepEqual(mapOf(all.slice(0, 2))['src/core.ts'].length, 2, 'a few files: each counts')
+  assert.deepEqual(mergeMap({ a: [{ test: 'x', ms: 1 }, { test: 'y', ms: 2 }], gone: [{ test: 'x', ms: 1 }] }, { a: [{ test: 'x', ms: 9 }] }, ['x']), { a: [{ test: 'y', ms: 2 }, { test: 'x', ms: 9 }] })
+  const imports = { 'test/far.test.ts': ['test/helpers.ts'], 'test/pr.test.ts': ['src/daemon/pr.ts'] }
+  const cov = { 'src/daemon/lonely.ts': [{ test: 'test/far.test.ts', ms: 1 }, { test: 'test/gone.test.ts', ms: 1 }], 'src/daemon/pr.ts': [{ test: 'test/far.test.ts', ms: 1 }] }
+  const changed = ['src/daemon/lonely.ts', 'src/daemon/pr.ts', 'src/renderer/src/Odd.tsx']
+  const picks = pickTests(changed, imports, {}, cov)
+  assert.deepEqual(picks, [{ test: 'test/far.test.ts', why: ['(cov map: src/daemon/lonely.ts)'] }, { test: 'test/pr.test.ts', why: ['imports src/daemon/pr.ts'] }], 'only for one nothing else names')
+  assert.deepEqual(unmapped(changed, picks), ['src/renderer/src/Odd.tsx'])
+  assert.deepEqual(['src/renderer/src/Odd.tsx', 'src/renderer/src/text.ts', 'src/daemon/pr.ts'].map(uiOnly), [true, false, false])
 })
 
 test('resolveModule: an import with its extension, without it (.ts, .tsx), a folder’s index, a .js that is a .ts here; none for a package or a missing file', () => {
@@ -2020,9 +2042,9 @@ test("Proof card's Compare: a PNG's pixels (zlib, each row filter) and the perce
   assert.equal(pngPixels(Buffer.from('not a png')), undefined)
   // the compare's controls: the range named and saying its value, the switch a named group of pressed buttons
   const src = readFileSync(new URL('../src/renderer/src/ImageCompare.tsx', import.meta.url), 'utf8')
-  assert.match(src, /<input type="range"[^>]*aria-label="How much of the after shows, from the left"[^>]*aria-valuetext=/)
+  assert.match(src, /<input type="range"[^>]*aria-label="Where they meet: before on its left, after on its right"[^>]*aria-valuetext=/)
   assert.match(src, /role="group" aria-label="How to compare"/)
-  assert.match(src, /clipPath: `inset\(0 \$\{100 - x\}% 0 0\)`/)
+  assert.match(src, /clipPath: `inset\(0 0 0 \$\{x\}%\)`/)
 })
 
 test("tgBackend: Laki AI's backend from Telegram: the Mac's API one, its own pick, the Mac's CLI one only at full access", async () => {
@@ -2583,6 +2605,29 @@ test('recentActions: the last 20 of half an hour, Undo and errors only, undone o
 })
 
 // ---------- U43: a shell's commands by their OSC 133 marks (shared/osc133.ts, the terminal's bars and ⌘↑ ⌘↓)
+test("U53: a command's bar is as tall as what it printed, and says how it ended and how long it took", () => {
+  const m = (line: number) => ({ line, isDisposed: false, dispose() {} })
+  assert.equal(barRows({ at: m(10), out: m(11) }), 1, 'at work: its prompt')
+  assert.equal(barRows({ at: m(10), out: m(12) }), 2, 'a prompt of two rows')
+  assert.equal(barRows({ at: m(10), out: m(11), end: m(15) }), 5)
+  assert.equal(barRows({ at: m(10), out: m(11), end: m(15), part: true }), 6, 'its last row has no line break')
+  assert.equal(barRows({ at: m(10), out: m(11), end: m(11) }), 1, 'nothing printed')
+  assert.equal(barRows({ at: m(10), out: m(11), end: m(9000) }), 200)
+  assert.equal(barRows({ at: m(10), out: m(11), end: { ...m(-1), isDisposed: true } }), 1)
+  assert.equal(barTip({ at: m(1) }), 'At work')
+  assert.equal(barTip({ at: m(1), end: m(2), exit: 1 }, 84_400), 'Exit 1 · 1 min 24 s · right-click to copy its output')
+  assert.equal(barTip({ at: m(1), end: m(2), exit: 0 }, 1540), 'Exit 0 · 1.5 s · right-click to copy its output')
+  assert.equal(barTip({ at: m(1), end: m(2) }), 'Ended · right-click to copy its output', 'the shell did not say, nor did the window see it')
+})
+
+test('U53: recent: its kinds; a reload gets the errors back, without an Undo; what else is there is none', () => {
+  const l: Recent[] = [{ id: 1, at: 1000, text: 'Archived a', undo: () => 0 }, { id: 2, at: 2000, text: 'No network', err: true }]
+  assert.deepEqual([recentShown(l, 'all'), recentShown(l, 'err'), recentShown(l, 'undo')].map(x => x.map(y => y.id)), [[1, 2], [2], [1]])
+  assert.deepEqual(recentBack(recentKept(l), 3000), [{ id: -1, at: 2000, text: 'No network', err: true }])
+  assert.deepEqual(recentBack(recentKept(l), 2000 + RECENT_MS), [], 'half an hour old')
+  for (const x of [null, '', '{', '{}', '[1,null,{"at":"x","text":"y"}]']) assert.deepEqual(recentBack(x), [])
+})
+
 test('osc133: A, B, C, D and its exit code; anything else no mark', () => {
   assert.deepEqual(osc133('A'), { k: 'A' })
   assert.deepEqual(osc133('A;cl=m;aid=12'), { k: 'A' })
@@ -2690,4 +2735,24 @@ test("V40: lerpPositions: a diagram's nodes on their way: where they were, eased
   assert.deepEqual(at(7), at(1), 'a late frame: there')
   assert.deepEqual(at(-1), at(0))
   assert.equal(lerpPositions(from, to, 0.5)[0].data, 'a', 'all else is to’s')
+})
+
+test("V42: the review map's callout says a file in words", () => {
+  const s = { adds: 0, dels: 0, risk: false, comments: 0, hits: 0 }
+  assert.deepEqual(reviewSegSays({ ...s, adds: 12, dels: 3, risk: true, comments: 2, hits: 1 }), { lines: '+12 −3', marks: 'risk · 2 comments · 1 match' })
+  assert.deepEqual(reviewSegSays({ ...s, dels: 4, comments: 1, hits: 3 }), { lines: '−4', marks: '1 comment · 3 matches' })
+  assert.deepEqual(reviewSegSays(s), { lines: 'no lines', marks: '' })
+})
+
+test('V43: the pictures’ divider holds at the middle, stays on them, and a corner’s name fades as it comes near', () => {
+  assert.deepEqual([48.4, 48.6, 51.5, 51.6, -20, 130, 33.333].map(compareAt), [48.4, 50, 50, 51.6, 0, 100, 33.3])
+  assert.deepEqual([0, 7.5, 50, 100].map(compareFade), [[0, 1], [0.5, 1], [1, 1], [1, 0]])
+})
+
+test('V44: a selection’s pill shows the quick replies it has room for, the rest in ⋯; one left over takes its place', () => {
+  const q = [1, 2, 3, 4, 5, 6]
+  assert.deepEqual(pillSplit(q, 1200), { show: [1, 2, 3, 4], more: [5, 6] })
+  assert.deepEqual(pillSplit(q, 800), { show: [1, 2, 3], more: [4, 5, 6] })
+  assert.deepEqual(pillSplit(q.slice(0, 5), 1200), { show: [1, 2, 3, 4, 5], more: [] })
+  assert.deepEqual([pillUp(100, 2, 600), pillUp(540, 2, 600)], [false, true])
 })

@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { plainLine } from '../../shared/island'
-import { botLiveWork, type LiveItem } from '../../shared/botLive'
+import { botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
@@ -41,7 +41,8 @@ import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
-const followed = (view: View, id: string) => view.workspaces.filter(w => w.fromBot?.id === id && !w.archived)
+// A44: where it works: what it started, and its part of yours
+const worksIn = (view: View, b: BotView) => botWorkspacesOf(b, view.workspaces.filter(w => !w.archived), view.tabs)
 
 export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'> & Partial<Pick<BotView, 'face' | 'state' | 'unread' | 'off'>>; size?: number }) {
   return (
@@ -121,7 +122,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
   }, [])
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
   const openBot = (id: string, t: Tab = 'chat') => (boardTo(false), setTab(t), onPick(id))
-  const work = b ? followed(view, b.id).length : 0
+  const work = b ? worksIn(view, b).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
   // R15: Pause all: what each would do on its own waits (held) till Resume
@@ -495,45 +496,57 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
   )
 }
 
-// Work: the workspaces it started and follows, by project: each one's status (the sidebar row's mark and word), its PR,
-// its wake-ups (WAKE_MAX) or stopped; a click opens it; Stop following, Follow again (botFollow)
+// Work: the workspaces it works in (A44, botLive.ts botWorkspacesOf): those it started, by project: each one's status (the
+// sidebar row's mark and word), its PR, its wake-ups (WAKE_MAX) or stopped, Stop following, Follow again (botFollow); and
+// yours, with why it's there (a task of its, a tab it opened, an agent it messaged): the mark its part there has, no wake-ups
+// of their own. A click opens it
+const WHY: Record<Exclude<BotWhy, 'started'>, string> = { task: 'a task of its', tab: 'opened a tab', messaged: 'messaged its agent' }
 function BotWork({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
-  const mine = followed(view, b.id)
-  if (!mine.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
+  const all = worksIn(view, b)
+  if (!all.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
   const follow = (ws: string, on: boolean) => (setErr(''), api.call('botFollow', { id: b.id, ws, on }).catch(fail(setErr)))
+  const row = ({ ws: w, why, tabs }: (typeof all)[number]) => {
+    const fb = why === 'started' ? w.fromBot! : undefined
+    const off = !!(fb?.stopped || fb?.unfollowed)
+    const st = rollup(view.tabs.filter(t => t.workspace === w.id && (!tabs || tabs.includes(t.id))))
+    const pill = w.pr && prPill(w.pr)
+    return (
+      <div key={w.id} className="bot-work-row">
+        <button className="bot-work-open" onClick={() => openExternal(wsLink(w.id, tabs?.length === 1 ? tabs[0] : undefined))}>
+          <Glyph s={st} />
+          <b>{wsName(w)}</b>
+          <span className="muted small">{SAID[st]}</span>
+          {pill && <span className={`ws-pill t-${pill.tone}`}>{pill.text}</span>}
+          <span className="muted small bot-wakes">{why !== 'started' ? WHY[why] : off ? 'stopped' : `${fb!.wakes ?? 0} of ${WAKE_MAX}`}</span>
+        </button>
+        {fb && (
+          <button className="small" onClick={() => void follow(w.id, off)}>
+            {off ? 'Follow again' : 'Stop following'}
+          </button>
+        )}
+      </div>
+    )
+  }
+  const group = (name: string, list: typeof all) =>
+    list.length > 0 && (
+      <div className="bot-work-group" role="group" aria-label={name}>
+        <h3 className="small">{name}</h3>
+        {view.projects
+          .filter(p => list.some(x => x.ws.project === p.id))
+          .map(p => (
+            <section key={p.id} aria-label={p.name}>
+              <h4 className="muted small">{p.name}</h4>
+              {list.filter(x => x.ws.project === p.id).map(row)}
+            </section>
+          ))}
+      </div>
+    )
   return (
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
-      {view.projects
-        .filter(p => mine.some(w => w.project === p.id))
-        .map(p => (
-          <section key={p.id} aria-label={p.name}>
-            <h4 className="muted small">{p.name}</h4>
-            {mine
-              .filter(w => w.project === p.id)
-              .map(w => {
-                const fb = w.fromBot!
-                const off = !!(fb.stopped || fb.unfollowed)
-                const st = rollup(view.tabs.filter(t => t.workspace === w.id))
-                const pill = w.pr && prPill(w.pr)
-                return (
-                  <div key={w.id} className="bot-work-row">
-                    <button className="bot-work-open" onClick={() => openExternal(wsLink(w.id))}>
-                      <Glyph s={st} />
-                      <b>{wsName(w)}</b>
-                      <span className="muted small">{SAID[st]}</span>
-                      {pill && <span className={`ws-pill t-${pill.tone}`}>{pill.text}</span>}
-                      <span className="muted small bot-wakes">{off ? 'stopped' : `${fb.wakes ?? 0} of ${WAKE_MAX}`}</span>
-                    </button>
-                    <button className="small" onClick={() => void follow(w.id, off)}>
-                      {off ? 'Follow again' : 'Stop following'}
-                    </button>
-                  </div>
-                )
-              })}
-          </section>
-        ))}
+      {group(`Started by ${b.name}`, all.filter(x => x.why === 'started'))}
+      {group('Working in yours', all.filter(x => x.why !== 'started'))}
       {err && <div className="ai-err">{err}</div>}
     </div>
   )
@@ -578,7 +591,7 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
         {from < Infinity && <Elapsed since={from} />}
         <Icon name="chevron" size={10} />
       </button>
-      {open && (
+      <div className="bot-live-fold" data-shut={open ? undefined : ''} inert={!open}>
         <div className="bot-live-items">
           {items.map(x =>
             x.kind === 'task' ? (
@@ -596,7 +609,7 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
             ),
           )}
         </div>
-      )}
+      </div>
       {open && proc && <BotProcLog bot={b.id} p={proc} />}
       {card}
     </section>
@@ -1193,7 +1206,6 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
       </div>
       <div className="ai-dock">
         {!thread && <BotBatches b={b} presets={view.presets} />}
-        <BotLiveStrip b={b} view={view} thread={thread?.id} onTasks={onTasks} onErr={setErr} />
         <BotJoins b={b} view={view} thread={thread?.id} onErr={setErr} />
         {!!d?.queue?.length && (
           <div className="ai-queue" aria-label="Waiting to be sent">
@@ -1243,6 +1255,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
         {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
         {b.goal && <BotGoal b={b} onErr={setErr} />}
         <Composer ref={lift} running={!!d?.busy} className={`ai-composer ${b.off ? 'off' : ''}`}>
+          <BotLiveStrip b={b} view={view} thread={thread?.id} onTasks={onTasks} onErr={setErr} />
           {!!named.length && (
             <div className="bot-mentions">
               {named.map(m => (

@@ -287,3 +287,40 @@ test('frosted away: the bleed list and the Reader capsule settle, their geometry
   assert.match(cap, /box-shadow: [^;]*var\(--lift-1\)/)
   for (const r of [side, cap]) assert.doesNotMatch(r, /(^|;)\s*(margin|width|height|inset|top|left|padding)[\w-]*\s*:/, 'no geometry')
 })
+
+// V39: the line over the Reader's box and a bot's live strip are the composer's own first row: one surface, one blur
+test('V39: the strips in a composer have no glass of their own; one that waits lights its top rim', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
+  for (const [f, sel] of [['reader.css', '.rd-pulse'], ['bots.css', '.bot-live']])
+    postcss.parse(read(f)).walkRules(r => r.selector === sel && r.walkDecls(d => assert.ok(!/^(backdrop-filter|box-shadow)$/.test(d.prop) && !(d.prop === 'background' && d.value !== 'none'), `${sel} { ${d.prop}: ${d.value} }: the composer's glass is its`)))
+  assert.match(read('styles.css'), /\.composer > :is\(\.rd-pulse, \.bot-live\)\[data-tone='waiting'\]::before \{[^}]*var\(--waiting\)/)
+  assert.match(read('Reader.tsx'), /<form className="rd-box composer capsule"[\s\S]{0,400}\{tab\.status === 'idle' && pulse/)
+  assert.match(read('Bots.tsx'), /<Composer ref=\{lift\}[^\n]*\n\s*<BotLiveStrip /)
+})
+
+const sheet = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
+test('V46: Motion: High gives a dialog, a menu and a toast no entry of their own (the @starting-style rules do); V45: the cards at a click spring', () => {
+  const bad: string[] = []
+  for (const f of ['styles.css', 'components.css', ...LOOKS])
+    postcss.parse(sheet(f)).walkRules(r => {
+      if (r.selector.includes("data-motion='high'") && /\.(modal|modal-sheet|menu|toast|side-panel|shown-pop)\b(?![-\w])/.test(r.selector)) r.walkDecls(/^animation/, d => void bad.push(`${f}: ${r.selector} { ${d.prop}: ${d.value} }`))
+      r.walkDecls(/^animation/, d => void (/\bm-pop\b/.test(d.value) && /sheet/.test(r.selector) && bad.push(`${f}: ${r.selector}`)))
+    })
+  assert.deepEqual(bad, [])
+  for (const [f, c] of [['ask-pop.css', '.ask-pop'], ['review.css', '.sym-pop']]) assert.match(sheet(f), new RegExp(`prefers-reduced-motion: no-preference\\) \\{\\s*html:not\\(\\[data-motion='none'\\]\\) \\${c} \\{ transform-origin: var\\(--ox, 50%\\) var\\(--oy, 100%\\);[^}]*scale 160ms var\\(--spring\\)`))
+})
+test("V47, V49, V51: Frosted's board cards move and keep their lit edge, the corner's cards are glass as a toast, its floats' corners two tokens", () => {
+  const board = sheet('board.css')
+  assert.match(board, /\[data-look='frosted'\] \.board-card \{ transition: scale [^;]*, translate [^;]*, box-shadow [^;]*; \}/)
+  assert.match(board, /@media \(hover: hover\) \{ html\[data-motion='high'\]\[data-look='frosted'\] \.board-card:hover \{ box-shadow: inset 0 1px 0 var\(--f-hi\), var\(--lift-2\); \}/)
+  const frosted = sheet('looks/frosted.css')
+  for (const m of frosted.match(/:is\([^)]*\.toast\b[^)]*\)[^{]*\{/g) ?? []) assert.ok(m.includes('.shown-pop'), `a glass rule for .toast and not .shown-pop: ${m}`)
+  assert.doesNotMatch(sheet('styles.css'), /\.shown-pop \{[^}]*animation/)
+  assert.deepEqual(frosted.match(/border-radius:[^;}]*\b(13|16)px[^;}]*/g), null, 'a float’s corner is --f-float-r or --f-menu-r')
+  assert.match(frosted, /@supports \(corner-shape: squircle\) \{ \[data-look='frosted'\] \{ --f-float-r: var\(--rs, calc\(16px \* 1\.25\)\)/)
+})
+test('V44, V50: a quick reply ⌥ sends is tinted; a thought folds as a tool run does, with a hollow dot', () => {
+  assert.match(sheet('styles.css'), /\.term-reply\.alt-send \[data-quick\] \{[^}]*var\(--accent\)/)
+  assert.match(sheet('styles.css'), /:is\(\.rd-tool, \.rd-thought\)::details-content/)
+  assert.match(sheet('looks/frosted.css'), /\.rd-thought::before \{[^}]*border: 1\.5px solid/)
+})

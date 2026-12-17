@@ -51,7 +51,8 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   screen (`first-*.png`). Then a demo world of its own, the built app (`out/`) in Electron with
   `--laki-smoke=<dir>` (main's `uiSmoke`, smoke.ts): Projects, Reader, the Review tab, New workspace, Settings, Board, Schedule,
   AI, Workflows and ⌘K, each opened (its laki:// link, a click, a key), a selector of its own waited for, failed by
-  ui.tsx' Boundary (`.boom`) or a console error; a screenshot each. Then the flows (E3), each done as you would (a right
+  ui.tsx' Boundary (`.boom`), a console error or a control out of place (`sticks`: past the edge of the card it's in, over
+  the one beside it, or cut in half by its box; `settings-fit` does every Settings section at 1440 and 1000 px); a screenshot each. Then the flows (E3), each done as you would (a right
   click, a menu's item, a dialog's button) and waited for: archive with an uncommitted file (the dialog names it), Undo
   from the toast; the Review tab's Revert this file, Undo; F1's rewind to a kept turn and its undo; Merge on a green PR
   from ⌘K (the fake gh's log has it). It spawns Electron's binary, not `.bin/electron` (a node script: a version
@@ -63,7 +64,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   `LAKI_QUIET_MS`, `LAKI_ANSWER_HOLD_MS`, `LAKI_CODEX_LATER_MS`, `LAKI_FALLBACK_MS` (core.ts), `LAKI_KILL_AFTER_MS`
   (resources.ts), `LAKI_SWEEP_MS`, `LAKI_PARENT_MS`, `LAKI_LOOP_REPORT_MS`, `LAKI_WHO_LOG_MS` (main.ts), `LAKI_PR_SKEW_MS` (core.ts agentSaid's clock skew), `LAKI_PR_SOON_MS`, `LAKI_PR_SCAN_MS`, `LAKI_PR_NONE_MS`, `LAKI_PR_UNPUSHED_MS` (pr.ts), `LAKI_GH_HOUR_MS` (main.ts' ghHour), `LAKI_PORT_SCAN_MS`,
   `LAKI_FLOW_RESUME_MS`, `LAKI_RUN_ENDED_MS`, `LAKI_PUSH_WAIT_MS`, `LAKI_CLIENT_LOG_MS`, `LAKI_WIDGET_LOG_MS`,
-  `LAKI_REPO_WATCH_MS`, `LAKI_DISK_LOW_MS` (resources.ts' diskLowTick), `LAKI_USED_SAVE_MS` (core.ts `used`: a tab's use on disk), `LAKI_MCP_AUTH_MS` (mcpAuth.ts), `LAKI_HINT_MS` (the CLI's "Approve this terminal"), `LAKI_PTY_RETRY_MS` (ptyHost.ts' waits, with commas), `LAKI_PTY_ASK_MS` (its 5 s for an answer), `LAKI_TG_GAP_MS`, `LAKI_TG_PAIR_MS`, `LAKI_TG_LIMITS` (telegram.ts). A sleep over a second says why.
+  `LAKI_REPO_WATCH_MS`, `LAKI_DISK_LOW_MS` (resources.ts' diskLowTick), `LAKI_USED_SAVE_MS` (core.ts `used`: a tab's use on disk), `LAKI_MCP_AUTH_MS` (mcpAuth.ts), `LAKI_PROBE_AGAIN_MS` (agentCli.ts: a CLI's question that failed, asked again), `LAKI_HINT_MS` (the CLI's "Approve this terminal"), `LAKI_PTY_RETRY_MS` (ptyHost.ts' waits, with commas), `LAKI_PTY_ASK_MS` (its 5 s for an answer), `LAKI_TG_GAP_MS`, `LAKI_TG_PAIR_MS`, `LAKI_TG_LIMITS` (telegram.ts). A sleep over a second says why.
 - Day-bound tests (runs a day, day sums, a limit's reset "ten minutes ago") take the rig's clock, never this Mac's:
   `fresh(t, { now: localNoon() })` starts the daemon's clock at local noon (shared/clock.ts, `LAKI_NOW`, honored by the
   rig's daemon only) and `rig.now()` reads it, so they pass at 23:55, at 00:05 and on a DST night alike; the ticks'

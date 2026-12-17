@@ -125,7 +125,7 @@ function inlined(wf: WorkflowItem) {
   const inner: Block[] = []
   const calls: NonNullable<FlowRun['calls']> = {}
   const walk = (blocks: Block[], pre: string, depth: number) => {
-    for (const b of blocks.filter(x => x.kind === 'call')) {
+    for (const b of blocks.flatMap(x => (x.kind === 'each' ? (x.children ?? []) : [x])).filter(x => x.kind === 'call')) { // W20: one in a for-each's body too
       const c = depth < CALL_DEPTH ? find(b.workflow?.trim() ?? '')?.workflow : undefined
       if (!c) continue
       const call = `${pre}${b.id}`
@@ -471,7 +471,12 @@ function varsOf(r: FlowRun): Record<string, string> {
   const pr = ws && prOf(ws.id)
   // the agent variables ({{branch}}, {{path}}…: what actions and templates take) under the run's own
   const agent = ws ? Object.fromEntries(Object.entries(agentVars(ws, { project: state.projects.find(p => p.id === ws.project)?.name, pr: pr?.url })).filter((e): e is [string, string] => e[1] !== undefined)) : {}
-  const all = { ...varsFill(r.flow.vars, state.settings?.flowVars), ...agent, ...r.vars, ...(ws && { 'ws.branch': ws.branch, 'ws.path': ws.path, 'ws.id': ws.id, base: ws.base }), ...(pr && { 'pr.url': pr.url, 'pr.number': String(pr.number) }) }
+  // W20: in a call, not the item of the for-each it runs in: its with: gives that, fenced (here its block's unknown, so it
+  // wouldn't be); an agent variable of that name ({{port}}) is itself again
+  const items: string[] = []
+  for (let s = scopeOf(r.cur); s; s = scopeOf(s)) (h => h && items.push(h.as || 'item'))(hostOf(r, s))
+  const kept = items.length ? Object.fromEntries(Object.entries(r.vars).filter(([k]) => !items.some(as => k === as || k.startsWith(`${as}.`)))) : r.vars
+  const all = { ...varsFill(r.flow.vars, state.settings?.flowVars), ...agent, ...kept, ...(ws && { 'ws.branch': ws.branch, 'ws.path': ws.path, 'ws.id': ws.id, base: ws.base }), ...(pr && { 'pr.url': pr.url, 'pr.number': String(pr.number) }) }
   // inside a call: its workflow's own variables, task and inputs, and steps.<id>.* its own blocks' (kept as <call>/<id>)
   const p = scopeOf(r.cur)
   const c = p ? r.calls?.[p] : undefined
@@ -708,6 +713,8 @@ function simWhat(r: FlowRun, b: Block, vars: Record<string, string>): string {
       return b.link ? `link ${f(b.link)}` : `${f(b.file)}${b.from ? ` (from ${f(b.from)})` : ''}`
     case 'extension':
       return `fetch ${b.extension ?? ''}`
+    case 'call':
+      return [`run ${b.workflow ?? ''}`, ...Object.entries(b.with ?? {}).map(([k, v]) => `${k}: ${dataFill(r, v, vars)}`)].join('\n') // in a for-each's body alone: elsewhere its blocks are simulated
     case 'parallel':
       return (b.children ?? []).map(c => `${blockName(c)}: ${simWhat(r, c, vars)}`).join('\n\n')
     case 'each': {
@@ -1704,7 +1711,9 @@ function eachStep(r: FlowRun, b: Block, kid: Block, exit: string, why: string) {
   const bad = BAD_EXITS.includes(exit)
   if (!bad && i + 1 < kids.length) return enter(r, kids[i + 1])
   const n = `steps.${b.id}.items[${e.at}]`
-  for (const x of kids.slice(0, i + 1)) for (const name of x.out ?? []) if (r.vars[`steps.${x.id}.${name}`] !== undefined) r.vars[`${n}.${name}`] = r.vars[`steps.${x.id}.${name}`]
+  // a call's names: its workflow's blocks' (back copied them under it)
+  const outOf = (x: Block) => (x.kind === 'call' ? (r.inner ?? []).filter(y => scopeOf(y.id) === x.id).flatMap(y => [y, ...(y.children ?? [])]).flatMap(y => y.out ?? []) : (x.out ?? []))
+  for (const x of kids.slice(0, i + 1)) for (const name of outOf(x)) if (r.vars[`steps.${x.id}.${name}`] !== undefined) r.vars[`${n}.${name}`] = r.vars[`steps.${x.id}.${name}`]
   const last = r.vars[`steps.${kid.id}.answer`] ?? r.vars[`steps.${kid.id}.output`]
   if (last !== undefined) r.vars[`${n}.output`] = last
   Object.assign(r.vars, jsonOf(r.vars, kids.slice(0, i + 1), n)) // W11: before eachItem clears it. ponytail: each item's answer is kept as output, json and its fields: the answers' own caps bound it

@@ -2,7 +2,7 @@
 // (addCard: ask.html at the bottom right, over every app), the menu bar's Inbox (the same page as a popover), their
 // choices (ask-act), Laki AI's words for a command (ask-explain), Open, ×, Close all, a timer's sound; each IPC handler
 // checks its sender (the app window, the cards' window, the Inbox's)
-import { app, BrowserWindow, ipcMain, nativeTheme, Notification, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, Notification, screen, shell } from 'electron'
 import { appendFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
@@ -38,7 +38,7 @@ ipcMain.on('notify-settings', e => from(e) && mac && void shell.openExternal('x-
 // card: something marked important (a workspace, a timer, a reminder, laki alert) as a card on screen instead (addCard):
 // ask, a waiting agent's (its change's diff with it); alert, laki alert's id (its choices answer it, its × too); tone,
 // its edge's color
-type CardOpts = { held?: unknown /* B11: a held turn's alert */; diff?: unknown; ask?: unknown; alert?: unknown; tone?: unknown; origin?: unknown; explain?: unknown; secret?: unknown }
+type CardOpts = { image?: unknown /* U57: an alert's picture's name */; progress?: unknown; note?: unknown /* words may come with its pick */; held?: unknown /* B11: a held turn's alert */; diff?: unknown; ask?: unknown; alert?: unknown; tone?: unknown; origin?: unknown; explain?: unknown; secret?: unknown }
 ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: string, actions?: NoteAction[], card?: CardOpts, speak?: unknown) => {
   if (!fromApp(e) || isMore(e.sender)) return // a New Window's: the first window's notifications are the ones
   // Settings › Voice › Speak asks, Speak when done: the renderer's spokenNote, read out by the app window, never over the talk key
@@ -58,7 +58,9 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
     // S10: a laki alert has a tone of its own, never an ask's (a permission prompt's), and its origin line from the daemon
     const tone = alert ? 'alert' : ask ? 'ask' : ['ok', 'bad'].includes(card.tone as string) ? (card.tone as Card['tone']) : 'info'
     const origin = alert && typeof card.origin === 'string' ? card.origin.slice(0, 200) : undefined
-    return addCard({ key: alert ? `alert:${alert}` : t ? `tab:${t}` : `n:${++cardN}`, tab: t, ask, tone, at: Date.now(), title: String(title), body: String(body), ...(typeof card.diff === 'string' && { diff: card.diff }), ...(origin && { origin }), ...(ask && card.explain === true && { explain: true }), ...(ask && typeof card.secret === 'string' && card.secret && { secret: card.secret.slice(0, 600) }), actions })
+    const pic = alert && typeof card.image === 'string' ? card.image.slice(0, 200) : undefined
+    if (pic) void cardPic(alert)
+    return addCard({ ...(pic && { pic }), ...(alert && progressOf(card.progress)), ...(alert && card.note === true && { note: true as const }), key: alert ? `alert:${alert}` : t ? `tab:${t}` : `n:${++cardN}`, tab: t, ask, tone, at: Date.now(), title: String(title), body: String(body), ...(typeof card.diff === 'string' && { diff: card.diff }), ...(origin && { origin }), ...(ask && card.explain === true && { explain: true }), ...(ask && typeof card.secret === 'string' && card.secret && { secret: card.secret.slice(0, 600) }), actions })
   }
   // U15: an agent's free-text question (no menu, not Allow/Deny): a Reply field (macOS), its text sent to the tab as one
   // typed in the window would be (the daemon's send: its rules, Recording mode, the policy), then its card on screen goes
@@ -96,9 +98,29 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
 // no focus taken, a click lands at once), stacked, the newest on top. key: one per tab (its ask, its finish: the newer
 // replaces it), else its own. An ask stays until it's answered there or anywhere else (asking: the tabs still
 // waiting), any card until it's opened or closed (×, Close all)
-export type Card = { to?: string /* B8: a run's page (a laki:// link): its Open */; click?: true /* a run's confirm: no key answers it */; peek?: Peek /* the Inbox's finished one (tray.ts peekOf) */; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; secret?: string /* X1: a secret in the ask, in words (ask.ts secretText) */; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; safe?: boolean /* the Inbox's: one Allow N safe may answer (tray.ts inboxOf) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
+export type Card = { pic?: string /* U57: an alert's picture, its name */; thumb?: string /* and small, a data URL, once read */; progress?: { at: number; label?: string }; note?: true; to?: string /* B8: a run's page (a laki:// link): its Open */; click?: true /* a run's confirm: no key answers it */; peek?: Peek /* the Inbox's finished one (tray.ts peekOf) */; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; secret?: string /* X1: a secret in the ask, in words (ask.ts secretText) */; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; safe?: boolean /* the Inbox's: one Allow N safe may answer (tray.ts inboxOf) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
 const CARD_W = 380
+// U57: an alert's progress, as the daemon made it (alertProgress), and its picture: read through the daemon (popupFile:
+// its path checked again there), shrunk to twice the card's width; one that can't be read leaves the card as it is
+const progressOf = (p: unknown): { progress?: { at: number; label?: string } } => (o => (o && typeof o.at === 'number' && Number.isFinite(o.at) ? { progress: { at: Math.min(100, Math.max(0, o.at)), ...(typeof o.label === 'string' && { label: o.label.slice(0, 80) }) } } : {}))(p as { at?: unknown; label?: unknown } | null | undefined)
+const THUMB_W = 680
+async function cardPic(id: string) {
+  const r = (await rpc('popupFile', { id: `${id}-pic`, n: 0 }).catch((e: Error) => console.warn(`alert ${id}: no picture (${e.message})`))) as { image?: string } | undefined
+  const img = r?.image ? nativeImage.createFromDataURL(r.image) : undefined
+  const c = cards.find(x => x.key === `alert:${id}`)
+  if (!c || !img || img.isEmpty()) return
+  c.thumb = (img.getSize().width > THUMB_W ? img.resize({ width: THUMB_W, quality: 'good' }) : img).toDataURL()
+  sendCards()
+}
+// its thumbnail clicked: Laki forward with the whole picture in its window (useDaemon's onAlertPic), the card still waiting
+ipcMain.on('ask-pic', (e, key: unknown) => {
+  const c = cardOf(e, key)
+  if (!c?.pic || !win || win.isDestroyed()) return
+  app.focus({ steal: true })
+  show(c.tab || undefined)
+  win.webContents.send('alert-pic', c.key.slice(6))
+})
 export let cards: Card[] = []
 let cardN = 0
 export let cardWin: BrowserWindow | null = null
@@ -229,13 +251,13 @@ ipcMain.on('ask-size', (e, h: unknown) => {
   if (!cardWin!.isVisible()) cardWin!.showInactive()
 })
 // a choice: its menu answered as the notification's would be; refused (it moved on): said on the card
-ipcMain.handle('ask-act', async (e, key: unknown, i: unknown, say: unknown) => { // say: B12: a no's words
+ipcMain.handle('ask-act', async (e, key: unknown, i: unknown, say: unknown) => { // say: B12: a no's words; U57: an alert's note
   const c = cardOf(e, key)
   const a = c && typeof i === 'number' ? c.actions[i] : undefined
   if (!c || !a) return
   if (c.heard) unheard() // a click: the spoken answer waiting on it doesn't go
   try {
-    if (a.alert) await rpc('alertAnswer', { id: a.alert.id, choice: a.alert.choice })
+    if (a.alert) await rpc('alertAnswer', { id: a.alert.id, choice: a.alert.choice, ...(c.note && typeof say === 'string' && { note: say }) })
     else if (a.flow) await rpc('flowAnswer', a.flow)
     else await rpc('answer', answerCall(c.tab, a, say))
     if (inboxSender(e)) (inboxList = inboxList.filter(x => x !== c)), sendInbox()

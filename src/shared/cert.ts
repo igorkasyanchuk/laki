@@ -25,6 +25,8 @@ export function isLocalOrPrivateHost(hostname: string): boolean {
   const first = /^\[([\da-f]{4}):/.exec(h)?.[1] // fc00::/7, fe80::/10: four digits, or it's another one
   return !!first && (/^f[cd]/.test(first) || /^fe[89ab]/.test(first))
 }
+// U52: a dev server's page: this Mac's or a private address's, http or https (never a site, nor one's name before an @)
+export const isDevUrl = (url: string) => URL.canParse(url) && (u => /^https?:$/.test(u.protocol) && !u.username && !u.password && isLocalOrPrivateHost(u.hostname))(new URL(url))
 export function certAsk(url: string, error: string, c: { fingerprint: string; subjectName: string; issuerName: string; validStart: number; validExpiry: number }): CertAsk | undefined {
   const why = WHY[kind(error)]
   if (!why || !URL.canParse(url) || !c.fingerprint) return undefined

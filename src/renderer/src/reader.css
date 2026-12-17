@@ -23,7 +23,7 @@
 .rd-tool-fail { color: var(--error); }
 /* claude's thinking summary: a folded grey line, its words muted under it */
 .rd-thought { font-size: var(--fs-2); color: var(--muted); padding-left: var(--sp-3); border-left: 1.5px solid color-mix(in srgb, var(--muted) 32%, transparent); }
-.rd-thought > summary { cursor: pointer; width: fit-content; } .rd-thought > summary:hover { color: var(--fg); }
+.rd-thought > summary { cursor: pointer; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rd-thought-peek { opacity: 0.75; } html.away .rd-thought .ai-shimmer { animation: none; mask-image: none; } .rd-thought > summary:hover { color: var(--fg); }
 .rd-thought > .md { margin-top: var(--sp-2); color: var(--muted); }
 .rd-tool > summary .rd-tool-pill::after { content: ' ▾'; } .rd-tool[open] > summary .rd-tool-pill::after { content: ' ▴'; } /* a run of tool calls opens to each */
 .rd-kid-report { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-4); border-left: 2px solid var(--line); color: var(--fg); } /* #2: a codex subagent's report */
@@ -129,9 +129,15 @@
 /* V10: a tool call's pill trimmed to its capitals (styles.css' V21), its height kept */
 @supports (text-box: trim-both cap alphabetic) { .rd-tool-pill { text-box: trim-both cap alphabetic; padding-block: calc(1px + (1lh - 1cap) / 2); } }
 
-/* U38: another tab of the workspace at work while this one is idle: a line over the box, a click goes to it */
-.rd-pulse { display: flex; align-items: center; gap: var(--sp-2); max-width: var(--rd-measure); width: calc(100% - 40px); height: var(--h-s); margin: 0 auto; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--fg); font-size: var(--fs-1); }
-.rd-pulse[data-tone='waiting'] { border-color: color-mix(in srgb, var(--waiting) 55%, var(--line)); }
+/* U38: another tab of the workspace at work while this one is idle: the box's first row (V39), a click goes to it */
+.rd-box:has(> .rd-pulse) { flex-wrap: wrap; row-gap: var(--sp-1); } .rd-box:has(> .rd-pulse) textarea { min-width: 0; }
+.rd-pulse { order: -2; flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-s); margin-left: calc(var(--sp-2) - var(--sp-4)); padding: 0 var(--sp-4); border: 0; border-radius: calc(min(var(--r-pill), 23px) - var(--sp-2)) calc(min(var(--r-pill), 23px) - var(--sp-2)) var(--r-s) var(--r-s); background: none; color: var(--fg); font-size: var(--fs-1); }
 .rd-pulse:hover { background: var(--hover); }
 .rd-pulse b { font-weight: 600; white-space: nowrap; }
 .rd-pulse-last { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); text-align: left; }
+/* F39: what its agent showed you, under its call */
+.rd-shown { display: flex; align-items: center; gap: var(--sp-4); width: fit-content; max-width: 100%; box-sizing: border-box; margin: var(--sp-2) 0 var(--sp-4); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); }
+.rd-shown-pic { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-s); }
+.rd-shown-name { flex: 0 1 auto; display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.rd-shown-says { flex: 1; display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; } .rd-shown-title { font-weight: 600; }
+.rd-shown > .link { flex: none; }

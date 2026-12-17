@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { tools } from '../src/shared/tools.ts'
+import { fresh, sleep, until } from './helpers.ts'
 
 const codexCfg = (args: string[], key: string) => args.filter((a, i) => args[i - 1] === '-c' && a.startsWith(`${key}=`)).map(a => a.slice(key.length + 1))
 
@@ -32,6 +33,12 @@ test("Max subagents at once: Settings', a profile's, then a tab's own; claude's 
   await rig.rpc('presetSave', { name: 'codex', set: { args: '-c agents.max_threads=9' } })
   await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
   assert.deepEqual(codexCfg((await started('codex', 2)).args, 'agents.max_threads'), ['9'])
+  // A48: an orchestrator's own, over MCP (its tools, the daemon's answer): a tab's, a workspace's
+  const tool = (name: string, args: object) => tools((m, o) => rig.rpc(m, o)).find(x => x.name === name)!.run(args)
+  await tool('laki_new_tab', { ws: ws.id, prompt: 'look', preset: 'claude', subagents: 4 })
+  assert.equal((await started('claude', 5)).env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '4')
+  await tool('laki_new_workspace', { project: p.id, prompt: 'build', preset: 'claude', subagents: 6 })
+  assert.equal((await started('claude', 6)).env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '6')
   for (const n of [0, 51, 1.5]) await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', subagents: n }), /Max subagents at once/)
   await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'gemini', subagents: 2 }), /no limit on its subagents/)
   await assert.rejects(rig.rpc('settingsSet', { subagents: { claude: 0 } }), /Max subagents at once/)
@@ -52,6 +59,21 @@ test("Compact in the background: features.async_compaction for a codex that list
   await rig.rpc('settingsSet', { codexCompact: false })
   const off = await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
   assert.deepEqual(codexCfg((await until(() => rig.fakeLog().find((l: any) => l.bin === 'codex' && l.tab === off.id), 'off')).args, 'features.async_compaction'), [], 'off')
+})
+
+test('R67: a codex too slow or failing at first is asked again after a while, on the side: the switch works without a restart', async t => {
+  const rig = await fresh(t, { env: { LAKI_PROBE_AGAIN_MS: '400' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const real = join(import.meta.dirname, 'fakes/codex') // the rig's fake, behind one whose first answer is an error
+  writeFileSync(join(rig.home, 'bin', 'codex'), `#!/bin/sh\nif [ "$1" = features ]; then echo x >> "$HOME/asked"; [ "$(wc -l < "$HOME/asked")" -gt 1 ] || exit 1; echo 'async_compaction         under development  false'; exit 0; fi\nexec '${real}' "$@"\n`, { mode: 0o755 })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
+  const argsOf = async (tab: string) => (await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find((l: any) => l.bin === 'codex' && l.tab === tab), tab) as any).args
+  assert.deepEqual(codexCfg(await argsOf((await rig.tab(ws.id)).id), 'features.async_compaction'), [], 'not known yet')
+  await sleep(450)
+  assert.deepEqual(codexCfg(await argsOf((await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })).id), 'features.async_compaction'), ['true'])
+  await sleep(450)
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
+  assert.equal(readFileSync(join(rig.home, 'asked'), 'utf8'), 'x\nx\n', 'an answer is kept')
 })
 
 test("Show thinking: claude's settings file asks for summaries; the Reader's read has them folded in, any other read goes without", async t => {

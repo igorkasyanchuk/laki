@@ -21,6 +21,9 @@ import { ask, type MenuItem } from './ui'
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|tiff?|bmp)$/i // what Copy puts on the clipboard as a picture (main's PICS)
 const PLAIN = /\.(md|markdown|txt|log|json|jsonl|ya?ml|toml|csv|tsv|xml|html?|css|svg|[cm]?[jt]sx?|py|rb|go|rs|sh|sql|diff|patch)$/i // Copy text: files that are text
 
+// U61: a file can go to your phone: from this Mac's window, Telegram or Slack set up and on
+export const phoneOn = (v: View | null) => !!bridge && ((t => !!t?.token && !!t.user && !t.off)(v?.telegram) || (s => !!s?.token && !!s.users?.length && !s.off)(v?.slack))
+
 export type PanelApisIn = Pick<AppBase, 'call' | 'copy' | 'done' | 'earn' | 'extItems' | 'fail' | 'openFile' | 'openMenu' | 'setArtView' | 'setDialog' | 'settings' | 'tabByWs' | 'toast'> & {
   base: string | null // the daemon's address, for the viewer's frame ('': the page's own, remote access)
   fileMenu: AppCtx['fileMenu']
@@ -167,11 +170,18 @@ export function panelApisOf(r: PanelApisIn) {
       ...(bridge?.copyFile ? [{ label: 'Copy', icon: 'copy', key: 'c', sub: PICTURE.test(path) ? 'The picture' : 'The file: paste it in Finder, Slack or mail', run: () => void bridge!.copyFile!(full).then(k => (k === 'missing' ? toast(`${path} is gone`) : done(k === 'image' ? 'Picture copied' : 'File copied')), fail) } as MenuItem] : []),
       ...(PLAIN.test(path) ? [{ label: 'Copy text', icon: 'copy', key: 't', run: () => void api.call<FileContent>('fileRead', { ws: w.id, path, storage: true }).then(c => (c.text === undefined ? toast(`${path} isn't text`) : c.cut ? toast(`${path} is too big to copy as text: Copy puts the file itself there`) : copy(c.text)), fail) } as MenuItem] : []),
       { label: 'Copy path', icon: 'copy', key: 'p', run: () => copy(full) },
+      ...(phoneOn(view) && !w.host ? [{ label: 'Send to phone', icon: 'phone', sub: 'To your Telegram or Slack, while quiet too', run: () => void sendPhone(w, full) } as MenuItem] : []),
       ...(!w.host ? [{ label: 'Add to prompt', icon: 'plus', sub: "Its path in the agent's prompt: it reads the file", run: () => void panelApi(w).toPrompt(`${full} `).catch(fail) } as MenuItem] : []),
       ...extItems('file', w, { ws: w.id, file: path, storage: true }, path), // its file actions, on the artifact
     ]
   }
+  // U61: one of a workspace's files to your phone, as you (phoneFile.ts byUser); where it went, or why not, as a toast
+  const sendPhone = (w: WorkspaceView, path: string) =>
+    api.call<{ sent: string[]; name: string; note?: string; failed?: string[] }>('phoneSend', { ws: w.id, path, byUser: true }).then(
+      r => done([`${r.name} sent to ${r.sent.join(' and ')}`, r.note, ...(r.failed ?? [])].filter(Boolean).join('. ')),
+      fail,
+    )
   // an artifact's folder in Finder ('': the storage folder): open-path would open a document in its app
   const revealArt = (w: WorkspaceView, path: string) => void bridge?.openPath?.(`${w.storage}/${path.replace(/\/?[^/]*$/, '')}`)
-  return { artMenu, artPage, asFile, inBrowser, inViewer, openArt, panelApi, revealArt, reviewApi }
+  return { artMenu, artPage, asFile, inBrowser, inViewer, openArt, panelApi, revealArt, reviewApi, sendPhone }
 }

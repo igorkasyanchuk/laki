@@ -2,15 +2,17 @@
 // path, inside what the caller may show. An agent: its own workspace's and its workers' worktree and storage folder; a
 // bot and Laki AI: what their chat may draw (botWork.ts mediaRoots). Never an SSH host's, an archived or a Recording
 // mode's hidden workspace, nor git's folder, an .env, a secret's file, the vault or kept chats, however the case is
-// written, nor by a link that leads out. One that's refused and one that isn't there say the same, and no answer names a
+// written, nor a key or a sign-in of your home folder (S53: a Terminals agent's folder is ~), nor by a link that leads out. One that's refused and one that isn't there say the same, and no answer names a
 // path the caller didn't. Checked as it's shown and again as it's read (a link may have changed meanwhile). You, from
 // your own terminal, may show every file (showCards.ts)
 import { realpathSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import type { ShowKind } from '../shared/showQueue.ts'
+import { AGENT_WRITES, LINUX_SECRET_HOME, SECRET_FILES, SECRET_HOME } from '../shared/wrap.ts'
 import { mediaRoots } from './botWork.ts'
 import { state } from './core.ts'
+import { dir } from './dir.ts'
 import { hidden } from './phone.ts'
 
 export type ShowCaller = { ws: string } | { chat: string } // an agent's workspace; a bot's or Laki AI's chat
@@ -25,6 +27,15 @@ export const kindOfFile = (path: string): ShowKind => KINDS.find(([re]) => re.te
 // never shown, whatever the disk calls it (macOS's doesn't mind the case); in a storage folder nothing hidden, nor chats/
 export const showDenied = (rel: string, storage: boolean) =>
   rel.split(/[\\/]+/).filter(Boolean).some((s, i) => /^\.(git|env.*|laki-secrets|vault)$/i.test(s) || (storage && (s.startsWith('.') || (i === 0 && /^chats$/i.test(s)))))
+// S53: what a sandboxed agent may not read either (shared/wrap.ts), by its real path: keys and sign-ins under home
+// (~/.ssh, ~/.kube, a browser's profile, an agent's auth.json); a registry's, git's or docker's password file wherever
+// it is (a project's .npmrc); and Laki's data folder (its token), but for a worktree or a storage folder in it
+const SIGN_INS = /^(auth|oauth_creds|\.credentials|\.claude)\.json$/i
+export function secretPath(path: string, root: string) {
+  const [low, at, home, data] = [path, root, real(homedir()) ?? homedir(), real(dir) ?? dir].map(p => p.toLowerCase()) // a realpath keeps the case it was asked with
+  const under = (rel: string) => within(join(home, rel.toLowerCase()), low)
+  return [...SECRET_HOME, ...LINUX_SECRET_HOME].some(under) || SECRET_FILES.some(f => low.endsWith(`/${f}`)) || (SIGN_INS.test(basename(path)) && Object.values(AGENT_WRITES).flat().some(under)) || (within(data, low) && (at === data || !within(data, at)))
+}
 
 const real = (p: string) => {
   try {
@@ -52,7 +63,7 @@ export function showFile(by: ShowCaller, ref: unknown, ws?: string /* only this 
     const path = real(at)
     // the deepest root that holds it: a storage folder may be in a worktree
     const r = path && roots.filter(x => within(x.at, path)).sort((a, b) => b.at.length - a.at.length)[0]
-    if (!r || showDenied(relative(r.at, path), !!r.storage)) continue
+    if (!r || showDenied(relative(r.at, path), !!r.storage) || secretPath(path, r.at)) continue
     const st = statSync(path, { throwIfNoEntry: false })
     if (!st?.isFile() && !st?.isDirectory()) continue
     return { root: r.at, path, rel: relative(r.at, path), kind: st.isDirectory() ? 'folder' : kindOfFile(path), ...(r.ws && { ws: r.ws }), ...(r.wt && { wt: true as const }) }

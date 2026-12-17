@@ -38,6 +38,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const q = JSON.stringify
   const hasText = (sel: string, words: string) => js<boolean>(`[...document.querySelectorAll(${q(sel)})].some(e => e.textContent.includes(${q(words)}))`)
   const clickText = (sel: string, words: string) => js(`[...document.querySelectorAll(${q(sel)})].find(e => e.textContent.includes(${q(words)}))?.click()`)
+  // a tab's chat as the Reader or as its terminal: the bar's switch, or ⋯'s item on a phone held upright
+  const readAs = async (as: 'Reader' | 'terminal') => {
+    const sw = `.reader-switch button:${as === 'Reader' ? 'last' : 'first'}-child`
+    if (await has(sw)) return click(sw)()
+    await click('.ws-more')()
+    await nap(300)
+    return (await hasText('.menu .menu-item', `Show as ${as}`)) ? clickText('.menu .menu-item', `Show as ${as}`) : key('Escape')()
+  }
   const ctx = (sel: string) => js(`(e => e && e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: e.getBoundingClientRect().x + 12, clientY: e.getBoundingClientRect().y + 6 })))(document.querySelector(${q(sel)}))`)
   const typeIn = (sel: string, text: string) => js(`(e => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${q(text)}); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(sel)}))`)
   const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -100,6 +108,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   }
   const cart = () => readFileSync(join(ws.cart.path, 'src/cart.js'), 'utf8')
   const checkout = () => join(ws.co.path, 'src/checkout.js')
+  // one that asks for an answer has it in shownAnswer. The one before it closed, no page over the window, no key just pressed (it'd be a card)
+  let shownAnswer: Promise<unknown> = Promise.resolve()
+  const agentShows = async (o: object) => {
+    for (let i = 0; i < 20 && (await has('.shown-modal')); i++) await click('.shown-modal .widget-modal-head button[aria-label^="Close"]')(), await nap(150)
+    await key('Escape')()
+    ws.cart ??= await named('fix-cart-total')
+    await nap(1600)
+    const tab = (await rpc<{ tabs: { id: string; workspace: string; kind: string }[] }>('state')).tabs.find(t => t.workspace === ws.cart.id && t.kind === 'agent')?.id
+    shownAnswer = rpc('popupShow', { ...o, from: { ws: ws.cart.id, tab } }, 60_000)
+    if (!('form' in o)) await shownAnswer
+    else shownAnswer.catch(() => {}) // its step says what came
+  }
   const steps: [string, (() => Promise<unknown>) | null, string | (() => Promise<boolean>)][] = [
     // a row's words all or nothing: none visible shows under 8 characters before its ellipsis (styles.css .need-row-line)
     ['projects', null, async () => (await has('.sidebar .ws')) && js<boolean>("[...document.querySelectorAll('.need-row-last')].every(e => { const box = e.closest('.need-row-line')?.getBoundingClientRect(); const r = e.getBoundingClientRect(); return !box || !r.width || r.top >= box.bottom - 1 || e.scrollWidth <= e.clientWidth || e.clientWidth / (e.scrollWidth / e.textContent.length) >= 8 })")],
@@ -110,7 +130,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // sits inside the screen at the prompt; off again for the rest
     ['term-cursor', async () => (await rpc('settingsSet', { termCursorGlide: true }), await js("document.querySelector('.pane.active .xterm-helper-textarea')?.focus()")), () => js<boolean>("(() => { const c = document.querySelector('.pane.active .term-cursor'); const s = document.querySelector('.pane.active .xterm-screen'); if (!c || c.hidden || !s) return false; const r = c.getBoundingClientRect(), b = s.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && document.activeElement?.classList.contains('xterm-helper-textarea') })()")],
     ['term-cursor-off', () => rpc('settingsSet', { termCursorGlide: false }), () => js<boolean>("!document.querySelector('.term-cursor')")],
-    ['reader', async () => ((await has('.app.narrow .sidebar')) && (await key('Escape')()), await click('.reader-switch button:last-child')()), '.reader'], // a phone's drawer (Needs you's) shut first
+    ['reader', async () => ((await has('.app.narrow .sidebar')) && (await key('Escape')()), await readAs('Reader')), '.reader'], // a phone's drawer (Needs you's) shut first
     // the AI button: in the status bar by default; floated again from its right click, it's off the Reader's Send (U2);
     // its – puts it back
     ['fab-apart', () => pick('.sb-ai', 'Float the button again'), () => apart('.ai-fab', '.rd-box button.primary')],
@@ -145,6 +165,37 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['settings-shell', link('laki://settings/terminal?spot=Shell'), () => js<boolean>(`[...document.querySelectorAll('.settings-main select')].some(s => s.options[0]?.textContent.startsWith('Your login shell') && s.options[s.options.length - 1].value === '…')`)],
     // Settings › Notifications: an old link to a setting General held lands there, its table drawn (6 rows and more)
     ['settings-notify', link('laki://settings/general?spot=Quiet'), async () => (await hasText('.settings-nav > button.on', 'Notifications')) && (await js<number>("document.querySelectorAll('.nt-table tbody tr').length")) >= 6],
+    // every section of Settings, its rows that fold open and the talk key's drawn: nothing past its card nor over the next
+    // (sticks, below), at this width and in a narrow window with a wide font (Quiet's Start and Speak's Try ran past it)
+    ['settings-fit', async () => {
+      const was = (await rpc<View>('state')).settings
+      const bad: string[] = []
+      try {
+        for (const [wd, font] of [[1440, was.uiFont ?? ''], [1000, 'Menlo']] as const) {
+          await js("document.querySelector('.settings-page button[aria-label^=\"Close\"]')?.click()") // opened after: the page keeps the settings it opened with
+          await waitFor(async () => !(await has('.settings-page')), 'Settings closed')
+          await rpc('settingsSet', { talkOn: true, talkKey: '⌃⌥⇧⌘F19', uiFont: font, voice: { ...was.voice, engine: 'cloud' } }) // a key no one presses
+          await size(wd, 900)
+          await link('laki://settings')()
+          await waitFor(() => has('.settings-nav > button.on'), 'Settings')
+          const names = await js<string[]>("[...document.querySelectorAll('.settings-nav > button')].map(b => b.textContent.trim())")
+          for (const [i, name] of names.entries()) {
+            await js(`document.querySelectorAll('.settings-nav > button')[${i}]?.click()`)
+            await nap(250)
+            await js("document.querySelectorAll('.settings-main details').forEach(d => (d.open = true)); document.querySelectorAll('.settings-main [aria-expanded=\"false\"]:not([aria-haspopup])').forEach(b => b.click())")
+            await nap(200)
+            if (name.startsWith('Voice') && !(await hasText('.settings-main button', 'Try'))) bad.push(`${name}: the talk key's rows aren't drawn`)
+            const past = await sticks()
+            const wide = await js<number>("(m => (m ? m.scrollWidth - m.clientWidth : 0))(document.querySelector('.settings-main'))")
+            bad.push(...past.map(p => `${name} at ${wd}: ${p}`), ...(wide > 1 ? [`${name} at ${wd}: ${wide}px wider than the window`] : []))
+          }
+        }
+      } finally {
+        await rpc('settingsSet', { talkOn: was.talkOn ?? false, talkKey: was.talkKey ?? '', uiFont: was.uiFont ?? '', voice: was.voice ?? {} })
+        await size(1440, 900)
+      }
+      if (bad.length) throw new Error(bad.join('; '))
+    }, '.settings-page'],
     // Settings › Security: What's open drawn first, a profile that never asks in it (yolo, made for the shot, gone at
     // the next step) with its Change it
     ['settings-security', async () => (await rpc('presetSave', { name: 'yolo', add: true, set: { agent: 'claude', args: '--dangerously-skip-permissions' } }), await link('laki://settings/security')()), async () => (await hasText('.settings-nav > button.on', 'Security')) && (await hasText('.settings-main .open-row', 'Profile yolo'))],
@@ -387,7 +438,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await botSays(helper.bot, 'Before and after:\n\n![before](before.png)\n![after](after.png)\n\n![the flow](demo.mp4)')
       await waitFor(() => js<boolean>("document.querySelectorAll('.ai-answer .ai-media-pic img').length >= 2 && !!document.querySelector('.ai-answer .ai-media-video')"), 'two thumbnails and a video card')
       await click('.ai-answer .ai-media-pic')()
-    }, () => js<boolean>("!!document.querySelector('.modal .art-big img') && !document.querySelector('.ai-answer .ai-media-video video')")],
+    }, () => js<boolean>(`(a => !!a?.querySelector('img') && !document.querySelector('.ai-answer .ai-media-video video') && ['', 'lp-big'].every(c => { // the terminal's larger picture too: both in the window's middle, whole
+      if (c) a.classList.add(c)
+      const r = a.closest('.modal').getBoundingClientRect()
+      return (c && a.classList.remove(c)), r.top > 0 && Math.abs(r.top - (innerHeight - r.bottom)) < 3
+    }))(document.querySelector('.modal > .art-big'))`)],
     // F15: laki-ui blocks in a bot's answer drawn with the UI kit: a stats row and a bars chart
     ['bots-ui', async () => {
       if (!helper) throw new Error('bots-work made no bot')
@@ -1087,6 +1142,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['history-close', key('Escape'), async () => !(await has('.menu-seg'))],
     // Bots' list like the sidebar's rows, no × and no room kept past the lights (Page's close, flush); pinned on top and
     // on the rail; its Memory tab; ⋯ › Settings' tabs
+    // @ in its box: the list, the lit row moved twice (a scroll call's Promise, kept as an effect's cleanup, took the page
+    // down on the second), then shut with Esc
+    ['bot-at', async () => {
+      const box = '.bots-page .ai-composer textarea'
+      const press = (k: string) => js(`document.querySelector(${q(box)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, bubbles: true, cancelable: true }))`)
+      const type = (t: string) => js(`(e => { e.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ${q(t)}); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(box)}))`)
+      await type('@')
+      await waitFor(() => has('.bots-page .pi-complete .pi-row.on'), 'the @ list')
+      for (const k of ['ArrowDown', 'ArrowDown', 'Escape']) await press(k), await nap(150)
+      await type('')
+    }, async () => (await has('.bots-page .ai-composer textarea')) && !(await has('.pi-complete'))],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
     ['bot-settings', () => clickText('.bot-bar [role=tab]', 'Settings'), () => hasText('.bot-parts [role=tab]', 'Runs with')], // a tab of its own
@@ -1148,6 +1214,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await rpc('settingsSet', { sideRight: true })
     }, () => js<boolean>("(() => { const r = document.querySelector('.rail')?.getBoundingClientRect(), m = document.querySelector('.main')?.getBoundingClientRect(); return !!document.querySelector('.app.side-right') && !!r && !!m && r.left >= m.right - 1 && !!document.querySelector('.pane.active .xterm[data-kept]') })()")],
     ['side-right-off', () => rpc('settingsSet', { sideRight: false }), () => js<boolean>("(() => { const r = document.querySelector('.rail')?.getBoundingClientRect(), m = document.querySelector('.main')?.getBoundingClientRect(); return !document.querySelector('.app.side-right') && !!r && !!m && r.right <= m.left + 1 && !!document.querySelector('.pane.active .xterm[data-kept]') })()")],
+    // E15: an agent's windows (laki_show: Shown.tsx, ShownBody.tsx): a picture, two compared, the UI kit's table, a form
+    // whose answer the daemon gets as it's typed
+    ['show-image', () => agentShows({ title: 'The cart, fixed', files: ['cart-after.png'] }), () => js<boolean>("!!document.querySelector('.shown-modal .art-big img') && !!document.querySelector('.shown-modal button[aria-label^=\"Draw and reply\"]') && (r => Math.abs(r.top - (innerHeight - r.bottom)) < 3)(document.querySelector('.shown-modal').getBoundingClientRect())")], // F38: the app's own button; in the window's middle
+    ['show-compare', () => agentShows({ title: 'Before and after', files: ['cart-before.png', 'cart-after.png'], compare: true }), () => js<boolean>("document.querySelectorAll('.shown-modal .img-cmp-stack img').length === 2")],
+    ['show-files', () => agentShows({ title: 'Two of them', files: ['cart-before.png', 'cart-after.png'] }), () => js<boolean>("document.querySelectorAll('.shown-modal .shown-thumbs > button img').length === 2")],
+    ['show-ui', () => agentShows({ title: 'Open PRs', ui: { ui: { type: 'table', each: 'rows', columns: [{ title: 'PR', value: '#{{n}}' }, { title: 'Title', value: '{{title}}' }] }, data: { rows: [{ n: 57, title: 'Dark mode' }, { n: 63, title: 'One-page checkout' }] } } }), () => js<boolean>("!!document.querySelector('.shown-modal .shown-ui > *')?.shadowRoot?.querySelector('table')")],
+    ['show-form', () => agentShows({ title: 'Which look?', form: { properties: { copies: { type: 'integer', title: 'Copies', description: 'How many to print', minimum: 1, maximum: 9 }, look: { title: 'Look', options: [{ value: 'a', label: 'Calm', text: 'As it was', image: 'cart-before.png' }, { value: 'b', label: 'Bold', image: 'cart-after.png' }] } }, required: ['copies', 'look'] } }), '.shown-modal .shown-form .shown-card img'],
+    ['show-form-sent', async () => {
+      await typeIn('.shown-modal .shown-form input[type=number]', '3')
+      await js("document.querySelectorAll('.shown-modal .shown-card input')[1].click()")
+      await nap(450) // a click right after it came up answers nothing
+      await click('.shown-modal .shown-foot button.primary')()
+    }, async () => !(await has('.shown-modal')) && q(await shownAnswer) === q({ ...(await shownAnswer as object), values: { copies: 3, look: 'b' } })],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {
@@ -1240,7 +1319,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (await has('.full-review')) await clickText('.tab-list > .tab[data-gi]', 'claude')
       ws.cart ??= await named('fix-cart-total')
       await click(row(ws.cart.id))()
-      await click('.reader-switch button:first-child')()
+      await readAs('terminal')
     }
     // every wide one first: a phone's row click hides the sidebar and the rail, which a wide page then lacks
     // macOS's Increase contrast emulated (prefers-contrast: more, through the DevTools protocol): the main pages again,
@@ -1307,6 +1386,35 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     for (const v of document.querySelectorAll('.fr-viewed')) for (const e of [v, ...v.children]) if (!e.classList.contains('grow') && e.scrollWidth > e.clientWidth + 1) layout.push("Review's file list head: " + name(e) + ' ' + (e.scrollWidth - e.clientWidth) + 'px past its width')
     return { clipped: [...new Set(clipped)].slice(0, 20), over: [...new Set(over)].slice(0, 20), layout }
   })()`)
+  // after every step: a control drawn past the card it's in, or over the one beside it (Settings' Quiet and Try were), in
+  // sight, or cut in half by its box. Not one placed there (absolute: a badge, a card's ×) nor one a scroller cuts
+  const sticks = () => js<string[]>(`(() => {
+    const seen = e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+    const name = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') + ' "' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30) + '"'
+    const set = (e) => /absolute|fixed|sticky/.test(getComputedStyle(e).position)
+    const out = new Set()
+    const all = [...document.querySelectorAll('button, select, input, textarea')].filter(e => !e.closest('.xterm, svg, .react-flow') && seen(e) && e.getBoundingClientRect().width > 0)
+    for (const e of all) {
+      const r = e.getBoundingClientRect()
+      for (let p = e.parentElement, c = e; p && p !== document.body; c = p, p = p.parentElement) {
+        if (set(c)) break
+        const cs = getComputedStyle(p), b = p.getBoundingClientRect()
+        // cut by its box: half a button in sight (a scroller's, or one wholly out of it, isn't)
+        if (/hidden|clip/.test(cs.overflowX) && r.left < b.right - 4 && r.right > b.right + 4) out.add(name(e) + ' cut ' + Math.round(r.right - b.right) + 'px by ' + name(p).split(' "')[0])
+        if (cs.overflowX !== 'visible') break
+        if (cs.display === 'contents' || cs.display === 'inline' || !(parseFloat(cs.borderRightWidth) > 0 && cs.borderRightStyle !== 'none')) continue
+        const by = Math.round(Math.max(r.right - b.right, b.left - r.left))
+        if (by > 1) out.add(name(e) + ' ' + by + 'px past ' + name(p).split(' "')[0])
+        break
+      }
+      for (let n = e.nextElementSibling; n; n = n.nextElementSibling) {
+        if (!n.matches('button, select, input, textarea') || !seen(n) || set(e) || set(n)) continue
+        const q = n.getBoundingClientRect(), w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top)
+        if (w > 3 && h > 3) out.add(name(e) + ' over ' + name(n) + ' by ' + Math.round(w) + 'px')
+      }
+    }
+    return [...out].slice(0, 10)
+  })()`)
   const out: { name: string; ok: boolean; ms: number; why?: string; facts?: { clipped: string[]; over: string[]; layout: string[] } }[] = []
   // E8: the page's start to its first sidebar row painted (main.tsx' mark): what a lazy page saves shows here
   const first = await js<number>("performance.getEntriesByName('laki-sidebar')[0]?.startTime ?? -1").catch(() => -1)
@@ -1329,6 +1437,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     await new Promise(r => setTimeout(r, 250)) // drawn
     const png = join(dir, sheet.length ? `${name}.png` : `${String(i + 1).padStart(2, '0')}-${name}.png`)
     writeFileSync(png, (await w.webContents.capturePage()).toPNG()) // a failed one's too: what it showed
+    // one on its way in (a spring, a page half drawn) is where it belongs a moment later
+    if (!why && !sheet.length && (await sticks().catch(() => [])).length) await nap(500), (why = (await sticks().catch(() => [])).join('; ') || undefined)
     out.push({ name, ok: !why, ms: Date.now() - at, ...(why && { why }), ...(sheet.length && { facts: await facts().catch(() => undefined) }) })
     writeFileSync(join(dir, 'result.json'), JSON.stringify(out, null, 2)) // so far: a window killed midway shows where
     if (/(^|-)(palette|get-started|ship-sheet)$/.test(name)) await key('Escape')()

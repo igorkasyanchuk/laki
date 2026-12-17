@@ -91,6 +91,12 @@ export class CmdMarks<M extends Marker> {
   }
 }
 
+// U53: its bar in the window: from its prompt to the last row it printed (BAR_MAX at most), and what it says: how it ended
+// and how long it took (ms: unset for one the window didn't see start)
+const BAR_MAX = 200
+export const barRows = (c: Cmd) => Math.min(BAR_MAX, Math.max(1, c.end && !c.end.isDisposed ? c.end.line + (c.part ? 1 : 0) - c.at.line : (c.out?.line ?? c.at.line) - c.at.line))
+export const barTip = (c: Cmd, ms?: number) => (!c.end ? 'At work' : [c.exit === undefined ? 'Ended' : `Exit ${c.exit}`, ms !== undefined && (ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`), 'right-click to copy its output'].filter(Boolean).join(' · '))
+
 type Rows = { length: number; getLine(i: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined }
 // rows from..to (not to itself) as text, a wrapped line as one
 export function rowsText(b: Rows, from: number, to: number): string[] {

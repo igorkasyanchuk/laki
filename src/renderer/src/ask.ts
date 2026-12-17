@@ -19,7 +19,7 @@ import { recordMic, wavB64 } from './voiceRec'
 import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
 type Action = { text: string; label?: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
-type Card = { to?: string; click?: boolean; peek?: Peek; safe?: boolean; reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; secret?: string; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
+type Card = { pic?: string; thumb?: string; progress?: { at: number; label?: string }; note?: true; to?: string; click?: boolean; peek?: Peek; safe?: boolean; reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; secret?: string; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
 type Bridge = {
   ask: {
     onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum, cycle?: string) => void): void
@@ -29,6 +29,7 @@ type Bridge = {
     close(key: string): void
     closeAll(): void
     open(key: string, risk?: boolean /* its risk line's file, in Changes (U44) */): void
+    pic(key: string): void
     newTask(text: string): void
     usage(): void
     quiet(minutes: number): void
@@ -241,6 +242,28 @@ function replyTo(c: Card) {
   document.querySelector<HTMLInputElement>('.reply input')?.focus()
 }
 
+// U57: a laki alert's picture, small (a click: the whole one in Laki's window, the card still waiting), and how far it is
+function picEl(c: Card) {
+  const b = el('button', c.thumb ? '' : c.pic, 'pic') as HTMLButtonElement
+  b.type = 'button'
+  b.title = `${c.pic}: open it in Laki`
+  if (c.thumb) b.append(Object.assign(document.createElement('img'), { src: c.thumb, alt: c.pic, onload: () => bridge?.size(document.body.scrollHeight) }))
+  b.onclick = () => bridge?.pic(c.key)
+  return b
+}
+function progressEl(p: { at: number; label?: string }) {
+  const row = el('div', '', 'progress')
+  const bar = el('div', '', 'bar')
+  bar.setAttribute('role', 'progressbar')
+  bar.setAttribute('aria-valuenow', String(p.at))
+  bar.setAttribute('aria-label', p.label ?? 'Progress')
+  const fill = el('i')
+  fill.style.width = `${p.at}%`
+  bar.append(fill)
+  row.append(...(p.label ? [el('span', p.label, 'progress-said')] : []), el('span', `${p.at}%`, 'progress-at'), bar)
+  return row
+}
+
 function cardEl(c: Card, voice = false) {
   const box = el('div', '', `card ${c.tone}${seen.has(id(c)) ? '' : ' new'}`)
   box.dataset.key = c.key
@@ -256,6 +279,8 @@ function cardEl(c: Card, voice = false) {
   // a laki alert's words as Markdown (markdownHtml escapes every word); any other card's as written: an ask's command
   // next to its Allow must read as it runs (no * or backslash taken as formatting)
   if (c.body) box.append(c.key.startsWith('alert:') ? Object.assign(el('div', '', 'what md'), { innerHTML: imgsAsLinks(markdownHtml(lineBreaks(c.body))) }) : el('pre', c.body, 'what'))
+  if (c.pic) box.append(picEl(c))
+  if (c.progress) box.append(progressEl(c.progress))
   if (c.explain) box.append(explainEl(c))
   if (c.peek?.risk) box.append(riskEl(c.peek.risk, c.key))
   if (c.peek && peeks.has(c.key)) box.append(peekEl(c.peek))
@@ -278,7 +303,9 @@ function cardEl(c: Card, voice = false) {
       }
       b.onclick = () => go()
       opts.append(b)
-      if (i === noAt(c)) sayWhy(b, opts, `${c.key}\n${c.body}`, go, () => bridge?.size(document.body.scrollHeight))
+      const fit = () => bridge?.size(document.body.scrollHeight)
+      if (c.note) sayWhy(b, opts, `${c.key}\n${a.text}`, go, fit, { tip: 'With a note: your words go with it', label: `${a.text}, with a note`, hint: 'A note with it (optional)', go: 'Send', max: 500 })
+      else if (i === noAt(c)) sayWhy(b, opts, `${c.key}\n${c.body}`, go, fit)
     })
     box.append(opts)
   }

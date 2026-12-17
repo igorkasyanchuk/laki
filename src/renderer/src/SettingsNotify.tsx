@@ -40,7 +40,11 @@ function FocusQuiet({ cli }: { cli: CliApi }) {
       </ol>
       {[true, false].map(on => (
         <div key={String(on)} className="focus-cmd">
-          {!on && <p className="small">3. Add a second automation for <b>When Turning Off</b>, with this line:</p>}
+          {!on && (
+            <ol className="small" start={3}>
+              <li>Add a second automation for <b>When Turning Off</b>, with this line:</li>
+            </ol>
+          )}
           <code>{cmd(on)}</code>
           <button type="button" className="link small" onClick={() => copy(cmd(on))}>
             {copied === cmd(on) ? 'Copied' : 'Copy'}

@@ -420,6 +420,10 @@ export function Elapsed({ since, usual }: { since: number; usual?: number }) {
   return <span className={`elapsed ${over ? 'over' : ''}`}>{over ? shown.slice(1) : shown}</span>
 }
 
+// F36: how long something still waits: "29 min", "40 s" in its last minute
+export function TimeLeft({ to }: { to: number }) {
+  return <span className="elapsed">{useSyncExternalStore(onClock, () => (s => (s < 60 ? `${s} s` : `${Math.ceil(s / 60)} min`))(Math.max(0, Math.ceil((to - clockNow) / 1000))))}</span>
+}
 // seconds left until `to`, ticking
 export function Countdown({ to }: { to: number }) {
   const secs = useSyncExternalStore(onClock, () => Math.max(0, Math.ceil((to - clockNow) / 1000)))

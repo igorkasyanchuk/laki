@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { BOT_KEY, fresh, until } from './helpers.ts'
+import { onlyProjects } from '../src/shared/types.ts'
+import { BOT_KEY, fresh, sleep, until } from './helpers.ts'
 
 test('laki alert: a card for the app (none open: refused); with choices it waits for the pick, a closed one says so', async t => {
   const rig = await fresh(t)
@@ -301,4 +302,117 @@ test('A20: laki_popup: a modal or a popover, no script in it, its choices answer
   assert.equal((await rig.rpc('botSet', { id: bot.id, alerts: 'off' })).alerts, 'off')
   await assert.rejects(rig.rpc('noticeShow', { ...as, text: 'quiet please' }), /is Off on its own/)
   assert.equal((await rig.rpc('botSet', { id: bot.id, alerts: 'notice' })).alerts, undefined) // the default: kept as none
+})
+
+test('U57: a laki alert with a picture, how far it is, and words with its pick', async t => {
+  const rig = await fresh(t)
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'shots' })
+  const from = { ws: w.id, tab: (await rig.rpc('state')).tabs.find((x: any) => x.workspace === w.id).id }
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  writeFileSync(join(w.path, 'a.png'), png)
+  writeFileSync(join(w.path, 'a.txt'), 'x')
+  writeFileSync(join(rig.home, 'out.png'), png)
+  // an agent's: its own workspace's files only, a picture
+  await assert.rejects(rig.rpc('alertShow', { text: 'x', image: join(rig.home, 'out.png'), from }), /not a file you can show|no temp files/)
+  await assert.rejects(rig.rpc('alertShow', { text: 'x', image: 'a.txt', from }), /a PNG or a JPEG/)
+  await assert.rejects(rig.rpc('alertShow', { text: 'x', progress: 'soon', from }), /a number from 0 to 100/)
+  const asked = rig.rpc('alertShow', { text: 'Keep it?', image: 'a.png', progress: '140 Uploading', note: true, choices: ['Keep', 'Change'], from })
+  const ev = await until(() => ws.events.find(e => e.ev === 'alert' && e.text === 'Keep it?'), 'the alert')
+  assert.deepEqual([ev.image.name, ev.image.kind, ev.progress, ev.note], ['a.png', 'image', { at: 100, label: 'Uploading' }, true])
+  assert.match((await rig.rpc('popupFile', { id: `${ev.id}-pic`, n: 0 })).image, /^data:image\/png;base64,/)
+  // closing the whole picture's window answers nothing
+  assert.deepEqual(await rig.rpc('popupAnswer', { id: `${ev.id}-pic` }), { gone: true })
+  await assert.rejects(rig.rpc('alertAnswer', { id: ev.id, choice: 'Keep', note: 'fine\u202Eenif' }), /characters you can't see/)
+  await assert.rejects(rig.rpc('alertAnswer', { id: ev.id, choice: 'Keep', note: 'x'.repeat(501) }), /500 characters/)
+  await rig.rpc('alertAnswer', { id: ev.id, choice: 'Change', note: ' a darker blue ' })
+  assert.deepEqual(await asked, { id: ev.id, choice: 'Change', note: 'a darker blue' })
+  // one that took no note
+  const plain = rig.rpc('alertShow', { text: 'Ship?', choices: ['Ship'], from })
+  const e2 = await until(() => ws.events.find(e => e.ev === 'alert' && e.text === 'Ship?'), 'the plain one')
+  assert.equal(e2.note, undefined)
+  await assert.rejects(rig.rpc('alertAnswer', { id: e2.id, choice: 'Ship', note: 'now' }), /it takes no note/)
+  await rig.rpc('alertAnswer', { id: e2.id, choice: 'Ship' })
+  assert.deepEqual(await plain, { id: e2.id, choice: 'Ship' })
+  // the CLI, in no tab: a path from where it runs; the note on the next line
+  const cli = rig.cli('alert', 'From here?', '--image', join(rig.home, 'out.png'), '--progress', '60', '--note', '--choice', 'Yes')
+  const e3 = await until(() => ws.events.find(e => e.ev === 'alert' && e.text === 'From here?'), "the CLI's")
+  assert.deepEqual([e3.image.name, e3.progress], ['out.png', { at: 60 }])
+  await rig.rpc('alertAnswer', { id: e3.id, choice: 'Yes', note: 'go' })
+  assert.equal((await cli).out.trim(), 'Yes\ngo')
+})
+
+test('F36: the view says which windows wait: one Recording mode hides only that it waits, and a client kept to other projects none of it', async t => {
+  const rig = await fresh(t)
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'secret-work' })
+  const tab = (await rig.rpc('tabNew', { ws: w.id })).id
+  const asked = rig.rpc('popupShow', { title: 'Rotate it?', body: 'x', choices: ['Yes'], from: { tab, ws: w.id } })
+  const up = await until(() => rig.rpc('state').then(v => v.popups?.[0]), 'it waits')
+  assert.deepEqual([up.title, up.tab, up.ws], ['Rotate it?', tab, w.id])
+  await rig.rpc('wsSet', { id: w.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  const hid = (await rig.rpc('state')).popups[0]
+  assert.deepEqual([hid.id, hid.title, hid.ws, hid.hid], [up.id, '', undefined, true])
+  await rig.rpc('settingsSet', { recording: false })
+  const v = await rig.rpc('state')
+  assert.deepEqual(onlyProjects(v, [p.id]).popups?.map(x => x.id), [up.id])
+  assert.deepEqual(onlyProjects(v, ['another']).popups, [])
+  await rig.rpc('popupAnswer', { id: up.id, choice: 'Yes' })
+  assert.equal((await asked).choice, 'Yes')
+  assert.deepEqual((await rig.rpc('state')).popups, [])
+})
+
+test('A46: a window changed in place by its id: two a second at most, its owner’s alone; closed by you: told, never up again; one that waits gets its new choices', async t => {
+  const rig = await fresh(t, { env: { LAKI_ALERTS_A_TAB: '3' } })
+  const ws = await rig.connect()
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const [tab, other] = [(await rig.rpc('tabNew', { ws: w.id })).id, (await rig.rpc('tabNew', { ws: w.id })).id]
+  const show = (o: object, by = tab) => rig.rpc('popupShow', { from: { tab: by, ws: w.id }, ...o })
+  const evs = (id: string) => ws.events.filter(e => e.ev === 'popup' && e.id === id)
+  const { id } = await show({ title: 'Build', body: '0%' })
+  for (let i = 1; i <= 10; i++) {
+    assert.deepEqual(await show({ id, body: `${i * 10}%` }), { id, shown: true, updated: true })
+    await sleep(90)
+  }
+  await until(() => evs(id).at(-1)?.body === '100%', 'the newest')
+  const up = evs(id).slice(1)
+  assert.ok(up.length <= 3, `${up.length} events for 10 changes`) // and past the tab's 3 windows a minute
+  assert.deepEqual([up.at(-1).title, up.at(-1).update, up.at(-1).notify], ['Build', true, undefined], 'what it wasn’t given stays')
+  // another tab's, a made-up one: the same refusal
+  await assert.rejects(show({ id, body: 'x' }, other), /no window \w+ of yours/)
+  await assert.rejects(show({ id: 'made-up', body: 'x' }), /no window made-up of yours/)
+  await assert.rejects(show({ id, body: 'x'.repeat((512 << 10) + 1) }), /512 KB at most/)
+  // closed by you
+  await rig.rpc('popupAnswer', { id })
+  assert.deepEqual(await show({ id, body: 'more' }), { id, closed: true })
+  assert.equal(evs(id).at(-1).body, '100%')
+  // one that only showed asks now: the change waits for the answer; a change of one that waits: its new choices
+  const two = (await show({ title: 'Plan', body: 'one' })).id
+  const asked = show({ id: two, body: 'Which?', choices: ['A', 'B'] })
+  await until(() => rig.rpc('state').then(v => v.popups?.length === 1), 'it waits')
+  await assert.rejects(show({ id: two, choices: [] }), /it waits for an answer/)
+  assert.deepEqual(await show({ id: two, choices: ['B', 'C'], title: 'Plan 2' }), { id: two, shown: true, updated: true })
+  assert.equal((await rig.rpc('state')).popups[0].title, 'Plan 2')
+  // a window that connects now gets it as it is
+  const late = await rig.connect()
+  t.after(() => (ws.close(), late.close()))
+  const got = await until(() => late.events.find(e => e.ev === 'popup' && e.id === two), 'told to the new window')
+  assert.deepEqual([got.title, got.choices, got.update], ['Plan 2', ['B', 'C'], undefined])
+  await assert.rejects(rig.rpc('popupAnswer', { id: two, choice: 'A' }), /not one of its choices/)
+  await rig.rpc('popupAnswer', { id: two, choice: 'C' })
+  assert.equal((await asked).choice, 'C')
+  assert.deepEqual(await show({ id: two, body: 'late' }), { id: two, closed: true })
+  // closed by its agent: who waited hears it
+  const three = (await show({ body: 'x' })).id
+  const left = show({ id: three, choices: ['Y'] })
+  await until(() => rig.rpc('state').then(v => v.popups?.length === 1), 'it waits')
+  assert.deepEqual(await show({ id: three, close: true }), { id: three, closed: true })
+  assert.equal((await left).closed, true)
+  assert.ok(ws.events.some(e => e.ev === 'alertDone' && e.id === three))
 })

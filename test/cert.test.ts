@@ -1,8 +1,8 @@
 // a certificate Chromium refuses, and whether you may trust it (src/shared/cert.ts; main's certificate-error)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentLocal, certAsk, local } from '../src/main/guards.ts'
-import { fpHex, isLocalOrPrivateHost, loadSays } from '../src/shared/cert.ts'
+import { agentLocal, certAsk, local, PREVIEW, webviewOk } from '../src/main/guards.ts'
+import { fpHex, isDevUrl, isLocalOrPrivateHost, loadSays } from '../src/shared/cert.ts'
 
 const cert = { fingerprint: 'sha256/8yu92yv3KFv0CcXMXkMJC7HZEIj2kCJU+e3hQ//g1Ww=', subjectName: 'Demo appliance', issuerName: 'Demo appliance', validStart: 1764720000, validExpiry: 1764892800 }
 const AUTH = 'net::ERR_CERT_AUTHORITY_INVALID'
@@ -41,4 +41,11 @@ test('a failed page in words; the agent browser’s addresses: this Mac’s, ove
   assert.equal(fpHex('sha256/AQI='), '01:02')
   assert.deepEqual(['https://localhost:5173/', 'http://127.0.0.1:3000/', 'https://192.168.1.20/', 'https://localhost.evil.example/', 'ftp://localhost/'].map(agentLocal), [true, true, false, false, false])
   assert.equal(local('https://localhost:5173/'), false, 'the Preview still starts on http')
+})
+
+test('U52: isDevUrl: this Mac or a private address, http or https; never a site, a name before an @, another scheme', () => {
+  for (const u of ['https://localhost:5173', 'http://localhost:3000/a?b', 'https://app.shop.localhost:5254/', 'http://127.0.0.1:8080', 'https://[::1]:3000/', 'https://192.168.1.10:3000', 'http://10.0.0.7/', 'https://172.20.1.1:8443', 'http://100.101.102.103:3000/']) assert.equal(isDevUrl(u), true, u)
+  for (const u of ['https://example.com', 'http://localhost.evil.example/', 'http://localhost@evil.example/', 'http://u:p@localhost/', 'http://8.8.8.8/', 'http://172.32.0.1/', 'file:///etc/passwd', 'javascript:alert(1)', 'localhost:3000', '']) assert.equal(isDevUrl(u), false, u)
+  assert.equal(webviewOk(PREVIEW, 'https://localhost:5173/'), true, 'a frame of Compare sizes may begin there')
+  assert.equal(webviewOk(PREVIEW, 'https://example.com/'), false)
 })

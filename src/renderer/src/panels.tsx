@@ -37,12 +37,14 @@ import { AcctBadge, AGENT_COLORS, ask, colorVar, copyImage, escapes, layerMoved,
 // popover) over it. Esc's cancel is ours (the window's keydown: the top one, its onClose), and one the
 // browser closes anyway (its cancel not cancellable) opens again while it's still drawn
 let sheets = 0
+const ESC_AGAIN = 2000
 const modals: object[] = [] // the open Modals, the newest last: Esc closes that one alone
 // sheet: a workspace's own (Ship, Tools, Check overlaps), hung from under the toolbar as macOS's sheet (a phone's: a
 // drawer from the bottom): styles.css' .modal-sheet
 // chromeless: no title bar (⌘K: its search field is its top), the title only for a screen reader
-export function Modal({ title, onClose, children, wide, loose, sheet, chromeless, modeless, className = '' }: { title: string; modeless?: boolean /* show(), not showModal(): no backdrop, the window under it works (Ship's Peek) */; onClose: () => void; children: ReactNode; wide?: boolean; loose?: boolean; sheet?: boolean; chromeless?: boolean; className?: string }) {
+export function Modal({ title, onClose, children, wide, loose, sheet, chromeless, modeless, of, className = '' }: { title: string; of?: unknown /* what it shows now (agents' windows take turns in one): another, nothing is typed in it yet */; modeless?: boolean /* show(), not showModal(): no backdrop, the window under it works (Ship's Peek) */; onClose: () => void; children: ReactNode; wide?: boolean; loose?: boolean; sheet?: boolean; chromeless?: boolean; className?: string }) {
   const typed = useRef(false)
+  useEffect(() => void (typed.current = false), [of])
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => (modals.push(box), () => void (i => i >= 0 && modals.splice(i, 1))(modals.indexOf(box))), [])
   useEffect(() => {
@@ -51,8 +53,12 @@ export function Modal({ title, onClose, children, wide, loose, sheet, chromeless
     root.dataset.sheet = ''
     return () => void (--sheets || delete root.dataset.sheet)
   }, [])
+  // R66: something typed in it: a click outside only shakes it, and so does the first Esc; a second one closes it
+  const shake = () => void box.current?.animate([{ scale: 1 }, { scale: 1.02 }, { scale: 1 }], { duration: 200, easing: 'ease-out' })
+  const escAt = useRef(-Infinity)
   useEffect(() => {
-    const f = (e: KeyboardEvent) => escapes(e) && modals.at(-1) === box && onClose() // the top one: Check overlaps over Ship closes alone
+    const esc = () => (typed.current && !loose && performance.now() - escAt.current > ESC_AGAIN ? ((escAt.current = performance.now()), shake()) : onClose())
+    const f = (e: KeyboardEvent) => escapes(e) && modals.at(-1) === box && esc() // the top one: Check overlaps over Ship closes alone
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
   }, [onClose])
@@ -67,7 +73,7 @@ export function Modal({ title, onClose, children, wide, loose, sheet, chromeless
       if (was?.isConnected && (!now || now === document.body || el?.contains(now))) was.focus() // not over what took it since
     }
   }, [])
-  const outside = () => (typed.current && !loose ? box.current?.animate([{ scale: 1 }, { scale: 1.02 }, { scale: 1 }], { duration: 200, easing: 'ease-out' }) : onClose())
+  const outside = () => (typed.current && !loose ? shake() : onClose())
   const [root] = useState(() => document.querySelector('.app') ?? document.body)
   const dlg = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {

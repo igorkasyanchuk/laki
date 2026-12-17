@@ -4,3 +4,4 @@
 .web-other { position: absolute; display: flex; transform-origin: top left; outline: 1px solid var(--line); background: var(--bg); }
 .web-other-pick { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; background: none; cursor: var(--cur-act); }
 .web-other-pick:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.web-shot-all { display: inline-flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-pill); padding: 0 var(--sp-4); height: var(--h-s); }

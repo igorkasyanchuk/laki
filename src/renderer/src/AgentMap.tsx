@@ -7,7 +7,7 @@
 // animation, still for reduced motion); nothing is drawn per frame in script
 import { quickKind } from './appCtx'
 import type { MouseEvent } from 'react'
-import { type BoardCol, boardCol } from '../../shared/nextStep'
+import { type BoardCol, boardCol, popupWaits } from '../../shared/nextStep'
 import type { TabView, View, WorkspaceView } from '../../shared/types'
 import { wsShown } from './text'
 import { Icon } from './ui'
@@ -26,10 +26,11 @@ const needs = (c: BoardCol) => c === 'answer' || c === 'fix'
 
 export function AgentMap({ view, look, api }: { view: View; look: MapLook; api: MapApi }) {
   const projects = view.projects.filter(p => !quickKind(p.kind))
+  const waits = popupWaits(view)
   const spots = (pid: string): Spot[] =>
     view.workspaces
       .filter(w => w.project === pid && !w.archived && !w.term)
-      .map(w => ({ w, col: boardCol(w, view.tabs, { merge: api.merge(w), git: projects.find(p => p.id === pid)?.git !== false }), lines: (w.stat?.add ?? 0) + (w.stat?.del ?? 0), asks: view.tabs.filter(t => t.workspace === w.id && t.status === 'waiting') }))
+      .map(w => ({ w, col: boardCol(w, view.tabs, { asks: waits.some(p => p.ws === w.id), merge: api.merge(w), git: projects.find(p => p.id === pid)?.git !== false }), lines: (w.stat?.add ?? 0) + (w.stat?.del ?? 0), asks: view.tabs.filter(t => t.workspace === w.id && t.status === 'waiting') }))
   const groups = projects.map(p => ({ p, ws: spots(p.id) })).filter(g => g.ws.length)
   const all = groups.flatMap(g => g.ws)
   const open = (e: MouseEvent, id: string) => (e.stopPropagation(), api.open(id))

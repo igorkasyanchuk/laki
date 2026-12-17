@@ -13,9 +13,29 @@ card of the app's. The queue is `shared/showQueue.ts`, pure; its state is App's 
   same Modal, so the focus goes back where it was once the last closes; one opened from its card, or a card answered, goes
   back to `before` (the last place outside them).
 - **What it shows** (F34, F35, A45): `ShownBody.tsx`, loaded with the first one that has more than words. A file comes as
-  its name, kind and path in its workspace; the bytes by `popupFile`. Two pictures: `ImageCompare`. A page or Markdown:
+  its name, kind and path in its workspace; the bytes by `popupFile`. Two pictures: `ImageCompare` (V43: its divider on
+  them, dragged with pointer capture, text.ts `compareAt` and `compareFade`; 1-4, ← →, Space with the focus in it). A page or Markdown:
   `ArtifactPane`, the artifact viewer's inside (`Artifacts.tsx`, out of panels.tsx and loaded as one opens), its props from
   Dialogs.tsx' `artProps`. Anything without a viewer: a card with Quick Look, Open, Show in Finder.
+- **Recently shown** (U60, `RecentShown.tsx`): `showsRecent`, a click `showAgain` and `showAdd` with what comes back: no
+  `waits`, no `choices`, an id the daemon has no popup for, so nothing can be answered.
+- **One picture or video alone** (V48): the window is as big as it needs (`fitShowBox`: never larger than the picture, 88% of
+  the window at most), set as `--show-w` and `--show-h` once its size is known; anything else keeps the full size.
+- **Several files** (V52): a strip of 56px thumbnails (`Thumb`, a picture read after the one shown, over 4 MB its icon),
+  ← → between them, its ring slid by slide.ts. A file is read once while its window is up (`useFile`).
+- **Waiting elsewhere** (F36): Needs you's `PopupRow` and the Board's card name each window that waits and how long it still
+  does; *Answer* is `showPick` (up now, the one that was next).
+  The menu bar (B16, tray.ts `stateOf` and App's `trayItems`) counts and lists them, and a bubble has a *?* under it
+  (appFloats.ts `popup`, floater.ts `.fl-ask`): both come back as `focus-tab` with `POPUP` and the id.
+- **Changed in place** (A46): the `popup` event with `update` is `showPatch`: the item where it is, its key, what you typed and
+  your file kept; new choices take no click for `CHANGED_MS`.
+- **Draw and reply** (F38): `ShownHost.tab().draw`, only where `bridge.drawOn` is (the app) and an agent's tab showed it: the
+  picture (of two compared, the after) as a PNG in the screenshot editor, then `imageSave` and into its Reader's box
+  (drafts.ts `giveDraftPic`) or its terminal's prompt (`send` with `enter: false`); never sent.
+- **In its chat** (F39): share.ts puts each laki_show call's title, files and your answer on its tool line (`shown`); the
+  Reader's `ShowCard` draws it, with *Open again* (`showAgain`).
+- **Send to phone** (U61): `ShownHost.phone`, the header's button, and the artifact menu's item: PanelApis' `sendPhone`, only
+  where `phoneOn(view)`.
 - **A live page's answer**: the page's address has `?show=1` and the theme's colors. `showAnswer` takes a message only from
   that frame's `contentWindow`, while the window is up; it shows as JSON under the page, and *Send* waits half a second after
   each change, so a page can't swap it under your click. A bot's own page (`BotPage.tsx`) has no such bridge.

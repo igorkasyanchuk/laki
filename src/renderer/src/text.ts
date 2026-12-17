@@ -3,7 +3,7 @@
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
-import { type BotView, type CheckTally, type Found, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotView, type CheckTally, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -88,7 +88,12 @@ export const withQuote = (had: string, words: string) => (q => (q ? `${[had.trim
 // V30: the review's map (ReviewMap.tsx): a segment a file, its top and height parts of 1 by its changed lines, none under
 // SEG_MIN (or half an even share, with many); add: the share of them added; dense: against the file with the most;
 // comments, hits (find's matches): how many, by path
-export type ReviewSeg = { path: string; top: number; height: number; add: number; dense: number; risk: boolean; comments: number; hits: number }
+export type ReviewSeg = { path: string; top: number; height: number; add: number; dense: number; adds: number; dels: number; risk: boolean; comments: number; hits: number }
+// V42: what its callout says of a file, in words: +12 −3, then what to look at there
+export const reviewSegSays = (s: Pick<ReviewSeg, 'adds' | 'dels' | 'risk' | 'comments' | 'hits'>) => ({
+  lines: [s.adds && `+${s.adds}`, s.dels && `−${s.dels}`].filter(Boolean).join(' ') || 'no lines',
+  marks: [s.risk && 'risk', s.comments && `${s.comments} comment${s.comments === 1 ? '' : 's'}`, s.hits && `${s.hits} match${s.hits === 1 ? '' : 'es'}`].filter(Boolean).join(' · '),
+})
 const SEG_MIN = 0.02
 export function reviewMap(files: { path: string; add?: number; del?: number; risk?: boolean }[], comments: ReadonlyMap<string, number>, hits: ReadonlyMap<string, number>): ReviewSeg[] {
   const lines = files.map(f => (f.add ?? 0) + (f.del ?? 0))
@@ -98,13 +103,23 @@ export function reviewMap(files: { path: string; add?: number; del?: number; ris
   let top = 0
   return files.map((f, i) => {
     const height = min + (1 - files.length * min) * (all ? lines[i] / all : 1 / files.length)
-    const s = { path: f.path, top, height, add: lines[i] ? (f.add ?? 0) / lines[i] : 1, dense: Math.sqrt(lines[i] / most), risk: !!f.risk, comments: comments.get(f.path) ?? 0, hits: hits.get(f.path) ?? 0 }
+    const s = { path: f.path, top, height, add: lines[i] ? (f.add ?? 0) / lines[i] : 1, dense: Math.sqrt(lines[i] / most), adds: f.add ?? 0, dels: f.del ?? 0, risk: !!f.risk, comments: comments.get(f.path) ?? 0, hits: hits.get(f.path) ?? 0 }
     top += height
     return s
   })
 }
 // V29: My Desk: a tile's data fetched longer ago than two of its turns (every: minutes)
 export const tileOld = (at: number, every: number, now = Date.now()) => now - at > 2 * every * 60_000
+// V43: the compared pictures' divider: held to 50% when dragged within 1.5 of it; the corner names fade as it nears them
+export const compareAt = (pct: number) => (Math.abs(pct - 50) <= 1.5 ? 50 : Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10)
+export const compareFade = (x: number): [left: number, right: number] => [Math.min(1, x / 15), Math.min(1, (100 - x) / 15)]
+// V44: the quick replies a selection's pill has room for, the rest behind its ⋯ (one left over: it takes ⋯'s own place)
+export function pillSplit<T>(quick: T[], vw: number): { show: T[]; more: T[] } {
+  const n = vw < 900 ? 3 : 4
+  return quick.length <= n + 1 ? { show: quick, more: [] } : { show: quick.slice(0, n), more: quick.slice(n) }
+}
+// and whether ⋯'s list opens over it: no room for its rows (28px each) under
+export const pillUp = (top: number, rows: number, vh: number) => top + 24 + rows * 28 + 24 > vh
 // where a selection's pill goes: under it and to its right, in the window (vw × vh) with 8px of room all round
 export const pillPos = (x: number, y: number, width: number, vw: number, vh: number) => ({ left: `${Math.max(8, Math.min(x + 6, vw - width - 8))}px`, top: `${Math.max(8, Math.min(y + 10, vh - 34))}px` })
 export const withPaths = (text: string, paths: string[]) => [text.trim(), paths.map(pathText).join('\n')].filter(Boolean).join('\n\n')
@@ -1113,7 +1128,7 @@ export function retryText(r: NonNullable<TabView['retry']>, now = Date.now()) {
 // either way
 // #2: a codex subagent's launch (the daemon's share.ts Kid): its task, its steps, its report, how it ended (none: at work)
 export type ReaderKid = { id: string; task: string; steps: string[]; more?: number; report?: string; end?: 'done' | 'failed' | 'stopped' }
-export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
+export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; shown?: SaidShow[] /* F39: what it showed you */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
 // a turn's cost, about: $0.21, a small one $0.0040; none: nothing
 const usd = (n?: number) => (n ? (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`) : '')
 // F6: a message's time: today's as 14:02, an older one's with its day (9 Nov 14:02; another year's with the year)

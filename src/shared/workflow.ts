@@ -74,8 +74,9 @@ export const JOINS = ['all', 'any'] as const
 // the item as {{<as>}} (and its fields, {{<as>.<field>}}, when it's an object): outside text, fenced for agents and
 // models, env for commands. EACH_MAX items unless max: says, EACH_CAP at most; a body of EACH_BODY blocks at most, of
 // EACH_KINDS, with no ways out of their own. Its outputs: steps.<id>.items[n].<name> (each body block's out: names,
-// output: the last one's answer or output), steps.<id>.count (items run), steps.<id>.failed (with continue: yes)
-export const EACH_KINDS: BlockKind[] = ['agent', 'llm', 'run', 'webhook', 'action', 'save', 'extension']
+// output: the last one's answer or output), steps.<id>.count (items run), steps.<id>.failed (with continue: yes). A call
+// (W20) runs its workflow once per item: it sees the item through with: alone, has no for-each of its own (check)
+export const EACH_KINDS: BlockKind[] = ['agent', 'llm', 'run', 'webhook', 'action', 'save', 'extension', 'call']
 export const EACH_MAX = 10
 export const EACH_CAP = 50
 export const EACH_BODY = 10
@@ -207,7 +208,7 @@ export type Block = {
   as?: string // each: the item's variable (unset: item)
   limit?: number // each: its items at most (the file's max: N; unset: EACH_MAX, EACH_CAP at most)
   goOn?: boolean // each: continue: yes, a failing item doesn't fail the block: the next one goes
-  confirmEach?: boolean // an outward action in an each block's body: confirm: each, asked for every item (a trusted workflow's only)
+  confirmEach?: boolean // an outward action in an each block's body, or a call there whose workflow has one: confirm: each, asked for every item (a trusted workflow's only)
   join?: (typeof JOINS)[number] // parallel (unset: all)
   workflow?: string // call: the workflow it runs, by id or name, in the same source (yours, or the project's)
   with?: Record<string, string> // call: its task (task) and values for its variables and inputs ({{vars}} filled)
@@ -658,6 +659,7 @@ function blockFile(b: Block): string[] {
     case 'call':
       L.push(`workflow: ${one(b.workflow)}`.trimEnd())
       for (const [k, v] of Object.entries(b.with ?? {})) if (VAR_NAME.test(k)) L.push(`with ${k}: ${one(v)}`)
+      if (b.confirmEach) L.push('confirm: each')
       break
     case 'ask':
       L.push(`ask: ${one(b.question)}`)
@@ -776,7 +778,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     const host = hostOf.get(b)
     if (host?.kind === 'each') {
       if (b.kind === 'each') out.push(`${blockName(b)}: a for-each block can't run inside another`)
-      else if (!EACH_KINDS.includes(b.kind)) out.push(`${blockName(b)}: a ${BLOCK_NAMES[b.kind]} block can't run inside a for-each block: agent, AI call, command, webhook, action, save and extension blocks can`)
+      else if (!EACH_KINDS.includes(b.kind)) out.push(`${blockName(b)}: a ${BLOCK_NAMES[b.kind]} block can't run inside a for-each block: agent, AI call, command, webhook, action, save, extension and Run workflow blocks can`)
       if (Object.keys(b.to ?? {}).length || b.max || b.options?.length) out.push(`${blockName(b)}: a for-each block's blocks have no ways out of their own: they run in order, then its ok: or fail: go on`)
       // what others see, once per item: a trusted workflow's, asked each time
       if (b.kind === 'action' && OUTWARD.includes(b.action ?? '') && (!b.confirmEach || b.confirm === false || calls?.untrusted)) out.push(`${blockName(b)}: ${ACTIONS[b.action!]?.toLowerCase() ?? b.action} for every item needs confirm: each${b.confirm === false ? ' (not ask first: no)' : ''}${calls?.untrusted ? ', in a workflow you trust' : ''}`)
@@ -797,7 +799,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
       if (!n || n > EACH_BODY) out.push(`${blockName(b)}: ${n ? `${n} blocks: ${EACH_BODY} at most` : 'nothing to run for each item: its blocks go indented under it ("  ## <id>")'}`)
     }
     if (b.kind !== 'each' && (b.items !== undefined || b.as !== undefined || b.limit !== undefined || b.goOn)) out.push(`${blockName(b)}: each:, as: and continue: are for for-each blocks`)
-    if (b.confirmEach && !(b.kind === 'action' && hostOf.get(b)?.kind === 'each')) out.push(`${blockName(b)}: confirm: each is for an action inside a for-each block`)
+    if (b.confirmEach && !((b.kind === 'action' || b.kind === 'call') && hostOf.get(b)?.kind === 'each')) out.push(`${blockName(b)}: confirm: each is for an action inside a for-each block, or a workflow there that has one`)
     if (b.kind === 'call' && !b.workflow?.trim()) out.push(`${blockName(b)}: which workflow? (workflow: its id or name)`)
     if (b.with && b.kind !== 'call') out.push(`${blockName(b)}: with: is for Run workflow blocks`)
     if (optioned(b.kind) && (b.options?.length ?? 0) < 2) out.push(`${blockName(b)} needs two options at least`)
@@ -899,8 +901,10 @@ export function check(wf: Workflow, calls?: Calls): string[] {
   // call blocks, followed down through what they run: one missing, a loop of workflows, deeper than CALL_DEPTH, a task
   // it needs and isn't given, a trusted one into one that isn't (a repo's, new or changed)
   if (calls) {
-    const down = (w: Workflow, path: string[], where: string) => {
-      for (const b of w.blocks.filter(x => x.kind === 'call' && x.workflow?.trim())) {
+    // host: the call inside a for-each block it's under (W20): run once per item
+    const down = (w: Workflow, path: string[], where: string, host?: Block) => {
+      for (const [b, each] of w.blocks.flatMap(x => (x.kind === 'each' ? (x.children ?? []).map(c => [c, c] as const) : [[x, host] as const]))) {
+        if (b.kind !== 'call' || !b.workflow?.trim()) continue
         const at = `${where}${blockName(b)}`
         const got = calls.find(b.workflow!.trim())
         if (!got) {
@@ -921,7 +925,13 @@ export function check(wf: Workflow, calls?: Calls): string[] {
         for (const i of start?.inputs ?? []) if (!i.optional && i.default === undefined && !b.with?.[i.name]?.trim()) out.push(`${at}: ${c.name} needs ${i.name} (with ${i.name}: …)`)
         if (got.untrusted && !calls.untrusted) out.push(`${at}: ${c.name} came with the repo and isn't allowed as it is yet: open it in Workflows, read it, then Allow it`)
         if (got.problems?.length) out.push(`${at}: ${c.name} can't run: ${got.problems[0]}`)
-        down(c, [...path, c.id], `${at} › `)
+        if (each) {
+          const its = c.blocks.flatMap(x => [x, ...(x.children ?? [])])
+          if (its.some(x => x.kind === 'each')) out.push(`${at}: ${c.name} has a for-each block: one can't run inside another`)
+          // what others see, once per item, however deep: asked each time, and said so here
+          for (const x of its.filter(x => x.kind === 'action' && OUTWARD.includes(x.action ?? ''))) if (!each.confirmEach || x.confirm === false || calls.untrusted) out.push(`${at}: ${c.name}'s ${blockName(x)} (${ACTIONS[x.action!].toLowerCase()}) for every item needs confirm: each on ${blockName(each)}${x.confirm === false ? ', and no ask first: no there' : ''}${calls.untrusted ? ', in a workflow you trust' : ''}`)
+        }
+        down(c, [...path, c.id], `${at} › `, each)
       }
     }
     down(wf, [wf.id], '')
@@ -1123,6 +1133,7 @@ export function flowVars(wf: Workflow): FlowVar[] { // yours, {{vars.NAME}}, are
     if (b.kind === 'each') {
       at('count', 'how many items it ran'), at('failed', 'how many of them failed (continue: yes)')
       at('items[0].output', 'an item’s (0 the first): its last block’s answer or output; and each name its blocks give (out:)')
+      if (b.children?.some(x => x.kind === 'call')) at('items[0].json', 'its workflow’s last JSON answer; each field of it too (json.<field>)')
       for (const f of (x => (x ? schemaFields(x.schema!) : []))(b.children?.findLast(x => x.schema))) at(`items[0].${f.name}`, f.what)
       const as = b.as || 'item'
       out.push({ name: as, what: 'the item, inside it (a JSON object’s fields too: ' + `${as}.<field>)`, from: b.id })
@@ -1592,7 +1603,7 @@ export function callSteps(r: Pick<FlowRun, 'inner' | 'decisions' | 'cur' | 'stat
     const now = inIt ? all.slice((ends.at(-1) ?? -1) + 1) : ends.length ? all.slice((ends.at(-2) ?? -1) + 1, ends.at(-1)) : []
     out[call] = (r.inner ?? []).filter(b => callOf(b.id) === call).map(b => {
       const d = now.findLast(x => x.block === b.id)
-      const here = inIt && !over && r.wait?.kind !== 'hold' /* parked before it: not in it yet */ && (going === b.id || going.startsWith(`${b.id}/`) || !!b.children?.some(c => c.id === going))
+      const here = inIt && !over && r.wait?.kind !== 'hold' /* parked before it: not in it yet */ && (going === b.id || going.startsWith(`${b.id}/`) || !!b.children?.some(c => c.id === going || going.startsWith(`${c.id}/`)))
       const state = here ? (r.status === 'waiting' ? 'waiting' : r.status === 'failed' ? 'failed' : 'running') : d ? (d.bad ? 'failed' : 'done') : !inIt && ends.length ? 'skipped' : undefined
       if (b.kind === 'call') walk(b.id, now)
       return { id: b.id, name: blockName(b), kind: b.kind, ...(state && { state }), ...(d && !here && { exit: d.exit, why: d.why }) }
@@ -1653,7 +1664,7 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - decide: <a decision model: typesafe/jev-1.13 (the default), openai/gpt-6-luna-decisions, microsoft/microsoft-decision-1, ~perplexity/pplx-decider-latest, cloudflare/clef> · sure: 0.7, the state it judges as "> " lines (JSON with {{vars}}, values escaped; none: the block before's answer or output), then "question: <name> · yes/no|choice|score · <what it asks>" lines (yes/no is the API's noul: how true), each with its lines indented under it: yes/no's "  yes: <what yes means>" and "  no: …", a choice's "  <option>: <what it means>", a score's "  - <level>" lowest first. One call to OpenRouter's Decisions API: no text, probabilities. Each answer is {{steps.<id>.<name>}} (yes or no; the option; the level's number), with .p (its probability), .confidence, .score, .level (a score's words); {{steps.<id>.answers}} all of it as JSON. Under sure (yes/no between 1-sure and sure; a choice or score less confident) it asks the user. Its ways out: "ok: <block>" and "error: <block>", then route with a case (numbers, JS); or "route: <a question's name>" and a line per answer of it: "- yes → <block>", "- no → <block>", "- <option> → <block>", "- <level number> → <block>" (and error:).
 - webhook: <https URL (http only to localhost)> · method: POST|PUT|PATCH|GET|DELETE (POST unless said), "header: Name: value" lines ({{env.NAME}}: Settings' or the project's env, for a secret), the body as "> " lines (JSON when it starts with { or [: values go in escaped), or "from: <a file of the workspace>" sent as it is; no body: the run's variables as JSON. Exits ok (2xx), error (a redirect too: not followed). {{steps.<id>.status}}, {{steps.<id>.output}}: the response.
 - parallel: all|any, then ${PAR_MIN} to ${PAR_MAX} blocks indented under it, each "  ## <id>" and its own lines indented the same: run:, llm: or webhook: blocks (no agent, ask or parallel inside one, for now), with no ways out of their own. They start together, each with its own {{steps.<child>.*}}. all: ok once every one is ok, fail at the first that fails (the rest are stopped); any: ok with the first that's ok (the rest are stopped), fail when all failed. Exits ok, fail.
-- each: <a list: {{steps.<id>.answer}}, {{steps.<id>.output}}…, a JSON list or a line each> · as: <name, item unless said> · max: <items, ${EACH_MAX} unless said, ${EACH_CAP} at most> · continue: yes, then 1 to ${EACH_BODY} blocks indented under it, each "  ## <id>" and its own lines indented the same: agent:, llm:, run:, webhook:, action:, save: or extension: blocks (no each inside one), with no ways out of their own. They run in order once per item, the item as {{item}} (an object's fields as {{item.<field>}}): outside text, so agents see it fenced as data and commands get it as an environment variable. A failing item fails the block (the rest don't run) unless continue: yes. An outward action (ship, approve, merge, archive) inside needs "confirm: each": it asks each time. After it: {{steps.<id>.count}}, {{steps.<id>.failed}}, and each item's {{steps.<id>.items[<n>].output}} (its last block's answer or output; n from 0) and {{steps.<id>.items[<n>].<name>}} for its blocks' out: names, and a schema's answer as {{steps.<id>.items[<n>].json}} and {{steps.<id>.items[<n>].json.<field>}}. Exits ok, fail.
+- each: <a list: {{steps.<id>.answer}}, {{steps.<id>.output}}…, a JSON list or a line each> · as: <name, item unless said> · max: <items, ${EACH_MAX} unless said, ${EACH_CAP} at most> · continue: yes, then 1 to ${EACH_BODY} blocks indented under it, each "  ## <id>" and its own lines indented the same: agent:, llm:, run:, webhook:, action:, save:, extension: or workflow: blocks (no each inside one, nor in a workflow it runs; that workflow gets the item through its with: lines, as with task: {{item}}), with no ways out of their own. They run in order once per item, the item as {{item}} (an object's fields as {{item.<field>}}): outside text, so agents see it fenced as data and commands get it as an environment variable. A failing item fails the block (the rest don't run) unless continue: yes. An outward action (ship, approve, merge, archive) inside, or in a workflow it runs (the line goes on the workflow: block), needs "confirm: each": it asks each time. After it: {{steps.<id>.count}}, {{steps.<id>.failed}}, and each item's {{steps.<id>.items[<n>].output}} (its last block's answer or output; n from 0) and {{steps.<id>.items[<n>].<name>}} for its blocks' out: names, and a schema's answer as {{steps.<id>.items[<n>].json}} and {{steps.<id>.items[<n>].json.<field>}}. Exits ok, fail.
 - workflow: <another workflow's id or name, in the same place: yours run yours, a project's its project's>, then "with task: <its task>" and "with <NAME>: <value>" lines for its variables and inputs ({{vars}} filled): runs that workflow's blocks inside this run (its workspace, budget and log). Its end success is ok, failed or stopped is fail; what its blocks name with out: comes back as {{steps.<id>.<name>}}, the last schema's answer in it as {{steps.<id>.json}} and {{steps.<id>.json.<field>}}, its end's words as {{steps.<id>.output}}. ${CALL_DEPTH} deep at most, never round in a loop; one whose start says input: task needs with task:.
 - extension: <an extension's id: laki_extensions lists them>: fetches it now (one that's turned on; a per-workspace one for the run's workspace), waits, then its data: {{steps.<id>.data}} as JSON, and each field of it as {{steps.<id>.<field>}} (a list or an object as JSON). Exits ok, error (off, no fetch, the fetch failed).
 - retry: <1 to 5> on an agent, run, llm, decide or extension block: a bad exit (fail, error) tries the block again that many times, 10 s after the first and 60 s after each later one, before it takes that way ("retry: 2 · retry on: 1, 75" on a run block: only those exit codes are tried again; unset: any but 0). An agent's next try goes to the same tab.

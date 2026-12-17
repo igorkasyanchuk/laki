@@ -287,13 +287,14 @@ export async function tgFile(f: PhoneFile) {
     })
   }
   const as = f.pic ? 'photo' : 'document'
-  const thread = await threadOf(f.tab)
+  const of = () => (f.bot ? topicOf(f.ws, { name: f.bot.name }) : threadOf(f.tab))
+  const thread = await of()
   const m = await send(as, thread).catch((e: TgError) => {
     if (!thread || e.code !== 400 || !/thread|topic/i.test(e.message)) throw e
     topicGone(thread)
-    return threadOf(f.tab).then(t => send(as, t))
+    return of().then(t => send(as, t))
   })
-  if (m?.message_id && f.tab) remember(m.message_id, f.tab)
+  if (m?.message_id && (f.tab || f.bot)) remember(m.message_id, f.tab ?? f.ws)
 }
 // an ask answered (said: what was picked) or gone: its message says so, its buttons gone (an empty keyboard)
 export function tgDone(msg: number, p: Push, said: string) {
@@ -317,17 +318,21 @@ export const topicColor = (ws: { id: string; color?: string; project?: string })
 const making = new Map<string, Promise<number | undefined>>() // a workspace's topic on its way: one, however many pushes
 async function threadOf(tab?: string) {
   const ws = tab && state.workspaces.find(w => w.id === state.tabs.find(t => t.id === tab)?.workspace)
-  if (!ws || !topicsOn()) return
-  const had = state.telegram?.threads?.[ws.id]
+  return ws ? topicOf(ws.id, { name: wsWordsOf(ws), icon: topicColor(ws) }) : undefined
+}
+// a workspace's, or a bot's (A49: bot:<id>), made as its first message goes; gone with it (tgWsGone)
+async function topicOf(id: string, o: { name: string; icon?: number }) {
+  if (!topicsOn()) return
+  const had = state.telegram?.threads?.[id]
   if (had) return had
-  if (!making.has(ws.id))
+  if (!making.has(id))
     making.set(
-      ws.id,
-      out<{ message_thread_id: number }>('createForumTopic', { chat_id: chat(), name: cut(wsWordsOf(ws), 128), icon_color: topicColor(ws) })
+      id,
+      out<{ message_thread_id: number }>('createForumTopic', { chat_id: chat(), name: cut(o.name, 128), ...(o.icon !== undefined && { icon_color: o.icon }) })
         .then(
           r => {
-            if (!state.workspaces.some(w => w.id === ws.id)) return void out('deleteForumTopic', { chat_id: chat(), message_thread_id: r.message_thread_id }).catch(() => {}) // gone meanwhile
-            ;(T().threads ??= {})[ws.id] = r.message_thread_id
+            if (!state.workspaces.some(w => w.id === id) && !state.bots?.some(b => id === `bot:${b.id}`)) return void out('deleteForumTopic', { chat_id: chat(), message_thread_id: r.message_thread_id }).catch(() => {}) // gone meanwhile
+            ;(T().threads ??= {})[id] = r.message_thread_id
             save()
             return r.message_thread_id
           },
@@ -339,11 +344,11 @@ async function threadOf(tab?: string) {
             changed()
           },
         )
-        .finally(() => making.delete(ws.id)),
+        .finally(() => making.delete(id)),
     )
-  return making.get(ws.id)
+  return making.get(id)
 }
-// a workspace gone (core's dropWs): its topic too
+// a workspace gone (core's dropWs), or a bot (botRemove: bot:<id>): its topic too
 export function tgWsGone(ws: string) {
   if (state.telegram?.focus === ws) state.telegram.focus = undefined // talked to: gone with it
   const id = state.telegram?.threads?.[ws]
@@ -494,6 +499,9 @@ async function take(u: Update, gap: boolean) {
   const name = cmd?.[1].toLowerCase()
   if (cmd && (!(to || inWs) || name === 'start' || name === 'help' || COMMANDS.some(x => x[0] === name)))
     return command(name!, (cmd[2] ?? '').trim(), m).catch(e => void sayIn(m, `Not done: ${esc(scrub((e as Error).message))}`))
+  // A49: a reply to a bot's file, or words in its topic: that bot's
+  const its = (to || inWs)?.startsWith('bot:') ? state.bots?.find(b => `bot:${b.id}` === (to || inWs)) : undefined
+  if (its && state.settings?.bots) return void askAi(m, heardText, its)
   const tab = (to && (t => t && shownWs(t.workspace) && t.id)(state.tabs.find(x => x.id === to))) || (inWs && shownWs(inWs) ? state.tabs.find(t => t.workspace === inWs && tracked(t))?.id : undefined)
   if (tab) return void (await deliver(tab, m, heardText).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`)))
   if (to || inWs) return void sayIn(m, inWs ? 'This workspace has no agent now.' : 'That agent is gone (or hidden now).')
@@ -819,7 +827,7 @@ function aiCall(method: string, p: Record<string, unknown> = {}) {
   if (typeof p.project === 'string' && !projectsOk().some(x => x.id === p.project)) return Promise.reject(new Error('that project is hidden from Telegram'))
   return act(method, p)
 }
-async function askAi(m: TgMessage, heardText?: string) {
+async function askAi(m: TgMessage, heardText?: string, bot?: { id: string; name: string }) {
   const photo = m.photo?.length ? m.photo.at(-1)! : undefined
   let text: string
   let images: string[] = []
@@ -829,7 +837,7 @@ async function askAi(m: TgMessage, heardText?: string) {
   } catch (e) {
     return void sayIn(m, `Not taken: ${esc(scrub((e as Error).message))}`)
   }
-  if (text || images.length) return aiGo(text, images, m.message_thread_id)
+  if (text || images.length) return aiGo(text, images, m.message_thread_id, undefined, bot)
 }
 // 3.7: a bot by name ("Maintainer: check my PRs", "@Maintainer check my PRs"): the task to it, its answer and its
 // question's buttons back here (lastBot: whose question a tap answers). ponytail: its later Done lines and its routines'

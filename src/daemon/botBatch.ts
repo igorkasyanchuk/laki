@@ -304,10 +304,18 @@ async function changes(ws: Workspace) {
 const wsOfStep = (x: BotPlanStep) => state.workspaces.find(w => w.id === x.workspaceId && w.kind === 'worktree')
 // what was changed there before its agent began (its copied files, its setup's: a lockfile): never its own doing.
 // ponytail: by name: one of those it changes again isn't seen
+// when a file there last changed; one deleted: when the folder it was in did (the nearest still there)
+function changedAt(root: string, f: string): number {
+  for (let at = f; at !== '.'; at = dirname(at)) {
+    const st = lstatSync(join(root, at), { throwIfNoEntry: false })
+    if (st) return st.mtimeMs
+  }
+  return lstatSync(root, { throwIfNoEntry: false })?.mtimeMs ?? 0
+}
 async function before(b: BotBatch, x: BotPlanStep, ws: Workspace) {
   while (settingUp(ws) && x.status === 'running') await new Promise(r => setTimeout(r, 300))
   const at = Date.now() // its agent's from here: one it's quicker with than git says is never taken for the setup's
-  const was = (await changes(ws).catch(() => [])).filter(f => (lstatSync(join(ws.path, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) <= at)
+  const was = (await changes(ws).catch(() => [])).filter(f => changedAt(ws.path, f) <= at)
   if (x.status === 'running' && x.workspaceId === ws.id && was.length) (x.was = was), save(b.bot)
 }
 async function strays(x: BotPlanStep) {

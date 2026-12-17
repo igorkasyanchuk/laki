@@ -2,19 +2,19 @@
 // bridge's (a notification's tab, laki:// links, the menu bar's screenshot); connected once, with the first render's
 // handlers (a: App's setters, refs and the handlers it reads, as before this moved out of App)
 // the events that notify or toast about a workspace: none for one Recording mode hides
-import { plainLine } from '../../shared/island'
+import { plainLine, POPUP } from '../../shared/island'
 import type { AppInfo } from './Settings'
 import type { Call } from '../../shared/api'
 import { type Dialog, wsName } from './appCtx'
 import { type Dispatch, type RefObject, type SetStateAction, useEffect } from 'react'
 import { api, bridge, type Msg, notify, type NotifyAction, onLakiLink, passkeyReady, passkeys } from './api'
 import { NEEDS } from '../../shared/tray'
-import { aiOn, type NotifyKind, type TabView, veiled, type View, type WorkspaceView } from '../../shared/types'
+import { aiOn, type NotifyKind, type PopupView, type TabView, veiled, type View, type WorkspaceView } from '../../shared/types'
 import type { PanelTab } from './SidePanel'
 import { buzz } from './pwa'
 import { heard } from './announce'
 import type { Shot } from './panels'
-import { showAdd, showGone, type ShowItem, type Shows } from '../../shared/showQueue'
+import { showAdd, showGone, type ShowItem, showLive, showNow, showPatch, showPick, type ShowRef, type Shows } from '../../shared/showQueue'
 import type { WidgetApi } from './Widgets'
 import { askScope, diffCounts, optLabel, permVerb, secretText, waitKind } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
@@ -69,6 +69,7 @@ export type DaemonCtx = {
 // U56: the last key that writes (a bare ⌘ or ⇧ doesn't), anywhere in the window: before xterm.js keeps it to itself
 let typedAt = 0
 if (typeof window !== 'undefined') window.addEventListener('keydown', e => !/^(Shift|Control|Alt|Meta|CapsLock|Fn|Escape)$/.test(e.key) && (typedAt = Date.now()), true)
+const alertPics = new Map<string, Omit<ShowItem, 'key'>>() // U57: a laki alert's picture, by the alert's id: its card's thumbnail opens it. ponytail: the newest 20
 const noticed = new Set<string>() // Laki's own notices told as a notification (alerts.ts' notify)
 export function useDaemon(a: DaemonCtx) {
   useEffect(() => {
@@ -78,8 +79,10 @@ export function useDaemon(a: DaemonCtx) {
       const dialog = !!document.querySelector('dialog[open], .overlay')
       setShows(q => showAdd(q, { ...win, key: Date.now() + Math.random() }, { card, typedAt, dialog }))
     }
+    let again = false // R65: the first view of a connection: a daemon started again waits for none of the old windows
     const off = api.on(m => {
       if (m.ev === 'state') {
+        if (again && Array.isArray(m.view.popups)) (again = false), setShows(q => showLive(q, new Set(m.view.popups.map((p: PopupView) => p.id))))
         setLocked(null) // D6: unlocked (its state comes only then)
         const shown = veiled(m.view) // Recording mode: private workspaces out of everything drawn
         if (shown === m.view) hid.current = new Set()
@@ -118,6 +121,7 @@ export function useDaemon(a: DaemonCtx) {
         toast(m.text, () => setDialog({ section: 'remote' }), 'Settings')
         notify('Remote access', m.text, '', () => setDialog({ section: 'remote' }), viewRef.current?.settings.notifySound)
       } else if (m.ev === 'open') {
+        again = true
         setConnected(true)
         setProblem(undefined)
         setPinAsk(null)
@@ -262,8 +266,14 @@ export function useDaemon(a: DaemonCtx) {
           return hold && w ? heldSpoken(hold, { on: v?.settings.voice?.speakAsks && !t?.muted && !w.muted, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w.private || !!v?.projects.find(p => p.id === w.project)?.private, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()) }, convo) : ''
         }
         if (hold) setTimeout(() => bridge!.talkNote?.(hold.tab, 'ask', says(true), m.id), 0) // after its card: main knows its id by then
-        if (bridge) notify(String(m.title), String(m.text), m.tab ?? '', () => {}, viewRef.current?.settings.notifySound, picks.map(c => ({ text: c, alert: { id: m.id, choice: c } })), { alert: m.id, origin: m.origin, ...(hold && { held: true }) }, says() || undefined)
-        else void choose(String(m.title), `${m.origin ? `${m.origin}\n\n` : ''}${m.text}`, picks.length ? picks.map((c, i) => ({ label: c, primary: i === 0 })) : [{ label: 'OK', primary: true }], undefined, `alert:${m.id}`).then(i => void api.call('alertAnswer', { id: m.id, ...(picks[i] !== undefined && { choice: picks[i] }) }).catch(() => {})) // a browser (remote access): the app's own dialog
+        const far = m.progress && typeof m.progress.at === 'number' ? (m.progress as { at: number; label?: string }) : undefined
+        const pic = m.image as ShowRef | undefined
+        if (pic) {
+          alertPics.set(m.id, { run: '', id: `${m.id}-pic`, name: String(m.origin ?? '').replace(/^message from /, ''), title: String(m.title), body: '', files: [pic], ...(m.tab && { tab: m.tab }) })
+          if (alertPics.size > 20) alertPics.delete(alertPics.keys().next().value!)
+        }
+        if (bridge) notify(String(m.title), String(m.text), m.tab ?? '', () => {}, viewRef.current?.settings.notifySound, picks.map(c => ({ text: c, alert: { id: m.id, choice: c } })), { alert: m.id, origin: m.origin, ...(hold && { held: true }), ...(pic && { image: pic.name }), ...(far && { progress: far }), ...(m.note === true && { note: true }) }, says() || undefined)
+        else void choose(String(m.title), `${m.origin ? `${m.origin}\n\n` : ''}${m.text}${far ? `\n\n${[far.label, `${far.at}%`].filter(Boolean).join(': ')}` : ''}`, picks.length ? picks.map((c, i) => ({ label: c, primary: i === 0 })) : [{ label: 'OK', primary: true }], undefined, `alert:${m.id}`).then(i => void api.call('alertAnswer', { id: m.id, ...(picks[i] !== undefined && { choice: picks[i] }) }).catch(() => {})) // a browser (remote access): the app's own dialog
       } else if (m.ev === 'alertDone') {
         if (bridge) bridge.cardGone?.(`alert:${m.id}`)
         else unchoose(`alert:${m.id}`)
@@ -271,7 +281,8 @@ export function useDaemon(a: DaemonCtx) {
       } else if (m.ev === 'popup') {
         // A20: laki_popup, a bot's or an agent's report (Shown.tsx: the same sandboxed window and corner card as a
         // workflow's Show you); its choices answer it (popupAnswer)
-        const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }), ...(({ files, compare, ui, form, waits }) => ({ ...(files && { files }), ...(compare && { compare }), ...(ui && { ui }), ...(form && { form }), ...(waits && { waits }) }))(m as Pick<ShowItem, 'files' | 'compare' | 'ui' | 'form' | 'waits'>) }
+        const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }), ...(({ files, compare, ui, form, waits, tab, ws }) => ({ ...(tab && { tab }), ...(ws && { ws }), ...(files && { files }), ...(compare && { compare }), ...(ui && { ui }), ...(form && { form }), ...(waits && { waits }) }))(m as Pick<ShowItem, 'tab' | 'ws' | 'files' | 'compare' | 'ui' | 'form' | 'waits'>) }
+        if (m.update) return setShows(q => showPatch(q, win.id, win)) // A46: in its place, never up again
         show(win, m.mode === 'popover')
         const s = viewRef.current?.settings
         if (m.notify && s?.notify !== false) notify(String(m.title), noteCut(String(m.text ?? '')), m.tab ?? '', () => {}, s?.notifySound)
@@ -363,9 +374,10 @@ export function useDaemon(a: DaemonCtx) {
     })
     api.connect()
     // a notification's, a bubble's or the menu bar's: over any page, as ⌘J; its row unfolded into sight (below)
-    bridge?.onFocusTab((id, panel, file) => id === NEEDS ? openNeeds() : (setDialog(null), selectTab(id), (w => (panel === 'changes' && showPanel('changes', w && file ? { ws: w, path: file } : undefined), w && setReveal(r => [...r, w])))(viewRef.current?.tabs.find(t => t.id === id)?.workspace), (scrolledTo.current = null), setScrollAsk(n => n + 1)))
+    bridge?.onFocusTab((id, panel, file) => id === NEEDS ? openNeeds() : id.startsWith(POPUP) ? setShows(q => showPick(q, id.slice(POPUP.length))) : (setDialog(null), selectTab(id), (w => (panel === 'changes' && showPanel('changes', w && file ? { ws: w, path: file } : undefined), w && setReveal(r => [...r, w])))(viewRef.current?.tabs.find(t => t.id === id)?.workspace), (scrolledTo.current = null), setScrollAsk(n => n + 1)))
     bridge?.onDeepLink?.(setLink)
     onLakiLink(setLink) // a laki:// link in the app (the AI's to a workspace): routed here, as the Dock's
+    bridge?.onAlertPic?.(id => (p => p && setShows(q => showNow(q, { ...p, key: Date.now() + Math.random() })))(alertPics.get(id))) // U57: you clicked its card's thumbnail
     // the menu bar's screenshot: saved where pasted images go, then the new-workspace page with it (another one adds to it)
     bridge?.onShot?.((png, note) =>
       api.call<string>('imageSave', { data: png, ext: 'png' }).then(

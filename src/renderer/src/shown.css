@@ -1,10 +1,22 @@
 /* F34, F35, A45: a popup's files, kit and form (ShownBody.tsx), loaded with it */
 .shown-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-4); overflow: auto; padding: var(--sp-5) var(--sp-5) var(--sp-3); }
-.shown-names { flex: none; display: flex; gap: var(--sp-2); overflow-x: auto; }
-.shown-names button { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.shown-names button.on { color: var(--fg); background: var(--hover); }
+/* V52: several files: a strip of 56px squares, the one shown under a fill that slides to it (slide.ts) */
+.shown-strip { flex: none; display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.shown-strip-name { flex: 1 0 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shown-thumbs { position: relative; flex: 0 1 auto; display: flex; gap: var(--sp-2); min-width: 0; padding: var(--sp-1); overflow-x: auto; scrollbar-width: none; }
+.shown-thumbs > button { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 56px; height: 56px; padding: var(--sp-1); border: none; border-radius: var(--r-m); background: none; color: var(--muted); }
+.shown-thumbs > button:hover { background: var(--hover); }
+.shown-thumbs > button[aria-selected='true'] { color: var(--fg); box-shadow: inset 0 0 0 2px var(--accent); }
+.shown-thumbs.slid > button[aria-selected='true'] { box-shadow: none; }
+.shown-thumbs img { width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--r-m) - var(--sp-1)); }
+.shown-thumbs.slid::before { content: ''; position: absolute; left: 0; top: 0; z-index: 2; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); border-radius: var(--r-m); box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'], .away) .shown-thumbs.slid:not([data-still])::before { transition: translate var(--ind-t, var(--t-spring)) var(--spring); } }
+/* V48: one picture or video alone: the window as big as it needs (ShownBody's fit: --show-w, --show-h), till it's read a small one */
+.app:not(.narrow) .modal.shown-modal.fit { width: min(var(--show-w, 560px), 88vw); height: auto; max-height: 88vh; }
+.app:not(.narrow) .shown-modal.fit .shown-body { flex: 0 1 auto; padding: 0; }
+.app:not(.narrow) .shown-modal.fit :is(.art-big, .shown-video) { flex: none; height: min(var(--show-h, 320px), calc(88vh - 150px)); min-height: 0; margin: 0; }
 .shown-pair { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 var(--sp-2); }
-.shown-video { flex: 1; min-height: 0; max-width: 100%; align-self: center; }
+.shown-video { flex: 1; min-height: 0; display: grid; place-items: center; } .shown-video > video { max-width: 100%; max-height: 100%; min-height: 0; }
 .shown-text { flex: 1; min-height: 0; margin: 0; overflow: auto; font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .shown-file { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); color: var(--fg); }
 .shown-file-do, .shown-answer-do { display: flex; gap: var(--sp-3); }
@@ -13,13 +25,20 @@
 .shown-answer-do { justify-content: flex-end; }
 .shown-form { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 560px; }
 .shown-form .secret-name { min-width: 120px; }
-.shown-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; border: none; }
+.shown-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; border: none; }
+.shown-form:has(.shown-cards) { max-width: 860px; }
 .shown-cards legend { margin-bottom: var(--sp-3); }
-.shown-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); cursor: var(--cur-act); }
-.shown-card:hover { background: var(--hover); }
-.shown-card.on { border-color: var(--accent); }
-.shown-card:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
-.shown-card img { width: 100%; max-height: 120px; object-fit: contain; border-radius: var(--r-s); }
-.shown-card-name { display: flex; align-items: center; gap: var(--sp-3); }
-.shown-card-name input { flex: none; width: auto; }
+.shown-card { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-l); cursor: var(--cur-act); }
+@supports (corner-shape: squircle) { .shown-card, .shown-card img { corner-shape: squircle; border-radius: calc(var(--r-l) * 1.25); } .shown-card img { border-radius: calc(var(--r-l) * 1.25 - var(--sp-3)); } }
+.shown-card:hover { border-color: color-mix(in srgb, var(--fg) 30%, var(--line)); background: var(--hover); }
+.shown-card.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+.shown-card.on::after { content: '✓'; position: absolute; top: var(--sp-4); right: var(--sp-4); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); font-size: var(--fs-2); } /* not by its color alone */
+.shown-card:focus-within:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shown-card img { width: 100%; max-height: 220px; object-fit: contain; border-radius: var(--r-s); }
+.shown-card-name { display: flex; align-items: center; gap: var(--sp-3); font-weight: 600; }
+.shown-radio { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; } /* the card is what's picked; the keyboard and a screen reader have it */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .shown-card { transition: scale var(--t-fast) var(--spring), background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  html:not([data-motion='none']) .shown-card:active { scale: 0.985; }
+}
 .shown-body .art-frame { background: var(--bg); } /* a page with the app's colors: no white edge */

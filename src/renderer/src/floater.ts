@@ -10,7 +10,7 @@
 import './floater.css'
 import { askScope, denyOf, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
 import { sayWhy, whyKey } from './sayWhy'
-import { dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
+import { dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, POPUP, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowAsk, FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
@@ -43,7 +43,7 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
   b.title = text
   b.setAttribute('aria-label', text)
 }
-export type Float = { peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+export type Float = { popup?: { id: string; title: string } /* B16: its agent's window that waits for you */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
@@ -251,7 +251,7 @@ else {
   page('card')
   // a drag from anywhere on the drop (a circle too: less than 4px is its click); main moves the window, the pointer's
   // screen position stays true while it does
-  let drag: { x: number; y: number; moved: boolean; tab?: string; act?: string; wasOpen?: boolean } | null = null
+  let drag: { x: number; y: number; moved: boolean; tab?: string; popup?: string; act?: string; wasOpen?: boolean } | null = null
   let cur: Floats | null = null // the last list, drawn again as the + opens or closes
   let stack = false // the + open, its actions stacked over it (floaterMenu stack)
   let menuOpen = false // its menu beside the drop (card), and when that last closed: a press on the + takes its focus,
@@ -275,7 +275,7 @@ else {
     if (e.button !== 0 || notch()) return
     bar.setPointerCapture(e.pointerId)
     const at = e.target as HTMLElement
-    drag = { x: e.screenX, y: e.screenY, moved: false, tab: at.closest<HTMLElement>('.fl-dot')?.dataset.tab, act: at.closest<HTMLElement>('.fl-btn')?.dataset.act, wasOpen: menuOpen || Date.now() - menuShut < 400 }
+    drag = { x: e.screenX, y: e.screenY, moved: false, popup: at.closest<HTMLElement>('.fl-ask')?.dataset.popup, tab: at.closest<HTMLElement>('.fl-dot')?.dataset.tab, act: at.closest<HTMLElement>('.fl-btn')?.dataset.act, wasOpen: menuOpen || Date.now() - menuShut < 400 }
   }
   bar.onpointermove = e => {
     if (!drag) return void (away || hot((e.target as HTMLElement).closest('.fl-dot, .fl-btn')))
@@ -287,8 +287,9 @@ else {
   const done = (click: boolean) => {
     const d = drag
     drag = null
-    if (click && !d?.moved && (d?.tab || d?.act === 'new' || d?.act === 'ai' || d?.act === 'area' || d?.act === 'screen' || d?.act === 'tell')) (away = true), hot() // the bar hides, or a window comes over it: not lit as it comes back
+    if (click && !d?.moved && (d?.tab || d?.popup || d?.act === 'new' || d?.act === 'ai' || d?.act === 'area' || d?.act === 'screen' || d?.act === 'tell')) (away = true), hot() // the bar hides, or a window comes over it: not lit as it comes back
     if (d?.moved) document.body.classList.remove('dragging'), bridge?.drag('end')
+    else if (click && d?.popup) hover(''), bridge?.open(`${POPUP}${d.popup}`) // B16: that window, up in Laki
     else if (click && d?.tab && alt) hover(''), bridge?.reply(d.tab) // ⌥-click: a reply to it, Laki stays where it is
     else if (click && d?.tab) hover(''), bridge?.click(d.tab) // Q4: main pins a waiting one's card, else opens its tab
     else if (click && d?.act === 'plus') plus(!!d.wasOpen)
@@ -406,7 +407,7 @@ else {
     document.body.toggleAttribute('data-still', !!calm) // Motion: None: no pulse
     document.body.dataset.done = doneAlert === false ? '' : 'on' // a finished one you haven't seen: green, pulsing
     const was = bar.querySelector<HTMLElement>('.hot')?.dataset // lit again below, made anew
-    bar.querySelectorAll('.fl-dot, .fl-btns').forEach(d => d.remove())
+    bar.querySelectorAll('.fl-dot, .fl-ask, .fl-btns').forEach(d => d.remove())
     // each circle's animations at a phase of its own (not all in step), by the clock: one made anew (each update) goes
     // on where it was, as a negative delay into its loop
     const phase = (tab: string) => `-${(((Date.now() + [...tab].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 9973) / 1000) % 3600).toFixed(3)}s`
@@ -432,6 +433,16 @@ else {
       d.onmouseenter = () => !drag?.moved && hover(f.tab, along(d))
       d.onmouseleave = () => !drag?.moved && hover('')
       bar.append(d)
+      if (f.popup) {
+        const ask = el('div', '?', 'fl-ask')
+        ask.dataset.popup = f.popup.id
+        ask.setAttribute('role', 'button')
+        ask.setAttribute('aria-label', `${f.popup.title}: answer it in Laki`)
+        const title = f.popup.title
+        ask.onmouseenter = () => !drag?.moved && ((hovered = ''), bridge?.tip(title, 'It waits for you: click to answer', along(ask)))
+        ask.onmouseleave = () => !drag?.moved && hover('')
+        bar.append(ask)
+      }
     }
     if (add) {
       const btns = el('div', '', 'fl-btns')

@@ -43,7 +43,16 @@ export const BODY_SHOWN = 4000 // a permission card's body, whole up to here (to
 const CHAINED = /[;&|`\n<>]|\$\(/
 const EXACT = new Set(['rm', 'node', 'python', 'bash', 'sh', 'zsh', 'ruby', 'perl', 'curl', 'wget', 'nc', 'ssh', 'scp', 'fish', 'dash', 'php', 'bun', 'deno', 'osascript', 'awk', 'find', 'xargs', 'env', 'sudo', 'exec', 'eval', 'command', 'nohup', 'time', 'rsync', 'sftp', 'mv', 'cp', 'ln', 'dd', 'tee', 'chmod', 'chown', 'kill', 'pkill', 'killall', 'open', 'source', 'tsx', 'ts-node'])
 // S41: two words that still don't say what it does: they run, send, change or delete whatever comes after them
-const EXACT_PAIRS = new Set(['npm run', 'npm run-script', 'npm exec', 'npm x', 'pnpm run', 'pnpm exec', 'pnpm dlx', 'yarn run', 'yarn exec', 'yarn dlx', 'cargo run', 'go run', 'uv run', 'poetry run', 'docker run', 'docker exec', 'docker container', 'docker compose', 'kubectl exec', 'kubectl delete', 'kubectl apply', 'kubectl run', 'kubectl create', 'kubectl replace', 'kubectl patch', 'uv tool', 'pipx run', 'gh api', 'git config', 'git push', 'git reset', 'git clean', 'git submodule', 'git bisect', 'git rebase', 'git filter-branch'])
+const EXACT_PAIRS = new Set(['npm run', 'npm run-script', 'npm exec', 'npm x', 'pnpm run', 'pnpm exec', 'pnpm dlx', 'yarn run', 'yarn exec', 'yarn dlx', 'cargo run', 'go run', 'uv run', 'poetry run', 'docker run', 'docker exec', 'docker container', 'docker compose', 'kubectl exec', 'kubectl delete', 'kubectl apply', 'kubectl run', 'kubectl create', 'kubectl replace', 'kubectl patch', 'uv tool', 'pipx run', 'gh api', 'git config', 'git push', 'git reset', 'git clean', 'git submodule', 'git bisect', 'git rebase', 'git filter-branch', 'git difftool', 'git send-email'])
+// S45: git's options that run a program or write a file, whatever the subcommand: git fetch --upload-pack=…, grep -O…,
+// log --output=…, clone -c … (and -u, --upload-pack's short; -o, archive's and format-patch's --output). By any prefix git takes (--upload-p, --e) or longer name
+// (--output-directory), in a cluster (-nO), quoted; what the shell would still turn into one ($X, {a,b}) counts too.
+// ponytail: -c and -O that only count or order (git grep -c) are asked too: exact, never with the rest of their kind
+const GIT_RUNS = ['--upload-pack', '--receive-pack', '--exec', '--open-files-in-pager', '--output', '--ext-diff', '--textconv', '--config', '--template']
+const gitRuns = (cmd: string) => /\$|\{[^}]*(,|\.\.)/.test(cmd) || cmd.replace(/["'\\]/g, '').split(/\s+/).some((w, _, all) => {
+  const name = w.split('=')[0]
+  return /^-[a-zA-Z0-9]*[cO]/.test(w) || (all[1] === 'clone' && /^-[a-zA-Z0-9]*u/.test(w)) || (/^(archive|format-patch)$/.test(all[1]) && /^-[a-zA-Z0-9]*o/.test(w)) || (name.length > 2 && GIT_RUNS.some(o => o.startsWith(name) || name.startsWith(o)))
+})
 const cmdOf = (i: Record<string, unknown>) => String(i.command ?? '').trim()
 const shellOf = (i: Record<string, unknown>) => (inBack(i) ? 'BashBackground' : 'Bash')
 // its first two words, when every command that starts with them is of one kind
@@ -51,6 +60,7 @@ function kindOf(cmd: string) {
   const [prog = '', sub = ''] = cmd.split(/\s+/)
   const name = prog.split('/').pop()!.replace(/[\d.]+$/, '').toLowerCase() // /bin/rm, python3.12, RM (a Mac's disk finds it); '' for . (source)
   const kind = `${prog} ${sub}`
+  if (name === 'git' && gitRuns(cmd)) return undefined
   return /^[\w./+-]+$/.test(prog) && name && !EXACT.has(name) && !EXACT_PAIRS.has(`${name} ${sub.toLowerCase()}`) && sub && !sub.startsWith('-') && kind.length <= 60 /* its button's */ ? kind : undefined
 }
 // undefined: nothing to keep, asked each time
@@ -75,6 +85,5 @@ export function toolOk(key: string, tool: string, i: Record<string, unknown>) {
   const c = cmdOf(i)
   if (!m || m[1] !== shellOf(i) || !c || CHAINED.test(c) || HIDDEN.test(c)) return false
   if (!m[2].endsWith(':*')) return c === m[2]
-  const kind = m[2].slice(0, -2)
-  return kindOf(kind) === kind && (c === kind || c.startsWith(`${kind} `)) // a broad one kept before S37 (Bash(rm -rf:*)): asked again
+  return kindOf(c) === m[2].slice(0, -2) // none for a broad one kept before S37 (Bash(rm -rf:*)), nor a git option that runs a program (S45): asked again
 }

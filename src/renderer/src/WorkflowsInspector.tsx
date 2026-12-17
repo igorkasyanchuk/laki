@@ -334,7 +334,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
               <div key={i} className="wf-kid-edit">
                 <IdField key={c.id} id={c.id} rename={to => edit(w => void renameBlock(w, c.id, to))} check={to => renameBlock(JSON.parse(JSON.stringify(wf)), c.id, to)} />
                 <div className="wf-kid-row">
-                  <select value={c.kind} aria-label="What it is" onChange={e => set(x => void (x.children![i] = (({ name: _, ...d }) => ({ id: c.id, kind: e.target.value as BlockKind, ...JSON.parse(JSON.stringify(d)) }))(NEW_BLOCK[e.target.value as BlockKind])))}>
+                  <select value={c.kind} aria-label="What it is" onChange={e => set(x => void (x.children![i] = (({ name: _, ...d }) => ({ id: c.id, kind: e.target.value as BlockKind, ...JSON.parse(JSON.stringify(d)), ...(e.target.value === 'call' && { with: { task: `{{${b.as || 'item'}}}` } }) }))(NEW_BLOCK[e.target.value as BlockKind])))}>
                     {EACH_KINDS.map(k => (
                       <option key={k} value={k}>{BLOCK_NAMES[k]}</option>
                     ))}
@@ -344,6 +344,15 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
                 {(c.kind === 'agent' || c.kind === 'llm') && <Typed area rows={2} value={c.text ?? ''} placeholder="Its prompt" aria-label="Its prompt" onText={v => set(x => void (x.children![i].text = v || undefined))} />}
                 {c.kind === 'run' && <Typed value={c.cmd ?? ''} placeholder="npm test" aria-label="Its command" onText={v => set(x => void (x.children![i].cmd = v))} />}
                 {c.kind === 'webhook' && <Typed value={c.url ?? ''} placeholder="https://example.com/hook" aria-label="Its URL" onText={v => set(x => void (x.children![i].url = v.trim()))} />}
+                {c.kind === 'call' && (
+                  <>
+                    <Typed list="wf-each-calls" value={c.workflow ?? ''} placeholder="its id or name" aria-label="Which workflow" onText={v => set(x => void (x.children![i].workflow = v.trim() || undefined))} />
+                    <Typed value={c.with?.task ?? ''} placeholder={`Its task: {{${b.as || 'item'}}}`} aria-label="Its task" onText={v => set(x => (k => void ((k.with = { ...k.with, task: v }), v || delete k.with.task, Object.keys(k.with).length || delete k.with))(x.children![i]))} />
+                    <Switch className="switch-row" on={!!c.confirmEach} onChange={v => set(x => void (x.children![i].confirmEach = v || undefined))}>
+                      Its ships, merges and approvals ask for every item
+                    </Switch>
+                  </>
+                )}
                 {c.kind === 'agent' && (
                   // a tab of its own in the run's workspace; read only: plan mode, so two never edit the worktree at once
                   <>
@@ -355,6 +364,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
                 )}
               </div>
             ))}
+            <datalist id="wf-each-calls">{flows.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</datalist>
             {(b.children?.length ?? 0) < EACH_BODY && (
               <button type="button" className="ghost" onClick={() => edit(w => void (w.blocks.find(x => x.id === b.id)!.children ??= []).push({ id: freeId(w, 'step'), kind: 'run', cmd: `echo "{{${b.as || 'item'}}}"` }))}>
                 Add one

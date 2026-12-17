@@ -157,6 +157,7 @@ export function menusOf(app: AppBase) {
       ...(ts.length === 1 && ts[0].kind === 'agent' && ts[0].status !== 'exited' && ts[0].preset !== 'claude' && ts[0].preset !== 'codex' && hasCap(view, 'goals.own')
         ? [{ label: 'Set goal', icon: 'target', items: (['test', 'lint', 'format'] as const).map(k => ({ label: `Until ${k} passes…`, icon: 'target', run: () => void askText('Set a goal', { text: `Laki sends it, then runs the project's ${k} script after each of its turns and sends back what fails: 12 turns at most, or the same failure 3 times. A message of yours pauses it.`, placeholder: 'Make the failing tests pass', ok: 'Start' }).then(x => void (x?.trim() && call('goalSet', { tab: ts[0].id, text: x.trim(), check: k }).catch(fail))) }) as MenuItem) } as MenuItem]
         : []),
+      ...(ts.length === 1 && ts[0].kind === 'agent' ? [{ label: 'Recently shown', icon: 'eye', tip: 'What it opened in Laki, to look at again', run: () => setDialog({ shown: ts[0].id }) } as MenuItem] : []),
       ...(ts.length === 1 ? [{ label: 'Copy contents', icon: 'copy', sub: 'Its whole terminal as text, the scrollback too', run: () => copyTab(ts[0]) } as MenuItem] : []),
       // its chat's ID and the command that goes on with it elsewhere; none yet: neither
       ...(ts.length === 1 && ts[0].kind === 'agent' && ts[0].resumeId ? [{ label: 'Copy session ID', icon: 'copy', tip: ts[0].resumeId, run: () => copy(ts[0].resumeId!) } as MenuItem] : []),

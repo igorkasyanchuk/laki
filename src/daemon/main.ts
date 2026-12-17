@@ -24,7 +24,7 @@ import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { type Sent, viewDiff } from '../shared/viewPatch.ts'
-import { conflictApply, conflictAsk, conflictRead } from './conflicts.ts'
+import { conflictApply, conflictAsk, conflictRead, conflictReopen } from './conflicts.ts'
 import * as core from './core.ts'
 import { folderMove, repairBare, repairWorktrees } from './folderMove.ts'
 import { outFetch, outProxyOk } from './outProxy.ts'
@@ -102,7 +102,7 @@ import { checkAgain, checkStop, checkTidy, goalClear, goalSet, opinionLast, proo
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskKeep, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnTold, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
 import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer, popupShow } from './alerts.ts'
-import { popupFile } from './showWhat.ts'
+import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
@@ -449,6 +449,7 @@ const api = {
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
   wsFork: (p: { id: string }) => core.wsFork(p.id),
   tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, byBot: ofBot, follow, close, ...p }: Parameters<typeof core.addTab>[1] & { close?: unknown; ws: string; follow?: Follower; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; byBot?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
+    await agentCliMod.probesReady()
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)
     // an agent's: no command of its own, but a plain one (an orchestrator's dev server, laki new --tab) once you allow it
     // what addTab would refuse (no such workspace, a preset, a model…): before any question
@@ -555,6 +556,7 @@ const api = {
   prFix: (p: In<typeof prMod.prFix>) => prMod.prFix(p), // { ws, what, job? }: job: only that check's
   conflictRead: (p: In<typeof conflictRead>) => conflictRead(p), // F17: a paused merge's conflicts by hand (conflicts.ts)
   conflictApply: (p: In<typeof conflictApply>) => conflictApply(p),
+  conflictReopen: (p: In<typeof conflictReopen>) => conflictReopen(p),
   conflictAsk: (p: In<typeof conflictAsk>) => conflictAsk(p),
   wsUpdate: (p: In<typeof prMod.wsUpdate>) => prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
@@ -581,6 +583,8 @@ const api = {
   popupAnswer: (p: In<typeof popupAnswer>) => popupAnswer(p), // its buttons and ×; a form's values, a page's value
   phoneSend: (p: In<typeof phoneSend>) => phoneSend(p), // laki phone send: an agent's file to the phone (phoneFile.ts)
   popupFile: (p: In<typeof popupFile>) => popupFile(p), // F34: a file it shows, read for the window
+  showsRecent: () => showsRecent(), // U60: ⌘K › Recently shown: the last 20
+  showAgain: (p: In<typeof showAgain>) => showAgain(p), // and one of them, to look at only
   secretAsk: (p: In<typeof secretAsk>) => secretAsk(p), // laki secret: resolves as you answer (secrets.ts)
   secretGive: (p: In<typeof secretGive>) => secretGive(p),
   elicitAnswer: (p: In<typeof elicitAnswer>) => elicitAnswer(p), // #1: an MCP server's card answered
@@ -1876,6 +1880,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
+    if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word
     if ((method === 'tabNew' || method === 'send') && params && typeof params === 'object') params = { ...params, byBot: bot } // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }

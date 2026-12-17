@@ -67,7 +67,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
             [--cmd c] [--env KEY=value…] [--account id] [--name new]   a new profile, or change one ('' drops a field)
   laki preset on|off|rm <name>                show it in the pickers or not | delete it
   laki remind <when> <text> [--ws <id>|.] [--important]  a reminder on the calendar (Calendar): in 2h, tomorrow at 9am, every weekday at 9am; --important: a card on screen until closed
-  laki alert <text> [--title t] [--choice A]…  an important card on the user's screen (over every app, until closed); with choices it waits and prints the pick
+  laki alert <text> [--title t] [--choice A]… [--image f] [--progress "60 Uploading"] [--note]  an important card on the user's screen (over every app, until closed); with choices it waits and prints the pick
   laki notice <text> [--title t] [--choice A]… [--to <ws>[/<tab>]|@name]   a card in Laki's window (any page, until closed); Open goes to --to; choices as alert
   laki reminders [rm|done <id>]              the calendar's reminders
   laki tab <ws> [--preset p] [--cmd c] [--prompt text] [--name n] [--model m] [--effort e] [--perm mode] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--reuse]
@@ -100,9 +100,10 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               prints only the path of a 0600 file that holds it (gone after 24 hours);
                                               --field: several on one card (a sign-in), a file each, as JSON
   laki show <text> [--open <folder|file|url>…] [--title t]   in a tab: a card under it in Laki, a button per --open
+                                              (a folder in Finder, a file in its app, a page in the browser)
   laki phone send <file> [--caption <words>]   a file of this workspace to the user's phone (Telegram, Slack): a screenshot, a PDF, a recording
   laki show [text] --view <file|name>… [--compare] [--choice A]… [--form f.json]   open files in Laki's window now; choices or a form: prints the answer
-                                              (a folder in Finder, a file in its app, a page in the browser)
+  laki show --id <id> [text] [--view <file>]… | --id <id> --close   change the window it opened, in place; or close it
   laki screen <ws>[/<tab>] [--lines n]        the bottom of a tab's screen
   laki screen <ws>[/<tab>] --reply [--full | --offset <byte>]   its agent's last answer, from its chat (a long one a TUI's
                                               screen cuts): its last 20 KB, --full all of it, --offset 20 KB from there;
@@ -517,7 +518,8 @@ the user, up to 30 minutes, and print the answer (a form's as JSON); exit 1 when
 
   laki show --view latest
   laki show "The new header" --view before.png --view after.png --compare --choice Keep --choice Redo
-  laki show "Where should this go?" --form deploy.json`,
+  laki show "Where should this go?" --form deploy.json
+  laki show --id 1a2b3c4d "Built: 3 of 5"`,
   phone: `In a workspace: send one of its files to the user's phone, into its Telegram topic and its Slack thread, when they
 asked for it or are away and it is what they wait for (a screenshot of the page, a PDF, a short recording). A picture
 up to 10 MB shows inline, anything else goes as a file, 50 MB at most. A reply from the phone comes to you. From the
@@ -782,8 +784,11 @@ AGENTS.md) say when; never for routine news (a PR reviewed, tests passing, a tas
 Its text is Markdown: links open in the browser. With --choice (up to 6) it waits for
 their pick and prints it; closed without one, or no answer in 30 minutes: exit 1 (give your shell tool its longest
 timeout, as that's longer than most allow by default; MCP's laki_alert waits the same). Without choices it shows and returns.
+--image: a PNG or JPEG, small on the card, the whole of it in Laki on a click. --progress: how far along it is, with a
+few words. --note: the pick may come with words of theirs, printed on the line after it.
 
   laki alert "Tests pass on fix-login" --title "Ready"
+  laki alert "The new header: keep it?" --image shots/header.png --choice Keep --choice "Change it" --note
   laki alert "Deploy to production now?" --choice Deploy --choice "Not yet"`,
   notice: `A card for the user inside Laki's window (bottom right, over whatever page is open, until they close it; kept
 while the app is closed, it shows when it opens): news they should see in Laki but not worth a card over every app,

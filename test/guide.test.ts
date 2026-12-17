@@ -1,7 +1,7 @@
 // A21: laki_guide and laki guide <topic>: the formats tool descriptions used to carry, the same text both ways; no daemon
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -37,4 +37,23 @@ test('A21: laki_guide gives each format, laki guide prints the same, an unknown 
   const bad = cli('guide')
   assert.equal(bad.code, 1)
   assert.match(bad.out, /usage: laki guide <workflow\|diagram\|brainstorm\|browser\|ui\|show>/)
+})
+
+test('A51: the specs skill shows a choice made by eye (option cards, a live page) and records the pick', () => {
+  const src = readFileSync(new URL('../src/daemon/skill.ts', import.meta.url), 'utf8')
+  const specs = src.slice(src.indexOf('const specsSkill'), src.indexOf('const orchestrateSkill'))
+  for (const is of [/laki show "Which look\?" --form <file\.json>/, /laki show --view <page\.html>/, /laki\.answer/, /Write what they picked, and why, into the\s+spec or the brainstorm/]) assert.match(specs, is)
+})
+
+test('A49: laki_show to the phone: its files one by one, the words with the first; one refused says which went; a form or no file: refused', async () => {
+  const sent: any[] = []
+  const show = tools(async (m, p: any) => {
+    if (/key/.test(p.path)) throw new Error('not sent: a key in it')
+    return sent.push([m, p.path, p.caption]) as never
+  }).find(x => x.name === 'laki_show')!
+  await show.run({ to: 'phone', files: ['a.png', 'b.png'], title: 'Week', body: 'Up' })
+  assert.deepEqual(sent, [['phoneSend', 'a.png', 'Week\nUp'], ['phoneSend', 'b.png', undefined]])
+  await assert.rejects(Promise.resolve(show.run({ to: 'phone', files: ['a.png', 'key.txt'] })), /not sent: a key in it\. Sent already, not again: a\.png/)
+  await assert.rejects(Promise.resolve(show.run({ to: 'phone', files: ['key.txt'] })), /^Error: not sent: a key in it$/)
+  for (const bad of [{}, { files: ['a.png'], choices: ['Yes'] }]) await assert.rejects(Promise.resolve(show.run({ to: 'phone', ...bad })), /files alone/)
 })

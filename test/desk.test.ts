@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { deskCell, deskLayout } from '../src/shared/types.ts'
+import { type Held, heldFailed, heldSaved, heldSeen } from '../src/renderer/src/held.ts'
 import { fixtureWidgets, fresh } from './helpers.ts'
 
 test("the Desk's tiles: each in its cell, gaps kept, one in the way pushed down, unplaced ones as the flow put them", () => {
@@ -41,6 +42,19 @@ test('V35: the cell a held tile is over: the nearest one, inside the grid, and t
   assert.deepEqual(laid.find(x => x.id === 'a'), { id: 'a', x: 6, y: 0, w: 4, h: 6 }, 'where it is held')
   assert.equal(laid.find(x => x.id === 'b')!.y, 6, 'the one under it moves down')
   assert.deepEqual([laid.find(x => x.id === 'c')!.x, laid.find(x => x.id === 'c')!.y], [0, 8], 'one out of its way stays')
+})
+
+test("R53: a change of My Desk's shows until it's saved, goes back when it fails, and another window's newer one wins", () => {
+  const h: Held<string> = { v: 'mine', n: 2, key: 'old' }
+  assert.equal(heldFailed(h, 2), null, 'not saved: the settings again, at once')
+  assert.equal(heldFailed(h, 1), h, "an older save's failure says nothing about this one")
+  assert.equal(heldSeen(h, 'theirs'), h, 'still on its way: a change that comes meanwhile waits')
+  assert.equal(heldSaved(h, 2, 'theirs'), null, 'saved, and the settings moved on before the answer')
+  const ok = heldSaved(h, 2, 'old')
+  assert.deepEqual(ok, { ...h, saved: true }, 'saved: no snapping back before the settings say so')
+  assert.equal(heldSeen(ok, 'old'), ok)
+  assert.equal(heldSeen(ok, 'not what was sent'), null, 'whatever they say then')
+  assert.equal(heldSaved(h, 1, 'theirs'), h)
 })
 
 test('extensions: in several places at once (desk among them)', async t => {

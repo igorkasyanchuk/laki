@@ -95,7 +95,7 @@ import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScri
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
-import { alertShow, popupShow } from './alerts.ts'
+import { alertShow, popupShow, popupsView } from './alerts.ts'
 import { hookCause, type HookWhy, nativeAgrees } from './hookHealth.ts'
 import { hookSpool } from './hookSpool.ts'
 import { spotlightSet, tmSet } from './backup.ts'
@@ -896,6 +896,7 @@ export function view(): View {
   const hidden = new Set(state.workspaces.filter(w => shelved.has(w.project)).map(w => w.id))
   return {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
+    popups: popupsView(),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
     ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
     projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), ...(b => b && { bots: b })(botsView()), // Desktops, Bots (Labs)
@@ -1079,7 +1080,7 @@ export function setView(c: Conn, v: { tab: string | null; tabs?: string[]; focus
   c.view = v
   const here = v.ws === undefined ? state.tabs.find(t => t.id === v.tab)?.workspace : v.ws
   // a restart's tabs (restoreAll) in the workspace a window shows: now, ahead of the queue
-  if (here && v.shown !== false && queued.size) for (const t of tabsOf(here)) restoreNow(t.id)
+  if (here && v.shown !== false && queued.size) void agentCliMod.probesReady().then(() => tabsOf(here).forEach(t => restoreNow(t.id)))
   if (hidden && v.shown !== false) widgetTick() // the window's back: what fell due meanwhile
   else if (v.shown !== false && here !== wsWas) widgetTick(undefined, 'select') // another workspace: its extensions' instances, if stale
   if (v.shown !== false && (hidden || viewWs(v) !== statWas)) void scanStats() // the Review tab's diff size for the workspace now on screen
@@ -3049,6 +3050,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
 export const saidFrom = (v: unknown) => (typeof v === 'string' && v.trim()) || undefined
 export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
 export async function wsNew(o: NewWs): Promise<Workspace> {
+  await agentCliMod.probesReady()
   if (o.cap !== undefined) capParse(o.cap) // its error before anything is made
   const said: string[] = []
   const step = (text: string | (() => string)) => {
@@ -3531,7 +3533,8 @@ export function restoreAll() {
   if (dormant.size) log(`asleep since the restart (unused ${after / 60_000} min): ${[...dormant].join(', ')}`)
   if (!RESTORE_GAP) for (const id of [...queued]) if (!dormant.has(id)) restoreNow(id)
   save()
-  nextRestore()
+  if (queued.size) void agentCliMod.probesReady().then(nextRestore)
+  else nextRestore()
 }
 function nextRestore() {
   const t = state.tabs.find(x => queued.has(x.id) && !dormant.has(x.id)) // the oldest first

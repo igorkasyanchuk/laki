@@ -33,6 +33,9 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
     const t = setTimeout(() => drafts.drop(id), 30_000) // aborted or done: nothing to come back to. Not at once: a daemon just started hasn't looked yet
     return () => clearTimeout(t)
   }, [!op, !ws, id])
+  // R52: the ones resolved already, each with Reopen; its picks come back with it (drafts, kept till the whole is over)
+  const done = (op?.resolved ?? []).filter(p => !left.includes(p))
+  const reopen = (p: string) => (setBusy(true), void call('conflictReopen', { ws: id, path: p }).then(() => (setGone(g => g.filter(x => x !== p)), setPath(p), setN(x => x + 1)), (e: Error) => toast(e.message)).finally(() => setBusy(false)))
   // a rebase may stop again on the same file: read as new
   const go = () => (setBusy(true), void gitOpAct(ws!, 'continue').finally(() => (setBusy(false), setGone([]), setN(x => x + 1))))
   return (
@@ -49,6 +52,18 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
       )}
       {op && at && <ConflictFile key={`${at}#${n}`} ws={id} path={at} op={op} call={call} again={() => setN(x => x + 1)} done={() => setGone(g => [...g, at])} toast={toast} />}
       {op && !left.length && <p>Every conflict is resolved. Continue finishes the {op.kind}{op.kind === 'rebase' && ', or stops at the next commit that conflicts'}.</p>}
+      {op && done.length > 0 && (
+        <ul className="cf-resolved" aria-label="Resolved files">
+          {done.map(p => (
+            <li key={p} className="small">
+              <Icon name="check" size={12} /> <span className="mono">{p}</span>
+              <button type="button" className="link small" disabled={busy} aria-label={`Reopen ${p}`} data-tip="Puts its conflict back: the other files stay as they are" onClick={() => reopen(p)}>
+                Reopen
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {op && (
         <div className="row">
           <button type="button" className="primary" disabled={busy || left.length > 0} onClick={go}>
@@ -84,7 +99,7 @@ function ConflictFile({ ws, path, op, call, again, done, toast }: { ws: string; 
   if (!f) return err ? <Failed err={err} again={again} /> : <p className="muted">Loading…</p>
   const places = parts ? placesIn(parts) : []
   const open = places.filter((_, i) => !takes[i]).length
-  const apply = (o: { text?: string; side?: 'mine' | 'theirs' }) => (setBusy(true), setErr(''), void call('conflictApply', { ws, path, was: f.was, ...o }).then(() => (drafts.drop(ws, path), done()), (e: Error) => (setErr(e.message), setBusy(false))))
+  const apply = (o: { text?: string; side?: 'mine' | 'theirs' }) => (setBusy(true), setErr(''), void call('conflictApply', { ws, path, was: f.was, ...o }).then(done, (e: Error) => (setErr(e.message), setBusy(false))))
   const pick = (i: number, t?: Take) => take(x => Object.assign([...x], { [i]: t }))
   const send = (p: Place) => void call('conflictAsk', { ws, path, line: p.line }).then(() => (setSent(s => [...s, p.line]), toast('Its agent has this one: read the file again once it is done')), (e: Error) => setErr(e.message))
   let i = -1

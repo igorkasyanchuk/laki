@@ -7,6 +7,7 @@ export type ElicitField = {
   type: 'string' | 'number' | 'integer' | 'boolean' | 'enum'
   description?: string
   options?: { value: string; label: string }[] // enum's
+  more?: number // U58: options past OPTIONS_MAX, not shown
   required: boolean
   default?: string | number | boolean
   min?: number // a number's, a string's length
@@ -17,6 +18,7 @@ export type ElicitField = {
 export type ElicitView = { id: string; server: string; message: string; mode: 'form' | 'url'; url?: string; fields: ElicitField[]; at: number }
 export type ElicitAction = 'accept' | 'decline' | 'cancel'
 
+export const OPTIONS_MAX = 50
 const str = (x: unknown, n: number) => (typeof x === 'string' ? x.slice(0, n) : undefined)
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
 
@@ -48,7 +50,7 @@ export function elicitOf(pl: unknown, id: string, at = Date.now()): ElicitView |
       title: str(f.title, 120) || name,
       type,
       ...(str(f.description, 500) && { description: str(f.description, 500) }),
-      ...(type === 'enum' && { options: en.slice(0, 50).map((v, i) => ({ value: v, label: (typeof names[i] === 'string' && names[i]) || v })) }),
+      ...(type === 'enum' && { options: en.slice(0, OPTIONS_MAX).map((v, i) => ({ value: v, label: (typeof names[i] === 'string' && names[i]) || v })), ...(en.length > OPTIONS_MAX && { more: en.length - OPTIONS_MAX }) }),
       required: req.has(name),
       ...((typeof d === 'string' || typeof d === 'boolean' || num(d) !== undefined) && { default: d as string | number | boolean }),
       ...((x => x !== undefined && { min: x })(num(f.minimum) ?? num(f.minLength))),

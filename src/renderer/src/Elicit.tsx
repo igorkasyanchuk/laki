@@ -1,7 +1,7 @@
 // #1: an MCP server's question in the middle of a tool call (claude's Elicitation hook, shared/elicit.ts): its form with
 // real fields, or its link, with Accept / Decline / Cancel. Under the tab (Body.tsx' foot: terminal and Reader) and in
 // Needs you. Answer in the terminal: claude's own dialog instead
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import type { TabView } from '../../shared/types'
 import { type ElicitAction, type ElicitField, elicitContent, fieldStart } from '../../shared/elicit'
 import { api, openExternal } from './api'
@@ -55,32 +55,47 @@ export function ElicitStrip({ tab, compact }: { tab: TabView; compact?: boolean 
 
 // its fields, each by its type (the card's, and a popup's form: ShownBody.tsx). focus: the first takes the keyboard
 export function ElicitFields({ fields, vs, set: change, focus = false, card }: { fields: ElicitField[]; vs: Record<string, string | boolean>; set: (name: string, v: string | boolean) => void; focus?: boolean; card?: (f: ElicitField) => ReactNode /* A45: one drawn its own way (options as cards) */ }) {
+  const uid = useId()
+  // U58: what it's for under it, in sight (and read out with it), not only as it's hovered
+  const says = (f: ElicitField) => {
+    const text = [f.description, f.more && `+${f.more} more not shown: answer in the terminal to pick one of them`].filter(Boolean).join(' · ')
+    return text ? { id: `${uid}${f.name}`, text } : undefined
+  }
   const field = (f: ElicitField, i: number) => {
     const v = vs[f.name]
     const set = (x: string | boolean) => change(f.name, x)
     const label = `${f.title}${f.required ? ' *' : ''}`
-    if (f.type === 'boolean')
-      return (
-        <label key={f.name} className="secret-row elicit-check" data-tip={f.description}>
-          <input type="checkbox" checked={v === true} autoFocus={focus && i === 0} onChange={x => set(x.target.checked)} /> {label}
-        </label>
-      )
+    const s = says(f)
+    const about = { 'aria-describedby': s?.id, autoFocus: focus && i === 0 }
     return (
-      <label key={f.name} className="secret-row secret-field" data-tip={f.description}>
-        <span className="secret-name">{label}</span>
-        {f.type === 'enum' ? (
-          <select value={String(v ?? '')} autoFocus={focus && i === 0} aria-label={f.title} onChange={x => set(x.target.value)}>
-            {!f.required || v === '' ? <option value="">—</option> : null}
-            {f.options!.map(o => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+      <div key={f.name} className="elicit-field">
+        {f.type === 'boolean' ? (
+          <label className="secret-row elicit-check">
+            <input type="checkbox" checked={v === true} {...about} onChange={x => set(x.target.checked)} /> {label}
+          </label>
         ) : (
-          <input type={f.type === 'string' ? (f.format === 'email' ? 'email' : f.format === 'date' ? 'date' : 'text') : 'number'} step={f.type === 'integer' ? 1 : 'any'} value={String(v ?? '')} autoFocus={focus && i === 0} aria-label={f.title} placeholder={f.description} onChange={x => set(x.target.value)} />
+          <label className="secret-row secret-field">
+            <span className="secret-name">{label}</span>
+            {f.type === 'enum' ? (
+              <select value={String(v ?? '')} aria-label={f.title} {...about} onChange={x => set(x.target.value)}>
+                {!f.required || v === '' ? <option value="">—</option> : null}
+                {f.options!.map(o => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input type={f.type === 'string' ? (f.format === 'email' ? 'email' : f.format === 'date' ? 'date' : 'text') : 'number'} step={f.type === 'integer' ? 1 : 'any'} value={String(v ?? '')} aria-label={f.title} {...about} onChange={x => set(x.target.value)} />
+            )}
+          </label>
         )}
-      </label>
+        {s && (
+          <div id={s.id} className="elicit-says small muted">
+            {s.text}
+          </div>
+        )}
+      </div>
     )
   }
   return <>{fields.map((f, i) => card?.(f) ?? field(f, i))}</>

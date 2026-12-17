@@ -17,7 +17,7 @@ import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
-import { claudeNoteFile } from './agentCli.ts'
+import { claudeNoteFile, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, codexCost, isAgent } from '../shared/types.ts'
@@ -1155,7 +1155,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const box = o.box && consultBox(o.box, backend, Object.values(acct))
   const effort = effortArgs(backend, agent ? (o.preset!.effort ?? '') : pre?.effort)
   const cfg = userCfg && backend === 'claude' ? secretFile(JSON.stringify({ mcpServers: { laki_ask: mcpWith({ LAKI_PERM_EXT: o.perm! }) } }), 'json') : undefined
-  const sys = backend === 'claude' ? sysArgs(o.system) : undefined // its instructions in a 0600 file when claude takes one (ps shows argv)
+  const sys = backend === 'claude' ? await sysArgs(o.system) : undefined // its instructions in a 0600 file when claude takes one (ps shows argv)
   const args =
     backend === 'claude'
       ? ['-p', '--output-format', 'json', '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', o.read ? 'Read,Grep,Glob' : '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
@@ -1600,7 +1600,8 @@ export function secretFile(data: string, ext: string) {
 }
 // claude's instructions (Laki AI's, your memory in them): in a 0600 file of secretFile's when it takes
 // --append-system-prompt-file (agentCli's claudeNoteFile), else as text on argv
-export function sysArgs(text: string): { args: string[]; file?: string } {
+export async function sysArgs(text: string): Promise<{ args: string[]; file?: string }> {
+  await probesReady()
   if (!claudeNoteFile()) return { args: ['--append-system-prompt', text] }
   const file = secretFile(text, 'md')
   return { args: ['--append-system-prompt-file', file], file }
@@ -1693,7 +1694,7 @@ async function claude(o: Opts) {
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
   const box = await boxOf(o, true, () => [cfg, sys.file, o.images.length ? join(dir, 'images') : undefined])
   const cfg = secretFile(JSON.stringify({ mcpServers: { ...box?.tools, laki: box?.bridge.server ?? mcpServer(o.t.id, true) } }), 'json')
-  const sys = sysArgs(system(o.t))
+  const sys = await sysArgs(system(o.t))
   // Laki only: Read; Ask me: its own tools, each new kind asked (laki_permission); Full: none asked. Its folders and projects added
   const own = box ? [...[...box.writes, ...box.reads].flatMap(d => ['--add-dir', d]), ...(box.level === 'full' ? ['--permission-mode', 'bypassPermissions'] : [])] : ['--tools', 'Read']
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]

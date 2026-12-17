@@ -26,7 +26,10 @@ function measure(s: HTMLSelectElement) {
   const widest = Math.max(0, ...labels.map(w))
   const own = [w(s.selectedOptions[0]?.label ?? '') + pad, widest + pad].some(x => Math.abs(s.offsetWidth - x) <= 6) || (had > 0 && Math.abs(s.offsetWidth - had) <= 1)
   seen.set(s, key)
-  if (!own) return void (had && s.style.removeProperty('--sel-w'))
+  if (!own) return void (had && (s.style.removeProperty('--sel-w'), s.removeAttribute('data-own-w')))
+  // width: auto: its box takes that width too (frosted.css); one that fills its column (100%) and is that wide by chance
+  // still grows with it
+  if (!had) s.toggleAttribute('data-own-w', s.computedStyleMap?.().get('width')?.toString() === 'auto')
   s.style.setProperty('--sel-w', `${Math.ceil(widest + pad + 2)}px`)
 }
 function scan() {

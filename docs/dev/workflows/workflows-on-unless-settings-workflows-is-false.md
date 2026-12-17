@@ -151,75 +151,7 @@ run's own copy. Back from a wait that freed its slot (`enter`, past the Pause ch
 waits `{ kind: 'slot', block, again }` (status `waiting`, its block not entered: no visit counted); `next` serves those
 first, the longest waiting first, before any queued run (`flowStart` queues a new one while one waits so). `flowResume` leaves queued ones (one cut short before its workspace: queued again);
 `flowStop`/`flowForget` end one without a workspace; a schedule's run queues (core's skip while one is live stays).
-Parallel blocks (`parallel: all|any`, `children`: `PAR_MIN`-`PAR_MAX` of `PAR_KINDS`, run, llm, webhook and agent, written
-indented under it as `  ## id` and its lines: `parse`'s `lineOf` takes a child's lines as a block's; `blockFile` writes
-them back; ids unique across the workflow, children's included; `check` refuses another kind, a way out of its own and
-`retry:`): `parallel()` is one step to the rest of the engine (one `cur`, one decision, one visit). It starts the children
-not in `r.par[<block>]` (their exits this visit, saved as each ends; cleared on a new visit, so a restart's `enter(…, true)`
-runs only the rest) under one controller in `calls` (`kill0`, a stop and shutdown abort it), each with its own signal and
-timeout: a command through `cmdSend` (`spawnIn`, a process group of its own, `linesOf`), an AI call through `llmSend` with
-`dataFill`, a webhook through `hookSend` (a dry run's said), an agent through `agentSend`: a new tab of its own in the
-run's workspace (`addTab`, `flow` the run, `r.tabs[<child>]`, a turn of `r.turns`; its prompt as an agent block's, with
-`dataFill`, `out:` and `json:` asked), its turn's end by `parEnds` (turnEnds, before the runs' own waits) as
-`steps.<child>.answer` and its `out:`, its chat's cost the run's (`parCost` counts the turns under way in `costNow`, so a
-$ budget past it stops them: `stops`, then the block asks); a stop, its timeout (`AGENT_TIMEOUT`, a clock of its own in
-`agentSend`) or a join's end: Esc once it's drawn (`escDrawn`); its tab closed: an error. W4: its tab is also in
-`r.parAt[<block>][<child>]` while it works (saved; out as it ends, cleared on a new visit), and the daemon's stop leaves
-it be (`closing`: `flowStopAll` ends commands and requests only), so a restart goes on in it as an agent block does:
-`flowResume` hands `parallel()` each child's chat (`r.resumed.chats`), the chat that has the prompt is told to finish
-(`RESUMED`, no new turn), a new chat in that tab gets the prompt again, only a tab that's gone is made anew. A turn's end
-before ours is typed (the tab still drawing, ours in its queue: a busy tab, a spend cap) isn't its answer; ended
-before it was typed (a stop, its timeout, the run's end: `finish` for an agent block's too), ours is taken out of
-the queue (`unqueue`), never typed later. At its usage
-limit it waits in its tab (said in the log; the block and its other children go on): core types continue as the limit
-resets (`watchLimits`), that turn's end is its answer, and its timeout starts over from the reset; while every agent
-at work in the block waits so (`parLimit`, until its tab runs again) the run's working time stands still (`sample`:
-`parLimits`) and its at once: slot is free (`parAsks`), as a run paused at an agent block's limit
-(`test/workflow-blocks.test.ts`). Its ask stays in its tab; while every one asks (`parAsks`) the run
-frees its at once: slot (`slotted`). `hints` says two agents of one parallel that may both edit (perm not `plan`) and a
-child's outside text. Each child's lines go in the log indented, its variables
-(`steps.<child>.*`, its `out:`) through `scrub`, its cost into the run's. `all`: the first bad exit leaves `fail` and
-aborts the rest, else `ok` once every one is; `any`: the first ok leaves `ok`, all bad `fail`. Simulate takes it as one
-block (`simWhat`: each child's); the canvas draws its children in the node (`wf-kids`; a run's `r.par` colors them).
-For-each blocks (`each: <items>`, `as:` (unset: item), `max: N` (`limit`: `EACH_MAX` 10 unset, `EACH_CAP` 50 at most;
-`max: N → id` stays the visits' limit), `continue: yes` (`goOn`), its body as `children`, indented as a parallel's, run
-in order): `check` refuses no items, a max past 50, an `as:` that's taken (`EACH_TAKEN`), no body or more than
-`EACH_BODY`, a kind not in `EACH_KINDS` (agent, llm, run, webhook, action, save, extension: never another each), a way
-out of a body block's own, and an outward action in it (`OUTWARD`) without `confirm: each` (`confirmEach`; never with `ask
-first: no`) or in a workflow that isn't trusted (`calls.untrusted`). The engine: `eachIn` fills the items (`fill`; shared
-`itemsOf`: a JSON list, an object as its JSON, else a line each), cuts them to the max (said in the log), keeps
-`r.each[<block>]` (`items`, `at`, `failed`: saved, a new visit clears it) and `eachItem` sets the item's variables
-(`itemVars`: `<as>`, an object's top fields as `<as>.<field>`; the body's `steps.<kid>.*` from the item before gone) and enters the first body block. Body blocks keep their own
-ids (`blockOf` finds them through `hostOf`), so each is an `enter`: Pause after this block, the budget, the turns limit,
-retries and a restart's `enter(…, true, true)` (the item it was on, its variables saved in `r.vars`) work as anywhere.
-`leave` hands a body block's exit to `eachStep`: the next body block, else the item's outputs (`steps.<id>.items[n].<name>`
-for their `out:` names, `.output` the last one's answer or output, `.json*` the last schema's: `jsonOf`), `steps.<id>.count` and `.failed`, then the next item;
-a bad exit (its tries over) leaves `fail` there unless `continue: yes`; the last item `ok`. The item is outside text:
-`outsideVar` names `<as>` and `<as>.*` of a for-each block in scope, and its `steps.<id>.items[n].*` (a template's
-name takes `[n]`), so `dataFill` fences it for an agent or a model, and
-`shellFill` makes it an env reference for a command, as other outside values. Simulate takes it as one block (`simWhat`:
-the count and the first item, the body's prompts for it). Run from here: the block itself (a body block isn't one of the
-file's blocks: refused). The canvas draws it as a frame (`wf-each`) with `{{<as>}}` in its head and the body in order; the
-inspector edits its items, name, max, Go on past a failing item and the body.
-Call blocks (`call`, the file's `workflow: <id or name>` and `with task: …`/`with NAME: …` lines): the workflow it names
-in the caller's own folder (yours run yours, a project's its project's: `callFinder`, shared `filesFinder` by id, else
-by `# name`, each parsed and checked alone). `check(wf, calls)` follows them (`item()`'s, the editor's from the page's
-list, `laki flow check`'s from the file's folder): one missing, a loop, deeper than `CALL_DEPTH` (3), a task or an input
-it needs and isn't given, a trusted one calling one that isn't (a repo's, new or changed), what's wrong with it. As a run
-starts (`flowStart`, `simStart`), `inlined` copies each called workflow's blocks into `r.inner` as `<call>/<id>` (nested:
-`<call>/<call>/<id>`), ways, sessions and children renamed, an agent with no mode taking its head's; `r.calls[<call>]`
-keeps its name, variables and inputs. `blockOf` finds them, so pause, resume, Try again and a stop work inside as anywhere;
-`flowStart`'s model checks, bypass and `fromEvent`'s agent refusals see them (`everyBlock`). `callIn` (each visit) clears
-the call's earlier visits, variables and children's, fills `with:` from the caller's variables (`dataFill`: outside text
-fenced), keeps the task and values in `r.calls`, says it and enters its start. Inside, `varsOf` is the call's (`scopeOf`
-of `cur`): its own variables, task and inputs, `steps.<id>.*` its own blocks' (kept as `steps.<call>/<id>.*`); `dataFill`'s
-outside blocks and `before` too; `say` indents by depth. A called `end`, or a way of it that leads nowhere, is `back`: its
-blocks' `out:` names as `steps.<call>.<name>`, its last JSON as `.json*`, the end's words as `steps.<call>.output`, then the call leaves `ok`
-(success) or `fail`. Simulate goes into a call (it isn't a simulated block): `answers` take `<call>/<id>`. The run page
-lights the call block while it's inside (`top`), names called blocks by `blockIn`; the canvas's call node links to the
-workflow (`CallLink`, the inspector's Open). ponytail: no ask or nested parallel inside a parallel yet; a parallel's agent is
-always a tab of its own (no `session:`); a call's
-workflow is read as the run starts, so editing it moves no run.
+Parallel, for-each and call blocks: [workflows-parallel-for-each-call.md](workflows-parallel-for-each-call.md).
 A run's time (`r.spans`, shared `Span`, `SPANS_MAX` 500, saved; `flowView` leaves them out): `enter`'s `spanOpen` starts
 one per block entered (a try again, a Try again: a new one, so retries are segments of their own; a restart's resume,
 `cut`, goes on in the span it cut), `leave`'s `spanClose` ends it (a called end's in `back`, every open one in `finish`),

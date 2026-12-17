@@ -19,7 +19,8 @@ function inner(path: string): string | undefined {
 }
 
 // want: the diff's files; roots: the workspace's folder, as it's named and as it really is; at: the report's own path in it,
-// for paths said from a package's folder (packages/a/coverage/lcov.info's src/x.ts: packages/a/src/x.ts)
+// for paths said from a package's folder (packages/a/coverage/lcov.info's src/x.ts: packages/a/src/x.ts, before the
+// repo's own src/x.ts)
 export function parseLcov(text: string, roots: string[], want: ReadonlySet<string>, at = ''): Map<string, FileCov> {
   const counts = new Map<string, Map<number, number>>()
   if (text.length > LCOV_MAX) return new Map()
@@ -31,7 +32,7 @@ export function parseLcov(text: string, roots: string[], want: ReadonlySet<strin
       const p = root && inner(s.slice(root.length + 1))
       return p && want.has(p) ? p : undefined
     }
-    return ['', ...folders].map(f => inner(f ? `${f}/${s}` : s)).find(p => p && want.has(p))
+    return [...folders, ''].map(f => inner(f ? `${f}/${s}` : s)).find(p => p && want.has(p))
   }
   let now: Map<number, number> | undefined
   for (const l of text.split('\n')) {
@@ -46,6 +47,13 @@ export function parseLcov(text: string, roots: string[], want: ReadonlySet<strin
   return new Map([...counts].map(([f, m]) => [f, { hit: [...m].flatMap(([n, c]) => (c ? [n] : [])), miss: [...m].flatMap(([n, c]) => (c ? [] : [n])) }]))
 }
 
+// E14: one file in two reports (a monorepo's packages, each its own): what either ran; a stale one gives way to a fresh one
+export function mergeCov(a: FileCov | undefined, b: FileCov): FileCov {
+  if (!a || (a.old && !b.old)) return b
+  if (b.old && !a.old) return a
+  const hit = new Set([...a.hit, ...b.hit])
+  return { hit: [...hit], miss: [...new Set([...a.miss, ...b.miss])].filter(n => !hit.has(n)), ...(a.old && { old: true }) }
+}
 // the added lines a report knows (a blank, a comment, a type: none): how many a test ran, and the ones none did
 export function covered(added: number[], c: FileCov | undefined): { hit: number; of: number; missed: number[] } {
   const [hit, miss] = [new Set(c?.hit), new Set(c?.miss)]
@@ -63,6 +71,42 @@ export function spans(lines: number[]): string {
 export function askTests(file: string, missed: number[]): string {
   const one = new Set(missed).size === 1
   return `Write tests for line${one ? '' : 's'} ${spans(missed)} of ${file}: no test runs ${one ? 'it' : 'them'} yet. Test what the code does, not only that it runs.`
+}
+
+// U49: a whole diff's: how many of its added lines a test ran, over the files whose report is fresh (stale: how many
+// aren't), and what none did: blocks in the diff's order (a blank or a comment between two such lines doesn't end one)
+export type DiffCov = { hit: number; of: number; stale: number; left: { file: string; line: number; end: number; missed: number[] }[] }
+export function diffCov(added: Iterable<readonly [string, number[]]>, c: Coverage | null): DiffCov {
+  const out: DiffCov = { hit: 0, of: 0, stale: 0, left: [] }
+  for (const [file, lines] of added) {
+    const f = c && Object.hasOwn(c.files, file) ? c.files[file] : undefined
+    if (!f) continue
+    const n = covered(lines, f)
+    if (f.old) {
+      if (n.of) out.stale++
+      continue
+    }
+    out.hit += n.hit
+    out.of += n.of
+    const missed = new Set(n.missed)
+    const hit = new Set(f.hit)
+    let now: DiffCov['left'][number] | undefined
+    let last = NaN
+    for (const l of [...lines].sort((a, b) => a - b)) {
+      if (l !== last + 1 || hit.has(l)) now = undefined
+      last = l
+      if (!missed.has(l)) continue
+      if (now) (now.end = l), now.missed.push(l)
+      else out.left.push((now = { file, line: l, end: l, missed: [l] }))
+    }
+  }
+  return out
+}
+export function askTestsAll(left: DiffCov['left']): string {
+  const by = new Map<string, number[]>()
+  for (const b of left) by.set(b.file, [...(by.get(b.file) ?? []), ...b.missed])
+  if (by.size === 1) return askTests(...[...by][0])
+  return `Write tests for these lines: no test runs them yet. Test what the code does, not only that it runs.\n${[...by].map(([f, l]) => `- ${f}: ${spans(l)}`).join('\n')}`
 }
 
 // A38: a diff's added lines, by file, as the new side numbers them

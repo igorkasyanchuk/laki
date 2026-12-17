@@ -106,15 +106,16 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'rename' && a === '--asked') flags.asked = true // laki rename's only: elsewhere it's a word
   else if (!textOnly && args[0] === 'wait-on' && (a === '--done' || a === '--until')) a === '--done' ? (flags.done = true) : (flags.until = argv[++i] ?? '') // laki wait-on's only
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
+  else if (!textOnly && args[0] === 'alert' && ['--image', '--progress', '--note'].includes(a)) flags[k] = a === '--note' ? true : (argv[++i] ?? '') // U57: laki alert's only
   else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last'].includes(a)) flags[k] = argv[++i] ?? '' // L2, L3: laki bot set's and laki bot chat's
-  else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form'].includes(a)) (a === '--title' || a === '--form' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
+  else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
   else if (!textOnly && args[0] === 'phone' && a === '--caption') flags.caption = argv[++i] ?? '' // laki phone send's
-  else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover')) flags[k] = true // F34
+  else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover' || a === '--close')) flags[k] = true // F34, A46
   else if (!textOnly && ['preset', 'presets'].includes(args[0]) && ['--agent', '--args', '--account', '--env', '--system'].includes(a)) a === '--env' ? envs.push(argv[++i] ?? '') : (flags[k] = argv[++i] ?? '') // laki preset's only
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
   else if (!textOnly && args[0] === 'logs' && ['-n', '-f', '--app', '--grep'].includes(a)) flags[k] = a === '-n' || a === '--grep' ? (argv[++i] ?? '') : true // laki logs' only
@@ -1084,16 +1085,18 @@ async function main() {
       // laki show "<text>" [--open <folder|file|url>…] [--title t]: a card under this tab in Laki, its buttons opening
       // each (a path: absolute, from here)
       const tab = process.env.LAKI_TAB
-      if (views.length || choices.length || flags.form) {
+      if (flags.close && !flags.id) throw new Error('laki show --close: which window? --id <id>, as laki show --json said')
+      if (views.length || choices.length || flags.form || flags.id) {
         // F34: --view opens them in Laki's window now (a path from here, or words of a name), --compare two pictures,
         // --form <file.json> a form (A45), --choice buttons; those wait, and the answer is printed
         if (opens.length) throw new Error('laki show: --open (buttons on a card) or --view (open now), not both')
         const here = views.map(v => (p => (existsSync(p) ? p : v))(resolve(v.replace(/^~(?=\/|$)/, process.env.HOME ?? '~'))))
         const form = typeof flags.form === 'string' ? readFileSync(flags.form, 'utf8').trim() : undefined // the daemon reads it, and says what's wrong with it
-        type Shown = { shown?: boolean; ask?: string; candidates?: { file: string; at: string }[]; choice?: string; values?: object; value?: unknown; closed?: boolean }
-        const r: Shown = await rpc('popupShow', { files: here, title: flags.title, body: rest.join(' ') || undefined, choices, ...(flags.compare && { compare: true }), ...(flags.popover && { mode: 'popover' }), ...(form && { form }), from: caller() }, ALERT_WAIT + 30_000)
+        type Shown = { id?: string; shown?: boolean; ask?: string; candidates?: { file: string; at: string }[]; choice?: string; values?: object; value?: unknown; closed?: boolean }
+        const r: Shown = await rpc('popupShow', { ...(flags.id ? { id: flags.id, ...(flags.close && { close: true }), ...(here.length && { files: here }), ...(choices.length && { choices }) } : { files: here, choices }), title: flags.title, body: rest.join(' ') || undefined, ...(flags.compare && { compare: true }), ...(flags.popover && { mode: 'popover' }), ...(form && { form }), from: caller() }, ALERT_WAIT + 30_000)
         if (r.candidates) throw new Error(`${r.ask}:\n${r.candidates.map(c => `  ${c.file}  ${c.at}`).join('\n')}`)
-        if (r.shown) return out(r, 'shown')
+        if (r.shown) return out(r, flags.id ? 'changed' : `shown (${r.id}: --id changes it, --close with it closes it)`)
+        if (flags.id && r.closed && !choices.length && !form) return out(r, flags.close ? 'closed' : 'the user closed it: nothing is shown')
         if (r.choice) return out(r, r.choice)
         if (r.values || 'value' in r) return out(r, JSON.stringify(r.values ?? r.value))
         throw new Error(r.closed ? 'the user closed it without an answer' : `no answer in ${ALERT_WAIT / 60_000} minutes`)
@@ -1107,8 +1110,8 @@ async function main() {
       // laki phone send <file> [--caption "…"]: a workspace's file to the user's phone (Telegram, Slack), answered there
       if (rest[0] !== 'send' || !rest[1]) throw new Error('usage: laki phone send <file> [--caption "<words>"]')
       const at = resolve(rest[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'))
-      const r: { sent: string[]; name: string; failed?: string[] } = await rpc('phoneSend', { path: existsSync(at) ? at : rest[1], caption: [flags.caption, ...rest.slice(2)].filter(x => typeof x === 'string' && x).join(' ') || undefined, from: caller() }, 400_000)
-      return out(r, `${r.name} sent to ${r.sent.join(' and ')}${r.failed?.length ? ` (not to ${r.failed.join('; ')})` : ''}`)
+      const r: { sent: string[]; name: string; failed?: string[]; note?: string } = await rpc('phoneSend', { path: existsSync(at) ? at : rest[1], caption: [flags.caption, ...rest.slice(2)].filter(x => typeof x === 'string' && x).join(' ') || undefined, from: caller() }, 400_000)
+      return out(r, `${r.name} sent to ${r.sent.join(' and ')}${r.failed?.length ? ` (not to ${r.failed.join('; ')})` : ''}${r.note ? `\n${r.note}` : ''}`)
     }
     case 'worker': {
       // laki worker attach <ws> --lead <tab|@name|ws> | detach <ws>: a workspace made by hand handed to a lead (its
@@ -1377,12 +1380,13 @@ async function main() {
       return out(r, `${r.pct}%`) // as the tab shows it: 0 to 100, whole
     }
     case 'alert': {
-      // laki alert <text…> [--title t] [--choice A]…: an important card on the user's screen (bottom right, over every app,
+      // laki alert <text…> [--title t] [--choice A]… [--image f] [--progress "60 Uploading"] [--note]: an important card on the user's screen (bottom right, over every app,
       // until closed); with choices it waits for the pick and prints it (exit 1: closed or no answer in ALERT_WAIT)
-      if (!rest.length) throw new Error('usage: laki alert <text> [--title t] [--choice A --choice B], e.g. laki alert "Tests pass: ship it?" --choice Ship --choice Wait')
-      const r: { shown?: boolean; choice?: string; closed?: boolean } = await rpc('alertShow', { text: rest.join(' '), title: flags.title, choices, from: caller() }, ALERT_WAIT + 30_000)
+      if (!rest.length) throw new Error('usage: laki alert <text> [--title t] [--choice A --choice B] [--image <file>] [--progress "60 Uploading"] [--note], e.g. laki alert "Tests pass: ship it?" --choice Ship --choice Wait')
+      const image = typeof flags.image === 'string' && flags.image ? resolve(flags.image.replace(/^~(?=\/|$)/, homedir())) : undefined // from here
+      const r: { shown?: boolean; choice?: string; note?: string; closed?: boolean } = await rpc('alertShow', { text: rest.join(' '), title: flags.title, choices, image, progress: flags.progress, note: flags.note === true, from: caller() }, ALERT_WAIT + 30_000)
       if (r.shown) return out(r, 'shown')
-      if (r.choice) return out(r, r.choice)
+      if (r.choice) return out(r, r.note ? `${r.choice}\n${r.note}` : r.choice)
       throw new Error(r.closed ? 'the user closed it without a choice' : `no answer in ${ALERT_WAIT / 60_000} minutes`)
     }
     case 'notice': {

@@ -3,7 +3,7 @@
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
 import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
 import { FLOW_WHY, flowAsks, flowAsksOk } from './island.ts'
-import { counted, flowWaits, heard } from './nextStep.ts'
+import { counted, flowWaits, heard, popupWaits } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { FlowAsk } from './island.ts'
 import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
@@ -17,11 +17,11 @@ export type TrayInfo = { state: TrayState; needs: number; working: number; block
 // the agents' tabs of workspaces you hear from (muted and archived ones aside, as the Dock's count): blocked (one at its
 // plan limit, or a turn ended on an error) over waiting (one needs you: asks, a secret, finished unseen) over working (one
 // runs) over idle. ponytail: blocked first, since it waits on more than a click; the count still says how many need you
-export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows'>, now = Date.now()): TrayInfo {
+export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups'>, now = Date.now()): TrayInfo {
   const quiet = new Set(view.workspaces.filter(w => !heard(w)).map(w => w.id))
   const tabs = view.tabs.filter((t: TabView) => !t.muted && !quiet.has(t.workspace))
   const agents = tabs.filter(t => t.kind === 'agent')
-  const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length // M9: the workflow runs that ask too
+  const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length + popupWaits(view).length // M9: the workflow runs that ask too; B16: an agent's windows that wait
   const working = agents.filter(t => t.status === 'running').length
   const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed).length
   return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked }

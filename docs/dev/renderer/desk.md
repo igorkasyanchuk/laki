@@ -25,9 +25,9 @@
   `.desk-off` (*Look*: its page, *Turn on*). *Build with AI* (`DeskBuild`, a `Modal`: `PromptInput` with `files`, text files
   inlined by `deskAsk` (`FILE_MAX`), a screenshot through main's `shoot` IPC (`screenshot` with `then`); `DeskApi.build`:
   App's `{ extension: '', back: 'desk', start }`, the page's `Chat` sends `start` once (`started`), back in the box
-  if it fails); `whereNow` names the Desk's tiles by id. `pending`
-  (and `pendingTabs`): the tiles and tabs just saved (`DeskApi.save`, one `settingsSet`), shown until the settings
-  bring them back.
+  if it fails); `whereNow` names the Desk's tiles by id. `useHeld`
+  (held.ts): the tiles and tabs just saved (`DeskApi.save`, one `settingsSet`), shown until it's saved and the settings
+  change, whatever they change to (R53: another window's edit wins), or until the save fails (a toast, *Try again*).
   V35: a tile held follows the pointer by its own `translate` (a render only as its cell, types.ts `deskCell`, changes; `haptic('alignment')` then), its
   cell outlined (`.desk-slot`), and lands on `animateSpring` from where and how fast it was let go. V36: *Expand* is spring.ts `popoverExpand`, back
   `popoverCollapse` (the same element in the top layer, popBig.css; a bot's page card too), so its frame never loads again. V37: `.desk-tabs` slides

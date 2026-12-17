@@ -1,21 +1,26 @@
 // A workflow's Show you block (daemon/workflow.ts' popup): a window over the app with what the run shows you, read and
 // closed (Esc, Close). HTML goes in a sandboxed frame: no scripts, nothing it loads but pictures, links open in the
 // browser (main's window-open handler); anything else is Markdown.
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { api } from './api'
 import type { Digest, DigestRow } from '../../shared/types'
-import { CARDS_UP, showCards, type ShowItem, type Shows } from '../../shared/showQueue'
+import { secretsIn } from '../../shared/secrets'
+import { CARDS_UP, type ShowAnswer, showCards, showReply, type ShowItem, type Shows, showSaid } from '../../shared/showQueue'
 import { hhmm } from '../../shared/tray'
 import { Folded, Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import type { ShownHost } from './ShownBody'
-import { Icon, IconButton } from './ui'
+import { secretHintOn } from './secretHint'
+import { said } from './text'
+import { Icon, IconButton, useFlip } from './ui'
 
 const ShownBody = lazy(() => import('./ShownBody')) // F34: files, a live page, a form: loaded as the first one opens
 
 // A20: a popup's (laki_show) too: no run, its id and choices (popupAnswer)
-export type ShownWin = Omit<ShowItem, 'key'>
-const popupAnswer = (id: string, choice?: string) => void api.call('popupAnswer', { id, ...(choice !== undefined && { choice }) }).catch(e => console.warn(`popup ${id}: ${(e as Error).message}`)) // gone already: answered in another window
+export type ShownWin = Omit<ShowItem, 'key'> & { key?: number }
+// its answer; true: nothing waits for it any more (R65: its time ran out, Laki restarted, answered in another window)
+const popupAnswer = (id: string, p: ShowAnswer = {}) => api.call<{ gone?: boolean }>('popupAnswer', { id, ...p }).then(r => !!r?.gone)
+const letGo = (id: string) => void popupAnswer(id).catch(e => console.warn(`popup ${id}: ${(e as Error).message}`)) // ×: gone here either way
 
 // U56: where you were before one of these took the keyboard (its window, or a click on its card): back there once it goes
 let before: HTMLElement | null = null
@@ -35,130 +40,294 @@ img { max-width: 100%; } table { border-collapse: collapse; } td, th { border: 1
 </style></head><body>${body}</body></html>`
 }
 
-export function ShownDialog({ s, left, host, onOpenRun, onClose: closed }: { s: ShownWin; left?: number; host?: ShownHost; onOpenRun?: () => void; onClose: () => void }) {
+// host: the app's (its files' viewers, the tab that showed it); onTouched: you typed in its form (showQueue.ts' dirty)
+// onAside: it waits on as a card
+const typedIn = new Map<string, Record<string, string | boolean>>() // what you typed in each one's form, while it's a card
+export function ShownDialog({ s, left, host, onOpenRun, onTouched, onAside, onClose }: { s: ShownWin; left?: number; host?: ShownHost; onOpenRun?: () => void; onTouched?: () => void; onAside?: () => void; onClose: () => void }) {
+  const closed = useCallback(() => (typedIn.delete(s.id ?? ''), onClose()), [s.id, onClose])
   // it came up under the pointer (the next one in turn takes the same place): a double-click's second press, or a click
   // meant for what was there, neither answers it nor closes it
   const since = useRef(0)
-  useLayoutEffect(() => void (since.current = performance.now()), [s])
+  useLayoutEffect(() => void (since.current = performance.now()), [s.key])
   const early = () => performance.now() - since.current < EARLY_MS
-  // a popup's: Close answers it (none), a choice with that choice
-  const onClose = useCallback(() => void (early() || (s.id && popupAnswer(s.id), closed())), [s.id, closed])
-  const pick = (c: string) => void (early() || (s.id && popupAnswer(s.id, c), closed()))
-  // a form's values, a page's value: the daemon checks them, and what it refuses keeps the window
-  const send = async (p: object) => {
-    if (early()) return
-    const r = await api.call<{ gone?: boolean }>('popupAnswer', { id: s.id, ...p })
-    if (r?.gone) throw new Error("Nothing waits for this any more: its time ran out, or Laki restarted. It didn't go")
-    closed()
-  }
-  const rich = !!(s.files || s.ui || s.form)
+  // a popup's: Close answers it (none)
+  const close = useCallback(() => void (early() || (s.id && !s.stale && letGo(s.id), closed())), [s.id, s.stale, closed])
   // U56: the keyboard on the window itself, never on a choice: a ⏎ meant for a terminal picks nothing. The next one in
   // turn takes the same window, so the focus still goes back where it was once the last closes (panels.tsx Modal)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => box.current?.closest<HTMLElement>('.modal')?.focus({ preventScroll: true }), [s])
+  useEffect(() => box.current?.closest<HTMLElement>('.modal')?.focus({ preventScroll: true }), [s.key])
   useEffect(() => () => void refocus(), [])
+  const rich = !!(s.files || s.ui || s.form)
+  return (
+    <Modal title={s.title} chromeless of={s.key} className={`widget-modal shown-modal${lone(s) ? ' fit' : s.files ? ' l' : ''}${rich ? ' rich' : ''}`} onClose={close}>
+      <ShownIn key={s.key} s={s} box={box} left={left} host={host} early={early} onOpenRun={onOpenRun} onTouched={onTouched} onAside={onAside} onClose={close} closed={closed} />
+    </Modal>
+  )
+}
+// any picture as a PNG the editor opens (an SVG or a WebP too)
+async function pngOf(src: string) {
+  const img = new Image()
+  img.src = src
+  await img.decode()
+  const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight })
+  c.getContext('2d')!.drawImage(img, 0, 0)
+  return c.toDataURL('image/png')
+}
+// V48: one picture or video and nothing beside it: its window is as big as it is (ShownBody's Plain says how big)
+const lone = (s: ShownWin) => s.files?.length === 1 && /^(image|video)$/.test(s.files[0].kind) && !s.body && !s.ui && !s.form
+// what one of them has: its state goes with it as the next comes up
+const CHANGED_MS = 500 // A46: its choices changed under the pointer: none taken for this long
+function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onClose, closed }: { s: ShownWin; box: RefObject<HTMLDivElement | null>; left?: number; host?: ShownHost; early: () => boolean; onOpenRun?: () => void; onTouched?: () => void; onAside?: () => void; onClose: () => void; closed: () => void }) {
+  const [ask, setAsk] = useState(false) // S55: there's a secret in it: its Send says so
+  const [busy, setBusy] = useState(false) // an answer on its way
+  const [sending, setSending] = useState(false) // a file on its way to the phone: the answer needn't wait for it
+  const [err, setErr] = useState('')
+  const [lost, setLost] = useState<ShowAnswer>() // the answer nothing waited for
+  const [vals, setVals] = useState(() => typedIn.get(s.id ?? '')) // its form's, once you changed one
+  const [at, setAt] = useState(0) // the file you look at
+  const tab = s.tab ? host?.tab(s.tab) : undefined
+  // a choice, a form's values, a page's value: the daemon checks them, and what it refuses keeps the window
+  const send = async (p: ShowAnswer) => {
+    if (early() || busy) return
+    if (s.stale || !s.id) return setLost(p)
+    setBusy(true)
+    setErr('')
+    try {
+      if (await popupAnswer(s.id, p)) setLost(p)
+      else closed()
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pick = (choice: string) => void send({ choice }).catch((e: Error) => setErr(`Couldn't send it: ${e.message}`))
+  const choices = s.choices ?? []
+  const [moved, setMoved] = useState(false)
+  const was = useRef(choices.join('\0'))
+  useEffect(() => {
+    if (was.current === choices.join('\0')) return
+    was.current = choices.join('\0')
+    setMoved(true)
+    const t = setTimeout(() => setMoved(false), CHANGED_MS)
+    return () => (clearTimeout(t), setMoved(false))
+  }, [choices.join('\0')])
+  // R65, R66: nothing waits any more: what you picked or typed, to copy or to send as a message
+  const gone = !busy && (!!s.stale || !!lost)
+  const words = gone && (lost ?? (vals && { values: vals }))
+  const text = words ? showSaid(s, words) : ''
+  const say = (t: string) => {
+    if (!ask && secretHintOn() && secretsIn(t).length) return setAsk(true)
+    setBusy(true)
+    void tab!.say(t).then(closed, (e: Error) => (setErr(`Couldn't send it: ${e.message}`), setBusy(false)))
+  }
+  // F38: Draw and reply: the picture you look at (of two compared, the after), marked up in the app's editor, then in its
+  // agent's prompt, not sent; the window out of the way (one that waits: a card)
+  const pic = s.compare ? 1 : Math.min(at, (s.files?.length ?? 1) - 1)
+  const [drawing, setDrawing] = useState(false)
+  const draw = async () => {
+    const got = await api.call<{ image?: string }>('popupFile', { id: s.id, n: pic, media: true })
+    if (!got.image) throw new Error('over 10 MB')
+    if (await tab!.draw!(await pngOf(got.image))) (told || s.stale || !onAside ? onClose : onAside)(), tab!.go()
+  }
+  const phone = s.files && host?.phone(s.files[Math.min(at, s.files.length - 1)])
+  const rich = !!(s.files || s.ui || s.form)
   const html = /^\s*</.test(s.body)
   const doc = useMemo(() => (html ? page(s.body) : ''), [s.body, html])
+  const told = !s.waits && !choices.length // it only shows
   return (
-    <Modal title={s.title} chromeless className={`widget-modal shown-modal${s.files ? ' l' : ''}${rich ? ' rich' : ''}`} onClose={onClose}>
-        <div className="widget-modal-head" ref={box}>
-          <b className="shown-title">{s.title}</b>
-          <span className="muted small">{s.name}</span>
-          <span className="spacer" />
-          {!!left && <span className="muted small">{left} more</span>}
-          {onOpenRun && s.run && <IconButton icon="flow" title="Open the run" onClick={onOpenRun} />}
-          <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
-        </div>
-        {rich && !s.body ? null : html ? (
-          <iframe className="shown-frame" title={s.title} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} />
+    <>
+      <div className="widget-modal-head" ref={box}>
+        <b className="shown-title">{s.title}</b>
+        {tab ? (
+          <button type="button" className="link small shown-from" data-tip="Go to its tab" onClick={() => (told || s.stale || !onAside ? onClose() : onAside(), tab.go())}>
+            {s.name}
+          </button>
         ) : (
-          <div className="shown-md">
-            <Markdown src={s.body} />
-          </div>
+          <span className="muted small">{s.name}</span>
         )}
-        {rich && (
-          <Suspense fallback={<div className="shown-body" aria-busy="true" />}>
-            <ShownBody key={s.id} s={s} host={host} send={send} />
-          </Suspense>
-        )}
-        <div className="shown-foot">
-          {s.form && (
+        <span className="spacer" />
+        {tab?.draw && s.files?.[pic]?.kind === 'image' && <IconButton icon="pencil" title={`Draw and reply: mark ${s.compare ? 'the after' : 'it'} up, and it goes into ${tab.name}'s prompt`} disabled={drawing} onClick={() => (setDrawing(true), void said(draw(), "Couldn't draw on it").finally(() => setDrawing(false)))} />}
+        {phone && <IconButton icon="phone" title="Send to phone" disabled={sending} onClick={() => (setSending(true), void phone().finally(() => setSending(false)))} />}
+        {!!left && <span className="muted small">{left} more</span>}
+        {onOpenRun && s.run && <IconButton icon="flow" title="Open the run" onClick={onOpenRun} />}
+        <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
+      </div>
+      {rich && !s.body ? null : html ? (
+        <iframe className="shown-frame" title={s.title} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} />
+      ) : (
+        <div className="shown-md">
+          <Markdown src={s.body} />
+        </div>
+      )}
+      {rich && (
+        <Suspense fallback={<div className="shown-body" aria-busy="true" />}>
+          <ShownBody s={s} host={host} send={send} vals={vals} setVals={v => (setVals(v), s.id && typedIn.set(s.id, v), onTouched?.())} onAsk={setAsk} at={at} setAt={setAt} />
+        </Suspense>
+      )}
+      {gone && (
+        <div className="secret-hint small shown-gone" role="alert">
+          <Icon name="clock" size={13} /> The agent stopped waiting.{words ? (tab ? ' Your answer can still go as a message.' : ' You can still copy your answer.') : ''}
+        </div>
+      )}
+      {err && <div className="need-err small shown-gone" role="alert">{err}</div>}
+      {told && tab && <ShownReply name={tab.name} onSend={t => tab.say(showReply(t, s.compare ? (s.files ?? []) : (s.files ?? []).slice(at, at + 1)))} />}
+      <div className="shown-foot">
+        {gone ? (
+          <>
             <button type="button" onClick={onClose}>
               Close
             </button>
-          )}
-          {s.form ? (
-            <button type="submit" form="shown-form" className="primary">
-              Send
-            </button>
-          ) : s.choices?.length ? (
-            s.choices.map((c, i) => (
-              <button key={c} className={i === 0 ? 'primary' : undefined} onClick={() => pick(c)}>
-                {c}
+            {words && (
+              <button type="button" onClick={() => void said(navigator.clipboard.writeText(text).then(closed), "Couldn't copy it")}>
+                Copy answer
               </button>
-            ))
-          ) : (
-            <button className={s.waits ? undefined : 'primary'} onClick={onClose}>
-              {left ? 'Next' : 'Close'}
+            )}
+            {words && tab && (
+              <button type="button" className="primary" disabled={busy} onClick={() => say(text)}>
+                {ask ? 'Send anyway' : 'Send as a message'}
+              </button>
+            )}
+          </>
+        ) : s.form ? (
+          <>
+            <button type="button" onClick={onClose}>
+              Close
             </button>
-          )}
-        </div>
-    </Modal>
+            <button type="submit" form="shown-form" className="primary" disabled={busy}>
+              {ask ? 'Send anyway' : 'Send'}
+            </button>
+          </>
+        ) : choices.length ? (
+          choices.map((c, i) => (
+            <button key={c} className={i === 0 ? 'primary' : undefined} disabled={busy || moved} onClick={() => pick(c)}>
+              {c}
+            </button>
+          ))
+        ) : (
+          <button className={s.waits ? undefined : 'primary'} onClick={onClose}>
+            {left ? 'Next' : 'Close'}
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+// U62: a word back to the agent about what it shows, when it asked for none: it knows which file you looked at
+function ShownReply({ name, onSend }: { name: string; onSend: (text: string) => Promise<unknown> }) {
+  const [text, setText] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  if (text === undefined)
+    return (
+      <button type="button" className="link small shown-reply" onClick={() => setText('')}>
+        Reply to {name}…
+      </button>
+    )
+  const go = () => (setBusy(true), void said(onSend(text.trim()).then(() => setText(undefined)), "Couldn't send it").finally(() => setBusy(false)))
+  return (
+    <form className="shown-reply" onSubmit={e => (e.preventDefault(), text.trim() && go())}>
+      <input autoFocus value={text} aria-label={`Reply to ${name}`} placeholder={`Reply to ${name}`} onChange={e => setText(e.target.value)} />
+      <button type="submit" disabled={busy || !text.trim()}>
+        Send
+      </button>
+    </form>
+  )
+}
+
+// U59: the corner's pile: a click within EARLY_MS of a card appearing or moving is one meant for what was there (a key's
+// press, detail 0, is always yours); those that come while the pointer is over it wait (hold), so nothing moves under it;
+// one that goes lets the others glide to their place (V49)
+function Pile({ order, hold, children }: { order: string; hold?: (on: boolean) => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const since = useRef(0)
+  useLayoutEffect(() => void (since.current = performance.now()), [order])
+  useFlip(box, '.shown-pops')
+  const off = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => (clearTimeout(off.current), hold?.(false)), []) // the last card closed under the pointer: no leave comes
+  return (
+    <div
+      ref={box}
+      className="shown-pops"
+      role="status"
+      onClickCapture={e => e.detail > 0 && performance.now() - since.current < EARLY_MS && (e.preventDefault(), e.stopPropagation())}
+      onPointerEnter={() => (clearTimeout(off.current), hold?.(true))}
+      onPointerLeave={() => void (off.current = setTimeout(() => hold?.(false), 200))} // the gap between two cards
+    >
+      {children}
+    </div>
   )
 }
 
 // a Show you's or an end's popover: a card in the window's corner, the run going on. HTML shows as its words (DOMParser
 // runs nothing); Show opens it as the window
 const words = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? ''
-export function ShownPops({ shows, notices, onShow, onOpenRun, onClose }: { shows: Shows; notices?: ReactNode; onShow: (key: number) => void; onOpenRun: (p: ShowItem) => void; onClose: (key: number) => void }) {
+export function ShownPops({ shows, notices = [], onShow, onOpenRun, onClose }: { shows: Shows; notices?: ReactElement[] /* each with its key */; onShow: (key: number) => void; onOpenRun: (p: ShowItem) => void; onClose: (key: number) => void }) {
   const [all, setAll] = useState(false) // the ones past CARDS_UP too
   useEffect(() => void (shows.cards.length <= CARDS_UP && setAll(false)), [shows.cards.length]) // a later pile folds again
-  const { cards: pops, more, from } = showCards(shows, all ? Infinity : undefined)
-  if (!pops.length && !notices) return null
+  const [held, setHeld] = useState<{ cards: number[]; notes: string[] }>() // what was drawn as the pointer came over them
+  const { cards: pops, more, from } = showCards(shows, all ? Infinity : undefined, held?.cards)
+  const notes = held ? notices.filter(n => held.notes.includes(String(n.key))) : notices
+  const late = more + notices.length - notes.length
+  if (!pops.length && !notices.length && !more) return null
+  const drawn = { cards: pops.map(p => p.key), notes: notes.map(n => String(n.key)) }
   return (
-    <div className="shown-pops" role="status">
-      {notices}
+    <Pile order={[...drawn.notes, ...drawn.cards].join()} hold={on => setHeld(on ? drawn : undefined)}>
+      {notes}
       {pops.map(p => (
-        <div key={p.key} className="shown-pop">
-          <div className="shown-pop-head">
-            <Icon name={p.run ? 'flow' : 'bell'} />
-            <b className="shown-title">{p.title}</b>
-            <span className="spacer" />
-            <IconButton icon="x" title="Close" onClick={() => (p.id && popupAnswer(p.id), onClose(p.key), refocus())} />
-          </div>
-          {p.body ? (
-            <div className="shown-pop-body">
-              <Folded text={/^\s*</.test(p.body) ? words(p.body) : p.body} lines={4} />
-            </div>
-          ) : (
-            p.files && <div className="shown-pop-body muted small">{p.files.map(f => f.name).join(', ')}</div>
-          )}
-          <div className="shown-pop-foot">
-            <span className="muted small">{p.name}</span>
-            <span className="spacer" />
-            {(p.body || p.files || p.ui || p.form) && (
-              <button className="link" onClick={() => onShow(p.key)}>
-                Show
-              </button>
-            )}
-            {p.run && (
-              <button className="link" onClick={() => onOpenRun(p)}>
-                Open the run
-              </button>
-            )}
-            {p.choices?.map((c, i) => (
-              <button key={c} className={i === 0 ? 'primary' : undefined} onClick={() => (popupAnswer(p.id!, c), onClose(p.key), refocus())}>
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
+        <PopCard key={p.key} p={p} onShow={() => onShow(p.key)} onOpenRun={() => onOpenRun(p)} onClose={() => (onClose(p.key), refocus())} />
       ))}
-      {more > 0 && (
-        <button type="button" className="shown-pop shown-more" onClick={() => setAll(true)}>
-          +{more} more{from.length > 0 && `: ${from.slice(0, 3).join(', ')}${from.length > 3 ? '…' : ''}`}
+      {late > 0 && (
+        <button type="button" className="shown-pop shown-more" data-flip="more" onClick={() => (setAll(true), setHeld(undefined))}>
+          +{late} more{from.length > 0 && `: ${from.slice(0, 3).join(', ')}${from.length > 3 ? '…' : ''}`}
         </button>
       )}
+    </Pile>
+  )
+}
+function PopCard({ p, onShow, onOpenRun, onClose }: { p: ShowItem; onShow: () => void; onOpenRun: () => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const pick = (choice: string) => {
+    setBusy(true)
+    void said(
+      popupAnswer(p.id!, { choice }).then(gone => {
+        onClose()
+        if (gone) throw new Error(`“${choice}” didn't go: the agent stopped waiting for “${p.title}”`)
+      }),
+    ).finally(() => setBusy(false))
+  }
+  return (
+    <div className="shown-pop" data-flip={p.key}>
+      <div className="shown-pop-head">
+        <Icon name={p.run ? 'flow' : 'bell'} />
+        <b className="shown-title">{p.title}</b>
+        <span className="spacer" />
+        <IconButton icon="x" title="Close" onClick={() => (p.id && !p.stale && letGo(p.id), onClose())} />
+      </div>
+      {p.body ? (
+        <div className="shown-pop-body">
+          <Folded text={/^\s*</.test(p.body) ? words(p.body) : p.body} lines={4} />
+        </div>
+      ) : (
+        p.files && <div className="shown-pop-body muted small">{p.files.map(f => f.name).join(', ')}</div>
+      )}
+      <div className="shown-pop-foot">
+        <span className="muted small">{p.stale ? 'The agent stopped waiting' : p.name}</span>
+        <span className="spacer" />
+        {(p.body || p.files || p.ui || p.form) && (
+          <button className="link" onClick={onShow}>
+            Show
+          </button>
+        )}
+        {p.run && (
+          <button className="link" onClick={onOpenRun}>
+            Open the run
+          </button>
+        )}
+        {!p.stale &&
+          p.choices?.map((c, i) => (
+            <button key={c} className={i === 0 ? 'primary' : undefined} disabled={busy} onClick={() => pick(c)}>
+              {c}
+            </button>
+          ))}
+      </div>
     </div>
   )
 }
@@ -190,18 +359,18 @@ export function FloatNotices() {
   const { notices, answer } = useNotices()
   if (!notices.length) return null
   return (
-    <div className="shown-pops" role="status">
+    <Pile order={notices.map(n => n.id).join()}>
       {notices.map(n => (
         <NoticeCard key={n.id} n={n} onAnswer={c => answer(n, c)} />
       ))}
-    </div>
+    </Pile>
   )
 }
 // U8: what happened while it was quiet, once it's over: who waits, what ended, which PRs moved; a row opens its tab
 // (a PR's: its workspace); kept until closed
 export function DigestCard({ d, onOpen, onClose }: { d: Digest; onOpen: (r: DigestRow) => void; onClose: () => void }) {
   return (
-    <div className="shown-pop digest" role="region" aria-label="What happened while it was quiet">
+    <div className="shown-pop digest" data-flip="digest" role="region" aria-label="What happened while it was quiet">
       <div className="shown-pop-head">
         <Icon name="moon" />
         <b className="shown-title">
@@ -235,7 +404,7 @@ export function DigestCard({ d, onOpen, onClose }: { d: Digest; onOpen: (r: Dige
 
 export function NoticeCard({ n, onAnswer, onOpen }: { n: Notice; onAnswer: (choice?: string) => void; onOpen?: () => void }) {
   return (
-    <div className="shown-pop">
+    <div className="shown-pop" data-flip={n.id}>
       <div className="shown-pop-head">
         <Icon name="bell" />
         <b className="shown-title">{n.title}</b>

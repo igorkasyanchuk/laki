@@ -75,6 +75,8 @@ export function opOf(path: string): Omit<GitOp, 'conflicts'> | undefined {
   if (has('REVERT_HEAD')) return { kind: 'revert' }
 }
 export const opConflicts = async (w: Workspace) => (await git(w, '--no-optional-locks', 'diff', '--name-only', '-z', '--diff-filter=U').catch(() => '')).split('\0').filter(Boolean).slice(0, 50)
+// R52: the ones resolved since (git add, git rm), as the index remembers them: Conflicts' Reopen
+const opResolved = async (w: Workspace, left: string[]) => [...new Set((await git(w, '--no-optional-locks', 'ls-files', '--resolve-undo', '-z').catch(() => '')).split('\0').flatMap(l => l.split('\t').slice(1).join('\t') || []))].filter(p => !left.includes(p)).slice(0, 50)
 let opping = false
 export async function scanOps() {
   if (opping) return
@@ -85,7 +87,9 @@ export async function scanOps() {
       const op = w.archived || w.host || state.projects.find(p => p.id === w.project)?.git === false ? undefined : opOf(w.path)
       const was = gitOps.get(w.id)
       if (!op && !was) continue
-      const now = op && { ...op, conflicts: await opConflicts(w) }
+      const left = op ? await opConflicts(w) : []
+      const done = op ? await opResolved(w, left) : []
+      const now = op && { ...op, conflicts: left, ...(done.length && { resolved: done }) }
       if (JSON.stringify(now) === JSON.stringify(was)) continue
       if (now) gitOps.set(w.id, now), !was && wsLog(w, `git ${now.kind} paused${now.conflicts.length ? `: ${now.conflicts.length} conflicted` : ''}`)
       else gitOps.delete(w.id)

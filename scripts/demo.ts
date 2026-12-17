@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const home = process.argv[2] ?? mkdtempSync('/tmp/laki-demo-')
@@ -124,6 +125,23 @@ await rpc('run', { ws: a.id })
 // what its agents kept: the status bar's Artifacts
 const kept = (await rpc<{ workspaces: { id: string; storage?: string }[] }>('state')).workspaces.find(w => w.id === a.id)?.storage
 if (kept) for (const [f, text] of [['smoke/report.md', '# Smoke test\n\nAll pages load.\n'], ['smoke/home.txt', 'home ok\n'], ['links.md', '- https://example.invalid/artifact\n']]) mkdirSync(dirname(join(kept, f)), { recursive: true }), writeFileSync(join(kept, f), text)
+// a page's two screenshots, before and after (laki_show: the evals' and test:ui's): a bar, a card, its button moved
+function png(w: number, h: number, at: (x: number, y: number) => [number, number, number]) {
+  const raw = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.from([0, ...Array.from({ length: w }, (_, x) => at(x, y)).flat()])))
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const [len, crc] = [Buffer.alloc(4), Buffer.alloc(4)]
+    len.writeUInt32BE(data.length), crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([len, body, crc])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(w, 0), head.writeUInt32BE(h, 4), head.set([8, 2], 8)
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+if (kept) for (const [f, btn, left] of [['cart-before', [150, 158, 170], 60], ['cart-after', [46, 125, 250], 420]] as const) {
+  mkdirSync(join(kept, 'screenshots'), { recursive: true })
+  writeFileSync(join(kept, `screenshots/${f}.png`), png(640, 400, (x, y) => (y < 48 ? [32, 38, 52] : x > 40 && x < 600 && y > 80 && y < 360 ? (x > left && x < left + 150 && y > 300 && y < 340 ? [...btn] : [255, 255, 255]) : [238, 241, 246])))
+}
 await rpc('send', { target: c.id, text: 'ask before deleting' })
 if (process.env.LAKI_DEMO_RICH) {
   type W = { id: string; branch: string; path: string }

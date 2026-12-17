@@ -1,7 +1,7 @@
 // U37: a bot's background work over its chat (shared/botLive.ts botLiveWork)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { botLiveWork } from '../src/shared/botLive.ts'
+import { botLiveWork, botWorkspacesOf } from '../src/shared/botLive.ts'
 import type { Bot, BotProc, BotTask } from '../src/shared/types.ts'
 
 const bot = (o: { tasks?: Partial<BotTask>[]; procs?: BotProc[] } = {}) => ({ id: 'b1', tasks: (o.tasks ?? []) as Bot['tasks'], procs: o.procs })
@@ -55,4 +55,20 @@ test('botLiveWork: commands running (not the ended), tasks that wait with no age
   assert.deepEqual(l.map(x => x.key), ['k:you', 'p:7:5', 't:a1', 'k:ci', 'k:over'])
   assert.deepEqual(l.map(x => x.status), ['waiting', 'running', 'running', 'held', 'held'], 'only what waits on you is in the waiting color')
   assert.deepEqual([l[1].pid, l[3].on, l[3].since, l[3].last, l[3].task, l[3].quiet, l[4].quiet], [7, 'ci', 20, 'the x64 build', 'ci', undefined, true], 'its agent not at work: said so')
+})
+
+// A44: where a bot works and why; in one of yours, its own tabs alone
+test('botWorkspacesOf: started, a task of its, a tab it opened, an agent it messaged: each once, the first reason; only in its projects', () => {
+  const f = (bot: string) => [{ id: 'f', bot, name: 'x', state: 'armed' as const, at: 1 }]
+  const spaces = [ws('a', {}, { project: 'p' }), ws('task', undefined, { project: 'p' }), ws('opened', undefined, { project: 'p' }), ws('told', undefined, { project: 'p' }), ws('no', undefined, { project: 'p' }), ws('else', undefined, { project: 'q' })]
+  const tabs = [
+    tab('a1', 'a', 'running', { byBot: 'b1', follows: f('b1') }), tab('k1', 'task', 'running'), tab('o1', 'opened', 'running', { byBot: 'b1' }), tab('o2', 'opened', 'running', { follows: f('b1') }), tab('o3', 'opened', 'running'),
+    tab('m1', 'told', 'running', { follows: f('b1') }), tab('m2', 'told', 'running', { follows: f('b2') }), tab('n1', 'no', 'running', { byBot: 'b2' }), tab('e1', 'else', 'running', { byBot: 'b1' }),
+  ]
+  const b = { ...bot({ tasks: [{ id: 't', text: 'x', state: 'open', ws: ['task', 'a'] }] }), projects: ['p'] }
+  const its = (x = b as Parameters<typeof botWorkspacesOf>[0]) => botWorkspacesOf(x, spaces, tabs).map(y => [y.ws.id, y.why, y.tabs])
+  assert.deepEqual(its(), [['a', 'started', undefined], ['task', 'task', undefined], ['opened', 'tab', ['o1', 'o2']], ['told', 'messaged', ['m1']]])
+  assert.deepEqual(its({ ...b, projects: undefined }).at(-1), ['else', 'tab', ['e1']], 'no projects: every one')
+  assert.deepEqual(keys(b, { workspaces: spaces, tabs }).sort(), ['t:a1', 't:k1', 't:m1', 't:o1', 't:o2'])
+  assert.deepEqual(keys(b, { workspaces: spaces, tabs }, 'thread'), [], 'a side thread: its own alone')
 })

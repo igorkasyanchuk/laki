@@ -160,7 +160,7 @@ agent at work or asking; its PR's checks running), never kept (a guess sent back
 wakes it once (`botReport`). A blocker's workspace failing (its agent stopped on an error, its Done check over, its PR
 closed unmerged: `blockerFailed`) tells each bot with a task on it that another waits on, once a task and workspace
 (`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. **Its workspaces**
-(`laki_bot_workspaces`: the ones it started, each one's agents, PR, checks, Done check and last line). **Another bot**
+(`laki_bot_workspaces`: where it works, A44: `why` it's there (started, a task, a tab it opened, an agent it messaged: shared/botLive.ts `botWorkspacesOf`), each one's tabs, PR, checks, Done check and last line; only the started ones are its to merge, ship or archive). **Another bot**
 (`laki_bot_message { to, text, wait, files }`): `botRun` with `sender` and `origin` "<name> (another bot)", never the
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day
 (`Bot.sent`), `Bot.talk` (`closed`: none may message it; `to`: the ones it may message), an off one refuses; without

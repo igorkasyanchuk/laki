@@ -1,7 +1,7 @@
 // S51: what an agent, a bot and Laki AI may put on your screen (daemon/showFile.ts), by laki show's buttons: their own
 // files by their real path, nothing else on this Mac, and the same words for a file that's refused as for none
 import assert from 'node:assert/strict'
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { kindOfFile, showDenied } from '../src/daemon/showFile.ts'
@@ -49,6 +49,21 @@ test("laki show: an agent's own workspace, its storage folder and its worker's; 
   await rig.rpc('settingsSet', { recording: true })
   await assert.rejects(show(join(b.path, 'theirs.md')))
   await rig.rpc('settingsSet', { recording: false })
+  // S53: a Terminals agent's folder is your home: its files, never a key or a sign-in there, nor Laki's own token; a
+  // project's .npmrc neither
+  const home = await rig.rpc('quickNew', { kind: 'shells' })
+  const agent = await rig.rpc('tabNew', { ws: home.id, preset: 'claude' })
+  const at = (await of(home.id)).path
+  assert.equal(realpathSync(at), realpathSync(rig.home), 'its folder is home')
+  const there = { ws: home.id, tab: agent.id }
+  const said2 = (f: string) => rig.rpc('show', { text: 'look', open: f, from: there })
+  for (const f of ['.ssh/id_rsa', '.netrc', '.kube/config', '.aws/credentials', '.docker/config.json', '.codex/auth.json', 'app/.npmrc']) {
+    put(join(rig.home, f))
+    for (const way of [f, f.toUpperCase()]) await assert.rejects(said2(join(rig.home, way)), /not a file you can show|no temp files/, way)
+  }
+  await assert.rejects(said2(join(rig.data, 'daemon.json')), /not a file you can show|no temp files/)
+  put(join(rig.home, 'app', 'notes.md'))
+  assert.equal((await said2(join(rig.home, 'app', 'notes.md'))).open[0].label, 'Open notes.md')
   // you, from a terminal of yours: any file there is
   const mine = await rig.rpc('show', { text: 'look', open: key, tab })
   assert.equal(mine.open[0].target, key)

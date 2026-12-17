@@ -33,6 +33,7 @@ const IssueTab = lazy(() => import('./Issue').then(m => ({ default: m.IssueTab }
 const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTab })))
 const PairWifi = lazy(() => import('./PairWifi')) // #9: a phone over Wi-Fi
 const JsonView = lazy(() => import('./JsonView'))
+import type { ShotAll } from './CompareFrames'
 const CompareFrames = lazy(() => import('./CompareFrames')) // V32: loaded as Compare sizes is turned on
 const CAP_H = 22 // its captions' height (fitSizes' cap)
 export const LockCard = lazy(() => import('./LockCard').then(m => ({ default: m.LockCard }))) // F19: Review's too
@@ -1251,6 +1252,12 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
     const id = on(v => v.getWebContentsId())
     if (bridge?.capture && id) bridge.capture(id).then(data => setShot({ data, url: on(v => v.getURL()) || url, ...((main ?? size) && { size: `${(main ?? size)!.w}×${(main ?? size)!.h}` }) }), e => setErr(String(e?.message ?? e)))
   }
+  // U52: Compare sizes' three in one picture, to the same box
+  const shotAll = useRef<ShotAll>(undefined)
+  const captureAll = () => {
+    const id = on(v => v.getWebContentsId())
+    if (id && shotAll.current) shotAll.current(id).then(data => setShot({ data, url: on(v => v.getURL()) || url, size: fits.map(f => `${f.w}×${f.h}`).join(', ') }), e => setErr(`No picture of all of them: ${String(e?.message ?? e)}`))
+  }
   // F5: design mode. An element of the page, picked with the mouse (this Mac's pages only: never a site's), then a
   // composer by it: what it is, a screenshot of it, your words, Send to the workspace's agent
   const local = LOCAL.test(url)
@@ -1321,6 +1328,11 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
               Compare sizes
             </button>
           </span>
+          {fits.length > 1 && bridge?.capture && (
+            <button type="button" className="web-shot-all" data-tip="All of them side by side in one picture, to the agent" onClick={captureAll}>
+              <Icon name="camera" size={12} /> Shot all {fits.length}
+            </button>
+          )}
           <input
             className={own && !cmp ? 'on' : ''}
             value={typed}
@@ -1349,7 +1361,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
       <div className={`web-body ${size || main ? 'sized' : ''}`} ref={stage}>
         {main && (
           <Suspense fallback={null}>
-            <CompareFrames fits={fits} main={mainNo} url={url} first={first} again={again} onMain={i => (setPicked(null), setMainAt(i))} />
+            <CompareFrames fits={fits} main={mainNo} url={url} first={first} again={again} shotAll={shotAll} onMain={i => (setPicked(null), setMainAt(i))} />
           </Suspense>
         )}
         <div className="web-host" ref={host} style={main ? { position: 'absolute', left: main.x, top: CAP_H, width: main.w, height: main.h, transform: `scale(${main.k})`, transformOrigin: 'top left', outlineColor: 'var(--accent)' } : size ? { width: size.w, height: size.h, transform: `scale(${k})` } : undefined}>
@@ -1592,8 +1604,8 @@ function ShotBox({ shot, api, onClose }: { shot: { data: string; url: string; si
 export function RunButton({ running, onRun, onStop, onMenu }: { running: boolean; onRun: () => void; onStop: () => void; onMenu: (e: MouseEvent<HTMLButtonElement>) => void }) {
   return (
     <div className="run-btn nodrag" data-grow-menu>
-      <button className={running ? 'running' : ''} data-tip={running ? 'Stop the run script (^C)' : "Run the project's run script"} onClick={running ? onStop : onRun}>
-        <Icon name={running ? 'stop' : 'run'} /> {running ? 'Stop' : 'Run'}
+      <button className={running ? 'running' : ''} aria-label={running ? 'Stop' : 'Run'} data-tip={running ? 'Stop the run script (^C)' : "Run the project's run script"} onClick={running ? onStop : onRun}>
+        <Icon name={running ? 'stop' : 'run'} /> <span className="run-word">{running ? 'Stop' : 'Run'}</span>
       </button>
       <button className="run-more" aria-label="Run options" data-tip="Restart, the run tab, scripts…" onClick={onMenu}>
         <Icon name="chevron" />

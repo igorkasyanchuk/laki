@@ -214,7 +214,8 @@ it small; your words say the same, for a terminal.
   right, over every app, and waits for their pick (up to 30 minutes), printing it; go on by it. It waits longer than a
   shell tool's default allows: give the call your tool's longest timeout (Claude Code's Bash: 600000 ms), or use
   MCP's \`laki_alert\`. Without
-  \`--choice\` it only tells them something (\`--title\` names it); its text is Markdown, links open in the browser.
+  \`--choice\` it only tells them something (\`--title\` names it); its text is Markdown, links open in the browser. \`--image <png>\` puts a
+  picture on it, \`--progress "60 Uploading"\` a bar, \`--note\` lets them add words to the pick.
   Only when they ask, or their instructions (CLAUDE.md, AGENTS.md) say when: a question in the chat is the default,
   and routine news (a PR reviewed, tests passing, a task done) never gets one: Laki shows those itself.
   Something they should see in Laki but not over every app (another session is ready, a heads-up for a session not
@@ -495,6 +496,11 @@ ${BRAINSTORM_OUTPUT}
 ## Brainstorming with the user
 
 ${BRAINSTORM_METHOD}
+
+A choice the user judges by eye (a layout, a look, a chart's shape) is better seen than read: show it in Laki's window and wait
+for the pick, as a form whose options are cards with a picture each (\`laki show "Which look?" --form <file.json>\`), or one live
+HTML page they try (\`laki show --view <page.html>\`, its buttons calling \`laki.answer\`). Write what they picked, and why, into the
+spec or the brainstorm before you go on.
 
 The written design goes into Laki, not the repo (no docs/plans file unless the user asks for one): \`laki plan new .
 spec "<title>" -\` for a design to build, \`laki plan new . brainstorm …\` and \`laki plan write\` for an idea with options.

@@ -4,7 +4,7 @@
 // button says so and the row shows no chip. The palette's *For <workspace>* lists every one that applies; this picks one.
 import { FLOW_ASKS } from './island.ts'
 import { planNow } from './todos.ts'
-import { type GitOp, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
+import { type GitOp, type PopupView, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 import type { FlowView } from './workflow.ts'
 
 export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
@@ -107,16 +107,22 @@ export function waitsElsewhere(v: Pick<View, 'workspaces' | 'tabs' | 'projects' 
 // the remote page's icon badge (navigator.setAppBadge: the page's, and Web Push's payload for its service worker): what
 // Needs you counts, as the Dock's: Recording mode's hidden workspaces (veiled), a muted tab, a muted or archived workspace
 // and one not in the view aside
-export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows'>) {
+export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows' | 'popups'>) {
   const w = veiled(v as View)
   const live = new Set(w.workspaces.filter(heard).map(x => x.id))
-  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length
+  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length
 }
 // M9: the workflow runs that ask you something themselves (an agent's ask in one is its tab's card), the oldest first:
 // Needs you's rows over the rest, and in every count; a muted, archived or Waiting on… workspace's aside. v: veiled
 export function flowWaits(v: Pick<View, 'flows' | 'workspaces'>): FlowView[] {
   const ws = new Map(v.workspaces.map(w => [w.id, w]))
   return (v.flows ?? []).filter(r => r.status === 'waiting' && !r.sim && !!r.wait && FLOW_ASKS.includes(r.wait.kind) && (w => !w || heard(w))(r.ws ? ws.get(r.ws) : undefined)).sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+}
+// F36: the windows that wait for your answer (laki_show: View.popups), the oldest first: Needs you's rows, the Board's and
+// every count; a muted, archived or Waiting on… workspace's aside, and one Recording mode hides (hid)
+export function popupWaits(v: Pick<View, 'popups' | 'workspaces'>): PopupView[] {
+  const ws = new Map(v.workspaces.map(w => [w.id, w]))
+  return (v.popups ?? []).filter(p => !p.hid && (w => !w || heard(w))(p.ws ? ws.get(p.ws) : undefined)).sort((a, b) => a.at - b.at)
 }
 // U5: the Board's columns, from the same rules: what the sidebar's Needs you counts (needsTab) is always in Answer, Review
 // or Fix, never in Working, Merge or Done. setup: its setup script runs
@@ -142,7 +148,8 @@ export function snoozeTimes(now = new Date()): { label: string; at: number }[] {
 }
 export const BOARD = [['working', 'Working'], ['answer', 'Answer'], ['review', 'Review'], ['fix', 'Fix'], ['merge', 'Merge'], ['waiting', 'Waiting on'], ['done', 'Done']] as const
 export type BoardCol = (typeof BOARD)[number][0]
-export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean } = {}): BoardCol {
+export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean; asks?: boolean /* F36: a window of its agent's waits for you */ } = {}): BoardCol {
+  if (o.asks) return 'answer'
   const mine = tabs.filter(t => t.workspace === w.id)
   if (w.waitingOn) return 'waiting' // Waiting on…: its line on the card; a new ask or turn clears it
   if (mine.some(t => t.status === 'waiting' || t.secret || t.failed || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo

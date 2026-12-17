@@ -5,13 +5,14 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
+import { plainLine } from '../../shared/island'
 import { readerSel, ReaderReply, type SelectionUse } from './SelPill'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFind, hiddenChips, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
-import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu } from './ui'
+import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { typedOf } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
@@ -20,7 +21,7 @@ import { FileRefs, GhRepo, linkify, Markdown, PinLink, RunCode, UiBlocks } from 
 import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { UiBlock } from './UiBlock'
-import { drafts, draftsDue, keepDraft } from './drafts'
+import { drafts, draftsDue, keepDraft, takeDraftPics } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
 import type { Img } from './PromptInput'
 import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
@@ -39,7 +40,7 @@ import { quickReplies, selReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
 import { nudgeSaid, planNow } from '../../shared/todos'
 import { CLAUDE_MODES, HIDDEN, sendQueues, type TabView } from '../../shared/types'
-import type { ArtPick, AskExplained, Found, Proof, TurnMark } from '../../shared/types'
+import type { ArtPick, AskExplained, Found, Proof, SaidShow, TurnMark } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 
 const PHONE = '(max-width: 640px)'
@@ -53,6 +54,7 @@ type BgOut = { text: string; size: number; cut?: boolean }
 // an MCP App (the daemon's mcpApps.ts): a tool call's app, under the said line it's in (at); src: its page on the daemon
 type App = { id: string; at: number; server: string; tool: string; src: string; input: unknown; result?: unknown; error?: boolean }
 export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; pinLink?: (t: TabView, url: string, title: string) => void /* a link of an answer pinned to its workspace's Links (linkPin) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
+  showAgain?: (tab: string, id: string) => Promise<unknown> /* F39: what a laki_show call showed, to look at only */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
@@ -259,6 +261,14 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   // after the words as a prompt box's
   const [imgs, setImgs] = useState<Img[]>([])
   const [imgErr, setImgErr] = useState('')
+  useEffect(() => {
+    // F38: one drawn on in a window this agent showed: here, not sent
+    const take = () => (l => l.length && (setImgs(x => [...x, ...l]), setTimeout(() => box.current?.focus())))(takeDraftPics(tab.id))
+    take()
+    const on = (e: Event) => (e as CustomEvent).detail === tab.id && take()
+    addEventListener('laki-draft-pic', on)
+    return () => removeEventListener('laki-draft-pic', on)
+  }, [tab.id])
   const saveImg = (data: string, ext: string) => daemon.call<string>('imageSave', { data, ext, ws: tab.workspace })
   const takeImgs = (fs: File[]) => {
     const pics = fs.filter(f => f.type.startsWith('image/'))
@@ -408,6 +418,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const has = (p: string) => there(known.root && p.startsWith(`${known.root}/`) ? p.slice(known.root.length + 1) : p.replace(/^\.\//, ''))
     return { has, open: (path: string, line?: number, editor?: boolean) => api.openAt!(tab, path, line, editor) }
   }, [known, tab.id])
+  const shownCards = (x: Said, i: number) => (x.shown ?? []).filter(s => s.end !== 'none').map((s, k) => <ShowCard key={`w${i}.${k}`} s={s} again={s.id && api.showAgain ? () => api.showAgain!(tab.id, s.id!) : undefined} />)
   const line = (x: Said, i: number) => [
     x.who === 'you' && nudgeSaid(x.text) ? (
       <div key={i} data-i={i} className="rd-nudge muted small" data-tip={x.text}>
@@ -423,7 +434,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         New session
       </div>
     ) : x.who === 'think' ? (
-      <Thought key={i} i={i} text={x.text} took={x.took} />
+      <Thought key={i} i={i} text={x.text} took={x.took} live={running && i === said!.length - 1} />
     ) : x.kid ? (
       <KidRow key={i} i={i} kid={x.kid} live={tab.status !== 'exited'} />
     ) : x.who === 'tool' ? (
@@ -451,6 +462,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     ...(x.stopped && x.who !== 'you' ? [<div key={`s${i}`} className="rd-stopped muted small">Stopped</div>] : []),
     ...(times[i] && !(x.who === 'you' && nudgeSaid(x.text)) ? [<div key={`t${i}`} className={x.who === 'you' ? 'rd-time you muted' : 'rd-time muted'}>{times[i]}</div>] : []),
     ...apps.filter(a => a.at === i).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />),
+    ...shownCards(x, i),
   ]
   const rows: React.ReactNode[] = []
   let run: number[] = []
@@ -465,6 +477,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {n} {n === 1 ? 'step' : 'steps'} hidden · Show
         </button>,
         ...run.flatMap(j => apps.filter(a => a.at === j).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />)), // an app stays: it's the call's own page
+        ...run.flatMap(j => shownCards(said![j], j)), // and what it showed you
       )
     }
     run = []
@@ -619,9 +632,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             {imgs.map(i => <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
-        {tab.status === 'idle' && pulse}
         <form className="rd-box composer capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
           onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={e => takeImgs(filesIn(e.dataTransfer.items)) && e.preventDefault()}>
+          {tab.status === 'idle' && pulse /* V39: its first row, one glass with it: --rd-dock has it */}
           {tab.mode && (
             <button type="button" className={`rd-chip rd-mode${tab.mode === 'bypassPermissions' ? ' danger' : ''}`} data-tip={tab.modeUnknown ? `Claude's footer isn't on screen (a menu, a transcript view or a narrow pane hides it). Last seen: ${modeLabel(tab.mode)}` : 'Its permission mode: change it without restarting'} onClick={e => openMenu(e, modeItems(tab, m => api.setMode(tab.id, m).catch(() => {})))}>
               {tab.modeUnknown ? 'Mode unknown' : modeLabel(tab.mode)} ▾
@@ -745,6 +758,39 @@ function FoundList({ f, line, onOpen }: { f: Found; line: string; onOpen: (path:
 // like would make it read as something else), else refused, as an agent's asks are (text.ts noteWhole)
 const whole = (s: string) => s.length <= 2000 && !HIDDEN.test(s)
 const UNSHOWN = 'too long to show you whole, or with characters you would not see'
+// F39: what its agent showed you (laki_show), under its call: two pictures at most (read as they come near; one not kept any
+// more: its name), what you answered, and Open again, to look at only
+const PICTURE = /\.(png|jpe?g|gif|webp|avif)$/i
+const ENDS = { closed: 'You closed it without an answer', timedOut: 'No answer in 30 minutes' }
+function ShowCard({ s, again }: { s: SaidShow; again?: () => void }) {
+  const names = s.files.map(f => f.split('/').pop()!)
+  return (
+    <div className="rd-shown">
+      {names.slice(0, 2).map((n, i) => (s.id && (PICTURE.test(n) || !/\.\w+$/.test(n)) /* words of a name may be one */ ? <ShowPic key={i} id={s.id} n={i} name={n} /> : <span key={i} className="rd-shown-name small"><Icon name="file" size={12} /> {n}</span>))}
+      <span className="rd-shown-says">
+        <span className="rd-shown-title">{s.title}{names.length > 2 && <span className="muted"> · {names.length} files</span>}</span>
+        {s.answer !== undefined ? <span className="small">You: {s.answer}</span> : s.end && s.end !== 'none' ? <span className="muted small">{ENDS[s.end]}</span> : !s.id && <span className="muted small">Waits for you</span>}
+      </span>
+      {again && (
+        <button type="button" className="link small" data-tip="In Laki's window, to look at: nothing is sent" onClick={again}>
+          Open again
+        </button>
+      )}
+    </div>
+  )
+}
+function ShowPic({ id, n, name }: { id: string; n: number; name: string }) {
+  const [near, isNear] = useNear()
+  const [src, setSrc] = useState<string>()
+  useEffect(() => {
+    if (!isNear) return
+    let on = true
+    daemon.call<{ image?: string }>('popupFile', { id, n, media: true }).then(r => on && setSrc(r.image), () => {}) // not kept since a restart, or gone: its name stays
+    return () => void (on = false)
+  }, [isNear, id, n])
+  return src ? <img className="rd-shown-pic" src={src} alt={name} /> : <span ref={near} className="rd-shown-name small"><Icon name="image" size={12} /> {name}</span>
+}
+
 function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [src, setSrc] = useState<string>()
@@ -872,13 +918,24 @@ function You({ i, text, stopped, onEdit, width, children }: { i: number; text: s
 // No call of its own: the chat's reads (said) and the tab's status reset it; a 1 s tick only while it runs in a tab on
 // screen with the window in front (hidden or away: it pauses, and counts on from the last line when you're back)
 // claude's thinking as it summed it up (settings.thinking), folded: how long it thought. Its words are on the page only
-// while it's open, so a selection, Copy and ⌘F take the chat alone
-function Thought({ i, text, took }: { i: number; text: string; took?: number }) {
+// while it's open (and as it folds), so a selection, Copy and ⌘F take the chat alone; shut, the start of it in a line.
+// live: the last thing so far, as it works on (V50): it shimmers; a thought is written as it ends, so its time is said
+const FOLD_MS = 200
+function Thought({ i, text, took, live }: { i: number; text: string; took?: number; live?: boolean }) {
   const [open, setOpen] = useState(false)
+  const [drawn, setDrawn] = useState(false)
+  useEffect(() => {
+    if (open) return setDrawn(true)
+    const t = setTimeout(() => setDrawn(false), FOLD_MS)
+    return () => clearTimeout(t)
+  }, [open])
   return (
-    <details data-i={i} className="rd-thought" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>{took && took >= 1000 ? `Thought for ${tookText(took)}` : 'Thought for a moment'}</summary>
-      {open && <Markdown src={text} chat />}
+    <details data-i={i} className="rd-thought" open={open}>
+      <summary onClick={e => (e.preventDefault(), setOpen(!open)) /* its words there as it opens: the fold has their height */}>
+        <span className={live ? 'ai-shimmer' : undefined}>{took && took >= 1000 ? `Thought for ${tookText(took)}` : 'Thought for a moment'}</span>
+        {!open && <span className="rd-thought-peek"> · {plainLine(text, 90)}</span>}
+      </summary>
+      {(open || drawn) && <Markdown src={text} chat />}
     </details>
   )
 }

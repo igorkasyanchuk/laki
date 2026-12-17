@@ -36,6 +36,10 @@ dialog.sd-modal:not([open]) { display: none; }
 .sd-toolbar .hint { margin-left: 8px; font-size: 0.6875rem; }
 .sd-modal .sd-float { position: absolute; justify-content: center; width: max-content; max-width: calc(100% - 30px); box-sizing: border-box; min-height: 34px; margin: 12px 0; padding: 5px 12px; border-radius: min(var(--r-pill), 18px); } /* V33: over the canvas; two rows when it must */
 .sd-toolbar.sd-sel .hint { margin-left: 0; }
+/* F32: Import Mermaid's box, over the canvas under its button */
+.sd-import { position: absolute; top: 12px; left: 16px; z-index: 6; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; width: min(460px, calc(100% - 32px)); padding: 12px; border-radius: var(--r-l); }
+.sd-import textarea { box-sizing: border-box; width: 100%; resize: vertical; font-size: var(--fs-2); line-height: 1.45; }
+.sd-import-foot { display: flex; align-items: center; gap: 8px; } .sd-import-foot > .hint { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
 .sd-modal .react-flow { flex: 1; }
 
 /* React Flow */
@@ -174,7 +178,7 @@ dialog.sd-modal:not([open]) { display: none; }
 .sd-toolbar select { height: var(--h-s); font: inherit; font-size: 0.75rem; padding: 0 4px; max-width: 150px; }
 
 /* wireframes (web/diagram.tsx WIRES): UI components drawn from their text, lines in the node stroke */
-.sd-body { flex: 1; min-height: 0; display: flex; }
+.sd-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .sd-node.wire { padding: 0; gap: 0; border: none; border-radius: 0; background: none; align-items: stretch; justify-content: flex-start; text-align: left; font: 11px/1.4 var(--mono); color: var(--sd-ink); }
 .wire .w-cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wire .w-small { font-size: var(--fs-1); color: var(--sd-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

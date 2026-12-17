@@ -135,6 +135,7 @@ type Bridge = {
   captureRect?(r: { x: number; y: number; width: number; height: number }): Promise<string> // the app window's pixels there, a PNG in base64 (the element picker's)
   drawOn?(png: string): Promise<string | null> // a prompt box's picture in the screenshot editor (base64): the drawn PNG, null: closed without
   shoot?(): Promise<string | null> // a part of the screen picked with macOS's screencapture, a PNG in base64; null: cancelled
+  onAlertPic?(cb: (id: string) => void): void // U57: a laki alert's thumbnail clicked: its picture in the window
   onShot?(cb: (png: string, note?: string) => void): void
   onNewPrompt?(cb: (prompt: string, project?: string, add?: boolean) => void): void // the new-workspace window's: a voice prompt while it's open
   fitNew?(height: number): void // the new-workspace window's: its height, as tall as the page
@@ -561,7 +562,7 @@ export const openKeptLink = async (url: string) => {
 // card: something you marked important (a workspace, a timer, a reminder) or a laki alert, as a card on screen instead
 // (main's addCard; the app only): ask, a waiting agent's (its diff with it); alert, laki alert's id; tone, the edge's
 // color (ok: a finish, bad: a limit)
-type Card = { diff?: string; ask?: boolean; alert?: string; tone?: 'ok' | 'bad' | 'info'; origin?: string; explain?: boolean; secret?: string /* X1: ask.ts secretText */ } // explain: a command ask's ? (Laki AI on)
+type Card = { image?: string; progress?: { at: number; label?: string }; note?: boolean /* U57: an alert's picture (its name), how far it is, words with its pick */; diff?: string; ask?: boolean; alert?: string; tone?: 'ok' | 'bad' | 'info'; origin?: string; explain?: boolean; secret?: string /* X1: ask.ts secretText */ } // explain: a command ask's ? (Laki AI on)
 // U8: Quiet (the view's dnd, App sets it): nothing is sent, no sound, but an important workspace's ask and a laki alert
 // (their cards: tray.ts quietLets)
 let quiet = false

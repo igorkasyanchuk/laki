@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 if (!existsSync(join(root, 'out/main/index.js'))) throw new Error('no build in out/: npm run build first')
 const home = mkdtempSync('/tmp/laki-ui-')
 const shots = join(root, process.env.LAKI_SHEET ? 'dist/ui-sheet' : 'dist/ui-smoke') // LAKI_SHEET: scripts/ui-sheet.ts' run
-const env = Object.fromEntries(Object.entries({ ...process.env, HOME: home, LAKI_HOME: join(home, 'data'), ...(process.env.LAKI_DEMO_RICH && { LAKI_OVERLAP_MS: '2000' }) }).filter(([k]) => !k.startsWith('CLAUDE') && !k.startsWith('ELECTRON_')))
+const env = Object.fromEntries(Object.entries({ ...process.env, HOME: home, LAKI_HOME: join(home, 'data'), LAKI_ALERTS_A_TAB: '999', LAKI_ALERTS_A_MINUTE: '999' /* E15: the sheet's windows, a few in every look */, ...(process.env.LAKI_DEMO_RICH && { LAKI_OVERLAP_MS: '2000' }) }).filter(([k]) => !k.startsWith('CLAUDE') && !k.startsWith('ELECTRON_')))
 const node = (...a: string[]) => execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', ...a], { cwd: root, env, encoding: 'utf8' })
 let code = 1
 // E8: the JS the app window loads before it draws: the entry's static imports, and App's chunk (main.tsx' import) with its own
@@ -98,7 +98,7 @@ try {
   if (process.env.LAKI_UI_THEME) await rpc('settingsSet', { theme: process.env.LAKI_UI_THEME, themeAuto: false }) // LAKI_UI_THEME=laki-light: the walk in that theme (a look's check in each)
   const app = spawn(electron, [
     join(root, 'out/main/index.js'), `--user-data-dir=${join(home, 'userdata')}`, `--laki-smoke=${join(home, 'shots')}`], { cwd: root, env, stdio: 'ignore' })
-  const timer = setTimeout(() => app.kill(), process.env.LAKI_SHEET ? 1_800_000 : 300_000) // E3: the flows too (200 steps, ~3 min); the sheet's every look
+  const timer = setTimeout(() => app.kill(), process.env.LAKI_SHEET ? 1_800_000 : 420_000) // E3: the flows too (200 steps, ~4 min); the sheet's every look
   code = await new Promise<number>(ok => app.on('exit', c => ok(c ?? 1)))
   clearTimeout(timer)
   const result = join(home, 'shots/result.json')

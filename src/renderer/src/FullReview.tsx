@@ -33,7 +33,7 @@ import './review.css'
 import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
 import { ReviewMap } from './ReviewMap'
-import { useCoverage } from './Covered'
+import { CovTotal, useCoverage, useDiffCov } from './Covered'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
 
@@ -101,7 +101,7 @@ type At = { path: string; line: DiffLine; from?: number; text: string } // the b
 type Blamed = { key: string; old?: Blame | string; new?: Blame | string } // key: the diff it was read for; a string: why there's none
 
 // U2: the review's keys, as its Keys popover lists them (the handler: onKey)
-const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous file'], [']', 'Next change'], ['[', 'Previous change'], ['v', 'Mark the file viewed'], ['b', 'Blame'], ['p', 'Pin the file to the top'], ['c', 'Comment on the line under the mouse'], ['Space', "Quick Look the file (on its row too)"], ['⌘⏎', 'Send the comments to the agent; none, every file viewed: review the next workspace'], ['⇧⏎', "This workspace's next step (Open PR, Push, Merge…): its Ship sheet, to look before it goes"]]
+const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous file'], [']', 'Next change'], ['[', 'Previous change'], ['v', 'Mark the file viewed'], ['b', 'Blame'], ['p', 'Pin the file to the top'], ['c', 'Comment on the line under the mouse'], ['u', 'Next added lines no test ran'], ['⇧U', 'Previous added lines no test ran'], ['Space', "Quick Look the file (on its row too)"], ['⌘⏎', 'Send the comments to the agent; none, every file viewed: review the next workspace'], ['⇧⏎', "This workspace's next step (Open PR, Push, Merge…): its Ship sheet, to look before it goes"]]
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
@@ -673,15 +673,29 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     const t = e.target as HTMLElement | null
     if (e.defaultPrevented || e.altKey || e.ctrlKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('.overlay, .ask-overlay, .menu, .settings-page')) return
     if (e.metaKey) return void (e.key === 'Enter' && api.agents[0] && (e.preventDefault(), send(api.agents[0].id)))
-    if (e.shiftKey) return void (e.key === 'Enter' && keyDo('⇧⏎') && e.preventDefault())
+    if (e.shiftKey) return void ((e.key === 'Enter' || e.key.toLowerCase() === 'u') && keyDo(e.key === 'Enter' ? '⇧⏎' : '⇧U') && e.preventDefault())
     const k = e.key.toLowerCase()
     if (k.length === 1 && keyDo(k)) e.preventDefault()
+  }
+  // U49: the next (or last) block of added lines no test ran: from the one gone to, else from the file in view
+  const covGo = (by: 1 | -1): boolean => {
+    const l = covAll?.left ?? []
+    if (!l.length) return false
+    const here = hereNow()
+    const was = l.findIndex(b => b.file === covAt.current?.file && b.line === covAt.current.line && b.file === here)
+    const order = new Map(listed.map((f, i) => [f.path, i]))
+    const near = by > 0 ? l.findIndex(b => (order.get(b.file) ?? 0) >= (order.get(here ?? '') ?? 0)) : l.findLastIndex(b => (order.get(b.file) ?? 0) <= (order.get(here ?? '') ?? 0))
+    const b = l[was >= 0 ? (was + by + l.length) % l.length : near >= 0 ? near : by > 0 ? 0 : l.length - 1]
+    covAt.current = b
+    goLine(b.file, b.line, 'RIGHT', b.end)
+    return true
   }
   // a key's action (REVIEW_KEYS), from the key or its row in the Keys menu: false when it did nothing
   const keyDo = (k: string): boolean => {
     if (k === 'Space') return (p => !!p && !!api.look && files.find(f => f.path === p)?.status[0] !== 'D' && (api.look(p), true))(hereNow()) // the Keys menu's: the file in view
     if (k === '⇧⏎') return !!prim && (prim.run(), true) // the Ship sheet only: it asks before anything goes
     if (k === '⌘⏎') return fresh.length ? !!api.agents[0] && (send(api.agents[0].id), true) : !!goNext.current && (goNext.current(), true) // comments wait: never past them (reviewNext's data-go)
+    if (k === 'u' || k === '⇧U') return covGo(k === 'u' ? 1 : -1)
     const here = 'jkvbpc'.includes(k) ? hereNow() : undefined // only the keys about the file in view look now
     const i = listed.findIndex(f => f.path === here)
     if (k === 'j' || k === 'k') listed[i + (k === 'j' ? 1 : -1)] && go(listed[i + (k === 'j' ? 1 : -1)].path)
@@ -740,6 +754,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => root.current?.focus({ preventScroll: true }), [])
 
+  const covAll = useDiffCov(cov.report, listed, byFile)
+  const covAt = useRef<{ file: string; line: number }>(undefined)
   // V30: the map beside the diff: each file drawn, with what it has
   const drawnFiles = picked ? stepFiles : listed
   const segs = useMemo(() => {
@@ -822,6 +838,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
             </>
           ) : err ? '' : 'Loading…'}
         </span>
+        <CovTotal n={covAll} report={cov.report} onNext={() => covGo(1)} toPrompt={wsApi.toPrompt} />
         <div className={`fr-group${caps ? ' capsule' : ''}`} role="group" aria-label="Review actions">
           {wsApi.walk && files.length > 0 && (
             <button type="button" className={`ghost fr-walk-btn ${walk && stepsOn && !filesOff ? 'on' : ''}`} aria-disabled={walking || (!walk && !!walkWhy) || undefined} data-tip={walking ? 'Laki AI reads the changes' : walk ? 'The steps Laki AI put the changes in' : (walkWhy ?? 'Laki AI puts the changes in 3 to 7 steps to read in order')} onClick={() => (walking || (!walk && walkWhy) ? undefined : walk ? (setStepsOn(true), hideFiles(false)) : walkAsk())}>

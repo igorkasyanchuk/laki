@@ -3,6 +3,36 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- An agent's window that waits for your answer is everywhere you look: *Needs you*, the Board, the menu bar's count, a *?* on its bubble, and your phone, where its choices are buttons in Telegram and Slack. `laki_show`
+- *Draw and reply*: the pencil over a picture an agent shows you. Circle what's wrong, and it goes into that agent's prompt. The Reader keeps a card of each window it showed, with what you picked and *Open again*.
+- A window is as big as the picture or video in it, several files are a strip of thumbnails, and an agent updates its window in place (a build's progress) instead of opening another.
+- A bot sends a file to your phone, into a Telegram topic and a Slack thread of its own; your reply, a photo too, goes to the bot. And you: *Send to phone* in an artifact's menu and on a window that shows a file.
+- ⌘K › *Recently shown*: the last 20 windows agents opened, to look at again. From a window you go to its agent's tab or reply to it.
+- An important alert can have a picture, a progress bar and a line of yours with your answer. `laki alert "…" --image shot.png --progress "60 Uploading" --note`
+- A For each block runs another workflow for every item: *Run workflow* inside it. One that merges or ships asks you each time.
+- Paste a Mermaid diagram into a spec's diagram, or *Import Mermaid*: its nodes and arrows are yours to edit.
+- Coverage in the diff: *u* goes to the next line no test ran, the total is over the whole diff, and a report of a package in a monorepo is found.
+- *Reopen* a file you marked resolved by mistake, while the merge is still on.
+- A bot's *Workspaces* tab has the workspaces of yours it works in, and why: a task of its, a tab it opened, an agent it messaged.
+- Claude's thinking in the Reader shows its first words while folded, and shimmers while it's the last thing said.
+- Frosted: glass on an agent's cards in the corner, quick replies, the Review map's tip and a bot's live strip, rounder corners, and springs that High motion no longer overrides.
+- Comparing pictures: *Before* and *After* badges, a glass line with a handle, 1 to 4 for another way to compare.
+- What you typed in an agent's form stays after Esc, a time-out or a restart. When the agent stopped waiting the window says so, and your answer can still go as a message.
+- A card that appears under the pointer takes no click for a moment, and the cards in the corner hold still while the pointer is over them.
+- Before you send what looks like a key or a token to an agent, its window says so: *Send anyway*, or *Pass as a secret*. An agent's form that asks for one in its description is refused, as its `laki secret` is for that.
+- What an agent shows or sends is never a key, a sign-in or a password file, wherever its workspace's folder is; a file's whole text is read for secrets before it goes to your phone, a database's too.
+- *Always* for a `git` command never covers an option that runs a program or writes a file (`--upload-pack`, `--output`, `-o`), nor `git difftool` and `git send-email`.
+- *Comparing sizes* in Preview works with your dev server over HTTPS and on your network, and sends all three shots to the agent.
+- *Recent actions* can show the errors alone, and a command's bar in a shell is as tall as its prompt.
+- Buttons no longer stick out of their cards in Settings (*Quiet*, *Speak Laki AI's answers*, and more in a narrow window), a narrow file preview keeps its × in sight, and a phone's tab bar shows your tab and the +N beside it: its *Commands* and *Show as terminal* are in ⋯.
+- Fixed: moving through the @, # or / list of a message box could take its page down (*Bots couldn't open*).
+- A picture an agent shows, or one opened larger, is in the middle of the window.
+- My Desk says when a layout wasn't saved, with *Try again*.
+- Max subagents can be set by an agent that starts others over MCP.
+- Fixed: a step of a bot's batch that deleted a file just as it started wasn't held for your OK; a bot that was off lost what it waited on together; a reply under an agent's file in Slack reaches it after a restart; `laki wait-on` no longer misses a CI that ended as its agent stopped; Codex's background compaction stays on after a slow start.
+
 ## 0.100.0 · Dec 17, 2026
 
 - *Show it in Laki*: ask an agent to see something and it opens in Laki's window: a screenshot, two of them before and after, a video, a page, a report. Or a live prototype you pick from, and a form: your answer goes back to it. `laki show --view`, and `laki_show` for agents, bots and Laki AI.

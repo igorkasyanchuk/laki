@@ -96,6 +96,14 @@ export function bodyOf(app: AppCtx) {
   // FullReview's head button (and its bar once every file is viewed): this workspace's Ship primary by name (shipPrimary), opening the Ship
   // sheet, whose own primary (⌘↵) knows what's unpushed (its draft's ahead: the view's stat doesn't), so a Merge never
   // leaves a commit behind
+  // U55: what a tab's laki wait-on --until waits on: the other workspace, or its PR's page
+  const wakeAt = (t: TabView) => {
+    const w = t.wakeOn
+    const other = w?.until.startsWith('ws:') ? view?.workspaces.find(x => x.id === w.until.slice(3)) : undefined
+    if (other) return { name: wsName(other), go: () => (setReveal(r => [...r, other.id]), setWsId(other.id)) }
+    const pr = w?.pr !== undefined ? view?.workspaces.find(x => x.id === t.workspace)?.pr : undefined
+    return pr?.url && pr.number === w!.pr ? { name: `PR #${pr.number}`, go: () => openExternal(pr.url) } : undefined
+  }
   const reviewPrimary = (w: WorkspaceView) => {
     if (w.kind !== 'worktree') return undefined
     const cfg = view.projects.find(x => x.id === w.project)?.config
@@ -221,7 +229,7 @@ export function bodyOf(app: AppCtx) {
                         {t.kind === 'agent' && <SetupStrip ws={view?.workspaces.find(x => x.id === t.workspace)} onOpen={id => selectTab({ id, workspace: t.workspace })} />}
                         <SignInStrip tab={t} onAct={act => void call('signIn', { tab: t.id, act }).catch(fail)} />
                         <McpStrip tab={t} onAct={(name, act) => void call<{ ws?: string; tab?: string }>('mcpSignIn', { tab: t.id, name, act }).then(r => r.ws && r.tab && (setReveal(x => [...x, r.ws!]), selectTab({ id: r.tab, workspace: r.ws })), fail)} />
-                        <WakeStrip tab={t} onOff={() => void call('wakeOn', { tab: t.id, off: true }).catch(fail)} />
+                        <WakeStrip tab={t} at={wakeAt(t)} onOff={() => void call('wakeOn', { tab: t.id, off: true }).catch(fail)} onStart={() => void call('wakeOn', { tab: t.id, start: true }).catch(fail)} />
                         <GoalStrip tab={t} onCmd={cmd => void call('send', { target: t.id, text: cmd }).catch(fail)} onOwn={a => void call(a === 'clear' ? 'goalClear' : 'goalSet', { tab: t.id, ...(a === 'resume' && { resume: true }) }).catch(fail)} />
                         {!hookHid.includes(t.id) && <HookStrip tab={t} onCopy={copy} onHide={() => setHookHid(h => [...h, t.id])} />}
                         {/* Send later's for this tab: its timers, also over the sidebar's foot */}

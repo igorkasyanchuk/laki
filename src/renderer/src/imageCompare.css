@@ -1,7 +1,9 @@
 /* ImageCompare.tsx: before and after in one frame; its own file, so it loads with what draws it */
 .img-cmp { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); min-width: 0; grid-column: 1 / -1; }
 .img-cmp > .seg { align-self: start; }
-.img-cmp-stack { display: grid; align-self: center; width: 100%; isolation: isolate; border-radius: var(--r-s); overflow: hidden; }
+.img-cmp:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-s); }
+.img-cmp > input[type=range] { align-self: center; width: 100%; } /* as wide as the pictures: its thumb under their divider */
+.img-cmp-stack { position: relative; display: grid; align-self: center; width: 100%; isolation: isolate; border-radius: var(--r-s); overflow: hidden; }
 .img-cmp-stack > span { grid-area: 1 / 1; display: flex; align-items: flex-start; min-width: 0; } /* both from the top left, at one scale */
 .img-cmp-stack img { height: auto; flex: none; }
 .img-cmp-stack[data-how=overlay] > span + span { opacity: 0.5; }
@@ -9,3 +11,11 @@
 .img-cmp-side { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); align-items: start; justify-items: center; }
 .img-cmp-stack img[role=button] { cursor: zoom-in; }
 .img-cmp-says { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
+/* V43: the slider's divider on the pictures, a glass grip on it; whose side is whose in the corners, out as it nears them */
+.img-cmp-stack[data-how=slider] { cursor: ew-resize; touch-action: pan-y; user-select: none; }
+.img-cmp-line { position: absolute; inset-block: 0; width: 2px; translate: -50% 0; background: rgb(255 255 255 / 0.9); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.35); pointer-events: none; }
+.img-cmp-line > b, .img-cmp-name { border: 1px solid rgb(255 255 255 / 0.45); border-radius: var(--r-pill); background: rgb(20 22 28 / 0.5); backdrop-filter: blur(10px) saturate(1.4); color: #fff; font-style: normal; }
+.img-cmp-line > b { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: grid; place-items: center; width: 30px; height: 30px; font-size: var(--fs-3); line-height: 1; box-shadow: var(--lift-1); }
+.img-cmp-name { position: absolute; top: var(--sp-3); left: var(--sp-3); padding: 1px var(--sp-3); font-size: var(--fs-1); pointer-events: none; } .img-cmp-name.end { left: auto; right: var(--sp-3); }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none']) .img-cmp-name { transition: opacity var(--t-fast) linear; } }
+@media (prefers-reduced-transparency: reduce) { .img-cmp-line > b, .img-cmp-name { background: rgb(20 22 28); backdrop-filter: none; } }

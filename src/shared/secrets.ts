@@ -56,6 +56,21 @@ export function secretsIn(text: string): SecretSpan[] {
   }
   return out.sort((x, y) => x.start - y.start)
 }
+// S55: the secrets in what you're about to send an agent from its window (a form's values, a page's JSON): by each
+// string's own shape, or by its name beside it ({ token: 'x9…' }). The value itself only to keep it in a file instead
+export function secretsInValue(v: unknown, name = ''): { kind: string; value: string }[] {
+  if (typeof v === 'string') {
+    const named = `${name}: ${v}`
+    const own = secretsIn(v).map(s => ({ kind: s.kind, value: v.slice(s.start, s.end) }))
+    return own.length ? own : secretsIn(named).map(s => ({ kind: s.kind, value: named.slice(s.start, s.end) }))
+  }
+  return v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => secretsInValue(x, Array.isArray(v) ? name : k)) : []
+}
+// the same value with each of those swapped for what with says of it
+export function secretsSwapped<T>(v: T, swap: [value: string, line: string][]): T {
+  const of = (x: unknown): unknown => (typeof x === 'string' ? swap.reduce((t, [value, line]) => t.replace(value, () => line), x) : Array.isArray(x) ? x.map(of) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, of(y)])) : x)
+  return of(v) as T
+}
 // what replaces a secret in a prompt as it's passed as one (the daemon's secretKeep made the file)
 const noun = (kind: string) => (/password/.test(kind) ? 'password' : kind === 'private key' ? 'private key' : kind === 'secret in a variable' ? 'secret' : 'token')
 export const secretLine = (path: string, kind: string) => `The ${noun(kind)} is in the file ${path}; read it from there and never print it.`

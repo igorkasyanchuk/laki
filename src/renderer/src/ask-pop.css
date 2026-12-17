@@ -2,3 +2,7 @@
 .ask-pop { overflow: hidden; }
 .ask-pop-body { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; overflow-y: auto; }
 .ask-pop > :is(.need-opts, .tunnel-head, .ask-secret, .say-why) { flex: none; }
+/* V45: it and a name's card (review.css .sym-pop) spring out of what was clicked (--ox, --oy: set as they're placed) */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .ask-pop { transform-origin: var(--ox, 50%) var(--oy, 100%); transition: opacity 120ms ease-out, scale 160ms var(--spring); @starting-style { &:not(.leaving) { opacity: 0; scale: 0.9; } } }
+}

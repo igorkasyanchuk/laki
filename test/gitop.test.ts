@@ -106,6 +106,32 @@ test('F17: conflicts by hand: each place picked, a whole side, one to the agent;
   // picked, written and added; the whole sides; then Continue commits it
   assert.deepEqual(await apply({ path: 'list.txt', was: f.was, text }), { left: 3 })
   assert.equal(readFileSync(join(ws.path, 'list.txt'), 'utf8'), 'one mine\n\nkeep\nkeep\nkeep\n\ntwo mine\ntwo main\n')
+  // R52: resolved by mistake: conflicted again as it was, its picks' file the same, the others untouched; changed since: refused
+  const op = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).gitOp
+  const reopen = (path: string, o = {}) => rig.rpc('conflictReopen', { ws: ws.id, path, ...o })
+  await until(async () => (await op()).resolved?.join() === 'list.txt', 'resolved, in the view')
+  const others = g(ws.path, 'ls-files', '-u')
+  write(ws.path, 'list.txt', 'a later edit\n')
+  await assert.rejects(reopen('list.txt'), /changed since it was resolved/)
+  write(ws.path, 'list.txt', text)
+  assert.deepEqual(await reopen('list.txt'), { left: 4 })
+  assert.deepEqual([readFileSync(join(ws.path, 'list.txt'), 'utf8'), (await read('list.txt')).was], [f.text, f.was])
+  assert.ok(g(ws.path, 'ls-files', '-u').includes(others) || others.split('\n').every(l => g(ws.path, 'ls-files', '-u').includes(l)))
+  await assert.rejects(reopen('list.txt'), /is conflicted already/)
+  for (const x of ['../out.txt', 'never.txt']) await assert.rejects(reopen(x), /inside the workspace|kept no conflict/)
+  await until(async () => !(await op()).resolved, 'conflicted, in the view')
+  // one a side deleted, and a binary: both back
+  for (const path of ['gone.txt', 'pic.bin']) {
+    const was = readFileSync(join(ws.path, path))
+    await apply({ path, was: (await read(path)).was, side: 'mine' })
+    await reopen(path)
+    assert.deepEqual([(await read(path)).whole, readFileSync(join(ws.path, path))], [path === 'gone.txt' ? 'gone' : 'binary', was], path)
+  }
+  // resolved outside Laki (an agent's git add): git merges it again
+  write(ws.path, 'list.txt', 'mine alone\n'), g(ws.path, 'add', 'list.txt')
+  await reopen('list.txt')
+  assert.equal(placesIn(parseConflict(readFileSync(join(ws.path, 'list.txt'), 'utf8'))!).length, 2)
+  await apply({ path: 'list.txt', was: (await read('list.txt')).was, text })
   await assert.rejects(apply({ path: 'list.txt', was: f.was, text }), /isn't conflicted any more/)
   await apply({ path: 'gone.txt', was: (await read('gone.txt')).was, side: 'mine' })
   await apply({ path: 'pic.bin', was: (await read('pic.bin')).was, side: 'theirs' })
@@ -143,7 +169,7 @@ test('F17: conflicts by hand: each place picked, a whole side, one to the agent;
   assert.equal((await rig.rpc('conflictAsk', { ws: ws.id, path: 'list.txt', line: places[0].line })).told, true)
   await assert.rejects(rig.rpc('conflictAsk', { ws: ws.id, path: 'list.txt', line: 999 }), /no conflict at line 999/)
   // an agent's call, and one from its tab: refused
-  for (const m of ['conflictRead', 'conflictApply', 'conflictAsk']) await assert.rejects(rig.rpc(m, { ws: ws.id, path: 'list.txt', from: { ws: ws.id, tab: tab.id } }), /an agent can't resolve a conflict through Laki/)
+  for (const m of ['conflictRead', 'conflictApply', 'conflictReopen', 'conflictAsk']) await assert.rejects(rig.rpc(m, { ws: ws.id, path: 'list.txt', from: { ws: ws.id, tab: tab.id } }), /an agent can't resolve a conflict through Laki/)
   await until(async () => (await rig.tab(ws.id)).status !== 'running', 'its turn over')
   await apply({ path: 'list.txt', was: (await read('list.txt')).was, side: 'mine' })
   assert.match(readFileSync(join(ws.path, 'list.txt'), 'utf8'), /mine/)

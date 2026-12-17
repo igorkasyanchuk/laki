@@ -91,7 +91,7 @@ its tab stops waiting, or after a day (`prune`, also run by core's `changed()` a
 `Title` header (RFC 2047 past ASCII) and the question as the body; Slack its text escaped; JSON `{event, workspace, tab,
 agent, message, ts}`. `https://` only (plain `http://` to localhost: tests' server; Settings flags another). 5 s timeout, a failure logged. `webhookTest` is Settings' *Send test* (answered, not logged).
 A workflow's waits (workflow.ts' `ask` and `unsure`: Ask you, confirm, stuck, a decision; not an agent's ask, its tab
-pushed) are `flowAsk(run, question, options, show)`: a `waiting` push titled *Workflow <name> in <ws> asks you*
+pushed; a window that waits: `phonePopup`, docs/dev/api) are `flowAsk(run, question, options, show)`: a `waiting` push titled *Workflow <name> in <ws> asks you*
 (`webhook.waiting`, a muted workspace's none), the question and `show` in 500 characters, `{ n: i + 1, label }`, and a
 nonce (phone.ts `send`, the tab's rule) kept in `awaiting` as `flow` (the run) with its options' JSON; `phoneTick` (`stillAsks`)
 drops it once `flowHooks.waitKey(id)` (the run's wait's options, none past it) isn't that, and a tap is
@@ -265,4 +265,6 @@ with a `detail` or `pushOff` (unless you talk to that workspace there), or a tex
 (one deleted there: made again), not in `out`'s line, so an upload never holds an ask back; its message id is remembered, so a
 reply is the agent's. Slack (`slackFile`): files.getUploadURLExternal, the bytes to the address it gives (Slack's own hosts
 only), files.completeUploadExternal in the thread of the workspace's last push, or of a line of its own; a reply there goes
-to the agent (`threads`, in memory). It needs the app's `files:write`.
+to the agent (`threads`, in `<data>/slack-threads.json`, R68). It needs the app's `files:write`. A bot's (A49) goes into a topic
+of its own (`topicOf`, `state.telegram.threads['bot:<id>']`, gone with the bot) and the thread its first file began; both maps
+keep `bot:<id>` where an agent's keep its tab, and a reply there (a photo too) is asked of that bot (`askAi`, `slackHooks.ai`).

@@ -19,6 +19,7 @@ import { springStill } from './spring'
 import { GLIDE_MAX, GLIDE_MS, lerpPositions } from './diagramMove'
 import { hexOf } from './color'
 import { diagramToMermaid, diagramToSvg, type Palette } from './diagramExport'
+import { type Imported, isMermaid, mermaidToDiagram } from './diagramImport'
 
 export type { Diagram }
 
@@ -827,6 +828,30 @@ function CopyAs({ kind, get }: { kind: string; get: () => Diagram }) {
   )
 }
 
+// F32: a Mermaid flowchart pasted: what it has as you type, then in place of this diagram or beside it, laid out
+const IMPORTS = ['flowchart', 'architecture', 'state']
+function ImportMermaid({ start, empty, onPut, onClose }: { start: string; empty: boolean; onPut: (d: Diagram, beside: boolean) => void; onClose: () => void }) {
+  const [text, setText] = useState(start)
+  const r: Imported = useMemo(() => mermaidToDiagram(text), [text])
+  const d = 'diagram' in r ? r.diagram : undefined
+  const n = (k: number, what: string) => `${k} ${what}${k === 1 ? '' : 's'}`
+  const put = (beside: boolean) => d?.nodes.length && onPut(d, beside)
+  return (
+    <form className="sd-import capsule" role="dialog" aria-label="Import Mermaid" onSubmit={(e) => { e.preventDefault(); put(!empty) }}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); onClose() } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); put(!empty) } }}>
+      <textarea autoFocus className="mono" rows={9} spellCheck={false} aria-label="Mermaid" aria-describedby="sd-import-has" placeholder={'flowchart LR\n  a([Start]) --> b{Ready?}\n  b -->|yes| c[Ship]'} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="sd-import-foot">
+        <span id="sd-import-has" className="hint" role="status">
+          {d ? `${n(d.nodes.length, 'node')} · ${n(d.edges.length, 'edge')}${'skipped' in r && r.skipped ? ` · ${n(r.skipped, 'line')} skipped` : ''}` : 'why' in r ? r.why : ''}
+        </span>
+        <button type="button" onClick={onClose}>Cancel</button>
+        {!empty && <button type="button" disabled={!d?.nodes.length} onClick={() => put(false)} title="In place of what's here (⌘Z brings it back)">Replace</button>}
+        <button type="submit" className="primary" disabled={!d?.nodes.length} title="⌘⏎">{empty ? 'Import' : 'Insert beside'}</button>
+      </div>
+    </form>
+  )
+}
+
 // V33: the zoom buttons, and a map of the whole diagram at the right: by itself once it has MAP_FROM shapes, else by its
 // button; a drag in it moves the view
 const MAP_FROM = 12
@@ -945,6 +970,29 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
   const tidy = (to = dir) => {
     show(layout(fromFlow(kind, settled(), edges, to), true))
   }
+  // F32: an imported one: laid out, with ids of its own, in place of this one or right of it
+  const [importing, setImporting] = useState<string>()
+  const put = (d: Diagram, beside: boolean) => {
+    setImporting(undefined)
+    const ids = new Map(d.nodes.map((n) => [n.id, crypto.randomUUID().slice(0, 8)]))
+    const mine = layout({ ...d, kind, nodes: d.nodes.map((n) => ({ ...n, id: ids.get(n.id)!, ...(n.in && { in: ids.get(n.in) }) })), edges: d.edges.map((e) => ({ ...e, from: ids.get(e.from)!, to: ids.get(e.to)! })) }, true)
+    if (!beside) return show(mine)
+    const had = fromFlow(kind, settled(), edges, dir)
+    const dx = Math.max(...had.nodes.map((n) => n.x! + n.w!)) + 80 - Math.min(...mine.nodes.map((n) => n.x!))
+    const dy = Math.min(...had.nodes.map((n) => n.y!)) - Math.min(...mine.nodes.map((n) => n.y!))
+    show({ ...had, nodes: [...had.nodes, ...mine.nodes.map((n) => ({ ...n, x: n.x! + dx, y: n.y! + dy }))], edges: [...had.edges, ...mine.edges.map((e) => ({ ...e, id: `e-${crypto.randomUUID().slice(0, 8)}` }))] })
+  }
+  // pasted on the canvas (shapes copied here win: onKey's ⌘V): its box, to look at first
+  useEffect(() => {
+    if (!IMPORTS.includes(kind)) return
+    const on = (e: ClipboardEvent) => {
+      if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return
+      const text = e.clipboardData?.getData('text/plain') ?? ''
+      if (isMermaid(text)) e.preventDefault(), setImporting(text)
+    }
+    document.addEventListener('paste', on)
+    return () => document.removeEventListener('paste', on)
+  }, [kind])
   // a sequence's lifelines reach under its last message
   useEffect(() => {
     const need = SEQ.head + SEQ.step * (edges.length + 1) + 16
@@ -1079,12 +1127,14 @@ function Editor({ value, onSave, onCancel }: EditorProps) {
         <button onClick={() => travel(false)} title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
         {!catalog && <button onClick={() => tidy()} title="Lay every node out again, along its arrows">Tidy</button>}
         {KINDS[kind].dirs && <button onClick={() => tidy(dir === 'down' ? 'right' : 'down')} title="Lay it out the other way">{dir === 'down' ? 'Tidy →' : 'Tidy ↓'}</button>}
+        {IMPORTS.includes(kind) && <button aria-expanded={importing !== undefined} onClick={() => setImporting(importing === undefined ? '' : undefined)} title="A Mermaid flowchart (or paste one on the canvas)">Import Mermaid</button>}
         <span className="grow" />
         <CopyAs kind={kind} get={() => fromFlow(kind, settled(), edges, dir)} />
         <button onClick={() => void close()} title="Close (asks first when something isn't saved)">Close</button>
         <button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
       <div className="sd-body">
+      {importing !== undefined && <ImportMermaid key={importing} start={importing} empty={!nodes.length} onPut={put} onClose={() => setImporting(undefined)} />}
       {catalog && <Catalog onAdd={add} />}
       <Spawn.Provider value={spawn}>
       <ReactFlow

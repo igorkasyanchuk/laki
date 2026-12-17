@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('laki', {
   title: (text: string, hide?: string[], doc?: { path?: string; dirty?: boolean }) => ipcRenderer.send('win-title', text, hide, doc), // this window's title (shared/title.ts): Mission Control, the Window menu, a screen share's picker; doc: its workspace's folder (macOS: ⌘-click the title) and uncommitted changes (the close button's dot)
   talkNote: (tab: string, kind: 'done' | 'ask', text: string, alert?: string) => ipcRenderer.send('talk-note', tab, kind, text, alert), // Q14: to the talk pill's conversation (main's: only while one is open)
   talkOpen: (): Promise<boolean> => ipcRenderer.invoke('talk-open'), // Q15: a conversation is open (a long answer's Laki AI sum only then)
-  notify: (title: string, body: string, tab: string, sound?: string, actions?: { text: string; n?: number; label?: string; pick?: string }[], card?: { diff?: string; ask?: boolean; alert?: string; tone?: string; origin?: string }, speak?: string) => ipcRenderer.send('notify', title, body, tab, sound, actions, card, speak), // speak: read out (shared/speak.ts spokenNote)
+  notify: (title: string, body: string, tab: string, sound?: string, actions?: { text: string; n?: number; label?: string; pick?: string }[], card?: { diff?: string; ask?: boolean; alert?: string; tone?: string; origin?: string; image?: string; progress?: object; note?: boolean }, speak?: string) => ipcRenderer.send('notify', title, body, tab, sound, actions, card, speak), // speak: read out (shared/speak.ts spokenNote)
   onSpeak: (cb: (text: string) => void) => ipcRenderer.on('speak', (_e, t) => typeof t === 'string' && cb(t)), // notify's speak, back unless the talk key is down; '': stop
   cardGone: (key: string) => ipcRenderer.send('card-gone', key), // a laki alert over: its card goes
   asking: (tabs: string[]) => ipcRenderer.send('asking', tabs), // the tabs that wait: cards on screen for the others' asks go
@@ -143,6 +143,7 @@ contextBridge.exposeInMainWorld('laki', {
   drawOn: (png: string): Promise<string | null> => ipcRenderer.invoke('annotate-edit', png), // a prompt box's picture in the screenshot editor: the drawn PNG, null if closed
   shoot: (): Promise<string | null> => ipcRenderer.invoke('shoot'), // a part of the screen, a PNG in base64 (null: cancelled)
   captureRect: (r: { x: number; y: number; width: number; height: number }): Promise<string> => ipcRenderer.invoke('capture-rect', r), // the app window's own, a PNG in base64: the element picker's
+  onAlertPic: (cb: (id: string) => void) => void ipcRenderer.on('alert-pic', (_e, id: string) => cb(id)), // U57: an alert's thumbnail clicked
   // the menu bar's screenshot (a PNG, base64, drawn on) and its note: to a new workspace's prompt
   onShot: (cb: (png: string, note?: string) => void) => {
     ipcRenderer.on('shot', (_e, png: string, note?: string) => cb(png, note))
@@ -230,6 +231,7 @@ contextBridge.exposeInMainWorld('laki', {
     close: (key: string) => ipcRenderer.send('ask-close', key),
     closeAll: () => ipcRenderer.send('ask-close-all'),
     open: (key: string, risk?: boolean) => ipcRenderer.send('ask-open', key, risk),
+    pic: (key: string) => ipcRenderer.send('ask-pic', key), // U57: an alert's thumbnail: its picture in Laki's window
     newTask: (text: string) => ipcRenderer.send('inbox-new', text), // the menu bar's Inbox: New task…, the quick bar with it
     usage: () => ipcRenderer.send('inbox-usage'), // its Today line: the Usage page
     quiet: (minutes: number) => ipcRenderer.send('inbox-quiet', minutes), // its Quiet: 30, 60 minutes, End (0)

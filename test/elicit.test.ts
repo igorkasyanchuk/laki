@@ -70,5 +70,15 @@ test('A45 askForm: a flat schema to fields, options as cards; a nested one, none
   for (const bad of [null, {}, { properties: {} }, { properties: { a: { type: 'array' } } }, { properties: { a: { options: [{ label: 'no value' }] } } }]) assert.throws(() => askForm(bad), /^Error: form: /)
   for (const name of ['password', 'Password', 'token', 'apiKey', 'api_key', 'API key', 'db-password', 'passphrase', 'clientSecret']) assert.throws(() => askForm({ properties: { [name]: { type: 'string' } } }), /laki_secret/, name)
   assert.throws(() => askForm({ properties: { a: { type: 'string', format: 'password' } } }), /laki_secret/)
+  // S52: what its description asks for, where you type
+  for (const description of ['Paste your GitHub token', 'Your API key.', 'GitHub token (starts with ghp_)']) assert.throws(() => askForm({ properties: { value: { type: 'string', description } } }), /laki_secret/, description)
+  assert.equal(askForm({ properties: { budget: { type: 'string', description: 'How many tokens to spend' }, rotate: { type: 'boolean', description: 'Also rotate the API key' }, which: { type: 'string', enum: ['a'], description: 'Which API key' } } }).length, 3)
+  // U58: none cut off without a word: the agent hears it, an MCP server's form says how many more
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `o${i}`)
+  assert.equal(askForm({ properties: { pick: { type: 'string', enum: many(50) } } })[0].options!.length, 50)
+  assert.throws(() => askForm({ properties: { pick: { type: 'string', enum: many(51) } } }), /pick has 51 options, and a list shows 50 at most/)
+  assert.throws(() => askForm({ properties: { pick: { oneOf: many(60).map(x => ({ const: x })) } } }), /60 options/)
+  const long = (n: number) => elicitOf({ mcp_server_name: 's', requested_schema: { properties: { pick: { type: 'string', enum: many(n) } } } }, 'x')!.fields[0]
+  assert.deepEqual([long(51).options!.length, long(51).more, long(50).more], [50, 1, undefined])
   for (const name of ['max_tokens', 'monkey', 'passengers', 'tokenizer']) assert.equal(askForm({ properties: { [name]: { type: 'string' } } }).length, 1, name)
 })

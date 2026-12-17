@@ -119,7 +119,12 @@ daemon's *message from agent · project › workspace › tab* (a terminal's, a 
 caller's); App makes it a card on screen (`notify`'s `card.alert`, a button per choice): main's `alert` tone, not an
 ask's (ask.ts: its origin the first line, no *Waiting for you*, no choice styled as the main one). Without choices it returns `{ shown }`; with them it waits for `alertAnswer` (`id`, a `choice` of
 its own, or none: the card's ×, Close all; refused from an agent), else `timedOut`, then broadcasts `alertDone` (the card
-goes: main's `card-gone`). The CLI prints the pick, exit 1 when closed or timed out. Tested in `test/alerts.test.ts`.
+goes: main's `card-gone`). U57: `image` (showWhat.ts `alertImage`: a PNG or JPEG the caller may show, kept as the
+`<id>-pic` popup file; main's `cardPic` reads it through `popupFile` and shrinks it, a click on it is `ask-pic` →
+useDaemon's `alertPics`, the whole one in the window), `progress` (`alertProgress`: `"60 Uploading"`, clamped to 0–100) and
+`note` (a ✎ by each choice, sayWhy.ts' `WhyWords`; `alertAnswer`'s `note`, `NOTE_MAX` characters, none of `HIDDEN`'s,
+refused when the alert took none). The CLI prints the pick (its note on the next line), exit 1 when closed or timed out.
+Tested in `test/alerts.test.ts`.
 `laki notice <text> [--title t] [--choice A]… [--to <ref>]` (MCP's `laki_notice`) is `alertShow(p, 'notice')`
 (`noticeShow`): the same checks and `RATE` (shared), but no app needed and the `notice` event; the daemon keeps it in
 `notices` until it's answered or closed (past `NOTICES`, 20, the oldest without a wait go; one that waits stays, its

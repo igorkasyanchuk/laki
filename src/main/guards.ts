@@ -1,5 +1,6 @@
 // Electron main's checks, pure (no electron import, so test/main-guards.test.ts runs them on plain node): who sent an
 // IPC message (fromApp, from), and the URLs main lets through (open-external, the webviews, the agent browser)
+import { isDevUrl } from '../shared/cert.ts'
 import { realpathSync, statSync } from 'node:fs'
 import { confirmKnown } from '../shared/confirm.ts'
 export { titleOf } from '../shared/title.ts' // a window's title, cleaned (the bridge's title)
@@ -120,7 +121,7 @@ export const PREVIEW = 'persist:preview' // the preview pane: starts on localhos
 export const BROWSER = 'persist:browser' // the sidebar's Browsers: any site, its sign-ins kept between runs
 export const AGENT_BROWSER = 'agent-browser' // S12: the agent browser's hidden windows: in memory, never the Preview's cookies
 // a <webview> may attach: a Browsers page on a website or about:blank, else only the Preview on localhost
-export const webviewOk = (partition: string | undefined, src: string) => (partition === BROWSER ? web(src) || src === 'about:blank' : partition === PREVIEW && local(src))
+export const webviewOk = (partition: string | undefined, src: string) => (partition === BROWSER ? web(src) || src === 'about:blank' : partition === PREVIEW && isDevUrl(src)) // U52: a dev server's own https, or on the LAN (Compare sizes' frames)
 // Handoff (Settings › Remote access › Offer on my nearby devices): the address a nearby Apple device is offered, the
 // remote page's own: only at a lasting one (Tailscale's, My domain's; never a quick tunnel's, which changes and whose
 // link is its key), https only, no # (the link's token or PIN) and no query. Else none

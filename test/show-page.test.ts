@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { SHOW_ANSWER, SHOW_BRIDGE, SHOW_VALUE_MAX, showAnswer, showValue } from '../src/shared/showBridge.ts'
+import { secretsInValue, secretsSwapped } from '../src/shared/secrets.ts'
 import { fresh, until } from './helpers.ts'
 
 test("show page: an answer only from that window's frame, while something waits, in JSON you can read", () => {
@@ -26,6 +27,18 @@ test("show page: an answer only from that window's frame, while something waits,
   loop.me = loop
   assert.equal(showValue(loop), "it isn't JSON")
   assert.ok(SHOW_ANSWER.test('onclick="laki.answer({a:1})"') && SHOW_ANSWER.test('laki . answer (1)') && !SHOW_ANSWER.test('laki.answers'))
+})
+
+// S55: what the window says before a secret goes to the agent (ShownBody.tsx SecretAsk)
+test('show page: a secret in a form or in the page’s JSON is found, by its shape or its name, and swapped for its file', () => {
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  for (const v of [{ env: 'prod', replicas: 3, notify: true, note: 'Ship it after 5pm' }, { budget_tokens: '4096' }, null, 'B', { commit: '0123456789abcdef0123456789abcdef01234567' }]) assert.deepEqual(secretsInValue(v), [], JSON.stringify(v))
+  assert.deepEqual(secretsInValue({ note: `use ${key} here` }), [{ kind: 'GitHub token', value: key }])
+  const deep = { picks: [{ name: 'x' }, { auth: { password: 'fake-Secret-123' } }], more: [key] }
+  assert.deepEqual(secretsInValue(deep), [{ kind: 'password', value: 'fake-Secret-123' }, { kind: 'GitHub token', value: key }])
+  const swap = secretsSwapped(deep, secretsInValue(deep).map(x => [x.value, `in a file (${x.kind})`]))
+  assert.deepEqual(swap, { picks: [{ name: 'x' }, { auth: { password: 'in a file (password)' } }], more: ['in a file (GitHub token)'] })
+  assert.deepEqual(secretsInValue(swap), [], 'nothing left to say')
 })
 
 test('show page: html is kept in scratch/show, served sandboxed with no origin; the bridge and colors only with ?show=1; its value goes only as you send it', async t => {

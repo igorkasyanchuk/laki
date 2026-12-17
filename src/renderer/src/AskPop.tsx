@@ -12,12 +12,14 @@ import { Glyph } from './Glyph'
 import { allowTap } from './haptic'
 import { Backdrop, Elapsed, IconButton } from './ui'
 import './ask-pop.css'
+import { createPortal } from 'react-dom'
 
 // its card (render it somewhere), and a click on a waiting one's row: true when the card opened, else the caller's own
 // way (its tab). Closed, or answered: the focus back where it was, the composer's words untouched
 export function useAskPop(tabs: TabView[], call: Call, onOpen: (t: TabView) => void, onFail: (e: Error) => void): [ReactNode, (t: TabView, at: HTMLElement | DOMRect) => boolean] {
   const [on, setOn] = useState<{ id: string; at: DOMRect } | null>(null)
   const back = useRef<Element | null>(null)
+  const root = useRef<Element | null>(null) // where it's drawn: the row it's over may be in a composer, whose blur would hold it in (V39)
   const t = on ? tabs.find(x => x.id === on.id) : undefined
   const live = !!t && asksHere(t)
   const close = () => (setOn(null), requestAnimationFrame(() => (back.current as HTMLElement | null)?.focus?.({ preventScroll: true })))
@@ -25,10 +27,11 @@ export function useAskPop(tabs: TabView[], call: Call, onOpen: (t: TabView) => v
   const open = (x: TabView, at: HTMLElement | DOMRect) => {
     if (!asksHere(x)) return false
     back.current = document.activeElement
+    root.current = (at instanceof DOMRect ? back.current : at)?.closest('dialog') ?? document.querySelector('.app')
     setOn({ id: x.id, at: at instanceof DOMRect ? at : at.getBoundingClientRect() })
     return true
   }
-  return [on && live && t && <AskPop key={t.id} t={t} at={on.at} call={call} onClose={close} onOpen={() => (setOn(null), onOpen(t))} onFail={onFail} />, open]
+  return [on && live && t && createPortal(<AskPop key={t.id} t={t} at={on.at} call={call} onClose={close} onOpen={() => (setOn(null), onOpen(t))} onFail={onFail} />, root.current ?? document.body), open]
 }
 
 function AskPop({ t, at, call, onClose, onOpen, onFail }: { t: TabView; at: DOMRect; call: Call; onClose: () => void; onOpen: () => void; onFail: (e: Error) => void }) {

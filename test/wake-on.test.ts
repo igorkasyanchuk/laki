@@ -153,6 +153,27 @@ test("wait-on: its note goes back as fenced data, without characters nobody sees
   assert.equal((await said()).includes('(you noted'), false)
 })
 
+test("R69: it came while the agent wasn't running: kept, over a restart too, and told once as it's started", async t => {
+  const { rig, tab, tabOf, said, wait, agent } = await world(t)
+  const other = await agent('worker')
+  const work = (state: string, hook: string) => rig.rpc('hook', { tab: other.tab, state, payload: { hook_event_name: hook, ...(state === 'idle' ? { last_assistant_message: 'Done.' } : { prompt: 'go' }) } })
+  await work('running', 'UserPromptSubmit')
+  await rig.rpc('input', { tab, data: 'exit\r' }) // before the wait: your own words would call it off
+  await until(async () => (await tabOf()).status === 'exited', 'its process gone')
+  await wait({ until: `ws:${other.ws.id}`, text: 'the worker' })
+  await assert.rejects(rig.rpc('wakeOn', { tab, start: true }), /nothing to tell it/)
+  await work('idle', 'Stop')
+  assert.match((await until(async () => (await tabOf()).wakeOn?.came, 'kept'))!.said, /the agents in "worker" are done/)
+  await sleep(700)
+  assert.ok((await tabOf()).wakeOn?.came, 'still')
+  await assert.rejects(rig.rpc('wakeOn', { tab, start: true, from: { tab } }), /you run already/)
+  await rig.rpc('wakeOn', { tab, start: true })
+  await until(async () => (await said()).includes('[Laki] the agents in "worker" are done with their turn'), 'told', 30000)
+  assert.equal((await tabOf()).wakeOn, undefined)
+  await sleep(700)
+  assert.equal((await said()).split('are done with their turn').length - 1, (await said()).includes('answer: [Laki]') ? 2 : 1, 'once')
+})
+
 test('wait-on: every try failed: let go, and its log says so', async t => {
   const { rig, tabOf, wait, agent } = await world(t, { LAKI_TEST_WAKE_FAILS: '99', LAKI_WAKE_RETRY_MS: '100,100' })
   const other = await agent('worker')

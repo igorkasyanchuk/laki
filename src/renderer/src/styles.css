@@ -454,7 +454,7 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .timer-bar { flex: none; display: flex; align-items: center; gap: var(--sp-3); height: var(--h-m); padding: 0 var(--sp-2) 0 var(--sp-4); border-top: 1px solid var(--line); color: var(--muted); }
 .timer-left { color: var(--fg); font-family: var(--mono); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .timer-bar.paused .timer-left { color: var(--muted); }
-.timer-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.timer-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .onboard-bar > .small { flex: none; white-space: nowrap; }
 /* the sidebar's video, over the foot: as wide as the sidebar, 16:9 */
 /* widgets (Widgets.tsx): over the foot, a grid 3 cells across; each cell a square-ish tile, a widget its size in cells */
 .widgets { flex: none; border-top: 1px solid var(--line); max-height: 50vh; }
@@ -494,6 +494,7 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .modal.widget-modal.s { width: 560px; height: 56vh; }
 .modal.widget-modal.l { width: min(1240px, calc(100vw - 32px)); height: 88vh; max-height: 88vh; }
 .overlay:has(> .widget-modal.l) { padding-top: 4vh; } /* not the overlay's 12vh: it fits */
+.app:not(.narrow) .overlay:has(> .shown-modal, > .modal > .art-big, > .modal > .art-gallery, > .modal > .lp-big) { align-items: center; padding-top: 0; } /* a picture's window, up to 92vh: in the middle, not down to the edge */
 .narrow .overlay:has(> .widget-modal) { padding-top: var(--sp-4); }
 .narrow .modal.widget-modal { height: calc(100dvh - 16px); max-height: none; }
 /* an extension's page › Settings: a head (switch, name, its buttons), then titled blocks of rows, each its words on the
@@ -863,6 +864,8 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 :is(.tabbar, .tabstrip.bottom) .tab-list > .tab:not(.review-tab) { flex: 0 1 auto; min-width: calc-size(max-content, min(size, var(--tab-min))); } /* U24: its name's width up to .tab's max-width (240px); short of room they shrink, never under --tab-min (fitTabs puts the rest behind +N), and a short name is never stretched to it */
 .tab-list > .tab.review-tab { flex: none; } /* its icon's width (a design's own) */
 .tabstrip.bottom > .tab-list { align-self: stretch; }
+:is(.tabbar, .tabstrip.bottom) .tab-list[data-one] > .tab:not(.review-tab) { min-width: 48px; } /* only the one you're on fits (a phone): it's cut, never +N beside it */
+.narrow .tab-list[data-one] :is(.tab .x, .tab-more > svg:last-child) { display: none; } /* its name's room; +N's menu and a long press close it */
 .tab-more { align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-s); padding: 0 var(--sp-3); margin-left: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .tab-more:hover { color: var(--fg); background: var(--hover); }
 .tab-helpers { align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-s); padding: 0 var(--sp-2); margin: 0 var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-1); font-variant-numeric: tabular-nums; cursor: var(--cur-act); } /* U20: an agent's helpers, folded beside its tab */
@@ -2093,8 +2096,6 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .scripts-tabs button.on { color: var(--fg); border-bottom-color: var(--accent); }
 .form .scripts-import { position: absolute; right: 8px; bottom: 8px; flex-direction: row; align-items: center; gap: var(--sp-3); color: var(--muted); cursor: var(--cur-act); font-size: var(--fs-2); background: var(--bg); padding: 1px var(--sp-2); border-radius: var(--r-s); }
 .form .scripts-import:hover { color: var(--fg); }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4) var(--sp-6); align-items: start; }
-.grid2 .checks { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-2); }
 .term-preview { height: 190px; padding: var(--sp-4) var(--sp-4); background: var(--term-bg); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .term-preview .xterm { height: 100%; }
 /* Appearance › Interface's and Sidebar's previews (SettingsLook.tsx): the app's own classes, so its settings show as they are */
@@ -2138,6 +2139,11 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .pv-tab:hover .pv-tab-x, .pv-tab.on .pv-tab-x { opacity: 1; }
 .pv-head button.small { display: inline-flex; align-items: center; gap: var(--sp-2); }
 @container (max-width: 460px) { .pv-head .pv-wide { display: none; } } /* narrow: the path keeps its room */
+/* narrower still: the path and Close on a line of their own, the rest under them (Close was cut off) */
+@container (max-width: 380px) {
+  .pv-head { flex-wrap: wrap; }
+  .pv-head > svg { order: -3; } .pv-head > .pv-path { order: -2; flex: 1 1 60%; } .pv-head > button:last-child { order: -1; }
+}
 .pv-head .seg button { font-size: var(--fs-2); padding: var(--sp-1) var(--sp-4); }
 /* a Markdown file, rendered (SidePanel.tsx' Markdown) */
 .md { font-family: var(--ui-font, inherit); font-size: var(--fs-3); line-height: 1.6; color: var(--fg); padding: var(--sp-4) 22px var(--sp-6); max-width: 860px; overflow-wrap: anywhere; }
@@ -2430,7 +2436,8 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .narrow .tab { flex: none; max-width: 160px; height: 32px; }
 .narrow .tabbar > .side-show { position: sticky; left: 0; z-index: 1; align-self: stretch; height: auto; margin: 0; background: var(--side); }
 .narrow .actions { position: sticky; right: 0; padding-left: var(--sp-2); background: var(--side); }
-.narrow .run-btn { margin-left: 2px; }
+.narrow .run-btn { margin-left: 2px; align-self: center; } /* beside a finger's bigger buttons */
+[data-upright] .run-word { display: none; }
 .app.narrow { --pane-x: 4px; }
 .narrow .term { inset: 4px 2px 2px var(--pane-x); }
 /* Settings › Terminal › Padding (unset: normal, above); tiny wins on a phone too, roomy doesn't */
@@ -2459,7 +2466,6 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .narrow .settings-main, .narrow .page-body { padding: var(--sp-6) var(--sp-5) 40px; }
 .narrow .board { flex-direction: column; align-items: stretch; } /* the board's columns one under another */
 .narrow .board-col { max-width: none; flex: none; }
-.narrow .grid2 { grid-template-columns: 1fr; }
 .narrow .help-row { grid-template-columns: 1fr; gap: var(--sp-1); }
 .narrow .overlay { padding-top: var(--sp-4); z-index: calc(var(--z-toast) + 1); } /* z: over the full-screen panels (Info, side panel, Preview: z-toast), as Ship from ⌘K with Files open */
 .narrow .tunnel-pop { width: calc(100vw - 16px); }
@@ -2744,7 +2750,7 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .ai-dock > * { max-width: 740px; margin-left: auto; margin-right: auto; }
 .ai-composer textarea { min-height: 48px; max-height: 40vh; resize: none; field-sizing: content; } /* it grows with what's typed */
 .nw-composer.ai-composer { transition: border-color 0.15s, box-shadow 0.25s; }
-.ai-composer.off { opacity: 0.55; }
+.ai-composer.off > :not(.bot-live) { opacity: 0.55; }
 .ai-send { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; }
 .ai-send svg { transform: rotate(-90deg); }
 .ai-send:disabled { opacity: 1; background: color-mix(in srgb, var(--fg) 9%, transparent); border-color: transparent; color: var(--muted); }
@@ -2966,7 +2972,7 @@ html.away .dim-panes .pane.multi:not(.active) .pane-body { opacity: 1; } /* the 
 /* the toast's Undo */
 .toast.has-undo { display: flex; align-items: center; gap: var(--sp-5); border-color: var(--line); }
 .toast-undo { flex: none; border: none; background: none; color: var(--accent-ink); font-weight: 600; padding: var(--sp-1) var(--sp-2); }
-.toast.ok { display: flex; align-items: center; gap: var(--sp-4); animation: toast-in 0.18s ease-out; }
+.toast.ok { display: flex; align-items: center; gap: var(--sp-4); }
 .toast.ok > svg { flex: none; color: var(--done); }
 .toast.err { border-color: var(--error); } /* V2: an error's red edge; a plain toast is neutral */
 /* the toasts (ui.tsx Toasts): a column at the bottom right, the front one nearest the corner; stacked past two (the
@@ -2984,8 +2990,6 @@ html.away .dim-panes .pane.multi:not(.active) .pane-body { opacity: 1; } /* the 
 .ws-sound { flex: none; display: inline-grid; place-items: center; padding: 0 var(--sp-1); border: 0; border-radius: var(--r-xs); background: none; color: var(--accent); cursor: var(--cur-act); } /* a Browsers page that plays sound (App's sound): a click mutes it */
 .ws-sound:hover { background: var(--hover); }
 .ws-sound.muted { color: var(--muted); }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .toast.ok { animation: none; } }
 /* no project yet */
 .fun { display: flex; flex-direction: column; gap: var(--sp-4); }
 .fun-title { color: var(--fg); font-weight: 600; text-decoration: none; }
@@ -3325,10 +3329,16 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .shown-frame { flex: 1; min-height: 0; width: 100%; border: none; background: var(--panel); }
 .shown-md { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-5) var(--sp-6); }
 .shown-foot { flex: none; display: flex; gap: var(--sp-3); justify-content: flex-end; padding: var(--sp-4) var(--sp-4); border-top: 1px solid var(--line); }
+.shown-gone { flex: none; padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--line); }
+.shown-from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shown-reply { flex: none; align-self: flex-start; margin: var(--sp-2) var(--sp-5); }
+form.shown-reply { align-self: stretch; display: flex; gap: var(--sp-3); }
+form.shown-reply input { flex: 1; min-width: 0; }
 /* its popover (ShownPops): cards in the window's corner, over where a toast goes, under a dialog (its buttons stay reachable) */
-.shown-pops { position: fixed; right: 8px; bottom: 60px; z-index: 9; display: flex; flex-direction: column; gap: var(--sp-4); width: min(376px, calc(100vw - 16px)); max-height: calc(100vh - 96px); overflow-y: auto; padding: 0 var(--sp-4) 24px; pointer-events: none; } /* notices can be many: they scroll; the padding is the cards' shadow, which a scroller would cut, and clicks go through it */
-.shown-pop { pointer-events: auto; }
-.shown-pop { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); animation: toast-in 0.2s ease-out; }
+.shown-pops > :first-child { margin-top: auto; } /* V49: from the bottom up, in a box that stays put: a card's place is measured from its top (ui.tsx useFlip) */
+.shown-pops { position: fixed; right: 8px; top: 36px; bottom: 60px; z-index: 9; display: flex; flex-direction: column; gap: var(--sp-4); width: min(376px, calc(100vw - 16px)); overflow-y: auto; padding: 0 var(--sp-4) 24px; pointer-events: none; } /* notices can be many: they scroll; the padding is the cards' shadow, which a scroller would cut, and clicks go through it */
+.shown-pop { flex: none; pointer-events: auto; }
+.shown-pop { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); }
 .shown-pop-head { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
 .shown-pop-head > .icon-svg { flex: none; color: var(--accent-ink); }
 .shown-pop-body { max-height: 160px; overflow: auto; font-size: var(--fs-3); }
@@ -3342,7 +3352,6 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .shown-more { flex: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-foot { flex-wrap: wrap; gap: var(--sp-4); }
 .notice-foot > button:not(.link) { height: 26px; padding: 0 var(--sp-4); }
-@media (prefers-reduced-motion: reduce) { .shown-pop { animation: none; } }
 .share-pop { top: 64px; left: 50%; transform: translateX(-50%); width: 420px; }
 /* Reply on a terminal's selected text: Term's pill, then panels.tsx' ReplyPop */
 .tab-compact { flex: none; margin-left: 4px; color: var(--muted); font-size: 0.9em; font-style: italic; } /* claude's PreCompact: summing up its chat */
@@ -3383,6 +3392,11 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .term-reply { position: fixed; z-index: 9; /* over the terminal (xterm's layers go to 8), under dialogs and pages */ display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--lift-2); }
 .term-reply > button { display: inline-flex; align-items: center; gap: var(--sp-3); height: 18px; padding: 0 var(--sp-3); border: none; border-radius: var(--r-pill); background: none; color: var(--fg); font: 600 var(--fs-2) var(--ui-font); white-space: nowrap; cursor: var(--cur-act); }
 .term-reply > button:hover { background: var(--sel); color: var(--accent-ink); }
+/* V44: ⌥ held: a quick reply goes at once, so it says so; ⋯'s list, a small glass menu on the pill */
+.term-reply.alt-send [data-quick] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-ink); }
+.term-reply-more { position: absolute; right: 0; top: calc(100% + var(--sp-2)); display: flex; flex-direction: column; min-width: min(180px, 100%); max-width: 100%; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-bg); backdrop-filter: var(--surface-blur); box-shadow: var(--lift-2); } .term-reply-more.up { top: auto; bottom: calc(100% + var(--sp-2)); }
+.term-reply-more > button { display: flex; align-items: center; gap: var(--sp-3); height: 28px; padding: 0 var(--sp-3); border: none; border-radius: var(--r-s); background: none; color: var(--fg); font: var(--fs-2) var(--ui-font); text-align: left; cursor: var(--cur-act); } .term-reply-more > button:hover { background: var(--hover); }
+.term-reply-more .term-reply-text { max-width: none; white-space: nowrap; }
 .term-reply > button + button { margin-left: 2px; } .term-reply-text { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .reply-pop { width: 420px; z-index: 9; }
 .reply-quote { margin: 0; max-height: 120px; overflow: auto; padding: var(--sp-3) var(--sp-4); border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--fg) 5%, transparent); font: var(--fs-1)/1.4 var(--mono); white-space: pre-wrap; color: var(--muted); }
@@ -3638,12 +3652,10 @@ html[data-motion='none'] *, html[data-motion='none'] *::before, html[data-motion
 @keyframes m-press { 40% { scale: 0.92; } }
 html[data-motion='high'] .settings-page { animation: m-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
 html[data-motion='high'] .overlay { animation: m-fade 0.16s ease-out; }
-html[data-motion='high'] .modal { animation: m-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
-html[data-motion='high'] .menu { animation: m-pop 0.14s ease-out; transform-origin: clamp(0px, var(--ox, 0px), 100%) clamp(0px, var(--oy, 0px), 100%); }
 html[data-motion='high'] .tip:not([data-warm]) { animation: m-fade 0.14s ease-out; } /* a warm one (ui.tsx Tips) is there at once */
-html[data-motion='high'] .toast { animation: m-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
-html[data-motion='high'] .side-panel { animation: m-side 0.22s ease-out; }
-html[data-motion='high'] .tab { animation: m-pop 0.2s ease-out; }
+/* V46: a dialog, a menu, a toast and the side panel come in as at the usual motion, on the soft spring (the @starting-style
+   rules below): an animation here too played over it, and popped a sheet that only slides */
+html[data-motion='high'] .tab { animation: m-pop var(--t-spring-soft) var(--spring-soft); }
 html[data-motion='high'] :is(.project-ws > .ws, .set-group, .board-card, .ach-card, .sched-row, .desk-tile, .sim-dev) { animation: m-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 html[data-motion='high'] .project-ws > .ws { animation-name: m-row; }
 html[data-motion='high'] :is(.project-ws > .ws, .set-group, .board-card, .ach-card, .sched-row, .desk-tile, .sim-dev):nth-child(2) { animation-delay: 30ms; }
@@ -3727,9 +3739,9 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
   .fold[data-folding] { display: grid; transition: grid-template-rows 180ms var(--spring-soft); }
   .fold[data-folding='open'] { transition-duration: 260ms; }
   .fold[data-folding] > * { min-height: 0; overflow: clip; }
-  .rd-tool { interpolate-size: allow-keywords; }
-  .rd-tool::details-content { block-size: 0; overflow: clip; transition: block-size 180ms var(--spring-soft), content-visibility 180ms allow-discrete; }
-  .rd-tool[open]::details-content { block-size: auto; transition-duration: 260ms; }
+  :is(.rd-tool, .rd-thought) { interpolate-size: allow-keywords; }
+  :is(.rd-tool, .rd-thought)::details-content { block-size: 0; overflow: clip; transition: block-size 180ms var(--spring-soft), content-visibility 180ms allow-discrete; }
+  :is(.rd-tool, .rd-thought)[open]::details-content { block-size: auto; transition-duration: 260ms; }
   :where(.sidebar) { animation: m-row var(--t-spring-soft) var(--spring-soft); }
   /* macOS 26's sheet: the window behind an open dialog sinks a little (panels.tsx' Modal sets html[data-sheet]); the
      sidebar toward its right edge, the main area toward its left, so no gap opens between them */
@@ -3927,6 +3939,7 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .elicit-strip .secret-row input { font-family: inherit; }
 .elicit-strip .elicit-check { align-items: center; } .elicit-strip .elicit-check input { flex: none; width: auto; }
 .elicit-strip .secret-field select { flex: 1; min-width: 0; }
+.elicit-field { display: flex; flex-direction: column; gap: var(--sp-1); } .elicit-says { max-width: 60ch; text-wrap: pretty; } /* U58: a field and what it's for */
 .check-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; } .check-row input { flex: none; width: auto; } /* #6: Tools…' rows (WsTools.tsx) */
 /* the Reader's card of a turn's changes (Reader.tsx TurnCard) */
 .rd-turn { margin: 4px 0 12px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); }
@@ -4104,6 +4117,14 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .composer.capsule textarea:focus-visible { box-shadow: none; }
 .composer.capsule:focus-within { border-color: var(--cap-ring, var(--accent)); box-shadow: inset 0 1px 0 var(--cap-spec), 0 0 0 2px color-mix(in srgb, var(--cap-ring, var(--accent)) 35%, transparent), var(--cap-lift, var(--lift-2)); }
 .composer.capsule[data-run]:not(:focus-within) { box-shadow: inset 0 1px 0 var(--cap-spec), 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), var(--cap-lift, var(--lift-2)); }
+/* V39: what else goes on (the Reader's other tabs, a bot's background work) is the composer's own first row: one glass,
+   one blur, no seam between them. One that waits for you: the capsule's top rim in --waiting, fading down its sides */
+.rd-box.capsule { --cap-r: 23px; }
+.composer > :is(.rd-pulse, .bot-live)[data-tone='waiting']::before { content: ''; position: absolute; inset: -0.5px -0.5px auto; height: 32px; border: 1px solid var(--waiting); border-bottom: 0; border-radius: min(var(--r-pill), var(--cap-r, 20px)) min(var(--r-pill), var(--cap-r, 20px)) 0 0; mask-image: linear-gradient(#000 1px, transparent); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .composer > :is(.rd-pulse, .bot-live) { overflow: clip; transition: height var(--t-mid) var(--ease-out), opacity var(--t-mid) var(--ease-out); @starting-style { height: 0; opacity: 0; } }
+  html:not([data-motion='none']) .bot-live-fold { transition: grid-template-rows var(--t-mid) var(--ease-out); }
+}
 .nw-card.composer.compact :is(textarea, .nw-cmd) { min-height: 38px; max-height: 30vh; padding: var(--sp-3) var(--sp-4) var(--sp-1); }
 .composer.compact .prompt-images { padding: var(--sp-1) var(--sp-4) var(--sp-2); }
 .composer.compact .prompt-tools { padding: var(--sp-1) var(--sp-2) var(--sp-2); }

@@ -30,7 +30,8 @@ import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
 import { sayStore } from './announce'
-import { badgeOf, counted, flowWaits, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
+import { badgeOf, counted, flowWaits, heard, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
+import { POPUP } from '../../shared/island'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
 import { RunCode } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
@@ -50,7 +51,7 @@ import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, PAL_RE
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { useNotices } from './Shown'
-import { NO_SHOWS, type Shows } from '../../shared/showQueue'
+import { NO_SHOWS, type ShowItem, showNow, type Shows } from '../../shared/showQueue'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
@@ -702,7 +703,7 @@ export function App() {
     const asks = t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') || 'waiting for you' : 'finished'
     return { tab: t.id, label: `${w ? wsName(w) : t.workspace} · ${t.name}: ${asks.replace(/\s+/g, ' ').slice(0, 60)}` }
   })
-  const trayItems = [...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
+  const trayItems = [...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
   const trayInfo = view && view.settings.trayState !== false ? stateOf(view) : undefined
@@ -1742,7 +1743,7 @@ export function App() {
   // right click on a tab (or a pane header: one session)
   // Reader view (Reader.tsx): a claude or codex tab as its chat; a phone opens them so, else the terminal
   const readerOn = settings.reader !== false
-  const inReader = (id: string) => byId(id)?.preset === 'acp' || (readerOn && readable(byId(id)) && (readMode[id] ?? (narrow ? 'reader' : 'term')) === 'reader') // an ACP agent's tab has no terminal to show
+  const inReader = (id: string) => (t => t?.preset === 'acp' || (readerOn && readable(t) && (readMode[id] ?? (narrow ? 'reader' : 'term')) === 'reader'))(view?.tabs.find(t => t.id === id)) // an ACP agent's tab has no terminal to show
   const setRead = (id: string, m: 'reader' | 'term') => setReadMode(o => ({ ...o, [id]: m }))
   // U2: Terminal | Reader, in the pane's header (split panes) or the tab bar (one pane): never over the terminal's lines
   const readSwitch = (id?: string) =>
@@ -1770,6 +1771,8 @@ export function App() {
     repo: ws => projOf(view?.workspaces.find(w => w.id === ws))?.ghRepo, // #10: an answer's #812 links to it
     ...(hasCap(view, 'link.pin') && { pinLink: (t: TabView, url: string, title: string) => void call('linkPin', { ws: t.workspace, url, title }).then(() => toast('Pinned to its Links (Info)'), (e: Error) => toast(e.message)) }),
     dismiss: tab => call('failDismiss', { tab }),
+    showAgain: (tab, id) =>
+      api.call<Omit<ShowItem, 'key' | 'run'> & { gone?: string[] }>('showAgain', { id, tab }).then(({ gone, ...w }) => (setShows(q => showNow(q, { ...w, run: '', key: Date.now() + Math.random() })), gone?.length && toast(`Not there any more: ${gone.join(', ')}`)), fail),
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
     setMode: (tab, mode) => call('tabMode', { tab, mode }),
     read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }), think: true }), onChat: (tab, f) => api.on(m => m.ev === 'chat' && m.tab === tab && f()), // A5: told as it grows
@@ -2099,7 +2102,7 @@ export function App() {
   // Run ▾: the run script, the project's scripts and actions (RunMenu.tsx)
   const { runMenu, runScript } = runMenuOf({ ask, call, openPort, selectTab, setDialog, settings, tab, toast, view, ws })
   // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
-  const { artMenu, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi } = panelApisOf({
+  const { artMenu, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
     base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu,
     setArtView, setDialog, settings, simFloated, tabByWs, toast, view,
   })
@@ -2148,7 +2151,7 @@ export function App() {
     pinPlan, placeName, notices, answerNotice, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
     railBar, railKind, railOf, rawKind, readerOn, readSwitch, onePane, refreshPR, reply, replyTo, restart, restore, revealArt, reviewOn,
     reviewSeen, reviewTab, ring, rmItem, rmRow, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
-    schedulesFor, selectGroup, selectTab, sendLater, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
+    schedulesFor, selectGroup, selectTab, sendLater, sendPhone, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
     setFind, setFinds, setFolded, setGallery, setGroups, setMaking, setNewFor, setNewImages, setNewInit, setOnboard,
     setOverlapsAt, setPanelOpen, setPanelTab, setPanelW, setPeek, setPicked, setPicking, setRadarHid,
     setRead, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShows, setSideOpen, setStrip, setTimer,

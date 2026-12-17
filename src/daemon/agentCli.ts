@@ -4,7 +4,7 @@
 // registry (an agent's package there), looked at every 6 hours at most; `outdated` is the view's agentUpdates (a dot on
 // Settings). Tests: LAKI_NPM_REGISTRY, a fake registry; none in the rig: no newest (no network)
 import { randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { realpathSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { AGENT_NAMES, type AgentCli, agentOn, type Tab } from '../shared/types.ts'
@@ -35,36 +35,50 @@ const realOk = (p: string) => {
   }
 }
 // whether this Mac's claude takes --append-system-prompt-file (core's agentCmd and Laki AI: Laki's note and your memory
-// in a 0600 file, not on argv, which ps shows to every account): its --help read once per binary (its real path and
+// in a 0600 file, not on argv, which ps shows to every account): its --help, read per binary (its real path and
 // mtime: an update is read again). Its help names the flag as --append-system-prompt[-file]. None found, or it
 // couldn't say: the text flag, as before. ponytail: the daemon's PATH's claude; a shell alias's own binary isn't read
-const noteFlags = new Map<string, boolean>()
-export function claudeNoteFile(): boolean {
+// R67: asked on the side, never in the daemon's own time (execFile): probesReady, which a new workspace, a new tab and a
+// daemon's start wait on; what asks before an answer gets the last one this command gave, else no. An answer is kept as long
+// as the binary; one that failed or ran out of time is asked again a minute later (a slow first start of the Mac)
+const PROBE_AGAIN = Number(process.env.LAKI_PROBE_AGAIN_MS) || 60_000
+const PROBES = {
+  claude: { args: ['--help'], read: (out: string) => new Set(/--append-system-prompt(-file|\[-file\])/.test(out) ? ['note-file'] : []) },
+  codex: { args: ['features', 'list'], read: (out: string) => new Set([...out.matchAll(/^([a-z0-9_]+)\s{2,}/gm)].map(m => m[1])) },
+}
+type Probe = { key: string; value: Set<string>; ok: boolean; at: number; asking?: Promise<void> }
+const probes = new Map<string, Probe>()
+function probe(cmd: keyof typeof PROBES): Probe | undefined {
   let real: string, key: string
   try {
-    real = realpathSync(pathOf('claude') ?? '')
+    real = realpathSync(pathOf(cmd) ?? '')
     key = `${real}:${statSync(real).mtimeMs}`
   } catch {
-    return false
+    return undefined
   }
-  if (!noteFlags.has(key)) noteFlags.set(key, (() => { try { return /--append-system-prompt(-file|\[-file\])/.test(execFileSync(real, ['--help'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })) } catch { return false } })())
-  return noteFlags.get(key)!
+  const was = probes.get(cmd)
+  if (was?.key === key && (was.asking || was.ok || Date.now() - was.at < PROBE_AGAIN)) return was
+  const p: Probe = { key, value: was?.value ?? new Set(), ok: false, at: Date.now() }
+  p.asking = new Promise(done => {
+    const c = execFile(real, PROBES[cmd].args, { encoding: 'utf8', timeout: 5000 }, (e, out) => {
+      p.asking = undefined
+      p.at = Date.now()
+      if (e) log(`${cmd} ${PROBES[cmd].args.join(' ')}: ${e.killed ? 'no answer in 5 s' : (e.message.split('\n')[0] ?? '')}: asked again later`)
+      else (p.ok = true), (p.value = PROBES[cmd].read(out))
+      done()
+    })
+    c.stdin?.end()
+  })
+  probes.set(cmd, p)
+  return p
 }
-// whether this Mac's codex lists a feature (`codex features list`: its name, stage and whether it's on), read once per
-// binary as claudeNoteFile's: a `-c features.<name>` it doesn't know stops it with an error, so one it doesn't list is
-// never passed. None found, too old for the command, or it couldn't say: no
-const codexFeatures = new Map<string, Set<string>>()
-export function codexFeature(name: string): boolean {
-  let real: string, key: string
-  try {
-    real = realpathSync(pathOf('codex') ?? '')
-    key = `${real}:${statSync(real).mtimeMs}`
-  } catch {
-    return false
-  }
-  if (!codexFeatures.has(key)) codexFeatures.set(key, (() => { try { return new Set([...execFileSync(real, ['features', 'list'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).matchAll(/^([a-z0-9_]+)\s{2,}/gm)].map(m => m[1])) } catch { return new Set<string>() } })())
-  return codexFeatures.get(key)!.has(name)
-}
+// once each has answered, or had its 5 s: before an agent starts where that can wait (a tab, a workspace, a call of Laki AI)
+export const probesReady = async () => void (await Promise.all([probe('claude')?.asking, probe('codex')?.asking]))
+export const claudeNoteFile = (): boolean => !!probe('claude')?.value.has('note-file')
+// whether this Mac's codex lists a feature (`codex features list`: its name, stage and whether it's on), asked as
+// claudeNoteFile's: a `-c features.<name>` it doesn't know stops it with an error, so one it doesn't list is never
+// passed. None found, too old for the command, or it couldn't say: no
+export const codexFeature = (name: string): boolean => !!probe('codex')?.value.has(name)
 // how it was installed, from where its command really is: a global node_modules (npm's, bun's, pnpm's: its package),
 // Homebrew's Cellar (a formula) or Caskroom (a cask); else its own installer
 // version: the exact one to install (the one Versions shows), else latest

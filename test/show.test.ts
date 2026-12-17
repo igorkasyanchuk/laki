@@ -1,7 +1,7 @@
 // F34, A45: laki_show (daemon/showWhat.ts, alerts.ts popupShow): files by a path or by words of their name, two pictures
 // compared, a table, a form whose answer comes back typed; what's refused, and that no answer has a file's bytes or a path
 import assert from 'node:assert/strict'
-import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { match } from '../src/daemon/showWhat.ts'
@@ -101,8 +101,21 @@ test("laki_show: the CLI's --view, --compare, --choice; a bot shows its workspac
   const { rig, w, tab, shown, asked } = await world(t)
   Object.assign(rig.env, { LAKI_TAB: tab, LAKI_WORKSPACE: w.id })
   const cli = rig.cli
-  assert.equal((await cli('show', '--view', 'pay.png')).out.trim(), 'shown')
-  assert.equal((await cli('show', '--view', join(w.path, 'docs/shot.png'), '--title', 'Header')).out.trim(), 'shown')
+  const said = (await cli('show', '--view', 'pay.png')).out.trim()
+  assert.match(said, /^shown \([0-9a-f]{8}: --id changes it/)
+  // A46: changed in place, then closed, by the same tab
+  const up = /[0-9a-f]{8}/.exec(said)![0]
+  assert.equal((await cli('show', 'Now the header', '--id', up, '--view', join(w.path, 'docs/shot.png'))).out.trim(), 'changed')
+  assert.deepEqual((r => [r.out.trim(), r.err.trim()])(await cli('show', '--id', up, '--close')), ['closed', ''])
+  assert.equal((await cli('show', 'again', '--id', up)).out.trim(), 'the user closed it: nothing is shown')
+  assert.match((await cli('show', '--close')).err, /which window\?/)
+  // turned into a question, then closed without a pick: as a new one's, exit 1
+  const two = /[0-9a-f]{8}/.exec((await cli('show', '--view', join(w.path, 'docs/shot.png'))).out)![0]
+  const asks = cli('show', 'Ship it?', '--id', two, '--choice', 'Ship')
+  await until(() => rig.rpc('state').then(v => v.popups?.some((x: any) => x.id === two)), 'it waits')
+  await rig.rpc('popupAnswer', { id: two })
+  assert.deepEqual((r => [r.code, /closed it without an answer/.test(r.err)])(await asks), [1, true])
+  assert.equal((await cli('show', '--view', join(w.path, 'docs/shot.png'), '--title', 'Header')).out.trim().slice(0, 6), 'shown ')
   const no = await cli('show', '--view', 'login')
   assert.equal(no.code, 1)
   assert.match(no.err, /2 files match "login"[\s\S]*login-after\.png[\s\S]*login-before\.png/)
@@ -140,6 +153,7 @@ test('laki_show: a form comes back typed; a bad answer keeps it open; a secret i
   assert.deepEqual(await answer, { id: q.id, values: { env: 'prod', replicas: 3, notify: true, look: 'b' } })
   for (const name of ['password', 'token', 'api_key', 'apiKey', 'client_secret']) await assert.rejects(rig.rpc('popupShow', { form: { properties: { [name]: { type: 'string' } } }, from }), /asks for a secret[\s\S]*laki_secret/, name)
   await assert.rejects(rig.rpc('popupShow', { form: { properties: { x: { type: 'string', title: 'GitHub token' } } }, from }), /asks for a secret/)
+  for (const description of ['Paste your GitHub token', 'GitHub token (starts with ghp_)']) await assert.rejects(rig.rpc('popupShow', { form: { properties: { value: { type: 'string', description } } }, from }), /asks for a secret[\s\S]*laki_secret/, description) // S52
   await assert.rejects(rig.rpc('popupShow', { form: { properties: { x: { type: 'object', properties: {} } } }, from }), /nothing nested/)
   await assert.rejects(rig.rpc('popupShow', { form, choices: ['Go'], from }), /form or choices, not both/)
   await assert.rejects(rig.rpc('popupShow', { form: '{env: 1}', from }), /^Error: form: not JSON/)
@@ -160,4 +174,60 @@ test('laki_show: a form comes back typed; a bad answer keeps it open; a secret i
   await assert.rejects(rig.rpc('popupShow', { ui: { type: 'form', fields: [{ id: 'password', label: 'Password' }], submit: { run: 'x' } }, from }), /asks for "Password"/)
   await assert.rejects(rig.rpc('popupShow', { ui: { type: 'nope' }, from }), /not the UI kit's JSON/)
   await assert.rejects(rig.rpc('popupShow', { ui: { type: 'text', text: 'x'.repeat(17 << 10) }, from }), /16 KB at most/)
+})
+
+test('U60: Recently shown: the last ones, opened again only to look at; a file gone is named; a hidden workspace’s and an agent’s call get none', async t => {
+  const { rig, w, from, tab, asked } = await world(t)
+  const a = await rig.rpc('popupShow', { files: ['pay.png', 'summary'], title: 'Pay', from })
+  const q = rig.rpc('popupShow', { body: 'Which one?', choices: ['A', 'B'], from })
+  const ev = await asked(e => e.text === 'Which one?')
+  const list = await rig.rpc('showsRecent')
+  assert.deepEqual(list.map((x: any) => [x.id, x.title, x.files, x.tab, x.ws]), [[ev.id, ev.title, [], tab, w.id], [a.id, 'Pay', ['pay.png', 'summary.md'], tab, w.id]])
+  quiet(rig, list, w.storage)
+  // a window of its own: its files read by its own id; nothing to pick, and closing it answers nobody
+  const again = await rig.rpc('showAgain', { id: a.id })
+  assert.notEqual(again.id, a.id)
+  assert.deepEqual(again.files.map((f: any) => f.name), ['pay.png', 'summary.md'])
+  assert.equal((await rig.rpc('popupFile', { id: again.id, n: 1 })).text, '# Done\n')
+  const two = await rig.rpc('showAgain', { id: ev.id })
+  assert.deepEqual([two.body, two.choices, two.waits], ['Which one?', undefined, undefined])
+  assert.deepEqual(await rig.rpc('popupAnswer', { id: two.id, choice: 'A' }), { gone: true })
+  await rig.rpc('popupAnswer', { id: ev.id, choice: 'B' })
+  assert.equal((await q).choice, 'B')
+  // one of its files gone: the rest, and which
+  rmSync(join(w.storage, 'reports/summary.md'))
+  const rest = await rig.rpc('showAgain', { id: a.id })
+  assert.deepEqual([rest.files.length, rest.gone], [1, ['summary.md']])
+  // the last 20
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) await rig.rpc('popupShow', { body: `n${i}${j}`, mode: 'popover', from: j ? { ws: w.id, tab: `x${i}` } : from }).catch(() => {})
+  assert.ok((await rig.rpc('showsRecent')).length <= 20)
+  // never an agent's to read; Recording mode hides a private workspace's
+  await assert.rejects(rig.rpc('showsRecent', { from }), /an agent can't list what was shown/)
+  await assert.rejects(rig.rpc('showAgain', { id: a.id, from }), /an agent can't open again/)
+  await rig.rpc('wsSet', { id: w.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.deepEqual((await rig.rpc('showsRecent')).filter((x: any) => x.ws === w.id), [])
+  await assert.rejects(rig.rpc('showAgain', { id: a.id }), /isn't kept any more/)
+})
+
+test('F39: a window in a chat’s card opens again past a restart: its files by the names the chat has, as that agent’s; an id the chat never showed, or an agent’s call: none', async t => {
+  const { rig, w, from } = await world(t)
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === w.id && x.resumeId), 'its session')
+  const dir = join(rig.home, '.claude', 'projects', 'x')
+  mkdirSync(dir, { recursive: true })
+  const l = (type: string, content: unknown) => `${JSON.stringify({ type, timestamp: '2026-12-17T10:00:00Z', message: { content } })}\n`
+  const show = (id: string, files: string[]) => l('assistant', [{ type: 'tool_use', id: `t${id}`, name: 'mcp__laki__laki_show', input: { title: 'Pay', files } }]) + l('user', [{ type: 'tool_result', tool_use_id: `t${id}`, content: [{ type: 'text', text: JSON.stringify({ id, choice: 'Keep' }) }] }])
+  appendFileSync(join(dir, `${tab.resumeId}.jsonl`), l('user', 'show me') + show('old1', ['screenshots/pay.png', 'summary.md', 'latest']) + show('old2', ['/etc/hosts', '../../.ssh/id_rsa']))
+  const said = await until(async () => (r => r.said?.length && r.said)(await rig.rpc('chatRead', { tab: tab.id })), 'the chat')
+  assert.deepEqual(said.flatMap((x: any) => x.shown ?? []).map((s: any) => [s.id, s.answer, s.files.length]), [['old1', 'Keep', 3], ['old2', 'Keep', 2]])
+  const again = await rig.rpc('showAgain', { id: 'old1', tab: tab.id })
+  assert.deepEqual([again.title, again.files.map((f: any) => f.name), again.choices, again.waits], ['Pay', ['pay.png', 'summary.md'], undefined, undefined])
+  quiet(rig, again, w.storage)
+  assert.equal((await rig.rpc('popupFile', { id: again.id, n: 1 })).text, '# Done\n')
+  await assert.rejects(rig.rpc('showAgain', { id: 'old2', tab: tab.id }), /isn't kept any more/, 'nothing out of its workspace')
+  await assert.rejects(rig.rpc('showAgain', { id: 'made-up', tab: tab.id }), /isn't kept any more/)
+  await assert.rejects(rig.rpc('showAgain', { id: 'old1', tab: tab.id, from }), /an agent can't open again/)
+  await rig.rpc('wsSet', { id: w.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(rig.rpc('showAgain', { id: 'old1', tab: tab.id }), /isn't kept any more/)
 })

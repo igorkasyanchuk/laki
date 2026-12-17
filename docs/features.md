@@ -24,6 +24,8 @@ short version.
   from you now: answer, fix CI, resolve conflicts, merge, review its changes, ship, archive.
 - **The agent's plan, live**: an agent's own to-do list under its tab, ticking off as it goes, and *2/5* on its row; a
   plan it asks you to approve is a card you can edit, your version sent back.
+- **Risk Hold** (Settings › Notifications): a finished turn that adds a line with a phrase of yours (`DROP TABLE`, `rm -rf`)
+  waits for *Keep* or *Undo turn*; what was queued after it waits too.
 - **Done check**: as an agent's turn ends having changed files, the project's lint, test and format scripts you tick run
   in its worktree, then a second agent (Claude Code or Codex) reviews the diff; a failure goes back to the agent (3
   times, then over to you), and you're told *done and checked*.
@@ -107,8 +109,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   buttons, in Telegram and Slack too when no choice ships, sends or deletes; a spoken yes or no answers a plain one.
 - **A bot's own tools**: each tool of its MCP servers on *Allow*, *Ask* or *Off*; a server a project has already is linked, not typed again. What it works on and waits for shows over its chat.
 - **Shown in Laki**: an agent opens a screenshot, two of them before and after, a video, a page or a report in Laki's window when you ask to see it; a live prototype or a form sends your answer back (`laki show --view`, `laki_show`). It waits as a card while you type.
-- **Files to your phone**: an agent sends a screenshot, a PDF or a recording into the workspace's Telegram topic and Slack thread (`laki phone send`); your reply goes to it.
-- **Bots** (Labs, Settings › General › Pages, with Laki AI on): a bot's pages open in the Specs editor (its Artifacts tab); a bot's page moves to a project as a spec (Move to project…, the task's Spec: 3/7); an agent's helper tabs are reused (laki tab --reuse) and put to sleep past 3 idle, never one you typed in (Info › Agents & helpers); a batch's steps get an agent, model and effort picked by size, plan limits and first-try history, each yours to change before it runs; what a bot may show you on its own (Alerts & popups; laki_popup: a rich report or a choice in Laki); a bot reads and keeps its workspaces' artifacts (laki_artifacts, laki artifacts); a workspace's agent may send files to a bot that takes them (Inbox); Entry point sends your message to the task it belongs to first (a chip, Send elsewhere), and each task it starts gets a thread of its own where its workspaces report, the main chat one line when it's done or asks; a batch of tasks runs as one plan (map steps at once, each into a file of its own, then one reduce with them all; *Run plan* on its card). Named assistants you give tasks to (*Reviewer, look at
+- **Files to your phone**: an agent sends a screenshot, a PDF or a recording into the workspace's Telegram topic and Slack thread (`laki phone send`); your reply goes to it. A bot too, into a topic and a thread of its own.
+- **Bots** (Labs, Settings › General › Pages, with Laki AI on): a bot's pages open in the Specs editor (its Artifacts tab); a bot's page moves to a project as a spec (Move to project…, the task's Spec: 3/7); an agent's helper tabs are reused (laki tab --reuse) and put to sleep past 3 idle, never one you typed in (Info › Agents & helpers); a batch's steps get an agent, model and effort picked by size, plan limits and first-try history, each yours to change before it runs; what a bot may show you on its own (Alerts & popups; laki_show: a file, a report, a form or a choice in Laki); a bot reads and keeps its workspaces' artifacts (laki_artifacts, laki artifacts); a workspace's agent may send files to a bot that takes them (Inbox); Entry point sends your message to the task it belongs to first (a chip, Send elsewhere), and each task it starts gets a thread of its own where its workspaces report, the main chat one line when it's done or asks; a batch of tasks runs as one plan (map steps at once, each into a file of its own, then one reduce with them all; *Run plan* on its card). Named assistants you give tasks to (*Reviewer, look at
   web's open PRs*); each starts workspaces, messages their agents and follows the work, kept to the projects you tick,
   with its own About, Instructions, model or profile, memory and spend a day; a list like the workspaces' (groups,
   pins to the top and the rail). The rail's Bots: a chat each; its questions show in Needs you. A bot keeps its own
@@ -172,6 +174,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Agents & profiles, accounts**: each agent's profiles (model, effort, account, flags, env, a system prompt of its own; *Quick add*: ready-made ones, a few clicks, with Undo; each one a row with badges, its form a click away, Duplicate, Make default, order, Remove with Undo), and more than one Claude
   Code or Codex sign-in: a default for new sessions, each account's plan limits (`laki limits` for agents too), a tab restarted on another account
   with its chat, and *Auto fallback*: accounts in an order, a tab at its plan limit going on on the next one by itself; *Pause* takes one out for a while, keeping its place, and a tab that stays says why (the others at their limit too and when the first frees, paused, or none in the order). A Codex account's plan-limit resets: how many under its limits, *Use reset* (and on a limited tab's Needs you card, `laki limits --use-reset`) spends one only after your yes on Laki's card, and its stopped tabs go on. Each added account's two letters in its own color on its tabs (yours, or picked so no two look alike). A `/goal` (Claude Code, Codex): a band with its state and *Pause*, *Resume*, *Clear*, the tab running until the goal stops and one *Goal reached* then. An MCP server that needs a sign-in: a band with *Sign in* too (Codex's `codex mcp login`, Claude Code's `/mcp`). Signed out mid-turn: a band with *Sign in* (the agent's own login, for that tab's account), and the message goes once you're in, wherever you signed in. Cursor as a ready-made profile (`cursor-agent acp`): its models and effort in the new-workspace menus, its chats resumed after a restart. *Versions*: each agent CLI's version and the newest, *Update* (or several at once) in a terminal tab you can watch, a dot on Settings when one is out. *What agents call*: their calls to Laki over the last 7 days, per method, the failing ones first, with the tools none called. On a Mac, a wrapper sandbox (`sandbox-exec`) for an agent with none of its own on: it writes only in its worktree and can't read your keys. Actions, templates and scheduled prompts take `{{branch}}`, `{{path}}`, `{{pr}}` and more.
+- **A limit on subagents**: *Max subagents at once* for Claude Code and Codex, for every session, a profile or one task
+  (`--subagents 2`).
+- **Go on in any terminal**: *Copy session ID* and *Copy resume command* in an agent tab's menu, or `laki tab <tab> --session`.
 - **Turn an agent off**: Settings › Agents & profiles › *On*: an agent you don't use leaves every menu and picker,
   its version isn't looked at, and nothing starts it.
 - **Pi** (`pi`, Mario Zechner's pi-coding-agent): its model (`provider/id`) and thinking level, its turns, last answer and context from Laki's own extension (loaded by a flag; `~/.pi` is never written), its cost from its session files, its chat resumed after sleep or a restart, Laki's skills by `--skill`. No permission prompts and no MCP: Pi has neither.
@@ -229,6 +234,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   lines*) the agent gets as a file; a click reads or edits it, ⇧⌘V pastes it as text.
 - **Formatted text as Markdown**: a paste from a doc, a web page or an issue keeps its headings, lists, links, tables and
   code in any prompt box; code and terminal copies stay as they are, ⇧⌘V pastes plain text.
+- **Claude's thinking**: each thought folded in its place in the Reader, with how long it took; Settings › Agents &
+  profiles › *Show thinking* turns it off.
 - **Quick replies on selected text**: up to five of your own beside *Reply* in the Reader and a terminal (👍 *Sounds
   good*, 🔧 *Fix this*): a click quotes, ⌥-click sends.
 - **A nudge to finish**: an agent that stops with its own to-dos open is told once to finish them or say what each waits
@@ -241,6 +248,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
   (a drag) and grows taller by its corner; a double click zooms in, or fits it again, as *Fit* does. A picture opened big
   (Artifacts, the Reader, Laki AI, a terminal link) zooms the same way, a scroll moving it.
+- **Diagrams out of a spec**: *Copy Mermaid* and *Copy SVG* take a drawn diagram elsewhere.
 - **Math**: LaTeX in answers, PR bodies and file previews typeset: `$$ … $$` as a formula card with *Copy LaTeX*,
   `$ … $` inside a sentence; "$5 and $10" stays text.
 - **Markdown files as they read**: the eye on a `.md` file in Changes and the Review tab shows the diff rendered:
@@ -346,6 +354,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   twice: free, nothing leaves the Mac, Ship never waits for it.
 - **A shell's commands**: a shell with OSC 133 marks gets a bar beside each command, red when it failed; ⌘↑ and ⌘↓ go
   between them, and one's output goes to the agent with a right click.
+- **Compare sizes**: the Preview's page as a phone, a tablet and a desktop, side by side and live.
 - **Blue and orange changes**: diffs and statuses in two colors that don't need telling green from red, in every theme.
 
 ## Boards, the phone and remote access
@@ -439,5 +448,6 @@ $5`). *History…* shows what putting a version back would change, its commands,
   on OpenRouter, claude -p / codex exec, Grok, Antigravity or OpenCode (over ACP, on your plan), any of your profiles,
   or your own OpenAI-compatible endpoint (a local server too), every ask's cost logged (shown or hidden). Settings › AI
   › Backends lists each: ready or why not, who pays, Telegram's rule, who uses it, a Test (`laki backends`).
+- **Recent actions** (⌘K): the last half hour's *Undo* and the errors you missed, after their message went.
 - **Keyboard and CLI**: ⌃⌥⌘L brings Laki forward from any app, ⌘K for everything (a preview of the highlighted item beside the list), ⌘⇧⏎ a tab full screen, ⌘+ / ⌘− one tab's text size, ⌘L send later; `laki` (also an MCP server: its core tools, more a group at a time; a workspace's diff and plan and a project's memory as resources, your templates as prompts) drives it all, agents included, with tab completion (`laki completion zsh|bash|fish`). Menus can be macOS's own (Settings › Layout).
 - **Trusted clients**: an app outside Laki (a desktop app's MCP server, a script) drives it with a token of its own (`laki client add "Grok Bot"`, allowed in Laki's window): a name on what it starts, scopes (new workspaces and messages to agents unless you add more), revoked at once. Ready-made setups (`--for mcp`, `raycast`, `launchd`, `shortcuts`, `script`): the narrowest scopes and the config to paste, naming the token's file. With `--scopes bot,botAnswer --webhook https://…` an app asks a bot and hears back there, signed, the vault's values scrubbed.

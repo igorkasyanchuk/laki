@@ -157,6 +157,9 @@ export function pinWhat(what: string, n = PIN_LINES, max = 400) {
 // block it's on (flowView's block), five at most
 export type FlowLite = { id?: string; workflow?: string; source?: string; project?: string; name: string; status: string; block?: string; sim?: unknown; quick?: true; wait?: { kind: string; question?: string; options?: string[] } }
 export const FLOW_ASKS = ['ask', 'confirm', 'stuck', 'decide'] // a run's own questions (an agent-ask is its tab's too)
+// B16: what main's focus-tab takes where a tab's id goes, to bring an agent's window that waits up in Laki: the menu bar's
+// item, its bubble's chip (POPUP and its id)
+export const POPUP = '@popup:'
 // why each waits, where its buttons are (the run's page, Needs you's row, the island's and the Inbox's card)
 export const FLOW_WHY: Record<string, string> = { confirm: 'before it does something others see', stuck: 'it can’t go on by itself', decide: 'the model isn’t sure' }
 // B8: a run's question as a card has it (the island's, the menu bar's Inbox's): its choices, answered by their number with

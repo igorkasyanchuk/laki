@@ -4,15 +4,15 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { AskSecret } from '../shared/ask.ts'
 import { esc, imgsAsLinks, markdownHtml } from '../shared/markdown.ts'
 import { planFrom, type TabPlan } from '../shared/todos.ts'
-import { costOf, type CtxLast, type Found, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, type Retry, type SecretFound, type UsageWindow } from '../shared/types.ts'
+import { costOf, type CtxLast, type Found, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, HIDDEN, type Retry, type SaidShow, type SecretFound, type UsageWindow } from '../shared/types.ts'
 import { codexRateWindows } from './usage.ts'
-import { SECRETS } from '../shared/secrets.ts'
+import { maskSecrets, SECRETS } from '../shared/secrets.ts'
 
-export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; shown?: SaidShow[] /* F39: its laki_show calls */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
 
 // #2: a codex subagent (spawn_agent) on its launch's line in the parent's Reader: its thread (from the call's output,
 // else meters.ts' kidsInto matches them in order), its task, its steps (each tool call: the newest KID_STEPS; more: how many
@@ -97,6 +97,43 @@ export type McpCall = { id: string; server: string; tool: string; input: unknown
 type Part = { type?: string; text?: string; thinking?: unknown; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown; arguments?: unknown }
 type Line = { type?: string; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown; call_id?: unknown; output?: unknown } }
 const partsIn = (c: unknown): Part[] => (typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [])
+// F39: a laki_show call (claude's mcp__laki__laki_show, codex's) as the Reader's card has it, and its result onto it once it
+// comes: what you picked or sent, a secret's shape masked. ponytail: MCP's alone; `laki show --view` in a shell is a step
+const showing = new WeakMap<Said[], Map<string, SaidShow>>()
+const SHOW_TOOL = /(?:^|__|\.)laki_(?:show|popup)$/
+const UNSEEN = new RegExp(HIDDEN.source, 'gu')
+const oneLine = (v: unknown, n: number) => (s => (s.length > n ? `${s.slice(0, n - 1)}…` : s))((typeof v === 'string' ? v : JSON.stringify(v) ?? '').replace(UNSEEN, ' ').replace(/\s+/g, ' ').trim())
+export function showOf(input: unknown): SaidShow {
+  const i = (input && typeof input === 'object' ? input : {}) as { title?: unknown; files?: unknown }
+  const files = (Array.isArray(i.files) ? i.files : [i.files]).filter((f): f is string => typeof f === 'string' && !!f.trim()).slice(0, 12).map(f => oneLine(f, 500))
+  return { title: (i.title ? oneLine(i.title, 80) : '') || files.map(f => basename(f)).join(', ').slice(0, 80) || 'A window', files }
+}
+export function showEnds(s: SaidShow, result: string, failed: boolean) {
+  const at = result.indexOf('{')
+  let r: Record<string, unknown> = {}
+  try {
+    r = (JSON.parse(result.slice(at)) ?? {}) as Record<string, unknown>
+  } catch {}
+  if (failed || at < 0 || r.shown === false || typeof r.id !== 'string') return void (s.end = 'none')
+  s.id = r.id.slice(0, 40)
+  const said = r.choice !== undefined ? r.choice : r.values && typeof r.values === 'object' ? Object.entries(r.values).map(([k, v]) => `${k}: ${String(v)}`).join(', ') : r.action !== undefined ? [r.action, r.value ?? ''].map(x => oneLine(x, 200)).filter(Boolean).join(': ') : r.value
+  if (said !== undefined) (s.answer = maskSecrets(oneLine(said, 300))), delete s.end
+  else if (s.end !== 'none' && (r.closed || r.timedOut)) s.end = r.closed ? 'closed' : 'timedOut'
+}
+// its call, kept on the line it's in (out's last), till its result
+const shows = (out: Said[], id: unknown, input: unknown) => {
+  const s = showOf(input)
+  if (input && typeof input === 'object' && (input as { id?: unknown }).id) s.end = 'none' // A46: a window changed or closed in place: its first call's card has it, till a change brings an answer
+  ;(out.at(-1)!.shown ??= []).push(s)
+  if (typeof id === 'string') (m => (showing.set(out, m), m.set(id, s)))(showing.get(out) ?? new Map<string, SaidShow>())
+}
+const shownEnds = (out: Said[], id: string, result: unknown, failed: boolean) => {
+  const s = showing.get(out)?.get(id)
+  if (!s) return
+  showing.get(out)!.delete(id)
+  showEnds(s, typeof result === 'string' ? result : Array.isArray(result) ? result.map(x => (typeof x?.text === 'string' ? x.text : '')).join('\n') : String((result as { content?: unknown } | undefined)?.content ?? ''), failed)
+}
+
 // #10: claude's WebSearch, Grep and Glob calls not answered yet, by the list they're in (chatOf reads a chat a chunk at a
 // time): their line and step, for the results to go on (found)
 const seeking = new WeakMap<Said[], Map<string, { at: number; step: number; kind: Found['kind'] }>>()
@@ -135,8 +172,9 @@ export function sansThoughts(said: Said[]): Said[] {
     // one run again, as chatOf makes them with no thought between (copies: the Reader's lines stay as they are)
     const steps = l.text.split('\n').length
     const fail = (l.fail ?? 0) + (x.fail ?? 0)
+    const shown = [...(l.shown ?? []), ...(x.shown ?? [])]
     const found = [...(l.found ?? []), ...(x.found ?? []).map(f => ({ ...f, step: f.step + steps }))]
-    out[out.length - 1] = { ...l, text: `${l.text}${x.who === 'tool' ? '\n' : '\n\n'}${x.text}`, ...((x.end ?? x.at) && { end: x.end ?? x.at }), ...(fail && { fail }), ...(found.length && { found }), ...(x.stopped && { stopped: true as const }) }
+    out[out.length - 1] = { ...l, text: `${l.text}${x.who === 'tool' ? '\n' : '\n\n'}${x.text}`, ...((x.end ?? x.at) && { end: x.end ?? x.at }), ...(fail && { fail }), ...(found.length && { found }), ...(shown.length && { shown }), ...(x.stopped && { stopped: true as const }) }
   }
   return out
 }
@@ -193,12 +231,14 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
         else if (j.type === 'assistant' && x.type === 'tool_use') {
           add('tool', toolLine(String(x.name), x.input))
           if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
+          if (SHOW_TOOL.test(String(x.name)) && out.at(-1)?.who === 'tool') shows(out, x.id, x.input)
           if (typeof x.id === 'string' && (x.name === 'WebSearch' || x.name === 'Grep' || x.name === 'Glob') && out.at(-1)?.who === 'tool')
             (s => (seeking.set(out, s), s.set(x.id as string, { at: out.length - 1, step: out.at(-1)!.text.split('\n').length - 1, kind: x.name === 'WebSearch' ? 'web' : 'files' })))(seeking.get(out) ?? new Map())
           const m = calls && typeof x.id === 'string' && /^mcp__(.+?)__(.+)$/.exec(String(x.name))
           if (m && typeof x.id === 'string') calls!.set(x.id, { id: x.id, server: m[1], tool: m[2], input: x.input ?? {}, at: out.length - 1 })
         } else if (j.type === 'user' && x.type === 'tool_result') {
           const use = String(x.tool_use_id)
+          shownEnds(out, use, x.content, !!x.is_error)
           const at = x.is_error ? ids?.get(use) : undefined
           if (at !== undefined && out[at]) out[at].fail = (out[at].fail ?? 0) + 1
           const sk = seeking.get(out)?.get(use)
@@ -243,10 +283,15 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
         out.push({ who: 'tool', text: `Subagent: ${task || 'a task'}`, kid: { id: '', task, steps: [] }, ...(at && { at }) })
         if (ids && typeof p.call_id === 'string') ids.set(p.call_id, out.length - 1)
       } else if (j.type === 'response_item' && p?.type === 'function_call_output' && typeof p.call_id === 'string' && ids?.has(p.call_id)) {
+        shownEnds(out, p.call_id, p.output, false)
         const k = out[ids.get(p.call_id)!]?.kid
         const id = UUID.exec(typeof p.output === 'string' ? p.output : JSON.stringify(p.output ?? ''))?.[0]
         if (k && !k.id && id) k.id = id.toLowerCase()
-      } else if (j.type === 'response_item' && p && ['function_call', 'custom_tool_call', 'local_shell_call'].includes(p.type ?? '')) add('tool', toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)))
+      } else if (j.type === 'response_item' && p && ['function_call', 'custom_tool_call', 'local_shell_call'].includes(p.type ?? '')) {
+        add('tool', toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)))
+        if (SHOW_TOOL.test(String(p.name)) && out.at(-1)?.who === 'tool') shows(out, p.call_id, args(p.arguments ?? p.input))
+        if (SHOW_TOOL.test(String(p.name)) && ids && typeof p.call_id === 'string') ids.set(p.call_id, out.length - 1)
+      }
     }
   }
   return out

@@ -4,7 +4,7 @@ import { aiOn, earconsOn, type Project, type TabView, type View, voiceRecords, t
 import { hasCap } from '../../shared/caps'
 import { emojiOf } from '../../shared/icons'
 import { floatChip, flowChip } from '../../shared/island'
-import { flowWaits } from '../../shared/nextStep'
+import { flowWaits, popupWaits } from '../../shared/nextStep'
 import { peekOf, plainCards } from '../../shared/tray'
 import { bridge } from './api'
 import { wsName } from './appCtx'
@@ -53,11 +53,13 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
   const doneAlert = fs?.floaterDone !== false
   const floatColors = useMemo(() => Object.fromEntries(([['bg', '--panel'], ['fg', '--fg'], ['muted', '--muted'], ['line', '--line'], ['running', '--running'], ['waiting', '--waiting'], ['done', '--done'], ['error', '--error'], ['accent', '--accent'], ['font', '--ui-font'], ...TAB_COLORS.map(c => [`tc${c}`, `--tc-${c}`])] as const).map(([k, v]) => [k, css(v)])), [theme]) // as painted just above
   const { floats, floatOpts, floatKey } = useMemo(() => {
+    const asks = view ? popupWaits(view) : []
     const atWork = fs?.floater === false && !talkOn ? [] : live.flatMap(w => {
       const ag = (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent')
       const t = ag.find(t => t.status === 'waiting') ?? ag.find(t => t.status === 'running')
       const last = t && (t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') : t.last && `Its last turn: ${t.last}`) // working: what it said the turn before
-      return t ? [{ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
+      const p = t && asks.find(x => x.tab && ag.some(y => y.id === x.tab)) // B16: a window of its agent's that waits: a chip under its circle
+      return t ? [{ tab: t.id, ...(p && { popup: { id: p.id, title: p.title } }), name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
     }).sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
     const workingWs = new Set(atWork.map(f => tabById.get(f.tab)?.workspace).filter(Boolean))
     const freshDone = (t: TabView) => t.done && !isStale(t, staleMin)

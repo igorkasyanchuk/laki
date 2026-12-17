@@ -3,6 +3,7 @@
 // own (html), tables, charts and controls (ui, the UI kit's JSON) and a form whose answer comes back typed (form). What
 // a caller may show is showFile.ts'; the window hears names and reads each file here by the popup's id (popupFile), the
 // path checked again. Nothing here answers with a file's bytes or a path on the disk
+import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
@@ -19,6 +20,8 @@ import { botIdOf } from './bots.ts'
 import { dir } from './dir.ts'
 import { state } from './core.ts'
 import { readHere } from './files.ts'
+import { chatShow } from './meters.ts'
+import { hidden } from './phone.ts'
 import { kindOfFile, type ShowCaller, showDenied, showFile, type ShownFile, showRoots } from './showFile.ts'
 
 export const SHOW_FILES = 12
@@ -61,6 +64,8 @@ const yours = (ref: string): ShownFile | undefined => {
   const st = isAbsolute(ref) ? statSync(ref, { throwIfNoEntry: false }) : undefined
   if (!st?.isFile()) return undefined
   const path = realpathSync(ref)
+  // U57: nor one of a workspace Recording mode hides
+  if (state.workspaces.some(w => hidden(w) && [w.storage, w.path].some(r => r && existsSync(r) && path.startsWith(realpathSync(r) + sep)))) return undefined
   // one of a workspace's: as its own agent shows it (a page gets its viewer)
   for (const w of state.workspaces)
     if (!w.archived && !w.host && [w.storage, w.path].some(r => r && existsSync(r) && path.startsWith(realpathSync(r) + sep)))
@@ -89,7 +94,7 @@ async function resolve(by: ShowBy, ref: string, all: () => Promise<Hit[]>): Prom
   return hits.slice(0, FOUND).map(h => ({ file: h.ref, at: new Date(h.at).toISOString(), size: h.size }))
 }
 
-const refOf = (f: ShownFile): ShowRef => (st => ({ name: basename(f.path), kind: f.kind, size: st.size, at: st.mtimeMs, ...(f.ws && { ws: f.ws, path: f.rel }), ...(f.wt && { wt: true as const }) }))(statSync(f.path))
+export const refOf = (f: ShownFile): ShowRef => (st => ({ name: basename(f.path), kind: f.kind, size: st.size, at: st.mtimeMs, ...(f.ws && { ws: f.ws, path: f.rel }), ...(f.wt && { wt: true as const }) }))(statSync(f.path))
 
 // html: kept in the workspace's storage folder (scratch/show/<id>/: gone in a week), served as its artifacts are: the
 // sandbox, an origin of its own. A link in the way (a boxed agent's scratch → elsewhere) is refused
@@ -176,6 +181,17 @@ export async function showWhat(o: ShowAsk, by: ShowBy, id: string): Promise<{ wh
   return { what, refs, asks, ...(title && { title }) }
 }
 
+// U57: a laki alert's picture: one file by its path, what main can make a thumbnail of (nativeImage: PNG, JPEG), small
+// enough for popupFile to read whole
+export function alertImage(by: ShowBy, ref: unknown): ShownFile {
+  const r = String(ref ?? '').trim()
+  const f = isYou(by) ? yours(r) : showFile(by, r)
+  if (!f) throw new Error(`image: ${r}: no such file (its whole path)`)
+  if (!/\.(png|jpe?g)$/i.test(f.path)) throw new Error('image: a PNG or a JPEG')
+  if (statSync(f.path).size > 10 << 20) throw new Error('image: 10 MB at most')
+  return f
+}
+
 // ---------- the window reads them: by the popup and the file's place in it, what showFile says now
 const up = new Map<string, { by: ShowBy; refs: ShownFile[] }>()
 const UP = 40 // ponytail: in memory, the newest popups'; an older window's files say so
@@ -191,4 +207,51 @@ export function popupFile(o: { id?: unknown; n?: unknown; media?: unknown }) {
   const now = isYou(p.by) ? yours(f.path) : showFile(p.by, f.path)
   if (now?.path !== f.path) throw new Error(`${basename(f.path)}: not there any more`)
   return readHere(f.path, { media: o.media === true })
+}
+
+// U60: the last things shown, newest first, for ⌘K › Recently shown: where each file is, never its bytes. Opened again
+// only to look at: a window of its own (a new id, in no popup's list), its files checked again by showFile, its choices,
+// form and page's answer gone. ponytail: in memory, the last 20; a restart forgets them
+const PAST = 20
+type Past = { id: string; title: string; name: string; at: number; by: ShowBy; refs: ShownFile[]; body: string; compare?: true; ui?: string; asks?: string[] /* its form's questions */; tab?: string; ws?: string }
+const past: Past[] = []
+export function pastAdd(p: Past) {
+  past.unshift(p)
+  past.length = Math.min(past.length, PAST)
+}
+// A46: changed while it's up: what it shows now
+export const pastSet = (id: string, o: Partial<Past>) => (p => void (p && Object.assign(p, o)))(past.find(x => x.id === id))
+const pastHid = (p: Past) => (p.ws ? hidden(state.workspaces.find(w => w.id === p.ws)) : !!state.settings?.recording && 'chat' in p.by) || p.refs.some(f => hidden(state.workspaces.find(w => w.id === f.ws)))
+export const showsRecent = () => past.filter(p => !pastHid(p)).map(p => ({ id: p.id, title: p.title, name: p.name, at: p.at, files: p.refs.map(f => basename(f.path)), ...(p.refs[0] && { kind: p.refs[0].kind }), ...(p.tab && { tab: p.tab }), ...(p.ws && { ws: p.ws }) }))
+// tab: a chat's card asks (F39): one past a restart is found in what that tab's chat says it showed, its files by the names
+// the agent gave ("latest" is another one by now; a name several have now: not it), as its own agent's
+async function ofChat(tab: string, id: string): Promise<Past | undefined> {
+  const t = state.tabs.find(x => x.id === tab)
+  const s = t && chatShow(t.id, id)
+  if (!s) return undefined
+  const by = { ws: t.workspace }
+  const refs: ShownFile[] = []
+  for (const f of s.files) {
+    const w = /^(the )?latest\b/i.test(f) ? undefined : await showWhat({ files: [f] }, by, id).catch(() => undefined) // gone, or not its to show
+    if (w && !('found' in w)) refs.push(...w.refs)
+  }
+  return refs.length ? { id, title: s.title, name: t.name, at: 0, by, refs, body: '', tab: t.id, ws: t.workspace } : undefined
+}
+export async function showAgain(o: { id?: unknown; tab?: unknown }) {
+  const p = past.find(x => x.id === o?.id) ?? (typeof o?.tab === 'string' ? await ofChat(o.tab, String(o.id)) : undefined)
+  if (!p || pastHid(p)) throw new Error("it isn't kept any more: ask the agent to show it again")
+  const gone: string[] = []
+  const refs = p.refs.flatMap(f => {
+    try {
+      const now = isYou(p.by) ? yours(f.path) : showFile(p.by, f.path)
+      if (now?.path === f.path) return [now]
+    } catch {} // moved, deleted, or not its to show any more: named below
+    gone.push(basename(f.path))
+    return []
+  })
+  const body = p.body || (p.asks ?? []).map(q => `- ${q}`).join('\n')
+  if (!refs.length && !body && !p.ui) throw new Error(`${gone.join(', ')}: not there any more`)
+  const id = randomUUID().slice(0, 8)
+  showKeep(id, p.by, refs)
+  return { id, title: p.title, name: p.name, body, ...(refs.length && { files: refs.map(refOf) }), ...(p.compare && refs.length === 2 && { compare: true as const }), ...(p.ui && { ui: p.ui }), ...(p.tab && state.tabs.some(t => t.id === p.tab) && { tab: p.tab }), ...(p.ws && { ws: p.ws }), ...(gone.length && { gone }) }
 }

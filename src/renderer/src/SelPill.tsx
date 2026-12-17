@@ -4,7 +4,7 @@
 import { type RefObject, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './ui'
-import { pillPos, quoteOf } from './text'
+import { pillPos, pillSplit, pillUp, quoteOf } from './text'
 import type { SelReply } from '../../shared/nextStep'
 
 export type SelectionUse = 'workspace' | 'tab' | 'ai'
@@ -20,8 +20,10 @@ export type QuickUse = (text: string, reply: string, now: boolean) => void // yo
 
 export function SelPill({ pill, quick = [], onQuick, onReply, onSelection, onDone }: { pill: Pill; quick?: SelReply[]; onQuick?: QuickUse; onReply?: (text: string, at: At) => void; onSelection?: (text: string, how: SelectionUse) => void; onDone: () => void }) {
   const [alt, setAlt] = useState(pill.alt) // the pill's other uses of the selection
+  const [all, setAll] = useState(false) // ⋯: the quick replies it has no room for
   useEffect(() => {
     setAlt(pill.alt)
+    setAll(false)
     const on = (e: KeyboardEvent) => setAlt(e.altKey)
     const off = () => setAlt(false) // ⌥ let go in another app: no keyup here
     addEventListener('keydown', on, true)
@@ -30,19 +32,27 @@ export function SelPill({ pill, quick = [], onQuick, onReply, onSelection, onDon
     return () => (removeEventListener('keydown', on, true), removeEventListener('keyup', on, true), removeEventListener('blur', off))
   }, [pill])
   if (!onReply && !(alt && onSelection)) return null
-  const mine = onReply && onQuick ? quick : []
+  const { show, more } = pillSplit(onReply && onQuick ? quick : [], innerWidth)
+  const at = pillPos(pill.x, pill.y, 0, innerWidth, innerHeight)
+  const one = (r: SelReply, i: number) => (
+    <button key={i} type="button" data-quick data-tip={`${r.text}\nIn the prompt box with the words quoted · ⌥-click sends it`} onClick={e => (onQuick!(pill.text, r.text, e.altKey), onDone())}>
+      {r.icon} <span className="term-reply-text">{r.text}</span>{alt && ' ↵'}
+    </button>
+  )
   return (
-    <span ref={el => void (el && Object.assign(el.style, pillPos(pill.x, pill.y, el.offsetWidth, innerWidth, innerHeight))) /* as wide as its buttons are, never off the window */} className="term-reply" style={pillPos(pill.x, pill.y, 0, innerWidth, innerHeight)} onMouseDown={e => e.preventDefault() /* the selection stays */}>
+    <span ref={el => void (el && Object.assign(el.style, pillPos(pill.x, pill.y, el.offsetWidth, innerWidth, innerHeight))) /* as wide as its buttons are, never off the window */} className={`term-reply${alt ? ' alt-send' : ''}`} style={at} onMouseDown={e => e.preventDefault() /* the selection stays */}>
       {onReply && (
         <button type="button" data-tip={onSelection && !alt ? 'Hold ⌥ for a new workspace, tab or Laki AI with it' : undefined} onClick={() => (onReply(pill.text, { x: pill.x, y: pill.y }), onDone())}>
           <Icon name="reply" size={12} /> Reply
         </button>
       )}
-      {mine.map((r, i) => (
-        <button key={i} type="button" data-tip={`${r.text}\nIn the prompt box with the words quoted · ⌥-click sends it`} onClick={e => (onQuick!(pill.text, r.text, e.altKey), onDone())}>
-          {r.icon} <span className="term-reply-text">{r.text}</span>
+      {show.map(one)}
+      {more.length > 0 && (
+        <button type="button" aria-label={`${more.length} more quick replies`} aria-expanded={all} onClick={() => setAll(!all)}>
+          ⋯
         </button>
-      ))}
+      )}
+      {all && more.length > 0 && <span className={`term-reply-more${pillUp(parseFloat(at.top), more.length, innerHeight) ? ' up' : ''}`}>{more.map(one)}</span>}
       {alt &&
         onSelection &&
         USES.map(([how, icon, label]) => (

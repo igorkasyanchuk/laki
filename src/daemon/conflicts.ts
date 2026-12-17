@@ -1,16 +1,16 @@
 // F17: a paused rebase's, merge's, cherry-pick's or revert's conflicts, resolved by hand in the window (Conflicts.tsx):
 // conflictRead, one conflicted file for it; conflictApply, its text with each place picked (or one whole side: a binary,
 // a file one side deleted) written and git added; conflictAsk, one place to the workspace's agent. Then pr.ts' wsUpdate
-// continues as ever. Yours alone (gates.ts): no agent, no remote access. ponytail: this Mac's folders only, as gitOps
+// continues as ever. conflictReopen, a resolved one conflicted again (R52). Yours alone (gates.ts): no agent, no remote access. ponytail: this Mac's folders only, as gitOps
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { closing, type ConflictFile, parseConflict, placesIn } from '../shared/conflict.ts'
 import { fenced } from '../shared/fence.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
 import type { Workspace } from '../shared/types.ts'
 import { exec, findWs, git, gitGuard, SAFE_GIT, wsLog } from './core.ts'
-import { fileRead, fileWrite, inside, scanStats } from './files.ts'
+import { fileRead, fileWrite, gStdin, inside, scanStats } from './files.ts'
 import { atWork, opConflicts, opOf, pathShown, scanOps, tellAgent } from './pr.ts'
 
 type Op = NonNullable<ReturnType<typeof opOf>>
@@ -80,6 +80,50 @@ export async function conflictRead(o: { ws: string; path: string }): Promise<Con
   return { path, op: op.kind, swap, was, mine, theirs, labels: { mine: op.branch ?? ws.branch, theirs: await otherOf(ws, op) }, ...(read ? { text, ...(own.length && { own }) } : { whole }), ...(LOCKFILE.test(path) && { lock: true }) }
 }
 
+const gitOn = (ws: Workspace, path: string) => (...a: string[]) => exec(ws, 'git', [...SAFE_GIT, '--literal-pathspecs', ...a, '--', path], { timeout: 60_000 }).catch(e => {
+  throw new Error(`git ${a[0]}: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
+})
+// R52: what a file resolved here was just before (its markers as you saw them, so its picks fit again) and what git then
+// had staged of it. ponytail: in memory, the newest 50, up to 1 MB each; without it git merges the file again
+const KEPT = 50
+const kept = new Map<string, { before?: Buffer; at: string }>()
+const keptKey = (ws: Workspace, path: string) => `${ws.id}\0${path}`
+const bytesOf = (ws: Workspace, path: string) => {
+  const at = inside(ws, path)
+  const st = lstatSync(at, { throwIfNoEntry: false })
+  return st?.isFile() && st.size <= 1 << 20 ? readFileSync(at) : undefined
+}
+const stagedOf = (ws: Workspace, path: string) => git(ws, '--no-optional-locks', '--literal-pathspecs', 'ls-files', '-s', '-z', '--', path)
+
+// R52: a file resolved by mistake conflicted again, the others as they are: the sides git kept of it as it was added
+// (the index's resolve-undo), then its text with the markers. Refused once the file isn't what it was resolved as
+export async function conflictReopen(o: { ws: string; path: string }) {
+  const { ws, op } = paused(o.ws)
+  const path = String(o.path ?? '')
+  inside(ws, path)
+  gitGuard(ws, 'reopened')
+  atWork(ws, 'reopen it')
+  if ((await git(ws, '--no-optional-locks', '--literal-pathspecs', 'ls-files', '-u', '-z', '--', path)).trim()) throw new Error(`${path} is conflicted already`)
+  const undo = (await git(ws, '--no-optional-locks', '--literal-pathspecs', 'ls-files', '--resolve-undo', '-z', '--', path)).split('\0').flatMap(l => (m => (m && m[4] === path ? [{ mode: m[1], sha: m[2], n: Number(m[3]) }] : []))(/^(\d+) ([0-9a-f]+) ([123])\t([^]*)$/.exec(l)))
+  if (!undo.length) throw new Error(`git kept no conflict of ${path} to go back to`)
+  if (undo.some(x => x.mode === '160000')) throw new Error(`${path} is a submodule: reopen it in a terminal`)
+  const was = kept.get(keptKey(ws, path))
+  const staged = await stagedOf(ws, path)
+  const dirty = staged ? (await git(ws, '--no-optional-locks', '--literal-pathspecs', 'diff', '--name-only', '--', path)).trim() : lstatSync(inside(ws, path), { throwIfNoEntry: false })
+  if (dirty || (was && was.at !== staged)) throw new Error(`${path} changed since it was resolved: reopening would lose that`)
+  await gStdin(ws, [...SAFE_GIT, 'update-index', '-z', '--index-info'], [`0 ${'0'.repeat(undo[0].sha.length)}\t${path}`, ...undo.map(x => `${x.mode} ${x.sha} ${x.n}\t${path}`), ''].join('\0'))
+  const run = gitOn(ws, path)
+  const has = (n: number) => undo.some(x => x.n === n)
+  // a side deleted it: the other's file, as git left it
+  if (has(2) && has(3)) await run('checkout', '-m')
+  else if (has(2) || has(3)) await run('checkout', has(2) ? '--ours' : '--theirs')
+  if (was?.before) writeFileSync(inside(ws, path), was.before)
+  kept.delete(keptKey(ws, path))
+  wsLog(ws, `git ${op.kind}: ${path} conflicted again (Reopen)`)
+  void scanOps(), void scanStats()
+  return { left: (await opConflicts(ws)).length }
+}
+
 // was: conflictRead's: the file changed since (an agent, your editor) is refused, never written over. Then git add it
 export async function conflictApply(o: { ws: string; path: string; was: string; text?: string; side?: string }) {
   const { ws, op } = paused(o.ws)
@@ -92,9 +136,8 @@ export async function conflictApply(o: { ws: string; path: string; was: string; 
     if (sumOf(ws, path) !== o.was) throw new Error(`${path} changed since you opened it: read it again`)
   }
   same()
-  const run = (...a: string[]) => exec(ws, 'git', [...SAFE_GIT, '--literal-pathspecs', ...a, '--', path], { timeout: 60_000 }).catch(e => {
-    throw new Error(`git ${a[0]}: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
-  })
+  const run = gitOn(ws, path)
+  const before = bytesOf(ws, path)
   if (typeof o.text === 'string') {
     const left = parseConflict(o.text)
     // a >>>>>>> left in it is a conflict's, unless a side's file had that very line
@@ -110,6 +153,9 @@ export async function conflictApply(o: { ws: string; path: string; was: string; 
     if (modes[n]) await run('checkout', n === 2 ? '--ours' : '--theirs'), await run('add')
     else await run('rm', '-f', '-q', '--ignore-unmatch') // that side deleted it
   } else throw new Error("text, or side: 'mine' or 'theirs'")
+  kept.delete(keptKey(ws, path))
+  kept.set(keptKey(ws, path), { before, at: await stagedOf(ws, path) })
+  if (kept.size > KEPT) kept.delete(kept.keys().next().value!)
   wsLog(ws, `git ${op.kind}: ${path} resolved by hand${o.side ? ` (${o.side === 'mine' ? 'yours' : 'theirs'}, whole)` : ''}`)
   void scanOps(), void scanStats()
   return { left: (await opConflicts(ws)).length }

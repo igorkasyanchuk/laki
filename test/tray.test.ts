@@ -365,3 +365,9 @@ test("B12: an ask card's no takes words: which choice it is, and what its click 
   for (const none of ['', '   ', undefined, 5]) assert.deepEqual(answerCall('a', ask.actions[2], none), { tab: 'a', n: 3, label: 'No, and tell Claude what to do differently (esc)' }, 'a plain no')
   assert.deepEqual(answerCall('a', { pick: 'last' }, 'why'), { tab: 'a', pick: 'last', say: 'why' })
 })
+
+test('B16: an agent’s windows that wait are counted; one Recording mode hides, and a muted workspace’s, aside', () => {
+  const p = (id: string, o: object = {}) => ({ id, title: 't', name: 'n', at: 1, till: 2, ...o })
+  const v = { ...view([tab({ status: 'running' })], [{ id: 'w1' }, { id: 'quiet', muted: true }]), popups: [p('a', { ws: 'w1' }), p('b'), p('c', { hid: true }), p('d', { ws: 'quiet' })] }
+  assert.deepEqual(stateOf(v as never, 5), { state: 'waiting', needs: 2, working: 1, blocked: 0 })
+})

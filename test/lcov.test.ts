@@ -1,10 +1,11 @@
 // F24: an LCOV report against a diff (shared/lcov.ts), and the daemon's read of it (files.ts coverage)
 import assert from 'node:assert/strict'
-import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { DIFF_SHOWN, diffText, statText } from '../src/shared/diffText.ts'
-import { addedIn, untestedText, askTests, covered, LCOV_MAX, parseLcov, spans } from '../src/shared/lcov.ts'
+import { addedIn, untestedText, askTests, askTestsAll, covered, diffCov, LCOV_MAX, mergeCov, parseLcov, spans } from '../src/shared/lcov.ts'
 import { fresh } from './helpers.ts'
 
 const rec = (f: string, ...da: string[]) => `TN:\nSF:${f}\nFN:1,x\n${da.map(d => `DA:${d}`).join('\n')}\nLF:2\nend_of_record\n`
@@ -26,6 +27,45 @@ test('F24: parseLcov: its paths, as the runner said them, never out of the works
   assert.deepEqual(got(rec('src/x.ts', '1,1'), want, 'coverage/lcov.info'), {})
   assert.deepEqual(Object.keys(got(rec('constructor', '1,0'), want)), ['constructor'])
   assert.deepEqual(got(rec('src/a.ts', '1,1') + ' '.repeat(LCOV_MAX), want), {}, 'over the cap')
+})
+
+test('E14: a package’s report: its own src/x.ts before the repo’s; two reports of one file put together, a stale one out', () => {
+  assert.deepEqual(Object.keys(got(rec('src/x.ts', '1,1'), ['src/x.ts', 'apps/web/src/x.ts'], 'apps/web/coverage/lcov.info')), ['apps/web/src/x.ts'])
+  assert.deepEqual(Object.keys(got(rec('apps/web/src/x.ts', '1,1'), ['src/x.ts', 'apps/web/src/x.ts'], 'apps/web/coverage/lcov.info')), ['apps/web/src/x.ts'], 'said from the top')
+  const c = (hit: number[], miss: number[], old?: true) => ({ hit, miss, ...(old && { old }) })
+  assert.deepEqual(mergeCov(c([1], [2, 3]), c([2], [3, 4])), c([1, 2], [3, 4]))
+  assert.deepEqual([mergeCov(c([1], [], true), c([], [1])), mergeCov(c([], [1]), c([1], [], true)), mergeCov(undefined, c([1], []))], [c([], [1]), c([], [1]), c([1], [])])
+  assert.equal(mergeCov(c([1], [], true), c([2], [], true)).old, true)
+})
+
+test('U49: a whole diff: its total over the fresh files, the blocks no test ran in its order, one ask for all', () => {
+  const c = { path: 'lcov.info', at: 1, files: { 'a.ts': { hit: [1, 6], miss: [2, 4, 8, 99] }, 'b.ts': { hit: [], miss: [5] }, 'old.ts': { hit: [1], miss: [2], old: true as const } } }
+  const n = diffCov([['b.ts', [5]], ['a.ts', [1, 2, 3, 4, 6, 7, 8]], ['old.ts', [1, 2]], ['README.md', [1]], ['constructor', [1]]], c)
+  assert.deepEqual([n.hit, n.of, n.stale], [2, 6, 1], 'a line the diff did not add, a stale file: not counted')
+  assert.deepEqual(n.left, [{ file: 'b.ts', line: 5, end: 5, missed: [5] }, { file: 'a.ts', line: 2, end: 4, missed: [2, 4] }, { file: 'a.ts', line: 8, end: 8, missed: [8] }], 'a comment at 3 does not end the block')
+  assert.equal(askTestsAll(n.left), 'Write tests for these lines: no test runs them yet. Test what the code does, not only that it runs.\n- b.ts: 5\n- a.ts: 2, 4, 8')
+  assert.match(askTestsAll(n.left.slice(1)), /^Write tests for lines 2, 4, 8 of a\.ts: /)
+  assert.deepEqual(diffCov([['a.ts', [1]]], null), { hit: 0, of: 0, stale: 0, left: [] })
+})
+
+test('E14: a project of some folders: each one’s report, put together; a link out is none; the repo’s own only with none of theirs', async t => {
+  const rig = await fresh(t)
+  for (const f of ['apps/web/src/a.ts', 'packages/ui/src/b.ts', 'src/a.ts']) mkdirSync(join(rig.repo, f, '..'), { recursive: true }), writeFileSync(join(rig.repo, f), 'x\n')
+  execFileSync('git', ['add', '-A'], { cwd: rig.repo }), execFileSync('git', ['commit', '-qm', 'parts'], { cwd: rig.repo })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, paths: ['apps/web', 'packages/ui'] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const put = (f: string, text: string, at: number) => (mkdirSync(join(ws.path, f, '..'), { recursive: true }), writeFileSync(join(ws.path, f), text), utimesSync(join(ws.path, f), at, at))
+  const read = () => rig.rpc('coverage', { ws: ws.id, paths: ['apps/web/src/a.ts', 'packages/ui/src/b.ts', 'src/a.ts'] })
+  for (const f of ['apps/web/src/a.ts', 'packages/ui/src/b.ts']) put(f, 'x\n', 2000)
+  put('lcov.info', rec('apps/web/src/a.ts', '1,0'), 5000)
+  assert.equal((await read()).path, 'lcov.info', "the repo's own")
+  put('apps/web/coverage/lcov.info', rec('src/a.ts', '1,1'), 3000)
+  put('packages/ui/lcov.info', rec('src/b.ts', '1,0', '2,4'), 1000)
+  assert.deepEqual(await read(), { path: 'apps/web/coverage/lcov.info, packages/ui/lcov.info', at: 3_000_000, files: { 'apps/web/src/a.ts': { hit: [1], miss: [] }, 'packages/ui/src/b.ts': { hit: [2], miss: [1], old: true } } })
+  rmSync(join(ws.path, 'packages/ui/lcov.info'))
+  writeFileSync(join(rig.home, 'out.info'), rec('src/b.ts', '1,9')), symlinkSync(join(rig.home, 'out.info'), join(ws.path, 'packages/ui/lcov.info'))
+  assert.deepEqual(Object.keys((await read()).files), ['apps/web/src/a.ts'])
 })
 
 test('F24: what of the added lines a test ran, and the ask for the rest', () => {
