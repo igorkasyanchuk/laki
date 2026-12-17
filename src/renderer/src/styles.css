@@ -3319,10 +3319,12 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .usage-agent.other .usage-row { opacity: 0.8; }
 /* a workflow's Show you (Shown.tsx): what a run shows, scrollable, Close */
 .modal.shown-modal { width: 760px; height: 72vh; }
+.modal.shown-modal.l { width: min(1240px, calc(100vw - 32px)); height: 88vh; }
+.shown-modal.rich > :is(.shown-md, .shown-frame) { flex: 0 1 auto; max-height: 30%; padding: 0; } /* the words over its files */
 .shown-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shown-frame { flex: 1; min-height: 0; width: 100%; border: none; background: var(--panel); }
 .shown-md { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-5) var(--sp-6); }
-.shown-foot { flex: none; display: flex; justify-content: flex-end; padding: var(--sp-4) var(--sp-4); border-top: 1px solid var(--line); }
+.shown-foot { flex: none; display: flex; gap: var(--sp-3); justify-content: flex-end; padding: var(--sp-4) var(--sp-4); border-top: 1px solid var(--line); }
 /* its popover (ShownPops): cards in the window's corner, over where a toast goes, under a dialog (its buttons stay reachable) */
 .shown-pops { position: fixed; right: 8px; bottom: 60px; z-index: 9; display: flex; flex-direction: column; gap: var(--sp-4); width: min(376px, calc(100vw - 16px)); max-height: calc(100vh - 96px); overflow-y: auto; padding: 0 var(--sp-4) 24px; pointer-events: none; } /* notices can be many: they scroll; the padding is the cards' shadow, which a scroller would cut, and clicks go through it */
 .shown-pop { pointer-events: auto; }
@@ -3337,6 +3339,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .digest-row:hover { background: var(--raised); }
 .digest-row span { color: var(--muted); font-size: var(--fs-2); overflow-wrap: anywhere; }
 .shown-pop-foot { display: flex; align-items: center; gap: var(--sp-5); }
+.shown-more { flex: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-foot { flex-wrap: wrap; gap: var(--sp-4); }
 .notice-foot > button:not(.link) { height: 26px; padding: 0 var(--sp-4); }
 @media (prefers-reduced-motion: reduce) { .shown-pop { animation: none; } }
@@ -3364,6 +3367,9 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .md-code-head + pre { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .md-code-lang { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--sel); color: var(--fg); font-family: var(--mono); }
 .md-code-head .md-copy { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.md a[href] > svg:first-child { vertical-align: -1px; margin-right: var(--sp-1); opacity: 0.8; }
+/* a picture from another site in an answer: a box till a click loads it (MarkdownView WebPic) */
+.md .md-pic { max-width: 100%; max-height: 480px; border-radius: var(--r-m); vertical-align: middle; } .md .md-pic-ask { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; padding: var(--sp-1) var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-s); background: none; color: var(--muted); font-size: var(--fs-2); } .md .md-pic-ask:hover { color: var(--fg); } .md .md-pic-alt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.8; }
 .md .md-pin { border: 0; background: none; padding: 0 var(--sp-1); color: var(--muted); opacity: 0; cursor: var(--cur-act); vertical-align: -1px; } .md .md-web:hover .md-pin, .md .md-pin:focus-visible { opacity: 1; } .md .md-pin:hover { color: var(--fg); } /* a link's pin in the Reader (PinLink) */
 .md a.md-file { text-decoration: none; cursor: var(--cur-act); } .md a.md-file > svg { vertical-align: -1px; margin-right: var(--sp-1); opacity: 0.8; } .md a.md-file:hover code, .md a.md-file:hover { text-decoration: underline; } /* #8: a file of the workspace named in an answer */
 .art-notes { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 30vh; overflow-y: auto; padding: var(--sp-3) 0 0; } /* #3: an artifact's notes, Comment on */

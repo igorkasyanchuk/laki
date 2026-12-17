@@ -952,7 +952,7 @@ ipcMain.handle('talk-undo', async e => {
   const was = t?.queue ?? []
   const i = was.lastIndexOf(text)
   if (i < 0) return { error: 'it was sent already' }
-  return rpc('queueSet', { tab, queue: was.filter((_, j) => j !== i), was }).then(
+  return rpc('queueSet', { tab, queue: was.filter((_, j) => j !== i), was, places: [...was.keys()].filter(j => j !== i) }).then(
     () => ({}),
     (err: Error) => ({ error: err.message }),
   )

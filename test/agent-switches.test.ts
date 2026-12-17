@@ -1,0 +1,103 @@
+// How Laki's switches reach the agents' command lines: the most subagents at once (Settings', a profile's, a tab's),
+// Codex's background compaction (only for a codex that lists it), Claude Code's thinking summaries; a tab's session ID
+// and the command that goes on with it (`laki tab <tab> --session`)
+import assert from 'node:assert/strict'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fresh, until } from './helpers.ts'
+
+const codexCfg = (args: string[], key: string) => args.filter((a, i) => args[i - 1] === '-c' && a.startsWith(`${key}=`)).map(a => a.slice(key.length + 1))
+
+test("Max subagents at once: Settings', a profile's, then a tab's own; claude's in its env, codex's a key; a wrong number refused", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const started = async (agent: string, n: number) => ((await until(() => existsSync(rig.env.FAKE_LOG) && (l => l.length >= n && l)(rig.fakeLog().filter((l: any) => l.bin === agent)), `${agent} ${n}`)) as any[]).at(-1)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'plain' })
+  assert.equal((await started('claude', 1)).env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, undefined, "unset: the CLI's own")
+  await rig.rpc('settingsSet', { subagents: { claude: 3, codex: 2 } })
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  assert.equal((await started('claude', 2)).env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '3')
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
+  assert.deepEqual(codexCfg((await started('codex', 1)).args, 'agents.max_threads'), ['2'])
+  // a profile's over Settings', a tab's over the profile's (laki tab --subagents), kept for its restart
+  await rig.cli('preset', 'set', 'claude', '--subagents', '5')
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  assert.equal((await started('claude', 3)).env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '5')
+  await rig.cli('tab', ws.id, '--preset', 'claude', '--subagents', '1', '--name', 'one')
+  assert.equal((await started('claude', 4)).env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '1')
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.name === 'one').subagents, 1)
+  assert.ok(tab.id)
+  // a profile whose flags or env set it: its own words win over Settings'
+  await rig.rpc('presetSave', { name: 'codex', set: { args: '-c agents.max_threads=9' } })
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
+  assert.deepEqual(codexCfg((await started('codex', 2)).args, 'agents.max_threads'), ['9'])
+  for (const n of [0, 51, 1.5]) await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', subagents: n }), /Max subagents at once/)
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'gemini', subagents: 2 }), /no limit on its subagents/)
+  await assert.rejects(rig.rpc('settingsSet', { subagents: { claude: 0 } }), /Max subagents at once/)
+})
+
+test("Compact in the background: features.async_compaction for a codex that lists it, never for one that doesn't; the switch and a profile's own word", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const last = async (n: number) => ((await until(() => existsSync(rig.env.FAKE_LOG) && (l => l.length >= n && l)(rig.fakeLog().filter((l: any) => l.bin === 'codex')), `codex ${n}`)) as any[]).at(-1).args as string[]
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
+  assert.deepEqual(codexCfg(await last(1), 'features.async_compaction'), [], "an older codex stops on a key it doesn't know")
+  await rig.stop()
+  writeFileSync(join(rig.home, 'codex-features'), 'apps                     stable             true\nasync_compaction         under development  false\n')
+  await rig.start()
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
+  const args = await until(() => rig.fakeLog().filter((l: any) => l.bin === 'codex').map((l: any) => l.args).find((a: string[]) => codexCfg(a, 'features.async_compaction').length), 'a codex with it') as string[]
+  assert.deepEqual([codexCfg(args, 'features.async_compaction'), codexCfg(args, 'suppress_unstable_features_warning')], [['true'], ['true']])
+  await rig.rpc('settingsSet', { codexCompact: false })
+  const off = await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
+  assert.deepEqual(codexCfg((await until(() => rig.fakeLog().find((l: any) => l.bin === 'codex' && l.tab === off.id), 'off')).args, 'features.async_compaction'), [], 'off')
+})
+
+test("Show thinking: claude's settings file asks for summaries; the Reader's read has them folded in, any other read goes without", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'fix the cart test' })
+  const started = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find((l: any) => l.bin === 'claude'), 'claude started')
+  const file = started.args[started.args.indexOf('--settings') + 1]
+  const asks = () => JSON.parse(readFileSync(file, 'utf8')).showThinkingSummaries
+  assert.equal(asks(), true)
+  await rig.rpc('settingsSet', { thinking: false })
+  assert.equal(asks(), undefined, "off: left to the user's own settings")
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id && x.resumeId), 'its session')
+  const dir = join(rig.home, '.claude', 'projects', 'x')
+  mkdirSync(dir, { recursive: true })
+  const at = Date.parse('2026-12-17T10:00:00Z')
+  const l = (s: number, type: string, content: unknown) => `${JSON.stringify({ type, timestamp: new Date(at + s * 1000).toISOString(), message: { content } })}\n`
+  appendFileSync(join(dir, `${tab.resumeId}.jsonl`), l(0, 'user', 'fix it') + l(41, 'assistant', [{ type: 'thinking', thinking: 'The test mocks Date.now.' }]) + l(42, 'assistant', [{ type: 'tool_use', id: 'a', name: 'Read', input: { file_path: 'cart.ts' } }]) + l(43, 'user', [{ type: 'tool_result', tool_use_id: 'a', content: 'x' }]) + l(45, 'assistant', [{ type: 'thinking', thinking: 'So the key never changes.' }]) + l(46, 'assistant', [{ type: 'tool_use', id: 'b', name: 'Edit', input: { file_path: 'cart.ts' } }]) + l(47, 'assistant', [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Fixed.' }]))
+  const read = (o = {}) => rig.rpc('chatRead', { tab: tab.id, ...o })
+  const whos = (r: any) => r.said.map((x: any) => x.who)
+  const think = await until(async () => (r => r.said?.length && r)(await read({ think: true })), 'the chat')
+  assert.deepEqual(whos(think), ['you', 'think', 'tool', 'think', 'tool', 'agent'], 'one left empty by the API is none')
+  assert.deepEqual([think.said[1].text, think.said[1].took, think.said[3].took], ['The test mocks Date.now.', 41000, 2000])
+  const plain = await read()
+  assert.deepEqual(whos(plain), ['you', 'tool', 'agent'])
+  assert.equal(plain.said[1].text, 'Read: cart.ts\nEdit: cart.ts', 'one run of steps, as without the thoughts')
+  // stopped as it thought: the mark is the prompt's, for every reader (its Edit and resend)
+  appendFileSync(join(dir, `${tab.resumeId}.jsonl`), l(60, 'user', 'and now?') + l(63, 'assistant', [{ type: 'thinking', thinking: 'Hm.' }]) + l(64, 'user', [{ type: 'text', text: '[Request interrupted by user]' }]))
+  const after = await until(async () => (r => r.said.length > 6 && r)(await read({ think: true })), 'the stop')
+  assert.deepEqual(after.said.slice(-2).map((x: any) => [x.who, !!x.stopped]), [['you', true], ['think', false]])
+  assert.equal((await read()).said.at(-1).stopped, true)
+})
+
+test('laki tab --session: the chat’s ID and the command that goes on with it; none before the agent says one', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'work' })
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id && x.resumeId), 'its session')
+  const want = [tab.resumeId, `claude --resume ${tab.resumeId}`]
+  assert.deepEqual((await rig.cli('tab', tab.id, '--session')).out.trim().split('\n'), want)
+  assert.deepEqual((await rig.cli('tab', ws.id, '--session')).out.trim().split('\n'), want, "a workspace: its agent's")
+  assert.equal(JSON.parse((await rig.cli('tab', tab.id, '--session', '--json')).out).resume, want[1])
+  const n = (await rig.rpc('state')).tabs.length
+  const shell = await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+  const none = await rig.cli('tab', shell.id, '--session')
+  assert.equal(none.code, 1)
+  assert.match(none.err, /no session ID/)
+  assert.equal((await rig.rpc('state')).tabs.length, n + 1, 'nothing opened')
+})

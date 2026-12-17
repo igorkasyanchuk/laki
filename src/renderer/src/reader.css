@@ -21,6 +21,10 @@
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
 .rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
 .rd-tool-fail { color: var(--error); }
+/* claude's thinking summary: a folded grey line, its words muted under it */
+.rd-thought { font-size: var(--fs-2); color: var(--muted); padding-left: var(--sp-3); border-left: 1.5px solid color-mix(in srgb, var(--muted) 32%, transparent); }
+.rd-thought > summary { cursor: pointer; width: fit-content; } .rd-thought > summary:hover { color: var(--fg); }
+.rd-thought > .md { margin-top: var(--sp-2); color: var(--muted); }
 .rd-tool > summary .rd-tool-pill::after { content: ' ▾'; } .rd-tool[open] > summary .rd-tool-pill::after { content: ' ▴'; } /* a run of tool calls opens to each */
 .rd-kid-report { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-4); border-left: 2px solid var(--line); color: var(--fg); } /* #2: a codex subagent's report */
 .rd-tool .rd-skill { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); } /* B7: a turn that loaded a skill */ .rd-tool summary { cursor: var(--cur-act); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

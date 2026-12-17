@@ -74,6 +74,9 @@ test("laki alert: what you'd not see goes from its words; a few a minute from ea
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   const tab = (await rig.rpc('tabNew', { ws: w.id })).id
   assert.equal((await rig.rpc('alertShow', { text: 'from a tab', from: { tab } })).shown, true)
+  // U56: and all of them together have a limit too: 5 and 3 are 8, so this tab's fourth waits though its own count doesn't
+  for (let i = 0; i < 2; i++) await rig.rpc('popupShow', { body: `p${i}`, mode: 'popover', from: { tab } })
+  await assert.rejects(rig.rpc('popupShow', { body: 'p3', from: { tab } }), /8 alerts, notices or popups a minute at most from all agents together/)
 })
 
 test("laki notice: a card in Laki's window, kept for one that opens later; --to names the session; closed, it goes everywhere", async t => {
@@ -115,7 +118,7 @@ test("laki notice: a card in Laki's window, kept for one that opens later; --to 
 })
 
 test('laki notice: past 20 the oldest that only tell go, never one that waits; none sent again about a workspace Recording mode hides', async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { env: { LAKI_ALERTS_A_MINUTE: '99' } })
   const ws = await rig.connect()
   t.after(() => ws.close())
   const p = await rig.rpc('projectAdd', { path: rig.repo })

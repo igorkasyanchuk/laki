@@ -9,27 +9,34 @@ import { openExternal } from './api'
 import { said } from './text'
 import { ask } from './ui'
 import { clean } from './Widgets'
+import { gatePics } from './webPics'
 import { uiBehave, WIDGET_CSS } from '../../shared/widget'
 import { uiHtml } from '../../shared/widgetUi'
-import { openUrlCheck, sendOrFill, specOf } from '../../shared/uiBlock'
+import { openUrlCheck, runsOff, sendOrFill, specOf, uiValue } from '../../shared/uiBlock'
 import { HIDDEN } from '../../shared/types'
 
 // in an answer, a table's columns as wide as their words (the kit's first one takes the rest: a sidebar's name), a long
 // cell wrapped at its spaces, nothing cut; wider than the chat, it scrolls sideways (.k-table's overflow)
 const ANSWER_CSS = `.k-table table { width: auto; min-width: 0; }
-.k-table :is(th, td), .k:not([data-line]) .k-table :is(th, td):first-child:not(.wrap) { width: auto; max-width: 480px; white-space: normal; overflow-wrap: break-word; }`
+.k-table :is(th, td), .k:not([data-line]) .k-table :is(th, td):first-child:not(.wrap) { width: auto; max-width: 480px; white-space: normal; overflow-wrap: break-word; }
+.k-pic-ask { display: inline-block; max-width: 100%; padding: 6px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px dashed var(--line); border-radius: var(--radius); background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.k-pic-ask:hover { color: var(--fg); }`
 export type ChatUi = { send: (text: string) => void; fill: (text: string) => void; chat?: string /* V22: whose media it may show (aiMedia) */ }
 
 // trusted: sites a link opens without asking (the Reader's: its repo's)
-export function UiBlock({ json, onSend, chat, inert, trusted }: { json: string; onSend?: (text: string) => void; chat?: ChatUi; inert?: boolean; trusted?: readonly string[] }) {
+// onRun (A45): a popup's: what a control runs goes there (action, its argument: a form's fields as an object), and its
+// promise ends the button's wait; with none, what runs an action is off and says why
+export function UiBlock({ json, onSend, onRun, chat, inert, trusted }: { json: string; onSend?: (text: string) => void; onRun?: (action: string, value: unknown) => Promise<unknown>; chat?: ChatUi; inert?: boolean; trusted?: readonly string[] }) {
   const host = useRef<HTMLDivElement>(null)
   const spec = useMemo(() => specOf(json), [json])
-  const to = useRef({ onSend, chat, trusted })
-  to.current = { onSend, chat, trusted }
+  const to = useRef({ onSend, onRun, chat, trusted })
+  to.current = { onSend, onRun, chat, trusted }
   useEffect(() => {
     if (!spec || !host.current) return
     const root = host.current.shadowRoot ?? host.current.attachShadow({ mode: 'open' })
-    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS + ANSWER_CSS }), clean(uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } })))
+    const drawn = clean(uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } }))
+    gatePics(drawn) // no picture from elsewhere by itself
+    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS + ANSWER_CSS }), drawn)
     if (inert) {
       const no = (e: Event) => e.preventDefault()
       root.addEventListener('click', no, true)
@@ -51,7 +58,11 @@ export function UiBlock({ json, onSend, chat, inert, trusted }: { json: string; 
         const label = (b.getAttribute('data-label') || b.textContent || b.getAttribute('aria-label') || '').trim()
         if (c?.do === 'send' && typeof c.prompt === 'string' && c.prompt.trim()) b.title = sendOrFill(label, c.prompt) === 'send' ? `Sends “${c.prompt.trim()}”` : `Puts “${c.prompt.trim()}” in the box to send`
       }
+    if (!to.current.onRun) runsOff(root)
     const off = uiBehave(root, m => {
+      if (m.laki === 'run' && to.current.onRun) {
+        return (m.confirm ? ask(String(m.confirm), { ok: String(m.label || 'Yes') }) : Promise.resolve(true)).then(ok => (ok ? to.current.onRun!(String(m.action ?? ''), uiValue(m.arg)) : undefined))
+      }
       const cmd = m.cmd as { do?: string; prompt?: string } | undefined
       if (m.laki === 'do' && cmd?.do === 'send' && typeof cmd.prompt === 'string' && cmd.prompt.trim()) {
         const { onSend, chat } = to.current

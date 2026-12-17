@@ -9,6 +9,7 @@
 import { join } from 'node:path'
 import { HOME_ACCOUNT } from '../shared/types.ts'
 import { accountIds, accountNamed, accountUsed } from './accounts.ts'
+import { state } from './core.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keyUnread, keyWrite, keyWriteSafe } from './keychain.ts'
 
@@ -34,6 +35,9 @@ export function boxSignIn(env: Record<string, string | undefined>, account = acc
 export const boxSignInState = (env: Record<string, string | undefined>, account?: string) => (s => ('no' in s ? (s.no === BOX_LOCKED ? 'set' : 'needed') : s.add.CLAUDE_CODE_OAUTH_TOKEN ? 'set' : undefined))(boxSignIn(env, account))
 // one saved for an account (Settings › Agents & profiles, a Mac's only): never the token itself
 export const boxTokenSaved = (account: string) => !!tokenOf(account) || keyUnread(slot(account)[0])
+// S50: an account's word on it in Settings (AccountView.boxSign), as a consult or a bot on it would start: needed, set, or
+// env (a key or a gateway in Laki's or Settings' env signs it in). ponytail: a profile's own env isn't looked at here
+export const boxAccountState = (account: string) => boxSignInState({ ...process.env, ...state.settings?.env }, account) ?? 'env'
 // how a claude signed in, for signInHelp: its token (a bot's sandbox, a consult's), its env's own way (a key, a gateway), or /login's
 export type SignInWay = 'token' | 'consult' | 'env' | 'login'
 export const signInWay = (env: Record<string, string | undefined>, tokened?: boolean): SignInWay => (tokened ? 'token' : own(env) ? 'env' : 'login')

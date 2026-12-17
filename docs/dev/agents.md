@@ -23,3 +23,4 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [OSC 7501 (shadow)](agents/osc-7501.md): An agent can say what it's doing through its own terminal:
 - [ACP agents (Labs, `daemon/acp.ts`)](agents/acp-agents.md): A command profile with `acp:
 - [Signed out (A2, C6: `daemon/signin.ts`)](agents/signed-out.md): A claude or codex turn that ends signed out (`signedOutIn`:
+- [Subagents at once, thinking, Codex's compaction](agents/subagents-thinking-compaction.md): the three switches of Settings › Agents, and a chat's session ID

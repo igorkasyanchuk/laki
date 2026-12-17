@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpHomed, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
-import { type Agent, agentOffSaid, agentOn, EFFORTS, isAgent, FAST, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
+import { type Agent, agentOffSaid, agentOn, EFFORTS, isAgent, FAST, SUBAGENTS, subagentsOk, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
 import * as agentCliMod from './agentCli.ts'
 import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state } from './core.ts'
 import { dir } from './dir.ts'
@@ -105,6 +105,10 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     const m = codexMcpArgs(mcp)
     argv.push(...m.args, ...skillsOffArgs('codex', state.workspaces.find(w => w.id === tab.workspace)?.skillsOff))
     Object.assign(env, m.env) // the servers' values: codex's environment, never its argv
+    // settings.codexCompact: a full chat summed up beside the turn, not in its way. Only for a codex that lists it (an
+    // unknown key stops codex), so not on a host, whose codex Laki hasn't asked; codex calls it under development and
+    // says so at every start, so that line is turned off with it. The user's own word on it in the profile's flags wins
+    if (state.settings?.codexCompact !== false && h === localHooks && !pr?.args?.includes('async_compaction') && agentCliMod.codexFeature('async_compaction')) argv.push('-c', 'features.async_compaction=true', '-c', 'suppress_unstable_features_warning=true')
   } else if (tab.preset === 'gemini') {
     // Antigravity CLI (agy, Gemini CLI's successor; the agent's id stays gemini): its chat by the id it printed as it
     // exited (agyResume), else its folder's latest (-c: the workspace's worktree is its own). No hooks: it reads them
@@ -159,6 +163,11 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...o, ...(model && { model }), ...(ocNote && { instructions: [...(Array.isArray(o.instructions) ? o.instructions : []), ocNote] }), ...(mcp.length && { mcp: { ...ownMcp, ...openCodeMcp(mcp) } }) }) // #6: its MCP servers too (env: its environment, never argv)
   }
   const flags = [...(model && tab.preset !== 'opencode' ? [tab.preset === 'claude' || tab.preset === 'gemini' || tab.preset === 'pi' ? '--model' : '-m', model] : []), ...(effort ? (tab.preset === 'claude' || tab.preset === 'gemini' ? ['--effort', effort] : tab.preset === 'pi' ? ['--thinking', effort] : ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]) : []), ...permArgs(tab.preset, perm), ...(fast && tab.preset === 'codex' ? ['-c', 'service_tier="fast"'] : []), ...(sandbox && tab.preset === 'codex' ? codexBox(perm, pr?.args, [...gitDirs, ...beside], pr?.net) : [])] // claude's fast and sandbox: its settings file
+  // the most subagents at once: the tab's, its profile's, else Settings'; claude's in its env (a profile's own env var of
+  // that name wins over Settings'), codex's a key (its flags' own stay last). Neither says: the CLI's own limit
+  const own = (tab.preset === 'claude' && pr?.env?.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS) || (tab.preset === 'codex' && /\bmax_(concurrent_)?threads/.test(pr?.args ?? ''))
+  const subs = SUBAGENTS[tab.preset as Agent] ? (tab.subagents ?? pr?.subagents ?? (own ? undefined : state.settings?.subagents?.[tab.preset as 'claude' | 'codex'])) : undefined
+  if (subagentsOk(subs)) tab.preset === 'claude' ? (env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = String(subs)) : flags.push('-c', `agents.max_threads=${subs}`)
   // a preset's args go in as written (a shell runs the line), before the prompt
   const line = [argv.map(arg).join(' '), pr?.args?.trim(), flags.map(arg).join(' '), ask.map(arg).join(' ')].filter(Boolean).join(' ')
   // S12: the values emptied for the agent itself (sh, bash, zsh: an assignment before a command takes effect after its

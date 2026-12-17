@@ -1,7 +1,7 @@
 // F27: a name looked up from the Review tab by text (shared/symbols.ts)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { declares, rankSymbolMatches, symbolAt, SYMBOL_DECLS, SYMBOL_FILES, SYMBOL_HITS } from '../src/shared/symbols.ts'
+import { declares, rankSymbolMatches, shortPaths, symbolAt, SYMBOL_DECLS, SYMBOL_FILES, SYMBOL_HITS } from '../src/shared/symbols.ts'
 
 const hit = (line: number, text: string) => ({ line, text })
 
@@ -45,4 +45,12 @@ test('symbols: declarations first, then uses by file; files the branch did not c
   assert.deepEqual([many.decls.length, many.uses.length, many.more, many.uses[0].hits.length, many.total], [SYMBOL_DECLS, SYMBOL_FILES, 20, SYMBOL_HITS, 660])
   assert.equal(many.uses[0].more, 4)
   assert.equal(many.uses.find(u => u.path === `f${SYMBOL_DECLS}.ts`)!.more, 5, 'a declaration past the cap is in its file')
+})
+
+test('symbols: files of one name told apart by as few folders as it takes', () => {
+  const s = shortPaths(['src/daemon/index.ts', 'src/main/index.ts', 'src/cart.ts', 'src/daemon/index.ts'])
+  assert.deepEqual([...s], [['src/daemon/index.ts', 'daemon/index.ts'], ['src/main/index.ts', 'main/index.ts'], ['src/cart.ts', 'cart.ts']])
+  // the same folder twice: one more; a file at the top has only its name, the other's folder says which
+  assert.deepEqual([...shortPaths(['a/api/index.ts', 'b/api/index.ts', 'index.ts']).values()], ['a/api/index.ts', 'b/api/index.ts', 'index.ts'])
+  assert.deepEqual([...shortPaths([])], [])
 })

@@ -1,7 +1,7 @@
 // Workflows' inspector (E3, out of Workflows.tsx): the picked block's form on the canvas page, and the fields its kinds
 // share (a wait's, a Show you's, a decision's questions, a block's id, its Test)
 import { useState } from 'react'
-import { type Agent, effortsFor, FAST, findAction, neverAsks, PERMS, WIDGET_EVENTS, type Preset, type RunAction } from '../../shared/types'
+import { type Agent, effortsFor, FAST, SUBAGENTS, SUBAGENTS_MAX, subagentsOk, findAction, neverAsks, PERMS, WIDGET_EVENTS, type Preset, type RunAction } from '../../shared/types'
 import { zoneOf } from '../../shared/when'
 import { ago } from '../../shared/widget'
 import { SCHEMA_STARTERS, schemaFields, schemaOf, schemaProblems } from '../../shared/jsonSchema'
@@ -285,6 +285,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
               Fast mode: more speed, more usage{!b.fast && prof?.fast ? ' (on in its profile)' : ''}
             </Switch>
           )}
+          {(SUBAGENTS[ag] || b.subagents) && field('Max subagents at once', <Typed type="number" min={1} max={SUBAGENTS_MAX} value={b.subagents ?? ''} placeholder={prof?.subagents ? `its profile’s: ${prof.subagents}` : 'the agent’s'} onText={v => set(x => void (x.subagents = subagentsOk(Number(v)) ? Number(v) : undefined))} />)}
           {field('Timeout (minutes)', <Typed type="number" min={1} value={b.timeout ?? AGENT_TIMEOUT} onText={v => set(x => void (x.timeout = Number(v) && Number(v) !== AGENT_TIMEOUT ? Number(v) : undefined))} />, 'No answer by then: Esc, and its error way. Time it waits for you doesn’t count; silent 10 min, Laki checks in once, then asks you')}
           {field(
             'Agent action',

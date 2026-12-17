@@ -19,6 +19,9 @@ export const AGENT_KEY_ENV: Record<string, string[]> = {
   pi: ['ANTHROPIC_API_KEY', 'ANTHROPIC_OAUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'XAI_API_KEY', 'DEEPSEEK_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'ZAI_API_KEY', 'MINIMAX_API_KEY'], // pi --help's: each provider's
 }
 export const secretLooking = (name: string) => SECRET_ENV.some(r => r.test(name)) && !HARMLESS.some(r => r.test(name))
+// A45: a form's field that asks for one, by its name or the words over it: password, apiKey, GitHub token, API key
+const NO_SECRET = /_(project|issue|primary|foreign|sort|partition|cache|shortcut)_keys?$/i // a key that opens nothing
+export const secretField = (name: string) => (n => !NO_SECRET.test(`_${n}`) && (secretLooking(`_${n}`) || /_(passphrase|pass_?code|api_?key)$/i.test(`_${n}`)))(name.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/_+$/, ''))
 // a value that is a secret whatever its name: a URL with a password in it (DATABASE_URL=postgres://user:pass@host/db),
 // or one of secrets.ts' shapes (a token, a key)
 export const URL_CREDS = /[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i

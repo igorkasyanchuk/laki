@@ -35,7 +35,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, popups', tools: ['laki_consult', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_popup', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -54,6 +54,8 @@ export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_
 // a bot's chat's only (its group), and Laki AI's (a bot's too): laki mcp and ai.ts list them there alone
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay' || LAKI_TOOLS.includes(name)
+// F34: a tool's name of before, still answered, listed nowhere: gone in the release after 0.100
+export const toolNow = (name: string) => (name === 'laki_popup' ? 'laki_show' : name)
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
 export type Rpc = <T = any>(method: string, params?: any, timeoutMs?: number) => Promise<T> // the tools call names they're handed: conn.ts rpcAny (T14), not the typed rpc
 export const str = (description: string) => ({ type: 'string', description })
@@ -285,12 +287,22 @@ const BROWSER_GUIDE = `laki_browser drives a browser on the workspace's dev serv
 - batch (steps): up to ${STEPS_MAX} ops in this one call, each { op, and its fields: url, selector, text, …, expect_url }; the first that fails stops them, saying which (a known flow: a login, a form).
 - expect_url, on every op but open: the page (a localhost URL or a path) it is meant for; refused, nothing done, when the browser is on another.
 Every op but screenshot, text and tabs answers with what it caused: nav (the page it moved to), errors (the page's console errors), blocked (popups and links off localhost refused) and changed (the page's text lines added + and gone -; [] is no change): read it before taking a screenshot.`
+const SHOW_GUIDE = `laki_show opens something in Laki's window, where the user is (laki show --view in a terminal). Only what a line in your answer can't say; one window at a time, the rest wait in a corner.
+- files: up to 12 paths (your workspace's worktree, $LAKI_STORAGE_FOLDER) or words of a name: "pay.png", "login after", "latest" (the newest screenshot). Pictures (← → between them), a video, HTML and Markdown pages, text; a PDF or another file as a card that opens it. When several match, nothing opens: you get candidates (file, at); ask the user which, or pass one's file. compare: true with 2 pictures: before and after, with a slider.
+- body: Markdown, or HTML that starts with < (no script runs there), over the files or alone. title: a few words.
+- html: a page of your own with its scripts, up to 2 MB, one file (its styles and data inside, a CDN's scripts allowed; no request leaves it). It has the app's colors: var(--laki-bg), -panel, -fg, -muted, -accent, -border. The user looks at it as Desktop, Tablet or Mobile, comments on its parts, or puts it on the canvas. An HTML file in files is shown the same way.
+- laki.answer(value) in that page proposes an answer (JSON, 8 KB): Laki shows it under the page and the user clicks Send. You get { value }. Call it on the page's own button: laki.answer({ layout: 'B', dense: true }). The call must be in the HTML itself (a script file beside it isn't looked at): laki_show then waits.
+- ui: the UI kit's JSON (laki_guide ui): a table, a chart, stats, up to 16 KB. A button with do: "send" answers { action: "send", value: its prompt }; a form element's submit.run answers { action, value: { its fields } }.
+- form: a flat JSON Schema: { "properties": { "env": { "type": "string", "title": "Where to", "enum": ["staging", "prod"] }, "replicas": { "type": "integer", "minimum": 1, "maximum": 9 }, "notify": { "type": "boolean" } }, "required": ["env"] }. Checked as they send it; you get { values }, each typed. A field with "options": [{ "value": "a", "label": "Calm", "text": "One column", "image": "a.png" }] is cards to pick from. Never a secret (a password, token or key field is refused): laki_secret.
+- choices: up to 6 buttons; you get { choice }.
+A form, choices or a page that answers waits up to 30 minutes: { closed } when they close it, { timedOut } after. mode popover: a card in the corner they open when they like (always so while they asked for quiet).`
 export const GUIDES: Record<string, () => string> = {
   workflow: () => WORKFLOW_FORMAT,
   diagram: () => `${DIAGRAM_FORMAT}\n\n${DIAGRAM_IN_DOC}`,
   brainstorm: () => BRAINSTORM_OUTPUT,
   browser: () => BROWSER_GUIDE,
   ui: () => UI_GUIDE,
+  show: () => SHOW_GUIDE,
 }
 export const guideOf = (topic: unknown) => {
   const g = GUIDES[String(topic ?? '').trim().toLowerCase()]
@@ -302,8 +314,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_guide',
     title: 'A guide',
     does: 'read',
-    description: "Laki's manual for one thing, before you write or drive it: workflow (a workflow's file, every block), diagram (a diagram's JSON), brainstorm (a brainstorm's folder), browser (laki_browser's ops), ui (a laki-ui block in an answer).",
-    inputSchema: obj({ topic: { type: 'string', enum: ['workflow', 'diagram', 'brainstorm', 'browser', 'ui'] } }, ['topic']),
+    description: "Laki's manual for one thing, before you write or drive it: workflow (a workflow's file, every block), diagram (a diagram's JSON), brainstorm (a brainstorm's folder), browser (laki_browser's ops), ui (a laki-ui block in an answer), show (laki_show).",
+    inputSchema: obj({ topic: { type: 'string', enum: ['workflow', 'diagram', 'brainstorm', 'browser', 'ui', 'show'] } }, ['topic']),
     max: 60000, // the workflow format is ~17 KB
     run: async a => guideOf(a.topic),
   },
@@ -560,17 +572,17 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_notice',
     title: 'Notice in Laki',
     does: 'write',
-    description: "A notice for the user inside Laki's window: a card at the bottom right over whatever page is open, until they close it (kept while the app is closed: it shows when it opens). For news they should see in Laki but that isn't worth a card over every app, such as a message about another session: to names it, and the card's Open goes there. With choices (up to 6) it waits for their pick, up to 30 minutes, and returns it (choice), or closed / timedOut; without, it shows and returns.",
-    inputSchema: obj({ text: str('what it says, up to 600 characters'), title: str('a few words over it (default: your workspace and tab)'), to: str('the session it is about: <workspace>[/<tab>] or @name (default: yours)'), choices: { type: 'array', items: { type: 'string' }, description: 'the answers to pick from, up to 6: Review, Later' } }, ['text']),
+    description: "A card at the bottom right of Laki's window, on any page, until they close it (kept while the app is closed). For news not worth a card over every app, such as a message about another session: to names it, and the card's Open goes there. With choices (up to 6) it waits for their pick, up to 30 minutes.",
+    inputSchema: obj({ text: str('up to 600 characters'), title: str('a few words over it'), to: str('the session it is about: <workspace>[/<tab>] or @name (default: yours)'), choices: { type: 'array', items: { type: 'string' }, description: 'Review, Later' } }, ['text']),
     run: a => rpc('noticeShow', { text: a.text, title: a.title, to: a.to, choices: a.choices, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000),
   },
   {
-    name: 'laki_popup',
-    title: 'Popup in Laki',
+    name: 'laki_show',
+    title: 'Show in Laki',
     does: 'write',
-    description: "A rich report in Laki's window: Markdown or HTML (tables, pictures; no script runs), as a window over it (modal) or a card in its corner (popover). Rare: for what a line can't say. With choices (up to 6) it waits for a pick, up to 30 minutes.",
-    inputSchema: obj({ title: str('a few words over it'), body: str('Markdown, or HTML starting with <'), mode: { type: 'string', enum: ['modal', 'popover'] }, choices: { type: 'array', items: { type: 'string' } }, notify: { type: 'boolean', description: 'a notification too' } }, ['body']),
-    run: a => rpc('popupShow', { title: a.title, body: a.body, mode: a.mode, choices: a.choices, notify: a.notify, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000),
+    description: "Open something for the user in Laki's window now (they ask to see it, or a line can't say it): pictures, video, a page, a report, a table, a form. Several files match: you get candidates, ask which. With choices, a form or a page's laki.answer it waits for them, up to 30 minutes. laki_guide show before html, ui or form.",
+    inputSchema: obj({ files: { type: 'array', items: { type: 'string' }, description: 'up to 12 paths or words of a name; "latest": the newest screenshot' }, compare: { type: 'boolean', description: '2 pictures: before, after' }, title: { type: 'string' }, body: str('Markdown, or HTML starting with < (no script runs)'), html: str('a live page, its scripts run'), ui: { type: 'object', description: "the UI kit's JSON" }, form: { type: 'object', description: 'a flat JSON Schema' }, choices: { type: 'array', items: { type: 'string' } }, mode: { type: 'string', enum: ['modal', 'popover'] }, notify: { type: 'boolean' } }),
+    run: a => rpc('popupShow', { files: a.files, compare: a.compare, html: a.html, ui: a.ui, form: a.form, title: a.title, body: a.body, mode: a.mode, choices: a.choices, notify: a.notify, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000),
   },
   // a project's memory (agents': Laki AI keeps the user's with laki_memory_write)
   {
@@ -1521,8 +1533,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_ui',
     title: "Move Laki's window",
     does: 'write',
-    description: "Move the user's Laki window, when they ask: show (a workspace or a tab: it's selected, any page closed), link (open a page: laki://board, laki://schedules, laki://ai, laki://help, laki://settings or laki://settings/<section> as laki_settings_find gives it, laki://ws/<id>; a link selects, never runs anything), full_screen (on: the tab alone, the window full screen; on false: back), panel (the side panel's tab: info, files, changes, commits, issue, canvas, review, preview, side; none shuts it), close (the open page, or full screen). A tab's split or a new pane: laki_panes.",
-    inputSchema: obj({ do: { type: 'string', enum: ['show', 'link', 'full_screen', 'panel', 'close'] }, ws: str('show: a workspace id (its agent tab)'), tab: str('show: a tab id'), link: str('link: a laki:// link'), on: { type: 'boolean', description: 'full_screen: false to leave it' }, panel: { type: 'string', enum: ['info', 'files', 'changes', 'commits', 'issue', 'canvas', 'review', 'preview', 'side', 'none'] } }, ['do']),
+    description: "Move the user's Laki window, when they ask: show (a workspace or a tab: it's selected, any page closed), link (open a page: laki://board, laki://schedules, laki://ai, laki://help, laki://settings or laki://settings/<section> as laki_settings_find gives it, laki://ws/<id>; a link selects, never runs anything), full_screen (on: the tab alone, the window full screen; on false: back), panel (the side panel's tab; none shuts it), close (the open page, or full screen). A tab's split or a new pane: laki_panes.",
+    inputSchema: obj({ do: { type: 'string', enum: ['show', 'link', 'full_screen', 'panel', 'close'] }, ws: str('show: a workspace id (its agent tab)'), tab: str('show: a tab id'), link: str('a laki:// link'), on: { type: 'boolean', description: 'full_screen' }, panel: { type: 'string', enum: ['info', 'files', 'changes', 'commits', 'issue', 'canvas', 'review', 'preview', 'side', 'none'] } }, ['do']),
     run: a => rpc('uiDo', a),
   },
   {
@@ -1629,7 +1641,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     title: 'New shell',
     does: 'write',
     description: "Open a new shell: a tab in a workspace's folder, or a new Terminal in the home folder. A command is typed into it for the user to run (Enter is theirs), or, with run: when the user asks to run it in a new tab, shown to them with Yes / No and run by Laki at Yes (end your turn after it). A tab that's open already: laki_run.",
-    inputSchema: obj({ ws: str('a workspace id (default: a new Terminal)'), command: str('what to type'), run: { type: 'boolean', description: 'run it too (Enter), when the user asked for that' }, ...PLACE }),
+    inputSchema: obj({ ws: str('a workspace id (default: a new Terminal)'), command: str('what to type'), run: { type: 'boolean', description: 'run it too, when asked to' }, ...PLACE }),
     run: async a => {
       // a workspace's new shell tab, or a new Terminal's (quickNew: a workspace with its shell)
       const t = a.ws ? await rpc('tabNew', { ws: a.ws, preset: 'shell', beside: a.beside || undefined, edge: a.edge }) : await rpc<{ id: string }>('quickNew', { kind: 'shells' }).then(w => rpc<View>('state').then(v => v.tabs.find(x => x.workspace === w.id)))
@@ -1674,8 +1686,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_panes',
     title: 'Panes',
     does: 'write',
-    description: "A workspace's tabs as the app shows them: a tab can hold several panes (sessions) split side by side or stacked. list (the default): each tab, its panes and their split (a | b side by side, a / b stacked); split: move a pane beside another one, into its tab (edge: right, left, bottom, top); separate: a pane to a tab of its own; focus: show a tab in the app's window. A new pane: laki_new_tab or laki_shell with beside; closing one: laki_remove.",
-    inputSchema: obj({ act: { type: 'string', enum: ['list', 'split', 'separate', 'focus'] }, ws: str('list: a workspace id'), tab: str('split, separate, focus: the pane (a tab id)'), beside: str('split: the pane it goes beside (a tab id)'), edge: { type: 'string', enum: ['right', 'left', 'bottom', 'top'], description: 'split: which side (default right)' } }),
+    description: "A workspace's tabs as the app shows them: a tab can hold several panes (sessions) split side by side or stacked. list (the default): each tab, its panes and their split (a | b side by side, a / b stacked); split: move a pane beside another one, into its tab (edge: right, left, bottom, top); separate: a pane to a tab of its own; focus: show a tab. A new pane: laki_new_tab or laki_shell with beside; closing one: laki_remove.",
+    inputSchema: obj({ act: { type: 'string', enum: ['list', 'split', 'separate', 'focus'] }, ws: str('list: a workspace id'), tab: str('split, separate, focus: the pane (a tab id)'), beside: str('split: the one it goes beside'), edge: { type: 'string', enum: ['right', 'left', 'bottom', 'top'], description: 'split: which side (default right)' } }),
     run: async a => {
       const act = a.act || 'list'
       if (act === 'focus') return rpc('tabFocus', { tab: a.tab })

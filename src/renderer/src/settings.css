@@ -171,6 +171,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .rail-check input { width: auto; flex: none; margin: 0; }
 .account-row { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--bg); }
 .account-row.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.acct-box { font-size: var(--fs-2); color: var(--muted); } .acct-box.needed { color: var(--waiting); } /* S50: a claude account's sign-in for tabs and for the sandbox */
 .acct-edit { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }
 .acct-edit input.acct-badge { width: 4ch; border: 0; text-align: center; text-transform: uppercase; font-size: var(--fs-2); }
 .account-fb { flex: none; width: 22px; height: var(--h-s); padding: 0; border-radius: 50%; font-size: var(--fs-1); color: var(--muted); }

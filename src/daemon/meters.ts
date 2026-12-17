@@ -15,7 +15,7 @@ import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
-import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
+import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec } from './share.ts'
 export type { McpCall }
 import { claudeWindows } from './usage.ts'
 import { acpChat } from './acp.ts'
@@ -107,7 +107,7 @@ const bgDone = (): BgRead => ({ ...bgNew(), done: { n: 0, last: [] } })
 // limit: the newest this many (400 unless asked: the Reader's Load earlier asks 200 more each time, up to READ_MAX);
 // earlier: how many came before them (the Reader's Load earlier)
 const READ_MAX = 4000
-export function chatRead(p: { tab: string; v?: number; limit?: number }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; kept?: true; earlier?: number; live?: true } {
+export function chatRead(p: { tab: string; v?: number; limit?: number; think?: boolean }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; thin?: true; kept?: true; earlier?: number; live?: true } {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) throw new Error('no such tab')
   for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id) // closed tabs'
@@ -123,7 +123,7 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
   })
   watchOn(tab.id, tab.id, r.file)
   if (text === undefined && !r.past) return { none: true } // a /clear's chat not written yet: the earlier ones and the line
-  if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, r.ids), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too; codex: its spawn_agent calls
+  if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, r.ids, true), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too; codex: its spawn_agent calls
   let kidsOff = false // R22: a spawn line no subagent's rollout matches yet: the Reader asks again till one does
   if (tab.preset === 'codex' && r.file && !r.kept && tab.resumeId && r.file.endsWith(`${tab.resumeId}.jsonl`)) {
     if (kidsInto(r, r.file, tab.resumeId)) r.v++
@@ -138,10 +138,12 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
   if (r.calls.size > 300) for (const k of [...r.calls.keys()].slice(0, r.calls.size - 200)) r.calls.delete(k) // the newest 200 (callsOf's)
   if (r.ids.size > 3000) for (const k of [...r.ids.keys()].slice(0, r.ids.size - 2000)) r.ids.delete(k) // a result comes soon after its call
   if (p.v === r.v) return { v: r.v, ...live }
-  const all = r.past ? [...r.past, ...r.said] : r.said
+  // think: claude's thoughts, the Reader's alone (it asks); any other reader goes without them, its lines as they'd be
+  const read = r.past ? [...r.past, ...r.said] : r.said
+  const all = p.think === true ? read : sansThoughts(read)
   const cut = Math.max(0, all.length - n)
   const from = cut - (r.past?.length ?? 0) // said[k] is what's sent's [k - from]: MCP Apps' at (mcpApps.ts)
-  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }), ...live }
+  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(all !== read && { thin: true as const /* lines taken out: said's numbers aren't the chat's */ }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }), ...live }
 }
 // #2: a codex chat's subagents, its own threads (codexKids whose parent is the chat), oldest first, each with when its
 // rollout was last written; looked for every KID_LOOK, each read again as it grows (kidRead). One silent KID_QUIET isn't

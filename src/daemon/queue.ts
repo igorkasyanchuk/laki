@@ -17,7 +17,7 @@ import { hostUp, toHost } from './hosts.ts'
 import { limitReset } from './limits.ts'
 import { memoryFirst } from './agentCmd.ts'
 import { riskGate } from './phone.ts'
-import { followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
+import { followAhead, followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
 import { save } from './stateSave.ts'
 import { widgetEvent } from './widgets.ts'
 // ---------- typing into agents, queue
@@ -291,7 +291,8 @@ export function clearQueue(target: string) {
 
 // the queue as the user left it (edited, reordered, some removed: the pane's strip); `was`, the list it started from:
 // a delivery or another edit meanwhile refuses it. Blank ones go; none left is a clear
-export function queueSet(p: { tab: string; queue: unknown; was: unknown }) {
+// places: each message's place in was, when the strip says (two alike, one taken out: which)
+export function queueSet(p: { tab: string; queue: unknown; was: unknown; places?: unknown }) {
   const tab = resolveTarget(String(p.tab ?? ''))
   const list = (v: unknown) => (Array.isArray(v) && v.every(x => typeof x === 'string') ? (v as string[]) : null)
   const next = list(p.queue)
@@ -302,7 +303,7 @@ export function queueSet(p: { tab: string; queue: unknown; was: unknown }) {
   if (q.length && !tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
   if (q.length) tab.queue = q
   else delete tab.queue
-  followQueue(tab, was, q)
+  followQueue(tab, was, q, q.length === next.length && Array.isArray(p.places) ? p.places.map(Number) : undefined)
   save()
   changed()
   return { queue: q }
@@ -408,6 +409,7 @@ export function fallback(tab: Tab, until: number, now = Date.now()): string | un
 function goOn(tab: Tab, s: Session) {
   if (!tab.queueHeld && !capOver(tab.workspace)) return void typeInto(s, 'continue'), void (rtOf(tab.id).status = 'running')
   if (tab.queue?.[0] === 'continue') return
+  followAhead(tab, 'continue')
   tab.queue = ['continue', ...(tab.queue ?? [])]
   save()
   wsLog({ id: tab.workspace }, `${tab.name}: past its plan limit; continue waits first in its queue: ${tab.queueHeld ? 'you held it' : 'over the spend cap'}`)

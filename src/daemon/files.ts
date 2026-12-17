@@ -1208,8 +1208,12 @@ export async function fileRead(o: { ws: string; path: string; base?: boolean; st
     return { size: stdout.length, image: `data:${mime};base64,${stdout.toString('base64')}` }
   }
   if (ws.host) return hostFileRead(ws, abs, o.path, o.media)
+  return readHere(abs, o)
+}
+// a file of this Mac's, its path already checked (fileRead's; a popup's: showWhat.ts)
+export async function readHere(abs: string, o: { path?: string; media?: boolean; stat?: boolean; all?: boolean }) {
   const st = statSync(abs)
-  if (!st.isFile()) throw new Error(`${o.path} isn't a file`)
+  if (!st.isFile()) throw new Error(`${o.path ?? basename(abs)} isn't a file`)
   if (o.stat) return { size: st.size, at: st.mtimeMs }
   const mime = IMAGES[extname(abs).slice(1).toLowerCase()]
   if (mime) return st.size > 10 << 20 ? { size: st.size } : { size: st.size, image: `data:${mime};base64,${readFileSync(abs).toString('base64')}` }
@@ -1242,7 +1246,7 @@ export async function fileRead(o: { ws: string; path: string; base?: boolean; st
     }
   }
   // #7: a JSON or JSONL file's Load all: up to JSON_ALL, not MAX_TEXT (a 500 MB log: its start, never all of it)
-  const max = o.all && JSONISH.test(abs) ? JSON_ALL : MAX_TEXT
+  const max = o.all && (JSONISH.test(abs) || /\.html?$/i.test(abs)) ? JSON_ALL : MAX_TEXT // a page's whole: To Canvas
   // #8: a PowerPoint deck as slides (slides.ts, in the workbook's worker); a .ppt, an encrypted one or one past its
   // limits: a file card that says why
   if (/\.ppt$/i.test(abs)) return { size: st.size, why: 'A .ppt of old: save it as .pptx to see it here' }

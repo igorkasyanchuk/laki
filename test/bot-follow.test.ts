@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { orderOf, queueMap } from '../src/shared/queueMap.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
@@ -387,4 +388,50 @@ test('A42: four tabs, one wake with what came of each; an error at once, the res
   assert.equal((await joins()).length, 1)
   await rig.rpc('scheduleTick', { now: Date.now() + 70_000 })
   assert.match(await heard(m + 1), /2 of 2 done[^]*unheard/)
+})
+
+test('R63: queueMap: moved, edited, taken out, two alike by their order; what the strip says wins', () => {
+  assert.deepEqual(queueMap(['a', 'b', 'c'], ['c', 'a', 'b']), [1, 2, 0], 'moved')
+  assert.deepEqual(queueMap(['go on', 'go on'], ['go on']), [0, -1], 'the later of two alike, when nobody says')
+  assert.deepEqual(queueMap(['go on', 'go on'], ['go on'], [1]), [-1, 0], 'the strip says: the first went')
+  assert.deepEqual(queueMap(['tidy the docs', 'fix the login page'], ['fix the login page, and its test']), [-1, 0], 'one edited while another goes')
+  assert.deepEqual(queueMap(['a', 'a'], ['a', 'ab']), [0, 1])
+  assert.deepEqual(queueMap(['a'], []), [-1])
+  assert.deepEqual(queueMap(['a', 'b'], ['b'], [7]), [-1, 0], "a place that isn't one: worked out")
+  assert.deepEqual([orderOf(['x', 'y', 'x'], 2), orderOf(['x', 'y', 'x'], 0)], [1, 0])
+})
+
+test('R63: two bot messages alike each wake it at the end of their own turn, in order; one edited as another goes is still waited on; one of two taken out', async t => {
+  const { rig, agent, send, turn, end, heard, lakis, waits } = await world(t)
+  const { tab } = await agent('claude', 'yours')
+  await turn(tab)
+  await send(tab, 'hush: continue'), await send(tab, 'hush: continue')
+  assert.deepEqual(await waits(), [`${tab} queued`, `${tab} queued`])
+  await end(tab, "the user's own") // the first goes: its turn starts
+  await until(async () => (await waits()).join() === `${tab} armed,${tab} queued`, 'the first typed')
+  await turn(tab), await end(tab, 'one')
+  assert.match(await heard(1), /one/)
+  await until(async () => (await waits()).join() === `${tab} armed`, 'the second typed')
+  await turn(tab), await end(tab, 'two')
+  assert.match(await heard(2), /two/)
+  assert.deepEqual(await waits(), [])
+
+  // yours and its, edited and taken out in one go
+  await turn(tab)
+  await rig.rpc('send', { target: tab, text: 'hush: tidy the docs', mode: 'queue' })
+  await send(tab, 'hush: fix the login page')
+  const set = (queue: string[], was: string[], places?: number[]) => rig.rpc('queueSet', { tab, queue, was, ...(places && { places }) })
+  await set(['hush: fix the login page, and its test'], ['hush: tidy the docs', 'hush: fix the login page'])
+  assert.deepEqual(await waits(), [`${tab} queued`], 'no false removal')
+  // yours with its words in front of it: the one you take out is yours
+  const mine = 'hush: fix the login page, and its test'
+  await rig.rpc('send', { target: tab, text: mine, mode: 'queue' })
+  await set([mine], [mine, mine], [0])
+  assert.deepEqual(await waits(), [`${tab} queued`])
+  await sleep(500)
+  assert.equal((await lakis()).length, 2, 'nothing told yet')
+  await send(tab, mine)
+  await set([mine], [mine, mine])
+  assert.match(await heard(3), /removed by the user/)
+  assert.deepEqual(await waits(), [`${tab} queued`], 'one of two alike taken out')
 })

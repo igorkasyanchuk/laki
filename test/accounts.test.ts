@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { until, shared } from './helpers.ts'
+import { until, shared, fresh } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -77,7 +77,7 @@ test('accounts: shared folder, a tab keeps its account, restart on another, prof
   writeFileSync(join(a.dir, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'work@example.com' } }))
   await rig.rpc('accountSet', { id: a.id, name: 'Day job' })
   views = await rig.rpc('accounts')
-  assert.deepEqual(views[1], { id: a.id, agent: 'claude', name: 'Day job', dir: a.dir, color: 'red', email: 'work@example.com', plan: 'max', signedIn: true, default: false, ...(process.platform === 'darwin' && { boxToken: false }) }) // #9: its color picked as it was added, kept
+  assert.deepEqual(views[1], { id: a.id, agent: 'claude', name: 'Day job', dir: a.dir, color: 'red', email: 'work@example.com', plan: 'max', signedIn: true, default: false, ...(process.platform === 'darwin' && { boxToken: false, boxSign: 'needed' }) }) // #9: its color picked as it was added, kept
   // #9: its badge on tabs: letters and a color, yours (checked), '' back to picked
   await rig.rpc('accountSet', { id: a.id, letters: 'dj', color: 'teal' })
   assert.deepEqual((x => [x.letters, x.color])((await rig.rpc('accounts'))[1]), ['DJ', 'teal'])
@@ -124,4 +124,23 @@ test("accounts: codex's in CODEX_HOME with its config and chats linked, who from
   await until(() => rig.fakeLog().some(l => l.bin === 'codex'), 'codex started')
   assert.equal(rig.fakeLog().find(l => l.bin === 'codex').env.CODEX_HOME, a.dir)
   assert.equal((await rig.tab(ws.id)).account, a.id)
+})
+
+// S50: signed in for tabs isn't signed in for the sandbox a consult and a bot run in: the view says needed, set or env,
+// never the token
+test("a claude account's sandbox sign-in: needed, set with a setup-token, its key in the env; Test asks claude once; the token nowhere in a view", { skip: process.platform !== 'darwin' && "a Mac's Keychain" }, async t => {
+  const rig = await fresh(t, { env: { ANTHROPIC_API_KEY: '' } })
+  const home = async () => (await rig.rpc('accounts')).find((a: any) => a.agent === 'claude' && a.id === 'home')
+  assert.deepEqual([(await home()).boxSign, (await home()).boxToken], ['needed', false])
+  await assert.rejects(rig.rpc('accountTokenTest', { account: 'home' }), /Add a setup-token/)
+  const token = 'sk-ant-fake-token-for-tests-only'
+  await rig.rpc('accountToken', { account: 'home', token })
+  assert.deepEqual([(await home()).boxSign, (await home()).boxToken], ['set', true])
+  for (const x of [await rig.rpc('accounts'), await rig.rpc('state')]) assert.ok(!JSON.stringify(x).includes(token))
+  assert.equal((await rig.rpc('accountTokenTest', { account: 'home' })).ok, true)
+  await assert.rejects(rig.rpc('accountTokenTest', { account: 'nobody' }), /no claude account nobody/)
+  await rig.rpc('accountToken', { account: 'home', token: '' })
+  assert.equal((await home()).boxSign, 'needed')
+  await rig.rpc('settingsSet', { env: { ANTHROPIC_API_KEY: 'fake-secret' } })
+  assert.equal((await home()).boxSign, 'env')
 })

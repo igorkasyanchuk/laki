@@ -9,6 +9,8 @@ import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ART_PICK } from '../shared/artPick.ts'
 import { artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
+import { intoHead, themedPage } from '../shared/pageTheme.ts'
+import { SHOW_BRIDGE } from '../shared/showBridge.ts'
 import { readCapped } from '../shared/conn.ts'
 import { pinDecide, type Pins, pinPrint } from '../shared/pins.ts'
 import { manifestOf } from '../shared/pwa.ts'
@@ -313,7 +315,10 @@ export function artifactAllow(p: { ws?: unknown; path?: unknown; wt?: unknown; h
 }
 // pick: the viewer's Comment mode (#3): an HTML page with the picker added (shared/artPick.ts); local: the request named
 // this Mac's own address (main.ts' hostOk), never remote access's
-export function artifactPage(path: string, origin: string | undefined, host: string | undefined, res: ServerResponse, pick: boolean, local: boolean) {
+// show=1 (F35): the app's colors when the address has them (shared/pageTheme.ts) and the one way a page answers the agent
+// that shows it (shared/showBridge.ts), before the page's own scripts; without it, neither
+export function artifactPage(path: string, origin: string | undefined, host: string | undefined, res: ServerResponse, q: URLSearchParams, local: boolean) {
+  const pick = q.get('pick') === '1'
   const no = (code: number, text: string) => (res.writeHead(code, { 'content-type': 'text/plain' }), res.end(text))
   const m = /^\/(?:artifact|worktree)\/([0-9a-f]+)\/([\w.-]+)\/(.+)$/.exec(path)
   const wt = path.startsWith('/worktree/')
@@ -338,5 +343,6 @@ export function artifactPage(path: string, origin: string | undefined, host: str
     'x-content-type-options': 'nosniff',
     ...(origin === 'null' && !(wt ? /^(text\/html|application\/json)/ : /^text\/html/).test(ART_TYPES[extname(file).toLowerCase()] ?? '') && { 'access-control-allow-origin': 'null' }), // its page's module scripts and fonts: CORS loads, from its opaque origin (sandboxed: Origin null)
   })
+  if (q.get('show') === '1' && /^text\/html/.test(ART_TYPES[extname(file).toLowerCase()] ?? '')) body = Buffer.from(intoHead(themedPage(body.toString('utf8'), q), SHOW_BRIDGE))
   res.end(pick && /^text\/html/.test(ART_TYPES[extname(file).toLowerCase()] ?? '') ? Buffer.concat([body, Buffer.from(ART_PICK)]) : body)
 }

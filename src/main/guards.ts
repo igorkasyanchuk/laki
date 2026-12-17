@@ -31,12 +31,12 @@ export const appFile = (url: string, root: string, sep = '/') => {
   return root.replace(/[/\\]+$/, '') + sep + parts.join(sep)
 }
 
-// S40: a frame that runs offline (a bot's page, a spec's prototype, an extension, an MCP app: the daemon's own routes, each
+// S40, S51: a frame that runs offline (a bot's page, a spec's prototype, an extension, an MCP app, a report and a worktree's page: the daemon's own routes, each
 // with a CSP that lets no request out) going somewhere else by itself: location.href is no request to a CSP, so a script in
 // one could say what it knows to any server on this Mac the app's frame-src allows (the Preview's). Only an address of its
 // own kind on the same daemon (the app's: its theme, another page of it), or none; a data: or blob: page would be one with
 // no rules. Every other frame: as it was
-const OFFLINE = /^\/(bot-page|plan|widget|mcp-app)\//
+const OFFLINE = /^\/(bot-page|plan|widget|mcp-app|artifact|worktree)\//
 export function allowFrameNavigate(from: string | undefined, to: string): boolean {
   const f = from && URL.canParse(from) ? new URL(from) : undefined
   const kind = f?.hostname === '127.0.0.1' ? OFFLINE.exec(f.pathname)?.[1] : undefined

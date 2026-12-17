@@ -13,16 +13,20 @@ const BOT = 'xoxb-fake-secret-bbbbbbbbbbbbbbbbbbbbbb'
 async function fakeSlack(t: { after: (f: () => void) => void }) {
   const calls: { method: string; body: any; auth?: string }[] = []
   const acks: any[] = []
+  const uploads: number[] = []
+  const noScope = { on: false }
   let sock: WebSocket | undefined
   let opens = 0
   let ts = 100
   const http = createServer((req, res) => {
     let raw = ''
-    req.on('data', c => (raw += c))
+    let bytes = 0
+    req.on('data', c => ((bytes += c.length), (raw += c)))
     req.on('end', () => {
       const method = String(req.url).replace(/^\/api\//, '')
       if (req.url === '/files/notes.txt') return res.end('the notes')
-      const body = raw ? JSON.parse(raw) : {}
+      if (req.url === '/upload/F1') return uploads.push(bytes), res.end('OK')
+      const body = /urlencoded/.test(req.headers['content-type'] ?? '') ? Object.fromEntries(new URLSearchParams(raw)) : raw ? JSON.parse(raw) : {}
       calls.push({ method, body, auth: req.headers.authorization })
       const ok = (o: object = {}) => res.end(JSON.stringify({ ok: true, ...o }))
       if (method === 'apps.connections.open') return req.headers.authorization === `Bearer ${APP}` ? (opens++, ok({ url: `ws://127.0.0.1:${port}/ws` })) : res.end(JSON.stringify({ ok: false, error: 'invalid_auth' }))
@@ -31,6 +35,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
       if (method === 'conversations.open') return ok({ channel: { id: `D${body.users}` } })
       if (method === 'users.info') return ok({ user: { real_name: 'Ada' } })
       if (method === 'chat.postMessage') return ok({ ts: `${++ts}.0` })
+      if (method === 'files.getUploadURLExternal') return noScope.on ? res.end(JSON.stringify({ ok: false, error: 'missing_scope' })) : ok({ upload_url: `http://127.0.0.1:${port}/upload/F1`, file_id: 'F1' })
       return ok()
     })
   })
@@ -53,6 +58,8 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
     url: `http://127.0.0.1:${port}/api`,
     files: `http://127.0.0.1:${port}/files/notes.txt`,
     calls,
+    uploads,
+    noScope,
     acks,
     opens: () => opens,
     up: () => !!sock && sock.readyState === 1,
@@ -237,4 +244,33 @@ test("M12, M14: a held turn's card in Slack has Keep alone, Undo the Mac's; a re
   dm('use vitest, not jest', ts)
   await until(async () => /use vitest, not jest/.test(await rig.screen(tab.id)), 'its agent has the words')
   await until(() => posts().some(c => c.body.text === 'Said no, with your words.'), 'said')
+})
+
+test("laki phone send: a file into the workspace's Slack thread; a reply under it goes to that agent; without files:write it says which scope", async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '150' } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage)), 'its folder')
+  const tab = await until(() => rig.tab(w.id), 'its agent')
+  const path = join(me.storage, 'report.pdf')
+  writeFileSync(path, '%PDF-1.4 \0')
+  const from = { ws: w.id, tab: tab.id }
+  assert.deepEqual((await rig.rpc('phoneSend', { path, caption: 'For <!channel> review', from })).sent, ['Slack'])
+  const root = s.of('chat.postMessage').at(-1)!
+  assert.match(root.body.text, /^For &lt;!channel&gt; review\n_claude · fix-login_\nreport\.pdf$/)
+  assert.deepEqual(s.of('files.getUploadURLExternal')[0].body, { filename: 'report.pdf', length: '10' })
+  assert.deepEqual(s.uploads, [10])
+  const done = s.of('files.completeUploadExternal')[0].body
+  assert.deepEqual([done.files, done.channel_id], [[{ id: 'F1', title: 'report.pdf' }], 'DU1'])
+  assert.match(done.thread_ts, /^\d+\.0$/)
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'Add the totals', ts: '900.0', thread_ts: done.thread_ts })
+  await until(async () => (await rig.screen(tab.id)).includes('Add the totals'), 'the reply at its agent')
+  s.noScope.on = true
+  await assert.rejects(rig.rpc('phoneSend', { path, from }), /add files:write under OAuth & Permissions/)
 })

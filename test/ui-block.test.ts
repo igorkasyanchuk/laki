@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openUrlCheck, sendOrFill, specOf, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiWords } from '../src/shared/uiBlock.ts'
-import { uiCheck } from '../src/shared/widgetUi.ts'
+import { openUrlCheck, RUN_OFF, runsOff, sendOrFill, specOf, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiValue, uiWords } from '../src/shared/uiBlock.ts'
+import { uiBehave } from '../src/shared/widget.ts'
+import { uiCheck, uiHtml } from '../src/shared/widgetUi.ts'
 import { mdToTg } from '../src/shared/tgmd.ts'
 import { pushText } from '../src/daemon/push.ts'
 
@@ -73,4 +74,26 @@ test("S30 openUrlCheck: a link opens at once only when the block names its site 
   for (const bad of ['https://github.com@evil.example/', 'https://me:fake@github.com/', 'https://github.com/\u200ba', 'https://github.com/\u202e', 'https://git\thub.com/\u0000', 'javascript:alert(1)', 'file:///etc/hosts', 'data:text/html,x', 'laki://open', '/acme', '']) assert.equal(openUrlCheck('github.com', '', bad), undefined, JSON.stringify(bad))
   assert.equal(openUrlCheck('a.dev', '', 'http://a.dev/')?.confirm, false, "the Reader's: http too")
   assert.equal(openUrlCheck('a.dev', '', 'http://a.dev/', [], true), undefined, "a chat's: https only")
+})
+
+test("A45: a kit form's submit reaches its listener with the fields typed; with none its controls are off and say why", () => {
+  const spec = specOf(JSON.stringify({ type: 'form', fields: [{ id: 'days', label: 'Days', type: 'number', default: '2' }, { id: 'ok', label: 'OK', type: 'bool' }], submit: { run: 'plan', label: 'Plan it' } }))!
+  const html = uiHtml(spec.ui, { data: {}, config: {} }, { full: true })
+  assert.match(html, /data-run="plan" data-submit/)
+  // what uiBehave sends on a click: the action and the fields as JSON (a tiny DOM: the button, its form around it)
+  const attrs: Record<string, string> = { 'data-run': 'plan', 'data-submit': '' }
+  const form = { querySelectorAll: () => [{ name: 'days', type: 'number', value: '3' }, { name: 'ok', type: 'checkbox', checked: true }] }
+  const matches = (q: string) => q.split(',').some(one => one.trim().slice(1, -1) in attrs)
+  const button = { matches, closest: (q: string) => (matches(q) ? button : q === '[data-form]' ? form : null), hasAttribute: (k: string) => k in attrs, getAttribute: (k: string) => attrs[k] ?? null, setAttribute: (k: string, v: string) => void (attrs[k] = v), removeAttribute: (k: string) => void delete attrs[k], textContent: 'Plan it' }
+  const on: Record<string, (e: unknown) => void> = {}
+  const got: Record<string, unknown>[] = []
+  uiBehave({ addEventListener: (t: string, f: (e: Event) => void) => void (on[t] = f as (e: unknown) => void), removeEventListener: () => {} }, m => void got.push(m))
+  on.click({ target: button, preventDefault() {} })
+  const run = got.find(m => m.laki === 'run')
+  assert.deepEqual([run?.action, uiValue(run?.arg)], ['plan', { days: 3, ok: true }])
+  assert.deepEqual([uiValue('high'), uiValue('4'), uiValue(undefined)], ['high', 4, ''])
+  const off: Record<string, string> = {}
+  let asked = ''
+  runsOff({ querySelectorAll: q => ((asked = q), [{ setAttribute: (k, v) => void (off[k] = v) }]) })
+  assert.deepEqual([asked, off], ['[data-run], [data-change]', { disabled: '', title: RUN_OFF }])
 })

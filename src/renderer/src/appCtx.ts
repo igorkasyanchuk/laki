@@ -21,7 +21,8 @@ import type { Layout, Role, RoleLayout, RoleTab } from '../../shared/layout'
 import type { KeyId, KeyMap } from '../../shared/keys'
 import type { NewWsParams, Shot } from './panels'
 import type { Collision } from '../../shared/overlap'
-import type { Notice, ShownPop, ShownWin } from './Shown'
+import type { Notice } from './Shown'
+import type { Shows } from '../../shared/showQueue'
 import type { AutoKey, Check, FixWhat, LabelApi, PRAct, WsInfo } from './Info'
 import type { WidgetApi } from './Widgets'
 import type { menusOf } from './menus'
@@ -296,7 +297,6 @@ export type AppBase = {
   placeName: (p: Place) => string
   notices: Notice[]
   answerNotice: (n: Notice, choice?: string) => void
-  pops: ShownPop[]
   prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod, check?: string) => Promise<void | false>
   setAuto: (w: WorkspaceView, k: AutoKey, v: boolean) => Promise<void>
   previewed: Opened | null
@@ -365,7 +365,6 @@ export type AppBase = {
   setPeek: (p: { id: string; top: number; left: number; oy?: number } | null) => undefined
   setPicked: Dispatch<SetStateAction<string[]>>
   setPicking: Dispatch<SetStateAction<boolean>>
-  setPops: Dispatch<SetStateAction<ShownPop[]>>
   setRadarHid: Dispatch<SetStateAction<string[]>>
   setRead: (id: string, m: 'reader' | 'term') => void
   setReply: Dispatch<SetStateAction<{ tab: string; text: string; x: number; y: number; quote?: true } | null>>
@@ -373,7 +372,7 @@ export type AppBase = {
   setRunsSeen: Dispatch<SetStateAction<string>>
   setSeenSecs: Dispatch<SetStateAction<string[]>>
   setSharing: Dispatch<SetStateAction<string | null>>
-  setShown: Dispatch<SetStateAction<ShownWin[]>>
+  setShows: Dispatch<SetStateAction<Shows>>
   setSideOpen: (v: boolean | ((o: boolean) => boolean)) => void
   setStrip: (k: RailKind, at?: 'left' | 'right') => void
   setTimer: (id: string, f: (t: Timer) => Timer | null) => void
@@ -387,7 +386,7 @@ export type AppBase = {
   sharing: string | null
   shotKey: string | false | null
   showInfo: (on?: boolean) => void
-  shown: ShownWin[]
+  showQ: Shows
   showNew: (id: string, ...more: string[]) => void
   shownWidgets: WidgetView[]
   showPanel: (t: PanelTab, file?: { ws: string; path: string }) => void
@@ -479,7 +478,7 @@ export type AppBase = {
   paneNow: RefObject<{ openPath: (tab: string, path: string) => Promise<void>; openCode: (tab: string) => (path: string, line: number | undefined, other: boolean) => undefined; selectionTo: (id: string) => (text: string, how: SelectionUse) => void; peekImage: (id: string) => (path: string) => Promise<string | null | undefined>; peekText: (id: string) => (path: string) => Promise<string | null | undefined>; readerApi: ReaderApi; turnApi: (ws: string) => TurnApi; }>
   previewW: number | null
   queueRemove: (t: TabView, i?: number) => void
-  queueSave: (t: TabView, queue: string[], was: string[]) => Promise<boolean>
+  queueSave: (t: TabView, queue: string[], was: string[], from?: number[]) => Promise<boolean>
   readerLive: ReaderApi
   reviewApi: (w: WorkspaceView) => ReviewApi
   reviewTight: boolean

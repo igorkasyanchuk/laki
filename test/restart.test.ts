@@ -477,7 +477,13 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   rig.env.LAKI_TEST_LEAN = '1'
   await rig.start() // an install from before Labs
   let s = (await rig.rpc('state')).settings
-  assert.deepEqual([s.labs, s.notes, s.fun, s.desk, s.achievements, s.theme, s.themeAuto, s.syncBase, s.notifyOn, s.design, s.accent, s.railHide, s.railColors], [true, true, false, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]) // its theme, design and accent too, and U10's defaults
+  assert.deepEqual([s.labs, s.notes, s.fun, s.desk, s.achievements, s.theme, s.themeAuto, s.syncBase, s.notifyOn, s.accent, s.railHide, s.railColors], [true, true, false, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]) // its theme and accent too, and U10's defaults
+  assert.deepEqual([s.design, s.motion, s.diffLook], [process.platform === 'darwin' ? 'frosted' : undefined, 'high', undefined], 'the look it never picked: the default one')
+  await rig.rpc('settingsSet', { design: 'classic', motion: 'low' })
+  await rig.stop()
+  await rig.start()
+  s = (await rig.rpc('state')).settings
+  assert.deepEqual([s.design, s.motion], ['classic', 'low'], 'a pick is kept')
   await rig.stop()
   for (const f of readdirSync(rig.data).filter(f => f.startsWith('state.json'))) rmSync(join(rig.data, f), { force: true }) // its dated backups too (R7)
   await rig.start() // a new one
@@ -489,6 +495,7 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   assert.deepEqual(s.achievements, { off: true })
   assert.deepEqual([s.theme, s.themeAuto, s.themeLight, s.themeDark], ['laki', true, 'laki-light', 'laki']) // B2: Laki's own pair, as the system is
   assert.deepEqual([s.design, s.diffLook, s.frostedAsked], process.platform === 'darwin' ? ['frosted', 'quiet', true] : [undefined, undefined, undefined]) // a Mac's window: the Frosted design, its Quiet diffs, never asked
+  assert.equal(s.motion, 'high')
   assert.equal(s.accent, undefined) // in Laki's orange: macOS's accent color only when picked
   // U10: the base from origin, the row's next-step chip, memory compaction off, no notification as a turn finishes
   assert.deepEqual([s.syncBase, s.rowMarks, s.memoryCompact, s.notifyOn], ['origin', { step: true }, { on: false }, { done: false }])

@@ -3,7 +3,7 @@
 // arguments: a secret may be in them. Pure: test/profile-says.test.ts
 import { bypassArgs, PERMS, permInArgs, type Preset } from './types.ts'
 
-export type Badge = { kind: 'model' | 'effort' | 'perm' | 'account' | 'fast' | 'sandbox' | 'wrap' | 'acp' | 'cmd'; text: string; tone?: 'bad' | 'info' }
+export type Badge = { kind: 'model' | 'effort' | 'perm' | 'account' | 'fast' | 'subagents' | 'sandbox' | 'wrap' | 'acp' | 'cmd'; text: string; tone?: 'bad' | 'info' }
 
 // a command's program: its first word that isn't a NAME=value, without its folder
 const program = (cmd?: string) => (cmd ?? '').trim().split(/\s+/).find(w => w && !/^[A-Za-z_][\w]*=/.test(w))?.replace(/^['"]|['"]$/g, '').split('/').pop()
@@ -26,6 +26,7 @@ export function profileBadges(p: Preset, accountName?: string): Badge[] {
     else if (modes) out.push({ kind: 'perm', text: 'asks first' })
     if (p.account) out.push({ kind: 'account', text: accountName || p.account })
     if (p.fast) out.push({ kind: 'fast', text: 'fast' })
+    if (p.subagents) out.push({ kind: 'subagents', text: `${p.subagents} subagent${p.subagents === 1 ? '' : 's'}` })
     if (p.sandbox) out.push({ kind: 'sandbox', text: 'sandbox' })
   }
   if (p.wrap) out.push({ kind: 'wrap', text: 'wrapper sandbox' })

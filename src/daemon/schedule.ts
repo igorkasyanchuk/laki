@@ -1463,7 +1463,7 @@ export function startPending(w: Workspace, now = clock(), asked = false) {
   const p = w.pending!
   const late = p.at !== undefined && now - p.at > 90_000 ? p.at : undefined
   try {
-    const t = addTab(w.id, { preset: p.preset, cmd: p.cmd, prompt: p.prompt, model: p.model, effort: p.effort, perm: p.perm, fast: p.fast, sandbox: p.sandbox, vars: p.vars, agent: p.agent })
+    const t = addTab(w.id, { preset: p.preset, cmd: p.cmd, prompt: p.prompt, model: p.model, effort: p.effort, perm: p.perm, fast: p.fast, subagents: p.subagents, sandbox: p.sandbox, vars: p.vars, agent: p.agent })
     if (p.permFrom) t.permFrom = p.permFrom // #6: its lead's mode, said in its tip
     delete w.pending
     wsLog(w, asked ? `${t.name} started now (Start now)` : late ? `${t.name} started late, was due ${new Date(late).toLocaleString()}` : `${t.name} started, as it was scheduled`)

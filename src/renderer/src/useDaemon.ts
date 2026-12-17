@@ -14,7 +14,7 @@ import type { PanelTab } from './SidePanel'
 import { buzz } from './pwa'
 import { heard } from './announce'
 import type { Shot } from './panels'
-import type { ShownPop, ShownWin } from './Shown'
+import { showAdd, showGone, type ShowItem, type Shows } from '../../shared/showQueue'
 import type { WidgetApi } from './Widgets'
 import { askScope, diffCounts, optLabel, permVerb, secretText, waitKind } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
@@ -48,8 +48,7 @@ export type DaemonCtx = {
   shownTabs: RefObject<string[]>
   selectTab: (ref: string | { id: string; workspace: string }) => void
   offerCheck: (wsId?: string) => void
-  setShown: St<ShownWin[]>
-  setPops: St<ShownPop[]>
+  setShows: St<Shows>
   fail: (e: unknown) => void
   uiRef: RefObject<((m: { do?: string; tab?: string; link?: string; on?: boolean; panel?: string }) => void) | undefined>
   archived: RefObject<string[]>
@@ -67,10 +66,18 @@ export type DaemonCtx = {
   setWsId: St<string | null>
 }
 
+// U56: the last key that writes (a bare ⌘ or ⇧ doesn't), anywhere in the window: before xterm.js keeps it to itself
+let typedAt = 0
+if (typeof window !== 'undefined') window.addEventListener('keydown', e => !/^(Shift|Control|Alt|Meta|CapsLock|Fn|Escape)$/.test(e.key) && (typedAt = Date.now()), true)
 const noticed = new Set<string>() // Laki's own notices told as a notification (alerts.ts' notify)
 export function useDaemon(a: DaemonCtx) {
   useEffect(() => {
-    const { setLocked, hid, viewRef, setView, setDialog, toast, widgetSay, toolAsk, earlyAsks, setProblem, setPinAsk, setKeyOffer, setConnected, setApps, waits, shownTabs, selectTab, offerCheck, setShown, setPops, fail, uiRef, archived, archivedTimer, call, timerAct, setGlow, openNeeds, setReveal, scrolledTo, setScrollAsk, setLink, setNewImages, setWsId, showPanel } = a
+    const { setLocked, hid, viewRef, setView, setDialog, toast, widgetSay, toolAsk, earlyAsks, setProblem, setPinAsk, setKeyOffer, setConnected, setApps, waits, shownTabs, selectTab, offerCheck, setShows, fail, uiRef, archived, archivedTimer, call, timerAct, setGlow, openNeeds, setReveal, scrolledTo, setScrollAsk, setLink, setNewImages, setWsId, showPanel } = a
+    // a workflow's or an agent's window: up now, after the one that is, or a card while you type or a dialog is open
+    const show = (win: Omit<ShowItem, 'key'>, card?: boolean) => {
+      const dialog = !!document.querySelector('dialog[open], .overlay')
+      setShows(q => showAdd(q, { ...win, key: Date.now() + Math.random() }, { card, typedAt, dialog }))
+    }
     const off = api.on(m => {
       if (m.ev === 'state') {
         setLocked(null) // D6: unlocked (its state comes only then)
@@ -232,8 +239,8 @@ export function useDaemon(a: DaemonCtx) {
         const open = () => setDialog({ workflows: '', run: m.id })
         // a window (a Show you's unless modal: no; an end's with modal: yes) and a popover, each as the block says
         const win = m.kind === 'show' ? { run: m.id, name: m.name, title: m.text, body: m.body ?? '' } : { run: m.id, name: m.name, title: `${m.name}: ${m.status}`, body: m.text ?? '' }
-        if (m.kind === 'show' ? m.modal !== false : m.kind === 'end' && m.modal) setShown(q => [...q, win].slice(-10))
-        if ((m.kind === 'show' || m.kind === 'end') && m.popover) setPops(q => [...q, { ...win, key: Date.now() + Math.random() }].slice(-3))
+        if (m.kind === 'show' ? m.modal !== false : m.kind === 'end' && m.modal) show(win)
+        if ((m.kind === 'show' || m.kind === 'end') && m.popover) show(win, true)
         if (m.kind === 'show') {
           if (m.notify && s?.notify !== false) notify(`Workflow · ${m.name}`, noteCut(String(m.text)), '', open, s?.notifySound)
           return
@@ -260,14 +267,12 @@ export function useDaemon(a: DaemonCtx) {
       } else if (m.ev === 'alertDone') {
         if (bridge) bridge.cardGone?.(`alert:${m.id}`)
         else unchoose(`alert:${m.id}`)
-        setShown(q => q.filter(x => x.id !== m.id)) // A20: a popup answered elsewhere, or its wait over
-        setPops(q => q.filter(x => x.id !== m.id))
+        setShows(q => showGone(q, String(m.id))) // A20: a popup answered elsewhere, or its wait over
       } else if (m.ev === 'popup') {
         // A20: laki_popup, a bot's or an agent's report (Shown.tsx: the same sandboxed window and corner card as a
         // workflow's Show you); its choices answer it (popupAnswer)
-        const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }) }
-        if (m.mode === 'popover') setPops(q => (q.some(x => x.id === win.id) ? q : [...q, { ...win, key: Date.now() + Math.random() }].slice(-3)))
-        else setShown(q => (q.some(x => x.id === win.id) ? q : [...q, win].slice(-10)))
+        const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }), ...(({ files, compare, ui, form, waits }) => ({ ...(files && { files }), ...(compare && { compare }), ...(ui && { ui }), ...(form && { form }), ...(waits && { waits }) }))(m as Pick<ShowItem, 'files' | 'compare' | 'ui' | 'form' | 'waits'>) }
+        show(win, m.mode === 'popover')
         const s = viewRef.current?.settings
         if (m.notify && s?.notify !== false) notify(String(m.title), noteCut(String(m.text ?? '')), m.tab ?? '', () => {}, s?.notifySound)
       } else if (m.ev === 'reminder') {

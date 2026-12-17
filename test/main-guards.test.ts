@@ -457,12 +457,12 @@ test('withSymbols: by an item’s words, its submenu’s too; not one ticked, a 
 // S40: an offline frame (a bot's page, a prototype, an extension) can't take what it knows to a server by location
 test('allowFrameNavigate: an offline frame only to its own kind on the same daemon; a data: or blob: page never; others as ever', () => {
   const d = 'http://127.0.0.1:5123'
-  for (const from of [`${d}/bot-page/key/b1/report.html?bg=%23000`, `${d}/plan/p/specs/x/a.html?key=k`, `${d}/widget/clock?key=k`, `${d}/mcp-app/x?key=k`]) {
+  for (const from of [`${d}/bot-page/key/b1/report.html?bg=%23000`, `${d}/plan/p/specs/x/a.html?key=k`, `${d}/widget/clock?key=k`, `${d}/mcp-app/x?key=k`, `${d}/artifact/key/ws-1/report.html?show=1`, `${d}/worktree/key/ws-1/site/report.html`]) {
     for (const to of ['http://127.0.0.1:3000/?s=1', 'http://localhost:3000/', `${d}/rpc`, `${d}/`, 'https://evil.example/', 'http://127.0.0.1.evil.example/bot-page/x', 'data:text/html,x', `blob:${d}/1`, 'javascript:1', 'not a url', 'http://[::1]:80/']) assert.equal(allowFrameNavigate(from, to), false, `${from} to ${to}`)
     for (const to of ['about:blank', 'about:srcdoc', from, `${from}#part`, from.replace('report', 'other')]) assert.equal(allowFrameNavigate(from, to), true, `${from} to ${to}`)
   }
   assert.equal(allowFrameNavigate(`${d}/bot-page/k/b/x.html`, `${d}/widget/clock`), false, 'another kind')
   assert.equal(allowFrameNavigate(`${d}/bot-page/k/b/x.html`, 'http://127.0.0.1:9/bot-page/k/b/x.html'), false, 'another server')
   // the Preview's frame, a site's, one not loaded yet
-  for (const from of [undefined, '', 'about:blank', 'http://localhost:3000/widget/x', 'https://site.example/widget/a', 'app://laki/index.html', `${d}/artifact/x.html`]) assert.equal(allowFrameNavigate(from, 'http://localhost:4000/'), true, String(from))
+  for (const from of [undefined, '', 'about:blank', 'http://localhost:3000/widget/x', 'https://site.example/widget/a', 'app://laki/index.html']) assert.equal(allowFrameNavigate(from, 'http://localhost:4000/'), true, String(from))
 })

@@ -1,17 +1,28 @@
 // A workflow's Show you block (daemon/workflow.ts' popup): a window over the app with what the run shows you, read and
 // closed (Esc, Close). HTML goes in a sandboxed frame: no scripts, nothing it loads but pictures, links open in the
 // browser (main's window-open handler); anything else is Markdown.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from './api'
 import type { Digest, DigestRow } from '../../shared/types'
+import { CARDS_UP, showCards, type ShowItem, type Shows } from '../../shared/showQueue'
 import { hhmm } from '../../shared/tray'
 import { Folded, Markdown } from './MarkdownView'
+import { Modal } from './panels'
+import type { ShownHost } from './ShownBody'
 import { Icon, IconButton } from './ui'
 
-// A20: a popup's (laki_popup) too: no run, its id and choices (popupAnswer)
-export type ShownWin = { run: string; name: string; title: string; body: string; id?: string; choices?: string[] }
+const ShownBody = lazy(() => import('./ShownBody')) // F34: files, a live page, a form: loaded as the first one opens
+
+// A20: a popup's (laki_show) too: no run, its id and choices (popupAnswer)
+export type ShownWin = Omit<ShowItem, 'key'>
 const popupAnswer = (id: string, choice?: string) => void api.call('popupAnswer', { id, ...(choice !== undefined && { choice }) }).catch(e => console.warn(`popup ${id}: ${(e as Error).message}`)) // gone already: answered in another window
 
+// U56: where you were before one of these took the keyboard (its window, or a click on its card): back there once it goes
+let before: HTMLElement | null = null
+if (typeof window !== 'undefined') window.addEventListener('focusin', e => (t => !t.closest?.('.shown-pops, .shown-modal') && (before = t))(e.target as HTMLElement))
+const refocus = () => requestAnimationFrame(() => document.activeElement === document.body && before?.isConnected && before.focus({ preventScroll: true }))
+
+const EARLY_MS = 400 // a window up for less than this takes no answer and doesn't close
 // the frame's page: the app's colors and fonts as they are now
 function page(body: string) {
   const cs = getComputedStyle(document.documentElement)
@@ -24,21 +35,33 @@ img { max-width: 100%; } table { border-collapse: collapse; } td, th { border: 1
 </style></head><body>${body}</body></html>`
 }
 
-export function ShownDialog({ s, left, onOpenRun, onClose: closed }: { s: ShownWin; left?: number; onOpenRun?: () => void; onClose: () => void }) {
+export function ShownDialog({ s, left, host, onOpenRun, onClose: closed }: { s: ShownWin; left?: number; host?: ShownHost; onOpenRun?: () => void; onClose: () => void }) {
+  // it came up under the pointer (the next one in turn takes the same place): a double-click's second press, or a click
+  // meant for what was there, neither answers it nor closes it
+  const since = useRef(0)
+  useLayoutEffect(() => void (since.current = performance.now()), [s])
+  const early = () => performance.now() - since.current < EARLY_MS
   // a popup's: Close answers it (none), a choice with that choice
-  const onClose = useCallback(() => (s.id && popupAnswer(s.id), closed()), [s.id, closed])
-  const pick = (c: string) => (s.id && popupAnswer(s.id, c), closed())
-  useEffect(() => {
-    const f = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), onClose())
-    window.addEventListener('keydown', f, true) // before the terminal under it
-    return () => window.removeEventListener('keydown', f, true)
-  }, [onClose])
+  const onClose = useCallback(() => void (early() || (s.id && popupAnswer(s.id), closed())), [s.id, closed])
+  const pick = (c: string) => void (early() || (s.id && popupAnswer(s.id, c), closed()))
+  // a form's values, a page's value: the daemon checks them, and what it refuses keeps the window
+  const send = async (p: object) => {
+    if (early()) return
+    const r = await api.call<{ gone?: boolean }>('popupAnswer', { id: s.id, ...p })
+    if (r?.gone) throw new Error("Nothing waits for this any more: its time ran out, or Laki restarted. It didn't go")
+    closed()
+  }
+  const rich = !!(s.files || s.ui || s.form)
+  // U56: the keyboard on the window itself, never on a choice: a ⏎ meant for a terminal picks nothing. The next one in
+  // turn takes the same window, so the focus still goes back where it was once the last closes (panels.tsx Modal)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.closest<HTMLElement>('.modal')?.focus({ preventScroll: true }), [s])
+  useEffect(() => () => void refocus(), [])
   const html = /^\s*</.test(s.body)
   const doc = useMemo(() => (html ? page(s.body) : ''), [s.body, html])
   return (
-    <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal widget-modal shown-modal" role="dialog" aria-label={s.title}>
-        <div className="widget-modal-head">
+    <Modal title={s.title} chromeless className={`widget-modal shown-modal${s.files ? ' l' : ''}${rich ? ' rich' : ''}`} onClose={onClose}>
+        <div className="widget-modal-head" ref={box}>
           <b className="shown-title">{s.title}</b>
           <span className="muted small">{s.name}</span>
           <span className="spacer" />
@@ -46,36 +69,51 @@ export function ShownDialog({ s, left, onOpenRun, onClose: closed }: { s: ShownW
           {onOpenRun && s.run && <IconButton icon="flow" title="Open the run" onClick={onOpenRun} />}
           <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
         </div>
-        {html ? (
+        {rich && !s.body ? null : html ? (
           <iframe className="shown-frame" title={s.title} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} />
         ) : (
           <div className="shown-md">
             <Markdown src={s.body} />
           </div>
         )}
+        {rich && (
+          <Suspense fallback={<div className="shown-body" aria-busy="true" />}>
+            <ShownBody key={s.id} s={s} host={host} send={send} />
+          </Suspense>
+        )}
         <div className="shown-foot">
-          {s.choices?.length ? (
+          {s.form && (
+            <button type="button" onClick={onClose}>
+              Close
+            </button>
+          )}
+          {s.form ? (
+            <button type="submit" form="shown-form" className="primary">
+              Send
+            </button>
+          ) : s.choices?.length ? (
             s.choices.map((c, i) => (
-              <button key={c} className={i === 0 ? 'primary' : undefined} autoFocus={i === 0} onClick={() => pick(c)}>
+              <button key={c} className={i === 0 ? 'primary' : undefined} onClick={() => pick(c)}>
                 {c}
               </button>
             ))
           ) : (
-            <button className="primary" autoFocus onClick={onClose}>
+            <button className={s.waits ? undefined : 'primary'} onClick={onClose}>
               {left ? 'Next' : 'Close'}
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }
 
 // a Show you's or an end's popover: a card in the window's corner, the run going on. HTML shows as its words (DOMParser
 // runs nothing); Show opens it as the window
-export type ShownPop = ShownWin & { key: number }
 const words = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? ''
-export function ShownPops({ pops, notices, onShow, onOpenRun, onClose }: { pops: ShownPop[]; notices?: ReactNode; onShow: (p: ShownPop) => void; onOpenRun: (p: ShownPop) => void; onClose: (key: number) => void }) {
+export function ShownPops({ shows, notices, onShow, onOpenRun, onClose }: { shows: Shows; notices?: ReactNode; onShow: (key: number) => void; onOpenRun: (p: ShowItem) => void; onClose: (key: number) => void }) {
+  const [all, setAll] = useState(false) // the ones past CARDS_UP too
+  useEffect(() => void (shows.cards.length <= CARDS_UP && setAll(false)), [shows.cards.length]) // a later pile folds again
+  const { cards: pops, more, from } = showCards(shows, all ? Infinity : undefined)
   if (!pops.length && !notices) return null
   return (
     <div className="shown-pops" role="status">
@@ -86,18 +124,20 @@ export function ShownPops({ pops, notices, onShow, onOpenRun, onClose }: { pops:
             <Icon name={p.run ? 'flow' : 'bell'} />
             <b className="shown-title">{p.title}</b>
             <span className="spacer" />
-            <IconButton icon="x" title="Close" onClick={() => (p.id && popupAnswer(p.id), onClose(p.key))} />
+            <IconButton icon="x" title="Close" onClick={() => (p.id && popupAnswer(p.id), onClose(p.key), refocus())} />
           </div>
-          {p.body && (
+          {p.body ? (
             <div className="shown-pop-body">
               <Folded text={/^\s*</.test(p.body) ? words(p.body) : p.body} lines={4} />
             </div>
+          ) : (
+            p.files && <div className="shown-pop-body muted small">{p.files.map(f => f.name).join(', ')}</div>
           )}
           <div className="shown-pop-foot">
             <span className="muted small">{p.name}</span>
             <span className="spacer" />
-            {p.body && (
-              <button className="link" onClick={() => onShow(p)}>
+            {(p.body || p.files || p.ui || p.form) && (
+              <button className="link" onClick={() => onShow(p.key)}>
                 Show
               </button>
             )}
@@ -107,13 +147,18 @@ export function ShownPops({ pops, notices, onShow, onOpenRun, onClose }: { pops:
               </button>
             )}
             {p.choices?.map((c, i) => (
-              <button key={c} className={i === 0 ? 'primary' : undefined} onClick={() => (popupAnswer(p.id!, c), onClose(p.key))}>
+              <button key={c} className={i === 0 ? 'primary' : undefined} onClick={() => (popupAnswer(p.id!, c), onClose(p.key), refocus())}>
                 {c}
               </button>
             ))}
           </div>
         </div>
       ))}
+      {more > 0 && (
+        <button type="button" className="shown-pop shown-more" onClick={() => setAll(true)}>
+          +{more} more{from.length > 0 && `: ${from.slice(0, 3).join(', ')}${from.length > 3 ? '…' : ''}`}
+        </button>
+      )}
     </div>
   )
 }

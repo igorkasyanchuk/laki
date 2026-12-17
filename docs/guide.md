@@ -688,7 +688,8 @@ selected workspace's PR is in the status bar.
   shows a spinner, then a message says it's done (archive: with *Undo*), and the row after it (else the one before, in
   its project first) is the one you're on; a tab closed likewise gives its place to the next tab. A tab's menu has *Mute notifications*,
   *Mark as unread* (its ● again, until you look at it), and *Copy contents* (its whole terminal as text, the scrollback
-  too; ⌘K's *Copy the tab's contents*).
+  too; ⌘K's *Copy the tab's contents*). An agent's has *Copy session ID* and *Copy resume command* too: the command goes on
+  with that chat in any terminal (its folder and its account's in front); `laki tab <tab> --session` prints both.
 - A project's ⋯ (or a right click on it) › its color (the swatches at the top: a bar and a tint on its head, as a workspace's), *Rename…* (the name it shows;
   empty: its folder's name again; also its page's Settings › *Name*), *Icon…* (find an icon by name, or type or paste an emoji;
   *No icon*) and *Emoji…* (a grid of common ones, found by a word: rocket, bug, fire), also in Settings › the project: its mark before its name in the sidebar, the new-workspace page's project
@@ -2721,6 +2722,28 @@ until you close it (one sent while the app is closed shows when it opens). `laki
 agent's `@name`), and the card's *Open* goes there; `--choice` works as with `laki alert`. For a card under a tab with
 buttons that open a file, folder or page: `laki show`.
 
+**Shown in Laki**: ask an agent to show you something ("show me the login page", "before and after") and it opens in Laki's
+window (`laki show --view <file|name>`, MCP's `laki_show`; a bot and Laki AI too):
+
+- *Files*, up to 12, by a path or words of the name (*latest*: the newest screenshot): pictures (← → between them), a video,
+  an HTML or Markdown page, text; a PDF as a card with *Quick Look* and *Open*. When a name fits several, nothing opens and
+  the agent asks you which. `--compare`: two pictures, before and after, with a slider.
+- *A live page*: a prototype with its scripts, in Laki's colors, as on a desktop, a tablet or a phone (*Comment* notes its
+  parts for the agent, *To Canvas* keeps a copy on the workspace's canvas). When it asks you something, what you pick is
+  shown under it as it would go, and goes only as you click *Send*.
+- *A form*: fields, options as cards with a picture, checked as you send it; what won't do is said and the window stays. An
+  agent can't ask for a password or a token this way: that's `laki secret`.
+- *Choices*: up to 6 buttons.
+
+It shows only the agent's own workspace's files (a bot's: its chat's), never an `.env` or a secret's. One window at a time:
+the next comes as you close it. While you type, or with a dialog open, it waits as a card in the corner with *Show*; ⏎
+picks nothing in it, Esc closes it, and the keyboard goes back where it was. At most 8 cards and windows a minute come from all agents together.
+
+**Files to your phone**: `laki phone send <file> --caption "The new login page"` (an agent runs it when you ask, or when it's
+what you wait for and you're away) sends a workspace's file to your phone: into its Telegram topic, and into its Slack
+thread. A picture up to 10 MB shows inline, anything else goes as a file, 50 MB at most. Your reply to it goes to that agent.
+Nothing goes while Do not disturb is on, from a muted workspace, or to a Telegram that gets titles only; text with what looks like a key in it never does.
+
 **Secrets**: an agent that needs a token runs `laki secret "Stripe test key"` (or MCP's `laki_secret`). Its tab then
 needs you: a card under it asks for that, with a masked field. What you type goes to a 0600 file in Laki's data
 folder, one the workspace's sandboxed agents read and can't change (deleted after 24 hours), and the agent gets only the file's path, so the value never enters
@@ -2782,6 +2805,21 @@ click opens what it did (its steps) and its report; beside the title it says *At
 or *Stopped*. *Subagents · n* over the box lists the ones still at work (*Stop* asks Codex to close it), and a Codex turn
 that ends while one of them still works stays running until they're done, as a Claude Code one does. Hiding tool calls
 keeps these rows.
+
+**A limit on subagents**: Settings › Agents & profiles › *Max subagents at once*, for Claude Code and for Codex (empty: the agent's
+own). A profile has its own, and one task too: `laki new app --subagents 2 …`, `laki tab`, a workflow's agent block
+(`subagents: 2`). It counts from the next start of the agent; a setting of your own in a profile's arguments or environment wins.
+
+**Thinking**: the Reader shows what Claude thought before an answer, folded in its place (*Thought for 12 s*); a click opens
+it. A thought comes as it ends, not word by word. Settings › Agents & profiles › *Show thinking* hides them and asks Claude Code for none.
+
+**Codex in the background**: with OpenAI's own models, Codex writes its summary while it works instead of stopping for it
+(Settings › Agents & profiles › *Compact in the background*, on by default). It's a feature Codex still has under development; with
+another provider it compacts as before.
+
+**Web pictures**: a picture from another site in an answer loads when you click it, so nobody learns you read it; the button
+names the site. Settings › Security › *Load web pictures in answers*: *On click* or *Always*. Pictures of your own
+(a workspace's files, its artifacts) show at once.
 
 **MCP Apps**: a Claude Code call of an MCP tool whose server has an app for it (an MCP App: the tool's `ui://` page)
 shows that app under the call, told what it was called with and its result. Laki asks the server for the page itself,
@@ -3220,9 +3258,9 @@ and effort before *Run plan*. `laki_model_stats` gives agents and bots the same 
 
 **Alerts & popups** (a bot's Settings, only from Laki's window): what it may show you on its own, on a wake-up or a
 routine. *Off*: nothing; *Notices only* (the default): notices in Laki and popovers; *Alerts & popups*: alerts over every
-app and popup windows too. 3 an hour at most; when you ask in its chat, it may always. A popup (`laki_popup`, agents'
-too) is a report in Laki: Markdown or HTML (tables, pictures, never a script), a window over the page or a card in its
-corner (always a card while quiet), with up to 6 buttons it waits on. Recording mode shows none from a bot or Laki AI.
+app and popup windows too. 3 an hour at most; when you ask in its chat, it may always. A popup (`laki_show`, agents'
+too: *Shown in Laki*) is a window over the page or a card in its corner (always a card while quiet): files, a report, a
+form, up to 6 buttons it waits on. Recording mode shows none from a bot or Laki AI.
 
 **Entry point** (a bot's Settings): your message to its main chat goes where it belongs before its turn: a task
 already open (one of its threads), a new task (a thread made from it), or its own answer here. A thread you name, or a
@@ -3444,8 +3482,9 @@ review run on under the list, which floats over them as glass, a terminal never)
 *Reset* (type reset to go on). A new install starts with the base fetched from origin before each worktree (*Sync the
 base branch*: Origin's), the row's next-step chip on, memory compaction off until you turn it on (its line names who
 receives the text), no macOS notification as a turn finishes (asks still notify; finishes are in Needs you), and
-Laki's own theme with its orange accent, on a Mac in the *Frosted* design (Layout › *Design*; *System*'s accent color is
-a click away; one from before keeps its own). In a design other than Classic, Schedule, Board and Settings show their
+Laki's own theme with its orange accent, *High* motion and the light under the pointer, on a Mac in the *Frosted* design
+(Layout › *Design*; *System*'s accent color is a click away). One from before gets that design and motion too unless you
+picked another. In a design other than Classic, Schedule, Board and Settings show their
 title large at the top and small in the glass head once you scroll.
 - *General*: the agent new workspaces start with, *Menu bar icon* (Laki's mark in the menu bar with the count and its menu, on by default), *Start Laki at login* (macOS, off by default: Laki starts in the menu bar with no window, so scheduled tasks and reminders run after a restart; the Dock icon or *Open Laki* shows the window. Turning on your first scheduled task asks once), *Global hotkey* (on: ⌃⌥⌘L brings Laki forward from any app; *Record* other keys: two of ⌃ ⌥ ⌘ with a key, or one with Space or an F key, so no app loses its own ⌘K; it says when another app has them; *Screenshot to Laki AI*, on by default (Laki AI answers it): ⌃⌥⌘S, a part of the screen to Laki AI's window with the mic on), *Backup* (*Back up…* writes `laki-backup-<time>.tgz` into a folder you pick: your projects, workspaces and settings, notes and To-dos, specs and brainstorms, workflows, extensions' folders, Laki AI's chats, your prompts and the Review tab's unsent comments, never Laki's keys, tokens, sign-ins, logs or trash; kept turns (Undo and rewind history) stay on this Mac, their history being in each repo; it holds your settings' env values, so keep it safe. *Restore…* takes one, says what changes, then puts it back: what's here goes to `backup-before-restore-<time>` in Laki's data folder first, then Laki restarts and its terminals close; not while agents work, and never one from a newer Laki. *Back up every week* (off until you turn it on; offered once after your first backup, into its folder) makes `laki-weekly-<time>.tgz` in the folder you give once the newest backup there is a week old, keeps the newest 4 of those and never touches anything else in the folder; it shows the last one's date, size and file, and a failure (the folder gone, a full disk) is one notice a day at most), *Sync* (the same settings on two Macs, through a private git repo of yours: *Use this repo* with `owner/name` or a git URL, or *Create on GitHub* (`gh`, private; a public repo is refused). What goes: settings, profiles, prompt templates, workflows and extensions; never this Mac's own (folders, keys and env, sign-ins, remote access and tunnels, where windows sit). When the repo and this Mac both have settings, the first connect asks *Merge both* or *Use the repository's*. It syncs only when you ask: *Sync now*, *Only bring in* (nothing sent) or *Only send* (nothing brought in); it says when your other Mac has new changes. Both Macs changed the same lines: a conflict waits, never resolved on its own: fix its files in the clone it names (in the data folder's `sync`) or *Copy prompt for an agent*, then *Finish sync*, or *Undo the pull*. A value that looks like a secret (a token's shape, a secret-named field) stops it before anything is sent: *Don't send* or *Send anyway*; `laki sync` does the same from a terminal), *Developer* (the `laki` command for any terminal, with links to the CLI reference and the agent skill; *Uninstall Laki…*: the command, the agent skills and the daemon removed in one click, the worktrees and your data only when ticked, then the app to the Trash: [Uninstall](install.md#uninstall)), While a Ship or a workflow run is at work, the Dock icon shows its progress; a PR's ⋯ and a shared tab's *Shared live view* have *Share…*, macOS's Share menu with the link
 - *Notifications* (after General): *Quiet for* [length] *Start* on one line; *macOS notifications* (on by default; also *Turn macOS notifications off/on* in ⌘K; what you mark important comes as a card at the bottom right, over every app and Space, until you answer it anywhere, open it or close its ×: a workspace's asks and finishes (⋯ › Workspace › *Important: cards on screen*), a timer (*Important* in New timer or its menu), a reminder (Calendar's *Important*, `laki remind … --important`)) with a switch for each; an agent's free-text question (no choices) has a Reply field in its notification: what you type goes to that tab; *Cache went cold* (on by default): the Reader's line under a big Claude Code or Codex chat whose prompt cache expired; *Wait for background work* (off by default): a Claude turn that ends while its background shells or tasks still run says *Working in the background* and tells you it's done once they end (20 minutes on, all the same; a failed turn at once), Needs you, the Dock count and phone pushes with it; *Bounce the Dock icon* (on by default): once, when a workspace starts waiting on you and Laki is in the background, never for a muted one or in Do not disturb (unless it's important). *HDR glow* (Labs, Appearance, off unless on; a probe beside it shows whether your display has HDR): on one that has, that glow and the newest Needs you card's ring are drawn brighter than white. *Glow the window's edge when an agent waits* (on for new installs): while an agent in another tab waits for you and Laki is in use, the window's edge glows softly (a thin still line with reduced motion; not in Do not disturb, for a muted or hidden workspace, in a flat look or on a phone). Then a table, a row per event (an agent waits for you, a turn finished, CI keeps failing, a plan limit hit, an agent loops (on), a plan limit at 75, 90 or 95% used, a turn running longer than 30 minutes to 4 hours or your own, a timer ended) and a column per place it tells you (macOS, a card on screen, the phone, the sound): each cell a switch for the setting there is, empty where there is none; *Phone* is a link to Phone pushes until a push is set up. Old links to these under General open here.
@@ -3509,7 +3548,7 @@ title large at the top and small in the glass head once you scroll.
   name, drawn by whichever pack is on, Laki's own where a pack lacks it), *Tabs* (top by default; bottom, under the terminals, or a column left or right of them; a phone
   keeps them on top), *Side panel* (*Right* by default; *Bottom*: Changes, Files, Review and the Preview open under the
   terminals, for a portrait monitor or a narrow window, its top edge dragged for its height, kept apart from its width;
-  *Auto*: under them while the window is taller than wide; terminals and pages stay as they are when it moves), *Motion* (*Low* by default: menus, dialogs and ⌘K
+  *Auto*: under them while the window is taller than wide; terminals and pages stay as they are when it moves), *Motion* (*High* by default, *Low* before 0.100: menus, dialogs and ⌘K
   scale in and fade out, a new row or tab grows in, buttons give when pressed, a workspace that needs you breathes, a
   finished one ticks once; *High*: pages and lists come in too; *Off*: nothing moves, spinners stand still, as with the
   system's *Reduce motion*), *Density* (Compact, Regular or Roomy: the space and the controls' heights; the phone page
@@ -3961,7 +4000,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
       - { command: /bots, description: Your Laki bots, should_escape: false }
   oauth_config:
     scopes:
-      bot: [app_mentions:read, chat:write, commands, files:read, im:history, im:read, im:write, users:read]
+      bot: [app_mentions:read, chat:write, commands, files:read, files:write, im:history, im:read, im:write, users:read]
   settings:
     event_subscriptions:
       bot_events: [app_mention, message.im]
@@ -4489,6 +4528,11 @@ laki pr . 42                                            # attach a PR (URL or nu
 laki pr . --detach                                      # its PR only related, kept off this workspace
 laki pr . --draft                                       # its PR back to a draft (--ready: ready for review)
 laki show "Smoke test evidence" --open "$LAKI_STORAGE_FOLDER/smoke"   # in a tab: a card under it, a button opens it
+laki show --view latest                                 # open it in Laki's window now: the newest screenshot; or a path, or words of a name
+laki show --view before.png --view after.png --compare --choice Keep --choice Redo   # before and after; prints your pick
+laki show "Where to?" --form deploy.json                # a form (a flat JSON Schema): prints what you send as JSON
+laki phone send report.pdf --caption "The totals"       # a file of this workspace to your phone (Telegram, Slack)
+laki tab <tab> --session                                # its chat's session ID and the command that resumes it
 laki preset ls | preset add claude-ask --perm auto | preset set claude-ask --model opus | preset set reviewer --system "Review only" | preset off codex | preset rm …
 laki memory . | memory add . "<a line>" [--mine] | memory rm . <id>   # the project's memory (Project memory)
 laki schedule add app --when "weekdays at 9am" "triage new issues"   # a prompt on repeat

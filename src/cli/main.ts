@@ -30,6 +30,7 @@ import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
+import { resumeCmd } from '../shared/resume.ts'
 import { COMMON, UI, UI_SAMPLES, type UiProblem, type UiType } from '../shared/widgetUi.ts'
 import { ICONS } from '../shared/icons.ts'
 import { STARTER_KINDS } from '../shared/widgetStarters.ts'
@@ -42,14 +43,17 @@ const answers: string[] = [] // --answer block=exit, again and again: a simulate
 const envs: string[] = [] // laki preset's --env KEY=value, again and again
 const tabs: string[] = [] // laki new's --tab, again and again: more tabs in the new workspace (an agent, agent:model, or a command)
 const opens: string[] = [] // laki show's --open <folder|file|url>, again and again
+const views: string[] = [] // F34: and its --view <file|name>
 const choices: string[] = [] // laki alert's --choice, again and again
 const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and again (#7)
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again): to its bot's inbox
 const wsRefs: string[] = [] // laki events' --ws, again and again
-const VALUED = new Set(['schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs', 'offset'])
+// --subagents n: the most subagents the agent runs at once (claude, codex); the daemon checks the number
+const subagentsFlag = (v: unknown) => (v === undefined ? undefined : Number(v))
+const VALUED = new Set(['subagents', 'schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs', 'offset'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['session', 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -108,7 +112,9 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last'].includes(a)) flags[k] = argv[++i] ?? '' // L2, L3: laki bot set's and laki bot chat's
-  else if (!textOnly && args[0] === 'show' && (a === '--open' || a === '--title')) a === '--open' ? opens.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki show's only
+  else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form'].includes(a)) (a === '--title' || a === '--form' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
+  else if (!textOnly && args[0] === 'phone' && a === '--caption') flags.caption = argv[++i] ?? '' // laki phone send's
+  else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover')) flags[k] = true // F34
   else if (!textOnly && ['preset', 'presets'].includes(args[0]) && ['--agent', '--args', '--account', '--env', '--system'].includes(a)) a === '--env' ? envs.push(argv[++i] ?? '') : (flags[k] = argv[++i] ?? '') // laki preset's only
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
   else if (!textOnly && args[0] === 'logs' && ['-n', '-f', '--app', '--grep'].includes(a)) flags[k] = a === '-n' || a === '--grep' ? (argv[++i] ?? '') : true // laki logs' only
@@ -759,7 +765,7 @@ async function main() {
     }
     case 'new': {
       const none = !!flags['no-project'] // No project: a plain folder of its own (<data>/scratch/<name>), the words its prompt
-      if (!rest[0] && !none) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
+      if (!rest[0] && !none) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
       // .: the project of the workspace this tab is in (an agent's /laki:new)
       const v = process.env.LAKI_WORKSPACE ? ((await rpc('state')) as View) : undefined
       const here = rest[0] === '.' && v?.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
@@ -784,6 +790,7 @@ async function main() {
         effort: str('effort'),
         perm: str('perm'), // its permission mode (claude's, codex's); none: its profile's
         fast: flags.fast ? true : undefined,
+        subagents: subagentsFlag(flags.subagents),
         sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined,
         place: k.place,
         vars: k.vars,
@@ -1077,10 +1084,31 @@ async function main() {
       // laki show "<text>" [--open <folder|file|url>…] [--title t]: a card under this tab in Laki, its buttons opening
       // each (a path: absolute, from here)
       const tab = process.env.LAKI_TAB
-      if (!tab) throw new Error('laki show: only in a Laki tab ($LAKI_TAB)')
+      if (views.length || choices.length || flags.form) {
+        // F34: --view opens them in Laki's window now (a path from here, or words of a name), --compare two pictures,
+        // --form <file.json> a form (A45), --choice buttons; those wait, and the answer is printed
+        if (opens.length) throw new Error('laki show: --open (buttons on a card) or --view (open now), not both')
+        const here = views.map(v => (p => (existsSync(p) ? p : v))(resolve(v.replace(/^~(?=\/|$)/, process.env.HOME ?? '~'))))
+        const form = typeof flags.form === 'string' ? readFileSync(flags.form, 'utf8').trim() : undefined // the daemon reads it, and says what's wrong with it
+        type Shown = { shown?: boolean; ask?: string; candidates?: { file: string; at: string }[]; choice?: string; values?: object; value?: unknown; closed?: boolean }
+        const r: Shown = await rpc('popupShow', { files: here, title: flags.title, body: rest.join(' ') || undefined, choices, ...(flags.compare && { compare: true }), ...(flags.popover && { mode: 'popover' }), ...(form && { form }), from: caller() }, ALERT_WAIT + 30_000)
+        if (r.candidates) throw new Error(`${r.ask}:\n${r.candidates.map(c => `  ${c.file}  ${c.at}`).join('\n')}`)
+        if (r.shown) return out(r, 'shown')
+        if (r.choice) return out(r, r.choice)
+        if (r.values || 'value' in r) return out(r, JSON.stringify(r.values ?? r.value))
+        throw new Error(r.closed ? 'the user closed it without an answer' : `no answer in ${ALERT_WAIT / 60_000} minutes`)
+      }
+      if (!tab) throw new Error('laki show: only in a Laki tab ($LAKI_TAB), or with --view <file>')
       const open = opens.map(o => (/^https?:\/\//i.test(o) ? o : resolve(o.replace(/^~(?=\/|$)/, process.env.HOME ?? '~'))))
       const c = await rpc('show', { tab, text: rest.join(' '), title: flags.title, open })
       return out(c, `shown in Laki${c.open.length ? `: ${c.open.map((o: { label: string }) => o.label).join(', ')}` : ''}`)
+    }
+    case 'phone': {
+      // laki phone send <file> [--caption "…"]: a workspace's file to the user's phone (Telegram, Slack), answered there
+      if (rest[0] !== 'send' || !rest[1]) throw new Error('usage: laki phone send <file> [--caption "<words>"]')
+      const at = resolve(rest[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'))
+      const r: { sent: string[]; name: string; failed?: string[] } = await rpc('phoneSend', { path: existsSync(at) ? at : rest[1], caption: [flags.caption, ...rest.slice(2)].filter(x => typeof x === 'string' && x).join(' ') || undefined, from: caller() }, 400_000)
+      return out(r, `${r.name} sent to ${r.sent.join(' and ')}${r.failed?.length ? ` (not to ${r.failed.join('; ')})` : ''}`)
     }
     case 'worker': {
       // laki worker attach <ws> --lead <tab|@name|ws> | detach <ws>: a workspace made by hand handed to a lead (its
@@ -1139,14 +1167,15 @@ async function main() {
       if (sub === 'ls') {
         const v: View = await rpc('state')
         const def = v.settings?.agent
-        const line = (p: Preset) => `${p.name.padEnd(16)}  ${p.agent.padEnd(8)}  ${[[p.model, p.effort, p.perm && `perm ${p.perm}`, p.fast && 'fast', p.sandbox && 'sandbox', p.wrap && 'wrapper sandbox', p.sandbox && p.net && `net ${p.net}`, p.account && `account ${p.account}`, p.system && 'system prompt', p.args, p.cmd, p.env && Object.keys(p.env).map(k => `${k}=…`).join(' ')].filter(Boolean).join(' · '), p.off && '(off)', p.name === def && '(default)'].filter(Boolean).join('  ')}`.trimEnd()
+        const line = (p: Preset) => `${p.name.padEnd(16)}  ${p.agent.padEnd(8)}  ${[[p.model, p.effort, p.perm && `perm ${p.perm}`, p.fast && 'fast', p.subagents && `${p.subagents} subagents`, p.sandbox && 'sandbox', p.wrap && 'wrapper sandbox', p.sandbox && p.net && `net ${p.net}`, p.account && `account ${p.account}`, p.system && 'system prompt', p.args, p.cmd, p.env && Object.keys(p.env).map(k => `${k}=…`).join(' ')].filter(Boolean).join(' · '), p.off && '(off)', p.name === def && '(default)'].filter(Boolean).join('  ')}`.trimEnd()
         return out(v.presets, v.presets.map(line).join('\n'))
       }
       if (!['add', 'set', 'on', 'off', 'rm'].includes(sub)) unknown('preset', sub)
-      if (!name) throw new Error('usage: laki preset [ls] | add|set <name> [--agent claude] [--args "…"] [--model m] [--effort e] [--perm p] [--fast] [--sandbox|--no-sandbox] [--net all|list|off] | on|off|rm <name>')
+      if (!name) throw new Error('usage: laki preset [ls] | add|set <name> [--agent claude] [--args "…"] [--model m] [--effort e] [--perm p] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--net all|list|off] | on|off|rm <name>')
       const set: Record<string, unknown> = {}
       for (const k of ['agent', 'args', 'cmd', 'model', 'effort', 'perm', 'account', 'name', 'net', 'system'] as const) if (typeof flags[k] === 'string') set[k] = flags[k]
       if (flags.fast) set.fast = true
+      if (flags.subagents !== undefined) set.subagents = flags.subagents === '' ? '' : subagentsFlag(flags.subagents)
       if (flags.sandbox || flags['no-sandbox']) set.sandbox = flags.sandbox ? true : null // --no-sandbox: off
       if (flags.wrap || flags['no-wrap']) set.wrap = !!flags.wrap // the macOS wrapper sandbox (shared/wrap.ts)
       const noEq = envs.find(e => !e.includes('='))
@@ -1174,8 +1203,21 @@ async function main() {
       // no --preset then: your default agent, as MCP's laki_new_tab
       const prompt = (flags.prompt as string | undefined) || rest.slice(1).join(' ') || undefined
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined) // a valued flag's
+      // --session: a tab's chat (its id and the command that goes on with it in a plain terminal), nothing opened
+      if (flags.session) {
+        const v: View = await rpc('state')
+        const ref = rest[0] ?? process.env.LAKI_TAB
+        if (!ref) throw new Error('usage: laki tab <tab id|ws[/tab]|@name> --session')
+        const of = (ws: string) => v.tabs.filter(t => t.workspace === ws && t.kind === 'agent')
+        const [w, n] = ref.split('/')
+        const t = v.tabs.find(t => t.id === ref || (t.alias && `@${t.alias}` === ref)) ?? (n ? v.tabs.find(t => t.workspace === (w === '.' ? process.env.LAKI_WORKSPACE : w) && (t.id === n || t.name === n)) : of(ref === '.' ? (process.env.LAKI_WORKSPACE ?? '') : ref)[0])
+        if (!t) throw new Error(`no tab ${ref}: laki ls --json lists them by id`)
+        if (t.kind !== 'agent' || !t.resumeId) throw new Error(`${t.name} has no session ID yet (an agent says it as its first turn starts)`)
+        const cmd = resumeCmd(t, v.settings?.accounts?.find(a => a.id === t.account)?.dir)
+        return out({ tab: t.id, agent: t.preset, session: t.resumeId, ...(cmd && { resume: cmd }), path: v.workspaces.find(x => x.id === t.workspace)?.path }, [t.resumeId, cmd].filter(Boolean).join('\n'))
+      }
       const preset = str('preset') || (prompt && !flags.cmd ? ((await rpc('state')) as View).settings?.agent || 'claude' : undefined)
-      const t = await rpc('tabNew', { ws: rest[0], preset, cmd: str('cmd'), prompt, ...(flags.reuse && { reuse: true }), name: str('name'), model: str('model'), effort: str('effort'), perm: str('perm'), fast: flags.fast ? true : undefined, sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined, caller: caller() }, 150000) // an agent's --cmd, or a prompt into another workspace: the user is asked first
+      const t = await rpc('tabNew', { ws: rest[0], preset, cmd: str('cmd'), prompt, ...(flags.reuse && { reuse: true }), name: str('name'), model: str('model'), effort: str('effort'), perm: str('perm'), fast: flags.fast ? true : undefined, subagents: subagentsFlag(flags.subagents), sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined, caller: caller() }, 150000) // an agent's --cmd, or a prompt into another workspace: the user is asked first
       return out(t, `${t.name} (${t.id})${(t as { reused?: boolean }).reused ? ': reused, the prompt sent to it' : ''}`)
     }
     case 'send': {

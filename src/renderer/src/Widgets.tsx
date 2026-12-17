@@ -6,6 +6,7 @@
 // the daemon's page for it, sandboxed, that talks to the app only in messages: open a link, refresh, the full view,
 // run one of its actions.
 // Only what's on screen is rendered: a folded grid, or a closed dialog, holds nothing.
+import { imageVia } from './webPics'
 import { createPortal } from 'react-dom'
 import { Term } from './Term'
 import { type CSSProperties, type DragEvent as RDrag, type KeyboardEvent as RKey, type MouseEvent, type PointerEvent as RPointer, useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -66,9 +67,7 @@ const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'srcset', 'action', 'for
 // a widget's HTML without scripts, frames, forms, event attributes or URLs that go anywhere but a page (links open in
 // the browser, below) or a data: image
 // L7: the app window loads no picture from elsewhere itself (its CSP); an extension's https ones through the daemon's
-// /img (App sets how, imgKey); none set: dropped
-let viaDaemon: ((url: string) => string) | undefined
-export const imagesVia = (f?: (url: string) => string) => void (viaDaemon = f)
+// /img (webPics.ts imageVia); none set: dropped
 export function clean(html: string): DocumentFragment {
   const t = document.createElement('template')
   t.innerHTML = html
@@ -82,7 +81,7 @@ export function clean(html: string): DocumentFragment {
         const name = a.name.toLowerCase()
         const v = a.value.trim()
         if (name === 'src' && /^https:/i.test(v)) {
-          viaDaemon ? el.setAttribute(a.name, viaDaemon(v)) : el.removeAttribute(a.name)
+          ;(u => (u ? el.setAttribute(a.name, u) : el.removeAttribute(a.name)))(imageVia(v))
           continue
         }
         if (name === 'srcset') {

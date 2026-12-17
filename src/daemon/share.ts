@@ -12,7 +12,7 @@ import { costOf, type CtxLast, type Found, type Goal, type Parts, partsAdd, part
 import { codexRateWindows } from './usage.ts'
 import { SECRETS } from '../shared/secrets.ts'
 
-export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
 
 // #2: a codex subagent (spawn_agent) on its launch's line in the parent's Reader: its thread (from the call's output,
 // else meters.ts' kidsInto matches them in order), its task, its steps (each tool call: the newest KID_STEPS; more: how many
@@ -94,7 +94,7 @@ function toolLine(name: string, input: unknown) {
 export type McpCall = { id: string; server: string; tool: string; input: unknown; at: number; result?: unknown; error?: boolean }
 // a transcript's line as JSON.parse gives it (claude's, codex's, pi's): what chatOf and bgOf read, each field checked
 // where it's used
-type Part = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown; arguments?: unknown }
+type Part = { type?: string; text?: string; thinking?: unknown; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown; arguments?: unknown }
 type Line = { type?: string; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown; call_id?: unknown; output?: unknown } }
 const partsIn = (c: unknown): Part[] => (typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [])
 // #10: claude's WebSearch, Grep and Glob calls not answered yet, by the list they're in (chatOf reads a chat a chunk at a
@@ -119,11 +119,42 @@ export function foundOf(kind: Found['kind'], r: unknown): Omit<Found, 'step'> | 
   for (const f of Array.isArray(o.filenames) ? o.filenames : []) if (typeof f === 'string' && f && !hits.has(f)) hits.set(f, { n: 0 })
   return cut([...hits].map(([path, h]) => ({ path: path.slice(0, 1000), ...(h.line && { line: h.line }), ...(h.n && { n: h.n }) })), {})
 }
-export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: Map<string, McpCall>, ids?: Map<string, number>): Said[] {
+// think: a claude chat's thinking summaries too (settings.thinking), a line of their own (who: think), for the Reader
+// alone: everyone else's reading (sharing, search, the last answer) goes without them (sansThoughts)
+const lineAt = new WeakMap<Said[], number>() // the time of the last line read onto a list: a thought's start
+export function sansThoughts(said: Said[]): Said[] {
+  if (!said.some(x => x.who === 'think')) return said
+  const out: Said[] = []
+  for (const x of said) {
+    if (x.who === 'think') continue
+    const l = out.at(-1)
+    if (!l || l.who !== x.who || (x.who !== 'agent' && x.who !== 'tool') || l.kid || x.kid) {
+      out.push(x)
+      continue
+    }
+    // one run again, as chatOf makes them with no thought between (copies: the Reader's lines stay as they are)
+    const steps = l.text.split('\n').length
+    const fail = (l.fail ?? 0) + (x.fail ?? 0)
+    const found = [...(l.found ?? []), ...(x.found ?? []).map(f => ({ ...f, step: f.step + steps }))]
+    out[out.length - 1] = { ...l, text: `${l.text}${x.who === 'tool' ? '\n' : '\n\n'}${x.text}`, ...((x.end ?? x.at) && { end: x.end ?? x.at }), ...(fail && { fail }), ...(found.length && { found }), ...(x.stopped && { stopped: true as const }) }
+  }
+  return out
+}
+export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: Map<string, McpCall>, ids?: Map<string, number>, think = false): Said[] {
   let at: number | undefined // the line's time
+  // a thought: from the line before it to its own (claude writes one as it ends); two in a row are one
+  const thought = (t: unknown) => {
+    const text = String(t ?? '').trim()
+    if (!text) return // left out by the API: no summary was asked for
+    const was = lineAt.get(out)
+    const took = at && was && at > was ? at - was : 0
+    const last = out.at(-1)
+    if (last?.who === 'think') (last.text += `\n\n${text}`), (last.took = (last.took ?? 0) + took), at && (last.end = at)
+    else out.push({ who: 'think', text, took, ...(at && { at }) })
+  }
   const add = (who: Said['who'], t: unknown) => {
     const text = String(t ?? '').trim()
-    if (who === 'you' && STOPPED.test(text)) return void (out.length && (out[out.length - 1].stopped = true))
+    if (who === 'you' && STOPPED.test(text)) return void (l => l && (l.stopped = true))(out.findLast(x => x.who !== 'think')) // stopped as it thought: the line before
     if (!text || (who === 'you' && NOISE.test(text))) return
     const last = out.at(-1)
     if (last && last.who === who && who !== 'you' && !last.kid) (last.text += (who === 'tool' ? '\n' : '\n\n') + text), at && (last.end = at)
@@ -152,11 +183,13 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
     at = (t => (Number.isFinite(t) ? t : undefined))(Date.parse(String(j.timestamp)))
     if (agent === 'claude') {
       if (j.isSidechain || j.isMeta) continue // a subagent's, or what Laki or a command added
+      if (j.type !== 'user' && j.type !== 'assistant') continue
       if (j.type === 'assistant') spent(j)
       for (const x of partsIn(j.message?.content)) {
         if (j.type === 'user' && x.type === 'text') add('you', x.text)
         else if (j.type === 'user' && x.type === 'image') add('you', '[an image]')
         else if (j.type === 'assistant' && x.type === 'text') add('agent', x.text)
+        else if (j.type === 'assistant' && x.type === 'thinking') think && thought(x.thinking)
         else if (j.type === 'assistant' && x.type === 'tool_use') {
           add('tool', toolLine(String(x.name), x.input))
           if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
@@ -178,6 +211,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
           if (x.is_error) c.error = true
         }
       }
+      if (think && at) lineAt.set(out, at)
     } else if (agent === 'pi') {
       // pi's session file: a message entry each (user, assistant: text, thinking, toolCall; toolResult: isError on its
       // call), the rest (its model, thinking level, compaction) not said. Its tools by name as a claude's are (Bash, Read)

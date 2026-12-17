@@ -6,12 +6,13 @@ import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, 
 import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
-import { Icon, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
+import { Icon, type IconName, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
 import { type Block, ghRefs, type Inline, loneRef, mediaRefs, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
 import { LinkPeek } from './LinkPeek'
 import { hexOf } from './color'
 import type { Peek } from './LinkPeek'
+import { picHost, picLoad, useWebPic } from './webPics'
 
 // a Markdown file as the page it's written to be (markdown.ts' tree, as React nodes: nothing in it is HTML); links
 // open in the browser, images show as links (a preview fetches nothing)
@@ -57,6 +58,9 @@ export const RunCode = createContext<((text: string, same?: boolean) => void) | 
 // with the file's icon; a click opens it in the app at its line, ⌘-click in the editor. Whoever provides it (the Reader)
 // knows the files: has gives the path in the workspace, or nothing
 export const FileRefs = createContext<{ has: (p: string) => string | undefined; open: (path: string, line?: number, editor?: boolean) => void; tip?: string /* what a click and ⌘-click do there */ } | undefined>(undefined)
+// a file's icon by what it is, before its name in an answer
+const KINDS: [RegExp, IconName][] = [[/\.(png|jpe?g|gif|webp|svg|avif|heic|ico)$/i, 'fileImage'], [/\.(mp4|webm|mov|m4v)$/i, 'film'], [/\.(md|markdown|mdx|txt|pdf|docx?|rtf)$/i, 'fileText'], [/\.(csv|tsv|xlsx?)$/i, 'table'], [/\.(zip|t?gz|tar|dmg|7z)$/i, 'fileZip'], [/\.(tsx?|jsx?|mjs|cjs|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|cs|php|sh|zsh|sql|css|scss|html?|vue|svelte|json|ya?ml|toml)$/i, 'fileCode']]
+const fileKind = (path: string): IconName => KINDS.find(([re]) => re.test(path))?.[1] ?? 'file'
 function FileRef({ text, kids, code }: { text: string; kids?: React.ReactNode; code?: boolean }) {
   const refs = useContext(FileRefs)
   const at = pathAt(text)
@@ -65,7 +69,7 @@ function FileRef({ text, kids, code }: { text: string; kids?: React.ReactNode; c
   if (!path) return kids ? <a data-tip={text} onClick={e => e.preventDefault()}>{kids}</a> : <>{shown}</> // a relative link: shown, not followed
   return (
     <a className="md-file" href="#" data-tip={`${path}${at.line ? `:${at.line}` : ''} · ${refs!.tip ?? 'click: open it here · ⌘-click: in your editor'}`} onClick={e => (e.preventDefault(), refs!.open(path, at.line, e.metaKey))}>
-      <Icon name="file" size={11} />
+      <Icon name={fileKind(path)} size={11} />
       {shown}
     </a>
   )
@@ -265,10 +269,30 @@ export function linkify(s: string): React.ReactNode[] {
 // a web link; where the chat pins links (the Reader: PinLink), a pin beside it on hover keeps it first in its
 // workspace's Links (linkPin)
 export const PinLink = createContext<((url: string, title: string) => void) | undefined>(undefined)
+// a picture from another site in an answer: a box that says where it's from, the picture at a click (webPics.ts), in
+// the link it's in too (a badge: the click loads it, the next one follows the link). Elsewhere (a file's preview, a PR's
+// text), and one Laki can't load (http, an older daemon): its link, as before
+function WebPic({ src, alt }: { src: string; alt: string }) {
+  const pic = useWebPic(src)
+  const chat = useContext(InChat)
+  const linked = useContext(InLink)
+  const [gone, setGone] = useState('') // the address it failed at
+  const url = chat && gone !== pic.src ? pic.src : ''
+  if (!url) return linked ? <>🖼 {alt || 'image'}</> : <WebLink href={src} kids={`🖼 ${alt || 'image'}`} title={alt} />
+  if (pic.on) return <img className="md-pic" src={url} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setGone(url)} />
+  return (
+    <button type="button" className="md-pic-ask" data-tip={src} onClick={e => (e.preventDefault(), e.stopPropagation(), picLoad(src))}>
+      <Icon name="image" size={12} /> Load picture · {picHost(src)}{alt && <span className="md-pic-alt">{alt}</span>}
+    </button>
+  )
+}
+const InLink = createContext(false)
 function WebLink({ href, kids, title }: { href: string; kids: React.ReactNode; title?: string }) {
   const pin = useContext(PinLink)
+  const chat = useContext(InChat)
   const a = (
     <a href={href} data-tip={href} onClick={e => (e.preventDefault(), openExternal(href))}>
+      {chat && /^https?:/i.test(href) && <Icon name="globe" size={11} />}
       {kids}
     </a>
   )
@@ -528,7 +552,8 @@ function mdInline(x: Inline, k: number): React.ReactNode {
       const href = x.t === 'a' ? x.href : x.src
       const web = /^(https?:|mailto:|laki:)/i.test(href) // a relative one is a file of the repo: opened where the chat knows the files, else shown, not followed; laki://: in the app
       // a link's own words: no file links in them (a click would open the file, then follow this link too)
-      const kids = x.t === 'a' ? <FileRefs.Provider value={undefined}><GhRepo.Provider value={undefined}>{x.kids.map(mdInline)}</GhRepo.Provider></FileRefs.Provider> : `🖼 ${x.alt || 'image'}`
+      const kids = x.t === 'a' ? <FileRefs.Provider value={undefined}><GhRepo.Provider value={undefined}><InLink.Provider value>{x.kids.map(mdInline)}</InLink.Provider></GhRepo.Provider></FileRefs.Provider> : `🖼 ${x.alt || 'image'}`
+      if (x.t === 'img' && /^https?:/i.test(href)) return <WebPic key={k} src={href} alt={x.alt} />
       if (!web && x.t === 'a' && pathAt(href)) return <FileRef key={k} text={href} kids={kids} />
       if (web) return webLink(href, k, kids, x.t === 'a' ? plain(x.kids) : x.alt)
       return (

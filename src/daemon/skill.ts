@@ -181,7 +181,11 @@ ${STORAGE_NOTE}
 
 Something for the user to look at (a folder of screenshots, a report, a page you started): \`laki show "<what it is>"
 --open <folder|file|url>\` (4 at most) puts a card under your tab in Laki with a button each, instead of asking them to
-run \`open …\`. Nothing opens until they click.
+run \`open …\`. Nothing opens until they click. They asked to see it: \`laki show --view <file|name>\` (MCP:
+\`laki_show\`) opens it in Laki at once (\`--view latest\`: your newest screenshot; two with \`--compare\`: before and
+after); \`--choice\` and \`--form\` wait for their answer. When it lists several files, ask them which.
+They are away from the Mac: \`laki phone send <file> --caption "…"\` sends one file to their phone (Telegram, Slack); a
+reply there comes to you.
 
 ## Show it as UI in your answer
 
@@ -216,7 +220,8 @@ it small; your words say the same, for a terminal.
   Something they should see in Laki but not over every app (another session is ready, a heads-up for a session not
   yours): \`laki notice "<text>" --to <workspace>[/<tab>]|@name\` puts a card at the bottom right of Laki's window,
   whatever page is open; its Open goes to that session. \`--choice\` waits for a pick, as with laki alert.
-  \`laki show\` is a card under your own tab, its buttons opening a file, folder or page.
+  \`laki show\` is a card under your own tab, its buttons opening a file, folder or page; with \`--view\` it opens in
+  Laki's window now. \`laki guide show\`: a live page, a form or a table in that window.
 
 ## Bots
 

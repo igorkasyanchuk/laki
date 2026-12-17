@@ -6,8 +6,9 @@
 // tab, or the × on its strip, calls it off. The message goes as Laki's own sends do (queue.ts: behind its turn, a
 // queue, a held turn, a spend cap), and none in Safe mode: it waits till you leave it
 import { fenced, untrusted } from '../shared/fence.ts'
-import { type PR, type Tab, type WakeOn, type Workspace, wsShown } from '../shared/types.ts'
+import { HIDDEN, type PR, type Tab, type WakeOn, type Workspace, wsShown } from '../shared/types.ts'
 import { agentTab, changed, checks, findWs, git, log, prOf, resolveTarget, rtOf, save, send, sessions, state, tabsOf, tracked, wsLog } from './core.ts'
+import { inRig } from './dir.ts'
 import { riskGate } from './phone.ts'
 import { scanPRs } from './pr.ts'
 import { asleep } from './resources.ts'
@@ -19,6 +20,10 @@ const SCAN_MS = 60_000 // its PR looked at again while an agent waits on it, the
 const PR_UNTIL = ['checks', 'merged', 'review'] as const
 const revOf = (pr: PR) => JSON.stringify([pr.approved ?? [], pr.changes ?? []])
 const NO_CHECKS = Math.min(600_000, WAKE_TTL / 4) // a PR with not one check this long after: it has none
+// a message that couldn't go (its host offline for a moment): tried again after each of these, then given up, and logged
+const RETRY_MS = (process.env.LAKI_WAKE_RETRY_MS ?? '15000,60000,180000').split(',').map(Number)
+let fails = inRig() ? Number(process.env.LAKI_TEST_WAKE_FAILS) || 0 : 0 // a test's: so many of them fail first
+const UNSEEN = new RegExp(HIDDEN.source, 'gu')
 const name = (ws: Workspace) => JSON.stringify(wsShown(ws).replace(/\s+/g, ' ').slice(0, 80))
 
 type Came = { said: string; more?: string }
@@ -94,7 +99,7 @@ export async function wakeOn(p: { tab?: unknown; until?: unknown; text?: unknown
   }
   const already = came(w, ws)
   if (already) return { met: already.said }
-  const said = typeof p.text === 'string' ? p.text.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
+  const said = typeof p.text === 'string' ? p.text.replace(/\s+/g, ' ').replace(UNSEEN, '').trim().slice(0, 120) : '' // S49: nothing in it you wouldn't see on its strip
   w.text = said || says(w)
   tab.wakeOn = w
   ws.waitingOn = { text: w.text, at: w.at, wake: true }
@@ -110,6 +115,9 @@ export function wakeOff(id: string) {
 }
 
 const scanned = new Map<string, number>()
+// what came of a wait whose message couldn't go yet: how often it was tried, when next (memory only: after a restart
+// it's read and tried anew)
+const tries = new WeakMap<WakeOn, { c?: Came; n: number; at: number }>()
 // main.ts, every few seconds
 export function wakeTick(now = Date.now()) {
   if (safeOn()) return
@@ -123,24 +131,36 @@ export function wakeTick(now = Date.now()) {
       over(tab)
       continue
     }
-    const c = came(w, ws)
+    const again = tries.get(w)
+    if (again && now < again.at) continue
+    const c = again ? again.c : came(w, ws)
     const late = !c && now - w.at > WAKE_TTL
-    if (!c && !late) {
+    if (!c && !late && !again) {
       if (w.pr !== undefined && now - (scanned.get(ws.id) ?? w.at) >= SCAN_MS) look.add(ws.id), scanned.set(ws.id, now)
       continue
     }
-    over(tab)
     const s = sessions.get(tab.id)
     if ((!s || s.exited) && !asleep.has(tab.id)) {
+      over(tab)
       wsLog(ws, `${tab.name} isn't running: not woken for ${says(w)}`)
       continue
     }
-    const note = w.text === says(w) ? '' : ` (you noted: ${w.text})`
+    // its own note, as data under Laki's words (S49): what it wrote, or was made to write, never reads as Laki's
+    const note = w.text === says(w) ? '' : `\n${untrusted('Your note from when you began to wait')}\n${fenced(w.text)}`
     try {
-      send({ target: tab.id, whenIdle: true, text: c ? `[Laki] ${c.said}: what you waited on${note}. Go on.${c.more ? `\n${untrusted('Names from GitHub')}\n${fenced(c.more)}` : ''}` : `[Laki] Timed out waiting for ${says(w)}: nothing in ${Math.round(WAKE_TTL / 3_600_000)} hours${note}.` })
+      if (fails-- > 0) throw new Error('its host is offline')
+      send({ target: tab.id, whenIdle: true, text: c ? `[Laki] ${c.said}: what you waited on. Go on.${note}${c.more ? `\n${untrusted('Names from GitHub')}\n${fenced(c.more)}` : ''}` : `[Laki] Timed out waiting for ${says(w)}: nothing in ${Math.round(WAKE_TTL / 3_600_000)} hours.${note}` })
+      over(tab) // only now: a send that failed is tried again
       wsLog(ws, `${tab.name} woken: ${c ? c.said : `timed out waiting for ${says(w)}`}`)
     } catch (e) {
-      log(`wait-on ${tab.id}: ${(e as Error).message}`)
+      const n = again?.n ?? 0
+      log(`wait-on ${tab.id}: ${(e as Error).message}${n < RETRY_MS.length ? `, tried again in ${Math.round(RETRY_MS[n] / 1000)} s` : ''}`)
+      if (n < RETRY_MS.length) {
+        tries.set(w, { c, n: n + 1, at: now + RETRY_MS[n] })
+        continue
+      }
+      over(tab)
+      wsLog(ws, `${tab.name} not woken for ${says(w)}: its message couldn't go (${(e as Error).message}), ${n + 1} tries`)
     }
   }
   if (look.size) void scanPRs(false, look).catch(e => log(`wait-on: its PR's scan: ${(e as Error).message}`))

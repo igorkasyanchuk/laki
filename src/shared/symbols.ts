@@ -20,6 +20,18 @@ export function symbolAt(line: string, i: number): string | undefined {
   return name.length > 1 && name.length <= 120 && !/^\d/.test(name) && /[\p{L}]/u.test(name) ? name : undefined
 }
 
+// each path by its name, with as many of its folders as tell it from the others of that name (daemon/index.ts beside
+// main/index.ts): the whole path when nothing shorter does
+export function shortPaths(paths: string[]): Map<string, string> {
+  const all = [...new Set(paths)]
+  const tail = (p: string, n: number) => p.split('/').slice(-n).join('/')
+  return new Map(all.map(p => {
+    let n = 1
+    while (n < p.split('/').length && all.some(q => q !== p && tail(q, n) === tail(p, n))) n++
+    return [p, tail(p, n)]
+  }))
+}
+
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WORDS = 'function\\*?|const|let|var|val|class|interface|type|def|fn|fun|func|struct|enum|trait|protocol|module|namespace|record|object'
 // a line that declares name: one of WORDS before it (Go's receiver, Ruby's self. and Rust's mut between), never in a comment

@@ -47,6 +47,7 @@ export const GATES: Record<string, Gate> = {
   accountAdd: { who: 'from', agent: { no: "add or sign in to one of the user's accounts" }, remote: 'no' },
   accountLogin: { who: 'from', agent: { no: "add or sign in to one of the user's accounts" }, remote: 'no' },
   accountToken: { who: 'from', agent: { no: "set a claude account's sign-in token (the user's)" }, remote: 'no' },
+  accountTokenTest: { who: 'from', agent: { no: "test a claude account's sign-in (it asks claude on the user's plan)" }, remote: 'no' },
   accountRm: { who: 'from', agent: { no: "remove one of the user's accounts (its sign-in goes with it)" }, remote: 'no' },
   accountSet: { who: 'from', agent: { no: "rename one of the user's accounts" }, remote: 'no' },
   accounts: { who: 'open', agent: 'ok', remote: 'answer', read: true },
@@ -92,6 +93,8 @@ export const GATES: Record<string, Gate> = {
   alertShow: { who: 'from', agent: 'ok', remote: 'full' },
   popupShow: { who: 'from', agent: 'ok', remote: 'full' }, // A20: laki_popup (alerts.ts' rates, a bot's Alerts & popups)
   popupAnswer: { who: 'from', agent: { no: "answer the user's popup (they pick on it)" }, remote: 'answer' },
+  phoneSend: { who: 'from', agent: 'ok', remote: 'no' }, // its own workspace's files, the user's own phone (phoneFile.ts)
+  popupFile: { who: 'from', agent: { no: "read what a popup shows (the user's window does)" }, remote: 'answer', read: true }, // F34
   answer: { who: 'from', agent: { no: "answer an agent's question" }, remote: 'answer', telegram: 'answer' },
   apps: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   laterAdd: { who: 'from', agent: { no: "send a message later (the user does, with ⌘L)" }, remote: 'answer' }, // later.ts; a phone's as a send's (main.ts ANSWER_SAYS)
@@ -675,11 +678,19 @@ export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projec
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
-export const AGENT_SETTINGS_NO = new Set('agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
+export const AGENT_SETTINGS_NO = new Set('subagents codexCompact thinking webPics \
+agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter webhook inHooks continueOnError todoNudge selReplies riskHold bgHold coldHint outProxy allowHeadless longTurn costWarn cap dayCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
 keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
 // remote access's page (a phone): what it needs from there, not what outlives its session or opens Laki wider (M4):
 // outProxy: where Laki's own requests go (a proxy there reads them); allowHeadless: secrets kept plain in the Keychain
-export const REMOTE_KEYS = /^(backup.*|touchId|mcp|remote.*|webhook|inHooks|widgetDirs|widgetDev|presets|env|tunnel|customCss|editorCmd|editors|aiEndpoint|allowOn|allowKey|denyOn|denyKey|talkOn|talkKey|talkCards|talkConvo|talkHold|tgAi|sandboxNew|hideSecrets|hideSecretsAsked|ptyHostAsked|termShell|outProxy|allowHeadless)$/ // settings it may send back unchanged (Settings saves them all), not change; customCss: every window's look (it could hide or fake a button); editorCmd, editors: what Open in editor (⌘E) runs; allowOn, allowKey, denyOn, denyKey, talkOn, talkKey: the global keys that answer the newest ask from any app (one bound to a key you press for something else approves for you); talkCards: the talk key answering the cards on screen; talkHold: holding Right Option opens the mic from any app; tgAi: Laki AI's backend from Telegram (mac: full access); sandboxNew: the default profiles' sandbox; hideSecrets: what agents get of Laki's environment
+// settings it may send back unchanged (Settings saves them all), not change; customCss: every window's look (it could
+// hide or fake a button); editorCmd, editors: what Open in editor (⌘E) runs; allowOn, allowKey, denyOn, denyKey,
+// talkOn, talkKey: the global keys that answer the newest ask from any app (one bound to a key you press for
+// something else approves for you); talkCards: the talk key answering the cards on screen; talkHold: holding Right
+// Option opens the mic from any app; tgAi: Laki AI's backend from Telegram (mac: full access); sandboxNew: the
+// default profiles' sandbox; webPics: pictures from other sites loading by themselves; hideSecrets: what agents get
+// of Laki's environment
+export const REMOTE_KEYS = /^(backup.*|touchId|mcp|remote.*|webhook|inHooks|widgetDirs|widgetDev|presets|env|tunnel|customCss|editorCmd|editors|aiEndpoint|allowOn|allowKey|denyOn|denyKey|talkOn|talkKey|talkCards|talkConvo|talkHold|tgAi|sandboxNew|hideSecrets|hideSecretsAsked|ptyHostAsked|termShell|outProxy|allowHeadless|webPics)$/

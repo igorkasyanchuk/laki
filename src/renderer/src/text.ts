@@ -1113,7 +1113,7 @@ export function retryText(r: NonNullable<TabView['retry']>, now = Date.now()) {
 // either way
 // #2: a codex subagent's launch (the daemon's share.ts Kid): its task, its steps, its report, how it ended (none: at work)
 export type ReaderKid = { id: string; task: string; steps: string[]; more?: number; report?: string; end?: 'done' | 'failed' | 'stopped' }
-export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
+export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
 // a turn's cost, about: $0.21, a small one $0.0040; none: nothing
 const usd = (n?: number) => (n ? (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`) : '')
 // F6: a message's time: today's as 14:02, an older one's with its day (9 Nov 14:02; another year's with the year)
@@ -1174,6 +1174,7 @@ export const isPage = (path: string) => /\.html?$/i.test(path) // View as page: 
 export function readerShown(said: ReaderLine[], tools: 'ok' | 'final' | undefined, running: boolean) {
   return said.map((x, i) => {
     if (!tools || x.who === 'you' || x.who === 'new' || x.who === 'screen' || (running && i === said.length - 1)) return true
+    if (x.who === 'think') return false // a thought goes with its steps; the last one, at work, shows (above)
     if (x.who === 'tool') return (tools === 'ok' && !!x.fail) || !!x.stopped || !!x.kid // stopped: its Stopped line with it; kid: a subagent's launch, always
     const next = said[i + 1]
     return tools === 'ok' || !next || next.who === 'you' || next.who === 'new'

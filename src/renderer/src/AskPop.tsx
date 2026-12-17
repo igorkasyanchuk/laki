@@ -46,9 +46,14 @@ function AskPop({ t, at, call, onClose, onOpen, onFail }: { t: TabView; at: DOMR
     const left = Math.max(8, Math.min(at.left - 8, window.innerWidth - el.offsetWidth - 8))
     el.style.left = `${left}px`
     el.style.setProperty('--ox', `${at.left + at.width / 2 - left}px`)
-    el.style.bottom = `${Math.max(8, window.innerHeight - at.top + 6)}px`
-    el.style.maxHeight = `${Math.max(200, at.top - 48)}px` // a long ask scrolls in it, its head and Open tab in sight
-  })
+    // over the row it's for, as ever; under it when there's more room there (a bot's strip near the top): its head, with
+    // Open tab, is never past the window's edge. A long ask scrolls in what's left
+    const under = at.top - 48 < 240 && window.innerHeight - at.bottom > at.top
+    el.style.setProperty('--oy', under ? '0px' : '100%')
+    el.style.top = under ? `${at.bottom + 6}px` : ''
+    el.style.bottom = under ? '' : `${Math.max(8, window.innerHeight - at.top + 6)}px`
+    el.style.maxHeight = `${Math.max(120, under ? window.innerHeight - at.bottom - 14 : at.top - 48)}px`
+  }, [at, a.question]) // not each render: a timer's tick isn't a move
   return (
     <Backdrop onClose={onClose}>
       <div className="tunnel-pop bg-pop ask-pop" ref={box} tabIndex={-1} role="dialog" aria-label={`${t.name} asks`} onKeyDown={e => !(e.target as Element).closest('.say-why') && void why.key(e)}>

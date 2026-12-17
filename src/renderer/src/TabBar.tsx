@@ -96,6 +96,7 @@ export function tabTip(ts: TabView[], o: TabTipOf) {
       t.queue?.length && `Queued: ${t.queue.length}, sent as its turn ends`,
       t.runs && `Runs: ${t.runs} in it (its status read off the screen)`,
       t.alias && `Alias: @${t.alias}, how other agents reach it (laki ask, laki send)`,
+      t.kind === 'agent' && t.resumeId && `Session: ${t.resumeId}`,
       t.share && `Shared: a live view${t.share.until ? `, ${timeLeft(t.share.until)} left` : ''} (right click: its link, stop)`,
     ].filter((x): x is string => typeof x === 'string')
   const one = ts.length === 1

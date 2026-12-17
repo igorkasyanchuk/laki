@@ -572,7 +572,7 @@ export async function flowStart(o: Start) {
     const ag = agentOf(b.agent)
     if (isAgent(ag))
       try {
-        modelCheck(ag, b.model, b.effort, permOf(wf, b, ag), b.fast)
+        modelCheck(ag, b.model, b.effort, permOf(wf, b, ag), b.fast, undefined, b.subagents)
         await modelKnown(ag, b.model || profileOf(b.agent)?.model?.trim(), pick ?? { path: proj.path, project: proj.id, host: proj.host }, b.agent) // opencode's: one it doesn't know would start on its last used model
       } catch (e) {
         throw new Error(`${wf.name} can't run: ${blockName(b)}: ${(e as Error).message}`)
@@ -1160,7 +1160,7 @@ function agent(r: FlowRun, b: Block) {
     queued = !!send(tab.id, prompt).queued // after the turn under way: until it's typed in, a turn's end isn't ours
     say(r, `${blockName(b)}: to ${tab.name}${queued ? ' (queued: it was busy)' : ''}${action ? ` · ${action.name}` : ''}`, prompt)
   } else {
-    tab = addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast, forkOf, name: key === `run:${preset}` ? undefined : blockName(b), agent: r.by, ...cause(r) })
+    tab = addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast, subagents: b.subagents, forkOf, name: key === `run:${preset}` ? undefined : blockName(b), agent: r.by, ...cause(r) })
     const mode = permWords(perm ?? profileOf(preset)?.perm, fast ?? profileOf(preset)?.fast, ag)
     // R8: over a spend cap its prompt waits in the new tab's queue (core's spawnTab), as one sent to a busy tab does
     // (the block's timeout starts once it's typed in: agentTick)
@@ -1542,7 +1542,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
       const same = chat !== undefined ? alive(at[b.id]) : undefined // back after a restart: its own tab
       const finish = !!same && !!chat && same.resumeId === chat // and the chat that has the prompt: a short line, no new turn
       if (!finish && r.turns >= (r.flow.turns ?? TURNS)) return ok({ exit: 'error', why: `${r.turns} agent turns in this run`, vars: {} })
-      const tab = same ?? addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast: b.fast || undefined, name: blockName(b), agent: r.by, ...cause(r) })
+      const tab = same ?? addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast: b.fast || undefined, subagents: b.subagents, name: blockName(b), agent: r.by, ...cause(r) })
       tab.flow = r.id
       r.tabs[b.id] = at[b.id] = tab.id
       save() // its tab in the run's record before anything else: a restart finds it

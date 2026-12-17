@@ -35,7 +35,7 @@ const writeLinks = (dir: string, ls: Kept[]) => writeAtomic(join(dir, LINKS), `$
 // the view's: newest first, each with a key of its own (path: link:<url>, the gallery's and Info's)
 const viewOf = (ls: Kept[]): Link[] => ls.map(l => ({ path: `link:${l.url}`, url: l.url, title: l.title, at: l.at, ...(l.pin && { pin: true as const }) })).sort((a, b) => +!!b.pin - +!!a.pin || b.at - a.at) // pinned first
 // the files under dir (relative paths), hidden files and folders left out
-const walkFiles = async (dir: string, rel = ''): Promise<string[]> => {
+export const walkFiles = async (dir: string, rel = ''): Promise<string[]> => {
   const out: string[] = []
   for (const e of await readdir(join(dir, rel), { withFileTypes: true }).catch(() => [])) {
     if (e.name.startsWith('.')) continue

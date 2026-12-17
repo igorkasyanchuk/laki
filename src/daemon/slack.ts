@@ -4,8 +4,8 @@
 // a log or an error (scrub). Only paired Slack users count (a DM "pair <code>" while Settings shows a code); anyone else
 // is told once and refused (logged). Its level is Telegram's Answer (main.ts slackHooks.call): an agent's ask as a card
 // (Allow, Deny: an always-allow choice or a risky command opens Laki instead), "Name: task" in a DM or a mention to that
-// bot (its answer in the same thread), /bots, a file sent with a task (Telegram's way: in, never out). A turn's end
-// only with Progress on (off by default)
+// bot (its answer in the same thread), /bots, a file sent with a task, and an agent's own (laki phone send: slackFile).
+// A turn's end only with Progress on (off by default)
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { join } from 'node:path'
 import WebSocket from 'ws'
@@ -14,6 +14,7 @@ import type { Slack, SlackView } from '../shared/types.ts'
 import { changed, fileSave, imageSave, log, save, state } from './core.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
+import type { PhoneFile } from './phoneFile.ts'
 import { pushText, type Push } from './push.ts'
 import { redact } from './share.ts'
 
@@ -42,7 +43,8 @@ async function api<R = Record<string, unknown>>(method: string, body: object, k:
   if (!t) throw new Error('no Slack app yet: its tokens in Settings › Telegram › Slack')
   let res: Response
   try {
-    res = await fetch(`${API()}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${t}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000), redirect: 'error' })
+    const form = body instanceof URLSearchParams // what Slack takes as a form only
+    res = await fetch(`${API()}/${method}`, { method: 'POST', headers: { ...(!form && { 'content-type': 'application/json; charset=utf-8' }), authorization: `Bearer ${t}` }, body: form ? body : JSON.stringify(body), signal: AbortSignal.timeout(15_000), redirect: 'error' })
   } catch (e) {
     throw new Error(slackScrub(`Slack didn't answer (${(e as Error).message})`))
   }
@@ -82,7 +84,42 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
       log(`slack: a push to ${u.id}: ${slackScrub((e as Error).message)}`)
     }
   }
+  const ws = state.tabs.find(t => t.id === p.tab)?.workspace
+  if (ws && refs.length) last.set(ws, refs)
   return refs
+}
+// an agent's file (phoneFile.ts), to each paired user: in the thread of its workspace's last push there, else of a line
+// that says who it's from (Slack's external upload: an address, the bytes, then it's shared). A reply in that thread goes
+// to the agent (message). ponytail: both maps in memory: after a restart a reply there asks for a bot's name
+const last = new Map<string, SlackRef[]>() // a workspace's newest push
+const threads = new Map<string, string>() // channel:ts → the tab whose file is in it
+const uploadOk = (u: string) => (URL.canParse(u) && (x => x.protocol === 'https:' && /(^|\.)slack\.com$/.test(x.hostname))(new URL(u))) || (API() !== 'https://slack.com/api' && u.startsWith(API().replace(/\/api$/, '/')))
+export async function slackFile(f: PhoneFile) {
+  const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') // no <!channel>, no link dressed up
+  const head = `${f.caption ? `${plain(f.caption)}\n` : ''}_${plain(f.who)}_`
+  let went = 0
+  let bad: Error | undefined
+  for (const u of state.slack?.users ?? [])
+    try {
+      const channel = await dmOf(u.id)
+      dms.set(u.id, channel)
+      const ref = last.get(f.ws)?.find(r => r.channel === channel)
+      const ts = ref?.ts ?? (await say(channel, `${head}\n${plain(f.name)}`)).ts
+      // an address each: a file is shared once
+      const up = await api<{ upload_url?: string; file_id?: string }>('files.getUploadURLExternal', new URLSearchParams({ filename: f.name, length: String(f.data.length) }))
+      if (!up.file_id || !uploadOk(String(up.upload_url ?? ''))) throw new Error('Slack gave no address to upload it to')
+      const res = await fetch(up.upload_url!, { method: 'POST', body: new Uint8Array(f.data), signal: AbortSignal.timeout(180_000), redirect: 'error' })
+      if (!res.ok) throw new Error(`Slack didn't take the file (${res.status})`)
+      await api('files.completeUploadExternal', { files: [{ id: up.file_id, title: f.name }], channel_id: channel, ...(ts && { thread_ts: ts }), ...(ref && { initial_comment: head }) })
+      if (ts && f.tab) threads.set(`${channel}:${ts}`, f.tab)
+      if (threads.size > 500) threads.delete(threads.keys().next().value!)
+      went++
+    } catch (e) {
+      const m = slackScrub((e as Error).message)
+      bad = new Error(/missing_scope/.test(m) ? "the app may not send files yet: add files:write under OAuth & Permissions at api.slack.com, then install it again" : m)
+      log(`slack: a file to ${u.id}: ${m}`)
+    }
+  if (!went) throw bad ?? new Error('nobody is paired')
 }
 // an ask answered (said: what was picked) or gone: each card says so, its buttons gone
 export function slackDone(refs: SlackRef[], p: Push, said: string) {
@@ -218,6 +255,12 @@ async function message(ev: Ev) {
   // a reply in an ask's card's thread (M14): its no, with these words; a held turn's (M12): keep
   const card = ev.thread_ts ? slackHooks.card?.(channel, ev.thread_ts) : undefined
   if (card) return void (await card(text).then(r => quiet(say(channel, r, thread)), e => quiet(say(channel, `Not done: ${slackScrub((e as Error).message)}`, thread))))
+  // a reply under an agent's file: that agent's, once its turn ends
+  const tab = ev.thread_ts ? threads.get(`${channel}:${ev.thread_ts}`) : undefined
+  if (tab && state.tabs.some(t => t.id === tab) && (text || ev.files?.length)) {
+    const words = async () => [text, ...(await Promise.all((ev.files ?? []).slice(0, 5).map(fileIn))).map(p => p.path)].filter(Boolean).join('\n')
+    return void (await words().then(t => slackHooks.call?.('send', { target: tab, text: t, whenIdle: true })).then(() => quiet(say(channel, `_Sent to ${state.tabs.find(t => t.id === tab)?.name ?? 'it'}._`, thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
+  }
   const b = botNamed(text)
   if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))
   if (!slackHooks.ai) return

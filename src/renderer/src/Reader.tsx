@@ -69,7 +69,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
 // the agents whose chats Laki reads (meters.ts' tailOf)
 export const readable = (t?: TabView) => !!t && t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi' || t.preset === 'acp') // acp: an ACP agent's (Labs), the Reader only; pi: its session file (share.ts chatOf)
 // Settings › Appearance's: which tool calls show (text.ts readerShown), and whether sending scrolls to the latest (on unless false)
-export type ReaderLook = { tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean; quick?: unknown /* settings.selReplies */ } // times: F6, on unless false; cold: C4's line, on unless false
+export type ReaderLook = { thoughts?: boolean /* settings.thinking: a chat's thoughts shown (unset: yes) */; tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean; quick?: unknown /* settings.selReplies */ } // times: F6, on unless false; cold: C4's line, on unless false
 
 // a running claude's permission modes (the chip, a tab's menu): the one on ticked, Bypass red, and greyed with why when it can't be had
 export const modeItems = (tab: TabView, set: (mode: string) => unknown): MenuItem[] =>
@@ -414,7 +414,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         <Icon name="cornerUpRight" size={12} /> Laki nudged it: {nudgeSaid(x.text)}
       </div>
     ) : x.who === 'you' ? (
-      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && i === said!.length - 1 ? () => (setText(x.text), box.current?.focus()) : undefined}>
+      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && said!.slice(i + 1).every(y => y.who === 'think') ? () => (setText(x.text), box.current?.focus()) : undefined}>
         {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
         <UserMsgActions text={x.text} onEdit={() => setText(typedOf(x.text))} onResend={() => api.send(tab.id, x.text)} busy={running} />
       </You>
@@ -422,6 +422,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">
         New session
       </div>
+    ) : x.who === 'think' ? (
+      <Thought key={i} i={i} text={x.text} took={x.took} />
     ) : x.kid ? (
       <KidRow key={i} i={i} kid={x.kid} live={tab.status !== 'exited'} />
     ) : x.who === 'tool' ? (
@@ -473,6 +475,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const late: TurnMark[] = []
   if (api.turnChips) for (const m of tab.marks ?? []) (i => (i < 0 ? late.push(m) : chipsAt.set(i, [...(chipsAt.get(i) ?? []), m])))(said?.findIndex(x => x.who === 'you' && (x.at ?? 0) > m.at) ?? -1)
   said?.forEach((x, i) => {
+    if (x.who === 'think' && look.thoughts === false) return // from before it was off
     if (chipsAt.has(i)) (flush(), rows.push(<div key={`m${i}`} className="rd-marks">{api.turnChips!(tab, chipsAt.get(i)!)}</div>))
     if (shown[i]) (flush(), rows.push(...line(x, i)))
     else run.push(i)
@@ -868,6 +871,18 @@ function You({ i, text, stopped, onEdit, width, children }: { i: number; text: s
 // #23: a running turn with no new line in its chat for SILENT_S: how long it's been quiet (0: not yet, or not running).
 // No call of its own: the chat's reads (said) and the tab's status reset it; a 1 s tick only while it runs in a tab on
 // screen with the window in front (hidden or away: it pauses, and counts on from the last line when you're back)
+// claude's thinking as it summed it up (settings.thinking), folded: how long it thought. Its words are on the page only
+// while it's open, so a selection, Copy and ⌘F take the chat alone
+function Thought({ i, text, took }: { i: number; text: string; took?: number }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details data-i={i} className="rd-thought" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>{took && took >= 1000 ? `Thought for ${tookText(took)}` : 'Thought for a moment'}</summary>
+      {open && <Markdown src={text} chat />}
+    </details>
+  )
+}
+
 function useSilent(tab: TabView, said: Said[] | undefined, active: boolean) {
   const since = useRef(Date.now())
   const [s, setS] = useState(0)

@@ -114,7 +114,7 @@ export async function contextExcise(p: { tab: string; ids?: unknown }) {
     rmSync(r.path, { force: true })
     throw new Error('none of those tool outputs is in its chat now')
   }
-  const { model, effort, perm, fast, sandbox, account } = tab // as it ran
-  const t = addTab(tab.workspace, { preset: tab.profile && presetNamed(tab.profile) ? tab.profile : tab.preset, resume: id, name: `${tab.name.slice(0, 30)} (trimmed)`, model, effort, perm, fast, sandbox, account })
+  const { model, effort, perm, fast, subagents, sandbox, account } = tab // as it ran
+  const t = addTab(tab.workspace, { preset: tab.profile && presetNamed(tab.profile) ? tab.profile : tab.preset, resume: id, name: `${tab.name.slice(0, 30)} (trimmed)`, model, effort, perm, fast, subagents, sandbox, account })
   return { tab: t.id, trimmed: r.trimmed, removed: r.removed }
 }

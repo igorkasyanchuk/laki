@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh } from './helpers.ts'
+import { fresh, until } from './helpers.ts'
 
 // S27's sandbox hides a Mac's Keychain (R60): the rest sign in with a key
 const KEY = { ANTHROPIC_API_KEY: 'fake-secret' }
@@ -120,4 +122,32 @@ test("--schema: a consult's JSON checked, one follow-up naming what was wrong; -
   assert.match(bad.err, /doesn't match the schema.*\$\.n: integer expected, got string/)
   writeFileSync(file, '[1]')
   assert.match((await rig.cli('consult', ws.id, '--schema', file, 'json')).err, /a JSON object/)
+})
+
+// R61: fetch gave up after 300 s with no answer begun; the CLI's calls go over node:http, ended by the caller's time alone
+test('R61: a slow answer comes whole past any limit of fetch; its own limit says how long; an abort closes the socket', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-rpc-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const closed: string[] = []
+  const api = createServer((q, r) => {
+    let b = ''
+    q.on('data', d => (b += d)).on('end', () => {
+      const m = JSON.parse(b).method
+      r.on('close', () => r.writableEnded || closed.push(m))
+      if (m === 'ping') setTimeout(() => r.end(JSON.stringify({ result: 'pong' })), 700)
+    })
+  })
+  await new Promise<void>(ok => api.listen(0, '127.0.0.1', ok))
+  t.after(() => (api.closeAllConnections(), api.close()))
+  writeFileSync(join(home, 'daemon.json'), JSON.stringify({ pid: process.pid, port: (api.address() as AddressInfo).port, token: 'fake-secret' }))
+  const run = (code: string) => new Promise<string>(ok => {
+    const p = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', `globalThis.fetch = () => { throw new Error('fetch used') }\nconst { rpc } = await import(${JSON.stringify(join(import.meta.dirname, '../src/shared/conn.ts'))})\n${code}`], { env: { ...process.env, LAKI_HOME: home, LAKI_TAB_TOKEN: '', LAKI_TAB: '' } })
+    let out = ''
+    p.stdout.on('data', d => (out += d)), p.stderr.on('data', d => (out += d))
+    p.on('exit', () => ok(out.trim()))
+  })
+  assert.equal(await run("console.log(await rpc('ping', {}, 5000))"), 'pong')
+  assert.equal(await run("await rpc('tabConsult', {}, 300).catch(e => console.log(e.message))"), "timed out after 0.3 s: Laki's daemon hadn't answered tabConsult yet")
+  assert.equal(await run("const c = new AbortController(); setTimeout(() => c.abort(new Error('my own end')), 200); await rpc('alertShow', {}, 5000, c.signal).catch(e => console.log(e.message))"), 'my own end')
+  await until(() => closed.includes('tabConsult') && closed.includes('alertShow'), 'their sockets closed')
 })

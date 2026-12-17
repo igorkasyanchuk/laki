@@ -18,14 +18,17 @@ import { secretLabel } from '../shared/env.ts'
 import { ALERT_WAIT, HIDDEN, POPUP_RATE, type Tab } from '../shared/types.ts'
 import { SHOWN_MAX } from '../shared/workflow.ts'
 import { dir } from './dir.ts'
-import { broadcast, clients, findWs, log, resolveTarget, shown, state, type Conn } from './core.ts'
+import { elicitContent, type ElicitField } from '../shared/elicit.ts'
+import { showValue } from '../shared/showBridge.ts'
+import { type ShowAsk, type ShowBy, showKeep, showWhat } from './showWhat.ts'
+import { agentCaller, broadcast, clients, findWs, log, resolveTarget, shown, state, type Conn } from './core.ts'
 import { aiMayAlert, aiOwnTurn } from './ai.ts'
 import { botOf } from './bots.ts'
 import { dndOn } from './queue.ts'
 import { hidden } from './phone.ts'
 
 const CHOICES = 6
-type Answer = { id: string; choice?: string; closed?: true; timedOut?: true }
+type Answer = { id: string; choice?: string; values?: Record<string, string | number | boolean> /* a form's */; value?: unknown /* a live page's, a ui control's */; action?: string /* the ui control's */; closed?: true; timedOut?: true }
 const waits = new Map<string, { choices: string[]; finish: (a: Answer) => void; mac?: string[]; ev: Ev; own?: boolean }>()
 type Ev = Record<string, unknown> & { id: string; title: string; text: string; tab?: string; to?: { ws: string; tab?: string; name: string } }
 // what it says as you'd read it: nothing HIDDEN (a direction or zero-width character would make a choice look like another)
@@ -34,6 +37,7 @@ const clean = (v: unknown, max: number) => String(v ?? '').replace(UNSEEN, ' ').
 // a few a minute from each tab (or from outside one): an agent's real questions, never a wall of cards over your apps.
 // ponytail: in memory, a minute's window
 const RATE = 5
+const RATE_ALL = Number(process.env.LAKI_ALERTS_A_MINUTE) || 8 // U56: and from all of them together: eight agents at once aren't 40 cards a minute (the env: tests')
 const sent = new Map<string, number[]>()
 // the notices up (their events, as sent), oldest first; born: when each was (alerts.json's KEPT_DAYS), the newest NOTICES
 const notices = new Map<string, Record<string, unknown>>()
@@ -125,12 +129,13 @@ function waitOn(id: string, choices: string[], ev: Ev, kind: string, gone: unkno
   })
 }
 // a few a minute from each tab (or from outside one), its own count each
-function rate(by: string) {
+function rate(by: string, look = false /* refused or not, uncounted */) {
   const now = Date.now()
   for (const [k, at] of sent) if (now - at[at.length - 1] >= 60_000) sent.delete(k) // a minute quiet: forgotten (closed tabs')
   const recent = (sent.get(by) ?? []).filter(at => now - at < 60_000)
   if (recent.length >= RATE) throw new Error(`${RATE} alerts or notices a minute at most: wait a minute, or say it in one`)
-  sent.set(by, [...recent, now])
+  if ([...sent.values()].flat().filter(at => now - at < 60_000).length >= RATE_ALL) throw new Error(`${RATE_ALL} alerts, notices or popups a minute at most from all agents together, and the others' came first: wait a minute, then send it again`)
+  if (!look) sent.set(by, [...recent, now])
 }
 
 // A20: a bot's card or popup (by: 'ai', its chat) on a turn not from the user's own message: as its Settings › Alerts &
@@ -154,11 +159,13 @@ function botShows(o: { by?: unknown; chat?: unknown }, what: 'alert' | 'notice' 
 // SHOWN_MAX at most. choices: its buttons, a wait for your pick as an alert's. Quiet (Do not disturb): a popover, no
 // notification. Recording mode: none from Laki AI or a bot (any project's words), nor from a workspace it hides.
 // ponytail: a popup that only shows isn't kept for a window that connects later; one that waits is (noticesTo)
+// F34, F35, A45: besides or instead of body, what showWhat.ts finds: files (compare), a live page (html), the UI kit's
+// ui, a form; one that asks waits as choices do. A name several files have opens nothing: the agent hears which
 const SCRIPT = /<script\b[\s\S]*?(?:<\/script\s*>|$)/gi
 const popups = new Map<string, Ev>()
-export function popupShow(o: { title?: unknown; body?: unknown; mode?: unknown; choices?: unknown; notify?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown }, own?: string) { // own: Laki's own (never an RPC's: api passes one argument), its name
+export async function popupShow(o: ShowAsk & { title?: unknown; body?: unknown; mode?: unknown; choices?: unknown; notify?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown }, own?: string) { // own: Laki's own (never an RPC's: api passes one argument), its name
   const body = String(o.body ?? '').replace(SCRIPT, '').trim()
-  if (!body) throw new Error('what should it show? body: Markdown or HTML')
+  if (!body && [o.files, o.html, o.ui, o.form].every(x => x === undefined || x === '' || (Array.isArray(x) && !x.length))) throw new Error('what should it show? files: paths or names; body: Markdown or HTML; or html, ui, form')
   if (Buffer.byteLength(body) > SHOWN_MAX) throw new Error(`its body: ${SHOWN_MAX >> 10} KB at most`)
   const choices = [...new Set((Array.isArray(o.choices) ? o.choices : []).map(c => clean(c, 60)).filter(Boolean))]
   if (choices.length > CHOICES) throw new Error(`${CHOICES} choices at most`)
@@ -166,18 +173,53 @@ export function popupShow(o: { title?: unknown; body?: unknown; mode?: unknown; 
   const tab = state.tabs.find(t => t.id === o.from?.tab)
   if (hides(tab?.workspace)) throw new Error('Recording mode hides this workspace: no popup from it while that is on')
   if (state.settings?.recording && o.by === 'ai') throw new Error('Recording mode is on: no popup from Laki AI or a bot while it is (its words would show on screen)')
+  // an agent's own workspace first, whatever the call says it is; a bot's or Laki AI's chat; else you, in a terminal
+  const me = agentCaller(o.from)
+  const by: ShowBy = me ? { ws: me } : o.by === 'ai' ? { chat: typeof o.chat === 'string' ? o.chat : '' } : { you: true, ...(o.from?.ws && { ws: o.from.ws }) }
+  const id = randomUUID().slice(0, 8)
+  const count = tab?.id ?? (typeof o.chat === 'string' ? o.chat : '')
+  if (!own) rate(count, true) // past the limit: nothing looked for, no page written
+  const w = await showWhat(o, by, id)
+  if ('found' in w) return { shown: false, ask: `${w.found.length} files match "${w.ask}": nothing opened. Ask the user which, or show one by its file`, candidates: w.found }
+  if (w.what.form && choices.length) throw new Error("form or choices, not both: a field's enum or options are its choices")
   const quiet = dndOn()
   const mode = o.mode === 'popover' || quiet ? 'popover' : 'modal'
   botShows(o, mode)
-  if (!own) rate(tab?.id ?? (typeof o.chat === 'string' ? o.chat : '')) // Laki's own count against no one
-  const id = randomUUID().slice(0, 8)
-  const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || (tab ? named(tab) : 'Laki')
-  const ev = { ev: 'popup', id, title, text: clean(body.replace(/<[^>]*>/g, ' '), 300), body, mode, choices, name: own ?? originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab && { tab: tab.id }) } as Ev
+  if (!own) rate(count) // Laki's own count against no one
+  showKeep(id, by, w.refs)
+  const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || clean(w.title, 80) || (tab ? named(tab) : 'Laki')
+  const ev = { ev: 'popup', id, title, text: clean(body.replace(/<[^>]*>/g, ' '), 300) || clean(o.html ? '' : w.what.files?.map(f => f.name).join(', '), 300), body, ...w.what, mode, choices, ...((choices.length || w.asks) && { waits: true }), name: own ?? originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab && { tab: tab.id }) } as Ev
   broadcast(ev)
   log(`popup ${id}${tab ? ` from ${tab.id}` : ''}: ${title}`)
-  if (!choices.length) return { id, shown: true, mode }
+  if (!choices.length && !w.asks) return { id, shown: true, mode }
   popups.set(id, ev)
-  return waitOn(id, choices, { ...ev, body: undefined }, 'popup', o.gone) // alerts.json keeps its words, not its body
+  return waitOn(id, choices, { ...ev, body: undefined, files: undefined, ui: undefined, form: undefined }, 'popup', o.gone) // alerts.json keeps its words, not its body
+}
+// your answer to one: a choice or × (alertAnswer); a form's values, typed and checked again here (what won't do is said
+// on the form, which stays); what a live page proposed and you sent (shared/showBridge.ts); a ui control's
+export function popupAnswer(o: { id?: unknown; choice?: unknown; values?: unknown; value?: unknown; action?: unknown }) {
+  const id = String(o.id)
+  const ev = popups.get(id)
+  const w = waits.get(id)
+  if (o.values === undefined && o.value === undefined && o.action === undefined) return alertAnswer(o)
+  if (!w || !ev) return { gone: true }
+  if (o.values !== undefined) {
+    if (!ev.form) throw new Error('it has no form')
+    const c = elicitContent(ev.form as ElicitField[], o.values && typeof o.values === 'object' ? (o.values as Record<string, unknown>) : {})
+    if (c.error) throw new Error(c.error)
+    w.finish({ id, values: c.content })
+  } else if (typeof o.action === 'string') {
+    if (!ev.ui) throw new Error('it has no controls')
+    const v = JSON.stringify(o.value ?? null)
+    if (o.action.length > 200 || v.length > 64 << 10) throw new Error('too long to send')
+    w.finish({ id, action: o.action, value: o.value ?? null })
+  } else {
+    if (!(ev.files as { live?: true }[] | undefined)?.[0]?.live) throw new Error('its page asks nothing')
+    const v = showValue(o.value)
+    if (typeof v === 'string') throw new Error(`not sent: ${v}`)
+    w.finish({ id, value: JSON.parse(v.json) as unknown })
+  }
+  return { ok: true }
 }
 
 // ---------- alerts.json: what's up now, written a moment after each change

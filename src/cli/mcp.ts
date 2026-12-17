@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { alive, asClient, ensureDaemon, rpcAny as byName } from '../shared/conn.ts' // T14: tools call by name
-import { aiOnly, aiRpc, ALWAYS_LOAD, botOnly, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
+import { aiOnly, aiRpc, ALWAYS_LOAD, botOnly, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, toolNow, type Tool, tools } from '../shared/tools.ts'
 import { AGENT_VARS, API, type Template, templated, templatesFor, type View } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import type { TabPlan } from '../shared/todos.ts'
@@ -156,7 +156,8 @@ async function elicit(t: Tool, a: Record<string, unknown>) {
   if (m.result?.action !== 'accept' || m.result.content?.allow === false) throw new Error(`${t.name}: the user said no: nothing was done`)
 }
 
-async function call(name: string, args: unknown) {
+async function call(asked: string, args: unknown) {
+  const name = toolNow(asked)
   if (client && !(await clientMay(name)) && (scopes.drop(), !(await clientMay(name)))) throw new Error(`${name} isn't one of this client's tools: its scopes don't allow it (laki client ls, then laki client rotate <name> --scopes …)`)
   if (name === 'laki_more' && !all) return String(await more.run(args ?? {})) // no daemon; its group's open before the next line is read
   const tool = TOOLS.find(t => t.name === name)

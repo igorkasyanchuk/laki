@@ -42,6 +42,20 @@ export function uiCap(text: string, max = UI_BLOCKS) {
 // a chat's button (do send): a prompt that is its label (trimmed, case aside) goes as your message; any other goes to the
 // box for you to read and send: an answer can't make you say words you didn't read
 export const sendOrFill = (label: string, prompt: string): 'send' | 'fill' => (!!label.trim() && label.trim().toLowerCase() === prompt.trim().toLowerCase() ? 'send' : 'fill')
+// A45: a control that runs something (a form's submit, a select, a stepper). With a listener (a popup's, laki_show): its
+// argument as the value that goes back, a form's fields as an object; with none (a chat's answer): off, and says why
+export const uiValue = (arg: unknown): unknown => {
+  const s = String(arg ?? '')
+  try {
+    return JSON.parse(s) as unknown
+  } catch {
+    return s
+  }
+}
+export const RUN_OFF = "It can't answer from here: nothing in a chat listens to it. The agent can ask with a window instead (laki_show)"
+export function runsOff(root: { querySelectorAll: (q: string) => Iterable<{ setAttribute: (k: string, v: string) => void }> }) {
+  for (const b of root.querySelectorAll('[data-run], [data-change]')) b.setAttribute('disabled', ''), b.setAttribute('title', RUN_OFF)
+}
 // S30: a block's link, before it opens: none (undefined) for a hidden character, a sign-in in it or another scheme
 // (httpsOnly, a chat's: https alone). confirm: you're asked first, unless the words you see name its whole host (not a
 // part of another: hub.com in github.com), or it's one of trustedHosts (your repo's). A punycode one always asks
@@ -154,7 +168,7 @@ hasn't, or one over 16 KB shows as code: build it from an example below.
 \`{ "type": "button", "label": "Merge #412", "do": "send", "prompt": "Merge #412" }\`: when the label is the prompt, a click
 sends it at once; another prompt goes into the box for the user to read and send. Name each with its verb and its
 object, \`"style": "primary"\` on the likeliest. In a chat only \`do: "send"\`, \`copy\` and https links work: an \`action\`,
-\`select\` and \`bulk\` do nothing.
+\`select\`, \`bulk\` and a \`form\` are off there. For an answer with fields, \`laki_show\` (its ui or form; laki_guide show).
 
 ## Examples (each one checked against the kit)
 ${UI_GUIDE_EXAMPLES.map(([what, j]) => `${what}:\n\`\`\`laki-ui\n${JSON.stringify(j)}\n\`\`\``).join('\n\n')}

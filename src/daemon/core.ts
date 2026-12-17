@@ -26,7 +26,7 @@ import { logSummaryText, summarizeLog } from '../shared/logSummary.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
-  type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
+  type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
   type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permInArgs,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
@@ -43,6 +43,7 @@ import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
 import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
 import { DATA_SECRETS, dir, flowTrustDrop, inRig, walkFile } from './dir.ts'
+import { lookDefaults } from './lookDefaults.ts'
 import { STARTER_DROPPED } from './starterEnv.ts'
 import { pictureIn } from './picture.ts'
 import { clientName } from './clients.ts'
@@ -422,13 +423,13 @@ export function load() {
   askSecrets.on = had && state.settings?.hideSecrets === undefined && !state.settings?.hideSecretsAsked && (!inRig() || process.env.LAKI_TEST_ASK_SECRETS === '1')
   // a Mac's install from before Frosted, still on Classic: a banner asks once (the view's askFrosted, gone once answered
   // or the design changed). A test's daemon only with LAKI_TEST_ASK_FROSTED=1
-  if (had && state.settings?.design === 'frosted' && !state.settings.frostedAsked) state.settings = { ...state.settings, frostedAsked: true } // it has tried it
+  if (had) state.settings = { ...state.settings, ...(state.settings?.design === 'frosted' && { frostedAsked: true }) /* it has tried it */, ...lookDefaults(state.settings) }
   askFrosted.on = had && process.platform === 'darwin' && !state.settings?.frostedAsked && (!inRig() || process.env.LAKI_TEST_ASK_FROSTED === '1')
   // a new install's default profiles start claude and codex in their sandbox (presets); one from before keeps none. A
   // test's daemon, as with Labs below, only with LAKI_TEST_LEAN=1: the rest of the tests are of agents without one
   if (!had && state.settings?.sandboxNew === undefined && (!inRig() || process.env.LAKI_TEST_LEAN === '1')) state.settings = { ...state.settings, sandboxNew: true }
   if (state.settings?.labs === undefined && (!inRig() || process.env.LAKI_TEST_LEAN === '1'))
-    state.settings = { ...state.settings, labs: had, ...(!had && { ...Object.fromEntries(LABS.map(k => [k, false])), achievements: { off: true }, theme: 'laki', themeAuto: true, themeLight: 'laki-light', themeDark: 'laki', ...(process.platform === 'darwin' && { design: 'frosted', diffLook: 'quiet', frostedAsked: true }), ...NEW_DEFAULTS }) } // B2: Laki's own theme pair, light or dark as the system is, with its orange (macOS's accent color is a click away in Appearance), on a Mac the Frosted design and its Quiet diffs
+    state.settings = { ...state.settings, labs: had, ...(!had && { ...Object.fromEntries(LABS.map(k => [k, false])), achievements: { off: true }, theme: 'laki', themeAuto: true, themeLight: 'laki-light', themeDark: 'laki', ...(process.platform === 'darwin' && { design: 'frosted', diffLook: 'quiet', frostedAsked: true }), motion: 'high', ...NEW_DEFAULTS }) } // B2: Laki's own theme pair, light or dark as the system is, with its orange (macOS's accent color is a click away in Appearance), on a Mac the Frosted design and its Quiet diffs
   // pages out of Labs, now core: an install that saved them off (a new install's Labs off, or a switch) has them on once,
   // each step once; after that each switch is the user's
   const ran = state.coreOn === true ? 1 : state.coreOn || 0
@@ -559,7 +560,7 @@ export function hookFiles(h: Hooks): Record<string, string> {
     ...(h === localHooks && { permissions: { allow: [`Bash(${LAKI_CLI} progress:*)`, `Bash(${LAKI_CLI} rename .:*)`, `Bash(${LAKI_CLI} pr .:*)`, `Bash(${LAKI_CLI} memory add .:*)`, `Bash(${LAKI_CLI} memory rm .:*)`] } }),
     // claude's own numbers (meters.ts' status line): Laki's script keeps them, then runs yours. Over a project's own
     // statusLine (--settings wins); this Mac's only: a host can't reach the daemon's files
-    ...(h === localHooks && statusOn() && { statusLine: { type: 'command', command: q(statusSh), padding: 0 } }), cleanupPeriodDays: Math.max(1, Math.round(Number(state.settings?.chatKeepDays) || CHAT_KEEP_DAYS)), // its transcripts' days (claude's 30 by default): the Reader, resume and search read them
+    ...(h === localHooks && statusOn() && { statusLine: { type: 'command', command: q(statusSh), padding: 0 } }), cleanupPeriodDays: Math.max(1, Math.round(Number(state.settings?.chatKeepDays) || CHAT_KEEP_DAYS)), ...(state.settings?.thinking !== false && { showThinkingSummaries: true }) /* settings.thinking: its thinking said in its transcript (share.ts chatOf); a claude too old to know the key ignores it */, // its transcripts' days (claude's 30 by default): the Reader, resume and search read them
   })
   // S12, S6: Laki's data folder isn't a sandboxed claude's to read (daemon.json's token, the phone's tap-key, Laki AI's
   // key, state.json, accounts, the pty host's pty.json and socket): its Bash commands (denyRead, the narrower allowRead
@@ -628,13 +629,13 @@ export const LAKI_NOTE = () =>
 - \`laki pr . <url|number>\`: make the pull request you opened or work on this workspace's PR, when it isn't one on this branch (a PR of this branch, once pushed, is its PR on its own).
 - \`laki new . --prompt '<task>'\`: hand a separate task to another agent, in a new workspace (PRs the prompt names are only its related links; \`--link <url>\`: the PR it's about, as for a review).
 - \`laki browser open /path\`, \`laki browser screenshot\`: look at the app the workspace serves on $PORT.
-- \`laki guide workflow|diagram|brainstorm|browser|ui\` (MCP: laki_guide): the format, before you write a workflow, a diagram or a brainstorm's files, drive the browser, or put a laki-ui block in your answer.
+- \`laki guide workflow|diagram|brainstorm|browser|ui|show\` (MCP: laki_guide): the format, before you write a workflow, a diagram or a brainstorm's files, drive the browser, or put a laki-ui block in your answer.
 - Helpers: a quick review or idea, \`laki ask @<name>\` (one answer); going on with a helper you opened, \`laki tab . --reuse --preset <p> --name <n> --prompt …\` (an idle or asleep one gets it); a new tab only for parallel work. \`laki sleep <tab>\` puts a helper you opened to sleep once it's done.
 - \`laki name <name>\`, \`laki agents\`, \`laki ask @<name> "<question>"\` (prints its reply), \`laki send @<name> "<text>"\`: talk to other agents in Laki by name, when the user asks you to work with them.
 - When you name a file in an answer (a screenshot, an image, code), write its path relative to the workspace's root (\`site/og.png\`, not \`og.png\`) or in full: Laki previews pictures and opens files from the paths in your answers.
 - A file to upload in a web page (Claude in Chrome's file_upload, Playwright's browser_file_upload) must be inside your workspace: copy one from elsewhere in first (\`cp <path> .\`, kept out of commits), then upload it, rather than posting without it or asking the user to attach it.
 - \`laki open <file>[:line]\`: show the user a file of your workspace beside your tab in Laki, scrolled to that line (\`laki open src/app.ts:42\`).
-- \`laki show "<what to look at>" --open <folder|file|url>\`: a card under your tab in Laki with a button that opens it (a folder in Finder, a file in its app, a page in the browser), instead of asking the user to run \`open …\`; \`--open\` again for more (4 at most).
+- \`laki show "<what to look at>" --open <folder|file|url>\`: a card under your tab in Laki with a button that opens it (a folder in Finder, a file in its app, a page in the browser), instead of asking the user to run \`open …\`; \`--open\` again for more (4 at most). They asked to see it: \`laki show --view <file>\` opens it in Laki now; away from the Mac: \`laki phone send <file> --caption "…"\` sends it to their phone.
 - ${STORAGE_NOTE}${widgetTools().length ? TOOLS_NOTE : ''}`
 // the user's extensions give tools (an action's tool): said only while one is on
 const TOOLS_NOTE = `
@@ -2157,12 +2158,13 @@ function presetCheck(preset?: string, cmd?: string) {
 
 // a model and effort for an agent's flags: a name (it goes on the command line, quoted), an effort it takes; a
 // permission mode it has (PERMS), fast mode where there is one
-export function modelCheck(agent: string, model?: string, effort?: string, perm?: string, fast?: boolean, sandbox?: boolean) {
+export function modelCheck(agent: string, model?: string, effort?: string, perm?: string, fast?: boolean, sandbox?: boolean, subagents?: number) {
   const perms = PERMS[agent as Agent]
   if (sandbox && !SANDBOX[agent as Agent]) throw new Error(`${agent} has no sandbox here`)
   if (sandbox && perm === 'bypassPermissions') throw new Error(SANDBOX_NO)
   if (perm && !perms?.some(p => p[0] === perm)) throw new Error(perms ? `permission mode ${perm}? ${perms.map(p => p[0]).join(', ')}` : `${agent} has no permission modes here`)
   if (fast && !FAST[agent as Agent]) throw new Error(`${agent} has no fast mode`)
+  subagentsCheck(agent, subagents)
   if (model && !/^(?!-)[\w.:/@[\]-]{1,120}$/.test(model)) throw new Error(`model ${model}? a name like opus, or provider/model`) // not a flag either
   // an ACP agent's effort: its own to refuse (acp.ts choose says so)
   if (effort && agent !== 'acp' && !EFFORTS[agent as Agent]?.includes(effort) && !effortsSaid.get(agent)?.has(effort)) throw new Error(EFFORTS[agent as Agent] ? `effort ${effort}? ${EFFORTS[agent as Agent]!.join(', ')}` : `${agent} takes no effort`)
@@ -2208,7 +2210,7 @@ export async function modelKnown(agent: string, model: string | undefined, at: {
 
 // what addTab makes of a tab's options, checked (a browser page, its preset, model, effort…): tabNew's too, before it
 // asks you anything
-export function tabSpec(ws: Workspace, o: { kind?: Tab['kind']; preset?: string; cmd?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean }) {
+export function tabSpec(ws: Workspace, o: { kind?: Tab['kind']; preset?: string; cmd?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean }) {
   if (ws.browser !== undefined) throw new Error(`${ws.name ?? ws.id} is a browser page: it has no tabs`) // its page covers the terminals' place
   if (!ws.host && !existsSync(ws.path)) throw new Error(`${ws.path} is gone`) // spawnTab's, before anyone's asked
   if (!o.kind) presetCheck(o.preset, o.cmd)
@@ -2222,17 +2224,18 @@ export function tabSpec(ws: Workspace, o: { kind?: Tab['kind']; preset?: string;
   const perm = isAgent(preset) && kind === 'agent' ? (o.perm ?? undefined) : undefined // '': the agent's own, over its profile's
   const fast = isAgent(preset) && kind === 'agent' && typeof o.fast === 'boolean' ? o.fast : undefined // false: off, over its profile's
   const sandbox = isAgent(preset) && kind === 'agent' && typeof o.sandbox === 'boolean' ? o.sandbox : undefined // likewise
-  modelCheck(preset, model, effort, perm, fast, sandbox)
+  const subagents = isAgent(preset) && kind === 'agent' ? (o.subagents ?? undefined) : undefined
+  modelCheck(preset, model, effort, perm, fast, sandbox, subagents)
   if (kind === 'agent' && (sandbox ?? pr?.sandbox) && sandboxOff(preset, perm === undefined ? pr?.perm : perm || undefined, pr?.args)) throw new Error(SANDBOX_NO)
   if (kind === 'agent') policyAgent(preset, perm === undefined ? pr?.perm : perm || undefined, pr?.args, cmd) // a managed policy's agents and approvals
-  return { pr, cmd, preset, kind, model, effort, perm, fast, sandbox }
+  return { pr, cmd, preset, kind, model, effort, perm, fast, subagents, sandbox }
 }
 
 // agent: an agent opened it (tabNew from its tab, a workspace or a run it made), whose: its tab.new is that agent's
 // cwd: a new shell's folder (shellCwd's: where a shell tab of the workspace is now, as a terminal's new tab)
-export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
+export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
   const ws = findWs(wsRef)
-  const { pr, cmd, preset, kind, model, effort, perm, fast, sandbox } = tabSpec(ws, o)
+  const { pr, cmd, preset, kind, model, effort, perm, fast, subagents, sandbox } = tabSpec(ws, o)
   if (cmd !== o.cmd) o = { ...o, cmd }
   // a name with its task: an agent's prompt's words (not the workspace's first agent's: the workspace's name says it, and
   // it's titled as it is), a command's first words (npm run dev)
@@ -2243,7 +2246,7 @@ export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean;
   const agentName = pr?.name || (kind === 'agent' ? (preset === 'custom' ? cmdName(o.cmd!) : preset) : kind)
   const name = freeName(ws.id, given || (task ? `${agentName}: ${task}` : agentName))
   const titled = !!(given || task || (kind === 'agent' && o.prompt && first))
-  const tab: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name, kind, ...(titled && { titled }), ...(kind === 'agent' ? { preset } : {}), ...(pr ? { profile: pr.name } : {}), ...(o.cmd ? { cmd: o.cmd } : {}), ...(o.forkOf ? { forkOf: o.forkOf } : {}), ...(model && { model }), ...(effort && { effort }), ...(perm !== undefined && { perm }), ...(fast !== undefined && { fast }), ...(sandbox !== undefined && { sandbox }), ...(kind === 'agent' && { usedAt: Date.now() }) }
+  const tab: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name, kind, ...(titled && { titled }), ...(kind === 'agent' ? { preset } : {}), ...(pr ? { profile: pr.name } : {}), ...(o.cmd ? { cmd: o.cmd } : {}), ...(o.forkOf ? { forkOf: o.forkOf } : {}), ...(model && { model }), ...(effort && { effort }), ...(perm !== undefined && { perm }), ...(fast !== undefined && { fast }), ...(subagents && { subagents }), ...(sandbox !== undefined && { sandbox }), ...(kind === 'agent' && { usedAt: Date.now() }) }
   const cwd = kind === 'shell' && !o.cmd ? o.cwd : undefined
   if (o.resume && kind === 'agent') tab.resumeId = o.resume // a chat of its agent's (Import chats): resumed, not a new one
   if (o.parentTab && kind === 'agent') tab.parentTab = o.parentTab // A18: an agent's helper (main.ts tabNew)
@@ -2548,33 +2551,6 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   return w
 }
 
-// Settings › Appearance › Background image: one picture behind the window, <data>/background/<ms>.<ext> (the one before
-// goes; no data: none). settings.background.file names it, so each window loads it again (bgGet) as it changes
-const BG_FILE = /^\d+\.(png|jpe?g|gif|webp)$/
-export function bgSet(p: { data?: string; ext?: string }) {
-  const at = join(dir, 'background')
-  let file: string | undefined
-  if (p.data) {
-    const ext = String(p.ext ?? '').toLowerCase()
-    if (!['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) throw new Error('a PNG, JPEG, GIF or WebP picture')
-    const buf = Buffer.from(p.data, 'base64')
-    if (!buf.length || buf.length > 20 << 20) throw new Error('a picture up to 20 MB')
-    mkdirSync(at, { recursive: true })
-    writeFileSync(join(at, (file = `${Date.now()}.${ext}`)), buf)
-  }
-  for (const f of existsSync(at) ? readdirSync(at) : []) if (f !== file) rmSync(join(at, f), { force: true })
-  settingsSet({ background: { ...state.settings?.background, file } })
-  return { file }
-}
-// the picture as a data URL (null: none, or its file gone)
-export function bgGet() {
-  const f = state.settings?.background?.file
-  const path = f && BG_FILE.test(f) ? join(dir, 'background', f) : ''
-  if (!path || !existsSync(path)) return null
-  const ext = f!.split('.').pop()
-  return `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${readFileSync(path).toString('base64')}`
-}
-
 // a new workspace first in its project's sidebar ('top'), or first under one of its seps (its id; one gone since: the
 // top): with seps, the project's rows; and the workspaces' own order (a project without seps), it alone moved, so the
 // others (Pinned's too) keep theirs. The caller saves
@@ -2623,6 +2599,7 @@ export function settingsOk(o: Settings, own = false): Settings {
   if ('backupEvery' in o && o.backupEvery !== undefined && o.backupEvery !== 'off' && o.backupEvery !== 'weekly') throw new Error(`Back up: weekly or off, not ${JSON.stringify(o.backupEvery)}`)
   if ('backupDir' in o && o.backupDir !== undefined) o = { ...o, backupDir: (d => { if (d && !(d.startsWith('/') || d === '~' || d.startsWith('~/'))) throw new Error("Back up into: a folder's full path (~ is home)"); return d || undefined })(String(o.backupDir).trim()) }
   if ('mcp' in o) o = { ...o, mcp: mcpOk(o.mcp, state.settings?.mcp, MASK, ENV_KEY, !!sandboxBin()) } // #6: every project's MCP servers (a value sent back masked: the one kept)
+  for (const a of ['claude', 'codex'] as const) subagentsCheck(a, o.subagents?.[a])
   if (o.whenDone != null && o.whenDone !== 'off' && !Object.hasOwn(WHEN_DONE_CMD, o.whenDone)) throw new Error(`When everything is done: sleep, lock, shutdown or off, not ${JSON.stringify(o.whenDone)}`)
   if (o.env) o = { ...o, env: Object.fromEntries(Object.entries(o.env).filter(([k]) => ENV_KEY.test(k))) }
   if (o.prices) o = { ...o, prices: Object.fromEntries(Object.entries(o.prices).slice(0, 500).map(([m, v]) => [m.trim().slice(0, 200), ownPriceOk(m.trim(), v)]).filter(([m]) => m)) } // yours, checked
@@ -2645,7 +2622,7 @@ export function settingsSet(o: Settings, own = false) {
   changed()
   if ('diffStat' in o || 'fullReview' in o) void scanStats() // its numbers now, not at the next scan
   if ('radar' in o) void scanOverlaps()
-  if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
+  if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o || 'thinking' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too
   if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset
   return state.settings
@@ -2673,6 +2650,7 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
     else if ((PRESET_TEXT as readonly string[]).includes(k) || k === 'agent' || k === 'name') next[k] = String(v).trim()
     else if (k === 'fast' || k === 'sandbox' || k === 'off' || k === 'laki' || k === 'steer' || k === 'acp' || k === 'mcpOnly') next[k] = !!v
     else if (k === 'net') next.net = String(v)
+    else if (k === 'subagents') next.subagents = Number(v)
     else if (k === 'cap') (c => (c.usd || c.tokens ? (next.cap = c) : delete next.cap))(capParse(v)) // its workspaces' spend cap (cap.ts)
     else if (k === 'wrap') v === false ? delete next.wrap : (next.wrap = 'macos') // the macOS wrapper sandbox (shared/wrap.ts)
     else if (k === 'envAllow' && Array.isArray(v)) next.envAllow = [...new Set(v.map(String).filter(e => ENV_KEY.test(e)))].slice(0, 100)
@@ -2690,6 +2668,8 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
   if (pr.effort && !EFFORTS[pr.agent as Agent]?.includes(pr.effort)) throw new Error(`effort: ${EFFORTS[pr.agent as Agent]?.join(', ') ?? `none for ${pr.agent}`}`)
   if (pr.perm && !PERMS[pr.agent as Agent]?.some(x => x[0] === pr.perm)) throw new Error(`perm: ${PERMS[pr.agent as Agent]?.map(x => x[0]).join(', ') ?? `none for ${pr.agent}`}`)
   if (pr.fast && !FAST[pr.agent as Agent]) delete pr.fast
+  if (!SUBAGENTS[pr.agent as Agent]) delete pr.subagents
+  subagentsCheck(pr.agent, pr.subagents)
   if (pr.sandbox && !SANDBOX[pr.agent as Agent]) delete pr.sandbox
   if (pr.sandbox && sandboxOff(pr.agent, pr.perm, pr.args)) throw new Error(SANDBOX_NO)
   if (pr.wrap && process.platform !== 'darwin') throw new Error("the wrapper sandbox is macOS's (sandbox-exec)")
@@ -2704,10 +2684,10 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
 
 // what Reset the interface keeps: what you set up or wrote (profiles, accounts, Laki AI and voice, phone pushes, remote
 // access, env, actions, templates, prompts, folders, your editor, rail pins, achievements). The rest, the experimental ones too: defaults
-export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'agentsOff', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
+export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'agentsOff', 'subagents', 'codexCompact', 'thinking', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
 export function uiReset() {
   const s = state.settings ?? {}
-  state.settings = Object.fromEntries(SETTINGS_KEPT.filter(k => s[k] !== undefined).map(k => [k, s[k]])) as Settings
+  state.settings = { ...Object.fromEntries(SETTINGS_KEPT.filter(k => s[k] !== undefined).map(k => [k, s[k]])), ...lookDefaults() } as Settings
   widgetsOff() // every extension off
   policyTick() // a managed policy's settings again
   writeHooks() // statusBridge back on
@@ -2741,7 +2721,7 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
   ;(w => w && hostTabGone(w, t))(state.workspaces.find(w => w.id === t.workspace)) // #2: its session on the host too
   if (ws) {
     const c: ClosedTab = { name: t.name, kind: t.kind as ClosedTab['kind'], at: Date.now(), ...(spent && { spent }) }
-    for (const k of ['preset', 'profile', 'resumeId', 'model', 'effort', 'perm', 'fast', 'sandbox', 'account', 'cmd'] as const) if (t[k] !== undefined) Object.assign(c, { [k]: t[k] })
+    for (const k of ['preset', 'profile', 'resumeId', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'account', 'cmd'] as const) if (t[k] !== undefined) Object.assign(c, { [k]: t[k] })
     if (keep?.cwd) c.cwd = keep.cwd
     if (t.draft) c.draft = t.draft
     ws.closed = [c, ...(ws.closed ?? [])].slice(0, CLOSED_MAX)
@@ -2915,7 +2895,7 @@ export function tabReopen(p: { ws: string; index?: number; from?: { ws?: unknown
     if (c.sandbox === false) throw new Error("an agent can't start an agent outside its profile's sandbox: it's the user's (ask them)") // main.ts agentNo's for tabNew
   }
   if (c.spent && !fresh && c.resumeId) ws.spentClosed = Math.max(0, Math.round(((ws.spentClosed ?? 0) - c.spent) * 1e4) / 1e4) // its chat's meter counts it again
-  const tab = addTab(ws.id, c.kind === 'shell' ? { kind: 'shell', name: c.name, cwd: c.cwd, agent: by } : { preset, cmd: c.cmd, name: c.name, resume: fresh ? undefined : c.resumeId, model: c.model, effort: c.effort, perm: c.perm, fast: c.fast, sandbox: c.sandbox, account: c.account, agent: by })
+  const tab = addTab(ws.id, c.kind === 'shell' ? { kind: 'shell', name: c.name, cwd: c.cwd, agent: by } : { preset, cmd: c.cmd, name: c.name, resume: fresh ? undefined : c.resumeId, model: c.model, effort: c.effort, perm: c.perm, fast: c.fast, subagents: c.subagents, sandbox: c.sandbox, account: c.account, agent: by })
   if (c.draft) state.tabs.find(t => t.id === tab.id)!.draft = c.draft
   ws.closed = ws.closed!.filter(x => x !== c)
   if (!ws.closed.length) delete ws.closed
@@ -2947,7 +2927,7 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 // another: a local workspace beside the one the folder has (a scheduled task's new session each run: a row of its own)
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
 export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; preset?: string; cmd?: string; prompt?: string; name?: string;
-  local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean;
+  local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
   race?: string; issue?: string; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
   startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
@@ -3033,7 +3013,7 @@ export async function wsFan(o: NewWs & { presets: string[] }): Promise<Workspace
   const race = randomUUID().slice(0, 8)
   const made: Workspace[] = []
   for (const p of presets) {
-    made.push(await wsNew({ ...base, preset: p, perm: undefined, fast: undefined, sandbox: o.sandbox === true || undefined, name: `${name.slice(0, Math.max(8, 31 - p.length)).replace(/-+$/, '')}-${p}` /* slug keeps 32 */, race, place: undefined }))
+    made.push(await wsNew({ ...base, preset: p, perm: undefined, fast: undefined, subagents: undefined, sandbox: o.sandbox === true || undefined, name: `${name.slice(0, Math.max(8, 31 - p.length)).replace(/-+$/, '')}-${p}` /* slug keeps 32 */, race, place: undefined }))
     for (const w of [...made].reverse()) placeWs(w, o.place) // each first, the last one first: in place as it comes, in the race's order
     save()
     changed()
@@ -3115,7 +3095,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   const agent = presetNamed(preset)?.agent ?? preset
   const lead = o.from && o.perm === undefined && isAgent(agent) ? leadMode(o.fromTab, agent, preset, o.sandbox) : undefined
   if (lead) o = { ...o, perm: lead.perm } // #6: its lead's mode
-  if (isAgent(agent)) modelCheck(agent, o.model?.trim(), o.effort, o.perm, o.fast, o.sandbox) // before the worktree: a wrong one makes nothing
+  if (isAgent(agent)) modelCheck(agent, o.model?.trim(), o.effort, o.perm, o.fast, o.sandbox, o.subagents ?? undefined) // before the worktree: a wrong one makes nothing
   const prof = presetNamed(preset)
   if (isAgent(agent) && (o.sandbox ?? prof?.sandbox) && sandboxOff(agent, o.perm === undefined ? prof?.perm : o.perm || undefined, ownArgs(agent, prof?.args))) throw new Error(SANDBOX_NO) // tabSpec's, before the worktree too
   await modelKnown(agent, o.model?.trim() || presetNamed(preset)?.model, { path: proj.path, project: proj.id, host: proj.host }, preset)
@@ -3241,12 +3221,12 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   try {
     if (o.startAt !== undefined && preset !== 'none') {
       // its agent later (schedule.ts pendingTick): what addTab would get, kept in state.json
-      ws.pending = { ...(o.startAt === 'limit' ? { limit: true } : { at: o.startAt }), preset, cmd: o.cmd, prompt: o.prompt, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, sandbox: o.sandbox, vars: o.vars, agent: by, ...(lead && { permFrom: lead.from }) }
+      ws.pending = { ...(o.startAt === 'limit' ? { limit: true } : { at: o.startAt }), preset, cmd: o.cmd, prompt: o.prompt, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, ...(lead && { permFrom: lead.from }) }
       save()
       step(`agent: ${preset} later, ${o.startAt === 'limit' ? 'as its plan limit resets' : new Date(o.startAt).toISOString()}`)
       if (o.startAt === 'limit') void pendingTick() // its reset read now, for the view
     } else if (preset !== 'none') {
-      const t = addTab(ws.id, { preset, cmd: o.cmd, prompt: o.prompt, forkOf: o.forkOf, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, sandbox: o.sandbox, vars: o.vars, agent: by, ...cause })
+      const t = addTab(ws.id, { preset, cmd: o.cmd, prompt: o.prompt, forkOf: o.forkOf, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, ...cause })
       if (lead) t.permFrom = lead.from
       step(`agent: ${t.name}${lead ? ` in ${lead.perm} mode, its lead's (${lead.from})` : ''} (its command: the workspace's Logs)`)
     }
@@ -3523,7 +3503,7 @@ export async function wsRestore(ref: string) {
 export const forkAgent = (id: string) => tabsOf(id).find(t => t.preset === 'claude' && t.resumeId) // what a fork goes on with (main.ts boxNo's too)
 export async function wsFork(ref: string) {
   const src = findWs(ref), agent = forkAgent(src.id)
-  return wsNew({ project: src.project, base: src.branch, name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, sandbox: agent?.sandbox, fork: src.fork })
+  return wsNew({ project: src.project, base: src.branch, name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, subagents: agent?.subagents, sandbox: agent?.sandbox, fork: src.fork })
 }
 
 // restoreAll brings back every tab of every live workspace after a daemon restart: agents resume their chat, shells come
@@ -3582,7 +3562,7 @@ export function unresumedTell() {
   try {
     void Promise.resolve(alertShow({ title, text: `${title}: ${ts.map(x => where(x.t)).join(', ')}`, to: ts[0].t.id, choices: ['Retry', 'Details'], notify: true }, 'notice', 'Laki')).then(a => {
       if (!a || !('choice' in a)) return
-      if (a.choice === 'Details') popupShow({ title, body: ts.map(x => `- **${where(x.t)} · ${x.t.name}**: ${x.why.replace(/[*_`[\]<>]/g, ' ')}`).join('\n'), mode: 'modal' }, 'Laki')
+      if (a.choice === 'Details') popupShow({ title, body: ts.map(x => `- **${where(x.t)} · ${x.t.name}**: ${x.why.replace(/[*_`[\]<>]/g, ' ')}`).join('\n'), mode: 'modal' }, 'Laki').catch(e => log(`popup: ${(e as Error).message}`))
       if (a.choice === 'Retry')
         for (const { t } of ts)
           if (state.tabs.includes(t) && rtOf(t.id).unresumed && !isLive(t))

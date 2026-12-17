@@ -1,0 +1,70 @@
+// S51: the one way to a file an agent, a bot or Laki AI puts on your screen (laki show's buttons, laki_show): by its real
+// path, inside what the caller may show. An agent: its own workspace's and its workers' worktree and storage folder; a
+// bot and Laki AI: what their chat may draw (botWork.ts mediaRoots). Never an SSH host's, an archived or a Recording
+// mode's hidden workspace, nor git's folder, an .env, a secret's file, the vault or kept chats, however the case is
+// written, nor by a link that leads out. One that's refused and one that isn't there say the same, and no answer names a
+// path the caller didn't. Checked as it's shown and again as it's read (a link may have changed meanwhile). You, from
+// your own terminal, may show every file (showCards.ts)
+import { realpathSync, statSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
+import type { ShowKind } from '../shared/showQueue.ts'
+import { mediaRoots } from './botWork.ts'
+import { state } from './core.ts'
+import { hidden } from './phone.ts'
+
+export type ShowCaller = { ws: string } | { chat: string } // an agent's workspace; a bot's or Laki AI's chat
+// ws: whose it is (none: a bot's own or a project's); rel: from root, its worktree (wt) or storage folder
+export type ShownFile = { ws?: string; root: string; path: string; rel: string; kind: ShowKind; wt?: true }
+
+const KINDS: [RegExp, ShowKind][] = [
+  [/^(png|jpe?g|webp|gif|svg|avif)$/, 'image'], [/^(mp4|webm|mov|m4v)$/, 'video'], [/^html?$/, 'page'], [/^(md|markdown)$/, 'md'], [/^pdf$/, 'pdf'],
+  [/^(txt|log|csv|tsv|json|ya?ml|toml|xml|tsx?|jsx?|mjs|cjs|css|scss|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|sh|sql|diff|patch)$/, 'text'],
+]
+export const kindOfFile = (path: string): ShowKind => KINDS.find(([re]) => re.test(extname(path).slice(1).toLowerCase()))?.[1] ?? 'file'
+// never shown, whatever the disk calls it (macOS's doesn't mind the case); in a storage folder nothing hidden, nor chats/
+export const showDenied = (rel: string, storage: boolean) =>
+  rel.split(/[\\/]+/).filter(Boolean).some((s, i) => /^\.(git|env.*|laki-secrets|vault)$/i.test(s) || (storage && (s.startsWith('.') || (i === 0 && /^chats$/i.test(s)))))
+
+const real = (p: string) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return undefined
+  }
+}
+type Root = { at: string; ws?: string; wt?: true; storage?: true }
+export function showRoots(by: ShowCaller): Root[] {
+  const of = (w: (typeof state.workspaces)[number]): Root[] => [...(w.path ? [{ at: w.path, ws: w.id, wt: true as const }] : []), ...(w.storage ? [{ at: w.storage, ws: w.id, storage: true as const }] : [])]
+  const live = state.workspaces.filter(w => !w.host && !w.archived && !hidden(w))
+  const roots = 'ws' in by
+    ? live.filter(w => w.id === by.ws || w.from === by.ws).sort((a, b) => +(b.id === by.ws) - +(a.id === by.ws)).flatMap(of) // its own first
+    : mediaRoots(by.chat).map((at): Root => live.flatMap(of).find(r => real(r.at) === at) ?? { at })
+  return roots.flatMap(r => (at => (at ? [{ ...r, at }] : []))(real(r.at)))
+}
+const within = (root: string, p: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep)
+const NOT = (ref: string) => `${ref}: not a file you can show (one of your workspace's, or of its storage folder, $LAKI_STORAGE_FOLDER)`
+export function showFile(by: ShowCaller, ref: unknown, ws?: string /* only this one's */): ShownFile {
+  const raw = String(ref ?? '').trim().replace(/^file:\/\//i, '').replace(/^~(?=\/|$)/, homedir())
+  if (!raw || raw.includes('\0')) throw new Error('which file: a path')
+  const roots = showRoots(by).filter(r => !ws || r.ws === ws)
+  for (const at of isAbsolute(raw) ? [raw] : roots.map(r => join(r.at, raw))) {
+    const path = real(at)
+    // the deepest root that holds it: a storage folder may be in a worktree
+    const r = path && roots.filter(x => within(x.at, path)).sort((a, b) => b.at.length - a.at.length)[0]
+    if (!r || showDenied(relative(r.at, path), !!r.storage)) continue
+    const st = statSync(path, { throwIfNoEntry: false })
+    if (!st?.isFile() && !st?.isDirectory()) continue
+    return { root: r.at, path, rel: relative(r.at, path), kind: st.isDirectory() ? 'folder' : kindOfFile(path), ...(r.ws && { ws: r.ws }), ...(r.wt && { wt: true as const }) }
+  }
+  if (isAbsolute(raw) && ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders', tmpdir()].some(t => within(t, raw)) && !existsIn(roots, raw)) throw new Error(`${raw}: Laki shows no temp files: save it in $LAKI_STORAGE_FOLDER/screenshots/ and show that`)
+  throw new Error(NOT(String(ref)))
+}
+// a root of the caller's is itself in a temp folder (a workspace there): the refusal is about the file, not about /tmp
+// (by the nearest folder that's there, so one refused and one missing say the same)
+const existsIn = (roots: Root[], p: string) => {
+  let d = p
+  while (!real(d) && dirname(d) !== d) d = dirname(d)
+  return roots.some(r => within(r.at, real(d) ?? d))
+}
+export const shownName = (f: ShownFile) => basename(f.path)

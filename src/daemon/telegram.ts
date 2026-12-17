@@ -21,6 +21,7 @@ import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapp
 import { lockedNotice } from './alerts.ts'
 import { askOfMsg, HELD_SAYS, hidden, noOf, pickedFor, takeTap, tgDrop } from './phone.ts'
 import { activity, activityList, clip80 } from './remoteLog.ts'
+import type { PhoneFile } from './phoneFile.ts'
 import { plainPush, type Push, pushText, tapOf } from './push.ts'
 import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
@@ -73,7 +74,8 @@ async function tg<R = unknown>(method: string, body: object = {}, o: { signal?: 
   if (!tok) throw new TgError('no bot yet: paste its token in Settings › Telegram')
   let res: Response
   try {
-    res = await fetch(`${API()}/bot${tok}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: o.signal ?? AbortSignal.timeout(15_000), redirect: 'error' })
+    const form = body instanceof FormData // a file's: multipart, its upload given its time
+    res = await fetch(`${API()}/bot${tok}/${method}`, { method: 'POST', ...(!form && { headers: { 'content-type': 'application/json' } }), body: form ? body : JSON.stringify(body), signal: o.signal ?? AbortSignal.timeout(form ? 180_000 : 15_000), redirect: 'error' })
   } catch (e) {
     throw new TgError(scrub(`Telegram didn't answer (${(e as Error).message})`, tok), -1)
   }
@@ -244,6 +246,10 @@ export function tgDiff(diff: string, file?: string): string {
 // what a push says (Settings › Telegram: push.ts plainPush): titles, who needs you, nothing off the screen; none, no name
 const shown = (p: Push): Push => plainPush(state.telegram?.detail, p)
 const plainWhy = () => (d => (d === 'none' ? 'Pushes say only "An agent needs you"' : d === 'titles' ? 'Pushes say only which workspace' : 'Telegram only notifies'))(state.telegram?.detail) // Settings › Telegram's words (Notify: no answers)
+const topicGone = (thread: number) => {
+  for (const [ws, id] of Object.entries(state.telegram?.threads ?? {})) if (id === thread) delete state.telegram!.threads![ws]
+  save()
+}
 // a push to the paired chat: its message's id (for tgDone's edit), or undefined
 export async function tgPush(p: Push): Promise<number | undefined> {
   if (!tgOn()) return
@@ -255,12 +261,39 @@ export async function tgPush(p: Push): Promise<number | undefined> {
   const m = await msg(thread).catch(async (e: Error) => {
     // its topic deleted or closed in Telegram (thread not found, TOPIC_CLOSED): forgotten, then a new one (or the chat)
     if (!thread || !(e instanceof TgError) || e.code !== 400 || !/thread|topic/i.test(e.message)) throw e
-    for (const [ws, id] of Object.entries(state.telegram?.threads ?? {})) if (id === thread) delete state.telegram!.threads![ws]
-    save()
+    topicGone(thread)
     return msg(await threadOf(p.tab))
   })
   if (m?.message_id && p.tab) remember(m.message_id, p.tab) // a reply to it goes to its tab
   return m?.message_id
+}
+// an agent's file (phoneFile.ts): a photo, or a document for what isn't one or Telegram won't take as one (its sides, its
+// size); in its workspace's topic, silent as a done push, a reply to it its agent's. Not in out's line: an upload of
+// minutes would hold an ask back
+export async function tgFile(f: PhoneFile) {
+  const send = async (as: 'photo' | 'document', thread?: number): Promise<Msg> => {
+    const form = new FormData()
+    form.set('chat_id', String(chat()))
+    if (thread) form.set('message_thread_id', String(thread))
+    form.set('caption', `${f.caption ? `${esc(f.caption)}\n` : ''}<i>${esc(f.who)}</i>`)
+    form.set('parse_mode', 'HTML')
+    form.set('disable_notification', 'true')
+    form.set(as, new Blob([new Uint8Array(f.data)]), f.name)
+    const go = () => tg<Msg>(as === 'photo' ? 'sendPhoto' : 'sendDocument', form)
+    return go().catch(async (e: TgError) => {
+      if (e.code === 429 && e.retry) return sleep(Math.min(e.retry, 60) * 1000).then(go)
+      if (as === 'photo' && e.code === 400 && !/thread|topic/i.test(e.message)) return send('document', thread)
+      throw e
+    })
+  }
+  const as = f.pic ? 'photo' : 'document'
+  const thread = await threadOf(f.tab)
+  const m = await send(as, thread).catch((e: TgError) => {
+    if (!thread || e.code !== 400 || !/thread|topic/i.test(e.message)) throw e
+    topicGone(thread)
+    return threadOf(f.tab).then(t => send(as, t))
+  })
+  if (m?.message_id && f.tab) remember(m.message_id, f.tab)
 }
 // an ask answered (said: what was picked) or gone: its message says so, its buttons gone (an empty keyboard)
 export function tgDone(msg: number, p: Push, said: string) {

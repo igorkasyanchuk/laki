@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -815,7 +815,7 @@ function imageOk(path: unknown) {
 // a read tool runs under the ask's Stop (core.ts toolStop: its commands and requests end with it); a write runs to its
 // end (a wsNew half made would be worse), its result dropped
 async function runTool(t: Thread, list: Tool[], name: string, args: unknown, signal?: AbortSignal) {
-  const tool = list.find(x => x.name === name)
+  const tool = list.find(x => x.name === toolNow(name))
   say(t, 'tool', `${name} ${JSON.stringify(args ?? {})}`)
   try {
     if (!tool) throw new Error(`no tool ${name}`)

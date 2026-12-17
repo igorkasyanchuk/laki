@@ -219,9 +219,9 @@ export function appsFor(tab: Tab): AppView[] {
 }
 
 // the Reader's chat read (meters.ts chatRead) with its MCP Apps, each by the said line it's in (of those sent)
-export function chatWithApps(p: { tab: string; v?: number; limit?: number }) {
-  const r = chatRead(p)
-  if (!r.said) return r
+export function chatWithApps(p: { tab: string; v?: number; limit?: number; think?: boolean }) {
+  const { thin, ...r } = chatRead(p)
+  if (!r.said || thin) return r // ponytail: an app's line is counted with the thoughts in: a reader that leaves them out (none of Laki's does) of a chat that has some gets no apps
   const apps = appsFor(findTab(p.tab))
     .map(x => ({ ...x, at: x.at - (r.from ?? 0) }))
     .filter(x => x.at >= 0)

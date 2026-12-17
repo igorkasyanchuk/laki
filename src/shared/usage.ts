@@ -26,6 +26,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                     opencode's: provider/model as \`opencode models\` lists it (an unknown one is refused); pi's: provider/id
             [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex) and fast mode;
                                     from an agent's tab, no --perm: the agent's own mode now (never one that never asks)
+            [--subagents <n>]       the most subagents it runs at once (claude, codex), over its profile's and Settings'
             [--sandbox|--no-sandbox]  the agent's own sandbox on or off over its profile's (claude, codex)
             [--cap 5|"2M tokens"]  its spend cap: past it Laki stops its agents and asks (80%: a notice); only you raise it
             [--template <name>]     the prompt through one of your prompt templates
@@ -62,15 +63,16 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki plan write <project>|. <kind> <slug> <file> [text|-]   a file beside one (ideas.md, a prototype); never README.md
   laki plan edit <project>|. <kind> <slug> "<find>" "<replace>"   change the spec itself: text there once, replaced (a step ticked: "- [ ] x" "- [x] x"); - instead: its whole body on stdin
   laki preset [ls]                            the agent profiles (Settings › Agents & profiles), your default marked
-  laki preset add|set <name> [--agent claude|codex|…|command] [--args "…"] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--net all|list|off] [--wrap|--no-wrap]
+  laki preset add|set <name> [--agent claude|codex|…|command] [--args "…"] [--model m] [--effort e] [--perm mode] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--net all|list|off] [--wrap|--no-wrap]
             [--cmd c] [--env KEY=value…] [--account id] [--name new]   a new profile, or change one ('' drops a field)
   laki preset on|off|rm <name>                show it in the pickers or not | delete it
   laki remind <when> <text> [--ws <id>|.] [--important]  a reminder on the calendar (Calendar): in 2h, tomorrow at 9am, every weekday at 9am; --important: a card on screen until closed
   laki alert <text> [--title t] [--choice A]…  an important card on the user's screen (over every app, until closed); with choices it waits and prints the pick
   laki notice <text> [--title t] [--choice A]… [--to <ws>[/<tab>]|@name]   a card in Laki's window (any page, until closed); Open goes to --to; choices as alert
   laki reminders [rm|done <id>]              the calendar's reminders
-  laki tab <ws> [--preset p] [--cmd c] [--prompt text] [--name n] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--reuse]
+  laki tab <ws> [--preset p] [--cmd c] [--prompt text] [--name n] [--model m] [--effort e] [--perm mode] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--reuse]
                                               a new tab; with a prompt, its agent starts on it; an agent's --cmd: asked in the app first
+  laki tab <tab id|ws[/tab]|@name> --session   its chat's session ID, and the command that goes on with it in a plain terminal (claude --resume …)
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
                                               type text into an agent: after its turn (--queue, --when-idle), into it, or stopping it; -: stdin's
   laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>|-
@@ -98,6 +100,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               prints only the path of a 0600 file that holds it (gone after 24 hours);
                                               --field: several on one card (a sign-in), a file each, as JSON
   laki show <text> [--open <folder|file|url>…] [--title t]   in a tab: a card under it in Laki, a button per --open
+  laki phone send <file> [--caption <words>]   a file of this workspace to the user's phone (Telegram, Slack): a screenshot, a PDF, a recording
+  laki show [text] --view <file|name>… [--compare] [--choice A]… [--form f.json]   open files in Laki's window now; choices or a form: prints the answer
                                               (a folder in Finder, a file in its app, a page in the browser)
   laki screen <ws>[/<tab>] [--lines n]        the bottom of a tab's screen
   laki screen <ws>[/<tab>] --reply [--full | --offset <byte>]   its agent's last answer, from its chat (a long one a TUI's
@@ -503,7 +507,23 @@ opens in Finder, a file in its app, an http(s) link in the browser (4 at most; a
 are). Use it instead of asking the user to run open: for evidence, a report, a page to check. A newer card replaces it.
 
   laki show "Smoke test evidence: 2 screenshots, the report" --open "$LAKI_STORAGE_FOLDER/smoke_tests"
-  laki show "The preview deploy" --open https://shop-git-fix.vercel.app --title "Ready to check"`,
+  laki show "The preview deploy" --open https://shop-git-fix.vercel.app --title "Ready to check"
+
+--view opens it in Laki's window at once instead: a file by its path, or by words of its name in the workspace's
+storage folder ("latest": the newest screenshot); up to 12. Pictures, video, HTML and Markdown pages, text; a PDF as a
+card that opens it. When several files match, nothing opens and they are listed. --compare: two pictures, before and
+after. --popover: a card in the window's corner. --choice (up to 6) and --form <file.json> (a flat JSON Schema) wait for
+the user, up to 30 minutes, and print the answer (a form's as JSON); exit 1 when they close it.
+
+  laki show --view latest
+  laki show "The new header" --view before.png --view after.png --compare --choice Keep --choice Redo
+  laki show "Where should this go?" --form deploy.json`,
+  phone: `In a workspace: send one of its files to the user's phone, into its Telegram topic and its Slack thread, when they
+asked for it or are away and it is what they wait for (a screenshot of the page, a PDF, a short recording). A picture
+up to 10 MB shows inline, anything else goes as a file, 50 MB at most. A reply from the phone comes to you. From the
+workspace or its storage folder only; nothing goes while Do not disturb is on, or when Telegram gets titles only.
+
+  laki phone send "$LAKI_STORAGE_FOLDER/screenshots/login.png" --caption "The new login page"`,
   memory: `A project's memory: what every session in it is told (claude and codex get it at their start). . is this tab's
 project. Add something general and lasting (an approach that works or doesn't, a gotcha, how to run or test it),
 never task notes, progress or secrets. rm takes an id laki memory prints, a learned one only.

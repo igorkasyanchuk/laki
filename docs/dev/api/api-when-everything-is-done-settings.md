@@ -100,7 +100,18 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   S/M/L, said or by its words; the profiles of claude, codex, grok and agy with the models `agentModels` last heard
   (`modelsKnown`, none: the default); each agent's busiest window, one at `HOT` (85%) or more to the back; the higher
   first-try share, 3 checks or more), its reason on the card and in the view's `steps`.
-- `popupShow` (A20, laki_popup: `title`, `body` Markdown or HTML, `SHOWN_MAX`, its `<script>`s dropped; `mode` modal or
+- `popupShow` also takes (F34, F35, A45; laki_show, `laki_popup` its name of before, gone in the release after 0.100;
+  showWhat.ts): `files` (12 at most: a path through showFile.ts, else a whole name, else every word of it in a storage
+  folder's paths, `latest` the newest screenshot; several match: `{ shown: false, ask, candidates }` and no window),
+  `compare` (2 pictures), `html` (2 MB, written to `scratch/show/<id>/index.html`, served at `/artifact/…?show=1`), `ui`
+  (the kit's JSON, 16 KB) and `form` (askForm.ts). The event has names, kinds and paths in the workspace, never bytes or a path on the disk;
+  the window reads each with `popupFile { id, n }` (its path checked again; never an agent). It waits with `choices`, a
+  form, a page that calls `laki.answer` or a control that runs; `popupAnswer` then takes `choice`, `values` (checked by
+  elicitContent: what won't do throws and the window stays), `value` (showBridge.ts) or `action` with `value`. All alerts,
+  notices and popups together: 8 a minute (`LAKI_ALERTS_A_MINUTE`, tests'), beside each tab's 5.
+- `phoneSend { path, caption }` (phoneFile.ts; `laki phone send`): the caller's workspace's file to Telegram and Slack;
+  `{ sent, name, size, failed? }`, or why nothing went.
+- `popupShow` (A20: `title`, `body` Markdown or HTML, `SHOWN_MAX`, its `<script>`s dropped; `mode` modal or
   popover, a popover while quiet; `choices` up to 6; `notify`): the `popup` event, drawn by Shown.tsx as a workflow's Show
   you (a frame with no script, pictures only); with choices it waits as an alert does and `popupAnswer` (alertAnswer's)
   answers or closes it, `alertDone` to every window; refused with no app, from a workspace Recording mode hides, and from

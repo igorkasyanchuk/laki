@@ -1,0 +1,25 @@
+/* F34, F35, A45: a popup's files, kit and form (ShownBody.tsx), loaded with it */
+.shown-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-4); overflow: auto; padding: var(--sp-5) var(--sp-5) var(--sp-3); }
+.shown-names { flex: none; display: flex; gap: var(--sp-2); overflow-x: auto; }
+.shown-names button { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.shown-names button.on { color: var(--fg); background: var(--hover); }
+.shown-pair { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 var(--sp-2); }
+.shown-video { flex: 1; min-height: 0; max-width: 100%; align-self: center; }
+.shown-text { flex: 1; min-height: 0; margin: 0; overflow: auto; font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.shown-file { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); color: var(--fg); }
+.shown-file-do, .shown-answer-do { display: flex; gap: var(--sp-3); }
+.shown-answer { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-3) 0; padding: var(--sp-4); border: 1px solid var(--accent); border-radius: var(--r-l); }
+.shown-answer pre { max-height: 20vh; margin: 0; overflow: auto; font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.shown-answer-do { justify-content: flex-end; }
+.shown-form { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 560px; }
+.shown-form .secret-name { min-width: 120px; }
+.shown-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; border: none; }
+.shown-cards legend { margin-bottom: var(--sp-3); }
+.shown-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); cursor: var(--cur-act); }
+.shown-card:hover { background: var(--hover); }
+.shown-card.on { border-color: var(--accent); }
+.shown-card:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.shown-card img { width: 100%; max-height: 120px; object-fit: contain; border-radius: var(--r-s); }
+.shown-card-name { display: flex; align-items: center; gap: var(--sp-3); }
+.shown-card-name input { flex: none; width: auto; }
+.shown-body .art-frame { background: var(--bg); } /* a page with the app's colors: no white edge */

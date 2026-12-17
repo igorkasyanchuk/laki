@@ -9,11 +9,12 @@
 // ponytail: agy (gemini) runs its own shell and file tools as its settings allow (aiAcp.ts): read only there only when
 // its settings ask (then refused); Laki can't turn them off over ACP
 import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { askJson, schemaGiven } from '../shared/jsonSchema.ts'
-import type { ConsultRecord, Preset } from '../shared/types.ts'
+import { type ConsultRecord, HOME_ACCOUNT, type Preset, type Workspace } from '../shared/types.ts'
+import { accountNamed } from './accounts.ts'
 import { aiOnce } from './ai.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
 import { dir } from './dir.ts'
@@ -57,6 +58,21 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   } finally {
     keep(rec)
   }
+}
+// S50: Settings' Test of a claude account's sign-in in the sandbox: one short answer from claude as a consult runs it, in
+// an empty folder of its own; an error says what to do (claudeSignIn.ts signInHelp). Yours alone (gates.ts), at your click
+export async function tokenTest(p: { account?: unknown }) {
+  const account = String(p.account ?? '')
+  if (account !== HOME_ACCOUNT && accountNamed(account)?.agent !== 'claude') throw new Error(`no claude account ${account}`)
+  const path = join(dir, `token-test-${randomUUID().slice(0, 8)}`)
+  mkdirSync(path, { recursive: true, mode: 0o700 })
+  const at = Date.now()
+  try {
+    await aiOnce({ prompt: 'Reply with the one word ok.', system: 'Answer with one word.', ask: "Test a claude account's sandbox sign-in", cwd: path, read: true, box: { id: 'token-test', project: '', path } as Workspace, preset: { name: 'claude', agent: 'claude', account, model: 'haiku' }, name: 'Sign-in test · claude', signal: AbortSignal.timeout(60_000) })
+  } finally {
+    rmSync(path, { recursive: true, force: true })
+  }
+  return { ok: true as const, ms: Date.now() - at }
 }
 function keep(rec: ConsultRecord) {
   try {

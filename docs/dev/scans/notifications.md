@@ -255,3 +255,14 @@ The done push comes as it's kept (`riskTold`). A Telegram reply, or one in the S
 `denyOf` gives for the menu on screen now, named by its label too (core's `answer` refuses another by then), 500 characters at most
 (`SAY_MAX`), no line its shell would run. On Telegram and in a Slack card's thread any words in reply to the ask are that (phone.ts
 `noOf`; a short yes is not). ntfy's buttons take none.
+
+## Files to the phone
+
+`laki phone send` (`phoneSend`, phoneFile.ts): the caller's workspace's file, found and checked by showFile.ts, read once
+(50 MB at most) from the path that was checked. Nothing goes while `dndOn`, from a muted or hidden workspace, to a Telegram
+with a `detail` or `pushOff` (unless you talk to that workspace there), or a text file `secretsIn` finds something in; 10 in
+10 minutes a workspace. Telegram (`tgFile`): `sendPhoto` up to 10 MB, a refused photo again as `sendDocument`, in its topic
+(one deleted there: made again), not in `out`'s line, so an upload never holds an ask back; its message id is remembered, so a
+reply is the agent's. Slack (`slackFile`): files.getUploadURLExternal, the bytes to the address it gives (Slack's own hosts
+only), files.completeUploadExternal in the thread of the workspace's last push, or of a line of its own; a reply there goes
+to the agent (`threads`, in memory). It needs the app's `files:write`.

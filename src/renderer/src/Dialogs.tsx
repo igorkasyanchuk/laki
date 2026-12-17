@@ -20,9 +20,12 @@ import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
+import type { ShownHost } from './ShownBody'
+import type { Artifact, ArtifactProps, ArtifactsBar as ArtifactsBarOf } from './Artifacts'
+import { showAside, showDrop, showOpen } from '../../shared/showQueue'
 import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
-import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, ArtifactsBar, type Artifact, ArtifactView, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
+import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
 import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { Picker } from './Picker'
@@ -91,6 +94,17 @@ function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>, title
     </Lazy>
   )
 }
+// a dialog's that only opens on a click: nothing drawn in the moment it loads
+function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>) {
+  const L = lazy(() => load().then(c => ({ default: c as ComponentType<any> })))
+  return (p: P) => (
+    <Suspense fallback={null}>
+      <L {...p} />
+    </Suspense>
+  )
+}
+const ArtifactsBar = lazyPart<Parameters<typeof ArtifactsBarOf>[0]>(() => import('./Artifacts').then(m => m.ArtifactsBar)) // loaded as it opens
+const ArtifactView = lazyPart<ArtifactProps>(() => import('./Artifacts').then(m => m.ArtifactView))
 const SettingsPage = lazyPage(() => PRELOAD.settings().then(m => m.SettingsPage), 'Settings')
 const WhatItSees = lazy(() => PRELOAD.settings().then(m => ({ default: m.WhatItSees }))) // F6's, from Info: with Settings' chunk
 const ExtensionPage = lazyPage(() => PRELOAD.extension().then(m => m.ExtensionPage), 'Extension')
@@ -115,10 +129,10 @@ export function Pages({ app }: { app: AppCtx }) {
   const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, artPage, artView, bgUrl, panelApi,
     busyWith, byId, call, calOn, cfgSheet, copy, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
-    onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, pops, quickNew, rail, reply,
+    onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply,
     replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor,
-    setNewImages, setNewInit, setOnboard, setPicking, setPops, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShown, settings, settingsKey, setWsId,
-    sharing, shotKey, shown, showNew, shownWidgets, showPanel, specsOn, stale, toast, todosOn, toggleFull, view, whereNow, widgetApi, ws, wsHere, termType,
+    setNewImages, setNewInit, setOnboard, setPicking, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShows, settings, settingsKey, setWsId,
+    sharing, shotKey, showQ, showNew, shownWidgets, showPanel, specsOn, stale, toast, todosOn, toggleFull, view, whereNow, widgetApi, ws, wsHere, termType,
     talkKey } = app
   // a page's own move that isn't a place of its own (a Settings section, an extension page's tab): the place it's at
   // says it, so Back or Forward to it opens there, not where it was opened
@@ -150,7 +164,7 @@ export function Pages({ app }: { app: AppCtx }) {
       if (!(await ask(`Remove the account ${a.name}?`, { text: `Its sign-in goes with it (${a.email ?? 'its folder'}, and Claude's Keychain item for it). Its chats stay: they're shared. Tabs on it start on the default next time.`, ok: 'Remove', danger: true }))) throw new Error('kept')
       return call('accountRm', { id: a.id })
     },
-    token: (account, token) => call('accountToken', { account, token }),
+    token: (account, token) => call('accountToken', { account, token }), test: hasCap(view, 'account.tokenTest') ? account => api.call<{ ms: number }>('accountTokenTest', { account }) : undefined,
     login: a => call<WorkspaceView>('accountLogin', { id: a.id, agent: a.agent }).then(w => (setDialog(null), showNew(w.id))),
   }
   // the Artifacts in the side panel's Files (the strip's ⋯ › Open in Files)
@@ -195,6 +209,46 @@ export function Pages({ app }: { app: AppCtx }) {
     } else setDialog(k as Dialog) // a page: help, palette, board, schedules, timer, ai, desk, todos
   }
   const deskWidgets = shownWidgets.filter(w => !(w.on && w.hidden)).map(w => (w.project ? { ...w, name: `${w.name} · ${view.projects.find(p => p.id === w.project)?.name ?? w.project}` } : w)) // the Desk: every one, a repo's named with its project
+  // the artifact viewer on a file of a workspace's: the gallery's, a tab's View as page, a popup's page (F35). gone: it
+  // leaves (its notes went to the agent, its source opened)
+  const artProps = (w: WorkspaceView, v: { path: string; wt?: boolean }, gone: () => void): Omit<ArtifactProps, 'onClose'> => {
+    const at = { ws: w.id, path: v.path, storage: !v.wt }
+    const toCanvas = async () => {
+      const c = await api.call<FileContent>('fileRead', { ...at, all: true })
+      const parts = v.path.split('/')
+      const own = (/^index\.html?$/i.test(parts.at(-1)!) && parts.length > 1 ? parts.at(-2)! : parts.at(-1)!).replace(/\.html?$/i, '').replace(/[^\w.-]+/g, '-').slice(0, 60) // a folder's index: the folder
+      if (!c.text || c.cut) throw new Error('The canvas takes a page up to 2 MB')
+      // a copy of its own: a frame of that name already there (an agent's design) stays as it is
+      const { frames } = await api.call<{ frames: { name: string }[] }>('canvasRead', { ws: w.id })
+      let name = own
+      for (let n = 2; frames.some(f => f.name.toLowerCase() === name.toLowerCase()); n++) name = `${own}-${n}`
+      await api.call('canvasPut', { ws: w.id, frames: [{ name, html: c.text }] })
+      toast(`${name} is on ${w.name ?? w.id}'s canvas`)
+    }
+    return {
+      path: v.path,
+      page: artPage(w, v.path, v.wt),
+      read: () => api.call<FileContent>('fileRead', at),
+      stamp: () => api.call<{ size: number; at?: number }>('fileRead', { ...at, stat: true }),
+      ...(hasCap(view, 'art.hosts') && {
+        hosts: () => api.call<{ blocked: ArtBlocked[] }>('artifactHosts', { ws: w.id, path: v.path, wt: !!v.wt }),
+        // Always: the setting (every report; Stop allowing in Settings takes it back); else this report's, until Laki restarts
+        allow: (hosts: string[], always: boolean) => (always ? call('settingsSet', { artifactHosts: [...new Set([...(settings.artifactHosts ?? []), ...hosts])] }) : api.call('artifactAllow', { ws: w.id, path: v.path, wt: !!v.wt, hosts })),
+      }),
+      ...(v.wt
+        ? { wt: true, onExternal: bridge?.openExternal && (() => bridge!.openExternal!(artPage(w, v.path, true)!)) } // View as page: the worktree's file; the browser for its devtools
+        : { onExternal: bridge?.openPath && (() => inBrowser(w, v.path)), onReveal: bridge?.openPath && (() => revealArt(w, v.path)) }),
+      onComment: text => panelApi(w).toPrompt(text).then(gone, e => (fail(e), Promise.reject(e))), // #3: its notes into the agent's prompt
+      onSource: () => (gone(), openFile({ ws: w.id, path: v.path, ...(!v.wt && { storage: true }) })),
+      ...(!w.host && /\.html?$/i.test(v.path) && { onCanvas: () => void toCanvas().catch(fail) }),
+    }
+  }
+  const upKey = showQ.up?.key // the one drawn now: an answer's reply may come once the next is up
+  const closeShown = () => setShows(q => (upKey === undefined ? q : showDrop(q, upKey)))
+  const shownHost: ShownHost = {
+    pane: f => (w => (w && f.path && (f.kind === 'md' || artPage(w, f.path, f.wt)) ? { ...artProps(w, { path: f.path, wt: f.wt }, () => {}), onSource: undefined /* it would open behind this window */ } : undefined))(view.workspaces.find(x => x.id === f.ws)),
+    abs: f => (w => (w && !w.host && bridge && f.path ? `${f.wt ? w.path : w.storage}/${f.path}` : undefined))(view.workspaces.find(x => x.id === f.ws)),
+  }
   return (
     <>
       {(dialog === 'settings' || settingsFor || section) && (
@@ -304,9 +358,9 @@ export function Pages({ app }: { app: AppCtx }) {
           spot={typeof dialog === 'object' && dialog && 'spot' in dialog ? dialog.spot : undefined}
         />
       )}
-      {shown[0] && <ShownDialog s={shown[0]} left={shown.length - 1} onOpenRun={() => (setDialog({ workflows: '', run: shown[0].run }), setShown([]))} onClose={() => setShown(q => q.slice(1))} />}
+      {showQ.up && <ShownDialog s={showQ.up} left={showQ.next.length} host={shownHost} onOpenRun={() => (setDialog({ workflows: '', run: showQ.up!.run }), setShows(showAside))} onClose={closeShown} />}
       <ShownPops
-        pops={pops}
+        shows={showQ}
         notices={
           (view.digest || notices.length > 0) && [
             view.digest && <DigestCard key="digest" d={view.digest} onOpen={r => (setDialog(null), r.tab && view.tabs.some(t => t.id === r.tab) ? selectTab(r.tab) : setWsId(r.ws))} onClose={() => void call('dndSet', { seen: true }).catch(() => {})} />,
@@ -319,7 +373,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }),
           ]
         }
-        onShow={p => (setShown(q => [...q, p]), setPops(q => q.filter(x => x !== p)))} onOpenRun={p => (setDialog({ workflows: '', run: p.run }), setPops(q => q.filter(x => x !== p)))} onClose={k => setPops(q => q.filter(x => x.key !== k))} />
+        onShow={k => setShows(q => showOpen(q, k))} onOpenRun={p => (setDialog({ workflows: '', run: p.run }), setShows(q => showDrop(q, p.key)))} onClose={k => setShows(q => showDrop(q, k))} />
       {(t =>
         t && (
           <SharePop
@@ -732,26 +786,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       )}
-      {artView && (w => w && (
-        <ArtifactView
-          key={`${w.id}/${artView.path}`}
-          path={artView.path}
-          page={artPage(w, artView.path, artView.wt)}
-          read={() => api.call<FileContent>('fileRead', { ws: w.id, path: artView.path, storage: !artView.wt })}
-          stamp={() => api.call<{ size: number; at?: number }>('fileRead', { ws: w.id, path: artView.path, storage: !artView.wt, stat: true })}
-          {...(hasCap(view, 'art.hosts') && {
-            hosts: () => api.call<{ blocked: ArtBlocked[] }>('artifactHosts', { ws: w.id, path: artView.path, wt: !!artView.wt }),
-            // Always: the setting (every report; Stop allowing in Settings takes it back); else this report's, until Laki restarts
-            allow: (hosts: string[], always: boolean) => (always ? call('settingsSet', { artifactHosts: [...new Set([...(settings.artifactHosts ?? []), ...hosts])] }) : api.call('artifactAllow', { ws: w.id, path: artView.path, wt: !!artView.wt, hosts })),
-          })}
-          {...(artView.wt
-            ? { wt: true, onExternal: bridge?.openExternal && (() => bridge!.openExternal!(artPage(w, artView.path, true)!)) } // View as page: the worktree's file; the browser for its devtools
-            : { onExternal: bridge?.openPath && (() => inBrowser(w, artView.path)), onReveal: bridge?.openPath && (() => revealArt(w, artView.path)) })}
-          onComment={text => panelApi(w).toPrompt(text).then(() => setArtView(null), e => (fail(e), Promise.reject(e)))} // #3: its notes into the agent's prompt
-          onSource={() => (setArtView(null), openFile({ ws: w.id, path: artView.path, ...(!artView.wt && { storage: true }) }))}
-          onClose={() => setArtView(null)}
-        />
-      ))(view.workspaces.find(x => x.id === artView.ws))}
+      {artView && (w => w && <ArtifactView key={`${w.id}/${artView.path}`} {...artProps(w, artView, () => setArtView(null))} onClose={() => setArtView(null)} />)(view.workspaces.find(x => x.id === artView.ws))}
     </>
   )
 }

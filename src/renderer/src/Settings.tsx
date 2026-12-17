@@ -47,7 +47,7 @@ import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
 import { BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
 import { QuickAdd } from './QuickAdd'
-import { type ProfileActs, ProfileRow } from './ProfileRow'
+import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
 import type { BackupApi, CliApi, UninstallApi } from './SettingsSystem'
 import { HotkeyField, KeyField, KeysSection } from './SettingsKeys'
@@ -105,7 +105,7 @@ export const SIDE_STYLES: [SideStyle, string, string][] = [
 // Appearance's Icons: each pack drawn by these
 const PACK_SAMPLE: IconName[] = ['folder', 'terminal', 'pr', 'search', 'bell', 'settings', 'trash']
 // Appearance's corners (--radius) and where the tabs go
-const MOTION: [NonNullable<AppSettings['motion']>, string][] = [['high', 'High: more of them'], ['low', 'Low (default)'], ['none', 'Off']]
+const MOTION: [NonNullable<AppSettings['motion']>, string][] = [['high', 'High (default)'], ['low', 'Low: fewer of them'], ['none', 'Off']]
 const VERT: [AppSettings['vertText'] | '', string][] = [['', 'As each place reads (default)'], ['down', 'Top to bottom'], ['up', 'Bottom to top']]
 const CORNERS: [string, string][] = [['', "Theme's"], ['0px', 'Square'], ['3px', 'Slight'], ['6px', 'Rounded'], ['10px', 'Round'], ['14px', 'Very round']]
 // where a workspace row's PR marks go: by the status circle, after the name, or with the GitHub mark
@@ -232,6 +232,7 @@ export type AppSettings = Paint & {
   updateDot?: boolean // A9: a dot on the rail's Settings while a newer agent CLI is out (unset: off; its tooltip says so either way)
   hideSecretsAsked?: boolean
   promptTyped?: boolean // shared/types.ts Settings'
+  subagents?: { claude?: number; codex?: number }; codexCompact?: boolean; thinking?: boolean; webPics?: 'click' | 'always' // shared/types.ts Settings'
   secretHint?: boolean
   accountUse?: Partial<Record<AccountAgent, string>> // each agent's default account for new sessions (unset: its own sign-in)
   limitFallback?: Partial<Record<AccountAgent, string[]>> // Auto fallback: accounts in order, the next taking over a tab at its plan limit
@@ -2657,6 +2658,15 @@ export function SettingsPage(p: {
               <TrustedClients showWorkspaces={p.clients.show} copy={p.clients.copy} />
               <Terminals />
               <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} live={s.agentLive !== false} onLive={on => set({ agentLive: on ? undefined : false })} />
+              <Group title="Answers">
+                <label className="row">
+                  <Says title="Load web pictures in answers" hint="A picture from another site in an agent's or a bot's answer. On click: a box says its site, and nothing is asked of it until you click, so an answer can't send words out in a picture's address or learn that you looked. Always: each loads as the answer shows" />
+                  <select value={s.webPics ?? 'click'} onChange={e => set({ webPics: e.target.value === 'always' ? 'always' : 'click' })}>
+                    <option value="click">On click</option>
+                    <option value="always">Always</option>
+                  </select>
+                </label>
+              </Group>
               <SignInsGroup />
               {!!p.secrets?.left?.length && <KeysLeft left={p.secrets.left} call={p.call} />}
               <HeadlessSecrets held={p.secrets?.held ?? []} locked={p.secrets?.locked ?? []} allow={s.allowHeadless ?? []} project={id => p.projects?.find(x => x.id === id)?.name ?? id} onAllow={allowHeadless => set({ allowHeadless })} confirm={s.touchId && bridge?.confirm ? allowHeadless => api.call('settingsSet', { allowHeadless }) : undefined} />
@@ -2928,6 +2938,17 @@ export function SettingsPage(p: {
                       <Says title="On" hint="Off: out of every menu and picker, its version not looked at, and nothing starts it" />
                     </Switch>
                   )}
+                  {agent === 'claude' && (
+                    <Switch className="switch-row" on={s.thinking !== false} onChange={on => set({ thinking: on })}>
+                      <Says title="Show thinking" hint="New tabs: Claude Code writes a summary of each thought into its chat, and the Reader shows it as a folded Thought for 41 s line. It thinks as much either way" />
+                    </Switch>
+                  )}
+                  {agent === 'codex' && (
+                    <Switch className="switch-row" on={s.codexCompact !== false} onChange={on => set({ codexCompact: on })}>
+                      <Says title="Compact in the background" hint="New tabs: a full chat is summed up while the turn goes on, instead of stopping it for 10 seconds or more. With OpenAI's own models, and a Codex that has it (0.177 does, and calls it under development); any other compacts as before" />
+                    </Switch>
+                  )}
+                  {(agent === 'claude' || agent === 'codex') && <SubagentsField label="Max subagents at once" hint="New tabs: the most subagents one agent runs at a time; a profile, laki new --subagents or a workflow's agent block may say its own. Empty: the CLI's default" value={s.subagents?.[agent]} onChange={n => set({ subagents: { ...s.subagents, [agent]: n } })} />}
                   {(agent === 'claude' || agent === 'codex' || agent === 'pi') && p.typeIn && (
                     <details className="sees-box">
                       <summary>What it sees: its rules and MCP servers</summary>

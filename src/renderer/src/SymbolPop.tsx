@@ -1,14 +1,16 @@
 // F27: a name looked up from the Review tab (⌘-click, a line's right click): where the workspace's files declare it and
 // use it, by text (shared/symbols.ts), on a card at the click; a row goes to its line, in the diff when it's there
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { rankSymbolMatches, symbolAt } from '../../shared/symbols'
+import { rankSymbolMatches, shortPaths, symbolAt } from '../../shared/symbols'
 import { parentOf } from './Diff'
 import type { TextFound } from './SidePanel'
 import { Backdrop, Ghosts, IconButton, useEscape } from './ui'
 
 // the name under the pointer, read off the row as it's drawn (its colors and word marks cut it in pieces)
 export function symbolUnder(e: { clientX: number; clientY: number; currentTarget: EventTarget }): string | undefined {
-  const at = document.caretPositionFromPoint?.(e.clientX, e.clientY)
+  const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY)
+  const r0 = pos ? undefined : document.caretRangeFromPoint?.(e.clientX, e.clientY) // an older Safari (a phone's page) has this one only
+  const at = pos ?? (r0 && { offsetNode: r0.startContainer, offset: r0.startOffset })
   const row = e.currentTarget as HTMLElement
   if (at?.offsetNode.nodeType !== 3 || !row.contains(at.offsetNode) || at.offsetNode.parentElement?.closest('.dl-n, button')) return undefined
   const r = document.createRange()
@@ -30,6 +32,7 @@ export function SymbolPop({ ask, find, changed, onGo, onClose }: { ask: SymbolAs
   useEscape(onClose)
   useEffect(() => box.current?.focus({ preventScroll: true }), [])
   const r = useMemo(() => found && rankSymbolMatches(ask.name, found.files, changed), [found, changed])
+  const short = useMemo(() => shortPaths(r?.decls.map(d => d.path) ?? []), [r]) // two index.ts: daemon/index.ts and main/index.ts
   // under the click, over it when there's more room
   useLayoutEffect(() => {
     const el = box.current!
@@ -40,11 +43,19 @@ export function SymbolPop({ ask, find, changed, onGo, onClose }: { ask: SymbolAs
     el.style.setProperty('--oy', over ? '100%' : '0px')
     el.style[over ? 'bottom' : 'top'] = `${over ? window.innerHeight - ask.y + 12 : ask.y + 12}px`
     el.style.maxHeight = `${Math.max(200, (over ? ask.y : window.innerHeight - ask.y) - 48)}px`
-  })
+  }, [ask, found, err])
   const go = (path: string, line: number) => (onClose(), onGo(path, line))
   const row = (path: string, h: { line: number; text: string }, name = false) => (
     <button key={`${path}:${h.line}`} type="button" className="sym-row" title={`${path}:${h.line}`} onClick={() => go(path, h.line)}>
-      <span className="muted">{name ? `${path.split('/').pop()}:${h.line}` : h.line}</span> <code>{h.text.trim()}</code>
+      {name ? (
+        <span>
+          <span className="muted">{parentOf(short.get(path)!) && `${parentOf(short.get(path)!)}/`}</span>
+          {path.split('/').pop()}:{h.line}
+        </span>
+      ) : (
+        <span className="muted">{h.line}</span>
+      )}{' '}
+      <code>{h.text.trim()}</code>
     </button>
   )
   const off = <span className="tag" data-tip="This branch didn't change that file">not changed here</span>

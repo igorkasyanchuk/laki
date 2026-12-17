@@ -483,7 +483,7 @@ export function botFileAct(o: { id?: string; op?: string; path?: string; to?: st
 
 // ---------- artifacts: the files a bot keeps (<its folder>/artifacts), from text or a file of its folders or artifacts;
 // files another bot sent it under from/<sender>/<day>/
-const artDir = (id: string) => join(botDir(id), 'artifacts')
+export const artDir = (id: string) => join(botDir(id), 'artifacts')
 const safeName = (v: unknown) => basename(String(v ?? '')).replace(/[^\w.@ -]+/g, '-').replace(/^[-.]+/, '').slice(0, 120)
 export function botArtifact(o: { bot?: string; name?: string; text?: string; path?: string }) {
   const b = mine(o.bot)
@@ -618,12 +618,8 @@ export function botArtifactRead(o: { id?: string; path?: string }) {
 // those roots in that order. Refused and gone say the same. src (a data URL) only with load: the first call is the card's
 export const MEDIA_TYPES: Record<string, readonly ['image' | 'video', string]> = { png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], webp: ['image', 'image/webp'], gif: ['image', 'image/gif'], svg: ['image', 'image/svg+xml'], mp4: ['video', 'video/mp4'], webm: ['video', 'video/webm'], mov: ['video', 'video/quicktime'] }
 const IMAGE_MAX = 10 << 20
-export function aiMedia(o: { chat?: unknown; path?: unknown; load?: unknown }) {
-  const chat = typeof o.chat === 'string' ? o.chat : ''
-  const raw = String(o.path ?? '').trim().replace(/^file:\/\//i, '')
-  const type = MEDIA_TYPES[extname(raw).slice(1).toLowerCase()]
-  const no = new Error('not a picture or video it may show')
-  if (!raw || !type || /^[a-z][\w+.-]*:/i.test(raw)) throw no // a link (https, data…): never fetched, the window's link
+// the folders a chat's files come from, realpath'd (aiMedia's, showFile.ts'): '' is Laki AI's, else a bot's chat
+export function mediaRoots(chat: string): string[] {
   const id = botIdOf(chat)
   const b = id ? findBot(id) : undefined
   const veiled = (w: Workspace) => !!state.settings?.recording && (!!w.private || !!state.projects.find(x => x.id === w.project)?.private)
@@ -632,7 +628,15 @@ export function aiMedia(o: { chat?: unknown; path?: unknown; load?: unknown }) {
   // ticked: every one) and their live workspaces' folders, a bot's folders too; Recording mode's private ones none
   const projects = id || chat === '' ? state.projects.filter(p => !p.host && !p.kind && !(state.settings?.recording && p.private) && (!b?.projects?.length || b.projects.includes(p.id))) : []
   const trees = state.workspaces.filter(w => w.path && !w.host && !w.archived && !veiled(w) && projects.some(p => p.id === w.project))
-  const roots = [join(dir, 'images'), ...(id ? [artDir(id)] : []), ...storages.map(w => w.storage!), ...projects.map(p => p.path), ...trees.map(w => w.path), ...(b?.folders ?? []).map(f => f.path)].filter(r => existsSync(r)).map(r => realpathSync(r))
+  return [join(dir, 'images'), ...(id ? [artDir(id)] : []), ...storages.map(w => w.storage!), ...projects.map(p => p.path), ...trees.map(w => w.path), ...(b?.folders ?? []).map(f => f.path)].filter(r => existsSync(r)).map(r => realpathSync(r))
+}
+export function aiMedia(o: { chat?: unknown; path?: unknown; load?: unknown }) {
+  const chat = typeof o.chat === 'string' ? o.chat : ''
+  const raw = String(o.path ?? '').trim().replace(/^file:\/\//i, '')
+  const type = MEDIA_TYPES[extname(raw).slice(1).toLowerCase()]
+  const no = new Error('not a picture or video it may show')
+  if (!raw || !type || /^[a-z][\w+.-]*:/i.test(raw)) throw no // a link (https, data…): never fetched, the window's link
+  const roots = mediaRoots(chat)
   for (const at of isAbsolute(raw) ? [raw] : roots.map(r => join(r, raw))) {
     let real: string
     try {

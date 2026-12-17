@@ -123,6 +123,16 @@ export const neverAsks = (agent?: string, perm?: string, args?: string) => {
 }
 // fast mode: claude's fastMode setting, codex's fast service tier (more speed, more usage)
 export const FAST: Partial<Record<Agent, true>> = { claude: true, codex: true }
+// the most subagents an agent runs at once (Settings › Agents & profiles, a profile's, a tab's, a workflow block's):
+// claude's CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, codex's agents.max_threads (subagents, the agent itself not counted)
+export const SUBAGENTS: Partial<Record<Agent, true>> = { claude: true, codex: true }
+export const SUBAGENTS_MAX = 50
+export const subagentsOk = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= SUBAGENTS_MAX
+export function subagentsCheck(agent: string, n?: unknown) {
+  if (n === undefined) return
+  if (!SUBAGENTS[agent as Agent]) throw new Error(`${agent} has no limit on its subagents here (Claude Code's and Codex's only)`)
+  if (!subagentsOk(n)) throw new Error(`Max subagents at once: a whole number, 1 to ${SUBAGENTS_MAX}`)
+}
 // the agent's own sandbox (a profile's Sandbox switch): its commands write only in the worktree and what git commit writes (gitFence.ts gitWrites).
 // claude: its settings file's sandbox (Laki's own laki CLI runs outside it); codex: -s workspace-write, its network on
 export const SANDBOX: Partial<Record<Agent, true>> = { claude: true, codex: true }
@@ -472,7 +482,7 @@ export const REMOTE = /^([A-Za-z0-9_][\w.@-]*):(.+)$/
 // a workspace whose first agent starts later (wsNew startAt, wsSet pending): at a time, or (limit) as its account's plan
 // limit resets (the account its tab would start on now: accounts.ts accountFor), at then that reset as last read (none:
 // not known yet); failed: why its start didn't (Start now tries again); the rest is what its agent tab gets
-export type Pending = { at?: number; limit?: boolean; failed?: string; preset: string; cmd?: string; prompt?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; vars?: boolean; agent?: string; permFrom?: string }
+export type Pending = { at?: number; limit?: boolean; failed?: string; preset: string; cmd?: string; prompt?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; permFrom?: string }
 export type PendingView = { at?: number; limit?: boolean; failed?: string; prompt?: string; agent: string } // the view's: its prompt's first line, the preset
 export const LIMIT_AGENTS = ['claude', 'codex', 'grok', 'gemini'] // the agents whose plan limits Laki reads (usage.ts): the ring, laki limits, a start after the limit resets
 export const USAGE_AT = 90 // a plan limit's % that notifies (settings.usageAt unset), and that a delayed start's limit waits for
@@ -509,7 +519,7 @@ export type OmniHit =
   | { kind: 'spec'; project: string; planKind: PlanKind; slug: string; title: string; text: string; at: number }
   | { kind: 'diff'; ws: string; path: string; text: string; line?: number; gone?: true } // gone: a line it takes out
 export type ChatHit = { ws: string; tab?: string; name: string; agent: string; at?: number; who: 'you' | 'agent' | 'tool'; text: string; id: string }
-export type ClosedTab = { draft?: string; name: string; kind: 'agent' | 'shell'; preset?: string; profile?: string; resumeId?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; account?: string; cmd?: string; cwd?: string; at: number; spent?: number /* its chat's cost as it closed: taken off the workspace's spentClosed if it's resumed */ }
+export type ClosedTab = { draft?: string; name: string; kind: 'agent' | 'shell'; preset?: string; profile?: string; resumeId?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; account?: string; cmd?: string; cwd?: string; at: number; spent?: number /* its chat's cost as it closed: taken off the workspace's spentClosed if it's resumed */ }
 export type Workspace = {
   id: string
   parent?: string // stacked (stack.ts): cut from this workspace's branch; parentBase its base then, parentTip its branch's commit then, parentMerged: its PR merged (Move onto)
@@ -818,7 +828,7 @@ export type SignedOutView = { agent: string; step: 'out' | 'opened' | 'in'; acco
 export type RiskHeld = { file: string; line: string; n?: number /* U50: its line in the file */; reason: string; at: number; before: string; after: string }
 // R56: a bot waits for the end of the turn its message starts here (daemon/botFollow.ts). msg: the queued message (a hash of it); woke: it waits for
 // the tab to wake; notes: its agent's laki_tell_bot so far
-export type BotFollow = { id: string; bot: string; name: string; thread?: string; state: 'queued' | 'armed' | 'told'; msg?: string; woke?: true; at: number; notes?: number }
+export type BotFollow = { id: string; bot: string; name: string; thread?: string; state: 'queued' | 'armed' | 'told'; msg?: string; nth?: number /* R63: which of the queued messages alike (0: the first, left out) */; woke?: true; at: number; notes?: number }
 // A36: what wakes an agent later (daemon/wakeOn.ts): until checks, merged, review or ws:<id>; pr: its number; head: the PR's head then, when
 // the branch was past it; rev: its reviews then
 export type WakeOn = { until: string; text: string; at: number; pr?: number; head?: string; rev?: string }
@@ -851,6 +861,7 @@ export type Tab = {
   perm?: string // how freely it acts (PERMS' id; '': the agent's own; unset: its profile's), kept for restarts
   permFrom?: string // #6: perm is its lead's (the agent that started this worker without one): that tab's name or @alias
   fast?: boolean // fast mode (FAST; unset: its profile's), kept for restarts
+  subagents?: number // the most subagents it runs at once (SUBAGENTS; unset: its profile's, then Settings'), kept for restarts
   sandbox?: boolean // the agent's own sandbox (SANDBOX; unset: its profile's), kept for restarts
   wrap?: false // restarted without its profile's wrapper sandbox (tabUnbox), kept for restarts
   bgTold?: string[] // the background tasks a restart's note named (core's bgGone): their ends never come, so not named again
@@ -920,7 +931,7 @@ export function wsWords(w: { id: string; name?: string; pr?: { number: number; t
 // a profile (Settings › Agents & profiles; the code's word is preset): how an agent starts. laki: false: no note about
 // Laki at its starts (unset: told); model, effort, perm (PERMS' id), fast (FAST): its tabs' unless a workspace picks its
 // own; account: an Account's id or HOME_ACCOUNT (unset: the agent's default, settings.accountUse)
-export type Preset = { name: string; agent: Agent | 'command'; cap?: Cap /* its workspaces' spend cap, unless the workspace has its own (cap.ts) */; args?: string; cmd?: string; env?: Record<string, string>; off?: boolean; laki?: boolean; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; wrap?: 'macos' /* the macOS wrapper sandbox (shared/wrap.ts): its tabs under sandbox-exec, where its own sandbox is off or none */; account?: string; steer?: boolean; acp?: boolean; net?: Net; envAllow?: string[]; mcpOnly?: boolean; system?: string /* its standing instructions, added to what each new tab of it is told at the start (core's agentCmd), the project's memory too */ } // mcpOnly (#6): claude's --strict-mcp-config, only Laki's MCP servers (Settings' and the project's, and Laki's own) // envAllow: names hideSecrets lets through to its agent (src/shared/env.ts), the user's alone; // net: its sandbox's network (NET_OK), unset: all; acp: a command profile that speaks ACP on its stdio (Labs: daemon/acp.ts), its tabs no terminal; steer: claude's and codex's (on unless false), a message sent while it works goes into the running turn, not the queue (core's send)
+export type Preset = { name: string; agent: Agent | 'command'; cap?: Cap /* its workspaces' spend cap, unless the workspace has its own (cap.ts) */; args?: string; cmd?: string; env?: Record<string, string>; off?: boolean; laki?: boolean; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number /* the most it runs at once (unset: Settings') */; sandbox?: boolean; wrap?: 'macos' /* the macOS wrapper sandbox (shared/wrap.ts): its tabs under sandbox-exec, where its own sandbox is off or none */; account?: string; steer?: boolean; acp?: boolean; net?: Net; envAllow?: string[]; mcpOnly?: boolean; system?: string /* its standing instructions, added to what each new tab of it is told at the start (core's agentCmd), the project's memory too */ } // mcpOnly (#6): claude's --strict-mcp-config, only Laki's MCP servers (Settings' and the project's, and Laki's own) // envAllow: names hideSecrets lets through to its agent (src/shared/env.ts), the user's alone; // net: its sandbox's network (NET_OK), unset: all; acp: a command profile that speaks ACP on its stdio (Labs: daemon/acp.ts), its tabs no terminal; steer: claude's and codex's (on unless false), a message sent while it works goes into the running turn, not the queue (core's send)
 
 // another sign-in of claude or codex: a config folder of its own (CLAUDE_CONFIG_DIR, CODEX_HOME) that Laki made, its
 // settings, skills and chats shared with the agent's own (links), its sign-in not
@@ -942,7 +953,7 @@ export function accountMark(a: { id: string; name: string; letters?: string; col
 // the agent's own sign-in (~/.claude, ~/.codex): an account with no folder of Laki's
 export const HOME_ACCOUNT = 'home'
 // who an account signs in as (accounts): its email and plan, read from its folder; signedIn: it has a sign-in
-export type AccountView = { id: string; agent: AccountAgent; name: string; dir: string; letters?: string; color?: string; email?: string; plan?: string; signedIn: boolean; default: boolean; boxToken?: boolean /* R60: claude's, on a Mac: a setup-token is kept for its sandboxed runs (laki consult, a bot), never the token */ }
+export type AccountView = { id: string; agent: AccountAgent; name: string; dir: string; letters?: string; color?: string; email?: string; plan?: string; signedIn: boolean; default: boolean; boxSign?: 'needed' | 'set' | 'env' /* S50: how a sandboxed claude on it (laki consult, a bot's) would sign in: no way yet, its setup-token, a key in the env */; boxToken?: boolean /* R60: claude's, on a Mac: a setup-token is kept for its sandboxed runs (laki consult, a bot), never the token */ }
 
 // what a notification is about: an agent waiting for you, done with its turn, at a usage limit; a plan limit nearly used (the app's own: usage)
 export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error' // OSC 7501's (daemon/program.ts)
@@ -1198,7 +1209,7 @@ export type Settings = {
   iconWidth?: number
   iconSize?: number
   highContrast?: boolean // Appearance's High contrast mode (themes.ts' Paint): hints, labels and lines most of the way to the text, the accent as text at 7:1 (off unless true)
-  motion?: 'high' | 'low' | 'none' // Appearance's Animations (themes.ts' Paint, html[data-motion]): more of them, the usual (unset), or none
+  motion?: 'high' | 'low' | 'none' // Appearance's Animations (themes.ts' Paint, html[data-motion]): more of them (the default: core.ts lookDefaults), the usual (unset), or none
   backdrop?: 'stars' | 'dust' | 'dots' | 'net' | 'grid' | 'fireflies' | 'none' // Appearance's Empty page background (Backdrop.tsx): behind an empty pane and the New workspace page (unset: stars)
   clock?: '12' | '24' // Appearance's Time (renderer text.ts clock, hc): 12- or 24-hour times everywhere (unset: the Mac's, else the language's)
   diffPalette?: 'theme' | 'blue-orange' // V31: Appearance's Change colors: added and deleted lines, done and failed, in blue and orange (unset, theme: the theme's green and red)
@@ -1224,6 +1235,10 @@ export type Settings = {
   ptyHostAsked?: boolean // R9: the one notice for an install from before was answered. Never an agent's or a phone's
   spareWorktree?: boolean // F7: a spare worktree per project, ready for the next new workspace (unset: off)
   archivedDays?: number // archived workspaces deleted after this many days, their branch kept (unset or 0: never)
+  subagents?: { claude?: number; codex?: number } // the most subagents an agent runs at once, over its CLI's own (unset: the CLI's); a profile, a tab or a workflow block may say its own
+  codexCompact?: boolean // Codex sums up a full chat in the background, the turn going on (its async_compaction, only for a codex that lists it: agentCli.ts codexFeature; on unless false)
+  thinking?: boolean // Claude Code tabs' thinking summaries (showThinkingSummaries, by --settings), folded in the Reader (on unless false)
+  webPics?: 'click' | 'always' // pictures from other sites in an agent's or a bot's answer: at a click (unset), or at once
   chatKeepDays?: number // Claude Code tabs' cleanupPeriodDays (by --settings): their transcripts kept this many days (unset: CHAT_KEEP_DAYS)
   wsTrashDays?: number // a deleted worktree workspace's uncommitted files and commits on no remote kept this many days, to undo (unset: WS_TRASH_DAYS; 0: off)
   prTries?: number // fix CI's and fix conflicts' tries in a row (unset: PR_TRIES)
@@ -1291,7 +1306,7 @@ export type Settings = {
   workHours?: { days: number[]; from: string; to: string } // W9: your working days (0 Sun … 6) and hours (HH:MM), a wait block's hours: work|off (unset: weekdays 09:00–18:00)
   flowVars?: Record<string, string> // workflows' global variables, {{vars.NAME}} in every one (a workflow's own var lines win)
   sideStyle?: SideStyle // the sidebar's rows: a line, the marks, a second line, cards with the agent's last answer (unset: default)
-  design?: Design // the window's frame: cards, tiles, sections… (unset: classic)
+  design?: Design // the window's frame: cards, tiles, sections… (unset: classic; a Mac starts on frosted: core.ts lookDefaults)
   progress?: boolean // LAKI_PROGRESS=1 in agents' env: with the laki skill, they report how far along their task is (unset: off)
   progressAt?: 'tab' | 'sidebar' | 'both' // where that percent shows (unset: tab)
   progressLook?: 'pct' | 'bar' | 'both' // in the sidebar: the percent, a filling line, or both (unset: pct)
@@ -1321,7 +1336,7 @@ export type Settings = {
   talkCards?: boolean // Settings › Voice › Answer cards: the talk key answers the newest ask card on screen (talk.ts cardPick; on only if true; AGENT_SETTINGS_NO, REMOTE_KEYS)
   autoRecording?: boolean // B2: Recording mode and Quiet on while the screen is shared (macOS: main's menu.ts shareLook), off as it ends
   recording?: boolean // Recording mode: private workspaces and projects out of every window's view (veiled), the phone's pushes too; they keep running
-  background?: { file?: string; dim?: number; blur?: number } // Settings › Appearance › Background image: <data>/background/<file> (core's bgSet), how much the theme covers it (%) and its blur (px)
+  background?: { file?: string; dim?: number; blur?: number } // Settings › Appearance › Background image: <data>/background/<file> (background.ts bgSet), how much the theme covers it (%) and its blur (px)
   modelEfforts?: Record<string, string> // the new-workspace page's effort last picked per model, by `<agent>:<model>` ('' the default model; '' effort: the model's own)
   favModels?: string[] // the model menus' Favorites (a star on a model's row), each `<agent>:<model>`, in the order starred
   favFolded?: boolean // the model menus' Favorites group folded shut
@@ -1906,7 +1921,7 @@ export type PrCost = { ws: string; name: string; agent: string; cost?: number; p
 export type WsTrashed = { id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
 // its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
 // nothing sends on its own as it wakes; its Reader draft
-export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; queue?: string[]; draft?: string }
+export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; draft?: string }
 // Needs you › Unanswered (daemon/unanswered.ts): a question an agent moved past before you answered, kept for a late answer
 export const UNANSWERED_DAYS = 14 // its project card's default
 export type Unanswered = { id: string; project: string; ws: string; tab: string; question: string; options: string[]; at: number }
@@ -1977,7 +1992,7 @@ export type Ask = { options: { n: number; label: string }[]; at: number; questio
 // progress: the agent's estimate of its task (laki progress), until its turn ends
 // laki show: what an agent puts under its tab for you, with buttons you click (a folder in Finder, a file in its app, a
 // page in the browser); kind: what a target is (url: http(s); folder, file: an absolute path on this Mac)
-export type Card = { id: string; title?: string; text: string; open: { label: string; target: string; kind: 'url' | 'folder' | 'file' }[]; at: number }
+export type Card = { id: string; title?: string; text: string; open: { label: string; target: string; kind: 'url' | 'folder' | 'file'; view?: { ws: string; path: string; wt?: true } /* a workspace's page: Laki's viewer */ }[]; at: number }
 export type BgTaskView = { id: string; kind: 'agent' | 'shell'; name: string; out?: string; cmd?: string } // share.ts BgTask: out, the file its output goes to; cmd, a shell's command
 // claude waiting out an API error (a rate limit, an overloaded server, a lost connection): its try (n of max), when the
 // next one goes (until), when it said so (at: a turn that started after has none), why in its own words (share.ts meterOf)
@@ -2296,7 +2311,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 372
+export const API = 373
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

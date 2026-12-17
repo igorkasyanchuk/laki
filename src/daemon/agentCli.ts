@@ -50,6 +50,21 @@ export function claudeNoteFile(): boolean {
   if (!noteFlags.has(key)) noteFlags.set(key, (() => { try { return /--append-system-prompt(-file|\[-file\])/.test(execFileSync(real, ['--help'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })) } catch { return false } })())
   return noteFlags.get(key)!
 }
+// whether this Mac's codex lists a feature (`codex features list`: its name, stage and whether it's on), read once per
+// binary as claudeNoteFile's: a `-c features.<name>` it doesn't know stops it with an error, so one it doesn't list is
+// never passed. None found, too old for the command, or it couldn't say: no
+const codexFeatures = new Map<string, Set<string>>()
+export function codexFeature(name: string): boolean {
+  let real: string, key: string
+  try {
+    real = realpathSync(pathOf('codex') ?? '')
+    key = `${real}:${statSync(real).mtimeMs}`
+  } catch {
+    return false
+  }
+  if (!codexFeatures.has(key)) codexFeatures.set(key, (() => { try { return new Set([...execFileSync(real, ['features', 'list'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).matchAll(/^([a-z0-9_]+)\s{2,}/gm)].map(m => m[1])) } catch { return new Set<string>() } })())
+  return codexFeatures.get(key)!.has(name)
+}
 // how it was installed, from where its command really is: a global node_modules (npm's, bun's, pnpm's: its package),
 // Homebrew's Cellar (a formula) or Caskroom (a cask); else its own installer
 // version: the exact one to install (the one Versions shows), else latest

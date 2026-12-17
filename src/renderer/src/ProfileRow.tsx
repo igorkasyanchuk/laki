@@ -2,7 +2,7 @@
 // the default's mark, ⋯, a chevron) and, opened, its form (every profile's, as it was, moved here from Settings.tsx).
 // ↑ ↓ between the rows, Enter or Space opens one, ⌘D duplicates it. Settings keeps the list and saves it (settingsSet)
 import { type KeyboardEvent, type MouseEvent, useEffect, useState } from 'react'
-import { AGENT_NAMES, AGENTS, effortsFor, FAST, HOME_ACCOUNT, isAccountAgent, NET_NO, NET_OK, PERMS, permInArgs, SANDBOX, SANDBOX_NO, sandboxOff } from '../../shared/types'
+import { AGENT_NAMES, AGENTS, effortsFor, FAST, SUBAGENTS, SUBAGENTS_MAX, subagentsOk, HOME_ACCOUNT, isAccountAgent, NET_NO, NET_OK, PERMS, permInArgs, SANDBOX, SANDBOX_NO, sandboxOff } from '../../shared/types'
 import type { AccountView, Agent, Net, Preset } from '../../shared/types'
 import { profileBadges } from '../../shared/profileSays'
 import { ARGS_EG, ENV_VARS, EnvField, VarChips } from './SettingsProject'
@@ -18,6 +18,21 @@ type Props = {
 }
 // the rows on the page, in order: ↑ ↓ go between them
 const step = (e: KeyboardEvent<HTMLButtonElement>, d: number) => (rows => rows[rows.indexOf(e.currentTarget) + d]?.focus())([...document.querySelectorAll<HTMLButtonElement>('.settings-main .profile-row')])
+
+// Max subagents at once (an agent's in Settings, a profile's): 1 to SUBAGENTS_MAX, empty for none of Laki's; saved on blur
+// or Enter, a number out of range put back
+export function SubagentsField({ label, hint, value, onChange }: { label: string; hint: string; value?: number; onChange: (n?: number) => void }) {
+  return (
+    <label className="switch-row">
+      <Says title={label} hint={hint} />
+      <input key={value ?? ''} type="number" min={1} max={SUBAGENTS_MAX} defaultValue={value ?? ''} placeholder="default" aria-label={label} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => {
+        const n = e.target.value.trim() ? Number(e.target.value) : undefined
+        if (n !== undefined && !subagentsOk(n)) e.target.value = String(value ?? '')
+        else if (n !== value) onChange(n)
+      }} />
+    </label>
+  )
+}
 
 export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, labs, set, onToggle, acts, menu }: Props) {
   // its name as typed, saved on blur or Enter (a rename isn't a save a key)
@@ -58,7 +73,7 @@ export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, la
       {open && (
         <>
           <div className="row">
-            <select value={pr.agent} aria-label="Agent" onChange={e => set({ agent: e.target.value as Preset['agent'], model: undefined, effort: undefined, perm: undefined, fast: undefined, account: undefined })}>
+            <select value={pr.agent} aria-label="Agent" onChange={e => set({ agent: e.target.value as Preset['agent'], model: undefined, effort: undefined, perm: undefined, fast: undefined, subagents: undefined, account: undefined })}>
               {AGENTS.map(a => (
                 <option key={a} value={a}>
                   {AGENT_NAMES[a]}
@@ -130,6 +145,7 @@ export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, la
               <Says title="Fast mode" hint="Quicker answers, at a higher price (a workspace may turn it off)" />
             </Switch>
           )}
+          {pr.agent !== 'command' && SUBAGENTS[pr.agent] && <SubagentsField label="Max subagents at once" hint="Its tabs' own, over the agent's in Settings. Empty: that one" value={pr.subagents} onChange={subagents => set({ subagents })} />}
           {SANDBOX[pr.agent as Agent] && (
             (off => (
               <Switch className="switch-row" on={!!pr.sandbox && !off} disabled={off && !pr.sandbox} onChange={on => set({ sandbox: on || undefined })}>

@@ -28,13 +28,16 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
   let next: object | undefined
   const gone = new Set<number>() // topics deleted in Telegram: a message there is refused
   const srv = createServer(async (q, r) => {
-    let body = ''
-    for await (const c of q) body += c
+    const raw: Buffer[] = []
+    for await (const c of q) raw.push(c as Buffer)
+    // a file's upload is multipart: its fields, the file as { name, bytes }
+    const form = /^multipart/.test(q.headers['content-type'] ?? '') ? Object.fromEntries(await Promise.all([...(await new Response(Buffer.concat(raw), { headers: { 'content-type': q.headers['content-type']! } }).formData())].map(async ([k, v]) => [k, typeof v === 'string' ? v : { name: v.name, bytes: v.size }]))) : undefined
+    const body = form ? '' : Buffer.concat(raw).toString()
     if (q.url === `/file/bot${TOKEN}/photos/file_1.jpg`) return void r.writeHead(200).end(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]))
     if (q.url === `/file/bot${TOKEN}/documents/notes.txt`) return void r.writeHead(200).end('my notes')
     if (q.url === `/file/bot${TOKEN}/voice/file_2.oga`) return void r.writeHead(200).end(Buffer.from('OggS fake opus'))
     const m = /^\/bot([^/]+)\/(\w+)$/.exec(q.url ?? '')
-    const call: Call = { method: m?.[2] ?? '', tok: decodeURIComponent(m?.[1] ?? ''), body: body ? JSON.parse(body) : {} }
+    const call: Call = { method: m?.[2] ?? '', tok: decodeURIComponent(m?.[1] ?? ''), body: form ?? (body ? JSON.parse(body) : {}) }
     calls.push(call)
     const ok = (result: unknown) => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, result }))
     if (call.tok !== TOKEN) return void r.writeHead(401).end(JSON.stringify({ ok: false, error_code: 401, description: `Unauthorized: ${call.tok}` }))
@@ -47,8 +50,9 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
       return ok(queue.splice(0).filter((u: any) => u.update_id >= (call.body.offset ?? 0)))
     }
     if (call.method === 'getFile') return ok({ file_id: call.body.file_id, file_unique_id: 'u', file_path: call.body.file_id === 'big' ? undefined : call.body.file_id === 'doc' ? 'documents/notes.txt' : call.body.file_id === 'voice' ? 'voice/file_2.oga' : 'photos/file_1.jpg' })
-    if (call.method === 'sendMessage' && gone.has(call.body.message_thread_id)) return void r.writeHead(400).end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: message thread not found' }))
-    if (call.method === 'sendMessage') return ok({ message_id: (call.id = ++msg), chat: { id: call.body.chat_id, type: 'private' }, date: Math.floor(Date.now() / 1000) })
+    if (/^send/.test(call.method) && gone.has(Number(call.body.message_thread_id))) return void r.writeHead(400).end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: message thread not found' }))
+    if (call.method === 'sendPhoto' && call.body.photo.name === 'tall.png') return void r.writeHead(400).end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: PHOTO_INVALID_DIMENSIONS' }))
+    if (/^send(Message|Photo|Document)$/.test(call.method)) return ok({ message_id: (call.id = ++msg), chat: { id: call.body.chat_id, type: 'private' }, date: Math.floor(Date.now() / 1000) })
     ok(true)
   })
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
@@ -964,4 +968,61 @@ test("M12, M14: a held turn's Keep from Telegram, its done push only then, Undo 
   b.message('use vitest, not jest', { reply: next.id })
   await until(async () => /use vitest, not jest/.test(await rig.screen(tab.id)), 'its agent has the words')
   assert.match((await until(() => b.of('editMessageText').find(c => c.body.message_id === next.id), 'edited'))!.body.text, /Picked: No[^]*use vitest/)
+})
+
+test("laki phone send: a picture as a photo, one Telegram won't take and a PDF as documents, in the workspace's topic; a reply goes to its agent; by the rules for pushes", async t => {
+  const { b, rig } = await paired(t, {}, { topics: true })
+  await rig.rpc('telegramSet', { topics: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.path && x.storage)), 'its folders')
+  const tab = await until(() => rig.tab(w.id), 'its agent')
+  mkdirSync(join(me.storage, 'screenshots'), { recursive: true })
+  const at = (name: string, data: string | Buffer) => (writeFileSync(join(me.storage, name), data), join(me.storage, name))
+  const png = at('screenshots/login.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]))
+  Object.assign(rig.env, { LAKI_WORKSPACE: w.id, LAKI_TAB: tab.id })
+  const r = await rig.cli('phone', 'send', png, '--caption', 'The new <page> sk-ant-api03-' + 'a'.repeat(95))
+  assert.equal(r.out.trim(), 'login.png sent to Telegram', r.err)
+  const photo = b.of('sendPhoto')[0]
+  const topic = b.of('createForumTopic')
+  assert.equal(topic.length, 1)
+  assert.deepEqual([photo.body.photo, photo.body.chat_id, photo.body.disable_notification, photo.body.message_thread_id], [{ name: 'login.png', bytes: 8 }, String(ME), 'true', String(Object.values(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).telegram.threads)[0])])
+  assert.match(photo.body.caption, /^The new &lt;page&gt; [\s\S]*\n<i>claude · fix-login<\/i>$/)
+  assert.ok(!photo.body.caption.includes('sk-ant-api03'), 'a secret in the caption is masked')
+
+  // not a photo to Telegram: the same file as a document; a PDF is one at once
+  const from = { ws: w.id, tab: tab.id }
+  assert.deepEqual((await rig.rpc('phoneSend', { path: at('tall.png', Buffer.from([0x89, 0x50, 0])), from })).sent, ['Telegram'])
+  await rig.rpc('phoneSend', { path: at('invoice.pdf', '%PDF-1.4 \0'), from })
+  assert.deepEqual(b.of('sendDocument').map(c => c.body.document.name), ['tall.png', 'invoice.pdf'])
+  assert.equal(b.of('sendPhoto').length, 2)
+
+  // a reply to the photo is that agent's
+  b.message('Make the button blue', { reply: photo.id })
+  await until(async () => (await rig.screen(tab.id)).includes('Make the button blue'), 'the reply at its agent')
+
+  // its topic deleted in Telegram: a new one
+  const was = Number(photo.body.message_thread_id)
+  b.gone.add(was)
+  await rig.rpc('phoneSend', { path: png, from })
+  assert.notEqual(Number(b.of('sendPhoto').at(-1)!.body.message_thread_id), was)
+
+  // what never goes
+  const n = b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length
+  writeFileSync(join(me.path, '.env'), 'KEY=fake-secret')
+  writeFileSync(join(rig.home, 'mine.txt'), 'private')
+  const key = `token: ghp_${'a1B2'.repeat(9)}`
+  const late = at('build.log', `${'a line of a build\n'.repeat(300_000)}${key}`), wide = at('wide.txt', Buffer.from(`\ufeff${key}`, 'utf16le')) // past 5 MB; UTF-16
+  for (const [path, why] of [[late, /has what looks like/], [wide, /has what looks like/], [join(me.path, '.env'), /not a file you can show/], [join(rig.home, 'mine.txt'), /not a file you can show|no temp files/], [me.storage, /a folder/], [at('empty.txt', ''), /is empty/], [at('keys.txt', key), /has what looks like/]] as const) await assert.rejects(rig.rpc('phoneSend', { path, from }), why, path)
+  await assert.rejects(rig.rpc('phoneSend', { path: png }), /in a workspace only/)
+  const refused = async (o: object, back: object, why: RegExp) => (await rig.rpc('telegramSet', o), await assert.rejects(rig.rpc('phoneSend', { path: png, from }), why), await rig.rpc('telegramSet', back))
+  await refused({ detail: 'titles' }, { detail: '' }, /no more than titles/)
+  await refused({ pushOff: true }, { pushOff: false }, /only when you ask there/)
+  await rig.rpc('dndSet', { minutes: 30 })
+  await assert.rejects(rig.rpc('phoneSend', { path: png, from }), /Do not disturb is on/)
+  await rig.rpc('dndSet', { off: true })
+  await rig.rpc('wsSet', { id: w.id, muted: true })
+  await assert.rejects(rig.rpc('phoneSend', { path: png, from }), /is muted/)
+  assert.equal(b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length, n, 'nothing went')
+  assert.ok(!daemonLog(rig).includes(TOKEN))
 })

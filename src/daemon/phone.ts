@@ -86,7 +86,7 @@ function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep'
     )
 }
 // a muted workspace, or one of a muted project (Mute project)
-const mutedWs = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
+export const mutedWs = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
 // M7: a finished turn's riskiest changed line (turns.ts, from the diff it reads for the turn's card anyway), waited for at
 // most RISK_MS: the push says it when there is one, and never waits longer for it. None: nothing tracks that tab's turns
 export const turnRisk: { of?: (tab: string) => Promise<RiskLine | undefined> | undefined } = {}

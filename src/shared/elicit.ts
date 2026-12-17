@@ -12,6 +12,7 @@ export type ElicitField = {
   min?: number // a number's, a string's length
   max?: number
   format?: string // email, uri, date, date-time
+  cards?: { value: string; label: string; text?: string; image?: string | number }[] // A45: an enum's options as cards, laki_show's (image: the file it names, then its place in the popup's)
 }
 export type ElicitView = { id: string; server: string; message: string; mode: 'form' | 'url'; url?: string; fields: ElicitField[]; at: number }
 export type ElicitAction = 'accept' | 'decline' | 'cancel'

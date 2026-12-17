@@ -43,3 +43,4 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Glass, folds and the phone (Dec 2026, second batch)](renderer/glass-folds-and-the-phone.md): - **The pick slides in the tab bar and a project's rows** (slide.ts):
 - [Profile rows (Settings › Agents & profiles)](renderer/profile-rows.md): Each profile is a `ProfileRow` (renderer/ProfileRow.tsx): its switch, its name
 - [Artifacts by kind: chips, the filter, From Laki (U26)](renderer/artifacts-kinds.md): renderer/artChips.ts, pure: `artPick(files, links, chip, filter)` gives the
+- [What agents put on your screen](renderer/agents-windows.md): popups in turn, a live page's answer, forms, web pictures

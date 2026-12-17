@@ -3,6 +3,24 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- *Show it in Laki*: ask an agent to see something and it opens in Laki's window: a screenshot, two of them before and after, a video, a page, a report. Or a live prototype you pick from, and a form: your answer goes back to it. `laki show --view`, and `laki_show` for agents, bots and Laki AI.
+- An agent sends a file to your phone: a screenshot, a PDF or a short recording, into the workspace's Telegram topic and its Slack thread. Your reply goes to that agent. `laki phone send <file>`
+- Read what Claude is thinking in the Reader: each thought folded in its place, with how long it took. Settings › Agents & profiles › *Show thinking* turns it off.
+- Frosted and *High* motion are Laki's look from the start, on a Mac. An install that never picked a design or a motion gets them too; a pick of yours stays. [Try it](laki://settings/layout?spot=Design)
+- An agent's window never takes the keyboard from you: while you type, or with a dialog open, it waits as a card in the corner. ⏎ picks nothing in it, one shows at a time, and no question is dropped (*+2 more*, and who they're from).
+- Web pictures in an answer load on a click, so a page can't tell you read it; *Always* in Settings › Security.
+- A limit on how many subagents Claude Code and Codex run at once, for all of them in Settings › Agents & profiles, for a profile, or for one task (`--subagents 2`).
+- Codex compacts in the background with OpenAI's models: the summary is written while it works, so it waits less.
+- *Copy session ID* and *Copy resume command* in a tab's menu, and `laki tab <tab> --session`: go on with the chat in any terminal.
+- A page in the Artifacts viewer as on a *Desktop*, a *Tablet* or a *Mobile*, with *Reload* and *To Canvas*.
+- A name looked up in Review says which `index.ts` it's in (`daemon/index.ts:88`), and an ask's card opens under its row when there's no room over it.
+- A Claude account says whether Consult and bots can sign in with it, and *Test* tries it.
+- A bot waiting for its queued message finds it again after you edit, move or take out others. An agent's `laki wait-on` message that couldn't be delivered is sent again.
+- A command that waits for you (`laki alert`, a consult, a form) can wait past 5 minutes, and one whose daemon is busy says what it waits on.
+- What an agent puts on your screen is its own workspace's only: never an `.env`, a secret's file or another project's. A reason or a note with characters you can't see in it is refused.
+
 ## 0.99.0 · Dec 17, 2026
 
 - Risk Hold (Settings › Notifications): a finished turn that adds a line with a phrase of yours (`DROP TABLE`, `rm -rf`) waits for *Keep* or *Undo turn*.

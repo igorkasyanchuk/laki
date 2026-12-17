@@ -5,6 +5,7 @@
 // (bots.ts), gone once the bot has read it. A message you take out of the queue: the bot is told, its wait over.
 // bots.ts sets the hooks as it's wired; nothing here reads another module's binding as it loads (load-order.test).
 import { createHash, randomUUID } from 'node:crypto'
+import { nthOf, orderOf, queueMap } from '../shared/queueMap.ts'
 import type { BotFollow, Tab } from '../shared/types.ts'
 import { state } from './core.ts'
 import { save } from './stateSave.ts'
@@ -16,35 +17,51 @@ const FOLLOWS_MAX = 20 // a tab's: the oldest go
 export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; on?: (tab: Tab) => boolean } = {}
 const keyOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
-// a bot's message on its way: queued as text in the tab's queue (woke: the tab was asleep), or typed now (no text)
-export function followOn(tab: Tab, by: Follower | undefined, text?: string, woke = false) {
+// a bot's message on its way: queued as text in the tab's queue (woke: the tab was asleep), or typed now (no text). Two
+// alike there are told apart by their order (nth, 0 left out; R63): nth, else the last of them, just put in
+export function followOn(tab: Tab, by: Follower | undefined, text?: string, woke = false, nth = Math.max(0, (tab.queue ?? []).filter(t => t === text).length - 1)) {
   if (!by) return
   const same = (f: BotFollow) => f.bot === by.bot && f.thread === by.thread && f.state === 'armed'
   // one into a turn it waits on already (steer), or typed over one that never ended: one end tells both
   const old = text === undefined ? tab.follows?.find(same) : undefined
   if (old) old.at = Date.now()
-  else tab.follows = [...(tab.follows ?? []), { id: randomUUID().slice(0, 8), ...by, state: text === undefined ? ('armed' as const) : ('queued' as const), ...(text !== undefined && { msg: keyOf(text) }), ...(woke && { woke: true as const }), at: Date.now() }].slice(-FOLLOWS_MAX)
+  else tab.follows = [...(tab.follows ?? []), { id: randomUUID().slice(0, 8), ...by, state: text === undefined ? ('armed' as const) : ('queued' as const), ...(text !== undefined && { msg: keyOf(text), ...(nth && { nth }) }), ...(woke && { woke: true as const }), at: Date.now() }].slice(-FOLLOWS_MAX)
   save()
 }
 // a new tab's prompt: in its queue (its start waits: a setup script, a cap), or its first turn already
-export const followNew = (tab: Tab, by: Follower | undefined, prompt?: string) => void (prompt && followOn(tab, by, tab.queue?.[0] !== undefined && tab.queue[0].endsWith(prompt) ? tab.queue[0] : undefined))
+export const followNew = (tab: Tab, by: Follower | undefined, prompt?: string) => void (prompt && followOn(tab, by, tab.queue?.[0] !== undefined && tab.queue[0].endsWith(prompt) ? tab.queue[0] : undefined, false, 0))
 // deliver typed it: its turn starts now; back: it never got there (its session ended), so it waits again
 export function followTyped(tab: Tab, text: string) {
-  const f = tab.follows?.find(x => x.state === 'queued' && x.msg === keyOf(text))
-  if (f) (f.state = 'armed'), delete f.woke, save()
+  const same = tab.follows?.filter(x => x.state === 'queued' && x.msg === keyOf(text)) ?? []
+  const f = same.find(x => !x.nth) // none: the first of them was yours, the bot's comes after
+  for (const x of same) if (x.nth) x.nth > 1 ? x.nth-- : delete x.nth
+  if (f) (f.state = 'armed'), delete f.woke
+  if (same.length) save()
+}
+// one put in front of the queue (Laki's own continue at a limit's reset): those alike behind it are one further on
+export function followAhead(tab: Tab, text: string) {
+  for (const x of tab.follows ?? []) if (x.state === 'queued' && x.msg === keyOf(text)) x.nth = (x.nth ?? 0) + 1
 }
 export function followBack(tab: Tab, text: string) {
+  followAhead(tab, text)
   const f = tab.follows?.find(x => x.state === 'armed' && x.msg === keyOf(text))
-  if (f) (f.state = 'queued'), save()
+  if (f) (f.state = 'queued'), delete f.nth, save()
 }
-// the queue as you left it: a message edited is the same one; one taken out is told to its bot
-export function followQueue(tab: Tab, was: readonly string[], now: readonly string[]) {
+// the queue as you left it: a message edited or moved is the same one; one taken out is told to its bot (queueMap; from:
+// each one's old place, as the strip says)
+export function followQueue(tab: Tab, was: readonly string[], now: readonly string[], from?: readonly number[]) {
   const gone: BotFollow[] = []
+  const to = queueMap(was, now, from)
   for (const f of tab.follows ?? []) {
-    if (f.state !== 'queued' || now.some(t => keyOf(t) === f.msg)) continue
-    const i = was.findIndex(t => keyOf(t) === f.msg)
-    if (i >= 0 && was.length === now.length && !was.includes(now[i])) f.msg = keyOf(now[i])
-    else gone.push(f)
+    if (f.state !== 'queued') continue
+    const j = to[nthOf(was, t => keyOf(t) === f.msg, f.nth)] ?? -1
+    if (j < 0) {
+      gone.push(f)
+      continue
+    }
+    f.msg = keyOf(now[j])
+    f.nth = orderOf(now, j)
+    if (!f.nth) delete f.nth
   }
   if (gone.length) followHooks.tell?.(tab, 'your queued message was removed by the user before its agent got it', undefined, 'done', gone.map(f => f.id))
 }

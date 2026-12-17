@@ -22,7 +22,8 @@ import { aiCompleteOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
-import { imagesVia, layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } from './Widgets'
+import { imagesVia, picsAlways } from './webPics'
+import { layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } from './Widgets'
 import type { SayModal } from '../../shared/widget'
 import type { WorkflowItem } from '../../shared/workflow'
 import { Glyph, wsState } from './Glyph'
@@ -48,7 +49,8 @@ import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
 import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
-import { type ShownPop, type ShownWin, useNotices } from './Shown'
+import { useNotices } from './Shown'
+import { NO_SHOWS, type Shows } from '../../shared/showQueue'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
@@ -234,8 +236,7 @@ export function App() {
     return src ? { src } : null
   })
   const [dropping, setDropping] = useState(false) // a folder dragged over the window
-  const [shown, setShown] = useState<ShownWin[]>([]) // what workflows' Show you blocks show, in turn
-  const [pops, setPops] = useState<ShownPop[]>([]) // and their popovers (an end's too), the newest 3
+  const [showQ, setShows] = useState<Shows>(NO_SHOWS) // what workflows' Show you blocks and agents' popups show: a window at a time, cards
   const { notices, answer: answerNotice } = useNotices() // laki notice's cards, in the same corner
   const [sharing, setSharing] = useState<string | null>(null) // the tab whose Share popover is open
   const [reply, setReply] = useState<{ tab: string; text: string; x: number; y: number; quote?: true /* the Reader's: words, not output (U39) */ } | null>(null) // Reply on a terminal's selected text
@@ -800,6 +801,7 @@ export function App() {
   userCss(view?.settings.customCss) // Appearance › Custom CSS
   setSendKey(view?.settings.sendKey) // Settings › Keys › Send with: the chats' boxes read it as they draw
   // L7: no https picture straight from the window: an extension's through the daemon's /img, GitHub's avatars by the switch
+  picsAlways(view?.settings.webPics === 'always')
   imagesVia(view?.imgKey && base !== null ? u => `${base}/img?k=${view.imgKey}&u=${encodeURIComponent(u)}` : undefined)
   showAvatars(view?.settings.avatars !== false)
   setSecretHint(view?.settings.secretHint) // a pasted secret's line in the prompt boxes (secretHint.tsx)
@@ -878,12 +880,12 @@ export function App() {
   }
 
   // a tab's queue (QueueStrip): the whole list again, with what it was (a delivery meanwhile refuses it)
-  const queueSave = (t: TabView, queue: string[], was: string[]) => call('queueSet', { tab: t.id, queue, was }).then(() => true, () => false)
+  const queueSave = (t: TabView, queue: string[], was: string[], places?: number[]) => call('queueSet', { tab: t.id, queue, was, ...(places && { places }) }).then(() => true, () => false)
   // one removed (i), or all: Undo puts the list back while nothing else changed it
   const queueRemove = (t: TabView, i?: number) => {
     const was = t.queue ?? []
     const left = i === undefined ? [] : was.filter((_, j) => j !== i)
-    void queueSave(t, left, was).then(ok => ok && toast(i === undefined ? `Cleared ${t.name}'s queue` : `Removed from ${t.name}'s queue`, () => void queueSave(t, was, left)))
+    void queueSave(t, left, was, i === undefined ? [] : [...was.keys()].filter(j => j !== i)).then(ok => ok && toast(i === undefined ? `Cleared ${t.name}'s queue` : `Removed from ${t.name}'s queue`, () => void queueSave(t, was, left)))
   }
   // the Layout menu (the tab bar's; Settings › Keys' layout): a split by role (shared/layout.ts fillRoles) from this
   // workspace's tabs, and the side panel as it says. One that needs a Run tab or a shell starts it first, then
@@ -981,7 +983,7 @@ export function App() {
       const was = viewRef.current?.tabs.find(t => t.id === agent.id)?.queue ?? []
       const i = was.lastIndexOf(msg)
       if (i < 0) return toast('Already sent: it was free')
-      void queueSave(agent, was.filter((_, j) => j !== i), was)
+      void queueSave(agent, was.filter((_, j) => j !== i), was, [...was.keys()].filter(j => j !== i))
     })
   }
   // a session by id, or one just created (its view may not have arrived yet)
@@ -1036,7 +1038,7 @@ export function App() {
   const earlyAsks = useRef<Msg[]>([]) // ones that came before the view: asked once it's drawn (widgetAsks, as a window opens)
   useEffect(() => void (toolAsk.current && earlyAsks.current.splice(0).forEach(m => toolAsk.current!(m))))
   const shownTabs = useRef<string[]>([])
-  useDaemon({ setLocked, hid, viewRef, setView, setDialog, toast, widgetSay, toolAsk, earlyAsks, setProblem, setPinAsk, setKeyOffer, setConnected, setApps, waits, shownTabs, selectTab, offerCheck, setShown, setPops, fail, uiRef, archived, archivedTimer, call, timerAct, setGlow, openNeeds, setReveal, scrolledTo, setScrollAsk, setLink, setNewImages, setWsId, showPanel: (t: PanelTab) => showPanel(t) }) // showPanel: declared below
+  useDaemon({ setLocked, hid, viewRef, setView, setDialog, toast, widgetSay, toolAsk, earlyAsks, setProblem, setPinAsk, setKeyOffer, setConnected, setApps, waits, shownTabs, selectTab, offerCheck, setShows, fail, uiRef, archived, archivedTimer, call, timerAct, setGlow, openNeeds, setReveal, scrolledTo, setScrollAsk, setLink, setNewImages, setWsId, showPanel: (t: PanelTab) => showPanel(t) }) // showPanel: declared below
 
   // the remote page's icon shortcuts (shared/pwa.ts: #new, #needs, #last): its fragment once the page is unlocked (a
   // view: none while its PIN or passkey is pending, the fragment kept), then off the address, so a reload doesn't again
@@ -1770,7 +1772,7 @@ export function App() {
     dismiss: tab => call('failDismiss', { tab }),
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
     setMode: (tab, mode) => call('tabMode', { tab, mode }),
-    read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }) }), onChat: (tab, f) => api.on(m => m.ev === 'chat' && m.tab === tab && f()), // A5: told as it grows
+    read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }), think: true }), onChat: (tab, f) => api.on(m => m.ev === 'chat' && m.tab === tab && f()), // A5: told as it grows
     keys: (tab, data) => void said(api.call('input', { tab, data })), // ←/→ between its questions
     bgOutput: (tab, id) => api.call('bgOutput', { tab, id }),
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
@@ -2143,14 +2145,14 @@ export function App() {
     newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, flipWs, notesOn, onboard, onboardDone, openFile, openIn,
     openInItems, openMenu, wsTabMenu, openPort, openProject, openReview, reviewGo, order, overlapsAt, own, ownWidgets, pageZoom, panelApi,
     panelHost, panelOpen, panelShown, panelKept, panelTab, panelW, peek, peekBox, peekStat, peekTimer, picked, picking, pickKey, pinned,
-    pinPlan, placeName, notices, answerNotice, pops, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
+    pinPlan, placeName, notices, answerNotice, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
     railBar, railKind, railOf, rawKind, readerOn, readSwitch, onePane, refreshPR, reply, replyTo, restart, restore, revealArt, reviewOn,
     reviewSeen, reviewTab, ring, rmItem, rmRow, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
     schedulesFor, selectGroup, selectTab, sendLater, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
     setFind, setFinds, setFolded, setGallery, setGroups, setMaking, setNewFor, setNewImages, setNewInit, setOnboard,
-    setOverlapsAt, setPanelOpen, setPanelTab, setPanelW, setPeek, setPicked, setPicking, setPops, setRadarHid,
-    setRead, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShown, setSideOpen, setStrip, setTimer,
-    setTimers, settings, settingsKey, setVideo, setWatch, setWsId, sharing, shotKey, showInfo, shown, showNew,
+    setOverlapsAt, setPanelOpen, setPanelTab, setPanelW, setPeek, setPicked, setPicking, setRadarHid,
+    setRead, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShows, setSideOpen, setStrip, setTimer,
+    setTimers, settings, settingsKey, setVideo, setWatch, setWsId, sharing, shotKey, showInfo, showQ, showNew,
     shownWidgets, showPanel, sideOpen, sideW, sortedRows, lastAt, sortItems, specsOn, split, stale, staleMin, start, statKey,
     stepItem, stepOf, stepsOn, strip, tab, tabByWs, tabsAt, targets, termIn, termsOk, termWhere, timers, tint, toast,
     todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, video, view, waits, watches,

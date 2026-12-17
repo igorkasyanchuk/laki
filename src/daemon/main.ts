@@ -91,7 +91,8 @@ import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillSet } from './skill.ts'
-import { boxTokenSaved, claudeToken } from './claudeSignIn.ts'
+import { bgGet, bgSet } from './background.ts'
+import { boxAccountState, boxTokenSaved, claudeToken } from './claudeSignIn.ts'
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
@@ -100,7 +101,9 @@ import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, no
 import { checkAgain, checkStop, checkTidy, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskKeep, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnTold, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
-import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupShow } from './alerts.ts'
+import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer, popupShow } from './alerts.ts'
+import { popupFile } from './showWhat.ts'
+import { phoneSend } from './phoneFile.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
@@ -433,7 +436,7 @@ const api = {
   },
   unread: (p: { tab: string }) => core.unread(p.tab),
   seen: (p: { tab: string }) => core.seen(p.tab), // the Needs you list's Seen: its ● cleared, as a look does
-  show: (p: In<typeof core.show> & { from?: Who }) => core.show({ ...p, tab: p.from?.tab ?? p.tab }), // laki show: a card under the caller's own tab (its process's, when it's in one)
+  show: (p: In<typeof core.show> & { from?: Who }) => core.show({ ...p, from: p.from, tab: p.from?.tab ?? p.tab }), // laki show: a card under the caller's own tab (its process's, when it's in one)
   showDone: (p: { tab?: string }) => core.showDone(String(p.tab ?? '')), // its ✕
   suggest: (p: In<typeof suggest>) => suggest(p), // #5: laki suggest: an agent's suggested task, a card under its tab (daemon/suggest.ts)
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
@@ -546,8 +549,8 @@ const api = {
   wsSet: async (p: In<typeof core.wsSet>) => core.wsOut(core.wsSet(await renameAsk(p))),
   reorder: (p: In<typeof core.reorder>) => core.reorder(p),
   imageSave: (p: In<typeof core.imageSave>) => core.imageSave(p),
-  bgSet: (p: In<typeof core.bgSet>) => core.bgSet(p), // Settings › Appearance › Background image
-  bgGet: () => core.bgGet(),
+  bgSet: (p: In<typeof bgSet>) => bgSet(p), // Settings › Appearance › Background image
+  bgGet: () => bgGet(),
   fileSave: (p: In<typeof core.fileSave>) => core.fileSave(p),
   prFix: (p: In<typeof prMod.prFix>) => prMod.prFix(p), // { ws, what, job? }: job: only that check's
   conflictRead: (p: In<typeof conflictRead>) => conflictRead(p), // F17: a paused merge's conflicts by hand (conflicts.ts)
@@ -575,7 +578,9 @@ const api = {
   noticeShow: (p: In<typeof alertShow>) => alertShow(p, 'notice'), // laki notice: the same card inside Laki's window, kept until answered or closed
   alertAnswer: (p: In<typeof alertAnswer>) => alertAnswer(p),
   popupShow: (p: In<typeof popupShow>) => popupShow(p), // A20: laki_popup: a report over Laki's window or in its corner; with choices, resolves as you pick
-  popupAnswer: (p: In<typeof alertAnswer>) => alertAnswer(p), // its buttons and ×
+  popupAnswer: (p: In<typeof popupAnswer>) => popupAnswer(p), // its buttons and ×; a form's values, a page's value
+  phoneSend: (p: In<typeof phoneSend>) => phoneSend(p), // laki phone send: an agent's file to the phone (phoneFile.ts)
+  popupFile: (p: In<typeof popupFile>) => popupFile(p), // F34: a file it shows, read for the window
   secretAsk: (p: In<typeof secretAsk>) => secretAsk(p), // laki secret: resolves as you answer (secrets.ts)
   secretGive: (p: In<typeof secretGive>) => secretGive(p),
   elicitAnswer: (p: In<typeof elicitAnswer>) => elicitAnswer(p), // #1: an MCP server's card answered
@@ -753,8 +758,9 @@ const api = {
   },
   // #1 Use reset: one of an account's plan-limit resets (Codex's), on Laki's own card first whoever asks (accounts.ts)
   usageReset: (p: In<typeof usageReset>) => (only => (only && !only.includes(String(p?.agent)) ? Promise.reject(new Error(`your organization's policy doesn't allow ${String(p?.agent)}`)) : usageReset(p)))(policy()?.agents),
-  accounts: () => accountViews().then(l => (process.platform === 'darwin' ? l.map(v => (v.agent === 'claude' ? { ...v, boxToken: boxTokenSaved(v.id) } : v)) : l)),
+  accounts: () => accountViews().then(l => (process.platform === 'darwin' ? l.map(v => (v.agent === 'claude' ? { ...v, boxToken: boxTokenSaved(v.id), boxSign: boxAccountState(v.id) } : v)) : l)),
   accountToken: (p: In<typeof claudeToken>) => claudeToken({ account: String(p.account ?? ''), token: p.token }).then(r => (core.changed(), r)), // R60: a claude account's setup-token: a consult's sandbox, a bot's
+  accountTokenTest: (p: In<typeof consultMod.tokenTest>) => consultMod.tokenTest(p), // S50: its Test: one word from claude in a consult's sandbox
   accountAdd: (p: In<typeof accountAdd>) => accountAdd(p),
   accountSet: (p: In<typeof accountSet>) => accountSet(p),
   accountRm: (p: In<typeof accountRm>) => accountRm(p),
@@ -1916,9 +1922,11 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
 
 // a request's body, up to max bytes. undefined: the client went away mid-body ('aborted', ECONNRESET), which would
 // otherwise reject the handler (unhandledRejection: the trouble bar, safeCrash); nobody reads a reply then
+const BODY_MS = 300_000 // a body's time to come whole (server.requestTimeout's, which is off: R61)
 async function readBody(req: IncomingMessage, max: number): Promise<Buffer | 'too big' | undefined> {
   const chunks: Buffer[] = []
   let size = 0
+  const late = setTimeout(() => req.destroy(), BODY_MS)
   try {
     for await (const chunk of req) {
       chunks.push(chunk)
@@ -1926,6 +1934,8 @@ async function readBody(req: IncomingMessage, max: number): Promise<Buffer | 'to
     }
   } catch {
     return undefined
+  } finally {
+    clearTimeout(late)
   }
   return req.complete ? Buffer.concat(chunks) : undefined
 }
@@ -1944,7 +1954,7 @@ const server = createServer(async (req, res) => {
     const w = /^\/widget\/([\w.-]+)$/.exec(u.pathname) // a JS widget's page: its own key, its own CSP
     const plan = u.pathname.startsWith('/plan/') // a brainstorm's prototype: the same
     if (u.pathname.startsWith('/mcp-app/')) return void mcpPage(u.pathname, u.searchParams).then(r => (res.writeHead(r.code, r.headers), res.end(r.body))) // an MCP App's page (mcpApps.ts): its own key, its own CSP
-    if (u.pathname.startsWith('/artifact/') || u.pathname.startsWith('/worktree/')) return artifactPage(u.pathname, req.headers.origin, req.headers.host, res, u.searchParams.get('pick') === '1', req.headers.host === `127.0.0.1:${port}` || req.headers.host === `localhost:${port}`) // an artifact in the app's viewer: the key in its path
+    if (u.pathname.startsWith('/artifact/') || u.pathname.startsWith('/worktree/')) return artifactPage(u.pathname, req.headers.origin, req.headers.host, res, u.searchParams, req.headers.host === `127.0.0.1:${port}` || req.headers.host === `localhost:${port}`) // an artifact in the app's viewer: the key in its path
     if (u.pathname === '/img') return imgPage(u.searchParams, res) // an extension's picture for the app window: the view's key
     if (u.pathname.startsWith('/bot-page/')) return (r => (res.writeHead(r.code, r.headers), res.end(r.body)))(botWork.botPageHttp(u.pathname, u.searchParams)) // X18: a bot's page, its key in the path, the CSP of a prototype
     if (PWA.has(u.pathname)) return pwaPage(u.pathname, res) // M4: the page as an app, while remote access runs
@@ -2048,6 +2058,10 @@ const server = createServer(async (req, res) => {
     reply2(200, { error: (e as Error).message })
   }
 })
+// R61: no limit of node's on a whole request (a consult's answer takes 10 minutes): its headers still have 30 s, its body
+// BODY_MS, and a handler its caller's own time
+server.requestTimeout = 0
+server.headersTimeout = 30_000
 const wss = new WebSocketServer({ noServer: true, maxPayload: 34 << 20 }) // an attached 25 MB file (fileSave), in base64. ponytail: /rpc stays at 16 MB: the app's own go over the socket
 let clientSeq = 0
 server.on('upgrade', (req: IncomingMessage, socket, head) => {

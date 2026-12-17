@@ -1,6 +1,7 @@
 // #1: an MCP server's form or link (claude's Elicitation hook) as a card: its fields, the content sent back
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { askForm } from '../src/shared/askForm.ts'
 import { elicitContent, elicitOf, elicitOut, fieldStart } from '../src/shared/elicit.ts'
 
 test('#1 elicit: a form becomes fields of their types; a link only on the web; the content checked and typed', () => {
@@ -59,4 +60,15 @@ test("#1 elicit: claude's hook waits while the card is up; Accept sends the chec
   assert.equal(l.url, 'https://github.com/login/device')
   await rig.rpc('elicitAnswer', { tab: tab.id, id: l.id, action: 'terminal' })
   assert.ok(!(await link)?.hookSpecificOutput) // nothing printed: claude asks in its own dialog
+})
+
+test('A45 askForm: a flat schema to fields, options as cards; a nested one, none, or one that asks for a secret: refused', () => {
+  assert.deepEqual(askForm({ properties: { projectKey: { type: 'string', title: 'Jira project key' } } }).map(f => f.name), ['projectKey']) // a key that opens nothing
+  const f = askForm({ type: 'object', properties: { env: { type: 'string', title: 'Where\u202E to', enum: ['a', 'b'], enumNames: ['Staging', 'Prod'] }, look: { options: [{ value: 'x', label: 'Calm', image: 'x.png' }, { value: 'y' }] } }, required: ['env'] })
+  assert.deepEqual([f[0].title, f[0].options?.map(o => o.label), f[0].required, f[1].type, f[1].cards], ['Where  to', ['Staging', 'Prod'], true, 'enum', [{ value: 'x', label: 'Calm', image: 'x.png' }, { value: 'y', label: 'y' }]])
+  assert.match(elicitContent(f, { env: 'a', look: 'z' }).error!, /pick one of the list/)
+  for (const bad of [null, {}, { properties: {} }, { properties: { a: { type: 'array' } } }, { properties: { a: { options: [{ label: 'no value' }] } } }]) assert.throws(() => askForm(bad), /^Error: form: /)
+  for (const name of ['password', 'Password', 'token', 'apiKey', 'api_key', 'API key', 'db-password', 'passphrase', 'clientSecret']) assert.throws(() => askForm({ properties: { [name]: { type: 'string' } } }), /laki_secret/, name)
+  assert.throws(() => askForm({ properties: { a: { type: 'string', format: 'password' } } }), /laki_secret/)
+  for (const name of ['max_tokens', 'monkey', 'passengers', 'tokenizer']) assert.equal(askForm({ properties: { [name]: { type: 'string' } } }).length, 1, name)
 })

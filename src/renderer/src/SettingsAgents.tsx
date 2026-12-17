@@ -905,7 +905,7 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
 export type SkillInfo = { agent: string; skill?: string; name: string; path: string; state: 'missing' | 'installed' | 'outdated'; foreign?: boolean; mcp?: string; mcpIn?: string } // mcpIn: a config file the lines go in; skill: laki (none: an older daemon's), laki-widget, laki-orchestrate or laki-specs
 
 // Settings › Agents & profiles' accounts (the daemon's accounts.ts): who each signs in as, and what to do with them
-export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Promise<AgentUsage[]>; add: (agent: AccountAgent, name: string) => Promise<Account>; rename: (id: string, name: string) => Promise<unknown>; mark: (id: string, o: { letters?: string; color?: string }) => Promise<unknown>; remove: (a: AccountView) => Promise<unknown>; login: (a: AccountView) => Promise<unknown>; token: (id: string, token: string) => Promise<unknown> }
+export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Promise<AgentUsage[]>; add: (agent: AccountAgent, name: string) => Promise<Account>; rename: (id: string, name: string) => Promise<unknown>; mark: (id: string, o: { letters?: string; color?: string }) => Promise<unknown>; remove: (a: AccountView) => Promise<unknown>; login: (a: AccountView) => Promise<unknown>; token: (id: string, token: string) => Promise<unknown>; test?: (id: string) => Promise<{ ms: number }> }
 
 // an agent's accounts: its own sign-in, then the ones added; a click on the circle makes one the default for new
 // sessions (running tabs keep theirs), Sign in opens a terminal with the agent's login in its folder
@@ -913,9 +913,11 @@ export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Pro
 // paused (settings.limitFallbackPaused): skipped by it for now, their number and sign-in kept
 // a claude account's setup-token (R60, the daemon's claudeSignIn.ts): what laki consult's claude and a bot's sign in with in
 // macOS's sandbox, which hides the Keychain; kept as Laki AI's key is, never shown again
-function SetupToken({ v, save, done }: { v: AccountView; save: AccountsApi['token']; done: () => void }) {
+function SetupToken({ v, save, test, done }: { v: AccountView; save: AccountsApi['token']; test?: AccountsApi['test']; done: () => void }) {
   const [token, setToken] = useState('')
   const [err, setErr] = useState('')
+  const [tried, setTried] = useState('') // Test's word: asking, or that it signed in
+  const tryIt = () => (setErr(''), setTried('Asking claude…'), void test!(v.id).then(r => setTried(`It signs in: claude answered in ${Math.max(1, Math.round(r.ms / 1000))} s`), (e: Error) => (setTried(''), setErr(e.message))))
   const go = (t: string) => save(v.id, t).then(done, (e: Error) => setErr(e.message))
   return (
     <div>
@@ -932,7 +934,13 @@ function SetupToken({ v, save, done }: { v: AccountView; save: AccountsApi['toke
             Remove
           </button>
         )}
+        {test && v.boxSign && v.boxSign !== 'needed' && (
+          <button type="button" disabled={tried === 'Asking claude…'} data-tip="One short question to claude in the sandbox, as a consult asks it: a few tokens of this account's plan" onClick={tryIt}>
+            Test
+          </button>
+        )}
       </div>
+      {tried && <p className="muted small" role="status">{tried}</p>}
       {err && <p className="warn small">{err}</p>}
     </div>
   )
@@ -992,8 +1000,9 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
           {paused.includes(v.id) && fallback.includes(v.id) && <span className="tag">paused</span>}
           {!v.signedIn && <span className="tag tag-conflict">not signed in</span>}
           {v.boxToken !== undefined && (
-            <button type="button" aria-expanded={tokenOf === v.id} data-tip="What claude signs in with in macOS's sandbox: laki consult, bots" onClick={() => setTokenOf(x => (x === v.id ? '' : v.id))}>
-              {v.boxToken ? 'Setup-token ✓' : 'Setup-token…'}
+            // S50: signed in for tabs isn't signed in for the sandbox: both said
+            <button type="button" className={v.boxSign === 'needed' ? 'acct-box needed' : 'acct-box'} aria-expanded={tokenOf === v.id} data-tip="Tabs use this account's own sign-in. laki consult and bots run claude in macOS's sandbox, which hides the Keychain: there it needs a setup-token. Click to add, test or remove it" onClick={() => setTokenOf(x => (x === v.id ? '' : v.id))}>
+              Tabs: {v.signedIn ? 'ready' : 'sign in'} · Consult/Bots: {v.boxSign === 'env' ? 'your key' : (v.boxSign ?? (v.boxToken ? 'set' : 'needed')) === 'set' ? 'setup-token set' : 'setup-token needed'}
             </button>
           )}
           <button type="button" onClick={() => api.login(v)}>
@@ -1002,7 +1011,7 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
           {v.id !== HOME_ACCOUNT && <IconButton icon="trash" title="Remove account (its sign-in too)" onClick={() => api.remove(v).then(reload, () => {})} />}
         </div>
       ))}
-      {mine.filter(v => v.id === tokenOf).map(v => <SetupToken key={v.id} v={v} save={api.token} done={() => (setTokenOf(''), reload())} />)}
+      {mine.filter(v => v.id === tokenOf).map(v => <SetupToken key={v.id} v={v} save={api.token} test={api.test} done={() => (setTokenOf(''), reload())} />)}
       {onFallback && mine.length > 1 && (
         <p className="muted small">
           {fallback.filter(id => mine.some(v => v.id === id)).length > 1

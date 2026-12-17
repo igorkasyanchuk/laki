@@ -30,7 +30,8 @@ import { applyTheme, LESS_CLEAR, macApp, type Paint, paintKey, paintOf, transpar
 import { ask, AskHost, askText, Icon, IconButton, keep, load, Tips, Toasts, useMenu , setBadges } from './ui'
 import { handOff } from './tell'
 import { cloudVoice, voiceStart } from './voice'
-import { Glyph as ExtGlyph, imagesVia, insertMenus, inWs, WidgetPanel } from './Widgets'
+import { imagesVia, picsAlways } from './webPics'
+import { Glyph as ExtGlyph, insertMenus, inWs, WidgetPanel } from './Widgets'
 import type { WidgetApi } from './Widgets'
 import { placesOf } from '../../shared/types'
 import { whenOk } from '../../shared/widgetSchema'
@@ -62,6 +63,7 @@ function useView() {
     api.connect()
     return off
   }, [])
+  picsAlways(view?.settings.webPics === 'always')
   imagesVia(view?.imgKey && base !== null ? u => `${base}/img?k=${view.imgKey}&u=${encodeURIComponent(u)}` : undefined)
   const theme = JSON.stringify(paintOf(view?.settings))
   useEffect(() => void (view && paint(paintOf(view.settings))), [theme])

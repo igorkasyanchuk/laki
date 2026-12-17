@@ -2,6 +2,7 @@
 import type { Method, Out, ParamsOf } from './api.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
+import { request } from 'node:http'
 import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
@@ -113,6 +114,26 @@ let clientSaid = false
 // a client's calls, outside a tab and not the app's (its main, opened with one in its env, is the app): its token, or why it can't be used
 export const asClient = () => (client && !tabToken() && !appMode ? client : undefined)
 
+// R61: one POST to the daemon's /rpc, over node:http: fetch (undici) gives up 300 s after it asked with no answer begun
+// (its headersTimeout: "fetch failed"), and a consult may take 10 minutes. signal alone ends it (the caller's, or the
+// time it gave), the socket closed with it: the daemon's handler hears it gone
+const post1 = (port: number, token: string, body: string, signal: AbortSignal) =>
+  new Promise<{ status: number; text: string }>((ok, no) => {
+    const q = request({ host: '127.0.0.1', port, path: '/rpc', method: 'POST', agent: false, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, r => {
+      const got: Buffer[] = []
+      r.on('data', (d: Buffer) => got.push(d))
+      r.on('end', () => (over(), ok({ status: r.statusCode ?? 0, text: Buffer.concat(got).toString('utf8') })))
+      r.on('error', e => (over(), no(e)))
+    })
+    const end = () => (no(signal.reason), q.destroy())
+    const over = () => signal.removeEventListener('abort', end)
+    q.on('error', e => (over(), no(e))) // after an abort: already said why
+    if (signal.aborted) return end()
+    signal.addEventListener('abort', end, { once: true })
+    q.end(body)
+  })
+const tookTooLong = (method: string, ms: number) => new Error(`timed out after ${ms < 10_000 ? ms / 1000 : Math.round(ms / 1000)} s: Laki's daemon hadn't answered ${method} yet`)
+
 async function post(method: string, params: any, timeoutMs: number, signal?: AbortSignal) {
   signal?.throwIfAborted()
   const info = daemonInfo()
@@ -123,26 +144,21 @@ async function post(method: string, params: any, timeoutMs: number, signal?: Abo
   // S1: a terminal Laki hasn't seen before: the daemon holds the call until you allow it in the window; say so here, and
   // wait as long as it does (a minute)
   const stop = new AbortController()
-  let limit = setTimeout(() => stop.abort(new Error('The operation was aborted due to timeout')), timeoutMs)
+  let limit = setTimeout(() => stop.abort(tookTooLong(method, timeoutMs)), timeoutMs)
   const end = () => stop.abort(signal!.reason) // not AbortSignal.any: abortAfter's note
   signal?.addEventListener('abort', end, { once: true })
-  const hint = !process.stderr.isTTY || inTab() ? undefined : setTimeout(() => void fetch(`http://127.0.0.1:${info.port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${info.token}` }, body: '{"method":"termHeld"}', signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(r => { if (r.result === true && !stop.signal.aborted) (process.stderr.write("Approve this terminal in Laki's window…\n"), clearTimeout(limit), (limit = setTimeout(() => stop.abort(new Error('The operation was aborted due to timeout')), Math.max(timeoutMs, 70000)))) }, () => {}), Number(process.env.LAKI_HINT_MS) || 1000) // tests' shorter
-  const send = (token: string) =>
-    fetch(`http://127.0.0.1:${info.port}/rpc`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ method, params }),
-      signal: stop.signal,
-    })
+  const hint = !process.stderr.isTTY || inTab() ? undefined : setTimeout(() => void fetch(`http://127.0.0.1:${info.port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${info.token}` }, body: '{"method":"termHeld"}', signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(r => { if (r.result === true && !stop.signal.aborted) (process.stderr.write("Approve this terminal in Laki's window…\n"), clearTimeout(limit), (limit = setTimeout(() => stop.abort(tookTooLong(method, Math.max(timeoutMs, 70000))), Math.max(timeoutMs, 70000)))) }, () => {}), Number(process.env.LAKI_HINT_MS) || 1000) // tests' shorter
+  const said = JSON.stringify({ method, params })
+  const send = (token: string) => post1(info.port, token, said, stop.signal)
   // S12: in a Laki tab, with that tab's token (LAKI_TAB_TOKEN, this start's): the daemon knows the caller by it. One
   // of a start that ended (its tab restarted under a process that lives on, another Laki's): the daemon's own, as before
   if (appMode && app?.pid && app.pid !== info.pid) await pair(info).catch(() => {}) // the app's daemon started again
   const mine = tabToken() || own || app?.token // a tab's first: a CLI in a tab is that tab's, whatever else it has
   try {
     let res = await send(mine || info.token)
-    if (own && res.status === 401) throw new Error((await res.json().catch(() => ({}))).error || CLIENT_GONE) // T1: never daemon.json's instead
-    if (mine && res.status === 401) (await res.arrayBuffer(), (res = await send(info.token)))
-    var body = await res.json()
+    if (own && res.status === 401) throw new Error((() => { try { return JSON.parse(res.text).error } catch {} })() || CLIENT_GONE) // T1: never daemon.json's instead
+    if (mine && res.status === 401) res = await send(info.token)
+    var body = JSON.parse(res.text)
   } finally {
     clearTimeout(limit)
     clearTimeout(hint)

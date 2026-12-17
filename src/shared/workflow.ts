@@ -3,7 +3,7 @@
 // after a restart. One Markdown file per workflow, none to start with: yours (<data>/workflows/<id>.md) or a project's
 // (.laki/workflows/<id>.md in its repo). This file is the format both sides share: parse, toFile, check.
 
-import { type Agent, eventOk, FAST, isAgent, neverAsks, PERMS, type Preset, WIDGET_EVENTS } from './types.ts'
+import { type Agent, eventOk, FAST, SUBAGENTS, SUBAGENTS_MAX, subagentsOk, isAgent, neverAsks, PERMS, type Preset, WIDGET_EVENTS } from './types.ts'
 import { fenced, plain, untrusted } from './fence.ts'
 import { hoursEdge, parseAt, zoneOf } from './when.ts'
 import { SECRETS, secretsIn } from './secrets.ts'
@@ -174,6 +174,7 @@ export type Block = {
   effort?: string
   perm?: string // agent: how freely it acts (PERMS' id; unset: the workflow's perm:, else the agent's own, which asks)
   fast?: boolean // agent: fast mode (claude, codex: FAST)
+  subagents?: number // agent: the most subagents at once in the tab it starts (claude, codex: SUBAGENTS; unset: its profile's)
   session?: string // agent: run (the run's agent tab, the default), new, or a block's id (its tab)
   cmd?: string // run
   timeout?: number // agent, run, wait, llm, decide, webhook: minutes
@@ -563,6 +564,7 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
     case 'effort': return void (b.effort = v || undefined)
     case 'perm': return void (b.perm = v || undefined)
     case 'fast': return void (b.fast = yes(v) || undefined)
+    case 'subagents': return void (subagentsOk(Number(v)) ? (b.subagents = Number(v)) : problems.push(`${at}: subagents: how many at once, 1 to ${SUBAGENTS_MAX}`))
     case 'session': return void (b.session = v || undefined)
     case 'run': return void (b.cmd = v)
     case 'timeout': return void (b.timeout = num(v.replace(/\s*min(utes)?$/, ''), at, problems, TIMEOUT_MAX))
@@ -628,7 +630,7 @@ function blockFile(b: Block): string[] {
   if (b.name && b.name !== b.id) L.push(`name: ${one(b.name)}`)
   switch (b.kind) {
     case 'start': if (b.input) L.push(`input: ${b.input}`); if (b.inputs?.length) L.push(`inputs: ${b.inputs.map(inputText).join(', ')}`); break
-    case 'agent': L.push([`agent: ${b.agent || 'claude'}`, b.model && `model: ${b.model}`, b.effort && `effort: ${b.effort}`, b.perm && `perm: ${b.perm}`, b.fast && 'fast: yes', b.session && b.session !== 'run' && `session: ${b.session}`, b.use && `use: ${one(b.use)}`, b.json && 'json: yes'].filter(Boolean).join(' · ')); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
+    case 'agent': L.push([`agent: ${b.agent || 'claude'}`, b.model && `model: ${b.model}`, b.effort && `effort: ${b.effort}`, b.perm && `perm: ${b.perm}`, b.fast && 'fast: yes', b.subagents && `subagents: ${b.subagents}`, b.session && b.session !== 'run' && `session: ${b.session}`, b.use && `use: ${one(b.use)}`, b.json && 'json: yes'].filter(Boolean).join(' · ')); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'bot': L.push(`bot: ${one(b.bot ?? '')}`); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'llm': L.push(`llm: ${b.model ?? ''}`.trimEnd()); if (b.system) L.push(`system: ${one(b.system)}`); if (b.temperature !== undefined) L.push(`temperature: ${b.temperature}`); if (b.json !== undefined) L.push(`json: ${b.json ? 'yes' : 'no'}`); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'decide':
@@ -803,13 +805,14 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     if (b.kind === 'agent' && !b.text?.trim() && !b.use?.trim()) out.push(`${blockName(b)} has no prompt (or agent action)`)
     if (b.kind === 'run' && !b.cmd?.trim()) out.push(`${blockName(b)} has no command`)
     if (b.kind === 'run') for (const n of new Set(shellFill(b.cmd ?? '', {}).single)) out.push(`${blockName(b)}: {{${n}}} is inside single quotes, where it never fills in: use double quotes or none`)
-    if (b.kind !== 'agent' && (b.perm !== undefined || b.fast !== undefined)) out.push(`${blockName(b)}: perm: and fast: are for agent blocks`)
+    if (b.kind !== 'agent' && (b.perm !== undefined || b.fast !== undefined || b.subagents !== undefined)) out.push(`${blockName(b)}: perm:, fast: and subagents: are for agent blocks`)
     if (b.kind === 'agent') {
       // offline: an agent's own name is checked, a preset's waits for the run (flowStart)
       const ag = b.agent || 'claude'
       if (b.perm && !PERM_IDS.includes(b.perm)) out.push(`${blockName(b)}: permission mode ${b.perm}? ${PERM_IDS.join(', ')}`)
       else if (b.perm && isAgent(ag) && !PERMS[ag]?.some(p => p[0] === b.perm)) out.push(`${blockName(b)}: ${ag} has no permission modes`)
       if (b.fast && isAgent(ag) && !FAST[ag]) out.push(`${blockName(b)}: ${ag} has no fast mode`)
+      if (b.subagents && isAgent(ag) && !SUBAGENTS[ag]) out.push(`${blockName(b)}: ${ag} has no limit on its subagents here`)
     }
     if (b.kind === 'llm' && !b.text?.trim()) out.push(`${blockName(b)} has no prompt`)
     if (b.kind === 'bot' && !b.bot?.trim()) out.push(`${blockName(b)}: bot: which one (its name)`)
@@ -849,6 +852,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     const a = first.get(k)
     if (!a) first.set(k, b)
     else if ((permOf(wf, a) ?? '') !== (permOf(wf, b) ?? '') || !!a.fast !== !!b.fast) out.push(`${blockName(b)} shares ${blockName(a)}'s tab, which starts in ${permWords(permOf(wf, a), a.fast) || "the agent's own mode"}: give ${blockName(b)} session: new for ${permWords(permOf(wf, b), b.fast) || "the agent's own mode"}`)
+    if (a && b.subagents && b.subagents !== a.subagents) out.push(`${blockName(b)} shares ${blockName(a)}'s tab, which starts with ${a.subagents ? `${a.subagents} subagents at once` : "its profile's subagents"}: give ${blockName(b)} session: new`)
   }
   // inputs: names, kinds, defaults; and every {{inputs.x}} (or a choice's or case's inputs.x) one of them
   const inputs = start.inputs ?? []
@@ -1635,7 +1639,7 @@ var <NAME>: <value> (any number of these lines: its variables, {{vars.NAME}}; th
 
 Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind key sets its kind:
 - ## start, with "input: task" and "next: <block>": where it begins. {{task}} is what the user asked: input: task needs one to run, task? takes one if given, none asks for none (a workflow that needs no words, e.g. a review of the workspace's PR). Its inputs, besides the task, on one line: "inputs: issue:number, base:branch=main, reviewer?, size:choice(s|m|l)=m" (name[?][:kind][=default]; kinds text (the default), number, branch, choice(a|b|…); ? optional): each is {{inputs.<name>}}, asked for as the run starts (laki_workflow_run's inputs); a scheduled run takes the defaults.
-- agent: <preset: claude, codex…> · model: <opus…> · effort: <high…> · perm: auto|acceptEdits|plan|bypassPermissions · fast: yes · session: run|new|<agent block id> · use: <an agent action's slug: laki_workflows lists them>, then the prompt as "> " lines (timeout: <minutes>, 60 unless said: then Esc and its error way). Waits for the agent's turn to end; exits next, error. One that prints nothing for 10 minutes is nudged once, then asks the user (Nudge again, Try again, Skip it, Stop the run). Its answer is {{steps.<id>.answer}}; json: yes (JSON mode) tells it to end with one JSON object or list, and its answer is that JSON (bare in a decide's state, json() in a case's JS). session run (the default): the run's tab of that agent; <block id>: the same tab as that block. use: one of the user's agent actions (Run ▾'s, in Settings or the project's: laki_actions): its prompt goes first, the block's "> " lines after it (none needed). perm: how freely it acts (claude and codex; unset: the head's perm:, else its profile's (Settings › Agents & profiles), else the agent's own, which asks, and an unattended run stops at its first permission prompt): ${PERM_IDS.map(id => `${id} (${PERMS.claude!.find(p => p[0] === id)![2].replace(/;/g, ',')})`).join(', ')}; codex's are its sandbox and approvals in the same spirit (plan: read only). An agent can't start a workflow with a bypassPermissions block. fast: yes is fast mode (claude, codex: more speed, more usage; unset: its profile's). Blocks sharing a tab (session run of the same agent, or session: <block>) need the same perm and fast: the tab starts once.
+- agent: <preset: claude, codex…> · model: <opus…> · effort: <high…> · perm: auto|acceptEdits|plan|bypassPermissions · fast: yes · subagents: <the most it runs at once> · session: run|new|<agent block id> · use: <an agent action's slug: laki_workflows lists them>, then the prompt as "> " lines (timeout: <minutes>, 60 unless said: then Esc and its error way). Waits for the agent's turn to end; exits next, error. One that prints nothing for 10 minutes is nudged once, then asks the user (Nudge again, Try again, Skip it, Stop the run). Its answer is {{steps.<id>.answer}}; json: yes (JSON mode) tells it to end with one JSON object or list, and its answer is that JSON (bare in a decide's state, json() in a case's JS). session run (the default): the run's tab of that agent; <block id>: the same tab as that block. use: one of the user's agent actions (Run ▾'s, in Settings or the project's: laki_actions): its prompt goes first, the block's "> " lines after it (none needed). perm: how freely it acts (claude and codex; unset: the head's perm:, else its profile's (Settings › Agents & profiles), else the agent's own, which asks, and an unattended run stops at its first permission prompt): ${PERM_IDS.map(id => `${id} (${PERMS.claude!.find(p => p[0] === id)![2].replace(/;/g, ',')})`).join(', ')}; codex's are its sandbox and approvals in the same spirit (plan: read only). An agent can't start a workflow with a bypassPermissions block. fast: yes is fast mode (claude, codex: more speed, more usage; unset: its profile's). Blocks sharing a tab (session run of the same agent, or session: <block>) need the same perm and fast: the tab starts once.
 - run: <shell command> (in the run's folder; timeout: <minutes>). Exits ok (exit 0), fail. {{steps.<id>.output}}: its last lines. Its {{vars}} go in as environment variables, never as text the shell reads: write them bare or in double quotes ("{{event.pr.title}}"), never in single quotes (check says so).
 - ask: <question>, show: <text with {{vars}}>, then options "- <label> → <block>". Waits for the user; what they type is {{answer}}. A deadline: "wait: 2h · remind: 30 · phone: yes" (minutes or hours, a week at most; remind: minutes before it, a notification, and a push with its choices with phone: yes) and "else: <one of its options' labels>" on its own line (needed with wait:): no answer by then, it takes that one; it must be the safe way (nothing it leads to ships, approves, merges or archives before another ask).
 - choice: <variable or block id> contains|matches|equals "<text>", or <variable> >=|<=|>|< <number> (if/else; "if:" is the same), then two options: the first when it holds, the second when not.

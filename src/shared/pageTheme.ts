@@ -28,8 +28,12 @@ export function themedPage(html: string, query: URLSearchParams): string {
   if (vars.length !== COLORS.length || !scheme) return html // a whole theme or none: no text color without its background
   const own = !html.includes('--laki-') && ownBackground(html)
   const css = `<style>:root{${own ? '' : `color-scheme:${scheme};`}${vars.join(';')}}${own ? '' : 'html{background:var(--laki-bg);color:var(--laki-fg)}a{color:var(--laki-accent)}'}</style>`
-  // in its <head>, else after <html> or its doctype (before that, the page would be drawn in quirks mode)
+  return intoHead(html, css)
+}
+// before anything of the page's own: in its <head>, else after <html> or its doctype (before that, the page would be
+// drawn in quirks mode)
+export function intoHead(html: string, what: string): string {
   const at = [/<head(?:\s[^>]*)?>/i, /<html(?:\s[^>]*)?>/i, /^\s*<!doctype[^>]*>/i].map(r => r.exec(html)).find(m => m)
   const i = at ? at.index + at[0].length : 0
-  return html.slice(0, i) + css + html.slice(i)
+  return html.slice(0, i) + what + html.slice(i)
 }
