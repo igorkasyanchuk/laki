@@ -2,14 +2,15 @@
 # The Linux build, in Docker (npm ci there gets node-pty's Linux binary): an AppImage in dist/linux, then the tests and
 # scripts/pack-smoke.sh against it under Xvfb (the window's screenshot: dist/linux/shot.png). ARCH=x64 for Intel/AMD
 # (emulated on Apple silicon: slow); TESTS=0 skips the tests; LINUX_OUT: another folder than dist/linux (release.sh's
-# two arches at once, each its own); LINUX_NAME: its container's name (release.sh's, to stop it)
+# two arches at once, each its own); LINUX_NAME: its container's name (release.sh's, to stop it). netcat: a bot's
+# sandbox reaches laki mcp through nc (daemon/mcpBridge.ts); without it its tests hang now and then
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ARCH=${ARCH:-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')}
 PLAT=linux/$([ "$ARCH" = x64 ] && echo amd64 || echo arm64)
 docker build -q --platform "$PLAT" -t "laki-linux-$ARCH" - > /dev/null <<'EOF'
 FROM node:22-trixie
-RUN apt-get update && apt-get install -y --no-install-recommends git jq lsof procps xvfb xauth libnss3 libatk1.0-0 \
+RUN apt-get update && apt-get install -y --no-install-recommends git jq lsof procps netcat-openbsd xvfb xauth libnss3 libatk1.0-0 \
     libatk-bridge2.0-0 libcups2 libdrm2 libgtk-3-0 libgbm1 libasound2t64 libxss1 libxshmfence1 libxkbcommon0 libnotify4 \
   && rm -rf /var/lib/apt/lists/* && useradd -m t
 EOF

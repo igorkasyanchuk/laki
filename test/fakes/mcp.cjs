@@ -11,7 +11,8 @@ module.exports = (server, name, args) =>
       buf = lines.pop()
       for (const l of lines) {
         const m = JSON.parse(l)
-        if (m.id === 2) (c.stdin.end(), resolve(m.error ? `error: ${m.error.message}` : m.result.content[0].text))
+        // done with it, as the real one is: not kept alive by a server that outlives its input (Linux's nc does)
+        if (m.id === 2) (c.stdin.end(), c.stdout.destroy(), c.unref(), resolve(m.error ? `error: ${m.error.message}` : m.result.content[0].text))
       }
     })
     const send = o => c.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')

@@ -19,10 +19,12 @@ async function world(t: TestContext, env: Record<string, string> = {}, answer?: 
   const as = { bot: bot.id, botKey: BOT_KEY }
   const tabs = async () => (await rig.rpc('state')).tabs
   const chatOf = (thread?: string) => rig.rpc('aiState', { chat: `bot:${bot.id}${thread ? `:${thread}` : ''}` })
-  const lakis = async (thread?: string) => (await chatOf(thread)).chat.filter((m: any) => m.laki).map((m: any) => m.text as string)
+  const saidIn = (c: any) => c.chat.filter((m: any) => m.laki).map((m: any) => m.text as string) as string[]
+  const lakis = async (thread?: string) => saidIn(await chatOf(thread))
   const heard = async (n: number, thread?: string) => {
-    await until(async () => (await lakis(thread)).length >= n && !(await chatOf(thread)).busy, `${n} from Laki`)
-    return (await lakis(thread)).slice(n - 1).join('\n')
+    // one read: a model that fails takes its line back out of the chat till it's asked again
+    const c = await until(async () => (c => !c.busy && saidIn(c).length >= n && c)(await chatOf(thread)), `${n} from Laki`)
+    return saidIn(c).slice(n - 1).join('\n')
   }
   const waits = async () => (await tabs()).flatMap((x: any) => (x.follows ?? []).map((f: any) => `${x.id} ${f.state}`))
   const agent = async (preset: string, name: string) => {
