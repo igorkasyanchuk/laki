@@ -5,6 +5,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Risk Hold (Settings › Notifications): a finished turn that adds a line with a phrase of yours (`DROP TABLE`, `rm -rf`) waits for *Keep* or *Undo turn*.
+- Deny with a reason: an agent's permission ask has a note button beside its choices (or N). Say what it should do instead, ⏎ denies and the agent gets your words. Claude Code, Codex and Antigravity, in Needs you, the Reader and under a tab.
+- Check first, before a scheduled task: a command or a script of the repo runs before each run. What it prints is `{{check.output}}` in the prompt; nothing printed, or exit 78, and no agent starts. *Try it* shows what it would do, and the run log keeps what it said. [Try it](laki://schedules)
 - Coverage in the diff: with an LCOV report in the worktree, each added line shows whether a test ran it, a file says *14/18 tested*, and a click asks the agent for tests on the rest. Laki only reads the report.
 - Quick check before you ship: Apple's on-device model reads a short brief of the branch and names what to look at twice. Free, nothing leaves this Mac, and Ship never waits for it. Needs macOS 26 with Apple Intelligence.
 - A shell's commands: with shell integration (OSC 133; fish has it, zsh and bash take a few lines), each command gets a bar, green or red. ⌘↑ and ⌘↓ go between them, a right click copies one's output or sends it to the agent.
@@ -13,7 +16,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Compare sizes* in Preview: the page as a phone, a tablet and a desktop, live, side by side.
 - *Reply* on selected words in a bot's chat and Laki AI's, and by keys (⇧ and the arrows) in the Reader too.
 - Recent actions (⌘K): the last half hour's *Undo* and the errors you missed, after their message went.
-- Risk Hold (Settings › Notifications): a finished turn that adds a line with a phrase of yours (`DROP TABLE`, `rm -rf`) waits for *Keep* or *Undo turn*.
 - The riskiest changed line on a finished turn's card opens its file in Changes, and is read out with the finish when finishes are.
 - Review has a map at its right edge when a change has several files: each as tall as its share, with what to read with care, your comments and what Find found. A press goes there.
 - Lock files of uv, Poetry and Bun open as the packages they changed, as npm's and the others do.
@@ -26,8 +28,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A JSON file's tree goes by keys, keeps its folds while you filter, and copies the rows you see.
 - A scheduled task's event past its 10 runs a day is in the run log with *Run it*. The last event a workflow heard is kept across a restart, and a run that went on from another says so.
 - A bot's live strip names each agent at work, with *Stop*.
-- Deny with a reason: an agent's permission ask has a note button beside its choices (or N). Say what it should do instead, ⏎ denies and the agent gets your words. Claude Code, Codex and Antigravity, in Needs you, the Reader and under a tab.
-- Check first, before a scheduled task: a command or a script of the repo runs before each run. What it prints is `{{check.output}}` in the prompt; nothing printed, or exit 78, and no agent starts. *Try it* shows what it would do, and the run log keeps what it said. [Try it](laki://schedules)
 - Your own quick replies on selected text: up to five, an icon and a few words, beside *Reply* in the Reader and a terminal. A click quotes the words with yours in the prompt box, ⌥-click sends it. [Try it](laki://settings/templates?spot=Quick%20replies%20on%20selected%20text)
 - A scheduled task can have a time zone of its own: *weekdays at 9:00* in New York stays 9:00 there, daylight saving and all. Its row and its next three runs show both times; `laki schedule add … --tz America/New_York`.
 - An agent that stops with its own to-dos still open gets one line from Laki: finish them, or say what each one waits on. Once per message of yours, never when it asks you something or is over a spend cap; a quiet row in the Reader says so. Settings › Agents & profiles turns it off.
