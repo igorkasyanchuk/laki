@@ -218,7 +218,7 @@ if (mode === 'card') {
     if (f.tab !== grown) (grown = f.tab), card.classList.remove('grow'), void card.offsetWidth, card.classList.add('grow')
     document.getElementById('island')!.replaceChildren() // the island's card or list, from before a switch to the edge: never under it (the window is this card's size: it showed cut)
     card.classList.toggle('pinned', !!pin)
-    const draft = pin && pinned === f.tab ? (card.querySelector('input')?.value ?? '') : ''
+    const draft = pin && pinned === f.tab ? (card.querySelector<HTMLInputElement>('.i-reply input')?.value ?? '') : ''
     pinned = pin ? f.tab : ''
     if (pin && drop) return dropCard(f, drop, draft)
     if (pin) return pinnedCard(f, draft)
@@ -1075,7 +1075,7 @@ function talkPage() {
   // key, Esc, an end word (convoEnd) or CONVO_IDLE_MS of nothing. Its turns on the pill, the last thing it heard beside
   // its note; the mic shut while it speaks, but on headphones (personalOutput) it listens and your voice stops it.
   // Nothing kept here: each utterance is written down and sent as the pill's one would be
-  let convo: { turns: number; at: number; agent?: string; notes: ConvoNote[]; later: ConvoNote[] /* B14: other agents' asks, kept */; pull?: boolean /* the oldest of them next */ } | undefined
+  let convo: { turns: number; at: number; agent?: string; notes: ConvoNote[]; later: ConvoNote[] /* B14: other agents' asks, kept */; pull?: boolean /* the oldest of them next */; held?: string /* the tab whose held turn was read while it waits for its agent */; back?: boolean /* nothing said to that: waiting again */ } | undefined
   let held = '' // B11: the held turn's card keep or undo answers
   let engine: 'mac' | 'cloud' = 'cloud'
   let smokeRun = false
@@ -1100,6 +1100,7 @@ function talkPage() {
   // and each tick, nothing heard yet: a minute of it ends the conversation; an agent's note waiting is read first
   function convoTick(ep: Ep) {
     if (!convo || ep.from !== undefined || phase !== 'rec') return
+    if (Date.now() - convo.at >= CONVO_IDLE_MS && convo.held && convo.agent) return (convo.held = undefined), (convo.back = true), stopRec?.(false)
     if (Date.now() - convo.at >= CONVO_IDLE_MS) return endConvo('Nothing heard for a minute: the conversation ended')
     if (convo.notes.length) stopRec?.(false)
   }
@@ -1108,6 +1109,9 @@ function talkPage() {
     phase = 'wait' // nothing's said any more (Laki AI's answer only on its page, a note shown): it listens
     toEl.classList.remove('moved')
     const n = convo.notes.shift()
+    const back = convo.back
+    convo.back = undefined
+    if (!n && back && convo.agent) return void ((phase = 'agent'), say(`${talkName(list, convo.agent)} works · read out when it finishes · Esc ends`))
     if (!n && convo.later.length && (convo.pull || !convo.agent)) return void later()
     return n ? noteSay(n) : listenNow()
   }
@@ -1131,8 +1135,8 @@ function talkPage() {
   waitEl.onclick = () => {
     if (!convo?.later.length) return
     convo.pull = true
+    if (stopRec) return (phase === 'speak' && ((phase = 'rec'), box.classList.remove('speaking'), speechSynthesis.cancel())), stopRec(false) // headphones: it listens as it speaks (talked over, as convoEp has it)
     if (phase === 'speak') speechSynthesis.cancel() // its end goes on to the next
-    if (stopRec) stopRec(false)
     else if (phase === 'agent') void later()
   }
   function endConvo(why?: string) {
@@ -1166,6 +1170,7 @@ function talkPage() {
   // an agent's finish (the one talked to) or ask, read out; '' (a private workspace's, Only on headphones on speakers): said so
   function noteSay(n: ConvoNote) {
     const name = talkName(list, n.tab)
+    if (n.alert && convo?.agent) convo.held = n.tab
     if (n.alert && !n.text) return void (say(`${name}'s turn is held: “keep” or “undo” (not read out)`), after(2000))
     if (n.kind === 'ask' && !n.alert) (to = n.tab), convo && (convo.agent = n.tab), show() // its answer is what you talk about now: another's ask waits (B14)
     if (!n.text) return void (say(n.kind === 'ask' ? `${name} asks something: open it to see (not read out)` : `${name} finished (not read out)`), after(2000))
@@ -1177,7 +1182,7 @@ function talkPage() {
     if (n.kind === 'end') return endConvo('Quiet or Recording mode is on: the conversation ended')
     list = n.list
     const { now: one, later: kept } = convoTake(convo.later, { tab: n.tab, kind: n.kind, text: n.text, ...(n.alert && { alert: n.alert }) }, convo.agent) // another agent's finish: Speak when done's, not this conversation's
-    convo.later = kept
+    convo.later = kept.filter(x => x.tab === n.tab || list.some(t => t.tab === x.tab && t.status === 'waiting')) // one answered in Laki meanwhile isn't waiting
     waitsSay()
     if (!one) return
     if (one.kind === 'done') convo.agent = undefined
@@ -1421,12 +1426,12 @@ function talkPage() {
     }
     // a spoken yes or no with an ask waiting (the pill's target's, else the newest): that ask's answer, not a message
     const yes = answers && spokenAnswer(text, lang)
-    const waiting = list.filter(x => x.status === 'waiting' && x.ask)
+    const waiting = list.filter(x => x.status === 'waiting' && x.ask && !convo?.later.some(l => l.tab === x.tab)) // never one kept for later: you haven't heard it
     const t = yes && (waiting.find(x => x.tab === to) ?? waiting.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0])
     if (yes && t) return answerAsk(t, yes, text)
-    // B12: "no, because …" to the ask of who it goes to (in a conversation, the newest too): its no, with the words
+    // B12: "no, because …" to the ask of who it goes to: its no, with the words
     const why = answers ? spokenNo(text, lang) : undefined
-    const asked = why ? (waiting.find(x => x.tab === to) ?? (convo ? waiting[0] : undefined)) : undefined
+    const asked = why ? waiting.find(x => x.tab === to) : undefined
     if (asked && why && denyOf(asked.ask!)) return answerAsk(asked, 'no', text, why)
     // B8: no agent asks: a workflow's question a word may answer
     const n = yes && runAsk && !list.some(x => x.status === 'waiting') ? flowSpoken(runAsk, yes) : undefined
@@ -1499,6 +1504,8 @@ function talkPage() {
         const r = await bridge?.talkAnswer(`alert:${id}`, 0, how)
         phase = 'sent'
         say(r?.error ? `Not ${how === 'keep' ? 'kept' : 'undone'}: ${r.error}` : how === 'keep' ? 'Kept: the turn goes on' : 'Undoing the turn', !!r?.error)
+        if (convo && how === 'undo' && !r?.error && convo.held === convo.agent) convo.agent = undefined // an undone turn is never told as finished
+        if (convo) convo.held = undefined
         if (convo?.agent && !convo.notes.length) return void (phase = 'agent') // back to the agent it waits on
         after(r?.error ? 4000 : 2000)
       },

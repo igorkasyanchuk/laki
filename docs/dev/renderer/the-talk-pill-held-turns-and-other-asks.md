@@ -10,7 +10,7 @@ it's kept (phone.ts `riskTold`, as before). Main keeps the held cards' ids (`hel
 2 s, then `talk-answer` `alert:<id>` sends `alertAnswer`. Off with *Answer asks by voice*.
 
 **No, and why** (B12): talk.ts `spokenNo`, a no word, a pause or a *because*, then its words ("no, because …", "deny, use
-vitest"; "no I meant the other file" stays a message): the ask of the agent it goes to (in a conversation, the newest too) gets
+vitest"; "no I meant the other file" stays a message): the ask of the agent it goes to gets
 its `denyOf` choice with `say`. The small windows (the pinned card, the island, the reply window, the cards on screen, the menu
 bar's Inbox) have `sayWhy.ts`: ✎ beside that choice, ⌥-click on it or N, a line, ⏎. `floater-answer`, `talk-answer` and `ask-act`
 pass `say` on (ask.ts `sayOf`, tray.ts `answerCall`); core's `answer` takes it with a no only. Windows are panels: typing there never
@@ -18,6 +18,7 @@ brings Laki forward. The workers' dock and the plan strip use Diff.tsx `useSayWh
 
 **Other agents' asks in a conversation** (B14): `convo.agent` is who it's with: the agent a message or an answer went to, or
 whose ask was read. talk.ts `convoTake` decides each `talk-note`: its finish or ask is read; another's finish is nothing; another's
-ask is kept (`convo.later`, one a tab, the oldest first; `+N waiting` on the pill); a held turn is read at once. "next", a click on
+ask is kept (`convo.later`, one a tab, the oldest first; `+N waiting` on the pill); a held turn is read at once (nothing said to it in a minute: it waits for its agent again). A spoken yes or no never
+answers a kept ask: you haven't heard it. "next", a click on
 `+N waiting`, or the agent's finish reads the oldest (`later`: one answered meanwhile is skipped, main's `talk-list`) and the conversation
 goes on with that agent.

@@ -250,8 +250,9 @@ export function useDaemon(a: DaemonCtx) {
         const hold = bridge && m.hold && typeof m.hold.file === 'string' ? (m.hold as { tab: string; file: string; reason: string }) : undefined
         const says = (convo = false) => {
           const v = viewRef.current
-          const w = v?.workspaces.find(w => w.id === v.tabs.find(t => t.id === hold?.tab)?.workspace)
-          return hold && w ? heldSpoken(hold, { on: v?.settings.voice?.speakAsks, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w.private || !!v?.projects.find(p => p.id === w.project)?.private, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()) }, convo) : ''
+          const t = v?.tabs.find(t => t.id === hold?.tab)
+          const w = v?.workspaces.find(w => w.id === t?.workspace)
+          return hold && w ? heldSpoken(hold, { on: v?.settings.voice?.speakAsks && !t?.muted && !w.muted, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w.private || !!v?.projects.find(p => p.id === w.project)?.private, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()) }, convo) : ''
         }
         if (hold) setTimeout(() => bridge!.talkNote?.(hold.tab, 'ask', says(true), m.id), 0) // after its card: main knows its id by then
         if (bridge) notify(String(m.title), String(m.text), m.tab ?? '', () => {}, viewRef.current?.settings.notifySound, picks.map(c => ({ text: c, alert: { id: m.id, choice: c } })), { alert: m.id, origin: m.origin, ...(hold && { held: true }) }, says() || undefined)

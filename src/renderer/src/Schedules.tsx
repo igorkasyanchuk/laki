@@ -320,7 +320,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const bots = botOn && botsOn(view.settings) ? (view.bots ?? []) : []
   const botName = (id: string) => view.bots?.find(b => b.id === id)?.name ?? 'a bot that’s gone'
   const newEach = form?.ws === 'new' && !form.workflow && !form.widget && !form.askBot // T5: a worktree each run: how many it keeps
-  const checks = checkOn && !!api.testCheck && !form?.widget // a script may run first (not an extension's: it decides for itself)
+  const checks = checkOn && !form?.widget && (!!api.testCheck || (!form?.workflow && !form?.askBot)) // a script may run first (not an extension's: it decides for itself; an agent's only on a daemon before W18)
   const ready = !!form && !saving && !badZone && (!!form.prompt.trim() || !!form.widget) && (evented || aftered || (!!rule && !('error' in rule))) && !!form.ws && (!scopedExt || !WHERE.some(x => x[0] === form.ws))
   const save = async () => {
     if (!form || !ready) return
@@ -802,7 +802,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           )}
         </section>
         {checks && (
-          <CheckFirst id={form.id} project={form.project} check={form.check ?? ''} prompt={form.prompt} kind={form.workflow ? 'workflow' : form.askBot ? 'bot' : 'agent'} set={set} test={api.testCheck!} onTrust={editing && (() => void trust(editing))} />
+          <CheckFirst id={form.id} project={form.project} check={form.check ?? ''} prompt={form.prompt} kind={form.workflow ? 'workflow' : form.askBot ? 'bot' : 'agent'} set={set} test={api.testCheck} onTrust={editing && (() => void trust(editing))} />
         )}
         <section className="sched-field">
           <h4>Where</h4>

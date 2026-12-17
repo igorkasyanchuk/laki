@@ -7,7 +7,7 @@ export type CheckTest = { would: 'run' | 'skip' | 'fail'; code?: number | 'timeo
 const WOULD = { run: 'Would run', skip: 'Would skip', fail: 'Failed' } as const
 const codeSays = (c?: number | 'timeout') => (c === undefined ? '' : c === 'timeout' ? 'Over 60 s · ' : `Exit ${c} · `)
 
-export function CheckFirst({ id, project, check, prompt, kind, set, test, onTrust }: { id?: string; project: string; check: string; prompt: string; kind: 'agent' | 'workflow' | 'bot'; set: (o: { check?: string; prompt?: string }) => void; test: (o: { id?: string; project: string; check: string }) => Promise<CheckTest>; onTrust?: () => void }) {
+export function CheckFirst({ id, project, check, prompt, kind, set, test, onTrust }: { id?: string; project: string; check: string; prompt: string; kind: 'agent' | 'workflow' | 'bot'; set: (o: { check?: string; prompt?: string }) => void; test?: (o: { id?: string; project: string; check: string }) => Promise<CheckTest>; onTrust?: () => void }) {
   const [tried, setTried] = useState<'busy' | CheckTest>()
   const n = useRef(0) // an answer for a script changed since isn't shown
   useEffect(() => (n.current++, setTried(undefined)), [check, project, id])
@@ -15,7 +15,7 @@ export function CheckFirst({ id, project, check, prompt, kind, set, test, onTrus
     const mine = ++n.current
     const said = (v: CheckTest) => mine === n.current && setTried(v)
     setTried('busy')
-    test({ id, project, check }).then(said, e => said({ would: 'fail', out: '', why: (e as Error).message }))
+    test!({ id, project, check }).then(said, e => said({ would: 'fail', out: '', why: (e as Error).message }))
   }
   const typed = !!check.trim()
   const said = tried && tried !== 'busy' ? tried : undefined
@@ -26,7 +26,7 @@ export function CheckFirst({ id, project, check, prompt, kind, set, test, onTrus
         <span className="nw-chip sched-when">
           <Icon name="terminal" />
           <input className="nw-chip-input mono" data-field="check" value={check} aria-label="Check first" placeholder={'A script (optional): gh pr list --search "review-requested:@me"'} spellCheck={false} onChange={e => set({ check: e.target.value })} />
-          {typed && (
+          {typed && test && (
             <button type="button" className="link small" disabled={tried === 'busy'} data-tip="Run it now in the project's folder: nothing starts, nothing is logged" onClick={go}>
               {tried === 'busy' ? 'Testing…' : 'Test check'}
             </button>

@@ -953,6 +953,8 @@ test("M12, M14: a held turn's Keep from Telegram, its done push only then, Undo 
   const next = await ask('perm bash :: npm test')
   b.message('ok', { reply: next.id })
   await until(() => sent(/^Queued: /)[0], 'a yes of another kind says nothing')
+  b.message('так, давай', { reply: next.id })
+  await until(() => sent(/^Queued: /)[1], 'nor one in Ukrainian')
   assert.equal((await of()).status, 'waiting')
   for (const [bad, why] of [['!rm -rf /tmp/x', /a command/], ['x'.repeat(501), /500 characters at most/]] as const) {
     b.message(bad, { reply: next.id })

@@ -2534,10 +2534,10 @@ one: no next block, try again or archive starts, its working time stops, and a r
 (`laki flow resume <run>`) goes on from there, without running a finished block again; while it's still pausing,
 *Keep going* takes the pause back. *Stop run* ends it at once (its agents stay as they are, in their tabs).
 A breakpoint (the dot beside a block on the canvas) parks a run before that block each time it comes to it, and *Step*
-runs one block, then parks again. A run's *Run workflow* block opens in place (*Review · 6 steps*): each step of the workflow it runs, *ok*, *error* or *skipped*, with a breakpoint's dot of its own. Parked at one with Settings › Phone pushes on, it pushes once: what it's parked before
+runs one block, then parks again. Parked at one with Settings › Phone pushes on, it pushes once: what it's parked before
 and a few of its variables (a secret's shape masked), with *Continue*, *Step* and *Stop* as buttons where *Answer from
 the phone* is on (Telegram says it as text). Not in Quiet, for a muted workspace, or in Recording mode for a private
-one.
+one. A run's *Run workflow* block opens in place (*Review · 6 steps*): each step of the workflow it runs, *ok*, *error* or *skipped*, with a breakpoint's dot of its own.
 
 *Simulate* (next to *Run* in the editor and in Run's sheet, `laki flow run … --simulate` or `--dry-run`) walks a workflow's blocks with nothing run: no
 workspace, agent, command or request. Each block shows what it would be sent (the prompt, the command, the request) and
@@ -4132,7 +4132,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   sentence, 20 words at most, without code, links, paths or anything secret-shaped. Never in Quiet or Recording mode,
   for a private workspace, while the talk key's pill is open, or for the tab you're looking at (but a turn Risk Hold
   holds is said at once with *Speak asks* on, the pill open or not: "Turn held in ship.ts: npm publish. Keep or undo?", and in
-  the pill *keep* or *undo* answers it); two at most wait their
+  the pill *keep* or *undo* answers it; never for a muted workspace); two at most wait their
   turn (older ones dropped), and Esc in Laki or the talk key stops it. An agent can't turn them on. *Only on
   headphones* speaks only when the Mac's output is headphones, AirPods, earbuds or a headset (by the name macOS gives
   it), never out of its speakers or a display's; Settings shows the output in use and whether Laki would speak. Its

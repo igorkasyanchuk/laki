@@ -479,6 +479,7 @@ test("W17: a run's zone: its schedule's first, else the workflow's; its wait and
     assert.match(r.log.join('\n'), new RegExp(`waits until .* ${zone.split('/')[1].replace('_', ' ')} · .* here`))
     await rig.rpc('flowWaitEnd', { id: r.id, act: 'cancel' })
   }
+  assert.equal((await rig.rpc('flowStart', { workflow: 'pause', project: p.id, tz: 'Mars' })).tz, other, "a zone it doesn't know: the workflow's")
 })
 
 // W21: a called workflow's steps on the run's canvas, and breakpoints on them

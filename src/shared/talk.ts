@@ -490,7 +490,7 @@ export function convoTake(later: readonly ConvoNote[], n: ConvoNote, agent?: str
   if (n.alert || !agent || n.tab === agent) return { now: n, later: later.filter(x => x.tab !== n.tab || !!n.alert) }
   return { later: later.some(x => x.tab === n.tab) ? later.map(x => (x.tab === n.tab ? n : x)) : [...later, n] }
 }
-const NEXT = ['next', 'next one', 'go on', 'далі', 'наступний', 'наступне', 'дальше', 'следующий', 'weiter', 'nächste', 'suivant']
+const NEXT = ['next', 'next one', 'далі', 'наступний', 'наступне', 'дальше', 'следующий', 'nächste', 'suivant'] // not "go on" or "weiter": that's to the agent
 export const convoNext = (text: string) => NEXT.includes(wordsOf(text).join(' '))
 
 // Settings › Voice › Answer cards (talkCards): the talk key's words for the newest ask card on screen (main's

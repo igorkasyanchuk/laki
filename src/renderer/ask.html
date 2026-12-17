@@ -49,7 +49,9 @@
       .files summary { color: var(--muted); font-size: 11px; cursor: pointer; user-select: none; } .files[open] summary { margin-bottom: 4px; }
       .why-row { display: flex; gap: 4px; }
       .why-row > :first-child { flex: 1; min-width: 0; }
-      .why-btn { flex: none; width: 30px; }
+      .why-btn, .why-line button { flex: none; font: inherit; color: inherit; background: color-mix(in srgb, currentColor 7%, transparent); border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+      .why-btn:hover, .why-btn[aria-expanded='true'], .why-line button:hover { border-color: color-mix(in srgb, currentColor 40%, transparent); }
+      .why-row > .why-btn { width: 30px; padding: 0; text-align: center; }
       .why-line { display: flex; gap: 4px; }
       .why-line input { flex: 1; min-width: 0; font: inherit; color: inherit; background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 8px; padding: 4px 8px; outline: none; }
       .opts { display: flex; flex-direction: column; gap: 4px; }

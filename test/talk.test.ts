@@ -637,5 +637,5 @@ test("B14 convoTake: with an agent at work another's ask waits, one a tab, the o
   assert.deepEqual(convoTake(later, held, 'a'), { now: held, later }, 'a held turn is urgent')
   assert.deepEqual(convoTake(later, ask('b')), { now: ask('b'), later: [later[1]] }, 'nobody waited on: read now, not twice')
   for (const t of ['next', 'Next.', 'далі']) assert.ok(convoNext(t), t)
-  assert.ok(!convoNext('next add a test'))
+  for (const t of ['next add a test', 'go on', 'weiter']) assert.ok(!convoNext(t), `${t}: the agent's`)
 })

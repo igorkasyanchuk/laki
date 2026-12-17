@@ -228,6 +228,11 @@ test("M12, M14: a held turn's card in Slack has Keep alone, Undo the Mac's; a re
   dm('what is this', ts, 'U2')
   dm('!rm -rf /tmp/x', ts)
   await until(() => posts().some(c => /^Not done: .*a command/.test(c.body.text)), 'no shell line')
+  for (const yes of ['1', 'Yes', 'так', 'yes, go ahead']) {
+    const n = posts().filter(c => /^Its buttons answer it/.test(c.body.text)).length
+    dm(yes, ts)
+    await until(() => posts().filter(c => /^Its buttons answer it/.test(c.body.text)).length > n, `${yes}: never a no`)
+  }
   assert.equal((await of()).status, 'waiting')
   dm('use vitest, not jest', ts)
   await until(async () => /use vitest, not jest/.test(await rig.screen(tab.id)), 'its agent has the words')

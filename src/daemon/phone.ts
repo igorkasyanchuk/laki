@@ -201,12 +201,15 @@ const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
 }
 // M14: the ask a Slack card is, by its message (a reply in its thread)
 export const askOfSlack = (channel: string, ts: string) => [...awaiting].flatMap(([nonce, a]) => (a.sl && a.tab && a.slMsg?.some(r => r.channel === channel && r.ts === ts) ? [{ nonce, ...a }] : []))[0]
-// M14: words that answer an ask's own card: its no, with them; a short yes is none (the buttons are)
+// M14: words that answer an ask's own card: its no, with them. None: one of its choices by number or words, or anything that
+// starts with a yes ("yes, go ahead"): never a no; its buttons are for those
+const YES = /^(?:(?:y|yes|yep|yeah|ok|okay|sure|так|да|ок|окей|ага|гаразд|добре|хорошо)(?![\p{L}\p{N}])|(?:fine|go|go ahead|go on|allow|approve|do it|дозволяю|разрешаю)[.!]*$)/iu
 export function noOf(a: { tab?: string; key: string; held?: number } | undefined, text: string) {
   const s = a?.tab !== undefined && a.held === undefined ? sessions.get(a.tab) : undefined
   const ask = s && !s.exited && rtOf(a!.tab!).status === 'waiting' ? s.ask() : undefined
   const no = ask && JSON.stringify(ask.options) === a!.key ? denyOf(ask) : undefined
-  return no && text.trim() && !/^(y|yes|yep|ok|okay|sure|fine|go|go ahead|allow|do it|так|да|ок)\b[.!]*$/iu.test(text.trim()) ? no : undefined
+  const t = text.trim()
+  return no && t && !YES.test(t) && !ask!.options.some(o => String(o.n) === t.replace(/[.)]$/, '') || o.label.toLowerCase() === t.toLowerCase()) ? no : undefined
 }
 // the ask a Telegram message is (its buttons', still waiting): its tab and choices as pushed (key); a reply to it may pick one
 export const askOfMsg = (msg: number) => [...awaiting].flatMap(([nonce, a]) => (a.msg === msg && a.tab && a.tg ? [{ nonce, ...a }] : []))[0]

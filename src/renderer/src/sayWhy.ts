@@ -20,6 +20,7 @@ export function sayWhy(no: HTMLButtonElement, opts: HTMLElement, key: string, se
   }
   const shut = () => (line?.remove(), (line = undefined), (open = undefined), draw())
   const show = () => {
+    if (line) return
     if (open?.key !== key) open = { key, text: '' }
     const input = Object.assign(document.createElement('input'), { placeholder: 'Why not, or what to do instead (optional)', value: open.text, spellcheck: false })
     input.setAttribute('aria-label', `${no.textContent?.trim()}: say why`)

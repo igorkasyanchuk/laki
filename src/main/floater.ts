@@ -1027,7 +1027,7 @@ ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown
   const id = typeof tab === 'string' && tab.startsWith('alert:') ? tab.slice(6) : ''
   if (id) {
     if (!heldAlerts.has(id) || (label !== 'keep' && label !== 'undo')) return { error: "it isn't held any more" }
-    return rpc('alertAnswer', { id, choice: label === 'keep' ? 'Keep' : 'Undo turn' }).then(() => ({}), (err: Error) => ({ error: err.message }))
+    return rpc('alertAnswer', { id, choice: label === 'keep' ? 'Keep' : 'Undo turn' }).then(() => ({}), (err: Error) => (heldAlerts.delete(id), heldTell(), { error: err.message })) // a card of a daemon gone since: forgotten, the next one's
   }
   if (typeof tab !== 'string' || !talkTo.has(tab) || typeof n !== 'number' || typeof label !== 'string') return { error: 'no such ask' }
   return rpc('answer', { tab, n, label, ...sayOf(say) }).then(

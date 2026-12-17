@@ -15,7 +15,7 @@ import { VERSION } from '../shared/version.ts'
 import { fileURLToPath } from 'node:url'
 import { tabAgent } from '../shared/install.ts'
 import { agentVars, eventOk, findAction, flowsOn, isAgent, WAKE_MAX, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
-import { bothClocks, stamp } from '../shared/when.ts'
+import { bothClocks, stamp, zoneOf } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact, redactDeep } from './share.ts'
 import { FIXTURE_MAX, heard, heardNow } from './flowHeard.ts'
@@ -603,7 +603,7 @@ export async function flowStart(o: Start) {
   const { source, project, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, ...flow } = wf
   const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, ...(pick && { pick: pick.id }), where: wf.where, session: wf.session, ...(o.dry && { dry: true }), task, trigger: o.trigger || 'you', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), ...(o.evWs && { evWs: o.evWs }), ...(o.hops && { hops: o.hops }), status: queue ? 'queued' : 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (old) r.of = old.id
-  if (o.tz || wf.tz) r.tz = o.tz || wf.tz // W17
+  ;(tz => tz && (r.tz = tz))((typeof o.tz === 'string' && zoneOf(o.tz)) || wf.tz) // W17
   if (typeof o.check === 'string' && o.check) r.vars.check_output = scrub(r, o.check.slice(0, ANSWER_MAX + 100)) // W18
   if (o.fromBot) (b => b && (r.fromBot = { id: b.id, name: b.name }))(state.bots?.find(x => x.id === o.fromBot))
   if (o.by !== 'agent') Object.assign(r, breaksOf(o))
