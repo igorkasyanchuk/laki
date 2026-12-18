@@ -32,10 +32,13 @@ export const limitPair = (t: Pick<Tab, 'preset'>) => (other => (other ? presets(
 export async function limitGoOn(p: { tab?: unknown }) {
   const t = findTab(String(p.tab ?? ''))
   if (!rtOf(t.id).limit) throw new Error(`${t.name} isn't at its plan limit`)
+  const went = state.tabs.find(x => x.id === rtOf(t.id).wentOn)
+  if (went) throw new Error(`${t.name}'s work goes on in ${went.name} already`) // a second click, a tap after it: one tab
   const other = limitPair(t)
   if (!other) throw new Error(`no ${LIMIT_PAIR[t.preset ?? ''] ?? 'other'} profile to go on with: add one in Settings › Agents & profiles`)
   const ws = state.workspaces.find(w => w.id === t.workspace)!
   const nt = addTab(ws.id, { preset: other.name, perm: '' }) // '': the agent's own mode, which asks, over its profile's
+  rtOf(t.id).wentOn = nt.id
   await handoff(ws, nt)
   return { tab: nt.id, preset: other.name }
 }

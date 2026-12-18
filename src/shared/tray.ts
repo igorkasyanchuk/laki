@@ -89,7 +89,8 @@ export function quietSummary(rows: Pick<DigestRow, 'kind' | 'text'>[]) {
   return parts.length ? `While it was quiet: ${parts.join(', ')}` : ''
 }
 // its title beside the icon: the count of those that need you, with ! when one is blocked; B19: none need you and one
-// works: its tab's name (12 letters), with the Dock bar's percent when it's known (progress 0 to 1); more: "2 working".
+// works: its tab's name (12 letters), with the Dock bar's percent while it's under way (progress past 0, short of 1);
+// more: "2 working".
 // Words only: the icon stays a template image macOS tints
 const TITLE_NAME = 12
 export const trayTitle = (i: Pick<TrayInfo, 'needs' | 'blocked'> & Partial<Pick<TrayInfo, 'working' | 'who'>> & { progress?: number }) => {
@@ -98,7 +99,7 @@ export const trayTitle = (i: Pick<TrayInfo, 'needs' | 'blocked'> & Partial<Pick<
   if (i.working !== 1 || !i.who?.trim()) return ''
   const name = (w => (w.length > TITLE_NAME ? `${w.slice(0, TITLE_NAME - 1)}…` : w))(i.who.replace(/\s+/g, ' ').trim())
   const p = i.progress
-  return typeof p === 'number' && p >= 0 && p <= 1 ? `${name} ${Math.round(p * 100)}%` : name
+  return typeof p === 'number' && p > 0 && p < 1 ? `${name} ${Math.round(p * 100)}%` : name // under way: none at 0 or done
 }
 
 // Laki's mark (a chevron and a dot) at 32×32 (@2x), BGRA, black with its alpha antialiased from a distance field:

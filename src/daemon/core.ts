@@ -238,7 +238,7 @@ export type Runtime = { staleSecrets?: true /* started before the Keychain gave 
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
-  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
+  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
   // changes: what its last turn changed (turns.ts); secret: what it asks you for (secrets.ts, laki secret); asked: its last prompt (claude's UserPromptSubmit,
@@ -3854,7 +3854,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         if (was !== 'running') r.stretchAt = now // #3: a new stretch (stuck's key)
         r.status = 'running'
         if (r.nudged) r.nudgeTaken = true // nudge.ts: it works again
-        r.limit = r.escAt = r.suggest = r.failed = r.stuck = r.retryFrom = undefined
+        r.limit = r.escAt = r.suggest = r.failed = r.stuck = r.retryFrom = r.wentOn = undefined
         r.turnFrom ??= now
         if (r.waitFrom !== undefined) (r.waited = (r.waited ?? 0) + Math.max(0, now - r.waitFrom)), (r.waitFrom = undefined) // an ask answered
       }

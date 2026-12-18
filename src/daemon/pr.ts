@@ -858,7 +858,8 @@ export const retry = new Set<string>() // `<ws>:ci`, `<ws>:merge`: a switch turn
 const TRY_DIFF_MAX = 60_000
 async function trySave(ws: Workspace, f: PRFix, n: number, head: string) {
   const store = storageOf(ws)
-  if (!store || ws.host) return
+  const was = `ci-fix/try-${n}-${head.slice(0, 7)}`
+  if (!store || ws.host || f.saved?.some(s => s === `${was}.diff` || s.startsWith(`${was}-`))) return // kept already: the next fix wasn't sent (no agent yet), the scan tries again
   try {
     const text = redact((await diff(ws.id)).diff)
     const body = text.length > TRY_DIFF_MAX ? `${text.slice(0, TRY_DIFF_MAX)}\n… truncated: cut at 60 KB of ${text.length} characters\n` : text
@@ -886,7 +887,7 @@ async function autoPR(ws: Workspace, pr: PR) {
   if (retry.delete(`${ws.id}:land`)) f.land = undefined
   const max = state.settings?.prTries || PR_TRIES
   if (ws.autoFix) {
-    if (pr.checks === 'pass') (f.tries = 0), wsLog(ws, 'fix CI: checks pass')
+    if (pr.checks === 'pass') (f.tries = 0), (f.saved = undefined), wsLog(ws, 'fix CI: checks pass') // W28: its kept diffs stay in Artifacts
     else if (pr.checks === 'fail' && pr.failedOptional && !prAllows(findProject(ws.project).config, 'optional')) wsLog(ws, "fix CI: only checks the base doesn't require failed: not sent (the project's PR settings send those too)")
     else if (pr.checks === 'fail' && pr.head && pr.head !== f.ci) {
       const tries = (f.tries ?? 0) + 1

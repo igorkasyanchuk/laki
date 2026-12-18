@@ -470,7 +470,7 @@ export const GATES: Record<string, Gate> = {
   scheduleCopy: { who: 'from', agent: { no: 'duplicate a scheduled task (the user does, in Scheduled tasks)' }, remote: 'no' },
   scheduleRelease: { who: 'from', agent: { no: "start a fork's held run (the user does: Run it)" }, remote: 'full' },
   scheduleRm: { who: 'from', agent: 'own', remote: 'full' },
-  scheduleHooks: { who: 'from', agent: 'ok', remote: 'no' }, // X50: reads its workspace's own settings files, runs nothing (as scheduleSet, never remote)
+  scheduleHooks: { who: 'from', agent: { no: "read a project's hook commands (the Schedules form shows them to the user)" }, remote: 'no' }, // X50: reads its workspace's own settings files, runs nothing (as scheduleTestCheck)
   scheduleRun: { who: 'from', agent: { no: 'run a scheduled task now' }, remote: 'full' },
   scheduleSet: { who: 'from', agent: 'own', remote: 'no' }, // remote no: S11
   scheduleTestCheck: { who: 'from', agent: { no: "try a scheduled task's check (it runs as the user)" }, remote: 'no' }, // W18

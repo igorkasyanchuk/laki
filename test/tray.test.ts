@@ -408,6 +408,7 @@ test('B19: trayTitle: waiting keeps the count; one working, its name and percent
   assert.equal(trayTitle({ needs: 0, blocked: 0, working: 1, who: 'fix-cart-total-now' }), 'fix-cart-to…')
   assert.equal(trayTitle({ needs: 0, blocked: 0, working: 1, who: 'ship', progress: 0.42 }), 'ship 42%')
   assert.equal(trayTitle({ needs: 0, blocked: 0, working: 1, who: 'ship', progress: 2 }), 'ship', 'unknown: no percent')
+  assert.equal(trayTitle({ needs: 0, blocked: 0, working: 1, who: 'ship', progress: 0 }), 'ship', 'not under way yet: no percent')
   assert.equal(trayTitle({ needs: 0, blocked: 0, working: 2, who: 'x' }), '2 working')
   assert.equal(trayTitle({ needs: 0, blocked: 0, working: 0 }), '')
   const t = (id: string, status: string) => ({ id, name: id, workspace: 'w', kind: 'agent', status, done: false }) as never

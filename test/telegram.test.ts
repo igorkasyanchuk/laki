@@ -274,7 +274,7 @@ test('M19: two tabs asking the same npm test: one push with count 2, one tap ans
   }
   await Promise.all(tabs.map(tab => rig.rpc('send', { target: tab.id, text: 'perm bash :: npm test' })))
   const push = (await until(() => b.of('sendMessage').find(c => c.body.reply_markup?.inline_keyboard?.length), 'the push with buttons'))!
-  assert.match(push.body.text, /2 agents ask the same \(one, two\)/)
+  assert.match(push.body.text, /2 agents ask the same \((one, two|two, one)\)/) // whichever's push goes first names itself first
   await sleep(2000)
   assert.equal(b.of('sendMessage').filter(c => c.body.reply_markup?.inline_keyboard?.length).length, 1, 'one push, not two')
   const nonce = push.body.reply_markup.inline_keyboard[0][0].callback_data.split(':')[0]
@@ -1341,4 +1341,24 @@ test('U66: !model haiku before a message to the agent talked to: its /model firs
   await until(async () => (await rig.tab(ws.id))?.status === 'idle', 'idle')
   assert.match((await ask('!model gpt-9 do it')).body.text, /^Not sent: .*no model gpt-9 for claude/)
   assert.doesNotMatch(await rig.screen(tab.id), /do it/)
+})
+
+// X49: a plan limit in your own workspace goes to the phone with Continue on codex; its tap (the tab idle at its limit,
+// not waiting) opens a codex tab in the same workspace
+test('X49: a plan limit pushed with Continue on codex; the tap opens a codex tab there, no new workspace', async t => {
+  const { b, rig } = await paired(t)
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  await rig.rpc('hook', { tab: tab.id, state: 'running' })
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: { error: 'rate_limit', last_assistant_message: "You've hit your limit · resets in 2 hours" } })
+  const push = (await until(() => b.of('sendMessage').find(c => /plan limit/.test(c.body.text) && c.body.reply_markup?.inline_keyboard?.length), 'the limit push'))!
+  assert.match(JSON.stringify(push.body.reply_markup), /Continue on codex/)
+  const count = (await rig.rpc('state')).workspaces.length
+  await sleep(300) // a view change or two meanwhile: the button stays
+  b.tap(`${push.body.reply_markup.inline_keyboard[0][0].callback_data.split(':')[0]}:1`)
+  const nt = await until(async () => (await rig.rpc('state')).tabs.find((x: { workspace: string; preset?: string }) => x.workspace === ws.id && x.preset === 'codex'), 'a codex tab there')
+  assert.equal(nt.perm, '')
+  assert.equal((await rig.rpc('state')).workspaces.length, count, 'no workspace made')
 })

@@ -45,8 +45,8 @@ export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuck
   const bots = kind !== 'limit' && kind !== 'failed' && !!followHooks.on?.(t)
   // X49: a plan limit is told whoever opened the workspace (a lead or you): its reset and Continue on the paired agent
   // (phone.ts limitPhone: the push and its button; the view's stuck: Needs you's), once a stretch
-  if (kind === 'limit' && ws && tracked(t) && rtOf(t.id).limitTold !== rtOf(t.id).stretchAt) {
-    rtOf(t.id).limitTold = rtOf(t.id).stretchAt
+  if (kind === 'limit' && ws && tracked(t) && rtOf(t.id).limitTold !== (rtOf(t.id).stretchAt ?? 0)) {
+    rtOf(t.id).limitTold = rtOf(t.id).stretchAt ?? 0 // 0: a stretch this daemon didn't see start (a restart)
     stuckHooks.limit?.(t, o.reset)
     if (!ws.fromTab) rtOf(t.id).stuck = { kind, ...stuckWords(t, kind, o), at: Date.now() }
   }

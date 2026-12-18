@@ -101,4 +101,5 @@ test('X49: a tab with no lead at its plan limit is told; Continue on codex opens
   const nt = after.tabs.find((x: any) => x.id === r.tab)
   assert.deepEqual([nt.workspace, nt.preset, nt.perm], [ws.id, 'codex', ''])
   await assert.rejects(rig.rpc('limitGoOn', { tab: nt.id }), /isn't at its plan limit/)
+  await assert.rejects(rig.rpc('limitGoOn', { tab: tab.id }), /goes on in .* already/, 'a second click: no second tab')
 })

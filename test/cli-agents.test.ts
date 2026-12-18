@@ -584,9 +584,10 @@ test("#3: a worker that can't go on tells its lead once, in its chat (a plan lim
     await until(async () => (await rig.tab('worker')).stuck?.kind === 'exited', 'exited mid-turn')
     await until(async () => (await rig.screen(lead.id)).includes('its process ended mid-turn'), 'told the lead')
   }
-  // a workspace of yours (no lead): nothing
+  // a workspace of yours (no lead): X49, a plan limit is yours to hear (its card's Continue on the other agent); no lead told
   const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine' })
   const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(mine.id)), 'mine up')
   await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: { error: 'rate_limit', last_assistant_message: "You've hit your limit · resets in 2 hours" } })
-  assert.equal((await rig.tab(mine.id)).stuck, undefined)
+  assert.equal((await rig.tab(mine.id)).stuck?.kind, 'limit')
+  assert.equal(await told(), 1, 'no lead to tell')
 })

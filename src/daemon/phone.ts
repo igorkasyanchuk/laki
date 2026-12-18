@@ -88,12 +88,14 @@ function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep'
     )
 }
 // X49: a tab at its plan limit, told whoever opened its workspace: when it resets, and a button that goes on with the
-// paired agent in a tab of its own here (main.ts' limitGo: handoff.ts limitGoOn); muted, Quiet or hidden: none
+// paired agent in a tab of its own here (main.ts' limitGo: handoff.ts limitGoOn); muted, Quiet or hidden: none; you at
+// the Mac (holding): its card there only, as a turn's end; kept for a tap while it's at its limit (stillAsks)
 export const limitGo: { fn?: (tab: string) => Promise<{ preset: string }>; pair?: (t: Tab) => string | undefined } = {}
 export function limitPhone(tab: Tab, reset?: number) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   const t = to('waiting', false, tab.workspace)
   if ((!t.hook && !t.tg && !t.sl) || quiet(ws, false) || tab.muted || mutedWs(ws) || hidden(ws)) return
+  if (holding()) return void log(`push held: ${tab.name} is at its plan limit, you're at the Mac`)
   const pair = limitGo.pair?.(tab)
   const when = reset ? ` until ${new Date(reset).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
   send(t, { event: 'waiting', workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: `At its plan limit${when}.${pair ? ` Go on with ${pair} in a tab of its own here (its changes stay, it asks before it acts)?` : ''}`, ...(pair && { options: [{ n: 1, label: `Continue on ${pair}` }] }) }, pair ? { tab: tab.id, key: `limit:${tab.id}`, goOn: true } : undefined, { slTaps: true })
@@ -266,8 +268,8 @@ export const pickedFor = (tab: string, said: string) => awaiting.forEach((a, k) 
 const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && !w.detail && (w.format === 'webpush' || ((w.format ?? 'ntfy') === 'ntfy' && !!w.replyTopic))
 // still asking what it pushed: a tab's menu on screen, a run's wait (workflow.ts' waitKey); remote access's Keep until
 // its until (15 minutes)
-const stillAsks = (a: { popup?: string; held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
-  !!a.keep || (a.popup ? !!popupUp(a.popup) : a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
+const stillAsks = (a: { goOn?: boolean; group?: string[]; popup?: string; held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
+  !!a.keep || (a.goOn ? !!a.tab && !!rtOf(a.tab).limit && state.tabs.some(t => t.id === a.tab) : a.group ? a.group.some(id => state.tabs.some(t => t.id === id) && rtOf(id).status === 'waiting') : a.popup ? !!popupUp(a.popup) : a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
 let tapCursor = '' // replies()'s: ntfy's last message (a unix time at first)
 let tapStop: (() => void) | undefined // ticks.ts' phoneTick, while any ask waits for a tap
 let tapping = false
