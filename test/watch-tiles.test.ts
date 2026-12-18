@@ -41,3 +41,18 @@ test('watchTiles: asks first (the oldest first), then failed, working, just done
   assert.equal(t.find(x => x.w.id === 'work')!.cost, 1.5)
   assert.equal(t.find(x => x.w.id === 'ask1')!.cost, undefined)
 })
+
+test('watchTiles V59: a working tile carries its plan (done of total) for its ring; none without one, an earlier turn\'s, or not working', () => {
+  const items = (...s: string[]) => s.map((state, i) => ({ id: String(i), text: `step ${i}`, state }))
+  const v = {
+    workspaces: [ws('plan'), ws('none'), ws('stale'), ws('ask')],
+    tabs: [
+      tab('t-plan', 'plan', { status: 'running', runAt: NOW, plan: { items: items('done', 'now', 'todo') } }),
+      tab('t-none', 'none', { status: 'running', runAt: NOW }),
+      tab('t-stale', 'stale', { status: 'running', runAt: NOW, plan: { items: items('done'), stale: true } }),
+      tab('t-ask', 'ask', { status: 'waiting', needAt: NOW, plan: { items: items('done', 'todo') } }),
+    ],
+  }
+  const by = Object.fromEntries(watchTiles(v as never, NOW).map(x => [x.w.id, x.plan]))
+  assert.deepEqual(by, { plan: [1, 3], none: undefined, stale: undefined, ask: undefined })
+})

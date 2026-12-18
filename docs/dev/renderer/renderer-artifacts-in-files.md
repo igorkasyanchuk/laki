@@ -227,6 +227,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   `DONE_STAYS`, 10 minutes), asks first by `needAt`. Only reads the view; a 1 s tick for times. The board portals to
   `.app` (a look's chrome hides any child of `.main[data-pages]` but Page's), with a hidden `usePageMark` marker left
   in main so the tabs stop drawing. Each tile is a button with an aria-label `<name>, <state>: <ask>`.
+  V59: a working tile gets `WatchRing`, 96px at its top right: with `tile.plan` (`shared/todos.ts` `planPair`, this
+  turn's plan only, the same pair the bubbles' ring reads) a conic ring of done of total with the count inside; with none,
+  a thin ring whose short arc turns (still under Motion: None), never a made-up percent. Asks and errors keep their word.
 - **`Achievements.tsx`** (dialog `'achievements'`: the status bar's trophy at its end, `.sb-trophy`, ⌘K,
   Settings › Achievements' *Open achievements*, `laki://achievements`): `shared/achievements.ts`' 54 (`ACHIEVEMENTS`, in
   `ACH_GROUPS`), each with its `how` and `go` (Dialogs.tsx' `achGo`: a page, Settings' section, the right panel's tab; an

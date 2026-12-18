@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Watch: a working agent's tile shows a big ring, filled by its plan's steps done when it has a plan.
 - A window an agent shows with two to four short choices draws them as one capsule; 1–4 pick them.
 - Frosted: a Review diff or a dialog lights its glass edge toward where you scroll, then fades.
 - ⌘K's picked row is a pill that slides to the next one as you move through the list.

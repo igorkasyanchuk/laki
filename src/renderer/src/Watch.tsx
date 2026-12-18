@@ -1,7 +1,7 @@
 // Watch (⌘K's Watch, View › Watch, laki://watch): a calm board for the whole window, to read from across the room while
 // agents work: a large tile per workspace whose agent asks, failed, works or just finished (watchTiles.ts),
 // asks first. A click opens that tab and leaves; Escape leaves. It only reads the view; its CSS is watch.css (lazy)
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { tookText } from '../../shared/island'
 import { type View, wsShown } from '../../shared/types'
@@ -31,6 +31,19 @@ export function WatchPage({ view, onOpen, onClose }: { view: View; onOpen: (tab:
   )
 }
 
+// V59: a working tile's ring, read from across the room: its plan's done of total from the top; no plan, a thin ring
+// that only says it still goes (never a made-up percent). Asks and errors keep their word and color
+function WatchRing({ plan }: { plan?: [number, number] }) {
+  const [done, total] = plan ?? [0, 0]
+  return total ? (
+    <span className="watch-ring" role="img" aria-label={`${done} of ${total} steps done`} style={{ '--plan': (done / total).toFixed(3) } as CSSProperties}>
+      {done}/{total}
+    </span>
+  ) : (
+    <span className="watch-ring going" role="img" aria-label="Still going" />
+  )
+}
+
 function WatchBoard({ tiles, now, onOpen, onClose }: { tiles: WatchTile[]; now: number; onOpen: (tab: string) => void; onClose: () => void }) {
   return (
     <div className="watch" role="dialog" aria-label="Watch">
@@ -53,6 +66,7 @@ function WatchBoard({ tiles, now, onOpen, onClose }: { tiles: WatchTile[]; now: 
                     {t.cost !== undefined && ` · $${t.cost.toFixed(2)}`}
                   </span>
                   {t.ask && <span className="watch-ask">{t.ask}</span>}
+                  {t.state === 'working' && <WatchRing plan={t.plan} />}
                 </button>
               </li>
             )

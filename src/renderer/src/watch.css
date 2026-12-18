@@ -4,7 +4,7 @@
 .watch-head { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-5); }
 .watch-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: var(--sp-6); }
 .watch-grid > li { display: flex; }
-.watch-tile { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-6); text-align: start; color: var(--fg); font: inherit; cursor: pointer; border-radius: var(--r-xl); background: var(--surface-bg); backdrop-filter: var(--surface-blur); border: 0.5px solid var(--surface-edge); box-shadow: var(--surface-lift); }
+.watch-tile { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-6); text-align: start; color: var(--fg); font: inherit; cursor: pointer; border-radius: var(--r-xl); background: var(--surface-bg); backdrop-filter: var(--surface-blur); border: 0.5px solid var(--surface-edge); box-shadow: var(--surface-lift); }
 .watch-name { font-size: clamp(var(--fs-5), 2.4vw, 40px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch-state { font-size: clamp(var(--fs-5), 2vw, 32px); font-weight: 600; }
 .watch-tile[data-state='asking'] .watch-state { color: var(--waiting); }
@@ -23,3 +23,14 @@
 /* Frosted: the tiles a lit top edge and a soft lift, squircle corners (their fill and blur the surface's already) */
 [data-look='frosted'] .watch-tile { border-color: var(--f-edge); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
 @supports (corner-shape: squircle) { [data-look='frosted'] .watch-tile { corner-shape: squircle; } }
+/* V59: a working tile's ring, 96px, top right: its plan's done of total (conic, in the running color, the count inside), or
+   with no plan a thin ring whose short arc turns: it still goes, no percent. Motion: None: the arc stands */
+@property --plan { syntax: '<number>'; inherits: true; initial-value: 0; }
+.watch-tile[data-state='working'] { padding-inline-end: calc(var(--sp-6) * 2 + 96px); }
+.watch-ring { position: absolute; top: var(--sp-6); inset-inline-end: var(--sp-6); width: 96px; height: 96px; display: grid; place-items: center; font-size: var(--fs-5); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--running); transition: --plan 350ms ease; }
+.watch-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--running) calc(var(--plan) * 1turn), color-mix(in srgb, var(--running) 18%, transparent) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px)); }
+.watch-ring.going::before { background: conic-gradient(var(--running) 0 0.12turn, color-mix(in srgb, var(--running) 18%, transparent) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .watch-ring.going { animation: watch-turn 2.4s linear infinite; }
+}
+@keyframes watch-turn { to { rotate: 1turn; } }
