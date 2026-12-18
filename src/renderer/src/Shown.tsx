@@ -43,6 +43,8 @@ img { max-width: 100%; } table { border-collapse: collapse; } td, th { border: 1
 // host: the app's (its files' viewers, the tab that showed it); onTouched: you typed in its form (showQueue.ts' dirty)
 // onAside: it waits on as a card
 const typedIn = new Map<string, Record<string, string | boolean>>() // what you typed in each one's form, while it's a card
+const CAPSULE_MAX = 18 // V58: a choice's letters at most for the capsule
+
 export function ShownDialog({ s, left, host, onOpenRun, onTouched, onAside, onClose }: { s: ShownWin; left?: number; host?: ShownHost; onOpenRun?: () => void; onTouched?: () => void; onAside?: () => void; onClose: () => void }) {
   const closed = useCallback(() => (typedIn.delete(s.id ?? ''), onClose()), [s.id, onClose])
   // it came up under the pointer (the next one in turn takes the same place): a double-click's second press, or a click
@@ -102,6 +104,22 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
   const pick = (choice: string) => void send({ choice }).catch((e: Error) => setErr(`Couldn't send it: ${e.message}`))
   const choices = s.choices ?? []
   const [moved, setMoved] = useState(false)
+  // V58: two to four short choices are one capsule (.seg: Frosted's thumb slides to the one picked, slide.ts), a longer
+  // one or a fifth a column of buttons as before; 1–9 pick by their place either way
+  const capsule = choices.length >= 2 && choices.length <= 4 && choices.every(c => c.length <= CAPSULE_MAX)
+  const [hot, setHot] = useState(0)
+  useEffect(() => {
+    if (!choices.length || choices.length > 9) return
+    const k = (e: KeyboardEvent) => {
+      const n = Number(e.key)
+      if (!(n >= 1 && n <= choices.length) || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
+      e.preventDefault()
+      setHot(n - 1)
+      pick(choices[n - 1])
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [choices.join('\n'), busy])
   const was = useRef(choices.join('\0'))
   useEffect(() => {
     if (was.current === choices.join('\0')) return
@@ -196,6 +214,14 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
               {ask ? 'Send anyway' : 'Send'}
             </button>
           </>
+        ) : capsule ? (
+          <div className="seg shown-seg" role="group" aria-label="Choices">
+            {choices.map((c, i) => (
+              <button key={c} type="button" className={i === hot ? 'on' : undefined} aria-keyshortcuts={String(i + 1)} disabled={busy || moved} onClick={() => (setHot(i), pick(c))}>
+                {c}
+              </button>
+            ))}
+          </div>
         ) : choices.length ? (
           choices.map((c, i) => (
             <button key={c} className={i === 0 ? 'primary' : undefined} disabled={busy || moved} onClick={() => pick(c)}>

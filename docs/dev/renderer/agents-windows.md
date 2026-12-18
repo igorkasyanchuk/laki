@@ -45,3 +45,8 @@ card of the app's. The queue is `shared/showQueue.ts`, pure; its state is App's 
   `gatePics`, before it's in the page), unless `settings.webPics` is `always`. Its way in is the daemon's `/img`.
 
 Tests: `test/show-queue.test.ts`, `test/show.test.ts`, `test/show-page.test.ts`, `test/web-pics.test.ts`.
+
+V58: a `laki_show` window with two to four short choices (each at most `CAPSULE_MAX`, 18, letters) draws them as one
+capsule (Shown.tsx `capsule`: `.seg.shown-seg`, the first on; Frosted's thumb slides to the one picked, slide.ts, with
+its goo), in the foot's row beside the strip; a longer one or a fifth keeps the column of buttons. 1–9 pick by their
+place either way (a field, a box or a picker of the window's has its own keys). `show-choices` in `npm run test:ui`.

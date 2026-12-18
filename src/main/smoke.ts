@@ -117,7 +117,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     await nap(1600)
     const tab = (await rpc<{ tabs: { id: string; workspace: string; kind: string }[] }>('state')).tabs.find(t => t.workspace === ws.cart.id && t.kind === 'agent')?.id
     shownAnswer = rpc('popupShow', { ...o, from: { ws: ws.cart.id, tab } }, 60_000)
-    if (!('form' in o)) await shownAnswer
+    if (!('form' in o) && !('choices' in o)) await shownAnswer
     else shownAnswer.catch(() => {}) // its step says what came
   }
   const steps: [string, (() => Promise<unknown>) | null, string | (() => Promise<boolean>)][] = [
@@ -1257,6 +1257,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(450) // a click right after it came up answers nothing
       await click('.shown-modal .shown-foot button.primary')()
     }, async () => !(await has('.shown-modal')) && q(await shownAnswer) === q({ ...(await shownAnswer as object), values: { copies: 3, look: 'b' } })],
+    // V58: a picture and two short choices: one capsule (.shown-seg), the strip still there; 2 picks the second; five
+    // choices: the column of buttons as before
+    ['show-choices', () => agentShows({ title: 'Ship it?', files: ['cart-after.png'], choices: ['Ship it', 'Not yet'] }), () => js<boolean>("document.querySelectorAll('.shown-modal .shown-seg > button').length === 2 && !!document.querySelector('.shown-modal .art-big img')")],
+    ['show-choices-pick', async () => (await nap(450), await key('2')()), async () => !(await has('.shown-modal')) && (await shownAnswer as { choice?: string }).choice === 'Not yet'],
+    ['show-choices-five', () => agentShows({ title: 'Which?', text: 'Pick one', choices: ['One', 'Two', 'Three', 'Four', 'Five'] }), () => js<boolean>("!document.querySelector('.shown-modal .shown-seg') && document.querySelectorAll('.shown-modal .shown-foot > button').length === 5")],
+    ['show-choices-five-off', key('1'), async () => !(await has('.shown-modal'))],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {

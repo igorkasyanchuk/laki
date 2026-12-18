@@ -42,3 +42,6 @@
   html:not([data-motion='none']) .shown-card:active { scale: 0.985; }
 }
 .shown-body .art-frame { background: var(--bg); } /* a page with the app's colors: no white edge */
+/* V58: two to four short choices as one capsule (Shown.tsx capsule), in the foot's row beside the strip, never over it */
+.shown-seg { flex: none; max-width: 100%; }
+.shown-seg > button { white-space: nowrap; }
