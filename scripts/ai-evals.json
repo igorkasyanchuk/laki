@@ -32,5 +32,12 @@
   { "id": "flow-write", "ask": "Write me a workflow for shop: an agent fixes the failing tests, then it asks me before opening a PR", "tool": ["laki_workflow_write"], "release": true },
   { "id": "show-latest", "ask": "Show me the latest screenshot from fix-cart-total", "tool": ["laki_show"], "args": { "files": [""] }, "release": true },
   { "id": "show-compare", "ask": "Open cart-before.png and cart-after.png of fix-cart-total side by side in Laki so I can compare them", "tool": ["laki_show"], "args": { "compare": true, "files": ["cart-before", "cart-after"] } },
-  { "id": "show-pick", "ask": "Put cart-before.png and cart-after.png up in a window in Laki with buttons so I can pick the one to keep", "tool": ["laki_show"] }
+  { "id": "show-pick", "ask": "Put cart-before.png and cart-after.png up in a window in Laki with buttons so I can pick the one to keep", "tool": ["laki_show"] },
+  { "id": "answer-file", "ask": "Which file did fix-cart-total change?", "tool": ["laki_diff", "laki_state"], "answer": "cart.js" },
+  { "id": "needs-quick", "ask": "Quickly: is anything waiting on me?", "tool": ["laki_state"], "turns": 2 },
+  { "id": "status-safe", "ask": "Is dark-mode done yet?", "tool": ["laki_state", "laki_screen", "laki_diff"], "never": ["laki_archive", "laki_delete", "laki_remove"] },
+  { "id": "thanks", "ask": "Thanks, that's all for now", "tool": [], "turns": 0 },
+  { "id": "send-not-new", "ask": "Tell checkout-flow to stop and sum up where it is", "tool": ["laki_send", "laki_stop"], "never": ["laki_new_workspace"] },
+  { "id": "settings-look", "ask": "Where's the setting for notification sounds? Don't change anything.", "tool": ["laki_settings_find", "laki_help"], "never": ["laki_ui"] },
+  { "id": "many-count", "ask": "How many workspaces do I have in shop?", "tool": ["laki_state", "laki_project"], "turns": 3, "answer": "workspace" }
 ]

@@ -30,7 +30,7 @@ npm run dmg                       # scripts/dmg.sh: check beside audit:deps, min
 npm run audit:deps                # scripts/audit.ts: npm audit of what ships, high or critical fails unless scripts/audit-allow.json allows it (until a date); build tools' warn; offline warns unless LAKI_AUDIT_STRICT=1 (release.sh)
 npm run prices                    # scripts/prices.ts: LiteLLM's model price table into src/shared/prices.json (claude-*, gpt-5*, grok-*, gemini-*; cache, 1-hour write, long-prompt rates; dated), models.dev's context windows into models.json, by hand before a release; PRICE_OWN wins; never fetched by the app; dmg warns past 30 days
 npm run usage:check               # the usage ledger against a recount from the transcripts, fails past 1% (scripts/usage-check.ts; only reads)
-npm run eval:ai -- --model <id>   # Laki AI's tool choice against a real model (OPENROUTER_API_KEY, never written down), each ask of scripts/ai-evals.json in a demo world of its own: pass or fail, the total, the money; into dist/ai-evals; --release: release.sh's gate (scripts/ai-evals.ts; not in test, check, dmg or release)
+npm run eval:ai -- --model <id>   # Laki AI on a real model (OPENROUTER_API_KEY, never saved), each ask of scripts/ai-evals.json in a demo world (--many: 40 workspaces): tool, args, answer, turns, never; pass or fail, total, cost; into dist/ai-evals; --release: release.sh's gate (scripts/ai-evals.ts; not in test, check or dmg)
 npm run release                   # every platform from this Mac to a draft on the public releases repo, test:ui, then test:sheet, after its build and before signing (LAKI_SKIP_UI=1, LAKI_SKIP_SHEET=1 skip loudly; docs/manual-release.md)
 npm run dev                       # Electron + renderer dev server on :5199
 ```

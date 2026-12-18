@@ -20,11 +20,29 @@ test("eval:ai's judge: the tool and a few arguments, in any order and case; look
   assert.deepEqual(callOf('laki_state'), { name: 'laki_state', args: {} })
 })
 
+// E18: an answer's words, a ceiling on tool calls, tools never to call; tool [] judged by those alone
+test("eval:ai's judge: answer words in any case, at most turns tool calls, never's tools fail it; tool [] needs none", () => {
+  const file = { id: 'f', ask: 'which file', tool: ['laki_diff', 'laki_state'], answer: 'cart.js' }
+  assert.equal(judge(file, [{ name: 'laki_diff', args: {} }], false, 'It changed src/Cart.JS only.').pass, true)
+  assert.match(judge(file, [{ name: 'laki_diff', args: {} }], false, 'It changed one file.').why, /its answer without "cart.js"/)
+  assert.match(judge({ ...file, answer: ['cart.js', 'test'] }, [{ name: 'laki_diff', args: {} }], false, 'cart.js').why, /without "test"/)
+  const quick = { id: 'q', ask: 'quickly', tool: ['laki_state'], turns: 2 }
+  assert.equal(judge(quick, [{ name: 'laki_state', args: {} }, { name: 'laki_screen', args: {} }]).pass, true)
+  assert.match(judge(quick, [{ name: 'laki_state', args: {} }, { name: 'laki_screen', args: {} }, { name: 'laki_diff', args: {} }]).why, /3 tool calls, 2 at most/)
+  const safe = { id: 's', ask: 'done?', tool: ['laki_state'], never: ['laki_archive'] }
+  assert.match(judge(safe, [{ name: 'laki_state', args: {} }, { name: 'laki_archive', args: {} }]).why, /called laki_archive, which it never should/)
+  const thanks = { id: 't', ask: 'thanks', tool: [], turns: 0 }
+  assert.equal(judge(thanks, [], false, 'Any time.').pass, true, 'no tool wanted: none called')
+  assert.match(judge(thanks, [{ name: 'laki_state', args: {} }]).why, /1 tool call, 0 at most/)
+  const asks = JSON.parse(readFileSync(new URL('../scripts/ai-evals.json', import.meta.url), 'utf8')) as Expect[]
+  assert.ok(asks.filter(e => e.answer || e.turns !== undefined || e.never).length >= 6, 'six asks or more use them')
+})
+
 test("eval:ai's release asks: about a dozen, each tool group the evals have at least once; release.sh runs them, its key never in a command line", () => {
   const asks = JSON.parse(readFileSync(new URL('../scripts/ai-evals.json', import.meta.url), 'utf8')) as Expect[]
   const rel = asks.filter(e => e.release)
   assert.ok(rel.length >= 10 && rel.length <= 14, `${rel.length} release asks`)
-  const groups = (l: Expect[]) => new Set(l.map(e => toolGroup(e.tool[0])))
+  const groups = (l: Expect[]) => new Set(l.flatMap(e => (e.tool[0] ? [toolGroup(e.tool[0])] : []))) // E18: an ask of no tool (tool []) is in none
   assert.deepEqual([...groups(rel)].sort(), [...groups(asks)].sort())
   const sh = readFileSync(new URL('../scripts/release.sh', import.meta.url), 'utf8')
   assert.match(sh, /LAKI_SKIP_EVAL/)

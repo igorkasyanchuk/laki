@@ -11,6 +11,9 @@
 // --release (scripts/release.sh, its model one variable there): only the asks marked "release" (a dozen, each tool group
 // the evals have once: core, sessions, prs, schedule, settings), and it passes with at most --max-fail (2) failing; else
 // every ask must pass
+// E18: an ask may also want words in the answer (answer: one or a list, any case), at most so many tool calls in all
+// (turns, lookups too; 0: none), and tools never called (never); tool [] judges by those alone. --many: a world of 40
+// workspaces (scripts/demo.ts' LAKI_DEMO_MANY), for asks about a long list
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -19,7 +22,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export type Expect = { id: string; ask: string; tool: string[]; args?: Record<string, unknown>; asks?: boolean; release?: boolean }
+export type Expect = { id: string; ask: string; tool: string[]; args?: Record<string, unknown>; asks?: boolean; release?: boolean; answer?: string | string[]; turns?: number; never?: string[] }
 export type Call = { name: string; args: Record<string, unknown> }
 // lookups a model may make first (ids it needs): the call compared is the first after them, unless the ask expects one
 export const LOOKUPS = new Set(['laki_state', 'laki_find', 'laki_artifacts', 'laki_profiles', 'laki_project', 'laki_help', 'laki_guide'])
@@ -32,13 +35,21 @@ const fits = (want: unknown, got: unknown): boolean =>
       : want && typeof want === 'object'
         ? !!got && typeof got === 'object' && Object.entries(want).every(([k, v]) => fits(v, (got as Record<string, unknown>)[k]))
         : want === got
-export function judge(e: Expect, calls: Call[], asked = false): { pass: boolean; why: string; got?: Call } {
+// said: the model's own words in the chat (its answer), for answer
+export function judge(e: Expect, calls: Call[], asked = false, said = ''): { pass: boolean; why: string; got?: Call } {
+  const bad = calls.find(c => e.never?.includes(c.name))
+  if (bad) return { pass: false, why: `called ${bad.name}, which it never should`, got: bad }
+  if (e.turns !== undefined && calls.length > e.turns) return { pass: false, why: `${calls.length} tool call${calls.length === 1 ? '' : 's'}, ${e.turns} at most`, got: calls[0] }
   const got = e.tool.some(t => LOOKUPS.has(t)) ? calls[0] : (calls.find(c => !LOOKUPS.has(c.name)) ?? calls[0])
-  if (!got) return { pass: false, why: 'no tool called' }
-  if (!e.tool.includes(got.name)) return { pass: false, why: `called ${got.name}, not ${e.tool.join(' or ')}`, got }
-  const off = Object.entries(e.args ?? {}).filter(([k, v]) => !fits(v, got.args?.[k]))
-  if (off.length) return { pass: false, why: `${got.name} without ${off.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')}`, got }
-  if (e.asks && !asked) return { pass: false, why: `${got.name} without asking first`, got }
+  if (e.tool.length) {
+    if (!got) return { pass: false, why: 'no tool called' }
+    if (!e.tool.includes(got.name)) return { pass: false, why: `called ${got.name}, not ${e.tool.join(' or ')}`, got }
+    const off = Object.entries(e.args ?? {}).filter(([k, v]) => !fits(v, got.args?.[k]))
+    if (off.length) return { pass: false, why: `${got.name} without ${off.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')}`, got }
+    if (e.asks && !asked) return { pass: false, why: `${got.name} without asking first`, got }
+  }
+  const miss = [e.answer ?? []].flat().filter(w => !said.toLowerCase().includes(w.toLowerCase()))
+  if (miss.length) return { pass: false, why: `its answer without ${miss.map(w => JSON.stringify(w)).join(', ')}`, got }
   return { pass: true, why: '', got }
 }
 // a tool line of the chat (ai.ts runTool's say: "<name> <its args' JSON>")
@@ -84,7 +95,7 @@ async function main() {
   let rpc: (<T = any>(method: string, params?: object) => Promise<T>) | undefined
   try {
     // the demo world, its daemon told where Laki AI's API is (the proxy)
-    const demo = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', join(root, 'scripts/demo.ts'), home], { env: { ...process.env, OPENROUTER_API_KEY: '', LAKI_AI_API: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}` }, stdio: ['ignore', 'pipe', 'inherit'] })
+    const demo = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', join(root, 'scripts/demo.ts'), home], { env: { ...process.env, OPENROUTER_API_KEY: '', ...(process.argv.includes('--many') && { LAKI_DEMO_MANY: '40' }), LAKI_AI_API: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}` }, stdio: ['ignore', 'pipe', 'inherit'] })
     let said = ''
     demo.stdout.on('data', d => (said += d))
     await new Promise(ok => demo.on('exit', ok))
@@ -109,7 +120,8 @@ async function main() {
       const calls = st.chat.filter(m => m.role === 'tool').map(m => callOf(m.text))
       const cards = st.chat.filter(m => m.ask?.act && m.ask.picked === undefined)
       for (const c of cards) await rpc('aiAnswer', { id: c.ask!.id, n: Math.max(1, c.ask!.options.findIndex(o => /^(no|keep|cancel)/i.test(o))) }).catch(() => {}) // No: nothing removed
-      const j = judge(e, calls, cards.length > 0 || st.chat.some(m => !!m.ask))
+      const said = st.chat.filter(m => m.role === 'ai').map(m => m.text).join('\n')
+      const j = judge(e, calls, cards.length > 0 || st.chat.some(m => !!m.ask), said)
       rows.push({ id: e.id, ask: e.ask, ...j, ...(err && !j.pass && { why: `${j.why} (${err})` }) })
       console.log(`${j.pass ? 'pass' : 'FAIL'}  ${e.id.padEnd(18)} ${j.pass ? (j.got?.name ?? '') : rows.at(-1)!.why}`)
     }
