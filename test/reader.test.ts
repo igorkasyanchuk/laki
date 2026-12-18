@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
+import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -518,4 +519,19 @@ test("R22: the Reader is told as a codex subagent's rollout grows, the chat's ow
   appendFileSync(kidFile, call('shell', { command: ['bash', '-lc', 'ls'] }, 's2'))
   await sleep(800)
   assert.equal(c.events.filter(e => e.ev === 'chat').length, after, 'closed: not told')
+})
+
+// C10: ⌘F in the Reader: its rendered text's words (renderer/src/findText.ts, the diff's find bar's too)
+test('find: a word in text nodes, any case, three matches across nodes; Enter steps to the second, Shift+Enter wraps back', () => {
+  const texts = ['Run the tests', 'then RUN them', 'again: ', 'run, run!']
+  const m = matchesIn(texts, 'run')
+  assert.deepEqual(m, [[0, 0], [1, 5], [3, 0], [3, 5]], 'every match, its node and offset')
+  const three = matchesIn(['Run the tests', 'then RUN them', 'run!'], 'run')
+  assert.equal(three.length, 3)
+  assert.deepEqual(three[stepTo(0 + 1, three.length)], [1, 5], 'Enter: the second')
+  assert.equal(stepTo(0 - 1, three.length), 2, 'Shift+Enter from the first: the last')
+  assert.equal(stepTo(3, three.length), 0, 'past the last: the first')
+  assert.deepEqual(matchesIn(texts, ''), [], 'no word, nothing')
+  assert.equal(matchesIn(['aaaa'], 'a', 2).length, 2, 'capped')
+  assert.equal(stepTo(5, 0), 0)
 })

@@ -3,6 +3,7 @@
 // after, Revert's picked lines, GitHub's Viewed boxes, and review threads with their suggestions.
 import { ImageCompare } from './ImageCompare'
 import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
+import { matchesIn, stepTo } from './findText'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
@@ -1480,7 +1481,7 @@ const FIND_MAX = 2000
 let finding: object | null = null // the bar whose marks the highlights are: the last to search (Changes' and the review's share them)
 // unfold: the folded files whose lines have the words opened, so they're drawn and found (two characters at least: one
 // would open nearly every file)
-export function DiffFind({ at, within = at, unfold, onWord }: { at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void }) {
+export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff' }: { at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void; what?: string /* the field's words: Find in … */ }) {
   const [seq, setSeq] = useState(0) // 0: closed; each ⌘F: focused again
   const [q, setQ] = useState('')
   const [hit, setHit] = useState({ i: 0, n: 0 })
@@ -1508,7 +1509,7 @@ export function DiffFind({ at, within = at, unfold, onWord }: { at: RefObject<HT
   useLayoutEffect(() => void (seeded.current && seeded.current === q && ((seeded.current = ''), inp.current?.select())), [q])
   const show = (i: number, scroll = true) => {
     const all = ranges.current
-    cur.current = all.length ? (i + all.length) % all.length : 0
+    cur.current = stepTo(i, all.length)
     setHit({ i: cur.current, n: all.length })
     if (finding !== me) return
     CSS.highlights?.delete('laki-find-on')
@@ -1522,15 +1523,15 @@ export function DiffFind({ at, within = at, unfold, onWord }: { at: RefObject<HT
     const all: Range[] = []
     const word = q.toLowerCase()
     if (seq && word && el) {
+      // what's drawn only (never a transcript's JSON): a line number, a button, a field or the bar itself left out
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: t => (t.parentElement?.closest('.dl-n, .diff-find, button, input, textarea, .dl-blame') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
-      for (let t = walk.nextNode(); t && all.length < FIND_MAX; t = walk.nextNode()) {
-        const text = (t.textContent ?? '').toLowerCase()
-        for (let j = text.indexOf(word); j >= 0 && all.length < FIND_MAX; j = text.indexOf(word, j + word.length)) {
-          const r = new Range()
-          r.setStart(t, j)
-          r.setEnd(t, j + word.length)
-          all.push(r)
-        }
+      const nodes: Node[] = []
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) nodes.push(t)
+      for (const [n, j] of matchesIn(nodes.map(t => t.textContent ?? ''), word, FIND_MAX)) {
+        const r = new Range()
+        r.setStart(nodes[n], j)
+        r.setEnd(nodes[n], j + word.length)
+        all.push(r)
       }
     }
     ranges.current = all
@@ -1564,9 +1565,9 @@ export function DiffFind({ at, within = at, unfold, onWord }: { at: RefObject<HT
       <input
         ref={inp}
         value={q}
-        placeholder="Find in the diff"
+        placeholder={`Find in ${what}`}
         spellCheck={false}
-        aria-label="Find in the diff"
+        aria-label={`Find in ${what}`}
         onChange={e => setQ(e.target.value)}
         onKeyDown={e => {
           if (e.key === 'Enter') e.preventDefault(), show(cur.current + (e.shiftKey ? -1 : 1))

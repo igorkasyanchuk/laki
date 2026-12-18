@@ -1943,7 +1943,9 @@ export function App() {
   }, [])
   const findIn = () => {
     const last = lastDown.current?.closest?.<HTMLElement>('[data-find]')
-    const host = last?.isConnected && last.offsetParent ? last : reviewOn ? document.querySelector<HTMLElement>('.full-review[data-find]') : null
+    // C10: else the Reader the current tab shows (its chat's words), when the pointer was in none of them
+    const reader = () => (tab && inReader(tab.id) ? (r => (r?.offsetParent ? r : null))(document.querySelector<HTMLElement>(`[data-reader="${CSS.escape(tab.id)}"] .reader-scroll[data-find]`)) : null)
+    const host = last?.isConnected && last.offsetParent ? last : reviewOn ? document.querySelector<HTMLElement>('.full-review[data-find]') : reader()
     host?.dispatchEvent(new Event('laki-find'))
     return !!host
   }

@@ -533,7 +533,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         delete s.dataset.jumped
       }}>
         <ScrollEdge glass />
-        <DiffFind at={scroll} /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
+        <DiffFind at={scroll} what="the chat" /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
         {/* a picture in a message opens large (one in a link stays the link's), zooming from where it was */}
         <div
           className="reader-col"

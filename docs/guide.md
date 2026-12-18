@@ -896,8 +896,8 @@ and so is what it selects: hold ⌥ to select in Laki instead (⌥-double-click 
 down gets ↑ at its bottom right, back to the top.
 
 **Find:** ⌘F searches the active pane's terminal and its scrollback; every match is yellow. In Changes or the Review
-tab (the last place you clicked), ⌘F finds words in the diff's lines instead, and in the Reader in its chat: ⏎ next,
-⇧⏎ previous, Esc closes. With a word or a line selected there (up to 1,000 characters), ⌘F starts with it, found.
+tab (the last place you clicked), ⌘F finds words in the diff's lines instead, and in the Reader in its chat (a tab
+shown as its Reader finds there even when you haven't clicked it; its drawn words only): ⏎ next, ⇧⏎ previous, Esc closes. With a word or a line selected there (up to 1,000 characters), ⌘F starts with it, found.
 - ⏎ goes to the next match, ⇧⏎ to the previous.
 - *Aa* matches case and *.\** turns on regex. Esc closes the search.
 
