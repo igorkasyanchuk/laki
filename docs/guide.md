@@ -2511,7 +2511,7 @@ picked block, else at the end; a drag onto the canvas drops it where you let go)
 click: *Add a block after it*, *Duplicate* or *Delete*. ⇧-click (or ⌘-click) picks several, and so does a box dragged
 on the empty canvas; drag one of them to move them all. Zoom the canvas from 50% to 150% with ⌘ and the wheel (or a
 pinch) or the capsule at its bottom left (−, its %, back to 100%, +, *Fit*). With the canvas clicked, Delete or ⌫ deletes what's picked,
-⌘A picks every block and Esc none; the arrow keys move what's picked (⇧: further), ⏎ lists the blocks and adds the one you choose in the middle of the view; ⌘Z undoes a change (a deletion too) while you aren't typing in a box. *File* shows the
+⌘A picks every block and Esc none; the arrow keys move what's picked (⇧: further), ⏎ lists the blocks and adds the one you choose in the middle of the view; ⌘Z undoes a change (a deletion too) and ⌘⇧Z redoes it while you aren't typing in a box (the two arrows in its head too). *File* shows the
 same workflow as Markdown, the way agents write one (`laki_workflow_write`).
 
 *Run* asks for a project and a task: Start's *Task* says whether it needs one (*Required*, `input: task` in the file),

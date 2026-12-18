@@ -10,8 +10,8 @@ else the last; an HTML5 drag, `DRAG`, onto the canvas drops one there, snapped, 
 empty canvas, `band`) moved as one (`from`) and the Editor's `remove` (Delete or ⌫ while the canvas, `tabIndex` 0, has
 the keyboard; the right click's *Delete these n*; never the start), ⌘A all, Esc none; U71: the arrows move the picked
 blocks (arrange.ts `nudge`: 10 px, ⇧ 50, never past 0), ⏎ opens the palette's kinds (`picks`) as a menu and adds the one
-chosen at the view's middle (Canvas works it out from its scroll and zoom); `past` (50 files) is ⌘Z outside a
-field; the head's ⋯ (and a row's on the index): *Make a copy*, *Delete* (no ask: a toast with Undo, `flowRestore`), the head's
+chosen at the view's middle (Canvas works it out from its scroll and zoom); `past` (undoStack.ts, 50 files) is ⌘Z outside a
+field, ⌘⇧Z its redo (U74: a new change drops what was undone; the head's two arrows); the head's ⋯ (and a row's on the index): *Make a copy*, *Delete* (no ask: a toast with Undo, `flowRestore`), the head's
 *History…* (`HistoryDialog`: `flowHistory`'s list, a version's text, *Put this one back*: `flowRevert`);
 `Inspector`, a case's branches as `.wf-branch` cards; File: the Markdown, `FileEdit`: highlight.ts' `highlightWorkflow`
 (the keys of `parse`, its `WHOLE` ones' values left whole; plain past `HL_MAX`) in a pre under a clear-text textarea,

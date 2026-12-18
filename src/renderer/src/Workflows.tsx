@@ -8,6 +8,7 @@
 import type { Call } from '../../shared/api'
 import { nudge } from './arrange'
 import { listMatch, stepIn } from './listFilter'
+import { undoBack, undoNew, undoPush, undoRedo } from './undoStack'
 import { type ChangeEvent, Fragment, type PointerEvent as PE, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { mergeActions, type Preset, type Project, type RunAction, type WorkspaceView } from '../../shared/types'
 import { ago } from '../../shared/widget'
@@ -1093,9 +1094,11 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
   // the file changed under it (Laki AI, an agent, the CLI): taken when it wasn't changed here, or when Laki AI wrote it
   // (it was shown this draft as it was asked)
   const seen = useRef(item.text)
-  // ⌘Z: the file before each change on the canvas or in the inspector, a Discard or a file taken from disk (the last 50)
-  const past = useRef<string[]>([])
-  const replace = (next: string) => !ro && next !== text && ((past.current = [...past.current.slice(-49), text]), setText(next))
+  // ⌘Z: the file before each change on the canvas or in the inspector, a Discard or a file taken from disk (the last 50);
+  // U74: ⌘⇧Z the one undone (a new change drops those)
+  const past = useRef(undoNew<string>())
+  const [, setUndone] = useState(0) // the bar's two buttons follow it
+  const replace = (next: string) => !ro && next !== text && ((past.current = undoPush(past.current, text)), setUndone(n => n + 1), setText(next))
   useEffect(() => {
     if (item.text === seen.current) return
     const was = seen.current
@@ -1170,17 +1173,17 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
   // ⌘S saves
   const saveRef = useRef(save)
   saveRef.current = save
-  // ⌘Z, outside a box being typed in (its own undo): the change before
-  const undoRef = useRef(() => {})
-  undoRef.current = () => {
-    const was = past.current.pop()
-    if (was !== undefined) setText(was), setPick(null), setMany([])
+  // ⌘Z and ⌘⇧Z, outside a box being typed in (its own undo): the change before, the one after
+  const undoRef = useRef((_redo: boolean) => {})
+  undoRef.current = redo => {
+    const r = (redo ? undoRedo : undoBack)(past.current, text)
+    if (r) (past.current = r[0]), setUndone(n => n + 1), setText(r[1]), setPick(null), setMany([])
   }
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === 's') return void (e.preventDefault(), saveRef.current())
       const field = (document.activeElement as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
-      if (e.metaKey && !e.shiftKey && e.key === 'z' && !field) e.preventDefault(), undoRef.current()
+      if (e.metaKey && e.key.toLowerCase() === 'z' && !field) e.preventDefault(), undoRef.current(e.shiftKey)
     }
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
@@ -1269,6 +1272,8 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
           )}
         </div>
         <span className="grow" />
+        {!ro && <IconButton icon="undo" title="Undo (⌘Z)" disabled={!past.current.past.length} onClick={() => undoRef.current(false)} />}
+        {!ro && <IconButton icon="redo" title="Redo (⌘⇧Z)" disabled={!past.current.future.length} onClick={() => undoRef.current(true)} />}
         <div className="seg">
           <button className={mode === 'canvas' ? 'on' : ''} onClick={() => setMode('canvas')}>Blocks</button>
           <button className={mode === 'file' ? 'on' : ''} onClick={() => setMode('file')}>File</button>
