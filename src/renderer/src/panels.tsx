@@ -842,6 +842,19 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   }
   const askRef = useRef(askFirst)
   askRef.current = askFirst
+  // A56: Council: two other profiles of yours read the plan, read-only (the daemon's council), three lines above Start;
+  // Start never waits on it, and a new task's words take the card away
+  const [council, setCouncil] = useState<{ for: string; agree?: string; disagree?: string; change?: string; err?: string } | 'asking' | null>(null)
+  const askCouncil = () => {
+    const plan = p.prompt?.trim()
+    if (!plan || council === 'asking') return
+    setCouncil('asking')
+    void api.call<{ agree: string; disagree: string; change: string }>('council', { prompt: plan, preset: p.preset }).then(
+      r => setCouncil({ for: plan, ...r }),
+      (e: Error) => setCouncil({ for: plan, err: e.message }),
+    )
+  }
+  const councilNow = council && council !== 'asking' && council.for === p.prompt?.trim() ? council : null
   useEffect(() => (f => (addEventListener('laki-ask-first', f), () => removeEventListener('laki-ask-first', f)))(() => void askRef.current()), [])
   const answers = qs ? qs.flatMap((x, i) => (picks[i] ? [`- ${x.q.replace(/\?\s*$/, '')}: ${picks[i]}`] : [])) : []
   const [images, setImages] = useState<Img[]>(() => [...(draft?.images ?? []), ...(shots ?? [])])
@@ -1331,6 +1344,9 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
                   <button type="button" className={`ib nw-fast nw-ask ${qs ? 'on' : ''}`} aria-label="Ask me first" disabled={!!askOff || !p.prompt?.trim() || asking === 'asking'} data-tip={askOff || (p.prompt?.trim() ? `Ask me first: Laki AI's questions on the task, before the agent starts (${keyShow(keyMap(view.settings.keys).askFirst) || 'no key'})` : 'Write the task first')} onClick={() => void askFirst()}>
                     {asking === 'asking' ? <span className="btn-spin" /> : <Icon name="help" />}
                   </button>
+                  <button type="button" className={`ib nw-fast nw-council ${councilNow ? 'on' : ''}`} aria-label="Council" disabled={!p.prompt?.trim() || council === 'asking'} data-tip={p.prompt?.trim() ? 'Council: two other profiles of yours read the plan, read-only, and say what they agree with, doubt and would change' : 'Write the task first'} onClick={askCouncil}>
+                    {council === 'asking' ? <span className="btn-spin" /> : <Icon name="users" />}
+                  </button>
                   {fast}
                   {box}
                   {isAgent(starts) && <StartChip start={start} onStart={setStart} agent={starts} account={prof?.account} usageAt={view.settings.usageAt ?? USAGE_AT} off={inCs ? "A codespace's agent starts with it" : undefined} />}
@@ -1423,6 +1439,19 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               </span>
             </span>
             <span className="nw-bar" />
+          </div>
+        )}
+        {councilNow && (
+          <div className="nw-card nw-council-card" role="group" aria-label="Council">
+            {councilNow.err ? (
+              <span className="warn small">{councilNow.err}</span>
+            ) : (
+              ([['Agree', councilNow.agree], ['Disagree', councilNow.disagree], ['Change', councilNow.change]] as const).map(([k, v]) => (
+                <div key={k} className="small">
+                  <b>{k}:</b> {v || <span className="muted">nothing said</span>}
+                </div>
+              ))
+            )}
           </div>
         )}
         {(qs || (asking && asking !== 'asking')) && (

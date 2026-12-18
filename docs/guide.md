@@ -1884,6 +1884,9 @@ workspace is never hidden: a folded project or group holding it, or the one you 
   three questions it leaves open, each with a few choices and *You decide*. What you pick goes after the prompt as
   *Answers* (`- Count per: user`); *You decide* adds nothing. It never runs on its own, costs a call (AI page › Calls),
   and is off until Laki AI is set up. Start works any time, answered or not; *Nothing to ask* means the task is clear.
+- *Council* (the people icon beside it) has two other Claude or Codex profiles of yours read the task, read-only (no
+  tools), and puts three lines above Start: what they agree with, doubt and would change, each named. It costs two
+  calls on those profiles' plans, writes nothing, and Start never waits on it; changing the task's words takes it away.
 - *Improve my prompt* (✨ in the prompt box, here and in the Reader's) has Laki AI rewrite a rough draft into a clear,
   specific prompt with what it knows: in the Reader, the chat so far (files, decisions, the plan), and the project's
   memory. The new text goes back in the box for you to read; it's never sent on its own. *Prompt improved · Restore*

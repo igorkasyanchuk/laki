@@ -198,3 +198,26 @@ test('X38 stepsOf: claude tool calls by their path in the folder; codex items; a
   assert.deepEqual(stepsOf('not json', 'claude'), [])
   assert.deepEqual(stepsOf(JSON.stringify({ type: 'result', result: 'x' }), 'claude'), [])
 })
+
+// A56: Council: two other profiles read the plan, each in one read-only call (no tool to edit with: claude's --tools ''),
+// three lines joined from their replies; one profile alone: refused
+test('A56: council: two other profiles, read-only calls (no tools), three lines; fewer than two others: refused', async t => {
+  const { councilJoin } = await import('../src/daemon/verify.ts')
+  assert.deepEqual(councilJoin([{ name: 'a', text: 'agree: small steps\ndisagree: no tests\nchange: add one' }, { name: 'b', text: '**Agree:** fine\n- change: rename it' }, { name: 'c', error: 'off' }]), {
+    agree: 'small steps (a) · fine (b)',
+    disagree: 'no tests (a)',
+    change: 'add one (a) · rename it (b)',
+  })
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'second', agent: 'claude' }, { name: 'third', agent: 'claude' }] })
+  const r = await rig.rpc('council', { prompt: 'Add a dark mode toggle to settings', preset: 'claude' })
+  assert.deepEqual(r.said.map((s: { name: string; text?: string }) => [s.name, !!s.text]), [['second', true], ['third', true]])
+  const calls = readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.bin === 'claude' && x.args?.at(-1)?.startsWith('The plan:'))
+  assert.equal(calls.length, 2)
+  for (const c of calls) {
+    assert.equal(c.args[c.args.indexOf('--tools') + 1], '', 'no tools at all')
+    assert.ok(!c.args.some((a: string) => /^--(allowedTools|dangerously-skip-permissions|permission-mode|mcp-config)$/.test(a)), c.args.join(' '))
+  }
+  await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'second', agent: 'claude' }] })
+  await assert.rejects(rig.rpc('council', { prompt: 'x', preset: 'claude' }), /two other Claude or Codex profiles/)
+})

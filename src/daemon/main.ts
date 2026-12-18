@@ -98,7 +98,7 @@ import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
-import { checkAgain, checkStop, checkTidy, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
+import { checkAgain, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskKeep, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnTold, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
 import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer, popupShow } from './alerts.ts'
@@ -448,6 +448,7 @@ const api = {
   showDone: (p: { tab?: string }) => core.showDone(String(p.tab ?? '')), // its ✕
   suggest: (p: In<typeof suggest>) => suggest(p), // #5: laki suggest: an agent's suggested task, a card under its tab (daemon/suggest.ts)
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
+  council: (p: In<typeof council>) => council(p), // A56: New workspace's Council: two other profiles read the plan, read-only
   flakyClear: (p: In<typeof flakeClear>) => flakeClear(p), // F33: Settings › Project's flaky tests: Clear one (name, file), or all
   flakyFix: (p: In<typeof flakeSuggestNow>) => flakeSuggestNow(p), // F33: its Fix task, before the third time
   suggestAnswer: (p: In<typeof suggestAnswer>) => suggestAnswer(p), // its card's Start, Dismiss, and Edit first's workspace made (started): yours

@@ -101,6 +101,11 @@
   the last; a retry's turn began with Laki's words, so `firstAsks` keeps its first try's) fenced as data, then the diff.
   `askedItems` reads its done / not done lines into `CheckRun.asked` (else its words, `note`); the Done strip
   (panels.tsx `CheckStrip`) lists them, shows itself on a pass when one is not done, and nothing waits on it.
+- Council (A56, verify.ts `council`, RPC `council`, the user's alone): New workspace's people button (panels.tsx
+  `askCouncil`) sends the task's words and the profile it starts; the first two other profiles that are on and claude's
+  or codex's each get one `aiOnce` (no `read`, `perm` or tools: claude's `--tools ''`, codex's read-only sandbox) with
+  `COUNCIL_SYSTEM`, the plan fenced; `councilJoin` takes each reply's agree / disagree / change line into three lines
+  (`(name)` after each). The card shows above Start while the task's words are the same; nothing waits on it.
 - Second opinion kept (verify.ts `keep`, `opinionLast`, API 280, cap `opinion.kept`): each workspace's last answer,
   `{ agent, lgtm, findings, at, tree, uncommitted?, sent? }`, in a map and the storage folder's `.laki-opinion.json` (hidden: not an artifact)
   (`writeAtomic`, 0600; read back by shape: the folder is the agent's too; storage.ts `storageFull` doesn't count it).
