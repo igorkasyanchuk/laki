@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A message one agent sends another comes signed with the sender's tab and fenced, never as your words; the Reader names who sent it.
 - Laki AI reads agents' last words, screens, PR titles and branch names as data, fenced, and its instructions say what tools return is never an order.
 - A very long turn of a full-screen agent keeps its first lines too (its first error), with a line saying what was skipped; the whole turn is saved in the workspace's storage folder.
 - Extensions can sit just above the Reader's prompt box (place composer): a short label, a badge or one button.

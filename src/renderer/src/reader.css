@@ -154,3 +154,4 @@
 button.rd-ext-item { cursor: pointer; }
 button.rd-ext-item:hover { color: var(--fg); }
 .rd-ext-item.bad, .rd-ext-item.t-bad { color: var(--error); } .rd-ext-item.t-good { color: var(--done); } .rd-ext-item.t-warn { color: var(--waiting); } .rd-ext-item.t-accent { color: var(--accent-ink, var(--accent)); } /* its data's tone, as a row's mark */
+.rd-from { margin-bottom: var(--sp-1); } /* S63: another agent's message: who sent it */

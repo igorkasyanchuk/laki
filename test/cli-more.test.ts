@@ -346,7 +346,7 @@ test('laki mcp: blank lines, bad JSON, ping, an unknown tool, a string answer, t
 
   const v = JSON.parse(by[4].result.content[0].text)
   const agent = v.tabs.find((x: any) => x.workspace === ws.id)
-  assert.deepEqual([agent.kind, agent.agent, agent.status, agent.queued, agent.last], ['agent', 'claude', 'waiting', 1, 'answer: hi'])
+  assert.deepEqual([agent.kind, agent.agent, agent.status, agent.queued, agent.last], ['agent', 'claude', 'waiting', 1, '```text\nanswer: hi\n```']) // S62: its last answer fenced as data
   const none = v.workspaces.find((w: any) => w.id === quiet.id)
   assert.deepEqual([none.kind, v.tabs.some((x: any) => x.workspace === quiet.id)], ['worktree', false])
   if (none.pr) assert.deepEqual(Object.keys(none.pr), ['number', 'state', 'url', 'checks'], "a PR's number, state, link and checks: what it has (title, author, review only when known)")

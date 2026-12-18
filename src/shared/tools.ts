@@ -16,7 +16,7 @@ import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
 import { UI_GUIDE } from './uiBlock.ts'
-import { fenced, untrusted } from './fence.ts'
+import { agentSaid, fenced, untrusted } from './fence.ts'
 import type { DiskUsage, Resources, TurnKept } from './types.ts'
 
 // max: what Laki AI's model may read of its result (TOOL_TEXT). title, does and world: MCP's annotations in tools/list
@@ -183,7 +183,7 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
   for (const end = Date.now() + waitMs; Date.now() < end; await new Promise(res => setTimeout(res, 1000))) { // the whole view each look: once a second
     const t = (await rpc<View>('state')).tabs.find(x => x.id === r.tab)
     if (!t) throw new Error(`${target} closed before it answered`)
-    if (t.queue?.includes(text)) was = t.last // still waiting for its turn
+    if (t.queue?.some(q => q === text || agentSaid(q)?.text === text)) was = t.last // still waiting for its turn (an agent's: signed, S63)
     else if (t.status === 'running' || t.status === 'waiting') ran = true
     else if (t.status === 'exited') throw new Error(`${target} ended before it answered`)
     else if (ran || t.last !== was) {
@@ -452,7 +452,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_send',
     title: 'Message an agent',
     does: 'write', world: true,
-    description: "Type a message into an agent's tab, as if the user typed it and pressed Enter. mode: queue (the default: after its turn, now when it's idle), steer (into its running turn, where the agent reads messages while it works; else its turn is stopped first) or interrupt (its turn stopped, then sent). The result says which happened. Agents only, and never into a question one asks the user. Another workspace's tab: the user is asked first.",
+    description: "Type a message into an agent's tab and press Enter; one from an agent arrives signed. mode: queue (the default: after its turn, now when it's idle), steer (into its running turn, where the agent reads messages while it works; else its turn is stopped first) or interrupt (its turn stopped, then sent). The result says which happened. Agents only, and never into a question one asks the user. Another workspace's tab: the user is asked first.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: { type: 'array', items: { type: 'string' }, description: "a bot's only: files of its artifacts or folders, copied where the agent reads them (their paths after the text)" } }, ['target', 'text']),
     run: async a => sentLine(await rpc('send', { target: a.target, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)), // another workspace's: the user is asked first
   },

@@ -5,7 +5,7 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
-import { HANDOFF } from '../../shared/fence'
+import { agentSaid, HANDOFF } from '../../shared/fence'
 import { mentionText, useRefDrop } from './refDrop'
 import { plainLine } from '../../shared/island'
 import { readerSel, ReaderReply, type SelectionUse } from './SelPill'
@@ -442,6 +442,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       <div key={i} data-i={i} className="rd-nudge muted small" data-tip={x.text}>
         <Icon name="cornerUpRight" size={12} /> Laki nudged it: {nudgeSaid(x.text)}
       </div>
+    ) : x.who === 'you' && agentSaid(x.text) ? (
+      // S63: another agent's message (laki send from its tab): its sender named, its words as it sent them
+      (m => (
+        <You key={i} i={i} width={paneW} text={m.text}>
+          <div className="rd-from small muted" data-tip="Sent by another agent through Laki, not by you">From {m.tab} in {m.ws}</div>
+        </You>
+      ))(agentSaid(x.text)!)
     ) : x.who === 'you' ? (
       <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && said!.slice(i + 1).every(y => y.who === 'think') ? () => (setText(x.text), box.current?.focus()) : undefined}>
         {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}

@@ -15,6 +15,14 @@ export const looksInjected = (tail: string, own = '') => INJECTED.test(tail.slic
 // outsiders' words for one line (a heading, a name): control and bidi characters out, whitespace collapsed, cut at max
 export const oneLine = (s: string | undefined, max = 200) => (s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 
+// S63: a message one agent sends another (laki send, laki_send): signed with who sent it, its words fenced, so the
+// one that gets it never takes it for the user's; agentSaid reads one back (the Reader's bubble names the sender)
+export const fromAgent = (tab: string, ws: string, text: string) => `[Laki] From agent ${oneLine(tab, 80)} in ${oneLine(ws, 80)}, not from the user:\n${fenced(text)}`
+export function agentSaid(text: string): { tab: string; ws: string; text: string } | undefined {
+  const m = /^\[Laki\] From agent (.+) in (.+), not from the user:\n(`{3,})text\n([\s\S]*)\n\3\s*$/.exec(text)
+  return m ? { tab: m[1], ws: m[2], text: m[4] } : undefined
+}
+
 // T4: a scheduled task's event in its prompt ({{event.title}}, .url, .number, .branch, .body: schedule.ts' runs): a URL,
 // a number, a branch inline; outsiders' words (a title, a webhook's body) fenced below the prompt, as data (the PR
 // prompts' way)
