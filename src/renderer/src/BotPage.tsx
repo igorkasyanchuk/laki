@@ -8,6 +8,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
 import { hexOf } from './color'
 import { pageQuery } from '../../shared/pageTheme'
+import { type PageRun, RUNS, runInstead, runOrAsk } from './pageRuns'
 import { popoverCollapse, popoverExpand } from './spring'
 import { Icon, IconButton, useEscape } from './ui'
 import './popBig.css'
@@ -78,15 +79,15 @@ export function BotPageModal({ bot, info: at, onClose }: { bot: string; info: Pa
   )
 }
 
-// at most RUNS frames live in a thread: a third Run stops the oldest (back to its Run button).
-// ponytail: by count, not by what each page costs (a heavy one counts as one)
-const RUNS = 2
-const Runs = createContext<{ on: string[]; run: (k: string) => void; stop: (k: string) => void } | undefined>(undefined)
+// at most RUNS frames live in a thread (pageRuns.ts): a third Run asks which of the two to stop (R77)
+type RunsCtx = { on: PageRun[]; run: (r: PageRun) => PageRun[] | undefined; instead: (stop: string, r: PageRun) => void; stop: (k: string) => void }
+const Runs = createContext<RunsCtx | undefined>(undefined)
 export function PageRuns({ children }: { children: React.ReactNode }) {
-  const [on, setOn] = useState<string[]>([])
-  const run = (k: string) => setOn(o => [...o.filter(x => x !== k), k].slice(-RUNS))
-  const stop = (k: string) => setOn(o => o.filter(x => x !== k))
-  return <Runs.Provider value={{ on, run, stop }}>{children}</Runs.Provider>
+  const [on, setOn] = useState<PageRun[]>([])
+  const run = (r: PageRun) => (x => ('ask' in x ? x.ask : void setOn(x.on)))(runOrAsk(on, r))
+  const instead = (stop: string, r: PageRun) => setOn(o => runInstead(o, stop, r))
+  const stop = (k: string) => setOn(o => o.filter(x => x.k !== k))
+  return <Runs.Provider value={{ on, run, instead, stop }}>{children}</Runs.Provider>
 }
 
 const folder = (p: string) => p.replace(/\/[^/]*$/, '')
@@ -101,7 +102,10 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
   const k = useId()
   const card = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const on = !!runs?.on.includes(k)
+  const [ask, setAsk] = useState<PageRun[]>() // R77: the running ones, one to stop for this
+  const on = !!runs?.on.some(x => x.k === k)
+  const me = { k, name: info?.name ?? path }
+  const run = (then?: () => void) => (x => (x ? setAsk(x) : (setAsk(undefined), then?.())))(runs?.run(me))
   const big = on && open
   const was = useRef<DOMRect>(undefined) // V36: where it was as Open was pressed: it grows from there, and back
   useLayoutEffect(() => {
@@ -122,7 +126,7 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
         {on && <IconButton icon="refresh" title="Reload the page" onClick={reload} />}
         {on && !big && <IconButton icon="stop" title="Stop the page" onClick={() => runs?.stop(k)} />}
         {!big && (
-          <button type="button" className="small" onClick={() => ((was.current = card.current?.getBoundingClientRect()), on || runs?.run(k), setOpen(true))}>
+          <button type="button" className="small" onClick={() => ((was.current = card.current?.getBoundingClientRect()), on ? setOpen(true) : run(() => setOpen(true)))}>
             Open
           </button>
         )}
@@ -134,8 +138,22 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
         <div className="bot-page-box">
           <Frame key={rev} info={info} />
         </div>
+      ) : ask ? (
+        <div className="bot-page-run bot-page-ask" role="group" aria-label={`Stop a page to run ${info.name}`}>
+          <span>{RUNS} pages run already: stop one to run this</span>
+          <div className="row">
+            {ask.map((x, i) => (
+              <button type="button" className="small" key={x.k} autoFocus={i === 0} onClick={() => (runs?.instead(x.k, me), setAsk(undefined))}>
+                Stop {x.name}
+              </button>
+            ))}
+            <button type="button" className="small link" onClick={() => setAsk(undefined)}>
+              Cancel
+            </button>
+          </div>
+        </div>
       ) : (
-        <button type="button" className="bot-page-run" onClick={() => (setOpen(false), runs?.run(k))} aria-label={`Run ${info.name}`}>
+        <button type="button" className="bot-page-run" onClick={() => (setOpen(false), run())} aria-label={`Run ${info.name}`}>
           <Icon name="run" size={14} /> Run
         </button>
       )}

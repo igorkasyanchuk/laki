@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ownBackground, pageQuery, themedPage } from '../src/shared/pageTheme.ts'
 import { GATES } from '../src/daemon/gates.ts'
+import { runInstead, runOrAsk, RUNS } from '../src/renderer/src/pageRuns.ts'
 import { connect, fresh, seen, until } from './helpers.ts'
 
 const CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
@@ -153,4 +154,16 @@ test('V34: a background of the page alone keeps it as it was made: not a button\
   for (const not of ['<style>button{background:#06f;color:#fff}</style><button>x</button>', '<style>body .card, main{background:#fff}</style>', '<style>/* body{background:#fff} */p{color:red}</style>', '<!-- <body bgcolor="#fff"> --><body>x', '<style>:root{--background:#fff;--bg:#000}body{color:red}</style>', '<style>body{background:none}html{background: transparent;}</style>', '<p style="background:#ff0">x</p>', '<table bgcolor="#fff"></table>', '<style>.body{background:#fff}</style>', '']) assert.equal(ownBackground(not), false, not)
   const button = themedPage('<style>button{background:#06f;color:#fff}</style><button>Go</button>', new URLSearchParams(pageQuery({ bg: '#101010', panel: '#202020', fg: '#eeeeee', muted: '#999999', accent: '#3399ff', border: '#333333', scheme: 'dark' })))
   assert.match(button, /html\{background:var\(--laki-bg\)/)
+})
+
+// R77: a third Run asks which of the two running pages to stop: none stopped unasked; the one picked goes, this one runs
+test('R77: runOrAsk runs with room or one running already; past RUNS it asks with the running ones; runInstead stops the picked', () => {
+  const a = { k: 'a', name: 'A' }, b = { k: 'b', name: 'B' }, c = { k: 'c', name: 'C' }
+  assert.equal(RUNS, 2)
+  assert.deepEqual(runOrAsk([], a), { on: [a] })
+  assert.deepEqual(runOrAsk([a], b), { on: [a, b] })
+  assert.deepEqual(runOrAsk([a, b], a), { on: [b, a] }, 'one running: runs, never asks')
+  assert.deepEqual(runOrAsk([a, b], c), { ask: [a, b] }, 'a third: asks which')
+  assert.deepEqual(runInstead([a, b], 'a', c), [b, c])
+  assert.deepEqual(runInstead([a, b], 'b', c), [a, c])
 })

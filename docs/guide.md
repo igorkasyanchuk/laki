@@ -3142,7 +3142,7 @@ plan is a card over its message box (dropped lines struck through, merged ones a
 all of it, *No* nothing. It never touches your lines, and doesn't run while *Never ask me* is on. **Artifacts**
 lists its files and its workspaces' by day, each with when it was added: a text file reads in place, over the list (× closes it), a page of its own opens big in Laki (a sandboxed frame: no requests out, × or Esc closes), *Show in Finder*,
 Delete (its own). A page it links or names by its path on a line of its own in an answer is a card in its chat: *Run* starts it in place
-(two at a time: a third stops the oldest), *Open* shows it over the whole window and Esc brings it back, the page kept as you left it; *Reload* starts it again, and its bottom edge drags to make it taller; a page runs offline (one that asks for the web says so). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
+(two at a time: a third asks which of the two to stop), *Open* shows it over the whole window and Esc brings it back, the page kept as you left it; *Reload* starts it again, and its bottom edge drags to make it taller; a page runs offline (one that asks for the web says so). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
 **Folders** gives it folders to read, or *Read & write* (never `/`, your home or Laki's data folder); a delete or move
 there is a card. It can message another bot (Settings › General › *Other bots*: none may message it, or it may message
 only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.
