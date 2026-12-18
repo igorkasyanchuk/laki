@@ -40,6 +40,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A command an agent asks to run right after text like "ignore previous instructions" on its screen gets a warning on its card and no Always choice for that one.
 - Stop every running turn from your phone, Telegram (`/stopall`) or Slack (`stop all`): type how many run, and only that number stops them.
 - A rule for the night reaches Telegram, Slack, the Allow key and quick Allows: they show it, and Allow anyway takes a second tap. Laki says how many tabs never ask.
+- Bots: a bot's row keeps its height when its unread dot or its "on its own today" count shows.
 
 ## 0.102.0 · Dec 18, 2026
 

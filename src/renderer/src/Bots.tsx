@@ -184,10 +184,13 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
         <b>{x.name}</b>
         <span className="muted small">{x.off ? 'off' : x.over ? 'over its spend a day' : x.quietTill ? `☾ ${restWord(x)} till ${x.quietTill}` : plainLine(x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
       </span>
+      {/* two lines, as its text's: when and the unread dot, then the chip (a third line made the row jump) */}
       <span className="bot-end">
-        {x.at && <span className="muted small">{short(x.at)}</span>}
+        <span className="bot-when">
+          {x.at && <span className="muted small">{short(x.at)}</span>}
+          {x.unread && <span className="bot-dot" role="img" aria-label="unread" />}
+        </span>
         {!!x.actsToday && <span className="bot-chip muted small">{x.actsToday} on its own today</span>}
-        {x.unread && <span className="bot-dot" role="img" aria-label="unread" />}
       </span>
     </button>
     {!x.under && (hs => !!hs.length && (
