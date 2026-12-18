@@ -13,6 +13,8 @@ import { askOf, STEPS, stepAt } from '../shared/ask.ts'
 import { CmdMarks, cmdText, type CmdSent, osc133 } from '../shared/osc133.ts'
 import type { Ask } from '../shared/types.ts'
 import { PROGRAM_REPLY, ProgramRecords } from './program.ts'
+import { join } from 'node:path'
+import { TurnKeep } from './turnKeep.ts' // A1, C14: a full-screen agent's turn, the rows it scrolled off: head and tail kept
 
 export type Client = { id: number; send(msg: unknown): void }
 
@@ -22,7 +24,6 @@ export type Pty = { pid: number; write(d: string): void; resize(cols: number, ro
 export type PtyOpts = { file: string; args: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number }
 
 const SCROLLBACK = 5000
-const TURN_MAX = 512 << 10 // A1: a full-screen agent's turn, the rows it scrolled off: the newest kept
 // a size given before its program's first output is applied at that output (begin): a shell still starting reads the
 // size and writes it back as its line editor sets up (bash's readline: get, then set, before its first prompt), and a
 // size set in between was lost (1 run in 200 of api.test's resize under load); what's typed meanwhile is held too (E6). One that prints nothing gets it this long after it starts
@@ -117,6 +118,7 @@ export class Session {
   private settle?: ReturnType<typeof setTimeout>
   tabToken = '' // S12: this start's token, LAKI_TAB_TOKEN in its env: a call with it is this tab's (core.ts tabOfToken)
   hookKey = '' // this start's key, LAKI_HOOK in its env: what its hooks carry (core.ts spawnTab, hookOk)
+  private storage?: string // C14: its workspace's storage folder ($LAKI_STORAGE_FOLDER): a long turn's whole text goes there (turnKeep.ts)
   private cmds = new CmdMarks<IMarker>() // U43: its shell's commands, by their OSC 133 marks (an agent's tab: none)
   // C1: the last one that ended: its line and what it printed. ponytail: 64 KB of it, the scrollback's lines only
   get lastRun(): { cmd: string; out: string } | undefined {
@@ -127,6 +129,7 @@ export class Session {
 
   constructor(tab: string, file: string, args: string[], opts: { cwd: string; env: Record<string, string>; cols?: number; rows?: number; pty?: (o: PtyOpts) => Pty }) {
     this.tab = tab
+    this.storage = opts.env.LAKI_STORAGE_FOLDER || undefined
     const cols = opts.cols || 120
     const rows = opts.rows || 32
     this.term = new headless.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
@@ -349,7 +352,7 @@ export class Session {
   // scrolls off, found by comparing each screen it draws with the one before (its rows moved up by d), then the new rows
   // still on it. What was on the screen when it began (an earlier answer, its frame) is left out by its text.
   // ponytail: a heuristic: a TUI that redraws a view scrolled by more than a screen at once loses what's between
-  private turn?: { alt: boolean; at?: IMarker; left: Map<string, number>; prev: string[]; off: string[]; size: number }
+  private turn?: { alt: boolean; at?: IMarker; left: Map<string, number>; prev: string[]; keep: TurnKeep }
   turnMark() {
     if (!this.agent) return
     this.turn?.at?.dispose()
@@ -357,7 +360,7 @@ export class Session {
     const rows = this.rows()
     const left = new Map<string, number>()
     for (const x of rows) if (x.trim()) left.set(x, (left.get(x) ?? 0) + 1)
-    this.turn = { alt, at: alt ? undefined : this.term.registerMarker(0), left, prev: rows, off: [], size: 0 }
+    this.turn = { alt, at: alt ? undefined : this.term.registerMarker(0), left, prev: rows, keep: new TurnKeep(alt && this.storage ? join(this.storage, 'turns', `${this.tab}.txt`) : undefined) }
   }
   private rows(): string[] {
     const b = this.term.buffer.active
@@ -382,9 +385,8 @@ export class Session {
     for (const x of prev.slice(top, top + d)) {
       const was = t.left.get(x)
       if (was) t.left.set(x, was - 1) // there when it began: an earlier turn's
-      else t.off.push(x), (t.size += x.length + 1)
+      else t.keep.push(x)
     }
-    while (t.size > TURN_MAX && t.off.length) t.size -= t.off.shift()!.length + 1
   }
   // the turn's lines (turnMark's), undefined when none was marked or its screen changed kind since
   turnLines(): string[] | undefined {
@@ -397,7 +399,7 @@ export class Session {
         const was = left.get(x)
         return !was || (left.set(x, was - 1), false)
       })
-      return [...t.off, ...now]
+      return t.keep.lines(now)
     }
     const out: string[] = []
     for (let i = t.at && !t.at.isDisposed ? t.at.line + 1 : 0, end = this.lineCount(); i < end; i++) {

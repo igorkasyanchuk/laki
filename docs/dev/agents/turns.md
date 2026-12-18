@@ -171,3 +171,8 @@ quiet screen ends it), which `turnEnds` now has as `last` too, so a routine, a w
 `screenReply` (`laki screen --reply`, `laki_screen`'s `reply`) takes its chat first; with none: that file while it's asleep, then the
 turn's rows, then the file again (woken, no turn since), then the screen. `lastCut`: its last 20 KB, said on its first line;
 `full` and `offset` (bytes) ask for more. A bot's quote (bots.ts `quoteOf`) is an answer's first 200 and last 600 characters.
+A full-screen agent's turn rows (session.ts `turnSnap`, the rows it scrolled off; C14, turnKeep.ts `TurnKeep`): its first
+`TURN_HEAD` (64 KB) and its newest up to `TURN_MAX` (512 KB), one line between them, *… skipped n KB, full text:
+<path>*, once rows dropped out. Past `TURN_MAX` the dropped rows go (share.ts `redact`ed) to
+`<storage>/turns/<tab>.txt.part`, and `turnLines` writes the whole turn, masked, to `<storage>/turns/<tab>.txt` (the
+session's `$LAKI_STORAGE_FOLDER`; none: the marker only); a new turn starts both anew. A short turn is as it was.
