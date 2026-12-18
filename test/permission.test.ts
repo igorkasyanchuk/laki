@@ -256,6 +256,8 @@ test('A54: toolKey, toolOk: an MCP tool kept with its argument pattern; a miss a
   assert.equal(toolOk('github__create_pull_request(repo:acme*)', 'github__create_pull_request', { repo: 'acme/app' }), true)
   assert.equal(toolOk('github__create_pull_request(repo:acme*)', 'github__create_pull_request', { repo: 'other/app' }), false)
   assert.equal(toolOk(key, 'github__merge_pull_request', { repo: 'acme/app' }), false, 'another tool')
+  assert.equal(toolOk('fs__read_file(path:/Users/me/proj/*)', 'fs__read_file', { path: '/Users/me/proj/../.ssh/id_rsa' }), false, 'a .. segment: asked')
+  assert.equal(toolOk('fs__read_file(path:/Users/me/proj/*)', 'fs__read_file', { path: '/Users/me/proj/src/a..b.ts' }), true)
   assert.equal(toolOk(key, 'github__create_pull_request', {}), false, 'no argument: asked')
   assert.equal(toolKey('db__query', { sql: 'select 1' }), 'db__query', 'none of its arguments: the whole tool')
   assert.equal(toolOk('db__query', 'db__query', { sql: 'x' }), true)

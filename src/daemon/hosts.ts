@@ -251,14 +251,20 @@ export async function toHost(host: string, h: HostRun, text?: string) {
 // itself (the status bar lists none of a host's)
 export function forward(ws: Workspace, on = true) {
   if (!ws.host || !ws.port || !hosts.has(ws.host)) return
-  const L = `${ws.port}:localhost:${ws.port}`
-  sshForward(ws.host, L, on).catch(e => log(`ssh ${ws.host}: ${on ? 'forward' : 'cancel'} -L ${L}: ${String(e.stderr || e.message).trim()}`))
+  // F42: the ports clicked (hostPortOpen) go with $PORT's as it's cancelled: their local ports free again
+  const extra = on ? [] : [...(clicked.get(ws.id) ?? [])]
+  if (!on) clicked.delete(ws.id)
+  for (const port of [ws.port, ...extra]) {
+    const L = `${port}:localhost:${port}`
+    sshForward(ws.host, L, on).catch(e => log(`ssh ${ws.host}: ${on ? 'forward' : 'cancel'} -L ${L}: ${String(e.stderr || e.message).trim()}`))
+  }
 }
+const clicked = new Map<string, Set<number>>() // by workspace: its host ports forwarded by a click
 // F42: what a host's agents listen on there, beyond $PORT (forwarded already): each tab's tree from its pid file
 // (hostTab), ss or lsof there (hostListens), every 15 s while one of its agent tabs runs (main.ts' tick). Shown in the
 // status bar beside this Mac's; a click forwards that one (hostPortOpen), never one nobody clicked
 export const hostPorts = new Map<string, number[]>() // by workspace
-const LISTENS = (d: string) => `for f in ${q(`${d}/pids`)}/*; do [ -f "$f" ] && printf 'T %s %s\\n' "\${f##*/}" "$(cat "$f")"; done; echo ---; ps -axo pid=,ppid= 2>/dev/null; echo ---; ss -Hltnp 2>/dev/null || lsof -nP -iTCP -sTCP:LISTEN -Fpn 2>/dev/null; true`
+const LISTENS = (d: string) => `for f in ${q(`${d}/pids`)}/*; do [ -f "$f" ] && printf 'T %s %s\\n' "\${f##*/}" "$(cat "$f")"; done; echo ---; ps -eo pid=,ppid= 2>/dev/null; echo ---; ss -Hltnp 2>/dev/null || lsof -nP -iTCP -sTCP:LISTEN -Fpn 2>/dev/null; true`
 export async function hostPortsScan() {
   const next = new Map<string, number[]>()
   const live = state.tabs.filter(t => t.kind === 'agent' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
@@ -287,6 +293,7 @@ export async function hostPortOpen(p: { ws?: unknown; port?: unknown }) {
   await sshForward(ws.host, `${port}:localhost:${port}`).catch(e => {
     throw new Error(`couldn't forward :${port} from ${ws.host}: ${String(e.stderr || e.message).trim().slice(0, 200)}`)
   })
+  clicked.set(ws.id, (clicked.get(ws.id) ?? new Set()).add(port))
   return { url: `http://localhost:${port}` }
 }
 // a -L forward through the host's connection, or its end (mcpRelay.ts' one callback too)

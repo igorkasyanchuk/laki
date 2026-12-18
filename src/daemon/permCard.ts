@@ -96,7 +96,7 @@ export function toolKeyLabel(key: string) {
 const SHELL_KEY = /^(Bash|BashBackground)\((.+)\)$/
 export function toolOk(key: string, tool: string, i: Record<string, unknown>) {
   const mcp = MCP_KEY.exec(key)
-  if (mcp) return mcp[1] === tool && typeof i[mcp[2]] === 'string' && !hasHidden(i[mcp[2]]) && globOk(mcp[3], i[mcp[2]] as string)
+  if (mcp) return mcp[1] === tool && typeof i[mcp[2]] === 'string' && !hasHidden(i[mcp[2]]) && !/(^|[/\\])\.\.([/\\]|$)/.test(i[mcp[2]] as string) && globOk(mcp[3], i[mcp[2]] as string) // a .. segment: out of what the pattern names, asked
   if (tool !== 'Bash') return key === tool
   const m = SHELL_KEY.exec(key)
   const c = cmdOf(i)
