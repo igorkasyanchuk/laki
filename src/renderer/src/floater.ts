@@ -609,20 +609,48 @@ function wingRender(w: { level: number; to: string } | null) {
   if (!l || !r) {
     l?.remove(), r?.remove()
     l = el('div', '', 'isl-wing isl-wing-l')
-    l.append(el('b', '', 'isl-mic'), ...SHAPE.map(() => el('i', '')))
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', `0 0 ${WAVE_W} ${WAVE_H}`)
+    svg.setAttribute('aria-hidden', 'true')
+    svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'))
+    l.append(el('b', '', 'isl-mic'), svg)
     r = el('div', '', 'isl-wing isl-wing-r')
     bar.append(l, r)
   }
-  l.querySelectorAll('i').forEach((b, k) => (b.style.transform = `scaleY(${Math.max(0.15, Math.min(1, w!.level * 1.6 * SHAPE[k]))})`))
+  // B22: the five levels as one wave: its points move (the path's d, on a transition), nothing is made anew
+  l.querySelector('path')?.style.setProperty('d', `path('${waveOf(SHAPE.map(s => Math.max(0.15, Math.min(1, w!.level * 1.6 * s))))}')`)
   r.textContent = w!.to
+}
+
+// B22: the mic's five levels (0 to 1) as one closed wave around the wing's middle line: its top through each level's
+// point, smoothed by midpoints (quadratic curves), its bottom the same mirrored
+const WAVE_W = 27
+const WAVE_H = 14
+export function waveOf(levels: readonly number[]) {
+  const n = levels.length
+  const pts = levels.map((v, k) => [(WAVE_W * (k + 0.5)) / n, (WAVE_H / 2) * Math.max(0.15, Math.min(1, v))] as const)
+  const f = (x: number) => Math.round(x * 100) / 100
+  const side = (sign: 1 | -1, list: readonly (readonly [number, number])[]) =>
+    list.map(([x, h], k) => (k ? `Q ${f(list[k - 1][0])} ${f(WAVE_H / 2 - sign * list[k - 1][1])} ${f((x + list[k - 1][0]) / 2)} ${f(WAVE_H / 2 - sign * (h + list[k - 1][1]) / 2)}` : '')).join(' ')
+  const back = [...pts].reverse()
+  return `M 0 ${WAVE_H / 2} L ${f(pts[0][0])} ${f(WAVE_H / 2 - pts[0][1])} ${side(1, pts)} L ${f(pts[n - 1][0])} ${f(WAVE_H / 2 - pts[n - 1][1])} L ${WAVE_W} ${WAVE_H / 2} L ${f(back[0][0])} ${f(WAVE_H / 2 + back[0][1])} ${side(-1, back)} L ${f(back[n - 1][0])} ${f(WAVE_H / 2 + back[n - 1][1])} Z`
 }
 
 // the island's pill at rest: a thin bar per agent in its color (waiting: pulsing; done: green) on the left, how many need
 // you on the right (main sizes and places it; nothing to drag)
 function pillRender(items: Float[], flow?: FlowChip) {
   bar.querySelectorAll('.fl-dot, .fl-btns, .isl').forEach(d => d.remove())
-  const bars = el('div', '', 'isl isl-bars')
-  for (const f of items.slice(0, 8)) {
+  // B20: one agent at work and none waiting: its color, its workspace's name and its last line, one line cut to the
+  // pill's width (the pill as tall as ever, the line as fresh as the floats); else the bars
+  const running = items.filter(f => f.status === 'running')
+  const one = running.length === 1 && !items.some(f => f.status === 'waiting') ? running[0] : undefined
+  const bars = el('div', '', one ? 'isl isl-one' : 'isl isl-bars')
+  if (one) {
+    const dot = el('i', '', 'isl-dot')
+    if (one.color && /^[a-z]+$/.test(one.color)) dot.style.setProperty('--ink', `var(--tc${one.color})`)
+    bars.append(dot, el('b', one.name, 'isl-name'), ...(one.last ? [el('span', one.last, 'isl-last')] : []))
+  }
+  for (const f of one ? [] : items.slice(0, 8)) {
     const b = el('i', '', `isl-b ${f.status}`)
     if (f.color && /^[a-z]+$/.test(f.color)) b.style.setProperty('--ink', `var(--tc${f.color})`)
     bars.append(b)

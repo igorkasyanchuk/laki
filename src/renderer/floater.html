@@ -180,6 +180,12 @@
       .isl-b.waiting { background: var(--waiting); animation: isl-pulse 1.4s ease-in-out infinite; }
       @keyframes isl-pulse { 50% { opacity: 0.35; } }
       .isl-gap { flex: 1; }
+      /* B20: one agent at work, none waiting: its dot, its workspace and its last line on one line, the pill as tall */
+      .isl-one { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 14px; font-size: 11px; color: #e8eaf0; white-space: nowrap; overflow: hidden; }
+      .isl-one + .isl-gap { flex: 0 0 6px; }
+      .isl-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink, var(--running)); }
+      .isl-name { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+      .isl-last { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #9aa0ae; }
       .isl-n { min-width: 14px; font-weight: 600; color: var(--done); text-align: right; }
       .isl-n.waiting { color: var(--waiting); }
       .isl-n:not(:empty)::before { content: '●'; margin-right: 5px; font-size: 9px; vertical-align: 1px; }
@@ -187,15 +193,16 @@
       .isl-flow.waiting { color: var(--waiting); }
       button.isl-flow { padding: 1px 5px; border: 0; border-radius: 6px; background: none; font-family: inherit; cursor: default; } /* it asks: its question's card */
       button.isl-flow:hover, button.isl-flow:focus-visible { background: color-mix(in srgb, var(--waiting) 22%, transparent); }
-      /* the talk pill open (floater.ts wingRender): the left wing the mic's level, 5 bars; the right who gets it. A still
-         dot instead of the bars under reduced motion */
+      /* the talk pill open (floater.ts wingRender): the left wing the mic's level, one wave of its 5 levels; the right who
+         gets it. A still dot instead of the wave under reduced motion */
       #bar.winged > .isl { display: none; }
       .isl-wing { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 3px; }
       .isl-wing-l { left: 14px; }
       .isl-wing-r { right: 14px; max-width: 56px; color: #e8eaf0; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .isl-wing-l > i { width: 3px; height: 14px; border-radius: 1.5px; background: var(--running); transform: scaleY(0.15); transform-origin: center; transition: transform 0.06s linear; will-change: transform; }
+      .isl-wing-l > svg { width: 27px; height: 14px; overflow: visible; } /* B22: the mic's level, one wave (floater.ts waveOf) */
+      .isl-wing-l path { fill: var(--running); transition: d 0.06s linear; }
       .isl-mic { width: 7px; height: 7px; border-radius: 50%; background: #ff453a; margin-right: 3px; }
-      @media (prefers-reduced-motion: reduce) { .isl-wing-l > i { display: none; } }
+      @media (prefers-reduced-motion: reduce) { .isl-wing-l > svg { display: none; } }
       #island { box-sizing: border-box; width: 400px; padding: 12px 14px; background: #000; color: #e8eaf0; border-radius: 0 0 18px 18px; display: flex; flex-direction: column; gap: 8px; user-select: text; -webkit-user-select: text; }
       body:not([data-mode='card']) #island, body[data-mode='card'] #island:empty { display: none; }
       /* with a notch the card grows out of the pill (main's cardRect flush): one deep black shape from the screen's top,

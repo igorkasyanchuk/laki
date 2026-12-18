@@ -184,6 +184,9 @@
     `html[data-glide]` for 350 ms and styles.css gives the sized elements a `--t-spring-soft` transition then (Motion:
     Off and Reduce motion: nil, the snap stays). `snapStart` (pointer down) forgets the last drag's point. Arrow keys
     (Edge) move without a snap; Enter and a double-click still reset.
+- B20, the island at rest (floater.ts `pillRender`): one agent running and none waiting, its color's dot, its workspace's
+  name and its last line (`Float.last`) on one line cut to the pill (`.isl-one`, floater.html), the pill as tall; else
+  the bars as before.
 - B19, the menu bar's title beside its icon (shared/tray.ts `trayTitle`, main's menu.ts `setTitle`): someone waits or is
   blocked, the count and `!` as before; else one agent alone at work (`stateOf`'s `who`, its tab's name; none in
   Recording mode), that name cut at 12 and the Dock bar's percent (`dockProgress`) when it's known; two or more, `n
@@ -244,7 +247,7 @@
   also Settings › Appearance's live previews.
 - **The island's wings** while the talk pill is open: its page sends its level and target (`talkWing`, 20 a second at
   most) to main's `talk-wing`, which passes them to the bar as `island-wing` while `floaterAt` is `notch` (else, and as
-  the pill closes, `null`); floater.ts `wingRender`: the left wing a red dot and 5 bars, the right the target's name, the
+  the pill closes, `null`); floater.ts `wingRender`: the left wing a red dot and one wave of the 5 levels (B22, `waveOf`: a closed path, its `d` set as a CSS property so it moves on a transition, never made anew; reduced motion: the dot alone), the right the target's name, the
   pill's own `.isl` hidden meanwhile (`#bar.winged`); under reduced motion the dot alone. The talk pill itself is as it was.
 - **The island** (`settings.floaterAt` `notch`; unset `edge`, the drop above; its screen `settings.islandOn`, main's
   `islandScreen`: `islandDisplay`'s built-in one when unset, `main` the primary display, `pointer` the one under
