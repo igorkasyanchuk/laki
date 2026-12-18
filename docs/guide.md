@@ -4412,7 +4412,8 @@ tab). Saved as you type:
   30 minutes; the next call starts it again. *Sandbox it* (macOS, off by default) runs that one
   process in macOS's sandbox: it can't read ~/.ssh, ~/.aws, ~/.gnupg, ~/.config/gh, your keychains, other agents'
   settings or Laki's data, so a sandboxed agent can't reach them through it (a server that signs in with one of those,
-  as gh's does, needs it off).
+  as gh's does, needs it off). *Wakes agents on* names a notification of a shared server (a new mail, a changed
+  resource): as it comes, each idle agent given that server gets one line with its data, a minute apart at most.
 - *Notes*: yours, in Markdown (links, how to run it, who to ask). ⋯ on the project › *Notes* shows them rendered, with
   *Edit*; agents never see them (not in `laki ls --json` or MCP).
 - *Scripts*, one tab each, any number of lines; *Import* fills one from a script file:

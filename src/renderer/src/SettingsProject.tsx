@@ -255,6 +255,11 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
               {s.shared && shown[s.name] && (
                 (l => (typeof l === 'string' ? <p className="err small">{l}</p> : <pre className="mono small mcp-logs">{l.lines.length ? l.lines.join('\n') : l.running ? 'Running; nothing on stderr yet' : 'Not started yet: it starts at an agent\'s first call'}</pre>))(shown[s.name])
               )}
+              {s.shared && (
+                <label className="row small" data-tip="A notification of this server's that wakes its idle agents: one line each, its data fenced, a minute apart at most">
+                  Wakes agents on <input className="mono" value={s.wake ?? ''} placeholder="notifications/resources/updated" aria-label="Notification that wakes idle agents" onChange={e => set(i, { wake: e.target.value || undefined })} />
+                </label>
+              )}
               {s.shared && navigator.platform.startsWith('Mac') && (
                 <Switch className="switch-row" on={!!s.sandbox} onChange={on => set(i, { sandbox: on })}>
                   <Says title="Sandbox it" hint="Its one process runs in macOS's sandbox: it can't read your keys and tokens (~/.ssh, ~/.aws, ~/.config/gh, the Keychains), other agents' settings or Laki's own data, so a sandboxed agent can't reach them through it. On for a new one: a server that signs in with one of those (gh's) needs it off" />

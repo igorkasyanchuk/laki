@@ -34,7 +34,9 @@ import { mcpHomed } from '../shared/mcp.ts'
 import { envSplit } from '../shared/env.ts'
 import { mcpBwrapArgv, mcpProfile } from '../shared/wrap.ts'
 import { ptySock } from '../ptyhost/proto.ts'
-import { log, mcpOf, realOf, sandboxBin, state } from './core.ts'
+import { log, mcpOf, realOf, rtOf, sandboxBin, state } from './core.ts'
+import { send as sendTo } from './queue.ts'
+import { fenced, untrusted } from '../shared/fence.ts'
 import { argsFile, sbFile, wrapBin } from './wrapBox.ts'
 import { dir } from './dir.ts'
 import { redact } from './share.ts'
@@ -209,6 +211,7 @@ function child(s: McpServer): Child {
       else if (m.method === 'notifications/tools/list_changed' || m.method === 'notifications/resources/list_changed') tell(id, s.name, m.method)
       else if (m.method === 'notifications/progress') c.streams.get(String((m.params as { progressToken?: unknown } | undefined)?.progressToken))?.(m)
       else if (m.method === 'notifications/message' && c.streams.size === 1) for (const f of c.streams.values()) f(m) // a log line names no call: only when one is running, never another agent's
+      if (m.method && m.id === undefined) woke(id, s.name, m)
     }
     if (c.buf.length > BUF_MAX) {
       c.buf = ''
@@ -278,6 +281,24 @@ function tell(id: string, name: string, method: string) {
   for (const r of all ?? []) if (!r.destroyed) r.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', method })}\n\n`)
 }
 const send = (c: Child, m: Rpc) => void c.p.stdin!.write(`${JSON.stringify(m)}\n`)
+// C5: a notification the server's wake names (each tab's config as it is now): a line in daemon.log per agent tab given
+// it, and to each idle one, a minute apart at most, one signed line it reads: its params' first 400 characters, secrets
+// masked, fenced as data. Any other notification of its own stays ignored
+const WAKE_GAP = Number(process.env.LAKI_MCP_WAKE_MS) || 60_000
+const wokeAt = new Map<string, number>()
+function woke(id: string, name: string, m: Rpc) {
+  const tabs = state.tabs.filter(t => t.kind === 'agent' && mcpOf(t).some(x => isShared(x) && idOf(x) === id && x.wake === m.method))
+  for (const t of tabs) {
+    let sent = false
+    if (rtOf(t.id).status === 'idle' && Date.now() - (wokeAt.get(t.id) ?? 0) >= WAKE_GAP)
+      try {
+        sendTo({ target: t.id, whenIdle: true, text: `[Laki] The MCP server ${name} sent ${m.method}. ${untrusted('Its params')}\n${fenced(redact(JSON.stringify(m.params ?? {})).slice(0, 400))}` })
+        wokeAt.set(t.id, Date.now())
+        sent = true
+      } catch {}
+    log(`mcp share ${name}: ${m.method} for ${t.name} (${t.workspace})${sent ? ': woken' : ''}`)
+  }
+}
 // own: the agent's call (its tab and id) and the HTTP request's ids, so its cancel, or the request's end, reaches it (R23)
 function ask(c: Child, method: string, params: unknown, own?: { key: string; ids: Set<number> }, most = CALL_MS): Promise<Rpc> {
   const id = c.next++

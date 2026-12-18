@@ -398,3 +398,40 @@ test('R45: a shared server silent as it starts: refused in LAKI_MCP_INIT_MS with
   writeFileSync(mode, 'fine')
   assert.match((await call()).result.content[0].text, /^pid \d+ /)
 })
+
+// C5: a shared server's notification its wake names: the idle agent given it gets one signed, fenced line (secrets
+// masked), a running one none; another notification of its own does nothing
+const WAKER = `let buf = ''
+process.stdin.setEncoding('utf8').on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue; const m = JSON.parse(l)
+  const out = r => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...r }) + '\\n')
+  const note = (method, params) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\\n')
+  if (m.method === 'initialize') out({ result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'waker', version: '1' } } })
+  else if (m.method === 'tools/call') { note('notifications/other', { x: 1 }); note('notifications/resources/updated', { uri: 'mail://inbox/42', key: 'ghp_' + 'a'.repeat(36) }); out({ result: { content: [{ type: 'text', text: 'ok' }] } }) }
+  else if (m.id !== undefined) out({ error: { code: -32601, message: 'no ' + m.method } }) } })`
+
+test('C5: a shared server\'s wake notification: one signed, fenced line to the idle agent given it, none to a running one; another method does nothing', async t => {
+  const rig = await fresh(t)
+  const server = join(rig.home, 'waker-mcp.cjs')
+  writeFileSync(server, WAKER)
+  await assert.rejects(rig.rpc('settingsSet', { mcp: [{ name: 'waker', command: process.execPath, args: [server], shared: true, wake: 'no spaces allowed' }] }), /wake, a notification's method/)
+  await rig.rpc('settingsSet', { mcp: [{ name: 'waker', command: process.execPath, args: [server], shared: true, wake: 'notifications/resources/updated' }] })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tabs: string[] = []
+  for (const name of ['wa', 'wb']) tabs.push((await until(async () => rig.tab((await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })).id), `${name} up`)).id)
+  const [idle, busy] = tabs
+  const screen = (tab: string) => rig.rpc('screen', { target: tab }) as Promise<string>
+  for (const tab of tabs) await until(async () => /> $/m.test(await screen(tab)), 'the fake claude up')
+  await rig.rpc('send', { target: busy, text: 'slow' }) // at work until Esc
+  await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === busy)?.status === 'running', 'it works')
+  const cfg = await until(() => (l => l.find(e => e.url.endsWith(`/${idle}`)))(rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--mcp-config')).flatMap(l => (x => (x ? [x] : []))(JSON.parse(readFileSync(l.args[l.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.waker))), 'its config')
+  const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: cfg.headers.Authorization }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'x', arguments: {} } }) }).then(x => x.json())
+  assert.equal(r.result.content[0].text, 'ok')
+  await until(async () => /\[Laki\] The MCP server waker sent notifications\/resources\/updated/.test(await screen(idle)), 'the idle one woken')
+  const got = await screen(idle)
+  assert.match(got, /mail:\/\/inbox\/42/)
+  assert.doesNotMatch(got, /ghp_a{36}/, 'a secret masked')
+  await until(() => /mcp share waker: notifications\/resources\/updated for .* woken/.test(rig.out) && /mcp share waker: notifications\/resources\/updated for [^\n]*\n/.test(rig.out), 'logged')
+  assert.doesNotMatch(await screen(busy), /\[Laki\] The MCP server/, 'the running one: nothing typed')
+  assert.deepEqual((await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === busy).queue ?? [], [], 'nor queued')
+  assert.doesNotMatch(rig.out, /notifications\/other for/, 'another method: ignored')
+})

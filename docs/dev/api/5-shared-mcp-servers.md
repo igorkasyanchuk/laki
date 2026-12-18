@@ -33,3 +33,8 @@ LAKI_MCP_IDLE_TICK_MS, a minute; `IDLE_MS`: LAKI_MCP_IDLE_MS, 30 minutes): no ca
 streaming, it's stopped; the next call starts and initializes it again, the agent's session as it was (its initialize
 was answered from Laki's). `mcpShareRestart { name, project? }` (the user's): stopped (a call waiting gets the end's
 error) and started now; Settings' *Restart*.
+C5: a server's `wake` (a notification's method, `mcpOk` checks it; Settings' *Wakes agents on*): as the server sends it
+(no id), `woke` logs a line in daemon.log for each agent tab given that server (`mcpOf`, its config now) and sends each
+idle one, `LAKI_MCP_WAKE_MS` (a minute) apart at most, one line: *[Laki] The MCP server <name> sent <method>*, its params'
+first 400 characters `redact`ed and fenced as untrusted data (queue.ts `send`, `whenIdle`). A running tab gets none; any
+other notification of its own stays ignored.
