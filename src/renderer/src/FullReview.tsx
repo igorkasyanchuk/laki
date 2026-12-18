@@ -874,7 +874,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                 <Icon name="pin" size={11} />
               </button>
               <label className="sp-viewed" onClick={e => e.stopPropagation()}>
-                <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} />
+                <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} aria-label={`Mark ${f.path} viewed`} />
               </label>
             </div>
             </div>
@@ -1168,7 +1168,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                     ...(f.status[0] !== 'D' && !all ? [{ label: 'Show the file', icon: 'file', run: () => api.preview(f.path) } as MenuItem, { label: 'Open in the editor', icon: 'code', run: () => api.openFile(f.path) } as MenuItem] : []),
                   ]))} />
                   <label className="sp-viewed fr-viewed-box" onClick={e => e.stopPropagation()}>
-                    <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} /> Viewed
+                    <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} aria-label={`Mark ${f.path} viewed`} /> Viewed
                   </label>
                 </div>
                 {!all && api.lock && lockReadable(f.path) && (

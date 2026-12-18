@@ -14,7 +14,7 @@ import { Glyph, rollup } from './Glyph'
 import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
-import { Icon, IconButton, Page, TimeLeft, TurnTime, act, useLift } from './ui'
+import { Icon, IconButton, Page, TimeLeft, TurnTime, act, useLift, useRoving } from './ui'
 import { useFlipXY } from './flipXY'
 import './board.css'
 import './pagetitle.css'
@@ -45,9 +45,11 @@ const QUEUED: Record<QueueStatus, string> = { waiting: 'waiting', updating: 'upd
 
 // #7: look: the columns (board), or every workspace as a picture (AgentMap: map, village), kept as last picked (⌘K Agent map picks Map)
 const LOOK = 'laki.boardLook'
+const LOOKS = ['board', 'map', 'village'] as const
 export function BoardPage({ view, timers, going = {}, api, onClose }: { view: View; timers?: boolean; going?: Record<string, string>; api: BoardApi; onClose: () => void }) {
   const [look, setLookNow] = useState<'board' | MapLook>(() => ((v => (v === 'map' || v === 'village' ? v : 'board'))(localStorage.getItem(LOOK))))
   const setLook = (v: 'board' | MapLook) => (setLookNow(v), localStorage.setItem(LOOK, v))
+  const looks = useRoving(LOOKS.length, LOOKS.indexOf(look), i => setLook(LOOKS[i])) // U70: arrows pick, as a radiogroup's
   useEffect(() => {
     const f = (e: Event) => setLookNow((e as CustomEvent<MapLook>).detail) // ⌘K Agent map with the Board open already
     window.addEventListener('laki-board-look', f)
@@ -112,9 +114,9 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       onClose={onClose}
       wide
       tools={
-        <div className="seg" role="radiogroup" aria-label="Look">
-          {(['board', 'map', 'village'] as const).map(v => (
-            <button key={v} type="button" role="radio" aria-checked={look === v} className={look === v ? 'on' : ''} data-tip={v === 'board' ? 'Columns by what each needs next' : v === 'map' ? 'A star map: each project a sun, each workspace a planet' : 'A village: each workspace a house that grows with its change'} onClick={() => setLook(v)}>
+        <div className="seg" role="radiogroup" aria-label="Look" onKeyDown={looks.onKeyDown}>
+          {LOOKS.map((v, i) => (
+            <button key={v} type="button" role="radio" aria-checked={look === v} tabIndex={looks.tabIndex(i)} className={look === v ? 'on' : ''} data-tip={v === 'board' ? 'Columns by what each needs next' : v === 'map' ? 'A star map: each project a sun, each workspace a planet' : 'A village: each workspace a house that grows with its change'} onClick={() => setLook(v)}>
               {v === 'board' ? 'Board' : v === 'map' ? 'Map' : 'Village'}
             </button>
           ))}

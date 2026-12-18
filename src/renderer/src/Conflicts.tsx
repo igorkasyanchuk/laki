@@ -11,7 +11,7 @@ import { hiddenChips, localStore } from './Diff'
 import { highlight } from './highlight'
 import { Modal } from './panels'
 import { markTokens, pairSides, type SideLine } from './text'
-import { Icon } from './ui'
+import { Icon, useRoving } from './ui'
 import './conflicts.css'
 
 const WHOLE = { gone: 'One side deleted this file, the other changed it.', binary: 'Not text: one side whole.', big: 'Over 512 KB: one side whole, or edit it in your editor.', markers: 'Its conflict markers can’t be read for sure: one side whole, or edit it in your editor.' }
@@ -26,6 +26,7 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
   const [n, setN] = useState(0) // read again
   const left = (op?.conflicts ?? []).filter(p => !gone.includes(p))
   const at = left.includes(path) ? path : (left[0] ?? '')
+  const tabs = useRoving(left.length, left.indexOf(at), i => setPath(left[i])) // U70: arrows, Home and End, as a tablist's
   useEffect(() => setGone([]), [op?.conflicts.join('\0')])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -42,9 +43,9 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
     <Modal title={op ? `${opWords(op)}: ${left.length ? opLeft({ ...op, conflicts: left }) : 'no conflicts left'}` : 'Conflicts'} onClose={onClose} wide className="cf">
       {!op && <p className="muted">Nothing is paused here any more.</p>}
       {left.length > 1 && (
-        <div className="cf-files" role="tablist" aria-label="Conflicted files">
-          {left.map(p => (
-            <button type="button" role="tab" key={p} aria-selected={p === at} className={`cf-file mono small ${p === at ? 'on' : ''}`} onClick={() => setPath(p)}>
+        <div className="cf-files" role="tablist" aria-label="Conflicted files" onKeyDown={tabs.onKeyDown}>
+          {left.map((p, i) => (
+            <button type="button" role="tab" key={p} aria-selected={p === at} tabIndex={tabs.tabIndex(i)} className={`cf-file mono small ${p === at ? 'on' : ''}`} onClick={() => setPath(p)}>
               {p}
             </button>
           ))}

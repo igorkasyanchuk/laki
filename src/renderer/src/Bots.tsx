@@ -440,7 +440,7 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
     if (to) e.preventDefault(), to.focus()
   }
   const card = (b: BotView) => (
-    <div key={b.id} className={`bot-card${b.off ? ' off' : ''}`} role="button" tabIndex={0} onClick={() => onOpen(b.id)} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), onOpen(b.id))}>
+    <div key={b.id} className={`bot-card${b.off ? ' off' : ''}`} role="button" tabIndex={0} onClick={() => onOpen(b.id)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onOpen(b.id))}>
       <div className="bot-card-head">
         <BotIcon b={b} size={12} />
         <b>{b.name}</b>

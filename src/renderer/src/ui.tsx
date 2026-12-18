@@ -3,6 +3,7 @@
 import { haptic } from './haptic'
 import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as KE, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { flipMoves } from './flip'
+import { rovingNext } from './roving'
 import { refDrop, refOver } from './refDrop'
 import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf, iconPx, isIconName, onIconLook } from '../../shared/icons'
 import { type Account, accountMark, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
@@ -329,6 +330,20 @@ export function ScrollEdge({ end = false, glass = false }: { end?: boolean; glas
 export const act = <E extends Element>(f: ((e: MouseEvent<E>) => unknown) | false | null | undefined, space?: (() => unknown) | false) =>
   f ? { role: 'button', tabIndex: 0, onClick: f, onKeyDown: (e: KE<E>) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), e.key === ' ' && space ? space() : f(e as unknown as MouseEvent<E>)) } : {}
 
+// U70: a radiogroup's, a tablist's keys (roving.ts): spread on the group, each item's tabIndex from it; go(i) picks
+// item i (a radio's select, a tab's open), and the keyboard moves there
+export function useRoving(n: number, at: number, go: (i: number) => void) {
+  return {
+    tabIndex: (i: number) => (i === (at >= 0 && at < n ? at : 0) ? 0 : -1),
+    onKeyDown: (e: KE<HTMLElement>) => {
+      const i = rovingNext(e.key, at, n)
+      if (i === undefined) return
+      e.preventDefault()
+      go(i)
+      ;(e.currentTarget.children[i] as HTMLElement | undefined)?.focus()
+    },
+  }
+}
 // U69: Tab and Shift+Tab kept inside box (a sheet of our own, not a <dialog>): past its last to its first, and back
 export function trapTab(e: KeyboardEvent, box: HTMLElement) {
   const all = [...box.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !x.hasAttribute('disabled'))

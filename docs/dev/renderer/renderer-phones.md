@@ -58,6 +58,9 @@
   the window hidden (`visibilityState`), for a muted tab or workspace, and never a private workspace's in Recording mode
   (`hid`: its turn events never get there). Needs you's cards are `role="group"`, labeled with the workspace, the tab
   and what it asks (its question, else its command; a secret's label). `test/announce.test.ts`; test:ui's `say-asks`.
+  U70: a role's keys: ui.tsx `useRoving` (roving.ts `rovingNext`: arrows step and wrap, Home, End; one item's tabIndex 0)
+  on Board's Look radiogroup (an arrow picks) and Conflicts' file tablist; a bot card (role button) opens on Enter and
+  Space; Full review's Viewed box is named `Mark <path> viewed`. `test/roving.test.ts`.
 - **Needs you's finished turns as rows** (`Needs.tsx` `NeedCard`, `settings.finishedRows`, on unless false, never on a
   phone): one line, `.need-row`: the done mark, the workspace (`MidText`), its last line muted, how long ago (the name and
   the line in `.need-row-line`, one line high with `flex-wrap`: the line, `flex: 1 1 12ch` and `min-width: 12ch`, wraps to
