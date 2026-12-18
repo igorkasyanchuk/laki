@@ -36,6 +36,13 @@ export function wsActionsOf(r: WsActionsIn) {
   const { call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, toast, view, viewNow } = r
   // right click on a workspace in the sidebar
   // a delayed start (wsNew startAt): its agent now, at another time (when.ts parseAt's words, or limit), or never
+  // C7: Fold the stack into this workspace: the list asked first (dry), then folded; all or nothing (daemon stackFold)
+  const foldStack = async (w: WorkspaceView) => {
+    const r = await call<{ kids: { name: string; pr?: number }[] }>('stackFold', { ws: w.id, dry: true }).catch((e: Error) => void toast(e.message))
+    if (!r) return
+    if (!(await ask(`Fold ${r.kids.length} workspace${r.kids.length === 1 ? '' : 's'} into ${wsName(w)}?`, { text: `Their commits go onto its branch, their PRs close as folded into it, and they're archived: ${r.kids.map(k => `${k.name}${k.pr ? ` (#${k.pr})` : ''}`).join(', ')}. A conflict moves nothing.`, ok: 'Fold' }))) return
+    call<{ commits: number; held?: string; pushed?: boolean }>('stackFold', { ws: w.id }).then(x => toast(`Folded ${x.commits} commit${x.commits === 1 ? '' : 's'} into ${wsName(w)}${x.pushed ? ', pushed' : ''}${x.held ? `; ${x.held}` : ''}`), (e: Error) => toast(e.message))
+  }
   const laterNow = (w: WorkspaceView) => void call('wsSet', { id: w.id, start: true }).catch(() => {})
   const laterChange = async (w: WorkspaceView) => {
     const t = (await askText(`When should ${w.pending?.agent ?? 'its agent'} start?`, { text: 'tomorrow 9am, in 2h, 2026-10-20 14:30, or limit: after the plan limit resets', value: w.pending?.limit ? 'limit' : '', ok: 'Change' }))?.trim()
@@ -261,5 +268,5 @@ export function wsActionsOf(r: WsActionsIn) {
     await call('wsUpdate', { ws: w.id, how }).then(() => toast(how === 'resolve' ? 'Its agent resolves the conflicts' : how === 'abort' ? `The ${op.kind} is aborted` : `The ${op.kind} goes on`), () => {})
   }
   const gitOpItems = (w: WorkspaceView): MenuItem[] => (w.gitOp ? [{ label: `Abort the ${w.gitOp.kind}…`, icon: 'x', danger: true, tip: `${opWords(w.gitOp)}: git ${w.gitOp.kind} --abort, after you confirm`, run: () => void gitOpAct(w, 'abort') }] : [])
-  return { allows, attachable, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
+  return { allows, attachable, foldStack, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
 }

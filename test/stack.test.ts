@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { nextStep, stackAbove } from '../src/shared/nextStep.ts'
 import { fresh, until } from './helpers.ts'
+import { AGENT_NO } from '../src/daemon/gates.ts'
 
 test('stacked: on top of a workspace, its PR against the parent while open; parent merged: Move onto main, PR base too', async t => {
   const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } }) // scans when asked only
@@ -210,4 +211,57 @@ test('Move onto: a secret in the branch holds its push; split: no hook or fsmoni
   // the background scans' git (files.ts) is yours to run your fsmonitor; the split's own never does
   const lines = (existsSync(ran) ? readFileSync(ran, 'utf8') : '').split('\n').filter(Boolean)
   assert.deepEqual(lines.filter(l => !/^fsmonitor /.test(l) || /--untracked-files=all|reset --hard|read-tree|commit-tree|merge-base|update-index/.test(l)), [], 'no hook, nor fsmonitor from the split')
+})
+
+// C7: Fold the stack into this workspace: the ones on it, their commits onto its branch, all or nothing
+test('Fold: two stacked workspaces fold into their parent, both commits on its branch, their PRs closed, they archived; a conflict moves no ref and pushes nothing', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  const remote = join(rig.home, 'remote.git')
+  git(rig.home, 'init', '-q', '--bare', remote)
+  git(rig.repo, 'remote', 'add', 'origin', remote)
+  git(rig.repo, 'push', '-q', 'origin', 'HEAD:main')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const commit = (path: string, file: string, text: string, msg: string) => (writeFileSync(join(path, file), text), git(path, 'add', '.'), git(path, 'commit', '-qm', msg))
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'fa' })
+  commit(a.path, 'a.txt', 'a\n', 'A')
+  git(a.path, 'push', '-q', 'origin', a.branch)
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'fb', on: a.id })
+  commit(b.path, 'b.txt', 'b\n', 'B')
+  const c = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'fc', on: b.id })
+  commit(c.path, 'c.txt', 'c\n', 'C')
+  const pr = (branch: string, o: object) => writeFileSync(join(gh, `pr-${branch.replace(/\//g, '_')}.json`), JSON.stringify(o))
+  pr(a.branch, { number: 41, state: 'OPEN', url: 'https://github.com/o/r/pull/41', baseRefName: 'main' })
+  pr(b.branch, { number: 42, state: 'OPEN', url: 'https://github.com/o/r/pull/42', baseRefName: a.branch })
+  writeFileSync(join(gh, `pr-${c.branch.replace(/\//g, '_')}.json`), 'no pull requests found for branch')
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.filter((w: any) => w.pr).length === 2, 'PRs scanned')
+  assert.ok(Object.hasOwn(AGENT_NO, 'stackFold'), "the user's, never an agent's")
+  await assert.rejects(rig.rpc('stackFold', { ws: c.id }), /nothing is stacked on fc/)
+  assert.deepEqual((await rig.rpc('stackFold', { ws: a.id, dry: true })).kids.map((k: any) => [k.name, k.pr]), [['fb', 42], ['fc', undefined]], 'the list to confirm, the one below first')
+
+  // a conflict first: c's file changed on b's branch after c was cut, c changes it too: nothing moves, nothing pushed
+  const conflictWorld = { aTip: git(a.path, 'rev-parse', 'HEAD'), remoteTip: git(remote, 'rev-parse', a.branch) }
+  commit(c.path, 'b.txt', 'c wants this\n', 'C2')
+  commit(b.path, 'b.txt', 'b wants that\n', 'B2')
+  const cTip = git(c.path, 'rev-parse', 'HEAD')
+  await assert.rejects(rig.rpc('stackFold', { ws: a.id }), /fc's commit [0-9a-f]{7} conflicts with fa .*: nothing moved/)
+  assert.equal(git(a.path, 'rev-parse', 'HEAD'), conflictWorld.aTip, "its branch didn't move")
+  assert.equal(git(c.path, 'rev-parse', 'HEAD'), cTip, "nor the child's")
+  assert.equal(git(remote, 'rev-parse', a.branch), conflictWorld.remoteTip, 'nothing pushed')
+  assert.equal(git(a.path, 'status', '--porcelain'), '', 'its worktree as it was')
+  assert.deepEqual((await rig.rpc('state')).workspaces.filter((w: any) => [b.id, c.id].includes(w.id) && !w.archived).length, 2, 'none archived')
+
+  // clean: c's clashing commit dropped; both children fold in, its PR pushed, theirs closed, they archived
+  git(c.path, 'reset', '-q', '--hard', 'HEAD~1')
+  git(b.path, 'reset', '-q', '--hard', 'HEAD~1')
+  const r = await rig.rpc('stackFold', { ws: a.id })
+  assert.deepEqual([r.commits, r.pushed], [2, true])
+  assert.deepEqual(git(a.path, 'log', '--format=%s', 'main..HEAD').split('\n'), ['C', 'B', 'A'])
+  assert.equal(git(remote, 'rev-parse', a.branch), git(a.path, 'rev-parse', 'HEAD'), 'pushed')
+  assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /^gh pr close 42 --comment Folded into #41$/m)
+  const ws = (await rig.rpc('state')).workspaces
+  assert.ok([b.id, c.id].every(id => !ws.some((w: any) => w.id === id && !w.archived)), 'both archived')
 })

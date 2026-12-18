@@ -14,7 +14,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
-import { changed, exec, findProject, findWs, git, gitGuard, prs, SAFE_GIT, rtOf, save, send, state, tabsOf, tracked, wsLog, wsRm } from './core.ts'
+import { changed, exec, findProject, findWs, git, gitGuard, prs, SAFE_GIT, rtOf, save, send, state, tabsOf, tracked, wsArchive, wsLog, wsRm } from './core.ts'
 import { scanStats, splitPlan, treeOf, turnIndex } from './files.ts'
 import { scanPRs } from './pr.ts'
 import { hooksOf, hooksSnap, shipSecrets } from './ship.ts'
@@ -102,23 +102,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   let held: string | undefined
   if (pr?.state === 'OPEN') {
     const base = ((follow && stackBase(ws)) || onto).replace(/^origin\//, '')
-    // S17: Ship's checks before the push (it publishes): a secret not passed yet or a hook the branch changed (a push
-    // runs pre-push as you) holds it, for Ship to show and you to pass; its PR's base still moves
-    // S22: the commit checked is the one pushed (its SHA, never HEAD by then); the hooks as on disk (uncommitted edits
-    // too: a push runs pre-push from there), run from Laki's checked copy (hooksSnap; a host's: none run)
-    const sha = (await git(ws, 'rev-parse', 'HEAD')).trim()
-    const tree = (await git(ws, 'rev-parse', `${sha}^{tree}`)).trim()
-    const found = await shipSecrets(ws, tree, new Set(ws.secretOk ?? []), sha).then(r => r.found.length, () => -1)
-    const all = found ? '' : await treeOf(ws, true).catch(() => '')
-    const hooks = found ? [] : all ? await hooksOf(ws, all).catch(() => ['(not checked)']) : ['(not checked)']
-    held = found > 0 ? `${found} possible secret${found === 1 ? '' : 's'} in it` : found < 0 ? "its secret check didn't run" : hooks.length ? `it changed git hooks a push runs as you (${hooks.slice(0, 3).join(', ')})` : undefined
-    const dest = await turnIndex(ws, 'restack.hooks')
-    const hp = held || ws.host ? undefined : await hooksSnap(ws, all, dest).catch(e => void (held = (e as Error).message.replace(/^not shipped: /, '').replace(/: ship again$/, '')))
-    if (held) wsLog(ws, `restack: not pushed, ${held}: ship it to look and push`)
-    else
-      await git(ws, ...(hp ? ['-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${hp}`] : SAFE_GIT), 'push', '--force-with-lease', 'origin', `${sha}:refs/heads/${ws.branch}`)
-        .then(() => (pushed = true), e => wsLog(ws, `restack: not pushed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
-        .finally(() => !ws.host && rmSync(dest, { recursive: true, force: true }))
+    ;({ pushed, held } = await pushChecked(ws, 'restack'))
     await exec(ws, 'gh', ['pr', 'edit', String(pr.number), '--base', base], { timeout: 30000 }).catch(e => wsLog(ws, `restack: its PR's base not changed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
     void scanPRs()
   }
@@ -127,6 +111,29 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   changed()
   void scanStats()
   return { base: onto, ...(pushed ? { pushed: true } : {}), ...(held && { held: `not pushed: ${held}. Ship it to look and push` }) }
+}
+
+// S17: Ship's checks before the push (it publishes): a secret not passed yet or a hook the branch changed (a push runs
+// pre-push as you) holds it, for Ship to show and you to pass. S22: the commit checked is the one pushed (its SHA, never
+// HEAD by then); the hooks as on disk (uncommitted edits too: a push runs pre-push from there), run from Laki's checked
+// copy (hooksSnap; a host's: none run). Move onto's and Fold's (what: the log's word)
+async function pushChecked(ws: Workspace, what: string): Promise<{ pushed: boolean; held?: string }> {
+  let pushed = false
+  let held: string | undefined
+  const sha = (await git(ws, 'rev-parse', 'HEAD')).trim()
+  const tree = (await git(ws, 'rev-parse', `${sha}^{tree}`)).trim()
+  const found = await shipSecrets(ws, tree, new Set(ws.secretOk ?? []), sha).then(r => r.found.length, () => -1)
+  const all = found ? '' : await treeOf(ws, true).catch(() => '')
+  const hooks = found ? [] : all ? await hooksOf(ws, all).catch(() => ['(not checked)']) : ['(not checked)']
+  held = found > 0 ? `${found} possible secret${found === 1 ? '' : 's'} in it` : found < 0 ? "its secret check didn't run" : hooks.length ? `it changed git hooks a push runs as you (${hooks.slice(0, 3).join(', ')})` : undefined
+  const dest = await turnIndex(ws, `${what}.hooks`)
+  const hp = held || ws.host ? undefined : await hooksSnap(ws, all, dest).catch(e => void (held = (e as Error).message.replace(/^not shipped: /, '').replace(/: ship again$/, '')))
+  if (held) wsLog(ws, `${what}: not pushed, ${held}: ship it to look and push`)
+  else
+    await git(ws, ...(hp ? ['-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${hp}`] : SAFE_GIT), 'push', '--force-with-lease', 'origin', `${sha}:refs/heads/${ws.branch}`)
+      .then(() => (pushed = true), e => wsLog(ws, `${what}: not pushed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
+      .finally(() => !ws.host && rmSync(dest, { recursive: true, force: true }))
+  return { pushed, ...(held && { held }) }
 }
 
 // Move stack (n): this workspace and the ones stacked on it, breadth-first (children by parent): each whose parent's PR
@@ -214,4 +221,62 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
   changed()
   void scanStats()
   return { ws: w.id, made: made.map((x, i) => ({ ws: x.id, name: x.name ?? x.id, branch: x.branch, title: titles[i], files: layers[i].length, commit: commits[i] })) }
+}
+
+// C7: Fold the stack into this workspace (the workspace menu's, after a confirm listing them: dry): the workspaces
+// stacked on it (children by parent, each level after the one below), each one's own commits (past the branch it's on)
+// cherry-picked onto this branch in a scratch worktree, all or nothing: a conflict aborts and no branch moves. Then this
+// branch fast-forwards there (its worktree clean), pushed with Move onto's checks while its PR is open; each child's open
+// PR closed with "Folded into #n", each child archived. The user's click, never by itself; nothing running in them
+export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: string } }) {
+  const ws = findWs(o.ws)
+  const kids: Workspace[] = []
+  for (let level = [ws]; level.length; kids.push(...level)) level = level.flatMap(p => state.workspaces.filter(x => x.parent === p.id && !x.archived))
+  if (!kids.length) throw new Error(`nothing is stacked on ${ws.name ?? ws.id}`)
+  const list = kids.map(k => ({ ws: k.id, name: k.name ?? k.id, branch: k.branch, ...(prs.get(k.id)?.state === 'OPEN' && { pr: prs.get(k.id)!.number }) }))
+  if (o.dry) return { into: ws.id, kids: list }
+  if (ws.kind !== 'worktree' || ws.host || !existsSync(ws.path)) throw new Error(`${ws.name ?? ws.id}: only a local worktree folds`)
+  gitGuard(ws, 'folded')
+  for (const w of [ws, ...kids]) {
+    const busy = tabsOf(w.id).find(t => t.kind === 'agent' && t.id !== o.from?.tab && rtOf(t.id).status === 'running')
+    if (busy) throw new Error(`${busy.name} is at work in ${w.name ?? w.id}: fold once its turn ends`)
+    if (existsSync(w.path) && (await git(w, ...SAFE_GIT, 'status', '--porcelain', '--untracked-files=no'))) throw new Error(`${w.name ?? w.id} has uncommitted changes: commit them first`)
+  }
+  const commits: { sha: string; k: Workspace }[] = []
+  for (const k of kids) {
+    const below = state.workspaces.find(x => x.id === k.parent)!
+    const from = (await git(k, ...SAFE_GIT, 'merge-base', below.branch, k.branch)).trim()
+    for (const sha of (await git(k, ...SAFE_GIT, 'rev-list', '--reverse', '--no-merges', `${from}..${k.branch}`)).split('\n').filter(Boolean)) commits.push({ sha, k })
+  }
+  const was = (await git(ws, ...SAFE_GIT, 'rev-parse', ws.branch)).trim()
+  const tmp = join(tmpdir(), `laki-fold-${randomUUID()}`)
+  await git(ws, ...SAFE_GIT, 'worktree', 'add', '--detach', '-q', tmp, was)
+  const at = { ...ws, path: tmp }
+  let tip: string
+  try {
+    for (const c of commits)
+      await git(at, ...SAFE_GIT, 'cherry-pick', '--allow-empty', c.sha).catch(async e => {
+        await git(at, ...SAFE_GIT, 'cherry-pick', '--abort').catch(() => {})
+        throw new Error(`${c.k.name ?? c.k.id}'s commit ${c.sha.slice(0, 7)} conflicts with ${ws.name ?? ws.id} (${String(e.stderr || e.message).trim().split('\n')[0]}): nothing moved`)
+      })
+    tip = (await git(at, ...SAFE_GIT, 'rev-parse', 'HEAD')).trim()
+  } finally {
+    await git(ws, ...SAFE_GIT, 'worktree', 'remove', '--force', tmp).catch(() => rmSync(tmp, { recursive: true, force: true }))
+  }
+  await git(ws, ...SAFE_GIT, 'merge', '--ff-only', '-q', tip)
+  const mine = prs.get(ws.id)
+  const { pushed, held } = mine?.state === 'OPEN' ? await pushChecked(ws, 'fold') : { pushed: false, held: undefined }
+  const into = mine ? `#${mine.number}` : ws.branch
+  for (const k of [...kids].reverse()) {
+    const pr = prs.get(k.id)
+    if (pr?.state === 'OPEN') await exec(k, 'gh', ['pr', 'close', String(pr.number), '--comment', `Folded into ${into}`], { timeout: 30000 }).catch(e => wsLog(k, `fold: its PR not closed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
+    delete k.parent
+    await wsArchive(k.id).catch(e => wsLog(k, `fold: not archived: ${(e as Error).message}`))
+  }
+  wsLog(ws, `fold: ${commits.length} commit${commits.length === 1 ? '' : 's'} of ${kids.length} stacked workspace${kids.length === 1 ? '' : 's'} folded in${pushed ? ', pushed' : ''}`)
+  save()
+  changed()
+  void scanStats()
+  if (mine) void scanPRs()
+  return { into: ws.id, folded: list, commits: commits.length, ...(pushed && { pushed: true }), ...(held && { held: `not pushed: ${held}. Ship it to look and push` }) }
 }

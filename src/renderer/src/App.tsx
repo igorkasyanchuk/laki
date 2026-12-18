@@ -2063,6 +2063,7 @@ export function App() {
         ...(ws.kind === 'worktree'
           ? [{ label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree off its branch\'s last commit, its agent\'s chat forked too', run: () => forkWs(ws) } as Action, { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(ws) } as Action]
           : []),
+        ...(ws.kind === 'worktree' && hasCap(view, 'stack.fold') && view?.workspaces.some(x => x.parent === ws.id && !x.archived) ? [{ label: 'Fold the stack into this workspace…', icon: 'gitMerge', tip: 'The workspaces stacked on it: their commits onto its branch, their PRs closed, they archived; a conflict moves nothing', run: () => void foldStack(ws) } as Action] : []),
         ...(canLater ? [{ label: 'Send a message later…', icon: 'timer', key: 'l', hint: kh('later'), tip: 'Types a message into an agent at a time you pick, or once its turn ends', run: () => sendLater() } as Action] : []),
         // Save as a workflow (flowDraft): once one of its agents finished a turn; the Workflows editor opens on the draft, unsaved
         ...(flowsOn && hasCap(view, 'flow.draft') && (view?.tabs ?? []).some(t => t.workspace === ws.id && t.kind === 'agent' && (t.done || !!t.last))
@@ -2090,7 +2091,7 @@ export function App() {
   const fold = (id: string) => setFolded(f => (f.includes(id) ? f.filter(x => x !== id) : [...f, id]).filter(x => x === 'needs' || view?.projects.some(p => p.id === x || x === `more:${p.id}` || p.seps?.some(s => s.id === x)))) // needs: the Needs you list; more:<project>: its long list shown whole (Show N more)
   // a workspace's actions and its PR's (WsActions.tsx); after fold: only functions, so nothing runs sooner or later
   const {
-    allows, attachable, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel,
+    allows, attachable, foldStack, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel,
     laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, gitOpItems, stuckItems,
   } = wsActionsOf({
     call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, toast, view, viewNow: () => viewRef.current,
