@@ -1003,9 +1003,21 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   }
   const clear = () => (set({ prompt: '', name: '' }), setImages([]), setRivals([]), setPrev(undefined))
   // U6: tasks, the prompt's list split (shared/batchPrompt.ts): a workspace each, made at once with these same picks
+  // A58: an MCP server to look at first (npx -y with no @version, or changed since you said yes: sees.ts mcpCheck): one
+  // card with each exact command; Start anyway keeps them as they are, Cancel lets you pin one first
+  const mcpOk = async () => {
+    if (starts !== 'claude' && starts !== 'codex') return true
+    const r = await api.call<{ ask: { key: string; fp: string; name: string; line: string; why: 'unpinned' | 'changed' }[] }>('mcpCheck', { agent: starts, project: p.project, profile: p.preset }).catch(() => ({ ask: [] }))
+    if (!r.ask.length) return true
+    const text = `${r.ask.map(x => `• ${x.name}, ${x.why === 'unpinned' ? 'npx -y with no @version' : 'changed since you said yes'}:\n  ${x.line.slice(0, 300)}`).join('\n')}\n\nPin a version (package@1.2.3) in its config, or start with them as they are.`
+    const ok = await ask(`Its MCP server${r.ask.length === 1 ? '' : 's'} first`, { text, ok: 'Start anyway' })
+    if (ok) await api.call('mcpConfirm', { project: p.project, keys: r.ask.map(x => ({ key: x.key, fp: x.fp })) }).catch((e: Error) => console.warn(`not kept, asked again next time: ${e.message}`))
+    return ok
+  }
   const submit = async (tasks?: string[]) => {
     if (busy || saving) return
     if (tasks && !(await ask(`Create ${tasks.length} workspaces?`, { text: tasks.map(t => `• ${t.split('\n')[0].slice(0, 120)}`).join('\n'), ok: `Create ${tasks.length}` }))) return
+    if (!(await mcpOk())) return
     setBusy(true)
     keep(LAST_NEW, { project: p.project, preset: p.preset, cmd: p.cmd, local: p.local, model: p.model, effort: p.effort, perm: permSent === 'bypassPermissions' ? undefined : permSent /* never by itself: picked each time */, fast: fastSent, sandbox: boxSent, place: p.place, tpl: tplName, agent } satisfies LastNew)
     const mine = drafts()[p.project]

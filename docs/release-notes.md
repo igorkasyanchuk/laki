@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Before New workspace starts an agent, an MCP server run as npx -y with no version, or one whose command changed, is shown once to confirm.
 - New workspace's Council: two other profiles of yours read the task, read-only, and say what they agree with, doubt and would change.
 - The Done check's second opinion also reads what you first asked against the diff, and lists what may not be done.
 - A bot's Always for an MCP tool keeps its repo or path pattern (create_pull_request · repo acme/*): another one is asked again.

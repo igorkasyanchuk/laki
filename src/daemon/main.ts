@@ -129,7 +129,7 @@ import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
 import { devOf, devOrigins, devSocks, failsOf, FAILS_MAX, farSocks, idleLock, lock, lockedSay, lockOk, offer, OLD_PAGE, pushSub, refusedWs, saltKeep, saltOf, saltsBusy, SEALED_AGE, sealedFailed, sockDevice, UNLOCK, unlocked } from './wsGuard.ts'
-import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
+import { agentContext, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { wsFlowDraft } from './flowDraft.ts'
@@ -448,7 +448,9 @@ const api = {
   showDone: (p: { tab?: string }) => core.showDone(String(p.tab ?? '')), // its ✕
   suggest: (p: In<typeof suggest>) => suggest(p), // #5: laki suggest: an agent's suggested task, a card under its tab (daemon/suggest.ts)
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
-  council: (p: In<typeof council>) => council(p), // A56: New workspace's Council: two other profiles read the plan, read-only
+  council: (p: In<typeof council>) => council(p),
+  mcpCheck: (p: In<typeof mcpCheck>) => mcpCheck(p), // A58: the MCP servers to confirm before New workspace starts its agent
+  mcpConfirm: (p: In<typeof mcpConfirm>) => mcpConfirm(p), // A56: New workspace's Council: two other profiles read the plan, read-only
   flakyClear: (p: In<typeof flakeClear>) => flakeClear(p), // F33: Settings › Project's flaky tests: Clear one (name, file), or all
   flakyFix: (p: In<typeof flakeSuggestNow>) => flakeSuggestNow(p), // F33: its Fix task, before the third time
   suggestAnswer: (p: In<typeof suggestAnswer>) => suggestAnswer(p), // its card's Start, Dismiss, and Edit first's workspace made (started): yours

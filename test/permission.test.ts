@@ -262,3 +262,24 @@ test('A54: toolKey, toolOk: an MCP tool kept with its argument pattern; a miss a
   assert.equal(toolKey('Bash', { command: 'gh pr view' }), 'Bash(gh pr:*)')
   assert.equal(toolOk('Bash(gh pr:*)', 'Bash', { command: 'gh pr list' }), true)
 })
+
+// A58: an MCP server's command as you confirmed it: npx -y with no version asks once; a pinned one is its baseline,
+// and a change to it asks once; the fingerprint never holds env
+test('A58: mcpCheck asks once for npx -y unpinned and for a changed command; mcpPrint never reads env', async t => {
+  const { npxLoose } = await import('../src/shared/mcp.ts')
+  assert.deepEqual(['npx -y foo', 'npx -y foo@latest', 'npx --yes @a/b', 'npx -y foo@1.2.3', 'npx -y @a/b@2', 'npx foo', 'node x.js'].map(c => npxLoose(c)), [true, true, true, false, false, false, false])
+  assert.equal(npxLoose('npx', ['-y', 'foo']), true)
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const mcp = (servers: object) => writeFileSync(join(rig.repo, '.mcp.json'), JSON.stringify({ mcpServers: servers }))
+  mcp({ loose: { command: 'npx', args: ['-y', 'some-mcp'], env: { TOKEN: 'fake-secret' } }, pinned: { command: 'npx', args: ['-y', 'other-mcp@1.0.0'] } })
+  const check = () => rig.rpc('mcpCheck', { agent: 'claude', project: p.id })
+  const first = (await check()).ask
+  assert.deepEqual(first.map((x: any) => [x.name, x.why]), [['loose', 'unpinned']], 'the pinned one: its baseline, kept silently')
+  assert.ok(!JSON.stringify(first).includes('fake-secret'))
+  await rig.rpc('mcpConfirm', { project: p.id, keys: first.map((x: any) => ({ key: x.key, fp: x.fp })) })
+  assert.deepEqual((await check()).ask, [], 'asked once')
+  assert.ok(!JSON.stringify((await rig.rpc('state')).projects.find((x: any) => x.id === p.id)).includes('fake-secret'), 'no env in what is kept')
+  mcp({ loose: { command: 'npx', args: ['-y', 'some-mcp'], env: { TOKEN: 'another-fake' } }, pinned: { command: 'npx', args: ['-y', 'other-mcp@1.0.1'] } })
+  assert.deepEqual((await check()).ask.map((x: any) => [x.name, x.why]), [['pinned', 'changed']], 'its env changed: not asked; its command changed: asked')
+})

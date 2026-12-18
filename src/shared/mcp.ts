@@ -115,3 +115,13 @@ export function mcpOk(v: unknown, cur: McpServer[] | undefined, mask: string, en
   })
   return out.length ? out : undefined
 }
+
+// A58: npx -y (or --yes) of a package with no @version (or @latest, @next): what it runs is whatever that package is
+// the day the agent starts. A command given whole (its args in it) is split on spaces
+export function npxLoose(command?: string, args: readonly string[] = []) {
+  const [cmd = '', ...rest] = command && !args.length && /\s/.test(command.trim()) ? command.trim().split(/\s+/) : [command ?? '', ...args]
+  if (!/(^|\/)npx$/.test(cmd) || !rest.some(a => a === '-y' || a === '--yes')) return false
+  const pkg = rest.find(a => !a.startsWith('-'))
+  const v = pkg && /^(?:@[^/@]+\/)?[^@]+@(.+)$/.exec(pkg)?.[1]
+  return !!pkg && (!v || /^(latest|next)$/i.test(v))
+}

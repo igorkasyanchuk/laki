@@ -9,7 +9,7 @@ import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
-import { MCP_AGENTS, MCP_NAME, MCP_PLAYWRIGHT, type McpServer } from '../../shared/mcp'
+import { MCP_AGENTS, MCP_NAME, MCP_PLAYWRIGHT, type McpServer, npxLoose } from '../../shared/mcp'
 import { ago } from '../../shared/widget'
 import type { SkillAuditView } from '../../shared/skillAudit'
 import type { Flake, SkillProfile } from '../../shared/types'
@@ -228,6 +228,7 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
             <input className="mono grow" value={s.url ?? s.command ?? ''} aria-label="Command or URL" placeholder="npx -y @acme/mcp, or https://…" spellCheck={false} onChange={e => (v => set(i, /^https?:\/\//i.test(v) ? { url: v, command: undefined, args: undefined } : { command: v, url: undefined }))(e.target.value)} />
             <IconButton icon="trash" title="Remove" onClick={() => (keys.current.splice(i, 1), put(rows.filter((_, n) => n !== i)))} />
           </div>
+          {!s.url && npxLoose(s.command, s.args) && <div className="warn small">npx -y with no @version: it runs whatever that package is the day an agent starts. Pin one (package@1.2.3); New workspace asks first until you do</div>}
           {!s.url && (
             <>
               <textarea className="mono" rows={2} value={(s.args ?? []).join('\n')} aria-label="Arguments" placeholder="Arguments, one per line" spellCheck={false} onChange={e => set(i, { args: e.target.value.split('\n') })} />

@@ -3,12 +3,13 @@
 // its own config files give it (env values and tokens masked). Nothing here writes: a change goes through the agent's
 // own CLI, typed in a terminal for the user to run (the page's Add a server… and Remove…). Never ~/.claude or ~/.codex
 // written (AGENTS.md)
-import { type McpServer, mcpAll, mcpFor, mcpFrom } from '../shared/mcp.ts'
+import { type McpServer, mcpAll, mcpFor, mcpFrom, npxLoose } from '../shared/mcp.ts'
+import { createHash } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { type AgentContext, type AgentRule, type AgentServer, type AgentSkill, HOME_ACCOUNT, type Memory } from '../shared/types.ts'
-import { findProject, memoryNote, memoryOf, openPath, rt, state, heldFrom, heldWhyFrom, presets, settingsSet } from './core.ts'
+import { findProject, memoryNote, memoryOf, openPath, rt, save, state, heldFrom, heldWhyFrom, presets, settingsSet } from './core.ts'
 import { accountNamed, accountUsed, homeDir } from './accounts.ts'
 import { piDir, redact } from './share.ts'
 
@@ -327,4 +328,38 @@ export async function agentContextOpen(p: { agent?: string; project?: string; pa
   const r = c.rules.find(x => x.path === p.path) ?? c.skills?.find(x => x.path === p.path)
   if (!r) throw new Error('not one of its rule files or skills')
   await openPath(r.path, 'editor', c.project)
+}
+
+// A58: the MCP servers an agent would start with (agentContext's: Laki's flags and its own config files, a repo's
+// .mcp.json too), each as you last confirmed it (Project.mcpSeen: by agent, scope and name, a fingerprint of its scope,
+// name, command, args and URL as sees shows them, secrets masked: never env). New workspace asks once before it starts
+// (mcpCheck's ask, then mcpConfirm): npx -y of a package with no @version, or a command that changed since. One seen
+// first and pinned is its baseline, kept silently. ponytail: New workspace's start only; a tab, a schedule's run or
+// laki new start as they are
+export const mcpPrint = (s: Pick<AgentServer, 'scope' | 'name' | 'command' | 'args' | 'url'>) => createHash('sha256').update(JSON.stringify([s.scope, s.name, s.command ?? '', s.args ?? [], s.url ?? ''])).digest('hex').slice(0, 16)
+export function mcpCheck(p: { agent?: unknown; project?: unknown; profile?: unknown }) {
+  if (p.agent !== 'claude' && p.agent !== 'codex') return { ask: [] }
+  const proj = findProject(String(p.project ?? ''))
+  if (proj.host || proj.kind) return { ask: [] }
+  const ctx = agentContext({ agent: p.agent, project: proj.id, ...(typeof p.profile === 'string' && { profile: p.profile }) })
+  const seen = { ...proj.mcpSeen }
+  const ask: { key: string; fp: string; name: string; scope: string; line: string; why: 'unpinned' | 'changed' }[] = []
+  let kept = false
+  for (const s of ctx.servers.filter(x => !x.off)) {
+    const key = `${p.agent}:${s.scope}:${s.name}`
+    const fp = mcpPrint(s)
+    if (seen[key] === fp) continue
+    const loose = npxLoose(s.command, s.args)
+    if (seen[key] === undefined && !loose) (seen[key] = fp), (kept = true)
+    else ask.push({ key, fp, name: s.name, scope: s.scope, line: [s.command, ...(s.args ?? [])].filter(Boolean).join(' ') || s.url || '', why: seen[key] === undefined ? 'unpinned' : 'changed' })
+  }
+  if (kept) (proj.mcpSeen = seen), save()
+  return { ask }
+}
+export function mcpConfirm(p: { project?: unknown; keys?: unknown }) {
+  const proj = findProject(String(p.project ?? ''))
+  const keys = (Array.isArray(p.keys) ? p.keys : []).filter((k): k is { key: string; fp: string } => !!k && typeof k.key === 'string' && /^[\w-]+:\w+:.{1,200}$/.test(k.key) && typeof k.fp === 'string' && /^[0-9a-f]{16}$/.test(k.fp))
+  proj.mcpSeen = { ...proj.mcpSeen, ...Object.fromEntries(keys.map(k => [k.key, k.fp])) }
+  save()
+  return { kept: keys.length }
 }

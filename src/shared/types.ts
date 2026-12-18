@@ -400,7 +400,7 @@ export const MERGE_METHODS: MergeMethod[] = ['squash', 'merge', 'rebase']
 
 // git: false for a plain folder (local workspaces only: no worktrees, branches, diff or PRs)
 // host: an SSH host (a ~/.ssh/config name or user@host): the folder is there, and so are git, gh and its tabs' programs
-export type Project = { flakes?: Flake[]; unanswered?: number /* Needs you › Unanswered: its agents' questions moved past are kept this many days (unanswered.ts; unset: off) */;
+export type Project = { mcpSeen?: Record<string, string> /* A58: each MCP server's fingerprint as you confirmed it, by agent:scope:name (sees.ts mcpCheck; never env) */; flakes?: Flake[]; unanswered?: number /* Needs you › Unanswered: its agents' questions moved past are kept this many days (unanswered.ts; unset: off) */;
   id: string
   skills?: SkillProfile // its new workspaces' skills (wsTools.ts projectSkills), with its .laki.json's
   tidied?: GitTidied // B8: its git's last weekly tidy (daemon/gitTidy.ts)

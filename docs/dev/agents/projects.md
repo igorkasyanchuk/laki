@@ -36,6 +36,12 @@ its full path.
 codex's `config.toml`, agy's `~/.gemini/settings.json`, opencode's `opencode.json`; `mcpFrom` in Laki's shape) masked,
 then copies the picked ones (`pick`: `agent:name`) whole, daemon side; theirs are never written. A claude profile's
 `mcpOnly`: `--strict-mcp-config`, Laki's own server (`lakiMcp`) in a file of its own unless one is named `laki`.
+A58: before New workspace starts a claude or codex agent, `mcpCheck` (sees.ts; user only) reads `agentContext`'s servers
+(Laki's flags', its own config's, a repo's `.mcp.json`) against `Project.mcpSeen` (`agent:scope:name` → `mcpPrint`: a
+sha256 of scope, name, command, args and URL as sees shows them, secrets masked, never env): one seen first and pinned
+becomes its baseline silently; `npx -y` of a package with no `@version` (`shared/mcp.ts npxLoose`), or a fingerprint
+that changed, goes on one card (panels.tsx `mcpOk`: each exact command; *Start anyway* calls `mcpConfirm`). Settings'
+MCP servers rows say so for an unpinned `npx -y`. Nothing is installed; other starts (a tab, a schedule) aren't asked.
 
 A project's MCP servers (`config.mcp`, `shared/mcp.ts`; Settings › the project › *MCP servers*): each a name
 (`MCP_NAME`), a command with its args and env or an http(s) URL, and the profiles it's on for (`presets`: none is all).
