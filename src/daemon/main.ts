@@ -113,6 +113,7 @@ import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
 import { modelBack, sendWith } from './turnModel.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
+import { flakeClear, flakeSuggestNow } from './flaky.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
 import { envNames, envPreWrap, envStash } from './envKeys.ts'
 import { elicitAnswer } from './elicit.ts'
@@ -447,6 +448,8 @@ const api = {
   showDone: (p: { tab?: string }) => core.showDone(String(p.tab ?? '')), // its ✕
   suggest: (p: In<typeof suggest>) => suggest(p), // #5: laki suggest: an agent's suggested task, a card under its tab (daemon/suggest.ts)
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
+  flakyClear: (p: In<typeof flakeClear>) => flakeClear(p), // F33: Settings › Project's flaky tests: Clear one (name, file), or all
+  flakyFix: (p: In<typeof flakeSuggestNow>) => flakeSuggestNow(p), // F33: its Fix task, before the third time
   suggestAnswer: (p: In<typeof suggestAnswer>) => suggestAnswer(p), // its card's Start, Dismiss, and Edit first's workspace made (started): yours
   browse: (p: In<typeof core.browse>) => gatedBrowse(p), // #8: a risky step asks first (browserGate.ts)
   browserLend: (p: In<typeof browserLend>) => browserLend(p), // Lend to agent: a Browsers tab driven by a workspace's laki browser (main's browser-lend)

@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { proofMd } from '../src/shared/proof.ts'
+import { flakeDrop } from '../src/daemon/flaky.ts'
 import { fresh, until, sleep } from './helpers.ts'
 
 test('a turn that changed files is checked: a failing test goes back to the agent, then passes; the review notes; an unchanged turn skips', async t => {
@@ -233,6 +234,13 @@ test('a flaky test: failed, then passed on the same files: no try, nothing to th
     if (k === 3) assert.ok(/Fix a flaky test: TestRound/.test(s[0].title) && /3 times in 14 days/.test(s[0].why) && /untrusted/.test(s[0].prompt) && /cart_test\.go/.test(s[0].prompt), JSON.stringify(s[0]))
   }
   assert.equal((await state()).projects[0].flakes[0].at.length, 3)
+  // F33: Settings › Project's Fix task: its open card stays the one card; Clear forgets it
+  const flake = { project: p.id, name: 'TestRound', file: (await state()).projects[0].flakes[0].file }
+  assert.equal((await rig.rpc('flakyFix', flake)).again, true)
+  assert.equal(((await view()).suggests ?? []).length, 1, 'no second card')
+  assert.deepEqual(await rig.rpc('flakyClear', flake), { left: 0 })
+  assert.equal((await state()).projects[0].flakes, undefined)
+  await assert.rejects(rig.rpc('flakyFix', flake), /no such flaky test/)
   // twice: one try, back to the agent with the second run's output
   write('false')
   const was = n()
@@ -256,4 +264,12 @@ test('a flaky test: failed, then passed on the same files: no try, nothing to th
   await rig.rpc('checkAgain', { ws: ws.id })
   assert.equal((await ended(at)).status, 'failed')
   assert.deepEqual((await view()).proof.checks.map((c: any) => c.name), ['test'])
+})
+
+test('F33: flakeDrop: Clear one by its name and file (another file of that name stays), Clear all', () => {
+  const at = [1]
+  const list = [{ name: 'TestA', file: 'a_test.go', at }, { name: 'TestA', file: 'b_test.go', at }, { name: 'TestB', at }]
+  assert.deepEqual(flakeDrop(list, { name: 'TestA', file: 'a_test.go' }).map(f => `${f.name} ${f.file ?? ''}`), ['TestA b_test.go', 'TestB '])
+  assert.deepEqual(flakeDrop(list, { name: 'TestB' }).length, 2)
+  assert.deepEqual(flakeDrop(list), [])
 })

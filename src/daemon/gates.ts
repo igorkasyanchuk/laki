@@ -518,6 +518,8 @@ export const GATES: Record<string, Gate> = {
   studioChatRm: { who: 'from', agent: { no: "open, delete or change the user's Laki AI chats" }, remote: 'full' },
   studioChats: { who: 'from', agent: { no: "open, delete or change the user's Laki AI chats" }, remote: 'answer', read: true },
   suggest: { who: 'from', agent: 'ok', remote: 'no' },
+  flakyClear: { who: 'from', agent: { no: "clear a project's flaky tests (the user does, in Settings › Project)" }, remote: 'full' },
+  flakyFix: { who: 'from', agent: { no: "suggest a flaky test's fix from Settings (the user does; an agent says laki suggest)" }, remote: 'full' },
   suggestAnswer: { who: 'from', agent: { no: 'start or dismiss a suggested task (the user picks, on its card)' }, remote: 'full' },
   tabAccount: { who: 'from', agent: { no: "move a tab to another of the user's accounts (the user does, from the tab)" }, remote: 'no' },
   tabBell: { who: 'from', agent: { no: "set a bell (you do: laki bell, a tab's menu)" }, remote: 'full' },

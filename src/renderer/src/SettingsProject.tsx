@@ -12,7 +12,7 @@ import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../sh
 import { MCP_AGENTS, MCP_NAME, MCP_PLAYWRIGHT, type McpServer } from '../../shared/mcp'
 import { ago } from '../../shared/widget'
 import type { SkillAuditView } from '../../shared/skillAudit'
-import type { SkillProfile } from '../../shared/types'
+import type { Flake, SkillProfile } from '../../shared/types'
 import { TRAILER, TRAILERS_MAX } from '../../shared/prTemplate'
 import { SEL_EXAMPLES, SEL_REPLIES_MAX, type SelReply, selReplies } from '../../shared/nextStep'
 import { FolderGone } from './FolderGone'
@@ -137,8 +137,50 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
     </span>
   )
 }
+// F33: the project's flaky tests of the last 14 days (Project.flakes, flaky.ts): how often, when last; Fix task suggests
+// its task now (an open card for it stays the one card), Clear forgets one (or all) so a fix seen flaky again counts anew
+const FLAKE_MS = 14 * 86_400_000
+function FlakyTests({ project, flakes }: { project: string; flakes?: Flake[] }) {
+  const [said, setSaid] = useState('')
+  const now = Date.now()
+  const list = (flakes ?? []).map(f => ({ ...f, at: f.at.filter(t => now - t < FLAKE_MS) })).filter(f => f.at.length)
+  if (!list.length) return null
+  const one = (f: Flake) => ({ project, name: f.name, ...(f.file && { file: f.file }) })
+  const fail = (e: Error) => setSaid(e.message)
+  const clear = (f?: Flake) => void api.call('flakyClear', f ? one(f) : { project }).then(() => setSaid(''), fail)
+  return (
+    <div className="flaky-list" role="list" aria-label="Flaky tests">
+      <div className="muted small">
+        Flaky tests, last 14 days{said && ` · ${said}`}
+      </div>
+      {list.map(f => (
+        <div key={`${f.file ?? ''}|${f.name}`} className="switch-row" role="listitem">
+          <span className="grow" title={f.file ? `${f.name}\n${f.file}` : f.name}>
+            {f.name}
+            {f.file && <span className="muted"> · {f.file}</span>}
+          </span>
+          <span className="muted small">
+            {f.at.length}× · {ago(f.at.at(-1)!)}
+          </span>
+          <button type="button" className="small" data-tip="Suggest a task to fix it now: a card in the project's newest workspace" onClick={() => void api.call<{ again?: boolean }>('flakyFix', one(f)).then(r => setSaid(r.again ? 'its task card is open already' : 'task suggested'), fail)}>
+            Fix task
+          </button>
+          <button type="button" className="small" data-tip="Forget it: seen flaky again, it counts from one" onClick={() => clear(f)}>
+            Clear
+          </button>
+        </div>
+      ))}
+      {list.length > 1 && (
+        <button type="button" className="small" onClick={() => clear()}>
+          Clear all
+        </button>
+      )}
+    </div>
+  )
+}
+
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -910,6 +952,7 @@ export function ProjectSection(p: {
             <Switch className="switch-row" disabled={!checkNow.steps?.includes('test')} on={!!checkNow.retryFlaky} onChange={v => setC(y => ({ ...y, check: { ...checkNow, retryFlaky: v || undefined } }))}>
               <Says title="Run failed tests once more" hint="On the same files: passing then, they're flaky, and nothing goes back to the agent. Seen 3 times in 14 days, Laki suggests a task to fix one" />
             </Switch>
+            <FlakyTests project={p.project.id} flakes={p.project.flakes} />
             <label className="switch-row">
               <select value={checkNow.review ?? ''} aria-label="Second opinion" onChange={e => setC(y => ({ ...y, check: { ...checkNow, review: (e.target.value || undefined) as DoneCheck['review'], reviewModel: undefined, reviewEffort: undefined } }))}>
                 <option value="">None</option>

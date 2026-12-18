@@ -91,6 +91,10 @@
   `flaky` (the names), the first run is in the proof with `flaky` (no failure: `failedNeed`, proofMd), no try is spent and
   nothing is sent; failing, the second run's output goes back as one try. `Project.flakes` counts each name for
   `FLAKE_DAYS`; the `FLAKE_ASK`'th time `suggest()` puts a card on that workspace, once while it lasts (`asked`).
+  F33: Settings › Project › Done check lists them (SettingsProject.tsx `FlakyTests`: the last 14 days' times, the last
+  seen): *Fix task* (`flakyFix`, `flakeSuggestNow`: the card now, on the project's newest workspace; an open one for that
+  title is the same card, `again`) and *Clear* / *Clear all* (`flakyClear`, `flakeClear`: by name and file, or all), so
+  a test fixed and seen flaky again counts from one. Both the user's alone (gates.ts).
 - Second opinion kept (verify.ts `keep`, `opinionLast`, API 280, cap `opinion.kept`): each workspace's last answer,
   `{ agent, lgtm, findings, at, tree, uncommitted?, sent? }`, in a map and the storage folder's `.laki-opinion.json` (hidden: not an artifact)
   (`writeAtomic`, 0600; read back by shape: the folder is the agent's too; storage.ts `storageFull` doesn't count it).
