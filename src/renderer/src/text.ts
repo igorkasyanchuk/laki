@@ -1129,6 +1129,9 @@ export function retryText(r: NonNullable<TabView['retry']>, now = Date.now()) {
 // either way
 // #2: a codex subagent's launch (the daemon's share.ts Kid): its task, its steps, its report, how it ended (none: at work)
 export type ReaderKid = { id: string; task: string; steps: string[]; more?: number; report?: string; end?: 'done' | 'failed' | 'stopped' }
+// C11: the pictures a tool line names (Read: shot.png, Bash: screencapture -x a/b.webp): png, jpeg and webp paths, each
+// once, 4 at most; the daemon's toolPic decides which it serves (this workspace's only)
+export const picsIn = (text: string) => [...new Set([...text.matchAll(/(?:^|[\s'"`(=:])((?:~|\.{1,2})?\/?(?:[\w.@+-]+\/)*[\w.@+-]+\.(?:png|jpe?g|webp))(?=$|[\s'"`),:;])/gim)].map(m => m[1]))].slice(0, 4)
 export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; shown?: SaidShow[] /* F39: what it showed you */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
 // a turn's cost, about: $0.21, a small one $0.0040; none: nothing
 const usd = (n?: number) => (n ? (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`) : '')

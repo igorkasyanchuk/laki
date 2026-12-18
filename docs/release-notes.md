@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A picture the agent read or took in its workspace shows as a thumbnail under its tool line in the Reader; a click opens it.
 - ⌘F finds in the Reader's chat whenever the tab shows its Reader, not only after a click in it.
 - A long prompt from a laki://new link keeps Create off until you scroll it to its end; blank runs in it are one line, and its length shows under the box.
 - Hide a workspace for a few hours or until its agent asks: out of the sidebar and the counts, under Hidden, never archived.

@@ -36,7 +36,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, quoteOf, withMentions } from './text'
+import { lastStep, type Mention, pathText, picsIn, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, quoteOf, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -476,6 +476,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         <Markdown src={x.text} chat />
       </div>
     ),
+    ...(x.who === 'tool' && !x.kid && picsIn(x.text).length ? [<ToolPics key={`p${i}`} paths={picsIn(x.text)} open={path => api.openAt?.(tab, path)} ws={tab.workspace} />] : []), // C11
     ...(x.stopped && x.who !== 'you' ? [<div key={`s${i}`} className="rd-stopped muted small">Stopped</div>] : []),
     ...(times[i] && !(x.who === 'you' && nudgeSaid(x.text)) ? [<div key={`t${i}`} className={x.who === 'you' ? 'rd-time you muted' : 'rd-time muted'}>{times[i]}</div>] : []),
     ...apps.filter(a => a.at === i).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />),
@@ -833,6 +834,27 @@ function ShowCard({ s, again }: { s: SaidShow; again?: () => void }) {
       )}
     </div>
   )
+}
+// C11: the pictures a tool line names, 120 px, each asked of the daemon once near (toolPic: this workspace's own, by
+// real path, never a secret's); one it refuses shows nothing. A click opens it in the file view
+function ToolPics({ paths, ws, open }: { paths: string[]; ws: string; open: (path: string) => void }) {
+  return <div className="rd-tool-pics">{paths.map(p => <ToolPic key={p} path={p} ws={ws} open={open} />)}</div>
+}
+function ToolPic({ path, ws, open }: { path: string; ws: string; open: (path: string) => void }) {
+  const [near, isNear] = useNear()
+  const [got, setGot] = useState<{ image: string; rel: string } | null>()
+  useEffect(() => {
+    if (!isNear || got !== undefined) return
+    let on = true
+    daemon.call<{ image: string; rel: string }>('toolPic', { ws, path }).then(r => on && setGot(r), () => on && setGot(null)) // refused or gone: nothing to show
+    return () => void (on = false)
+  }, [isNear, ws, path])
+  if (got === null) return null
+  return got ? (
+    <button type="button" className="rd-tool-pic" data-tip={got.rel} aria-label={`Open ${got.rel}`} onClick={() => open(got.rel)}>
+      <img src={got.image} alt={got.rel} loading="lazy" />
+    </button>
+  ) : <span ref={near} className="rd-tool-pic-wait" />
 }
 function ShowPic({ id, n, name }: { id: string; n: number; name: string }) {
   const [near, isNear] = useNear()

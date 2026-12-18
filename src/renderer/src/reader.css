@@ -143,3 +143,8 @@
 .rd-shown > .link { flex: none; }
 /* U66: the next message's model and effort, beside the box's buttons (Reader.tsx tm): its picker, effort and how long */
 .rd-model { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* C11: the pictures a tool line names, under it */
+.rd-tool-pics { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2); }
+.rd-tool-pic { padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); background: none; cursor: zoom-in; overflow: hidden; }
+.rd-tool-pic img { display: block; height: 120px; max-width: 240px; object-fit: contain; }
+.rd-tool-pic-wait { display: inline-block; width: 120px; height: 120px; }

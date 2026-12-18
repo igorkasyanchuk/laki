@@ -137,6 +137,7 @@ import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
 import { warmTick, warmTyped } from './warmCompact.ts'
 import { localModels } from './localModels.ts'
 import { hideTick, wsHide, wsShow } from './wsHide.ts'
+import { toolPic } from './showFile.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind, voiceWarmStop } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
@@ -714,6 +715,7 @@ const api = {
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }) }),
   fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
+  toolPic: (p: In<typeof toolPic>) => toolPic(p), // C11: a picture its agent read or took, for the Reader's tool line (showFile.ts)
   coverage: (p: In<typeof filesMod.coverage>) => filesMod.coverage(p), // F24
   fileSearch: (p: In<typeof filesMod.fileSearch>) => filesMod.fileSearch(p), // the finder's Text: git grep in the worktree
   fileSearchAll: (p: In<typeof filesMod.fileSearchAll>) => filesMod.fileSearchAll(p), // the finder's All in the project: each workspace's, grouped

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
+import { picsIn } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -534,4 +535,29 @@ test('find: a word in text nodes, any case, three matches across nodes; Enter st
   assert.deepEqual(matchesIn(texts, ''), [], 'no word, nothing')
   assert.equal(matchesIn(['aaaa'], 'a', 2).length, 2, 'capped')
   assert.equal(stepTo(5, 0), 0)
+})
+
+// C11: a picture its agent read or took, under the Reader's tool line: this workspace's own (its worktree, its storage
+// folder), by real path; never a link out of it, another workspace's, a secret-looking name, or what isn't a picture
+test("toolPic: the workspace's own picture as a data URL; outside it, through a link out, another workspace's or a secret's name refused alike", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const me = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'pics' })
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'others' })
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+  mkdirSync(join(me.path, 'shots'), { recursive: true })
+  writeFileSync(join(me.path, 'shots', 'cart.png'), png)
+  writeFileSync(join(me.path, 'shots', 'api-key.png'), png)
+  writeFileSync(join(me.path, 'shots', 'notes.txt'), 'hi')
+  writeFileSync(join(other.path, 'theirs.png'), png)
+  const away = join(rig.home, 'away.png')
+  writeFileSync(away, png)
+  symlinkSync(away, join(me.path, 'shots', 'link.png'))
+  assert.deepEqual(picsIn('Read: shots/cart.png\nBash: screencapture -x shots/a.webp && open shots/a.webp\nRead: src/x.ts'), ['shots/cart.png', 'shots/a.webp'], 'a tool line\'s pictures, each once')
+  const got = await rig.rpc('toolPic', { ws: me.id, path: 'shots/cart.png' })
+  assert.equal(got.rel, 'shots/cart.png')
+  assert.equal(got.image, `data:image/png;base64,${png.toString('base64')}`)
+  assert.equal((await rig.rpc('toolPic', { ws: me.id, path: join(me.path, 'shots', 'cart.png') })).rel, 'shots/cart.png', 'by its absolute path too')
+  for (const path of [away, 'shots/link.png', join(other.path, 'theirs.png'), 'shots/api-key.png', 'shots/notes.txt', '../away.png', 'shots/none.png'])
+    await assert.rejects(rig.rpc('toolPic', { ws: me.id, path }), /not a picture of this workspace/, path)
 })

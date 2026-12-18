@@ -5,7 +5,7 @@
 // written, nor a key or a sign-in of your home folder (S53: a Terminals agent's folder is ~), nor by a link that leads out. One that's refused and one that isn't there say the same, and no answer names a
 // path the caller didn't. Checked as it's shown and again as it's read (a link may have changed meanwhile). You, from
 // your own terminal, may show every file (showCards.ts)
-import { realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import type { ShowKind } from '../shared/showQueue.ts'
@@ -79,3 +79,24 @@ const existsIn = (roots: Root[], p: string) => {
   return roots.some(r => within(r.at, real(d) ?? d))
 }
 export const shownName = (f: ShownFile) => basename(f.path)
+
+// C11: a picture an agent read or took in its turn (the Reader's thumbnail under a tool line): showFile's checks for the
+// workspace itself (its worktree or storage folder, by real path, no link out, no secret's file), a png, jpeg or webp
+// only, whose name doesn't look like a secret's, 10 MB at most; as a data URL. One refused and one missing say the same
+const PIC = /\.(png|jpe?g|webp)$/i
+const SECRETISH = /(^|[-_.])(api[-_]?keys?|secrets?|tokens?|credentials?|passwords?|private)([-_.]|$)/i
+const PIC_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }
+export function toolPic(p: { ws?: unknown; path?: unknown }) {
+  const ws = String(p.ws ?? '')
+  const f = (() => {
+    try {
+      return showFile({ ws }, p.path, ws)
+    } catch {
+      return undefined
+    }
+  })()
+  if (!f || f.kind !== 'image' || !PIC.test(f.path) || SECRETISH.test(basename(f.path))) throw new Error(`${String(p.path ?? '')}: not a picture of this workspace`)
+  const st = statSync(f.path)
+  if (!st.isFile() || st.size > 10 << 20) throw new Error(`${String(p.path ?? '')}: not a picture of this workspace`)
+  return { image: `data:${PIC_MIME[extname(f.path).slice(1).toLowerCase()]};base64,${readFileSync(f.path).toString('base64')}`, rel: f.rel }
+}

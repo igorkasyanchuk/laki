@@ -94,6 +94,7 @@ export const GATES: Record<string, Gate> = {
   popupShow: { who: 'from', agent: 'ok', remote: 'full' }, // A20: laki_popup (alerts.ts' rates, a bot's Alerts & popups)
   popupAnswer: { who: 'from', agent: { no: "answer the user's popup (they pick on it)" }, remote: 'answer' },
   phoneSend: { who: 'from', agent: 'ok', remote: 'no' }, // its own workspace's files, the user's own phone (phoneFile.ts; byUser, U61: never an agent's)
+  toolPic: { who: 'from', agent: { no: "read a picture for the user's Reader" }, remote: 'answer', read: true }, // C11: a tool line's thumbnail
   popupFile: { who: 'from', agent: { no: "read what a popup shows (the user's window does)" }, remote: 'answer', read: true }, // F34
   showsRecent: { who: 'from', agent: { no: "list what was shown to the user" }, remote: 'answer', read: true }, // U60
   showAgain: { who: 'from', agent: { no: "open again what was shown to the user (laki_show shows it anew)" }, remote: 'answer', read: true },
