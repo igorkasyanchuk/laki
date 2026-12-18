@@ -25,6 +25,7 @@ import './pagetitle.css'
 import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf } from '../../shared/icons'
 import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
+import { findClamp, findMove } from './listFilter'
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
 import { PriceForm, QuotaSources, USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'
@@ -736,6 +737,8 @@ export function SettingsPage(p: {
   useEffect(() => void bridge?.touchId?.().then(setTouchCan, () => {}), [])
   const findRef = useRef(findQ)
   findRef.current = findQ
+  const findEl = useRef<HTMLInputElement>(null)
+  const [findAt, setFindAt] = useState(0) // U75: the match ↓↑ picks, ⏎ opens
   const [spot, setSpot] = useState<{ title: string; n: number; group?: boolean; again?: true }>() // the setting a result goes to; group: a whole card
   useEffect(() => void (p.spot && setSpot({ title: p.spot, n: Date.now(), group: true })), [p.spot])
   const favs = (s.favThemes ?? []).filter(id => THEMES.some(t => t.id === id)) // starred: their own group, first
@@ -832,7 +835,9 @@ export function SettingsPage(p: {
   }, [s])
   useEffect(() => () => void (unsaved.current && save.current(unsaved.current)), [])
   useEffect(() => {
-    const f = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.overlay, .menu[role=menu]') && !cardOpen() && !(e.target instanceof Element && e.target.closest('[data-esc]')) && (findRef.current ? (e.stopPropagation(), setFindQ('')) : onClose()) // Esc clears a search first; a dialog in it (a widget's), an open menu (a font's), a setting's ? card or an editor that cancels with it ([data-esc]: a template's) takes it
+    // U75: ⌘F finds a setting (never over a terminal that has the keys, nor a dialog in it)
+    const find = (e: KeyboardEvent) => e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'f' && !document.querySelector('.overlay') && !(e.target instanceof Element && e.target.closest('.xterm')) && (e.preventDefault(), e.stopPropagation(), findEl.current?.focus(), findEl.current?.select())
+    const f = (e: KeyboardEvent) => find(e) || (e.key === 'Escape' && !document.querySelector('.overlay, .menu[role=menu]') && !cardOpen() && !(e.target instanceof Element && e.target.closest('[data-esc]')) && (findRef.current ? (e.stopPropagation(), setFindQ('')) : onClose())) // Esc clears a search first; a dialog in it (a widget's), an open menu (a font's), a setting's ? card or an editor that cancels with it ([data-esc]: a template's) takes it
     window.addEventListener('keydown', f, true) // before the preview terminal takes it
     return () => window.removeEventListener('keydown', f, true)
   }, [onClose])
@@ -1116,16 +1121,18 @@ export function SettingsPage(p: {
           <input
             type="search"
             className="settings-find"
+            ref={findEl}
             value={findQ}
-            placeholder="Find a setting"
+            placeholder="Find a setting (⌘F)"
+            aria-label="Find a setting"
             spellCheck={false}
-            onChange={e => setFindQ(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && found[0] && go(found[0])}
+            onChange={e => (setFindQ(e.target.value), setFindAt(0))}
+            onKeyDown={e => (e.key === 'ArrowDown' || e.key === 'ArrowUp' ? (e.preventDefault(), setFindAt(i => findMove(i, found.length, e.key))) : e.key === 'Enter' && (r => r && go(r))(found[findClamp(findAt, found.length)]))}
           />
           {findQ.trim() && (
             <>
-              {found.map(r => (
-                <button key={r.sec + r.title} onClick={() => go(r)}>
+              {found.map((r, i) => (
+                <button key={r.sec + r.title} className={i === findClamp(findAt, found.length) ? 'on' : undefined} onClick={() => go(r)}>
                   <span className="find-hit">
                     {r.title}
                     <span className="muted small">{r.where}</span>

@@ -149,7 +149,8 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   each with Reset; `prScan`, `prTries`), and General's Export/Import (`laki-settings.json`: `{ laki:
   'settings', version: 1, settings }`; text.ts `exportable` leaves `PRIVATE` out (env, webhook, remoteMail, tunnelMails,
   flowVars, presets' env) and `importable` never takes them; an import goes through `paint`, so it's painted and autosaved like typing, after
-  `KINDS` refuses a field of the wrong kind: add a new list, object or number setting there). *Find a setting* (`FIND`: section, the title as the page writes it, more
+  `KINDS` refuses a field of the wrong kind: add a new list, object or number setting there). *Find a setting* (U75: ⌘F focuses it unless a terminal has the keys; ↓↑ move `findAt` through the hits, listFilter.ts
+  `findMove` wrapping and `findClamp` for a new list, ⏎ opens that one; `FIND`: section, the title as the page writes it, more
   words; add new settings there) opens a section and lights (`.spot`) the first label, row or heading that starts with
   the title. FIND is also what's *new*: settingsMap's `freshOf` against `laki.settingsKnown` (every entry at a fresh
   install), the nav's `.set-new` by a section, SettingsKit's `Fresh` context a chip on its rows (Says) for that visit. Settings' `spot` (App's dialog `{ settings, spot }`: Run ▾'s *Edit the run script…* → Scripts, *Edit actions…* → Actions)

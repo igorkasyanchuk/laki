@@ -39,3 +39,20 @@ test("U10: Basic's four heads name real sections and cards; its settings are FIN
     assert.ok(HELP[t]?.what && HELP[t].when && HELP[t].cost, `${t}: a ? card`)
   }
 })
+
+// U75: Settings' Find: ↓↑ pick a match (wrapping), a new query starts from its first, ⏎ opens the one picked; ⌘F focuses it
+test('U75: the active match moves and wraps, is kept inside a shorter list, none when nothing is found', async () => {
+  const { findClamp, findMove } = await import('../src/renderer/src/listFilter.ts')
+  assert.equal(findMove(0, 3, 'ArrowDown'), 1)
+  assert.equal(findMove(2, 3, 'ArrowDown'), 0, 'past the last: the first')
+  assert.equal(findMove(0, 3, 'ArrowUp'), 2, 'before the first: the last')
+  assert.equal(findMove(1, 3, 'Enter'), 1, 'another key: where it is')
+  assert.equal(findClamp(5, 2), 1, 'a shorter list: its last')
+  assert.equal(findClamp(-1, 2), 0)
+  assert.equal(findClamp(0, 0), -1, 'nothing found: none')
+  assert.equal(findMove(0, 0, 'ArrowDown'), -1)
+  const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Settings.tsx'), 'utf8')
+  assert.match(src, /e\.metaKey && !e\.shiftKey && e\.key\.toLowerCase\(\) === 'f'/)
+  assert.match(src, /!\(e\.target instanceof Element && e\.target\.closest\('\.xterm'\)\)/, "never a terminal's ⌘F")
+  assert.match(src, /found\[findClamp\(findAt, found\.length\)\]/)
+})

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Settings' Find: ⌘F goes to it, ↓↑ pick a match and ⏎ opens that one, not only the first.
 - The Workflows editor has Redo: ⌘⇧Z (and an arrow beside Undo in its head) brings back what ⌘Z took.
 - The Bots list and the Workflows index have a Filter box (name, group, project or state like asks, working, paused): ↓↑ pick, ⏎ opens, Esc clears; Workflows adds a project's chips.
 - The Board filters by project (chips with counts, kept) and by words, for its columns, Backlog, Map and Village; an agent's choice is answered right on its Answer card.
