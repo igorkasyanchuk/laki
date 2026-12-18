@@ -136,6 +136,7 @@ import { stackFold, stackMove, stackNew, wsRestack, wsSplitApply } from './stack
 import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
 import { warmTick, warmTyped } from './warmCompact.ts'
 import { localModels } from './localModels.ts'
+import { hideTick, wsHide, wsShow } from './wsHide.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind, voiceWarmStop } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
@@ -434,7 +435,9 @@ const api = {
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
   agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
   agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)),
-  hookTick: (p: { now?: number }) => core.hookTick(p?.now), // tests move the clock
+  hookTick: (p: { now?: number }) => (hideTick(p?.now), core.hookTick(p?.now)), // tests move the clock
+  wsHide: (p: In<typeof wsHide>) => wsHide(p), // C8: out of the sidebar for some hours or until it asks
+  wsShow: (p: In<typeof wsShow>) => wsShow(p),
   hooksSeen: () => core.hooksSeen(), // Settings › Agents & profiles: each agent's last hook
   localModels: () => localModels(), // C6: Settings › Agents & profiles' Local models: Ollama's and LM Studio's on 127.0.0.1
   wsFan: (p: In<typeof core.wsFan>) => core.wsFan(yours(core.byCaller(p))),
@@ -2424,6 +2427,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('sweepRunning', Number(process.env.LAKI_SWEEP_MS) || 2000, core.sweepRunning, { idle: 'slow' }) // tests' shorter
   ticks.register('unansweredTick', 2000, () => unansweredTick()) // questions an agent moved past, for Needs you › Unanswered (only projects with it on)
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
+  ticks.register('wsHide', 2000, () => hideTick(), { idle: 'keep' }) // C8: a hidden workspace back once its time passed or a tab of it asks
   ticks.register('warmCompact', 20000, () => warmTick()) // C4: a big idle Claude chat compacted before its cache goes cold (settings.warmCompact)
   ticks.register('shellTick', 2000, core.shellTick, { idle: 'pause' })
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)

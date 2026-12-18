@@ -513,6 +513,8 @@ export const GATES: Record<string, Gate> = {
   sourceGuess: { who: 'from', agent: 'own', remote: 'answer', read: true },
   speakSum: { who: 'from', agent: { no: "have Laki AI sum up an answer to read out (the talk pill's conversation: it spends the user's AI money)" }, remote: 'no' },
   splitPlan: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  wsHide: { who: 'from', agent: { no: "hide a workspace from the user's sidebar" }, remote: 'full' }, // C8
+  wsShow: { who: 'from', agent: { no: "bring back a workspace the user hid" }, remote: 'full' },
   stackFold: { who: 'from', agent: { no: 'fold a stack of workspaces into one, closing their PRs (the user does, from its menu)' }, remote: 'full' }, // C7
   stackMove: { who: 'from', agent: { no: 'move a stack of workspaces onto their new bases and push them again (the user does: its next step)' }, remote: 'full' },
   state: { who: 'open', agent: 'ok', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: null } },

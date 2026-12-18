@@ -31,7 +31,7 @@ import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
 import { sayStore } from './announce'
-import { badgeOf, counted, flowWaits, heard, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
+import { badgeOf, counted, flowWaits, heard, hiddenNow, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
 import { POPUP } from '../../shared/island'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
 import { RunCode } from './MarkdownView'
@@ -693,7 +693,7 @@ export function App() {
     return () => ts.forEach(clearTimeout)
   }, [ends])
   // the Dock's count: agents waiting for you or done while you looked away, muted ones and archived workspaces aside
-  const quiet = new Set(view?.workspaces.filter(w => !heard(w)).map(w => w.id)) // muted, archived, Waiting on…
+  const quiet = new Set(view?.workspaces.filter(w => !heard(w) || hiddenNow(w, !!tabsByWs.get(w.id)?.some(t => t.status === 'waiting'), Date.now())).map(w => w.id)) // muted, archived, Waiting on…, hidden (C8)
   const needsYou = (t: TabView) => needsTab(t) && !t.muted && !quiet.has(t.workspace)
   // the Dock's count, and the menu bar's item from the same list: waiting ones first, each with what it asks
   const waits = useRef(new Map<string, string>()) // a tab's last waiting turn's text (turn events)

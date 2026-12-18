@@ -386,3 +386,4 @@ needs no bump: `settingsSet` keeps any field.
 377: MergeQueue items' group (C1: a stack in the merge queue: parent first, Move onto between, stopped as one; a child without its open parent refused)
 378: localModels (C6: Ollama's and LM Studio's models on 127.0.0.1, each with size and fits or tight; cap local.models)
 379: stackFold {ws, dry?} (C7: the stack above a workspace folded into it, all or nothing: its children's commits on its branch, their PRs closed, they archived; cap stack.fold)
+380: wsHide {ws, hours?, untilAsk?}, wsShow {ws}, Workspace.hidden (C8: out of the sidebar and its counts for some hours or until it asks; cap ws.hide)

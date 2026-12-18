@@ -538,6 +538,7 @@ export type Workspace = {
   parentBase?: string
   parentTip?: string
   parentMerged?: boolean
+  hidden?: { till?: number; untilAsk?: true } // C8: out of the sidebar until then, or until one of its tabs asks (wsHide.ts; shared/nextStep.ts hiddenNow)
   cap?: Cap // its spend cap (cap.ts): its own, {} none; unset: its agent's profile's, else its project's
   capOver?: number // when it went over its cap: its turns stopped, sends wait in its tabs' queues until you add to it or remove it
   capTold?: boolean // its 80% notice sent (for the cap as it is)
@@ -2342,7 +2343,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 379
+export const API = 380
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

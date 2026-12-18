@@ -1147,7 +1147,10 @@ aren't on it). Click a card to open the workspace; right-click it (or its ⋯ on
 *Merged*'s ⋯ archives them all (one with uncommitted changes asks first). A workspace you marked *Waiting on…* (its ⋯:
 one line, "staging deploy", "Anna's reply"; an agent's `laki wait-on`) sits in *Waiting on*, with a half-filled ring on
 its sidebar row and what it waits on in the row's hover card, out of Needs you and every count until its agent asks
-something or starts again (*Not waiting any more* ends it sooner). *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
+something or starts again (*Not waiting any more* ends it sooner). Its ⋯ › *Workspace* › *Hide* (*For an hour*, *4
+hours*, *12 hours*, *Until it asks*) takes a workspace out of the sidebar and its counts, folded under *Hidden (n)* at
+the bottom, never archived (its agents go on); it's back once its time passes or one of its agents asks you something
+(*Show in the sidebar* sooner). *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
 column) starts a workspace on it with the default agent, and the to-do goes.
 
 The Board's head switches its look (kept as you leave it): *Board* (the columns), *Map* and *Village* (*Agent map* in

@@ -132,6 +132,8 @@ export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret ||
 // bar's, the rail's, the page's badge)
 // a workspace Needs you and the counts hear from: not muted, archived or Waiting on… something
 export const heard = (w: Pick<WorkspaceView, 'muted' | 'archived' | 'waitingOn'>) => !w.muted && !w.archived && !w.waitingOn
+// C8: hidden from the sidebar now (Workspace.hidden): until its time, and with untilAsk until one of its tabs asks
+export const hiddenNow = (w: Pick<WorkspaceView, 'hidden'>, asks: boolean, now: number) => !!w.hidden && (!w.hidden.till || w.hidden.till > now) && !(w.hidden.untilAsk && asks)
 export const snoozedNow = (t: Pick<TabView, 'snoozed'>, now = Date.now()) => (t.snoozed ?? 0) > now
 export const DONE_DAY = 864e5
 export const probablyDone = (t: TabView, now = Date.now()) => t.status !== 'waiting' && !t.secret && !t.failed && !t.riskHeld && !!t.done && !!t.needAt && now - t.needAt > DONE_DAY

@@ -18,7 +18,8 @@ import { secretLabel } from '../../shared/env'
 import { api, openExternal } from './api'
 import { rollup, Glyph } from './Glyph'
 import { type Collision, spanText } from '../../shared/overlap'
-import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef } from 'react'
+import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { hiddenNow } from '../../shared/nextStep'
 import { short, prStale, prState, Avatar, PrCard, stuckTip } from './Info'
 import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Widgets'
 import { planCount } from '../../shared/todos'
@@ -783,7 +784,11 @@ export function Sidebar({ app }: { app: AppCtx }) {
   const dk = useDesktop(view)
   const listed = dk.shown(allListed)
   const onHere = new Set(dk.shown(view.projects).map(p => p.id))
-  const pins = allPins.filter(w => onHere.has(w.project))
+  // C8: hidden ones (wsHide): out of their project, pins and recents, under a Hidden group of their own, folded
+  const hid = (w: WorkspaceView) => hiddenNow(w, view.tabs.some(t => t.workspace === w.id && t.status === 'waiting'), Date.now())
+  const hiddenWs = live.filter(w => w.hidden && hid(w))
+  const [hiddenOpen, setHiddenOpen] = useState(false)
+  const pins = allPins.filter(w => onHere.has(w.project) && !hid(w))
   const tree = useRef<HTMLDivElement>(null)
   useFlip(tree, '.project-ws, .needs-cards') // V18: a row that changes place glides there, within its project or Needs you
   // a stuck head's collapse: its section's top back in view (not the rows after it)
@@ -925,7 +930,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         )}
         {recent && listed.flatMap(p => [...makingRows(p, ''), ...(p.seps ?? []).flatMap(s => makingRows(p, s.id))]) /* being made: on top until it's a row */}
         {recent &&
-          recentGroups(live.filter(w => !w.pinned && inRecent(w)), lastAt, w => !!w.setup || view.tabs.some(t => t.workspace === w.id && spins(t))).map(g => {
+          recentGroups(live.filter(w => !w.pinned && inRecent(w) && !hid(w)), lastAt, w => !!w.setup || view.tabs.some(t => t.workspace === w.id && spins(t))).map(g => {
             const shut = folded.includes(`recent:${g.id}`)
             return (
               <div key={g.id} className="project recent">
@@ -941,7 +946,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
             )
           })}
         {!recent && listed.map(p => {
-          const mine = live.filter(w => w.project === p.id && !w.pinned && (find || !hidWorker(w))) // a pinned one is above, under Pinned; a worker under its lead (Show › Workers off)
+          const mine = live.filter(w => w.project === p.id && !w.pinned && (find || (!hidWorker(w) && !hid(w)))) // a pinned one is above, under Pinned; a worker under its lead (Show › Workers off); a hidden one under Hidden
           const hits = find && mine.filter(shows) // filtering: only those, folded or not, without the seps
           if (hits && !hits.length) return null
           if (!hits && settings.hideEmpty === true && !mine.length && ws?.project !== p.id && !making.some(m => m.project === p.id)) return null // Show › Empty projects off: one with no rows here
@@ -1012,6 +1017,18 @@ export function Sidebar({ app }: { app: AppCtx }) {
           </div>
           )
         })}
+        {!find && hiddenWs.length > 0 && (
+          <div className="project hidden-group">
+            <div className="project-head" role="treeitem" aria-level={1} aria-expanded={hiddenOpen} aria-label={`Hidden, ${hiddenWs.length}`} tabIndex={-1} onClick={() => setHiddenOpen(o => !o)}>
+              <span className="project-chev">
+                <Icon name={hiddenOpen ? 'chevron' : 'chevronRight'} size={12} />
+              </span>
+              <span className="project-name">Hidden</span>
+              <span className="project-count">{hiddenWs.length}</span>
+            </div>
+            <Fold open={hiddenOpen}>{shown => <div className="project-ws" role="group">{shown && hiddenWs.map(w => wsRow(w, true))}</div>}</Fold>
+          </div>
+        )}
         {!listed.length &&
           (railKind === 'projects' || !rail || find ? (
             <div className="empty-side muted">Open a folder (⌘O) or drop one here.</div>
