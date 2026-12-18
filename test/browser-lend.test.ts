@@ -2,7 +2,7 @@
 // agent: in the view, in the workspace's log, and laki browser's URLs let through to that site alone until it's taken back
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fresh } from './helpers.ts'
+import { connect, fresh, sleep, until } from './helpers.ts'
 import { LEND_GRACE, lendNav, lendStep } from '../src/main/guards.ts'
 
 test("a lent Browsers tab: its site's URLs let through for that workspace alone, said in its log; taken back: localhost only again", async t => {
@@ -55,4 +55,47 @@ test('S57: a lent tab keeps to its site: a history step off it is refused, a nav
   const text = JSON.stringify(await rig.rpc('logs', { key: `ws:${a.id}` }))
   assert.match(text, /the lent Browsers tab \(https:\/\/staging\.example\.com\) went back: the agent's step went to https:\/\/evil\.example\.net/)
   assert.doesNotMatch(text, /steal/, 'the origin only')
+})
+
+// S61: a lend ends on its own: for a turn, as its agent's turn ends; for a time, past it (each op moves it on); each op
+// on it a line in the workspace's log, a fill's text never; main lets go at the next op (lent: false)
+test("S61: a lend for a turn goes back as its agent's turn ends; one for a time past it, an op moving it; each op a log line without what was typed", async t => {
+  const rig = await fresh(t, { env: { LAKI_LEND_MS: '1500', LAKI_SNOOZE_MS: '200' } })
+  await rig.rpc('settingsSet', { devMode: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lent-turn' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  const lent = async () => (await rig.rpc('state')).lends?.find((l: any) => l.ws === ws.id)
+  const logOf = async () => JSON.stringify(await rig.rpc('logs', { key: `ws:${ws.id}` }))
+  await rig.rpc('browserLend', { ws: ws.id, on: true, url: 'https://staging.example.com/', browser: 'b1' })
+  assert.equal((await lent()).until, 'turn', 'the default')
+  await rig.rpc('send', { target: tab.id, text: 'hi' })
+  await until(async () => !(await lent()), 'gone as its turn ended')
+  assert.match(await logOf(), /the lent Browsers tab \(https:\/\/staging\.example\.com\) went back: its agent's turn ended/)
+  // for a time: an op moves it on, then it passes
+  const app = await connect(rig)
+  t.after(() => app.close())
+  app.notify('view', { tab: null, tabs: [], focused: false, browse: true })
+  const ops: any[] = []
+  const relay = setInterval(() => {
+    for (const m of app.events.splice(0)) if (m.ev === 'browse') ops.push(m), app.call('browseDone', { id: m.req, ok: true, result: { url: 'https://staging.example.com/', title: '', changed: [] } })
+  }, 20)
+  t.after(() => clearInterval(relay))
+  await rig.rpc('browserLend', { ws: ws.id, on: true, url: 'https://staging.example.com/', browser: 'b1', until: 'time' })
+  const first = (await lent()).until
+  assert.equal(typeof first, 'number')
+  await sleep(700)
+  await rig.rpc('browse', { ws: ws.id, op: 'fill', selector: '#pw', text: 'hunter2-typed' })
+  assert.ok((await lent()).until >= first + 600, 'the op moved it on')
+  assert.equal(ops.at(-1).lent, true, 'main told it is lent')
+  await sleep(1000)
+  assert.ok(await lent(), 'still lent: the op moved it')
+  await until(async () => !(await lent()), 'gone past its time')
+  const text = await logOf()
+  assert.match(text, /the lent Browsers tab \(https:\/\/staging\.example\.com\): fill #pw …/)
+  assert.doesNotMatch(text, /hunter2/, "a fill's text never")
+  assert.match(text, /went back: its 30 minutes passed/)
+  await rig.rpc('browse', { ws: ws.id, op: 'click', selector: 'a' })
+  assert.equal(ops.at(-1).lent, false, 'the next op tells main it went back')
 })

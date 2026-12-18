@@ -48,3 +48,5 @@ export function riskOf(f: Facts | null, mode: GateMode): Risk | undefined {
   const why = `${WHY[kind]}${f.card && kind === 'payment' ? ': the form has card fields' : f.password && kind === 'account' ? ': the form has a password field' : ''}`
   return { kind, what: f.label ? `"${f.label.slice(0, 60)}"` : `a ${f.tag}`, why }
 }
+// an op in a line (the live frame's caption, a lent tab's log: S61): its op and what it's on; a fill's text never shown
+export const opLine = (r: { op: string; url?: string; ref?: string; selector?: string; key?: string; text?: string }) => [r.op, r.url ?? r.ref ?? r.selector, r.op === 'fill' ? '…' : r.key ?? r.text].filter(Boolean).join(' ').slice(0, 120)

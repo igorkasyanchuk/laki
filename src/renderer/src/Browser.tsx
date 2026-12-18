@@ -42,7 +42,10 @@ function DevServers({ list, go }: { list: DevServer[]; go: (port: number) => voi
 
 // Lend to agent: this tab (your sign-ins in it) driven by one workspace's laki browser (main's browser-lend), a row while
 // it is, Take back; agents: the workspaces with an agent, to: the one it's lent to (the view's lends)
-type LendTo = { browser: string; to?: { ws: string; label: string }; agents: { ws: string; label: string }[] }
+type LendTo = { browser: string; to?: { ws: string; label: string; until?: 'turn' | 'none' | number }; agents: { ws: string; label: string }[] }
+// S61: how long a lend lasts, the menu's and the row's words
+const FOR = [['turn', 'For its turn'], ['time', 'For 30 minutes'], ['none', 'Until I take it back']] as const
+const untilSay = (u?: 'turn' | 'none' | number) => (u === 'none' ? 'until you take it back' : typeof u === 'number' ? `until ${new Date(u).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, each step moves it` : 'until its turn ends')
 export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, servers, lend, onErr }: { lend?: LendTo; onErr?: (m: string) => void; servers?: DevServer[]; onGuest?: (id: number | null) => void; url: string; hidden: boolean; onPage: (url: string, title: string) => void; onOpen: (url: string) => void; onShot?: (r: { path?: string; error?: string }) => void }) {
   const [addr, setAddr] = useState(shown(url))
   const [blank, setBlank] = useState(!shown(url)) // nothing loaded yet: the dev servers instead
@@ -135,7 +138,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
         {bridge && <IconButton icon="code" title="Developer tools (or right click › Inspect Element)" onClick={() => on(v => (v.isDevToolsOpened() ? v.closeDevTools() : v.openDevTools()))} />}
         {bridge?.browserLend && lend && (
           <button type="button" className={`small ${lend.to ? 'on' : ''}`} data-tip="Hand this tab, signed in as you, to one agent: its laki browser drives it until you take it back" onClick={e =>
-            openMenu(e, lend.agents.length ? [{ head: 'Lend this tab to' }, ...lend.agents.map(a => ({ label: a.label, icon: 'agent' as const, ...(lend.to?.ws === a.ws && { hint: '✓' }), run: () => (id => (id ? void bridge!.browserLend!(a.ws, id, lend.browser).then(ok => ok || onErr?.("It can't be lent: a website's page only"), (e: Error) => onErr?.(e.message)) : onErr?.('Nothing loaded yet')))(on(v => v.getWebContentsId()) as number | undefined) }))] : [{ head: 'No agent to lend it to: start one in a workspace' }])
+            openMenu(e, lend.agents.length ? [{ head: 'Lend this tab to' }, ...lend.agents.map(a => ({ label: a.label, icon: 'agent' as const, ...(lend.to?.ws === a.ws && { hint: '✓' }), items: FOR.map(([until, label]) => ({ label, run: () => (id => (id ? void bridge!.browserLend!(a.ws, id, lend.browser, until).then(ok => ok || onErr?.("It can't be lent: a website's page only"), (e: Error) => onErr?.(e.message)) : onErr?.('Nothing loaded yet')))(on(v => v.getWebContentsId()) as number | undefined) })) }))] : [{ head: 'No agent to lend it to: start one in a workspace' }])
           }>
             {lend.to ? 'Lent' : 'Lend to agent'} ▾
           </button>
@@ -145,7 +148,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
       {menu}
       {lend?.to && (
         <div className="web-lent small" role="status">
-          <span className="grow">{lend.to.label} is using this tab</span>
+          <span className="grow">{lend.to.label} is using this tab {untilSay(lend.to.until)}</span>
           <button type="button" className="small" onClick={() => void bridge?.browserLend?.(lend.to!.ws, null, lend.browser).catch((e: Error) => onErr?.(e.message))}>Take back</button>
         </div>
       )}

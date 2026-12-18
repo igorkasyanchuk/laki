@@ -39,6 +39,12 @@ S57: main keeps the lent site's origin (`Lent`: its op running, `busy`, and when
 history step) and refuse one of another origin (guards.ts `lendStep`); a `did-navigate` off the site while an op runs
 or within `LEND_GRACE` (5 s) of its end is the agent's: the lend ends (`lendNav` `end`, `browserLend` with `tried`,
 logged with the origin it went to); later it's yours and the site moves with you (`move`).
+S61: a lend has an end (`Lend.until`): `turn` (the default; main.ts adds `lendTurnEnd` to core's `turnEnds`), a time
+`LEND_MS` (30 minutes) on that each op moves on (checked by `snoozeTick`'s `lendTick` and before each op, `lendDue`), or
+`none` (Take back only); the menu's three items per agent (Browser.tsx `FOR`), the row says which. `lendEnd` logs *went
+back: <why>* and changes the view; main lets go at the next op, which carries the daemon's `lent` (false: it throws, its
+debugger detached as Take back does). Each op on a lent tab is a line in the workspace's log (shared/browserRisk.ts
+`opLine`: a fill's text never). `test/browser-lend.test.ts`.
 
 **Run in background** (`Reader.tsx`): while a Claude Code tab's turn runs and its last step is `Bash`, the working row's
 *Run in background (⌃B)* and ⌃B in its box send `\x02` to its terminal (`api.keys`), as Claude Code's own key.

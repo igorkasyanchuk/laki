@@ -8,7 +8,7 @@ import { CERT, type CertAsk } from '../shared/cert.ts'
 import { dataDir } from '../shared/conn.ts'
 import { join } from 'node:path'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
-import { FACTS, type GateMode, RISKY, riskOf } from '../shared/browserRisk.ts'
+import { FACTS, type GateMode, opLine, RISKY, riskOf } from '../shared/browserRisk.ts'
 import { isRef, REF_ATTR, refGone, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
 import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, secretKind, selCands } from '../shared/browserRecord.ts'
@@ -20,7 +20,7 @@ import { trusted, win } from './index.ts'
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { gate?: GateMode; allow?: boolean; trust?: string /* a certificate's key you trusted on the card */; ws: string; home: string; op: string; url?: string; selector?: string; ref?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
+type Browse = { gate?: GateMode; allow?: boolean; trust?: string /* a certificate's key you trusted on the card */; ws: string; home: string; op: string; url?: string; selector?: string; ref?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean; lent?: boolean /* S61: the daemon's lend for its workspace (false: ended there) */ } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
@@ -98,6 +98,8 @@ function agentTab(a: AgentWin) {
 ipcMain.handle('browse', async (e, r: Browse) => {
   if (e.sender !== win?.webContents) throw new Error('not the app window')
   const lend = lent.get(r.ws)
+  // S61: the daemon's lend ended (its turn, its time) and said so with this op (lent false): let go here too
+  if (lend && r.lent === false) throw (lent.delete(r.ws), letGo(lend.wc), new Error('the lent Browsers tab went back to the user: laki browser opens localhost again'))
   if (lend && !lend.wc.isDestroyed()) return lentOp(lend, r)
   if (agentWins.get(r.ws)?.held) throw new Error('the user has the page (Take over in Laki): try again once they give it back')
   let a = agentWins.get(r.ws)
@@ -125,7 +127,6 @@ ipcMain.handle('browse', async (e, r: Browse) => {
 // numbers blurred first (a style of its own, gone after); nothing kept here. Take over (agent-hold): the window shown
 // for you, ops refused until Give back or you close it
 const MASK = 'input[type=password], input[autocomplete^="cc-"], input[name*="card" i], input[name*="cvc" i], input[name*="cvv" i] { filter: blur(8px) !important; }'
-const opLine = (r: Browse) => [r.op, r.url ?? r.ref ?? r.selector, r.op === 'fill' ? '…' : r.key ?? r.text].filter(Boolean).join(' ').slice(0, 120) // a fill's text: not shown
 async function frame(a: AgentWin, r: Browse, failed = false) {
   const w = a.tabs[a.at]
   if (!w || w.isDestroyed() || !win) return
@@ -485,8 +486,8 @@ type Lent = { wc: Electron.WebContents; origin: string; busy: number; opEnd: num
 const lent = new Map<string, Lent>() // by the agent's workspace
 // taken back: its DevTools protocol session (a snapshot's) let go, so its own DevTools open again
 const letGo = (wc: Electron.WebContents) => { try { if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach() } catch {} }
-const lendSay = (ws: string, on: boolean, url = '', browser = '', tried = '') => void rpc('browserLend', { ws, on, url, browser, ...(tried && { tried }) }).catch((e: Error) => console.error(`browserLend: ${e.message}`))
-ipcMain.handle('browser-lend', (e, ws: unknown, id: unknown, browser: unknown) => {
+const lendSay = (ws: string, on: boolean, url = '', browser = '', tried = '', until?: unknown) => void rpc('browserLend', { ws, on, url, browser, ...(tried && { tried }), ...(typeof until === 'string' && { until }) }).catch((e: Error) => console.error(`browserLend: ${e.message}`))
+ipcMain.handle('browser-lend', (e, ws: unknown, id: unknown, browser: unknown, until: unknown) => {
   if (e.sender !== win?.webContents || typeof ws !== 'string') return false
   for (const [w, l] of lent) if (w === ws || l.wc.id === id) lent.delete(w), letGo(l.wc), w !== ws && lendSay(w, false)
   if (typeof id !== 'number') return lendSay(ws, false), true // taken back
@@ -495,7 +496,7 @@ ipcMain.handle('browser-lend', (e, ws: unknown, id: unknown, browser: unknown) =
   const l: Lent = { wc, origin: new URL(wc.getURL()).origin, busy: 0, opEnd: 0 }
   lent.set(ws, l)
   const by = typeof browser === 'string' ? browser : ''
-  lendSay(ws, true, wc.getURL(), by)
+  lendSay(ws, true, wc.getURL(), by, '', until) // S61: until its turn ends, 30 minutes (each op moves it) or you take it back
   wc.on('did-navigate', (_e, u) => {
     if (lent.get(ws) !== l) return
     const how = lendNav(l, u)

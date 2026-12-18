@@ -6,6 +6,7 @@ import type { GateMode } from '../shared/browserRisk.ts'
 import { isRef } from '../shared/browserSnap.ts'
 import { keyEvent, VIEWPORTS, viewportOf } from '../shared/types.ts'
 import { broadcast, changed, clients, findWs, q, state, wsLog } from './core.ts'
+import { opLine } from '../shared/browserRisk.ts'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flowSteps, REC_OPS, slotOf, slotsIn } from '../shared/browserRecord.ts'
@@ -48,6 +49,7 @@ export async function browse(p: BrowseIn) {
   // a path is on the workspace's $PORT, localhost:3000 gets its http://
   const full = (u?: string) => (!u ? undefined : u.startsWith('/') ? `http://localhost:${ws.port}${u}` : /^https?:\/\//.test(u) ? u : `http://${u}`)
   const url = full(p.url?.trim())
+  lendDue(ws.id)
   const lend = lends.get(ws.id) // a Browsers tab you lent it: that site's pages too
   if (url && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(url) && !(lend && originOf(url) === lend.origin)) throw new Error(lend ? `the lent tab stays on ${lend.origin}, not ${url}` : `the agent browser opens this Mac's localhost only, not ${url}`)
   // --expect-url: the page the op is meant for; main refuses it, nothing done, when the browser is elsewhere
@@ -60,8 +62,13 @@ export async function browse(p: BrowseIn) {
   const r = await new Promise<{ ok: boolean; result?: any; error?: string }>(done => {
     const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "the agent browser didn't answer in 30 s" })), 30000)
     browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
-    host.send({ ev: 'browse', req: id, ws: ws.id, home: `http://localhost:${ws.port}/`, op: p.op, url, trust: p.trust, selector, ref, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
+    host.send({ ev: 'browse', req: id, ws: ws.id, lent: !!lend, home: `http://localhost:${ws.port}/`, op: p.op, url, trust: p.trust, selector, ref, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
   })
+  // S61: an op on a lent tab: a line in the workspace's log (a fill's text never), and a lend for 30 minutes moves on
+  if (lend && lends.get(ws.id) === lend) {
+    wsLog(ws, `the lent Browsers tab (${lend.origin}): ${opLine({ ...p, selector, ref, url })}${r.ok ? '' : ` failed: ${String(r.error).slice(0, 120)}`}`)
+    if (typeof lend.until === 'number') (lend.until = Date.now() + LEND_MS), changed()
+  }
   if (!r.ok) throw new Error(r.error || 'the agent browser failed')
   if (p.op !== 'screenshot') return r.result
   return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png', ws: ws.id }), ...(r.result.viewport && { viewport: r.result.viewport }) }
@@ -137,12 +144,14 @@ export function browserFlowSave(p: { ws: string; steps: unknown; name?: unknown 
 
 // Lend to agent (main's browser-lend, a Browsers page's toolbar): which workspace's agent drives which Browsers tab, on
 // which site, while the app runs; said in the workspace's log, in the view (View.lends: the page's row, Take back)
-export type Lend = { origin: string; browser: string; at: number }
+// S61: until: 'turn' (the default: its agent's turn ends), a time (LEND_MS on, each op moves it) or 'none' (till Take back)
+export type Lend = { origin: string; browser: string; at: number; until: 'turn' | 'none' | number }
+export const LEND_MS = Number(process.env.LAKI_LEND_MS) || 30 * 60e3 // tests' shorter
 // ponytail: kept while the daemon runs: after the app's relaunch a stale row's Take back clears it (main, which no longer
 // has the tab, refuses that site on its own windows anyway)
 export const lends = new Map<string, Lend>() // by the agent's workspace
 const originOf = (u: string) => { try { return new URL(u).origin } catch { return '' } }
-export function browserLend(p: { ws?: unknown; on?: unknown; url?: unknown; browser?: unknown; tried?: unknown }) {
+export function browserLend(p: { ws?: unknown; on?: unknown; url?: unknown; browser?: unknown; tried?: unknown; until?: unknown }) {
   const ws = findWs(String(p.ws ?? ''))
   const was = lends.get(ws.id)
   if (p.on !== true) {
@@ -153,9 +162,21 @@ export function browserLend(p: { ws?: unknown; on?: unknown; url?: unknown; brow
   }
   const origin = originOf(String(p.url ?? ''))
   if (!/^https?:/.test(origin)) throw new Error('a lent tab: a website')
-  lends.set(ws.id, { origin, browser: typeof p.browser === 'string' ? p.browser : (was?.browser ?? ''), at: was?.at ?? Date.now() })
+  const until = p.until === 'none' ? 'none' : p.until === 'time' ? Date.now() + LEND_MS : p.until === 'turn' ? 'turn' : (was?.until ?? 'turn') // a lend again names it; you going elsewhere keeps it
+  lends.set(ws.id, { origin, browser: typeof p.browser === 'string' ? p.browser : (was?.browser ?? ''), at: was?.at ?? Date.now(), until })
   if (was?.origin !== origin) wsLog(ws, `lent a signed-in Browsers tab: ${origin} (laki browser drives it until it's taken back)`)
   changed()
   return { ok: true }
 }
 export const lendsView = () => [...lends].map(([ws, l]) => ({ ws, ...l }))
+// S61: a lend that ended on its own: gone from the record, said in the log; main lets go at the next op (lent false)
+export function lendEnd(ws: string, why: string) {
+  const l = lends.get(ws)
+  if (!l) return
+  lends.delete(ws)
+  wsLog({ id: ws }, `the lent Browsers tab (${l.origin}) went back: ${why}`)
+  changed()
+}
+const lendDue = (ws: string, now = Date.now()) => (l => typeof l?.until === 'number' && l.until <= now && lendEnd(ws, 'its 30 minutes passed'))(lends.get(ws))
+export const lendTick = () => [...lends.keys()].forEach(ws => lendDue(ws))
+export const lendTurnEnd = (tab: { kind: string; workspace: string }) => tab.kind === 'agent' && lends.get(tab.workspace)?.until === 'turn' && lendEnd(tab.workspace, "its agent's turn ended") // main.ts: core's turnEnds

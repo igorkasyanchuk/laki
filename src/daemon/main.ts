@@ -109,7 +109,7 @@ import { handoff } from './handoff.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
 import { wakeDismiss, wakeMark } from './wakeOffer.ts'
-import { browserLend } from './browse.ts'
+import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
@@ -1642,6 +1642,7 @@ slackMod.slackHooks.call = (method, p) => {
 }
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
+core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back as it ends
 // M12, M14: a reply in a card's thread: a held turn's Keep, or an ask's no with its words (Slack's gate, as its every call's)
 slackMod.slackHooks.card = (channel, ts) => {
   const a = phoneMod.askOfSlack(channel, ts)
@@ -2381,7 +2382,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
       const shown = [...core.clients].filter(c => c.view?.shown !== false)
       return !shown.length || (away() && !shown.some(c => c.remote))
     })
-  ticks.register('snoozeTick', 60000, () => core.snoozeTick(), { idle: 'keep' }) // Needs you's snoozes, back on time
+  ticks.register('snoozeTick', Number(process.env.LAKI_SNOOZE_MS) || 60000, () => (core.snoozeTick(), lendTick()), { idle: 'keep' }) // Needs you's snoozes, back on time; S61: a lent Browsers tab past its 30 minutes
   ticks.register('laterTick', Number(process.env.LAKI_LATER_MS) || 30_000, () => laterMod.laterTick(), { idle: 'keep' }) // Send later's due messages (later.ts)
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes

@@ -136,7 +136,7 @@ export function bodyOf(app: AppCtx) {
   const lendOf = (browser: string) => {
     const agents = live.filter(w => w.browser === undefined && !w.term).flatMap(w => (t => (t ? [{ ws: w.id, label: `${t.name} · ${wsName(w)}` }] : []))(view.tabs.find(t => t.workspace === w.id && t.kind === 'agent')))
     const l = view.lends?.find(x => x.browser === browser)
-    return { browser, agents, ...(l && { to: agents.find(a => a.ws === l.ws) ?? { ws: l.ws, label: l.ws } }) }
+    return { browser, agents, ...(l && { to: { ...(agents.find(a => a.ws === l.ws) ?? { ws: l.ws, label: l.ws }), until: l.until } }) }
   }
   return (
         <div className={`body${!narrow && (settings.panelAt === 'bottom' || settings.panelAt === 'auto') ? ` panel-${settings.panelAt}` : ''}`} style={{ '--panel-h': `${load('laki.panelH', PANEL_H)}px` } as CSSProperties}>

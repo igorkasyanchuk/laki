@@ -91,7 +91,7 @@ contextBridge.exposeInMainWorld('laki', {
   update: (op: 'state' | 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass'): Promise<object | null> => ipcRenderer.invoke('update', op),
   updateAuto: (on: boolean, days?: number, proxy?: string) => ipcRenderer.send('update-auto', on, days, proxy),
   agentHold: (ws: string, on: boolean): Promise<boolean> => ipcRenderer.invoke('agent-hold', ws, on), // #1: Take over, Give back
-  browserLend: (ws: string, id: number | null, browser: string): Promise<boolean> => ipcRenderer.invoke('browser-lend', ws, id, browser), // Lend to agent (null: Take back)
+  browserLend: (ws: string, id: number | null, browser: string, until?: 'turn' | 'time' | 'none'): Promise<boolean> => ipcRenderer.invoke('browser-lend', ws, id, browser, until), // Lend to agent (null: Take back; S61: until its turn ends, 30 minutes, or Take back)
   agentRecord: (ws: string, on: boolean): Promise<{ n?: number; steps?: object[] } | undefined> => ipcRenderer.invoke('agent-record', ws, on), // A7: Record in Take over
   onAgentFrame: (cb: (f: object) => void) => {
     const f = (_e: unknown, x: object) => cb(x)
