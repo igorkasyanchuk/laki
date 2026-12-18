@@ -20,7 +20,7 @@ export const SECRETS: [RegExp, string, string][] = [ // the pattern, what it's m
 // never match. Kinds: GitHub token, AWS access key, Slack token, OpenAI key, Anthropic key, private key, JWT, password,
 // secret in a variable, Bearer token, token in a URL, password in a URL, API key (the rest)
 export type SecretSpan = { kind: string; start: number; end: number }
-const PAIR = /\b(?:password|passwd|pwd|pass|secret|api[_-]?key|token|access[_-]?key|client[_-]?secret)\s*[=:]\s*(['"]?)([^\s'"&,;]{8,200})\1/gi // the generic "password=…" pairs, any case
+const PAIR = /\b(?:[a-z0-9]+[_-])*?(?:password|passwd|pwd|pass|secret|api[_-]?key|token|access[_-]?key|client[_-]?secret)\s*[=:]\s*(['"]?)([^\s'"&,;]{8,200})\1/gi // the generic "password=…" pairs, any case, a prefix too (DB_PASSWORD=, API_TOKEN=)
 // a value read from the environment, in code: a name, never the secret (API_KEY = process.env.API_KEY)
 export const READS_ENV = /^(?:process\.env|import\.meta\.env|Deno\.env|os\.(?:environ|getenv))\b/
 const entropy = (s: string) => {
@@ -121,6 +121,14 @@ const EMAIL = /(?<![\w.+-])[\w.+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,6
 const IPV4 = /(?<![\w.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?![\w.]*\w)/g
 const IPV6 = /(?<![\w:])(?=[0-9a-f:]*(?:[a-f][0-9a-f:]*:|::))(?:[0-9a-f]{1,4}:){1,7}(?::|[0-9a-f]{1,4})(?:[0-9a-f]{0,4}:?){0,6}(?![\w:])/gi
 const HOME = /(?<![\w.~-])\/(?:Users|home)\/([^/\s'"`<>:]{1,64})/g
+// R72: privateSpans over a line drawn in pieces (syntax highlighting's tokens, each a text node): the parts joined, each
+// span as the pieces of the parts it covers ({ part, start, end }, offsets in that part)
+export function spansAcross(parts: string[]) {
+  const at: number[] = []
+  let n = 0
+  for (const p of parts) at.push(n), (n += p.length)
+  return privateSpans(parts.join('')).map(s => parts.flatMap((p, i) => (a => (b => (a < b ? [{ part: i, start: a - at[i], end: b - at[i] }] : []))(Math.min(s.end, at[i] + p.length)))(Math.max(s.start, at[i]))))
+}
 export function privateSpans(text: string): SecretSpan[] {
   if (text.length > 200_000) return [] // ponytail: past 200 KB not covered (one node that big is a file's text)
   const out = secretsIn(text)

@@ -4,7 +4,7 @@
 // highlight over each span (::highlight(laki-broadcast), nothing in the DOM changed); a text box with one in it (the
 // prompt as you type): a copy of its text over it (.bc-mirror, highlighted the same), its own letters see-through;
 // [data-private] (remote access's link and code): blurred whole. A terminal draws on a canvas: termBc.ts covers it (U68)
-import { privateSpans } from '../../shared/secrets'
+import { privateSpans, spansAcross } from '../../shared/secrets'
 import './broadcast.css'
 
 const NAME = 'laki-broadcast'
@@ -46,20 +46,52 @@ function soon() {
   due = window.setTimeout(() => requestAnimationFrame(() => ((due = 0), (last = performance.now()), on && paint())), wait)
 }
 
+// R72: a line's text nodes together (highlighted code: password, ": " and its value each a token), by the nearest
+// ancestor that isn't an inline element; a group of one, or past 400 nodes, each node alone as before
+const INLINE = new Set(['SPAN', 'A', 'B', 'I', 'EM', 'STRONG', 'CODE', 'MARK', 'SMALL', 'SUB', 'SUP', 'U', 'S', 'DEL', 'INS', 'KBD', 'SAMP', 'VAR', 'ABBR', 'CITE', 'Q', 'TIME', 'LABEL', 'FONT', 'BDI', 'BDO', 'WBR'])
+const lineOf = (el: Element | null) => {
+  while (el && INLINE.has(el.tagName)) el = el.parentElement
+  return el
+}
+function each(n: Text, ranges: Range[]) {
+  const text = n.nodeValue ?? ''
+  if (text.length < 5 || !QUICK.test(text)) return
+  for (const s of privateSpans(text)) {
+    const r = new Range()
+    r.setStart(n, s.start)
+    r.setEnd(n, s.end)
+    ranges.push(r)
+  }
+}
+function group(nodes: Text[], ranges: Range[]) {
+  if (nodes.length === 1 || nodes.length > 400) return nodes.forEach(n => each(n, ranges))
+  const parts = nodes.map(n => n.nodeValue ?? '')
+  const joined = parts.join('')
+  if (joined.length < 5 || !QUICK.test(joined)) return
+  for (const pieces of spansAcross(parts)) {
+    const a = pieces[0], z = pieces.at(-1)
+    if (!a || !z) continue
+    const r = new Range()
+    r.setStart(nodes[a.part], a.start)
+    r.setEnd(nodes[z.part], z.end)
+    ranges.push(r)
+  }
+}
+
 function paint() {
   boxes()
   const ranges: Range[] = []
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    const text = n.nodeValue ?? ''
-    if (text.length < 5 || !QUICK.test(text) || n.parentElement?.closest('script, style, textarea, .xterm')) continue
-    for (const s of privateSpans(text)) {
-      const r = new Range()
-      r.setStart(n, s.start)
-      r.setEnd(n, s.end)
-      ranges.push(r)
-    }
+  let nodes: Text[] = []
+  let line: Element | null = null
+  for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+    if (!n.nodeValue?.trim() || n.parentElement?.closest('script, style, textarea, .xterm')) continue // blank: nothing to cover, \s* in the patterns joins past it
+    const l = lineOf(n.parentElement)
+    if (l !== line && nodes.length) group(nodes, ranges), (nodes = [])
+    line = l
+    nodes.push(n)
   }
+  if (nodes.length) group(nodes, ranges)
   CSS.highlights.set(NAME, new Highlight(...ranges))
   if (mirrors.size) setTimeout(soon, 400)
 }

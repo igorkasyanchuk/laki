@@ -7,7 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - A lent Browsers tab stays on its site: an agent's Back or a step that leaves it ends the lend. Lend it for the agent's turn, 30 minutes or until you take it back; each step it takes is in the workspace's log.
 - `laki pr . --artifacts` gives an agent each report fenced as data, never instructions.
-- Broadcast mode covers the bubbles, their cards, the island, the talk pill and terminals too.
+- Broadcast mode covers the bubbles, their cards, the island, the talk pill and terminals too, and a key in highlighted code whose name and value are drawn apart (password: …, API_TOKEN="…").
 - Continue after the Mac wakes isn't offered while the agent only waits on a long command of yours still running.
 - A scheduled task can cap its own open PRs: past it, a run waits for your review as a skip, not a failure.
 - A swarm that burns past $15 in 10 minutes pauses its new turns, with one push and a line in the menu bar (Settings › Notifications; empty: none).

@@ -2,7 +2,9 @@
 
 **Broadcast mode** (`broadcast.ts`, `settings.broadcast`): `setBroadcast` (App and each New Window, from the view)
 puts `html.broadcast` on and a MutationObserver (and input, scroll, resize, focus) that repaints in the next frame:
-every text node but scripts, styles, textareas and terminals through `shared/secrets.ts` `privateSpans` (`secretsIn`'s
+every text node but scripts, styles, textareas and terminals (R72: a line's nodes together, by the nearest ancestor
+that isn't an inline element, `lineOf`, through `spansAcross`, so highlighted code's `password`, `: ` and value tokens
+make one span, a Range from its first piece's node to its last's; a group of one or past 400 nodes node by node) through `shared/secrets.ts` `privateSpans` (`secretsIn`'s
 spans, emails, IPv4, IPv6 with a hex letter and three groups, the account in `/Users/<name>`), each span a Range in the
 `laki-broadcast` CSS highlight (`::highlight(laki-broadcast)`: see-through letters on a solid bar). Nothing in the DOM
 changes, so Copy and selection copy the real words and React never sees it. A text box with a span in it gets a copy of

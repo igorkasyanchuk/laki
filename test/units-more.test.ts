@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
+import { spansAcross } from '../src/shared/secrets.ts'
 import { createServer } from 'node:http'
 import { createServer as createUnixServer } from 'node:net'
 import { test } from 'node:test'
@@ -2777,4 +2778,14 @@ test('V44: a selection’s pill shows the quick replies it has room for, the res
   assert.deepEqual(pillSplit(q, 800), { show: [1, 2, 3], more: [4, 5, 6] })
   assert.deepEqual(pillSplit(q.slice(0, 5), 1200), { show: [1, 2, 3, 4, 5], more: [] })
   assert.deepEqual([pillUp(100, 2, 600), pillUp(540, 2, 600)], [false, true])
+})
+
+// R72: a secret drawn in pieces (syntax highlighting's tokens): privateSpans over the joined line, each span as the
+// pieces of the parts it covers
+test('R72 spansAcross: a value in its own token, a quoted one after its name, plain prose none', () => {
+  assert.deepEqual(spansAcross(['password', ': ', 'q8Zr2LmX9vTp4KsW7nBc']), [[{ part: 2, start: 0, end: 20 }]])
+  const v = 'value-that-looks-like-no-real-one-123'
+  assert.deepEqual(spansAcross(['API_TOKEN', '=', '"', v, '"']), [[{ part: 3, start: 0, end: v.length }]], 'the value only, not its quotes')
+  assert.deepEqual(spansAcross(['const ', 'x', ' = ', 'items', '.length']), [])
+  assert.deepEqual(spansAcross(['mail ', 'ada@exam', 'ple.com', ' today']), [[{ part: 1, start: 0, end: 8 }, { part: 2, start: 0, end: 7 }]], 'one span over two parts')
 })
