@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:f
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { ptySock } from '../ptyhost/proto.ts'
-import { type Agent, isAccountAgent, isAgent, netList, type Tab, type Workspace } from '../shared/types.ts'
+import { type Agent, isAccountAgent, isAgent, netList, netPorts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { bwrapArgv, ownBoxOn, type WrapIn, wrapProfile, wrapRefused } from '../shared/wrap.ts'
 import { accountEnv, accountFor } from './accounts.ts'
@@ -119,6 +119,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
     allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), secretsDirOf(ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), keysDir(tab.id), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p && !p.kind && p.git !== false && p.path !== ws.path ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there (S34: a repo's alone: No project's path is every one of its workspaces'); its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
     net: presetOf(tab)?.net,
+    ...(presetOf(tab)?.net === 'list' && !linux && (np => np.length > 0 && { ports: [daemonPort, proxyPort(), ws.port, ...np].filter((p): p is number => typeof p === 'number' && p > 0) })(netPorts(netList(f => existsSync(join(ws.path, f)), tab.preset ?? '', state.projects.find(p => p.id === ws.project)?.netAllow)))), // F41: a list that names localhost:<port>: those, never this Mac's every port
     skills: shareOn() ? skillsShared(tab.preset ?? '').map(s => realOf(s.path)) : [], // #5: Share my skills' folders (another agent's: denied otherwise)
     ptySock: realOf(ptySock()),
   }

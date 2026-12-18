@@ -715,7 +715,7 @@ function Boxed({ t, unbox, netAllow }: { t: TabView; unbox: (t: TabView) => void
       <span className="muted small" title={b.why}>
         {b.wrap ? 'The wrapper sandbox refused' : 'The sandbox stopped'} {b.host ? <code>{b.host}</code> : b.cmd ? <code>{b.cmd}</code> : 'a command'}
       </span>
-      {b.host && netAllow && <button onClick={() => netAllow(t, b.host!)}>Allow this domain in this project</button>}
+      {b.host && netAllow && <button data-tip="Every port of it: a list entry like localhost:3000 is that port only (macOS)" onClick={() => netAllow(t, b.host!)}>Allow this domain in this project, any port</button>}
       <button onClick={() => unbox(t)}>{b.wrap ? 'Restart without the wrapper' : 'Restart without sandbox'}</button>
     </div>
   )

@@ -30,7 +30,7 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
   type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permInArgs,
-  PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
+  PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
@@ -1886,7 +1886,7 @@ export function projectNetAllow(p: { project?: unknown; host?: unknown; rm?: unk
   const proj = state.projects.find(x => x.id === String(p.project ?? ''))
   if (!proj) throw new Error(`no project ${String(p.project ?? '')}`)
   const host = String(p.host ?? '').trim().toLowerCase()
-  if (!NET_HOST.test(host)) throw new Error(`a host's name (example.com, *.example.com): ${host || 'none'}`)
+  if (!netEntryOk(host)) throw new Error(`a host's name (example.com, *.example.com, localhost:3000): ${host || 'none'}`)
   const now = (proj.netAllow ?? []).filter(h => h !== host)
   proj.netAllow = p.rm ? now : [...now, host].slice(-200)
   if (!proj.netAllow.length) delete proj.netAllow

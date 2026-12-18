@@ -27,10 +27,17 @@ let file = ''
 let hooks: ProxyHooks = { list: () => undefined, refused: () => {} }
 const pass = new Map<string, string>()
 
-// a host on a list: the name itself, or a subdomain of a *. one (claude's wildcard); any case, a trailing dot
-export function hostOn(host: string, list: readonly string[]) {
+// a host on a list: the name itself, or a subdomain of a *. one (claude's wildcard); any case, a trailing dot. F41: an
+// entry with a port (localhost:3000) is that port only; a bare one, every port of it
+export function hostOn(host: string, list: readonly string[], port?: number) {
   const h = host.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '')
-  return !!h && list.some(x => (x.startsWith('*.') ? h.endsWith(x.slice(1).toLowerCase()) : h === x.toLowerCase()))
+  return (
+    !!h &&
+    list.some(e => {
+      const [x, p] = (m => (m ? [m[1], Number(m[2])] : [e, undefined]))(/^(.+):(\d{1,5})$/.exec(e))
+      return (p === undefined || p === port) && (x.startsWith('*.') ? h.endsWith(x.slice(1).toLowerCase()) : h === x.toLowerCase())
+    })
+  )
 }
 // the tab a request's Proxy-Authorization names, with that tab's own password, and its list; else none
 function whoOf(req: IncomingMessage) {
@@ -80,11 +87,10 @@ function tunnel(req: IncomingMessage, sock: Socket, head: Buffer, who: { tab: st
   const at = /^(\[[0-9a-f:.]+\]|[^:[\]\s]+):(\d{1,5})$/i.exec(req.url ?? '')
   if (!at) return no(sock, 400, 'Bad Request')
   // a port net.connect takes (0 or past 65535 throws in this listener: the agent never answered, the daemon's trouble)
-  // ponytail: every port of a listed host: a list is hosts only (claude's allowedDomains, NET_HOST), host:port if one matters
   const port = Number(at[2])
   if (!(port >= 1 && port <= 65535)) return no(sock, 400, 'Bad Request')
   const host = at[1].replace(/^\[|\]$/g, '')
-  if (!hostOn(host, who.list)) return hooks.refused(who.tab, host), no(sock, 403, 'Forbidden', `x-laki: ${why(host)}\r\n`)
+  if (!hostOn(host, who.list, port)) return hooks.refused(who.tab, host), no(sock, 403, 'Forbidden', `x-laki: ${why(`${host}:${port}`)}\r\n`)
   void target(host, port).then(
     addr => {
       if (sock.destroyed) return
@@ -117,9 +123,10 @@ function fetchFor(req: IncomingMessage, res: ServerResponse, who: { tab: string;
   const u = URL.canParse(req.url ?? '') ? new URL(req.url!) : undefined
   if (u?.protocol !== 'http:') return void res.writeHead(400).end('a proxy request: http://host/path, or CONNECT for https')
   const host = u.hostname.replace(/^\[|\]$/g, '')
-  if (!hostOn(host, who.list)) return hooks.refused(who.tab, host), void res.writeHead(403).end(why(host))
+  const port = Number(u.port) || 80
+  if (!hostOn(host, who.list, port)) return hooks.refused(who.tab, host), void res.writeHead(403).end(why(`${host}:${port}`))
   const { 'proxy-authorization': _a, 'proxy-connection': _c, ...headers } = req.headers
-  void target(host, Number(u.port) || 80).then(
+  void target(host, port).then(
     at => {
       if (res.destroyed) return
       const up = request(u, { method: req.method, headers, ...(at && { lookup: (_h, o, cb) => (o.all ? cb(null, [at]) : cb(null, at.address, at.family)) }) }, r => (res.writeHead(r.statusCode ?? 502, r.headers), r.pipe(res))) // at: the address checked, no second lookup

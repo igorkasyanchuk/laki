@@ -209,7 +209,7 @@ function netFile(tab: Tab, net: Net | undefined, variant: string): string | unde
   const proj = state.projects.find(p => p.id === ws?.project)
   const s = JSON.parse(readFileSync(join(localHooks.dir, variant), 'utf8'))
   const hosts = netList(f => !!ws && existsSync(join(ws.path, f)), tab.preset ?? '', proj?.netAllow)
-  s.sandbox = { ...s.sandbox, network: { ...s.sandbox?.network, allowedDomains: hosts } }
+  s.sandbox = { ...s.sandbox, network: { ...s.sandbox?.network, allowedDomains: [...new Set(hosts.map(h => h.replace(/:\d+$/, '')))] } } // F41: claude's own sandbox takes names: a host:port is its host there
   const file = join(dir, 'net', `${tab.id}.json`)
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   writeFileSync(file, JSON.stringify(s, null, 2), { mode: 0o600 })

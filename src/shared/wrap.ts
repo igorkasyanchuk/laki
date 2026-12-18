@@ -61,6 +61,7 @@ export type WrapIn = {
   denyRead?: string[] // S27: folders whose files it may not read (a consult's: other workspaces and projects), walked through as the data folder is; allowRead's inside them read back, then theirs inside those hidden again. Never one that holds the home folder or the data folder (its CLI and config there)
   skills?: string[] // Share my skills' folders (daemon/shareSkills.ts), real paths: read though another agent's folder holds them; never one in a secret or Laki's data, nor one that holds a denied folder (~, ~/.claude)
   net?: 'all' | 'list' | 'off' // list: no network but this Mac's (the daemon, Laki's proxy: daemon/netProxy.ts, its HTTPS_PROXY); all, unset: as it is
+  ports?: number[] // F41: with net list, this Mac's ports it may reach, none else (a list that names localhost:<port>): the daemon's, the proxy's, $PORT, the listed ones; unset: every one. ponytail: macOS only, bwrap shares the host's loopback as before
   sockets?: string[] // unix sockets it may reach whatever its net (a bot's laki mcp: daemon/ai.ts mcpBridge)
   ptySock?: string // the pty host's socket (proto.ts' ptySock: in the temp folder when the data folder's path is long)
 }
@@ -116,7 +117,7 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
     `(deny file-read*\n  ${reads.join('\n  ')})`,
     ...(data ? [`(deny file-read-data\n  ${reads.join('\n  ')})`] : []), // file-read* never wins over a file-read-data rule, before it or after
     ...(skills.length ? [`(allow file-read*\n  ${skills.join('\n  ')})`, `(allow file-read-data\n  ${skills.join('\n  ')})`] : []), // shared skills: after the denies, so they win
-    ...(o.net === 'list' ? ['(deny network-outbound)', '(allow network-outbound (remote ip "localhost:*"))'] : []),
+    ...(o.net === 'list' ? ['(deny network-outbound)', ...(o.ports?.length ? [...new Set(o.ports)].filter(p => Number.isInteger(p) && p > 0 && p < 65536).map(p => `(allow network-outbound (remote ip "localhost:${p}"))`) : ['(allow network-outbound (remote ip "localhost:*"))'])] : []),
     ...(o.sockets?.length ? [`(allow network-outbound\n  ${o.sockets.map(s => `(remote unix-socket ${ref(s, 'path-literal')})`).join('\n  ')})`] : []),
     ...(data ? [`(deny network-outbound (remote unix-socket ${data}))`] : []),
     ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []),

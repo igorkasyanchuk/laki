@@ -102,7 +102,7 @@ connection's process is that tab's own (callers.ts `peerOn`: lsof, up its parent
 once a connection: a password read off a sibling's env with `ps eww` is refused, 407) to a host on its list now (core's hook: `netList` as
 claude's, its project's `netAllow` read at each request, `hostOn`: the name or a `*.`'s subdomain); else 403 and its
 card (`boxed` with `host`, `wrap`: *Allow this domain in this project*, `projectNetAllow`, the user's alone, AGENT_NO).
-Any port of a listed host (a list is hosts only, `NET_HOST`); a CONNECT's port outside 1 to 65535 is 400 before
+Any port of a listed host; F41: an entry may say `host:port` (`netEntryOk`; `projectNetAllow` takes it), that port only (`hostOn`'s port), and a project's `localhost:<port>` drops `netList`'s default bare `localhost`: then the profile (macOS) allows `localhost:<p>` for the daemon's, the proxy's, `$PORT` and those ports only (WrapIn `ports`, `netPorts`), never `localhost:*`; bwrap shares the loopback as before, and claude's own `allowedDomains` gets the host alone. A CONNECT's port outside 1 to 65535 is 400 before
 `connect` (which throws there, synchronously: in the listener that was the daemon's uncaughtException), and any other
 throw of `connect` is a 502 (plain http's `new URL` refuses a bad port itself: 400). A listed name is looked up once
 (`target`: netAddr.ts' `publicAddr`, the hooks' `lookup` in tests) and refused, 403 and no card, when an address is this

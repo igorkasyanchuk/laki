@@ -152,3 +152,22 @@ test('S18: mcpBwrapArgv: secrets, Laki data and the pty socket hidden; the rest 
   const some = mcpBwrapArgv({ home: '/h', data: '/d', ptySock: '/d/pty.sock' }, p => ['/d', '/h/.ssh', '/d/pty.sock'].includes(p))
   assert.deepEqual(some, ['--die-with-parent', '--unshare-pid', '--bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/d', '--tmpfs', '/h/.ssh'])
 })
+
+// F41: a net list that names localhost:<port>: the sandbox lets those of this Mac's ports through, no other; none named:
+// every one, as before (shared/wrap.ts ports)
+test("F41: net list's localhost ports: a listed one reached, another refused; no ports: every one", { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { createServer } = await import('node:net')
+  const { wrapProfile } = await import('../src/shared/wrap.ts')
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'laki-ports-')))
+  const servers = [createServer(), createServer()]
+  await Promise.all(servers.map(s => new Promise<void>(ok => s.listen(0, '127.0.0.1', ok))))
+  t.after(() => (servers.forEach(s => s.close()), rmSync(root, { recursive: true, force: true })))
+  const [open, shut] = servers.map(s => (s.address() as { port: number }).port)
+  const reach = (ports: number[] | undefined, port: number) => {
+    const p = wrapProfile({ agent: 'gemini', worktree: root, home: root, tmp: [], net: 'list', ...(ports && { ports }) })
+    return spawnSync('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, '/usr/bin/nc', '-z', '-w', '2', '127.0.0.1', String(port)], { encoding: 'utf8' }).status === 0
+  }
+  assert.deepEqual([reach([open], open), reach([open], shut)], [true, false], 'localhost:<open> listed')
+  assert.deepEqual([reach(undefined, open), reach(undefined, shut)], [true, true], 'no port named: every one')
+  assert.ok(!wrapProfile({ agent: 'gemini', worktree: root, home: root, tmp: [], net: 'list', ports: [open] }).text.includes('localhost:*'))
+})

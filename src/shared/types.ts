@@ -162,10 +162,17 @@ const REGISTRIES: [string, string[]][] = [
   ['composer.json', ['repo.packagist.org']],
 ]
 const MODEL_HOST: Partial<Record<Agent, string[]>> = { claude: ['api.anthropic.com'], codex: ['api.openai.com', 'chatgpt.com', 'auth.openai.com'], gemini: ['antigravity.google', 'generativelanguage.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com'], grok: ['api.x.ai'] } // a wrapped one's too (netProxy.ts); OpenCode's: the provider you set up, by its card
+// F41: an entry may name a port (localhost:3000): that port only; a bare name, every port of it as before. A list with a
+// localhost:<port> of its own (and no bare localhost) drops the default localhost, so this Mac's other ports stay shut
 export function netList(has: (file: string) => boolean, agent: string, own: readonly string[] = []): string[] {
   const reg = REGISTRIES.filter(([f]) => has(f)).flatMap(([, h]) => h)
-  return [...new Set([...reg, 'github.com', 'api.github.com', ...(MODEL_HOST[agent as Agent] ?? []), 'localhost', ...own])]
+  const narrow = own.some(h => /^localhost:\d+$/i.test(h))
+  return [...new Set([...reg, 'github.com', 'api.github.com', ...(MODEL_HOST[agent as Agent] ?? []), ...(narrow ? [] : ['localhost']), ...own])]
 }
+// a list's entry: a host (NET_HOST), or host:port, a port 1 to 65535
+export const netEntryOk = (s: string) => (m => !!m && NET_HOST.test(m[1]) && (!m[2] || (+m[2] >= 1 && +m[2] <= 65535)))(/^(.+?)(?::(\d{1,5}))?$/.exec(s))
+// the localhost ports a list names, when it names some and no bare localhost (the wrapper's loopback narrowed to them)
+export const netPorts = (list: readonly string[]) => (list.some(h => h.toLowerCase() === 'localhost') ? [] : list.flatMap(h => (m => (m ? [Number(m[1])] : []))(/^localhost:(\d+)$/i.exec(h))))
 // a command the agent's sandbox stopped (the view's boxed: its card offers a restart without it, tabUnbox): claude's
 // PostToolUseFailure whose error says so (macOS's "Operation not permitted", Linux's read-only mounts, the network
 // proxy's refusal), or its ask to run a command again outside the sandbox (Bash's dangerouslyDisableSandbox).

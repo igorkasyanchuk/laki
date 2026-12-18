@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ownPorts, publicAddr, setOwnPorts } from '../src/daemon/netAddr.ts'
 import { hostOn, proxyDown, proxyDrop, proxyFor, proxyUp } from '../src/daemon/netProxy.ts'
+import { netEntryOk, netList, netPorts } from '../src/shared/types.ts'
 
 // a raw request through the proxy: its status line and what came after. then: once tunneled, sent through it; done
 // at its echo (then!), else as the proxy ends the connection
@@ -38,6 +39,16 @@ test("hostOn: the name itself or a *. one's subdomain, any case", () => {
   for (const h of ['github.com', 'GitHub.com.', 'registry.npmjs.org', 'a.b.npmjs.org', 'localhost']) assert.ok(hostOn(h, list), h)
   for (const h of ['api.github.com', 'npmjs.org', 'evilgithub.com', 'github.com.evil.example', '', '127.0.0.1']) assert.ok(!hostOn(h, list), h)
 })
+test('F41: hostOn with a port: localhost:3000 is that port only; a bare localhost, every port', () => {
+  assert.deepEqual([hostOn('localhost', ['localhost:3000'], 3000), hostOn('localhost', ['localhost:3000'], 5432)], [true, false])
+  assert.deepEqual([hostOn('localhost', ['localhost'], 3000), hostOn('localhost', ['localhost'], 5432)], [true, true])
+  assert.equal(hostOn('example.com', ['localhost:3000'], 3000), false)
+  // netList: a project's localhost:<port> drops the default localhost; netPorts: the ports the wrapper lets through
+  const list = netList(() => false, 'claude', ['localhost:3000'])
+  assert.ok(!list.includes('localhost') && list.includes('localhost:3000'))
+  assert.deepEqual([netPorts(list), netPorts(netList(() => false, 'claude', []))], [[3000], []])
+  assert.deepEqual(['localhost:3000', 'example.com', '*.example.com:443', 'localhost:0', 'localhost:70000', 'a b:1'].map(netEntryOk), [true, true, true, false, false, false])
+})
 
 test("the proxy: a tab's listed hosts only, by its own password; a refused host is told; a restart keeps the port and passwords", async t => {
   const home = mkdtempSync(join(tmpdir(), 'laki-proxy-'))
@@ -51,7 +62,7 @@ test("the proxy: a tab's listed hosts only, by its own password; a refused host 
   const port = (echo.address() as AddressInfo).port
   const webPort = (web.address() as AddressInfo).port
   const refused: string[] = []
-  const lists: Record<string, string[]> = { tab1: ['localhost', 'github.com'], tab2: ['localhost'] }
+  const lists: Record<string, string[]> = { tab1: ['localhost', 'github.com'], tab2: ['localhost'], tab3: [] }
   const hooks = { list: (tab: string) => lists[tab], refused: (tab: string, host: string) => void refused.push(`${tab} ${host}`) }
   await proxyUp(file, hooks)
   t.after(proxyDown)
@@ -64,6 +75,11 @@ test("the proxy: a tab's listed hosts only, by its own password; a refused host 
   let r = await ask(one, CONNECT(`localhost:${port}`, auth(one)), 'hi')
   assert.equal(r.status, 'HTTP/1.1 200 Connection Established')
   assert.equal(r.rest, 'hi!')
+  // F41: listed as localhost:<the echo's port>: that port, never the web server's
+  lists.tab3 = [`localhost:${port}`]
+  const three = proxyFor('tab3')
+  assert.equal((await ask(three, CONNECT(`localhost:${port}`, auth(three)), 'hey')).rest, 'hey!')
+  assert.match((await ask(three, CONNECT(`localhost:${webPort}`, auth(three)))).status, /^HTTP\/1\.1 403/)
   // a port net.connect won't take: 400, never thrown in the listener (the daemon's uncaughtException); the proxy answers on
   let thrown: unknown
   const caught = (e: unknown) => void (thrown = e)
@@ -76,7 +92,7 @@ test("the proxy: a tab's listed hosts only, by its own password; a refused host 
   // not listed: 403, and its card
   r = await ask(one, CONNECT('evil.example:443', auth(one)))
   assert.match(r.status, /^HTTP\/1\.1 403/)
-  assert.deepEqual(refused, ['tab1 evil.example'])
+  assert.deepEqual(refused, ['tab3 localhost', 'tab1 evil.example'])
   // no password, a wrong one, another tab's: 407
   for (const a of [undefined, auth(one, 'tab1', 'f'.repeat(36)), auth(one, 'tab2'), auth(two, 'tab1'), Buffer.from('nonsense').toString('base64')]) assert.match((await ask(one, CONNECT(`localhost:${port}`, a))).status, /^HTTP\/1\.1 407/, String(a))
   // plain http: listed fetched (its Proxy-Authorization not passed on), else 403
