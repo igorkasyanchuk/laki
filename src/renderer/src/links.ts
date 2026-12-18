@@ -3,7 +3,7 @@
 // About and Get started (the app menu's). They select and fill in, never start anything: a link from anywhere can't run an agent.
 export type Link =
   | { to: 'ws'; ws: string; tab?: string; file?: string; line?: number } // laki://ws/<id>/file?path=…&line=…: that file beside its tabs
-  | { to: 'new'; project?: string; prompt?: string; name?: string } // never a preset (L12): the agent and its mode are yours to pick
+  | { to: 'new'; project?: string; prompt?: string; name?: string; fromLink?: true } // never a preset (L12): the agent and its mode are yours to pick; fromLink (C9): its prompt is a link's, blank runs collapsed (the page holds Start till it's read)
   | { to: 'schedules'; project?: string; edit?: string }
   | { to: 'settings'; section?: string; spot?: string } // spot: a group's title, lit (the app menu's Check for Updates…)
   | { to: 'extension'; id: string; inspect?: boolean } // laki://settings/widgets/<id>[/inspect]: its page, or its inspector
@@ -24,6 +24,8 @@ export type Link =
   | { to: 'starters' } // laki://starters: the starter picker (New extension from a starter…); a pick makes one
   | { to: 'specs'; project: string; kind: 'spec' | 'brainstorm'; slug: string } // laki://specs/<project>/<kind>/<slug>: the Specs page on it (U25)
 
+// C9: runs of blank lines in a link's prompt as one (a long gap hides what comes after it)
+export const blankRuns = (s: string) => s.replace(/\r\n?/g, '\n').replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, '\n\n')
 const decode = (s: string) => {
   try {
     return decodeURIComponent(s)
@@ -48,7 +50,7 @@ export function parseLink(url: string): Link | null {
       if (parts[1] === 'file') return arg && q('path') ? { to: 'ws', ws: arg, file: q('path'), ...(Number(q('line')) >= 1 && { line: Math.floor(Number(q('line'))) }) } : null
       return arg ? { to: 'ws', ws: arg, tab: q('tab') } : null
     case 'new':
-      return { to: 'new', project: q('project'), prompt: q('prompt'), name: q('name') }
+      return (prompt => ({ to: 'new', project: q('project'), prompt, name: q('name'), ...(prompt && { fromLink: true as const }) }))(q('prompt') && blankRuns(q('prompt')!))
     case 'schedules':
       return { to: 'schedules', project: arg ?? q('project'), ...(q('edit') && { edit: q('edit') }) } // edit: on that task's form
     case 'settings':

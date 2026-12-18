@@ -4893,7 +4893,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 |---|---|
 | `laki://ws/<id>[?tab=<tab>]` | a workspace, or one of its tabs |
 | `laki://ws/<id>/file?path=<path>&line=<n>` | that workspace, its file beside its tabs at line n (a file of that workspace only) |
-| `laki://new?project=<id>&prompt=…&name=…` | the new-workspace page, filled in (never the agent: yours to pick; the page says the prompt came from a link) |
+| `laki://new?project=<id>&prompt=…&name=…` | the new-workspace page, filled in (never the agent: yours to pick; the page says the prompt came from a link and its length, runs of blank lines are one, and a prompt longer than its box holds Create until you scroll it to the end) |
 | `laki://schedules[/<project>]` | Scheduled tasks, filtered to a project |
 | `laki://settings[/<section>]` | Settings (`general`, `appearance`, `remote`…) |
 | `laki://board` | the Board |

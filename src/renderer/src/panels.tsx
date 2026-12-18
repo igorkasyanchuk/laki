@@ -1014,8 +1014,20 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     if (ok) await api.call('mcpConfirm', { project: p.project, keys: r.ask.map(x => ({ key: x.key, fp: x.fp })) }).catch((e: Error) => console.warn(`not kept, asked again next time: ${e.message}`))
     return ok
   }
+  // C9: a link's prompt as it came: Start held while its box scrolls and you haven't read to its end (typed by hand or
+  // short: never held)
+  const promptBox = useRef<HTMLDivElement>(null)
+  const [readTo, setReadTo] = useState({ scrolls: false, end: false })
+  const fromLink = !!initial?.linked && !!p.prompt && p.prompt === initial.prompt
+  useLayoutEffect(() => {
+    const ta = promptBox.current?.querySelector('textarea')
+    const scrolls = !!ta && ta.scrollHeight > ta.clientHeight + 2
+    setReadTo(r => (r.scrolls === scrolls ? r : { ...r, scrolls }))
+  }, [fromLink, p.prompt])
+  const unread = fromLink && readTo.scrolls && !readTo.end
+  const readEnd = (e: { target: EventTarget }) => (ta => ta instanceof HTMLTextAreaElement && ta.scrollTop + ta.clientHeight >= ta.scrollHeight - 2 && setReadTo(r => (r.end ? r : { ...r, end: true })))(e.target)
   const submit = async (tasks?: string[]) => {
-    if (busy || saving) return
+    if (busy || saving || unread) return
     if (tasks && !(await ask(`Create ${tasks.length} workspaces?`, { text: tasks.map(t => `• ${t.split('\n')[0].slice(0, 120)}`).join('\n'), ok: `Create ${tasks.length}` }))) return
     if (!(await mcpOk())) return
     setBusy(true)
@@ -1222,7 +1234,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const later = start !== undefined && isAgent(starts) && !inCs
   const label = later ? 'Schedule' : fan ? `Create ${fan.length} workspaces` : 'Create'
   const send = (
-    <button type="button" className={`nw-send ${later ? 'wide' : ''}`} aria-label={label} data-tip={`${saving ? 'Saving an image…' : later ? 'Make the workspace now, its agent at its time' : label} (⌘⏎)`} disabled={busy || saving || !p.project} onMouseDown={e => e.preventDefault()} onClick={() => void submit()}>
+    <button type="button" className={`nw-send ${later ? 'wide' : ''}`} aria-label={label} data-tip={unread ? 'Scroll its prompt to the end first: it came from a link' : `${saving ? 'Saving an image…' : later ? 'Make the workspace now, its agent at its time' : label} (⌘⏎)`} disabled={busy || saving || !p.project || unread} onMouseDown={e => e.preventDefault()} onClick={() => void submit()}>
       {busy || saving ? <span className="btn-spin" /> : later ? <span>Schedule</span> : <Icon name="arrowUp" />}
       {fan && !busy && <span className="nw-send-n">{fan.length}</span>}
     </button>
@@ -1333,6 +1345,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             </button>
           )}
         </div>
+        <div ref={promptBox} style={{ display: 'contents' }} onScrollCapture={readEnd}>
         <Composer size="hero">
           {prompting ? (
             <PromptInput
@@ -1394,6 +1407,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             </div>
           )}
         </Composer>
+        </div>
         {strayLine}
         {ag === 'claude' &&
           (m =>
@@ -1492,9 +1506,10 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             ))}
           </div>
         ))(forgeRefsIn(p.prompt))}
-        {initial?.linked && p.prompt === initial.prompt && !busy && (
+        {fromLink && !busy && (
           <p className="warn-soft small nw-linked" role="note">
-            Filled in from a link: read it before you start. The agent runs it in this project as you.
+            Filled in from a link: read it before you start. The agent runs it in this project as you.{' '}
+            <span className="muted">{unread ? `Scroll to the end · ${p.prompt!.split('\n').length} lines` : `${p.prompt!.length.toLocaleString()} characters`}</span>
           </p>
         )}
         <div className="nw-foot">

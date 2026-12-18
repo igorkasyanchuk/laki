@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A long prompt from a laki://new link keeps Create off until you scroll it to its end; blank runs in it are one line, and its length shows under the box.
 - Hide a workspace for a few hours or until its agent asks: out of the sidebar and the counts, under Hidden, never archived.
 - A workspace with others stacked on it has Fold the stack into this workspace: their commits onto its branch, their PRs closed, they archived; a conflict moves nothing.
 - Settings › Agents & profiles › Local models: the models Ollama or LM Studio serves on this Mac, whether each fits its memory, and Make a profile.

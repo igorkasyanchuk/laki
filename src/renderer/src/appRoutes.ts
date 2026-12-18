@@ -41,7 +41,7 @@ export function routeLink(link: string, view: View, o: LinkTo) {
     if (!view.projects.length) return toast('Add a project first (⌘O)')
     if (l.project && !proj(l.project)) toast(`No project ${l.project}: pick one`)
     setNewFor(proj(l.project))
-    setNewInit({ prompt: l.prompt, name: l.name, ...(l.prompt && { linked: true }) })
+    setNewInit({ prompt: l.prompt, name: l.name, ...(l.fromLink && { linked: true }) })
     setDialog('new')
   } else if (l?.to === 'schedules') setDialog({ schedules: proj(l.project) ?? '', ...(l.edit && { edit: l.edit }) })
   else if (l?.to === 'settings') setDialog(l.section && isSection(l.section) ? { section: l.section, ...(l.spot && { spot: l.spot }) } : 'settings')
