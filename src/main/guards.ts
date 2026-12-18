@@ -117,6 +117,18 @@ export const agentLocal = (u: string) => local(u.replace(/^https:/, 'http:'))
 // a website: http(s) only (not file:, javascript:, a custom scheme)
 export const web = (u: unknown): u is string => typeof u === 'string' && /^https?:\/\//.test(u)
 
+// S57: a lent Browsers tab keeps to its site (agentBrowser.ts' lent). A history step (back, forward: Electron sends no
+// will-navigate for those) only to an entry of its origin; a navigation off it while an agent's op runs or within
+// LEND_GRACE of its end was the agent's: the lend ends (`end`); later it's the user's and the site goes with them (`move`)
+export const sameSite = (u: string, here: string) => { try { return new URL(u).origin === new URL(here).origin } catch { return false } }
+export function lendStep(h: { getActiveIndex(): number; getEntryAtIndex(i: number): { url: string } | null }, step: number, here: string) {
+  const to = h.getEntryAtIndex(h.getActiveIndex() + step)?.url ?? ''
+  if (!sameSite(to, here)) throw new Error(`a lent tab stays on its site: ${to || 'no page there'}`)
+}
+export const LEND_GRACE = 5000
+export const lendNav = (l: { origin: string; busy: number; opEnd: number }, url: string, now = Date.now()): 'same' | 'end' | 'move' =>
+  sameSite(url, l.origin) ? 'same' : l.busy > 0 || now - l.opEnd < LEND_GRACE ? 'end' : 'move'
+
 export const PREVIEW = 'persist:preview' // the preview pane: starts on localhost
 export const BROWSER = 'persist:browser' // the sidebar's Browsers: any site, its sign-ins kept between runs
 export const AGENT_BROWSER = 'agent-browser' // S12: the agent browser's hidden windows: in memory, never the Preview's cookies

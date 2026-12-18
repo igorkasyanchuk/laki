@@ -3,7 +3,7 @@
 // screenshot…) through the Chrome DevTools Protocol, each one's errors, blocked loads and the changes it caused, each
 // tab's console and requests (#4: console, network); the
 // app window only asks (browse), the daemon's call through it
-import { AGENT_BROWSER, agentLocal, BROWSER, uploadsOk } from './guards.ts'
+import { AGENT_BROWSER, agentLocal, BROWSER, lendNav, lendStep, sameSite, uploadsOk } from './guards.ts'
 import { CERT, type CertAsk } from '../shared/cert.ts'
 import { dataDir } from '../shared/conn.ts'
 import { join } from 'node:path'
@@ -98,7 +98,7 @@ function agentTab(a: AgentWin) {
 ipcMain.handle('browse', async (e, r: Browse) => {
   if (e.sender !== win?.webContents) throw new Error('not the app window')
   const lend = lent.get(r.ws)
-  if (lend && !lend.isDestroyed()) return lentOp(lend, r)
+  if (lend && !lend.wc.isDestroyed()) return lentOp(lend, r)
   if (agentWins.get(r.ws)?.held) throw new Error('the user has the page (Take over in Laki): try again once they give it back')
   let a = agentWins.get(r.ws)
   if (!a) agentWins.set(r.ws, (a = { tabs: [], at: 0, errors: [], blocked: [], turn: Promise.resolve() }))
@@ -343,6 +343,7 @@ async function browseIn(entry: AgentWin, r: Browse) {
   } else if (r.op === 'back' || r.op === 'forward' || r.op === 'reload') {
     const h = wc.navigationHistory
     if (r.op === 'back' ? !h.canGoBack() : r.op === 'forward' && !h.canGoForward()) throw new Error(`no page ${r.op === 'back' ? 'before' : 'after'} this one`)
+    if (entry.lend && r.op !== 'reload') lendStep(h, r.op === 'back' ? -1 : 1, wc.getURL()) // S57: no will-navigate for a history step
     r.op === 'back' ? h.goBack() : r.op === 'forward' ? h.goForward() : wc.reload()
   } else if (r.op === 'hover' || r.op === 'drag') {
     // the element's middle (the target's too), each scrolled into sight; then the mouse, as yours would move
@@ -479,26 +480,35 @@ async function pageLog(wc: Electron.WebContents, r: Browse, url: string) {
 // until you take it back or close it: its ops (open on its own site, click, fill, read, snapshot, screenshot…) on it, the
 // risky-step check as ever; its tabs, size, logs and uploads stay yours. The daemon keeps the record (browserLend: the
 // site its URLs may go to, the workspace's log); a tab lent again goes to the new one
-const lent = new Map<string, Electron.WebContents>() // by the agent's workspace
-const sameSite = (u: string, here: string) => { try { return new URL(u).origin === new URL(here).origin } catch { return false } }
+// S57: the site it was lent on (the user's own navigations move it), its agent's op running (busy) and when one last ended
+type Lent = { wc: Electron.WebContents; origin: string; busy: number; opEnd: number }
+const lent = new Map<string, Lent>() // by the agent's workspace
 // taken back: its DevTools protocol session (a snapshot's) let go, so its own DevTools open again
 const letGo = (wc: Electron.WebContents) => { try { if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach() } catch {} }
-const lendSay = (ws: string, on: boolean, url = '', browser = '') => void rpc('browserLend', { ws, on, url, browser }).catch((e: Error) => console.error(`browserLend: ${e.message}`))
+const lendSay = (ws: string, on: boolean, url = '', browser = '', tried = '') => void rpc('browserLend', { ws, on, url, browser, ...(tried && { tried }) }).catch((e: Error) => console.error(`browserLend: ${e.message}`))
 ipcMain.handle('browser-lend', (e, ws: unknown, id: unknown, browser: unknown) => {
   if (e.sender !== win?.webContents || typeof ws !== 'string') return false
-  for (const [w, wc] of lent) if (w === ws || wc.id === id) lent.delete(w), letGo(wc), w !== ws && lendSay(w, false)
+  for (const [w, l] of lent) if (w === ws || l.wc.id === id) lent.delete(w), letGo(l.wc), w !== ws && lendSay(w, false)
   if (typeof id !== 'number') return lendSay(ws, false), true // taken back
   const wc = webContents.fromId(id)
   if (!wc || wc.getType() !== 'webview' || wc.hostWebContents !== win.webContents || wc.session !== session.fromPartition(BROWSER) || !/^https?:/.test(wc.getURL())) return false // a Browsers page's own tab, on a website
-  lent.set(ws, wc)
+  const l: Lent = { wc, origin: new URL(wc.getURL()).origin, busy: 0, opEnd: 0 }
+  lent.set(ws, l)
   const by = typeof browser === 'string' ? browser : ''
   lendSay(ws, true, wc.getURL(), by)
-  wc.on('did-navigate', (_e, u) => lent.get(ws) === wc && lendSay(ws, true, u, by)) // you went elsewhere: its site goes with you
-  wc.once('destroyed', () => lent.get(ws) === wc && (lent.delete(ws), lendSay(ws, false)))
+  wc.on('did-navigate', (_e, u) => {
+    if (lent.get(ws) !== l) return
+    const how = lendNav(l, u)
+    // S57: off its site during or right after the agent's op: the agent's doing, so the lend ends
+    if (how === 'end') return void (lent.delete(ws), letGo(wc), lendSay(ws, false, '', '', u))
+    if (how === 'move') (l.origin = new URL(u).origin), lendSay(ws, true, u, by) // you went elsewhere: its site goes with you
+  })
+  wc.once('destroyed', () => lent.get(ws) === l && (lent.delete(ws), lendSay(ws, false)))
   return true
 })
 const NOT_LENT = ['tabs', 'viewport', 'console', 'network', 'upload']
-function lentOp(wc: Electron.WebContents, r: Browse) {
+function lentOp(l: Lent, r: Browse) {
+  const wc = l.wc
   if (NOT_LENT.includes(r.op)) throw new Error(`${r.op}: not on a tab the user lent (its tabs, size, logs and files are theirs)`)
   if (r.op === 'open' && !r.url) throw new Error('browser open: which page? a lent tab opens pages of its own site only')
   if (!/^https?:/.test(wc.getURL())) throw new Error('the lent tab has no page open: the user opens one first')
@@ -507,5 +517,10 @@ function lentOp(wc: Electron.WebContents, r: Browse) {
   const site = wc.getURL()
   const stay = (ev: Electron.Event, u: string) => void (!sameSite(u, site) && (ev.preventDefault(), entry.blocked.length < 20 && entry.blocked.push(u)))
   wc.on('will-navigate', stay).on('will-redirect', stay)
-  return guarded(wc, r.leave, () => browseIn(entry, r)).finally(() => wc.isDestroyed() || wc.off('will-navigate', stay).off('will-redirect', stay))
+  l.busy++
+  return guarded(wc, r.leave, () => browseIn(entry, r)).finally(() => {
+    l.busy--
+    l.opEnd = Date.now()
+    if (!wc.isDestroyed()) wc.off('will-navigate', stay).off('will-redirect', stay)
+  })
 }

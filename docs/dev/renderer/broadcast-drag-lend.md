@@ -25,6 +25,11 @@ Browsers workspace; again as you navigate it; off as it's taken back or destroye
 URLs of that origin through for that workspace alone and logs both; `View.lends` gives the page its row (*Take back*).
 Main's `browse` runs ops on the lent webContents (`lentOp` → `browseIn`, `entry.lend`): pages of its own origin only;
 `tabs`, `viewport`, `console`, `network` and `upload` refused there; the risky-step check as ever; no live frame.
+S57: main keeps the lent site's origin (`Lent`: its op running, `busy`, and when one last ended, `opEnd`). `back` and
+`forward` read the entry they'd land on (`navigationHistory.getEntryAtIndex`: Electron sends no will-navigate for a
+history step) and refuse one of another origin (guards.ts `lendStep`); a `did-navigate` off the site while an op runs
+or within `LEND_GRACE` (5 s) of its end is the agent's: the lend ends (`lendNav` `end`, `browserLend` with `tried`,
+logged with the origin it went to); later it's yours and the site moves with you (`move`).
 
 **Run in background** (`Reader.tsx`): while a Claude Code tab's turn runs and its last step is `Bash`, the working row's
 *Run in background (⌃B)* and ⌃B in its box send `\x02` to its terminal (`api.keys`), as Claude Code's own key.

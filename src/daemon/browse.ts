@@ -142,11 +142,13 @@ export type Lend = { origin: string; browser: string; at: number }
 // has the tab, refuses that site on its own windows anyway)
 export const lends = new Map<string, Lend>() // by the agent's workspace
 const originOf = (u: string) => { try { return new URL(u).origin } catch { return '' } }
-export function browserLend(p: { ws?: unknown; on?: unknown; url?: unknown; browser?: unknown }) {
+export function browserLend(p: { ws?: unknown; on?: unknown; url?: unknown; browser?: unknown; tried?: unknown }) {
   const ws = findWs(String(p.ws ?? ''))
   const was = lends.get(ws.id)
   if (p.on !== true) {
-    if (was) lends.delete(ws.id), wsLog(ws, `the lent Browsers tab (${was.origin}) was taken back`), changed()
+    // S57: tried: main ended it, the agent's step went off its site (to that origin)
+    const why = p.tried ? `went back: the agent's step went to ${originOf(String(p.tried)) || 'another site'}` : 'was taken back'
+    if (was) lends.delete(ws.id), wsLog(ws, `the lent Browsers tab (${was.origin}) ${why}`), changed()
     return { ok: true }
   }
   const origin = originOf(String(p.url ?? ''))
