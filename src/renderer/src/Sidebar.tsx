@@ -232,6 +232,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),
     guardRm: id => void call('guardRm', { id }).catch((e: Error) => toast(e.message)),
     star: t => void call('tabSet', { id: t.id, starred: !t.starred }).catch((e: Error) => toast(e.message)),
+    goOn: t => (pair => (pair ? { pair, run: () => void call<{ tab: string }>('limitGoOn', { tab: t.id }).then(r => (selectTab({ id: r.tab, workspace: t.workspace }), toast(`${pair} goes on here: read its draft, then send`)), (e: Error) => toast(e.message)) } : undefined))((other => view.presets.find(p => p.agent === other && !p.off)?.name)(t.preset === 'claude' ? 'codex' : t.preset === 'codex' ? 'claude' : '')),
     review: t => (setDialog(null), setWsId(t.workspace), showPanel('changes'), narrow && setSideOpen(false)),
     heldLine: t => (w => w && (reviewGo(w), reviewFileGo(w.id, t.riskHeld!.file, t.riskHeld!.n), narrow && setSideOpen(false)))(live.find(w => w.id === t.workspace)),
     seen: t => void call('seen', { tab: t.id }).catch(() => {}),

@@ -73,3 +73,32 @@ test('stuck PRs: a slow check, a review waiting a day (its request time read onc
   pr({ reviewRequests: [{ __typename: 'User', login: 'ana' }] })
   assert.equal((await prOf()).stuck, undefined)
 })
+
+// X49: a plan limit in a workspace you opened yourself (no lead): still told (its stuck, the phone's push), and its
+// Continue on the paired agent opens a tab of that agent in the same workspace, asking first: no workspace made
+test('X49: a tab with no lead at its plan limit is told; Continue on codex opens a codex tab here in Ask, no new workspace', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await (async () => {
+    for (let i = 0; i < 200; i++) {
+      const x = (await rig.rpc('state')).tabs.find((y: any) => y.workspace === ws.id && y.kind === 'agent')
+      if (x?.status === 'idle') return x
+      await new Promise(r => setTimeout(r, 100))
+    }
+    throw new Error('claude up')
+  })()
+  writeFileSync(join(ws.path, 'half.txt'), 'half done\n') // its dirty tree: the new tab's draft says so
+  await rig.rpc('hook', { tab: tab.id, state: 'running' })
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: { error: 'rate_limit', last_assistant_message: "You've hit your limit · resets in 2 hours" } })
+  const view = async () => rig.rpc('state')
+  const at = (await view()).tabs.find((x: any) => x.id === tab.id)
+  assert.equal(at.stuck?.kind, 'limit', JSON.stringify(at.stuck))
+  const wsCount = (await view()).workspaces.length
+  const r = await rig.rpc('limitGoOn', { tab: tab.id })
+  const after = await view()
+  assert.equal(after.workspaces.length, wsCount, 'no workspace made')
+  const nt = after.tabs.find((x: any) => x.id === r.tab)
+  assert.deepEqual([nt.workspace, nt.preset, nt.perm], [ws.id, 'codex', ''])
+  await assert.rejects(rig.rpc('limitGoOn', { tab: nt.id }), /isn't at its plan limit/)
+})

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- An agent at its plan limit offers Continue on Codex (or Claude): a tab of the other agent in the same workspace picks up its changes, asking first.
 - A workflow run keeps the Mac's sleep and the time Laki was off out of a block's working time after Laki restarts too.
 - Each try to fix failing CI is kept as a diff in the workspace's Artifacts; the gave-up card lists them.
 - The island at rest names the one agent at work and its last line; the talk pill's mic level is one wave.

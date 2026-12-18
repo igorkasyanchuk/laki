@@ -4,7 +4,7 @@
 // bot's, one with a prompt), this Mac's workspaces only
 import { handoffDraft, statLine } from '../shared/fence.ts'
 import type { Tab, Workspace } from '../shared/types.ts'
-import { git, log, rtOf, sessions, state, tabDraft } from './core.ts'
+import { addTab, findTab, git, log, presets, rtOf, sessions, state, tabDraft } from './core.ts'
 import { sentTo } from './queue.ts'
 
 export async function handoff(ws: Workspace, t: Tab) {
@@ -21,4 +21,21 @@ export async function handoff(ws: Workspace, t: Tab) {
   } catch (e) {
     log(`handoff ${t.id}: ${(e as Error).message}`)
   }
+}
+
+// X49: a tab at its plan limit goes on with the paired agent (claude and codex, each the other's) in a tab of its own in
+// the same workspace and its dirty tree, never a new workspace: the profile on for that agent, asked for every action
+// (perm '': its agent's own, which asks, never its profile's mode that may not) until you say otherwise; the X40 draft above says what was done,
+// nothing is sent. Opt-in: Needs you's and the phone's button (the user's alone: gates.ts)
+export const LIMIT_PAIR: Record<string, string> = { claude: 'codex', codex: 'claude' }
+export const limitPair = (t: Pick<Tab, 'preset'>) => (other => (other ? presets().find(p => p.agent === other && !p.off) : undefined))(LIMIT_PAIR[t.preset ?? ''])
+export async function limitGoOn(p: { tab?: unknown }) {
+  const t = findTab(String(p.tab ?? ''))
+  if (!rtOf(t.id).limit) throw new Error(`${t.name} isn't at its plan limit`)
+  const other = limitPair(t)
+  if (!other) throw new Error(`no ${LIMIT_PAIR[t.preset ?? ''] ?? 'other'} profile to go on with: add one in Settings › Agents & profiles`)
+  const ws = state.workspaces.find(w => w.id === t.workspace)!
+  const nt = addTab(ws.id, { preset: other.name, perm: '' }) // '': the agent's own mode, which asks, over its profile's
+  await handoff(ws, nt)
+  return { tab: nt.id, preset: other.name }
 }

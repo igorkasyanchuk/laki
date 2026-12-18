@@ -67,7 +67,7 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
-function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
+function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group' | 'goOn'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
   const sl = !!t.sl && !!(ask?.tab || ask?.flow || ask?.popup) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
@@ -86,6 +86,17 @@ function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep'
       refs => void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce))), // answered before its cards were up: their buttons gone at once
       e => log(`slack ${what}: ${e.message}`),
     )
+}
+// X49: a tab at its plan limit, told whoever opened its workspace: when it resets, and a button that goes on with the
+// paired agent in a tab of its own here (main.ts' limitGo: handoff.ts limitGoOn); muted, Quiet or hidden: none
+export const limitGo: { fn?: (tab: string) => Promise<{ preset: string }>; pair?: (t: Tab) => string | undefined } = {}
+export function limitPhone(tab: Tab, reset?: number) {
+  const ws = state.workspaces.find(x => x.id === tab.workspace)
+  const t = to('waiting', false, tab.workspace)
+  if ((!t.hook && !t.tg && !t.sl) || quiet(ws, false) || tab.muted || mutedWs(ws) || hidden(ws)) return
+  const pair = limitGo.pair?.(tab)
+  const when = reset ? ` until ${new Date(reset).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
+  send(t, { event: 'waiting', workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: `At its plan limit${when}.${pair ? ` Go on with ${pair} in a tab of its own here (its changes stay, it asks before it acts)?` : ''}`, ...(pair && { options: [{ n: 1, label: `Continue on ${pair}` }] }) }, pair ? { tab: tab.id, key: `limit:${tab.id}`, goOn: true } : undefined, { slTaps: true })
 }
 // M19: the tabs whose push of this same ask is still to go (waits: scheduled, not sent), its group's (groupAsks), if any
 function groupOf(tab: Tab, a: Ask) {
@@ -223,7 +234,7 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
+type Awaits = { goOn?: boolean /* X49: a plan limit's Continue on the paired agent */; group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
@@ -357,6 +368,14 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
     } catch (e) {
       return void (log(`Keep from the phone, ${a.tab}: ${(e as Error).message}`), done(undefined))
     }
+  }
+  if (a.goOn) {
+    // X49: a plan limit's Continue on the paired agent: a tab of its own in the same workspace, never a new workspace
+    if (!rtOf(a.tab).limit || !limitGo.fn) return done(undefined)
+    return limitGo.fn(a.tab).then(
+      r => (log(`limit of ${a.tab}: going on with ${r.preset} from the phone`), done(`Going on with ${r.preset}`)),
+      e => void (log(`limit from the phone ${a.tab}: ${(e as Error).message}`), done(undefined)),
+    )
   }
   if (a.group) {
     // M19: each tab of the group whose ask is still the one pushed, the same choice; one gone on: left out

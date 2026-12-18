@@ -105,7 +105,8 @@ import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer,
 import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
-import { handoff } from './handoff.ts'
+import { handoff, limitGoOn, limitPair } from './handoff.ts'
+import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
 import { wakeDismiss, wakeMark } from './wakeOffer.ts'
@@ -448,6 +449,7 @@ const api = {
   showDone: (p: { tab?: string }) => core.showDone(String(p.tab ?? '')), // its ✕
   suggest: (p: In<typeof suggest>) => suggest(p), // #5: laki suggest: an agent's suggested task, a card under its tab (daemon/suggest.ts)
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
+  limitGoOn: (p: In<typeof limitGoOn>) => limitGoOn(p), // X49: at its plan limit, its work goes on with the paired agent in a tab here
   council: (p: In<typeof council>) => council(p),
   mcpCheck: (p: In<typeof mcpCheck>) => mcpCheck(p), // A58: the MCP servers to confirm before New workspace starts its agent
   mcpConfirm: (p: In<typeof mcpConfirm>) => mcpConfirm(p), // A56: New workspace's Council: two other profiles read the plan, read-only
@@ -1652,6 +1654,9 @@ slackMod.slackHooks.call = (method, p) => {
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
 core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back as it ends
+stuckHooks.limit = (t, reset) => phoneMod.limitPhone(t, reset) // X49: a plan limit to the phone, with Continue on the paired agent
+phoneMod.limitGo.fn = tab => limitGoOn({ tab })
+phoneMod.limitGo.pair = t => limitPair(t)?.name
 core.turnEnds.add(modelBack) // U66: a model for one turn: the one before typed again
 // M12, M14: a reply in a card's thread: a held turn's Keep, or an ask's no with its words (Slack's gate, as its every call's)
 slackMod.slackHooks.card = (channel, ts) => {

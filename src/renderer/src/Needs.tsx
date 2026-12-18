@@ -44,6 +44,7 @@ export type NeedsApi = {
   permission: (t: TabView) => boolean // its last wait said "permission" (the turn event's text)
   guardRm?: (id: string) => void // its Clear rule
   star?: (t: TabView) => void // U67: a waiting one first in Needs you and ⌘J (tabSet starred)
+  goOn?: (t: TabView) => { pair: string; run: () => void } | undefined // X49: at its plan limit, Continue on the paired agent (limitGoOn)
   review: (t: TabView) => void
   seen: (t: TabView) => void
   reply?: (t: TabView, text: string) => Promise<unknown> // a finished turn's Reply (R on its card): a message after its turn, as you stay where you are
@@ -678,6 +679,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             )}
             <span className="spacer" />
             {useReset && <button className="on" data-tip={`Its account has ${t.resets} plan-limit reset${t.resets === 1 ? '' : 's'}: one used, its limits start over and it goes on. Laki asks you first`} onClick={() => api.useReset!(t)}>Use reset</button>}
+            {t.limit && (g => g && <button data-tip={`A ${g.pair} tab here goes on with its changes, asking before it acts; nothing is sent until you say`} onClick={g.run}>Continue on {g.pair}</button>)(api.goOn?.(t))}
             {raise && <button className="on" data-tip={w.capDay ? "Adds $5 to today's cap, then tells its stopped agents to continue" : 'Raises its cap by $5, then tells its stopped agents to continue'} onClick={() => api.capRaise!(w)}>Raise $5 and continue</button>}
             {!t.failed && !!w.branch && changed && <button onClick={() => api.review(t)}>Changes</button>}
             {t.failed && <button className="on" data-tip={t.failed} onClick={() => api.keep(t)}>Continue</button>}

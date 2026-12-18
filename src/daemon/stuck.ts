@@ -8,6 +8,7 @@ import { log, rtOf, save, send, sessions, state, tracked, wsLog } from './core.t
 import { meterView } from './meters.ts'
 import { followHooks } from './botFollow.ts'
 
+export const stuckHooks: { limit?: (t: Tab, reset?: number) => void } = {} // X49: main.ts: phone.ts limitPhone
 export const SILENT_MS = Number(process.env.LAKI_STUCK_SILENT_MS) || 10 * 60_000 // no output, or retrying an API error, this long
 export const BG_MS = Number(process.env.LAKI_STUCK_BG_MS) || 20 * 60_000 // its turn ended with a background task still running
 
@@ -42,6 +43,13 @@ export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuck
   const ws = state.workspaces.find(w => w.id === t.workspace)
   // R57: a bot that waits on it (botFollow.ts) hears of it too; a limit and a failed turn its turn's end tells it (bots.ts)
   const bots = kind !== 'limit' && kind !== 'failed' && !!followHooks.on?.(t)
+  // X49: a plan limit is told whoever opened the workspace (a lead or you): its reset and Continue on the paired agent
+  // (phone.ts limitPhone: the push and its button; the view's stuck: Needs you's), once a stretch
+  if (kind === 'limit' && ws && tracked(t) && rtOf(t.id).limitTold !== rtOf(t.id).stretchAt) {
+    rtOf(t.id).limitTold = rtOf(t.id).stretchAt
+    stuckHooks.limit?.(t, o.reset)
+    if (!ws.fromTab) rtOf(t.id).stuck = { kind, ...stuckWords(t, kind, o), at: Date.now() }
+  }
   if (!ws || (!ws.fromTab && !bots) || !tracked(t)) return // no lead: the user's own workspace, told as before
   const r = rtOf(t.id)
   const key = `${kind}:${r.stretchAt ?? 0}` // the stretch since its turn began (runAt goes as it idles)
