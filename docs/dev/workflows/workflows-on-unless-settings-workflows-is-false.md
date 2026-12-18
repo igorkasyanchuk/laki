@@ -138,7 +138,11 @@ Skip it: next with an empty answer, Stop the run last) and the wait's `tab`, who
 W23: the clock waits (`quiet` set to now) while its screen says it thinks (shared/screens.ts `busyPhase`: claude's spinner
 line, grok's title) or it sums up its chat (`rtOf().compacting`, or `COMPACTING` on its last lines while busy): no nudge lands
 mid-thought. W24: the Mac asleep is nobody's time (flowSleep.ts: naps from presence's `slept` and late ticks with no CPU,
-`awake`): taken off the stall clock, `usedOf` and `sample`'s `spent`, a "Mac slept Nm" line in the run's log. X41: an
+`awake`): taken off the stall clock, `usedOf` and `sample`'s `spent`, a "Mac slept Nm" line in the run's log. W30: kept
+across a daemon restart: each new one saved (`State.flowNaps`, `napsGet`), read back by `flowResume` before the first
+tick (`napsSet`); `flowTick` keeps its time in `State.flowTickAt` (in memory each tick, saved a minute apart while a run
+goes, any other save takes it too), and a start with runs going adds its last tick to now as one more nap, "Laki was off
+Nm: not its time" in their logs. X41: an
 agent block whose next way is a fixed, harmless ask (shared/workflow.ts `nextAsk`) can be answered early (`flowPreAnswer`,
 `r.pre`; `FlowView.next`, the bubble's › and its menu): used as the ask comes with the same question (`work`'s ask case),
 dropped when the run enters another block (`enter`), taken back with `clear`.

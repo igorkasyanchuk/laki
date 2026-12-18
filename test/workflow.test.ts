@@ -1874,6 +1874,27 @@ test("W24: 20 minutes of the Mac asleep aren't an agent's silence nor the run's 
   assert.ok((await get()).wait.nudged, 'awake and silent 10 minutes: nudged')
 })
 
+// W30: the Mac's naps kept across a daemon restart (State.flowNaps), and the time the daemon was off (its last tick to
+// its start) one more: neither is a run's working time after it starts again
+test("W30: 7 hours asleep, then a restart: still not the run's time; the time Laki was off neither, said in its log", async t => {
+  const { rig, get } = await quietRun(t, 'slow')
+  const t0 = Date.now()
+  await rig.rpc('flowTick', { now: t0 + 1000 })
+  await rig.rpc('flowTick', { now: t0 + 7 * 60 * MIN + 2000, slept: 7 * 60 * MIN })
+  const before = (await get()).spent ?? 0
+  assert.ok((await get()).log.some((l: string) => /Mac slept 420m/.test(l)))
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal(st.flowNaps?.length, 1, 'the nap kept')
+  writeFileSync(file, JSON.stringify({ ...st, flowTickAt: Date.now() - 12 * MIN })) // its last tick 12 minutes before it starts again
+  await rig.start()
+  await until(async () => (await get()).log.some((l: string) => /Laki was off 1[12]m: not its time/.test(l)), 'the gap said')
+  await rig.rpc('flowTick', { now: t0 + 7 * 60 * MIN + 4000 })
+  const after = (await get()).spent ?? 0
+  assert.ok(after - before < 5 * MIN, `its time after the restart: ${Math.round((after - before) / MIN)} min`)
+})
+
 test('W26: {{check.output}} in a block is what its schedule’s Check first printed, as {{check_output}} is, never its braces', async t => {
   const rig = await fresh(t, { env: { LAKI_RUN_ENDED_MS: '200' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })

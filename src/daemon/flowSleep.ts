@@ -6,6 +6,9 @@
 // either, so it reads as a nap (main.ts' loop monitor's limit)
 const NAPS = 50
 let naps: { from: number; to: number }[] = []
+// W30: kept across a daemon restart (workflow.ts: State.flowNaps, read back before the first tick)
+export const napsGet = () => naps.map(x => ({ ...x }))
+export const napsSet = (l: unknown) => void (naps = (Array.isArray(l) ? l : []).filter((x): x is { from: number; to: number } => !!x && typeof x.from === 'number' && typeof x.to === 'number' && x.from < x.to).slice(-NAPS))
 export const sleptIn = (from: number, to: number) => naps.reduce((n, x) => n + Math.max(0, Math.min(to, x.to) - Math.max(from, x.from)), 0)
 export const awake = (from: number, to: number) => Math.max(0, to - from - sleptIn(from, to))
 // a nap from..to, merged with the others: the minutes it added (0: known already, or no nap)

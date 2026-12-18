@@ -25,7 +25,7 @@ import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from '.
 import { answerAsk, carryFromRun, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { BUSY, busyPhase } from '../shared/screens.ts'
-import { awake, napAdd, napTick } from './flowSleep.ts'
+import { awake, napAdd, napsGet, napsSet, napTick } from './flowSleep.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
@@ -1197,7 +1197,7 @@ function agent(r: FlowRun, b: Block) {
 // typed in, not queued), Laki checks in once, then asks you
 type AgentWait = Extract<FlowWait, { kind: 'agent' }>
 // W24: the Mac asleep is nobody's time (flowSleep.ts): told to the runs going
-export const flowSlept = (from: unknown, to = Date.now()) => (m => m >= 1 && runs().forEach(r => live(r) && r.status === 'running' && say(r, `Mac slept ${m}m: not its time`)))(napAdd(from, to))
+export const flowSlept = (from: unknown, to = Date.now(), why = 'Mac slept') => (m => m >= 1 && (runs().forEach(r => live(r) && r.status === 'running' && say(r, `${why} ${m}m: not its time`)), (state.flowNaps = napsGet()), save()))(napAdd(from, to)) // W30: kept for a restart
 const usedOf = (w: AgentWait, now: number, r?: FlowRun) => (w.used ?? 0) + awake(w.since ?? r?.at ?? now, now)
 const quiet = new Map<string, { sig: string; at: number }>() // by run: its agent's screen as the stall check last saw it, and since when
 function agentTick(r: FlowRun, b: Block, w: AgentWait, now: number) {
@@ -2550,10 +2550,15 @@ export function flowForget(o: { id: string }) {
 }
 
 // every 5 s: waits, agents that went away, workspaces that did
+let tickSaved = 0
 export function flowTick(at?: number, slept?: number /* tests: the Mac slept this long, up to now */) {
   const now = at ?? Date.now()
   if (at === undefined) flowSlept(napTick(now)) // the ticker's own: a late one with no CPU used was asleep
   if (typeof slept === 'number' && slept > 0) flowSlept(now - slept, now)
+  // W30: when it last ticked, for a restart's gap: in memory each tick, written a minute apart while a run goes (any other
+  // save takes it too)
+  state.flowTickAt = now
+  if (now - tickSaved > 60_000 && runs().some(r => going(r))) (tickSaved = now), save()
   if (!flowsOn(state.settings) || safeOn()) return // safe mode: runs wait at their blocks until you leave it (safe.ts)
   if (resumeLater) flowResume() // turned on since the start
   timers(now)
@@ -2611,6 +2616,9 @@ export function flowTick(at?: number, slept?: number /* tests: the Mac slept thi
 let resumeLater = false
 const boot = Date.now() // runs started since were never cut short
 export function flowResume() {
+  // W30: the naps it knew, and the time it was off (its last tick to now) as one more: nobody's time either
+  napsSet(state.flowNaps)
+  if (state.flowTickAt && runs().some(going)) flowSlept(state.flowTickAt, Date.now(), 'Laki was off')
   for (const r of runs()) if (live(r) && r.clock) r.clock = Date.now() // its working time goes on from now
   resumeLater = !flowsOn(state.settings) || safeOn()
   if (resumeLater) return // off (or safe mode): they wait until it's on again
