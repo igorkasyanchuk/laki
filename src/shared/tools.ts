@@ -135,8 +135,12 @@ export async function browseSteps<S extends { op: unknown }>(browse: (p: S & { w
 }
 export const stepsSay = (r: StepsDid) => [...r.done.map(d => `step ${d.n} ${d.op}: ${d.said}`), ...(r.failed ? [`step ${r.failed.n} ${r.failed.op} failed: ${r.failed.error}`] : [])].join('\n')
 
-export async function state(rpc: Rpc = conn) {
+// S62: fence (laki_state's, Laki AI's and an MCP client's): outsiders' words in it, each tab's last answer, each PR's
+// title and each branch's name, fenced as outside() fences them (the same JSON, its strings fenced); laki ls --json's
+// stay as they are (scripts read them)
+export async function state(rpc: Rpc = conn, o: { fence?: boolean } = {}) {
   const v: View = await rpc('state')
+  const f = <T extends string | undefined>(s: T): T => (o.fence && s ? (fenced(s) as T) : s)
   const live = v.workspaces.filter(w => !w.archived)
   // each workspace's group: the sidebar's head above it (rowsOf: the project's order)
   const groupOf = new Map<string, string>()
@@ -153,8 +157,8 @@ export async function state(rpc: Rpc = conn) {
   return {
     projects: v.projects.map(p => ({ id: p.id, name: p.name, path: p.path, host: p.host, git: p.git !== false, kind: p.kind, groups: p.seps?.length ? p.seps.map(s => s.name || 'Unnamed group') : undefined, groupTemplates: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.template).map(s => [s.name || 'Unnamed group', s.template!]))), groupAgents: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.preset && v.presets.some(x => x.name === s.preset && !x.off)).map(s => [s.name || 'Unnamed group', s.preset!]))) })), // kind: shells (the Terminals project) or browsers, the user's own; groups: the sidebar's, laki_new_workspace's group; groupTemplates and groupAgents: a group's prompt template and agent, which a new workspace in it starts with
     workspaces: live
-      .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: w.branch, path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: w.pr.title, author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, review: w.pr.review, updated: w.pr.updated }, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
-    tabs: v.tabs.map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: t.last?.slice(0, 500) })),
+      .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, review: w.pr.review, updated: w.pr.updated }, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
+    tabs: v.tabs.map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: f(t.last?.slice(0, 500)) })),
   }
 }
 
@@ -325,7 +329,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'read',
     description: "Laki's projects, workspaces (a git worktree per task, or a folder) and tabs, with each tab's status: running (an agent's turn, or a shell's command), waiting (for a permission), idle or exited; done: finished while nobody looked; last: the agent's last answer. Terminals and Browsers (a project's kind shells or browsers) are the user's own terminals and web pages.",
     inputSchema: obj({}),
-    run: () => state(rpc),
+    run: () => state(rpc, { fence: true }), // S62: outsiders' words fenced
   },
   {
     name: 'laki_new_workspace',
@@ -948,7 +952,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'read',
     description: "The last lines of a tab's terminal; reply: its agent's last answer from its chat instead (20 KB of its end). Another workspace's tab: the user is asked first.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), lines: { type: 'number', description: 'how many lines (default 40)' }, reply: { type: 'boolean', description: "none: the screen" }, offset: { type: 'number', description: 'reply: 20 KB from this byte' } }, ['target']),
-    run: a => (a.reply === true ? rpc<{ text: string; source: string }>('screen', { target: a.target, lines: Number(a.lines) || 40, reply: true, ...(a.offset !== undefined && { offset: Number(a.offset) }) }, 150000).then(r => (r.source === 'pty' ? `${r.text}\n[its screen: no chat to read]` : r.text)) : rpc('screen', { target: a.target, lines: Number(a.lines) || 40 }, 150000)),
+    // S62: what an agent's terminal shows, or its answer: another's words, fenced as data
+    run: a => (a.reply === true ? rpc<{ text: string; source: string }>('screen', { target: a.target, lines: Number(a.lines) || 40, reply: true, ...(a.offset !== undefined && { offset: Number(a.offset) }) }, 150000).then(r => (r.source === 'pty' ? `${outside('Its screen', r.text)}\n[its screen: no chat to read]` : outside('Its last answer', r.text))) : rpc<string>('screen', { target: a.target, lines: Number(a.lines) || 40 }, 150000).then(s => outside('Its screen', s))),
   },
   {
     name: 'laki_wait',
