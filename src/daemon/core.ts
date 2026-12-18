@@ -99,7 +99,7 @@ import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, sca
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
 import { alertShow, popupShow, popupsView } from './alerts.ts'
-import { hookCause, type HookWhy, nativeAgrees } from './hookHealth.ts'
+import { hookCause, hookFiles as wsHookFiles, type HookWhy, nativeAgrees } from './hookHealth.ts'
 import { hookSpool } from './hookSpool.ts'
 import { spotlightSet, tmSet } from './backup.ts'
 import { ownBoxOn, WRAP_NET } from '../shared/wrap.ts'
@@ -4199,7 +4199,7 @@ function hookWhy(t: Tab, ws: Workspace) {
   const acct = claude ? state.settings?.accounts?.find(a => a.id === t.account)?.dir : undefined
   const own = claude && !acct ? ([["its profile's env", pr?.env], ["the project's env", projectConfig(ws).env], ["Settings' env", state.settings?.env], ["Laki's own environment (where it was started)", process.env]] as const).find(([, e]) => e?.CLAUDE_CONFIG_DIR) : undefined
   const cfg = acct ?? own?.[1]?.CLAUDE_CONFIG_DIR
-  const files = claude ? [...[...new Set([wsDir(ws), ws.path])].flatMap(d => [join(d, '.claude/settings.local.json'), join(d, '.claude/settings.json')]), ...(cfg ? [join(cfg, 'settings.json')] : []), join(homedir(), '.claude/settings.json'), '/Library/Application Support/ClaudeCode/managed-settings.json', '/etc/claude-code/managed-settings.json'] : []
+  const files = claude ? [...wsHookFiles([...new Set([wsDir(ws), ws.path])]), ...(cfg ? [join(cfg, 'settings.json')] : []), join(homedir(), '.claude/settings.json'), '/Library/Application Support/ClaudeCode/managed-settings.json', '/etc/claude-code/managed-settings.json'] : []
   return hookCause({ agent: t.preset!, cwd: ws.path, files, args: pr?.args, env: own && { where: own[0], dir: own[1]!.CLAUDE_CONFIG_DIR! }, argv: hookArgv })
 }
 // Settings › Agents & profiles: each agent's last hook, its live tabs and how many of them aren't heard

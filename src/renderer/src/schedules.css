@@ -71,3 +71,10 @@
 .sched-both { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sched-out { margin: 0; max-height: 180px; overflow: auto; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sched-list > .sched-out { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+/* X50: the hooks its workspace runs (Schedules.tsx HookTable) */
+.sched-hooks > summary { cursor: default; color: var(--muted); font-size: var(--fs-1); }
+.sched-hooks table { width: 100%; margin-top: var(--sp-2); border-collapse: collapse; font-size: var(--fs-1); }
+.sched-hooks th { text-align: left; font-weight: 600; color: var(--muted); }
+.sched-hooks th, .sched-hooks td { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); vertical-align: top; }
+.sched-hooks code { overflow-wrap: anywhere; }
+.sched-hooks .warn { color: var(--waiting); white-space: nowrap; }

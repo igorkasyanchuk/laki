@@ -701,6 +701,7 @@ export function Pages({ app }: { app: AppCtx }) {
             release: run => api.call('scheduleRelease', { run }),
             testOnlyIf: s => api.call('scheduleTestOnlyIf', s),
             ...(hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
+            ...(hasCap(view, 'schedule.hooks') && { hooks: s => api.call('scheduleHooks', s) }),
             ...(hasCap(view, 'schedule.check') && { trust: (id: string, hash?: string) => api.call('scheduleTrust', { id, ...(hash && { hash }) }) }),
             ...(hasCap(view, 'schedule.copy') && { copy: (id: string) => api.call<Schedule>('scheduleCopy', { id }) }),
             ...(hasCap(view, 'schedule.skip') && { skip: (id: string, off?: boolean) => api.call<Schedule>('scheduleSkip', { id, ...(off && { off: true }) }) }),

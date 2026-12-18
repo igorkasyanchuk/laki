@@ -7,6 +7,7 @@ import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskNotify, Ta
 import { profileOn, aiOn, botsOn, wsShown } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
+import type { HookRow } from '../../shared/hookMap'
 import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
@@ -25,6 +26,7 @@ export type SchedulesApi = {
   run(id: string): Promise<ScheduleRun>
   testOnlyIf?(s: { id?: string; project: string; onlyIf?: OnlyIf; preset?: string; base?: string }): Promise<{ ok: boolean; check: string; why?: string }> // W3: Test now (scheduleTestOnlyIf)
   testCheck?(s: { id?: string; project: string; check: string }): Promise<CheckTest> // W18: Test check (scheduleTestCheck) tried instead
+  hooks?(s: { project: string; ws?: string }): Promise<HookRow[]> // X50: the hooks its workspace runs (scheduleHooks), read, never run
   trust?(id: string, hash?: string): Promise<{ hash: string; check: string; moved: string[]; files: { path: string; text: string }[] }> // Check first: its changed files looked at, then (the hash) trusted and on again; none: a daemon before it
   open(ws: string, tab?: string): void
   openRun?(id: string): void // W25: a workflow run, on the Workflows page
@@ -842,6 +844,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               </span>
             )}
           </div>
+          {api.hooks && !form.widget && <HookTable project={form.project} ws={form.ws} get={api.hooks} />}
         </section>
         <section className="sched-field">
           <h4>Options</h4>
@@ -1174,5 +1177,59 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
       </div>
       {menu}
     </Page>
+  )
+}
+
+// X50: the hooks its workspace runs (its own settings files), read and never run: each one's event and command (redacted),
+// whether it can hold Stop (a night's run that never ends), a coarse flag when it installs or fetches. Open the first
+// time the project shows this set (load/keep), a line after
+function HookTable({ project, ws, get }: { project: string; ws: string; get: NonNullable<SchedulesApi['hooks']> }) {
+  const [rows, setRows] = useState<HookRow[]>()
+  const [open, setOpen] = useState<boolean>()
+  useEffect(() => {
+    let on = true
+    get({ project, ws }).then(
+      r => {
+        if (!on) return
+        const sig = r.map(x => `${x.file} ${x.event} ${x.command}`).join('\n')
+        const key = `hooksSeen.${project}`
+        setOpen(load(key, '') !== sig)
+        keep(key, sig)
+        setRows(r)
+      },
+      e => console.warn(`hooks of ${project}: ${(e as Error).message}`),
+    )
+    return () => void (on = false)
+  }, [project, ws])
+  if (!rows?.length) return null
+  const holds = rows.filter(r => r.holds).length
+  return (
+    <details className="sched-hooks" open={open} onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>
+        {rows.length} hook{rows.length === 1 ? '' : 's'} run with it{holds ? `: ${holds} can hold Stop` : ''}
+      </summary>
+      <table>
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Command</th>
+            <th>Stop</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} data-tip={r.file}>
+              <td>{r.event}</td>
+              <td>
+                <code>{r.command}</code>
+              </td>
+              <td className={r.holds ? 'warn' : undefined}>{r.holds ? 'can hold Stop' : ''}</td>
+              <td className={r.net ? 'warn' : undefined}>{r.net ? 'installs or fetches' : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   )
 }

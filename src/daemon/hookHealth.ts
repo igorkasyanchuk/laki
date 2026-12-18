@@ -3,6 +3,7 @@
 // (idea: Open Island's HookHealthCheck; nothing of its code)
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+export { hookFiles } from '../shared/hookMap.ts' // X50: the workspace's own settings files, scheduleHooks' list too
 
 // OSC 7501's root against the status hooks gave (core's programSeen counts it; a hookless agent's status)
 export const nativeAgrees = (native: string, status: string) => status === (native === 'working' ? 'running' : native === 'blocked' ? 'waiting' : 'idle')

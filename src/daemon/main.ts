@@ -862,6 +862,7 @@ const api = {
   }, // an agent's: off, until you turn it on (M5); a new one's maker (#5 Report to's default), never the caller's to say
   scheduleRm: async (p: { id: string; dependents?: 'off'; from?: unknown }) => (await rmAsk(p, `remove the scheduled task ${String(p.id ?? '')}`, 'It runs no more.'), scheduleMod.scheduleRm(p.id, p.dependents)),
   scheduleTestCheck: (p: In<typeof scheduleMod.scheduleTestCheck>) => scheduleMod.scheduleTestCheck(p), // W18: Schedules' Test check
+  scheduleHooks: (p: In<typeof scheduleMod.scheduleHooks>) => scheduleMod.scheduleHooks(p), // X50: the hooks its workspace runs, read (never run), for the form's table
   scheduleTestOnlyIf: (p: In<typeof scheduleMod.scheduleTestOnlyIf>) => scheduleMod.scheduleTestOnlyIf(p), // W3: Schedules' Test now (gates.ts: the user's)
   scheduleTrust: (p: In<typeof scheduleMod.scheduleTrust>) => scheduleMod.scheduleTrust(p), // its check's changed files looked at, then trusted (the user's)
   scheduleRun: (p: { id: string; from?: unknown }) => (notAgent(p, 'run a scheduled task now'), scheduleMod.scheduleRun(p.id)),

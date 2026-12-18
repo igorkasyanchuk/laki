@@ -3,10 +3,12 @@
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
+import { CODEX_HOOKS, hookFiles, hookMap, type HookRow } from '../shared/hookMap.ts'
+import { wsDir } from './sparse.ts'
 import { aiOn, type AwayKept, flowsOn, HIDDEN, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle, zoneOf } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
@@ -1957,4 +1959,27 @@ function ranTold(r: ScheduleRun, was?: RunState, limit = false, text?: string) {
   const how = r.state === 'waiting' ? 'needs you' : r.state === 'failed' ? 'failed' : r.state === 'stopped' ? 'stopped' : 'is done'
   broadcast({ ev: 'scheduled', run: r.id, ws: r.ws, tab: r.tab, state: r.state, name, text: `${name} ${how}${r.said ? `: ${r.said}` : ''}` })
   if (r.state !== 'waiting') flowPhone(name, r.ws && (state.workspaces.find(w => w.id === r.ws)?.name || r.ws), how, r.said ?? '', 'Scheduled')
+}
+
+// X50: the hooks a task's workspace runs (its own settings files: hookWhy's list, and Codex's), read and never run, for
+// the form's table before a night run: an existing workspace's, else its project's checkout (a new one is made from it).
+// A file that links out of that folder isn't read; a remote one's: none. Commands redacted before they're shown
+const HOOKS_MAX = 512 * 1024
+export function scheduleHooks(p: { project?: unknown; ws?: unknown }): HookRow[] {
+  const ws = typeof p.ws === 'string' ? state.workspaces.find(w => w.id === p.ws) : undefined
+  const pr = ws ? undefined : findProject(String(p.project ?? ''))
+  if (ws?.host || pr?.host) return []
+  const dirs = ws ? [...new Set([wsDir(ws), ws.path])] : [pr!.path]
+  return dirs.flatMap(d =>
+    [...hookFiles([d]), join(d, CODEX_HOOKS)].flatMap(f => {
+      try {
+        const real = realpathSync(f)
+        const st = statSync(real)
+        if (!real.startsWith(realpathSync(d) + sep) || !st.isFile() || st.size > HOOKS_MAX) return []
+        return hookMap(relative(d, f), readFileSync(real, 'utf8')).map(r => ({ ...r, command: redact(r.command) }))
+      } catch {
+        return [] // none there
+      }
+    }),
+  )
 }

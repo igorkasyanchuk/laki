@@ -241,4 +241,11 @@ read) trusts them and turns it on. Yours only: an agent's `scheduleSet` can't gi
 no run and wakes no bot. *Test check* is `scheduleTestCheck { project, check, id? }` (`would`: run, skip, fail; `code`, `out`, `err`,
 `why`; the user's alone, cap `schedule.testCheck`; `scheduleTestOnlyIf` with `check` is the same, for older windows): `CheckFirst.tsx`. Laki AI's
 and a bot's calls can't give `check` either (main.ts `call`).
+X50, the hooks a run meets: the form's *Where* has `HookTable` (Schedules.tsx, cap `schedule.hooks`): `scheduleHooks
+{ project, ws? }` (schedule.ts) reads an existing workspace's own settings files, else its project's checkout's (a new
+one is made from it): hookWhy's list (shared/hookMap.ts `hookFiles`, `.claude/settings(.local).json`) and Codex's
+`.codex/hooks.json`, never the home's or `~/.claude/plugins`; a file that links out of the folder, or over 512 KB, isn't
+read; a remote one's: none. `hookMap` parses each hook's event and command (`redact`ed), `holds` (a Stop or SubagentStop
+that says block, a decision or exit 2, or a prompt or agent hook) and `net` (pip install, curl, wget, npm i). Nothing
+runs. The table opens the first time a project shows that set (`hooksSeen.<project>`), a line after.
 `test/schedule.test.ts`, `test/schedule-runs.test.ts`.

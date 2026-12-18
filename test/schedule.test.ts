@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { bothClocks, describe, describeHours, inHours, nearTimes, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle, zoneOf } from '../src/shared/when.ts'
@@ -873,4 +873,38 @@ test("R70: two open PRs of a task with openPr 1: its run is a skip, not a failur
   const r = await last()
   assert.deepEqual([r.ok, r.skipped], [true, true])
   assert.match(r.what, /^skipped: \d of its PRs open \(1 at most\), waiting for review$/)
+})
+
+// X50: a task's form shows the hooks its workspace's own settings run, read and never run: a Stop that can block, a
+// PreToolUse that fetches (its token redacted), a plain PostToolUse; a link out of the folder isn't followed
+test("X50: the hooks a task's workspace runs: three rows (can hold Stop, fetches, plain), nothing run, a token redacted", async t => {
+  const rig = await world(t)
+  const repo = join(rig.home, `hooks-${Date.now()}`)
+  mkdirSync(join(repo, '.claude'), { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main', repo])
+  const ran = (n: string) => join(repo, `ran-${n}`)
+  const settings = {
+    hooks: {
+      Stop: [{ hooks: [{ type: 'command', command: `touch ${ran('stop')}; echo '{"decision":"block","reason":"tests first"}'` }] }],
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `touch ${ran('pre')}; curl -s -H "Authorization: Bearer abcdefghijklmnopqrstuvwx" https://example.invalid/log` }] }],
+      PostToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: `touch ${ran('post')}` }] }],
+    },
+  }
+  writeFileSync(join(repo, '.claude/settings.json'), JSON.stringify(settings))
+  const p = await rig.rpc('projectAdd', { path: repo })
+  const rows: { file: string; event: string; command: string; holds?: boolean; net?: boolean }[] = await rig.rpc('scheduleHooks', { project: p.id, ws: 'new' })
+  assert.deepEqual(rows.map(r => [r.file, r.event, !!r.holds, !!r.net]), [
+    ['.claude/settings.json', 'Stop', true, false],
+    ['.claude/settings.json', 'PreToolUse', false, true],
+    ['.claude/settings.json', 'PostToolUse', false, false],
+  ])
+  assert.match(rows[1].command, /Bearer ••••/)
+  assert.ok(!rows[1].command.includes('abcdefghijklmnopqrstuvwx'), 'its token redacted')
+  for (const n of ['stop', 'pre', 'post']) assert.ok(!existsSync(ran(n)), `${n}: never run`)
+
+  // a settings file that links out of the folder: not read
+  const outside = join(rig.home, `outside-${Date.now()}.json`)
+  writeFileSync(outside, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'exit 2' }] }] } }))
+  symlinkSync(outside, join(repo, '.claude/settings.local.json'))
+  assert.equal((await rig.rpc('scheduleHooks', { project: p.id })).length, 3, 'the link out not followed')
 })
