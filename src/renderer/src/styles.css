@@ -2787,7 +2787,7 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .panel-window > .preview { flex: 1; min-height: 0; } /* a file's preview, in place of the panel */
 .update-top { flex-wrap: wrap; } /* a narrow column: its buttons under what it says, together */
 .need-guard { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-m); background: color-mix(in srgb, var(--waiting) 16%, transparent); border: 1px solid color-mix(in srgb, var(--waiting) 45%, transparent); color: var(--fg); } /* X32: a rule of yours for the night */
-.update-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-4); margin-left: auto; } /* one line of buttons beside what it says */
+.update-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-4); margin-left: auto; } .update-acts > button { white-space: nowrap; } /* one line of buttons beside what it says, each one's words on one line */
 .update-top > .switch-text { flex: 1 1 240px; }
 .update-delay { flex-wrap: wrap-reverse; } /* a narrow column: the words on top, the days under them */
 .update-delay > .switch-text { flex: 1 1 220px; }
