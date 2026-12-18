@@ -134,6 +134,7 @@ import { agentContext, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from 
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
+import { warmTick, warmTyped } from './warmCompact.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind, voiceWarmStop } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
@@ -853,7 +854,7 @@ const api = {
   shipBody: (p: In<typeof shipMod.shipBody>) => shipMod.shipBody(p), // Update description: a draft against the PR's body, or put on it
   shipDraftAi: (p: In<typeof shipDraftAi>) => shipDraftAi(p), // the Ship sheet's ✨ Draft from diff
   screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; reply?: boolean; full?: boolean; offset?: number; from?: unknown }) => (await crossAsk(p, 'screen'), p.reply === true ? screenReply(p.target, p.lines, p.by, { full: p.full === true, ...(Number.isFinite(p.offset) && { offset: Number(p.offset) }) }) : core.screen(p.target, p.lines, p.by, p.all === true)), // reply: its whole last answer (reply.ts)
-  input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
+  input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), warmTyped(p.tab), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p: { tab: string; cols: number; rows: number }, c) => core.resize(p.tab, p.cols, p.rows, c),
   view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
@@ -2420,6 +2421,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('sweepRunning', Number(process.env.LAKI_SWEEP_MS) || 2000, core.sweepRunning, { idle: 'slow' }) // tests' shorter
   ticks.register('unansweredTick', 2000, () => unansweredTick()) // questions an agent moved past, for Needs you › Unanswered (only projects with it on)
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
+  ticks.register('warmCompact', 20000, () => warmTick()) // C4: a big idle Claude chat compacted before its cache goes cold (settings.warmCompact)
   ticks.register('shellTick', 2000, core.shellTick, { idle: 'pause' })
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })

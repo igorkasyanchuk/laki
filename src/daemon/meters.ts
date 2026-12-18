@@ -21,6 +21,7 @@ import { claudeWindows } from './usage.ts'
 import { acpChat } from './acp.ts'
 import { agentDays, agentDaysTidy } from './agentUsage.ts'
 import { wsDir } from './sparse.ts'
+import { warmedOf } from './warmCompact.ts'
 
 // ---------- transcripts: a claude or codex tab's (share.ts' transcriptOf), read as it grows, by shared tabs and the meters
 
@@ -895,7 +896,7 @@ export async function skillOpen(p: { tab?: unknown; name?: unknown }) {
 }
 // the transcript a tab's meter reads, this chat's (contextParts.ts' breakdown)
 export const meterFile = (t: Tab) => (f => (f?.endsWith(`${t.resumeId}.jsonl`) ? f : t.preset === 'claude' && t.resumeId ? transcriptOf('claude', accountNamed(t.account)?.dir ?? homeDir('claude'), t.resumeId) : undefined))(meters.get(t.id)?.file) // not read yet (only its status line said): looked for
-export function meterView(t: Tab): Pick<TabView, 'context' | 'usage' | 'plan' | 'background' | 'retry' | 'skills' | 'goal'> {
+export function meterView(t: Tab): Pick<TabView, 'context' | 'usage' | 'plan' | 'background' | 'retry' | 'skills' | 'goal' | 'warmed'> {
   const r = meters.get(t.id)
   const m = r?.file?.endsWith(`${t.resumeId}.jsonl`) ? r.m : undefined // another chat's (a /clear): until this one's is read
   const s = (x => (x?.session === t.resumeId ? x : undefined))(statusOn() ? lines.get(t.id) : undefined) // its status line's, this chat's
@@ -912,7 +913,8 @@ export function meterView(t: Tab): Pick<TabView, 'context' | 'usage' | 'plan' | 
   const cost = c?.priced ? Math.round(c.cost * 1e4) / 1e4 : undefined
   const none = c && Object.keys(c.none)
   const goal = t.goalRun ? ownGoal(t, cost) : m?.goal // A1b: Laki's
-  return { ...(goal && { goal }), ...(m?.skills?.length && { skills: m.skills }), ...(m?.retry && { retry: m.retry }), ...(bg && (now.length || bg.done?.n) && { background: { now, done: bg.done?.n ?? 0, last: bg.done?.last ?? [], ...(bg.done?.at && { at: bg.done.at }) } }), ...(m?.plan && !(m.plan.stale && planDone(m.plan)) && state.settings?.livePlan !== false && { plan: m.plan }), ...(used !== undefined && max && { context: { used, max, ...(m?.last && { last: m.last }) } }), ...(sum && sum.tokens > 0 && { usage: { tokens: sum.tokens, ...(cost !== undefined && { cost }), ...(none?.length && { unpriced: none }) } }) }
+  const warm = warmedOf(t)
+  return { ...(warm && { warmed: warm }), ...(goal && { goal }), ...(m?.skills?.length && { skills: m.skills }), ...(m?.retry && { retry: m.retry }), ...(bg && (now.length || bg.done?.n) && { background: { now, done: bg.done?.n ?? 0, last: bg.done?.last ?? [], ...(bg.done?.at && { at: bg.done.at }) } }), ...(m?.plan && !(m.plan.stale && planDone(m.plan)) && state.settings?.livePlan !== false && { plan: m.plan }), ...(used !== undefined && max && { context: { used, max, ...(m?.last && { last: m.last }) } }), ...(sum && sum.tokens > 0 && { usage: { tokens: sum.tokens, ...(cost !== undefined && { cost }), ...(none?.length && { unpriced: none }) } }) }
 }
 
 // ---------- Claude's status line (settings.statusBridge, on unless false): claude pipes a JSON of its own numbers to

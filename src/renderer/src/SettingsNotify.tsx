@@ -105,6 +105,9 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
         <Switch className="switch-row" on={s.coldHint !== false} onChange={v => set({ coldHint: v })}>
           <Says title="Cache went cold" hint="Under a Claude Code or Codex chat's box: its context is big and its prompt cache has expired, so the next message reads it all again at the higher price. Trim and fork or New session from there; it never stops you sending" />
         </Switch>
+        <Switch className="switch-row" on={s.warmCompact === true} onChange={v => set({ warmCompact: v })}>
+          <Says title="Compact before the cache goes cold" hint="A big Claude Code chat nobody is at gets /compact once, 2 minutes before its prompt cache expires, so your next message reads a short summary instead of it all. Never while you type or its box has a draft; never Codex" />
+        </Switch>
         <Switch className="switch-row" on={s.bgHold === true} onChange={v => set({ bgHold: v })}>
           <Says title="Wait for background work" hint="A turn that ends while its agent's background tasks (shells, subagents) still run says Working in the background, and tells you it's done once they end (20 minutes on, all the same). A failed turn tells you at once. Needs you, the Dock count and phone pushes wait too" />
         </Switch>

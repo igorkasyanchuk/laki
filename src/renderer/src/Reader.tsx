@@ -15,6 +15,7 @@ import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
+import { clock } from './clock'
 import { typedOf } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
@@ -758,7 +759,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {histMenu}
           {at.menu}
         </form>
-        {look.cold !== false && !running && <ColdLine tab={tab} api={api} />}
+        {!running && (tab.warmed ? <div className="rd-cold muted small">Compacted at {clock(tab.warmed)} to keep the cache warm</div> : look.cold !== false && <ColdLine tab={tab} api={api} />)}
         </>
       )}
       {big && (

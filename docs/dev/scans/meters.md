@@ -256,6 +256,12 @@ you). shared/types.ts `coldCache` (pure): over `COLD_MIN` (50k) tokens and past 
 rates (a long prompt's too); unpriced: tokens only. Reader.tsx `ColdLine` under its box (checked each 30 s, not while
 it runs, `settings.coldHint` off: none): *Trim and fork* (`ReaderApi.coldTrim`: contextExcise, Spend.tsx `Trim` in a
 sheet), *New session* (`freshSession`: `tabHandover` `fresh`).
+Compact before the cache goes cold (C4, `settings.warmCompact`, off unless true; Settings › Notifications): warmCompact.ts
+`warmTick` (main.ts ticks, 20 s) sends a claude tab `/compact` once per `context.last.at` when `warmDecide` (pure) says
+so: idle, its box's draft empty, no client key in the last minute (main.ts input's `warmTyped`), warm now and cold within
+`WARM_AHEAD` (2 minutes) by `coldCache`. Never codex (async compaction). The view's `warmed` (meterView, `warmedOf`):
+that time, till a turn starts a minute past it; the Reader shows *Compacted at … to keep the cache warm* instead of
+ColdLine. Said in daemon.log.
 
 Turn time (`wsSpend`'s `time`, API 281, cap `spend.time`; `tab`: that tab's transcript alone, `last`: its last turn): the
 same entries carry each line's `timestamp`: a `span` per turn (your message to its last line, the turn before's pushed

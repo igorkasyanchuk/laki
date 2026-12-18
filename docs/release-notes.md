@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Settings › Notifications › Compact before the cache goes cold: a big idle Claude chat gets /compact once, 2 minutes before its prompt cache expires (off unless you turn it on).
 - A bot's Fresh chat knows a new model's context window from a dated list shipped with Laki, not only from its name.
 - A sandboxed agent's ask to run one command outside its sandbox offers Allow this command once: the tab stays in its sandbox; Restart without sandbox is still beside it.
 - Merge in order knows stacks: a parent goes before the PRs on top of it, each moves onto its base once the one below merged, and the stack stops as one.
