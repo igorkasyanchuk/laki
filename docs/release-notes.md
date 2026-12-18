@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Review: a line's comment opens beside it in the comments column (or as a card when that's folded), and the diff no longer moves as you type. Marking a file viewed goes on to the next one, and [ ] land on a change with a light tap.
 - A lent Browsers tab stays on its site: an agent's Back or a step that leaves it ends the lend. Lend it for the agent's turn, 30 minutes or until you take it back; each step it takes is in the workspace's log.
 - `laki pr . --artifacts` gives an agent each report fenced as data, never instructions.
 - Broadcast mode covers the bubbles, their cards, the island, the talk pill and terminals too, and a key in highlighted code whose name and value are drawn apart (password: …, API_TOKEN="…").

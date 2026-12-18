@@ -136,6 +136,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['fab-apart', () => pick('.sb-ai', 'Float the button again'), () => apart('.ai-fab', '.rd-box button.primary')],
     ['fab-dock', click('.ai-fab-min'), '.sb-ai'],
     ['review', click('.review-tab'), '.full-review'],
+    // U63: a line's comment box opens off the diff's flow (FullReview.tsx CommentPop): the diff no taller for it; the
+    // same line's click closes it
+    ['review-comment', () => js("(d => (window.__h0 = d.scrollHeight, d.querySelector('.dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))))(document.querySelector('.full-review .fr-diff'))"), () => js<boolean>("!!document.querySelector('.fr-cpop .dl-comment textarea') && document.querySelector('.full-review .fr-diff').scrollHeight <= window.__h0")],
+    ['review-comment-off', () => js("document.querySelector('.full-review .fr-diff .dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))"), () => js<boolean>("!document.querySelector('.fr-cpop')")],
     // the change map (Diff.tsx ChangeMap) beside a diff taller than its scroller: a press near its bottom scrolls there
     ['review-map', async () => {
       // the demo's diff is short: its rows drawn 4 times as tall, then a shorter window (the map measures as it resizes)

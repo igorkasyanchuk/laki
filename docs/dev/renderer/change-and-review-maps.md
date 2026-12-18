@@ -16,3 +16,14 @@
   still there). None while it all fits, in a window under 600px or with a coarse pointer (a phone); `aria-hidden` (the
   keys and ⌘F do the same). test:ui's `review-map`: the demo's diff drawn 4× tall in a 460px window, a press near the
   strip's bottom scrolls.
+
+**The Review tab's line comment, viewed files, hunk jumps** (FullReview.tsx). U63: a line's comment box (Diff.tsx'
+`CommentBox`, its c key and voice as ever) is off the diff's flow, so its rows never move as you type: `CommentPop`
+leaves a mark of no height on the line (`.fr-cmark`) and puts the box in the comments column level with it (a portal
+into `.fr-notes`, following the diff's scroll), or, the column folded, in a popover under the line (`.fr-cpop`, fixed,
+on `document.body`); Frosted gives it the menus' glass (review.css). `review-comment` in `npm run test:ui` checks the
+diff's `scrollHeight` doesn't grow. U64: `mark` of one file on a wide window goes on to the next not viewed (the phone's
+thumb bar does it there): with Unviewed on, its row folds out of the list (`.fr-fold`, `grid-template-rows` to 0,
+`FOLD_MS`), else it keeps a moment's tint (`fr-just`, 400 ms); Motion: None or Reduce motion, at once. GitHub's viewed
+mark is as ever. U65: `[` and `]` landing on a hunk: one `haptic('alignment')` (wheel and mouse scrolls none) and, in
+Frosted, its @@ row's sheen (`data-land`, 700 ms); Motion: None or Reduce motion, the instant jump and no sheen.

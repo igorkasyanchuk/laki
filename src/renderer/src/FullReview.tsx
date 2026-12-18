@@ -14,7 +14,10 @@
 // Keys: j/k the next or last file, v Viewed, b blame, p pin, c a comment (the line under the mouse, else the file's
 // first change), ⌘⏎ sends to the agent.
 import { lockReadable } from '../../shared/overlap'
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { still } from './motion'
+import { haptic } from './haptic'
 import type { Blame, PR, TabView } from '../../shared/types'
 import { Glyph } from './Glyph'
 import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
@@ -61,6 +64,33 @@ const NOTES = 'laki.reviewNotes' // each workspace's comments not sent yet: a ca
 const VIEWED = 'laki.reviewed' // each workspace's files viewed here: path → its diff's hash
 const FILES_W = 'laki.reviewFilesW' // the files' column's width
 const NOTES_W = 'laki.reviewNotesW' // the comments' column's width
+const FOLD_MS = 300 // U64: a viewed file's row folding out of Unviewed (review.css .fr-fold)
+// U63: a line's comment box off the diff's flow, so its rows never move as you type: in the comments column level with its
+// line (a portal; it follows the diff's scroll), or with the column folded a popover of the menus' glass under the line;
+// a thin mark on the line (.fr-cmark, no height). The box itself is Diff.tsx' CommentBox: its c key, voice and keys as ever
+function CommentPop({ notes, children }: { notes: HTMLElement | null; children: ReactNode }) {
+  const mark = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState<{ top: number; left?: number } | null>(null)
+  useLayoutEffect(() => {
+    const scroller = mark.current?.closest('.fr-diff')
+    const place = () => {
+      const r = mark.current?.getBoundingClientRect()
+      if (!r) return
+      if (notes) return setAt({ top: Math.max(0, r.top - notes.getBoundingClientRect().top + notes.scrollTop - 24) })
+      setAt({ top: Math.max(8, Math.min(r.bottom + 4, innerHeight - 240)), left: Math.max(8, Math.min(r.left + 56, innerWidth - 420)) })
+    }
+    place()
+    scroller?.addEventListener('scroll', place, { passive: true })
+    addEventListener('resize', place)
+    return () => (scroller?.removeEventListener('scroll', place), removeEventListener('resize', place))
+  }, [notes])
+  return (
+    <>
+      <div ref={mark} className="fr-cmark" aria-hidden />
+      {at && createPortal(<div className={`fr-cpop${notes ? ' in' : ''}`} style={at}>{children}</div>, notes ?? document.body)}
+    </>
+  )
+}
 const DIFF_MIN = 480 // U6: the diff's least width
 const HEAD_MIN = 720 // under it the head's count is +a −d alone
 const NOTES_OFF = 'laki.reviewNotesOff' // true: the comments hidden to a strip
@@ -198,13 +228,18 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
       for (const p of ps) folded(p) === open ? n.add(p) : n.delete(p)
       return n
     })
+  // U64: one marked viewed on a wide window goes on to the next not viewed (a phone's thumb bar does it there); with
+  // Unviewed on its row folds out of the list (.fr-fold, FOLD_MS), else it keeps a moment's tint (fr-just); Motion: None
+  // or Reduce motion, at once
+  const [just, setJust] = useState('')
   const mark = (ps: string[], on: boolean, at = here) => {
+    const i = listed.findIndex(f => f.path === at)
+    const to = on && ps.includes(at ?? '') && (only || (!narrow && ps.length === 1)) ? (listed.slice(i + 1).find(f => !ps.includes(f.path) && !viewed(f.path)) ?? listed.slice(0, i).findLast(f => !ps.includes(f.path) && !viewed(f.path))) : undefined
     if (only && on) {
-      const i = listed.findIndex(f => f.path === at)
-      const to = ps.includes(at ?? '') ? (listed.slice(i + 1).find(f => !ps.includes(f.path) && !viewed(f.path)) ?? listed.slice(0, i).findLast(f => !ps.includes(f.path) && !viewed(f.path))) : undefined
       setLeaving(new Set(ps))
-      requestAnimationFrame(() => (setLeaving(new Set()), to && go(to.path)))
-    }
+      setTimeout(() => setLeaving(new Set()), still() ? 0 : FOLD_MS)
+    } else if (to) setJust(ps[0]), setTimeout(() => setJust(j => (j === ps[0] ? '' : j)), 400)
+    if (to) requestAnimationFrame(() => go(to.path))
     if (on && files.length && files.every(f => ps.includes(f.path) || viewed(f.path))) void wsApi.mark().catch(() => {}) // R11: the last one viewed: a review done
     setFlip(s => new Set([...s].filter(p => !ps.includes(p))))
     gh.mark(ps.filter(p => gh.viewedOf(p) !== undefined && viewed(p) !== on), on)
@@ -548,9 +583,17 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
       const r = s.getBoundingClientRect()
       if (dir > 0 ? r.bottom <= top : r.top >= top) continue // wholly above the top (going back: below it)
       const head = s.querySelector<HTMLElement>('[data-file]')?.offsetHeight ?? 0
-      const tops = [...s.querySelectorAll<HTMLElement>('[data-hunk]')].map(h => h.parentElement!.getBoundingClientRect().top - top - head)
+      const rows = [...s.querySelectorAll<HTMLElement>('[data-hunk]')].map(h => h.parentElement!)
+      const tops = rows.map(r => r.getBoundingClientRect().top - top - head)
       const i = hunkNext(tops, dir)
-      if (i >= 0) return void box.scrollTo({ top: box.scrollTop + tops[i], behavior: document.documentElement.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      if (i < 0) continue
+      // U65: a landing, by [ or ] only: one alignment tap, and its @@ row's sheen a moment (Frosted's: data-land); Motion:
+      // None or Reduce motion, the jump at once and no sheen
+      const calm = still()
+      box.scrollTo({ top: box.scrollTop + tops[i], behavior: calm ? 'auto' : 'smooth' })
+      haptic('alignment')
+      if (!calm) (rows[i].dataset.land = ''), setTimeout(() => delete rows[i].dataset.land, 700)
+      return
     }
   }
   // a line of a file (a comment's, a thread's), unfolded and lit; the filter let go when it hides the file
@@ -766,6 +809,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   // the columns: the files' and the comments' widths, the comments hidden to a strip; yours or GitHub's in it
   const [fw, setFw] = useState(() => load(FILES_W, FILES_INIT))
   const [nw, setNw] = useState(() => load(NOTES_W, NOTES_INIT))
+  const [notesEl, setNotesEl] = useState<HTMLDivElement | null>(null) // U63: where a line's comment box goes
   const [notesOff, setNotesOff] = useState(() => load(NOTES_OFF, false))
   const hideNotes = (off: boolean) => (setNotesOff(off), store(NOTES_OFF, off))
   const [filesOff, setFilesOff] = useState(() => load(FILES_OFF, false))
@@ -807,7 +851,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   // an expanded line: its numbers (a thread's or a comment's jump), the file's right click; no comment or Revert
   const ctxAttrs = (path: string, l: DiffLine) => ({ 'data-old': l.old, 'data-new': l.new, onClick: (e: MouseEvent) => e.metaKey && setSym(symAt(e) ?? null), onContextMenu: (e: MouseEvent) => fileMenu(e, path, l) }) as HTMLAttributes<HTMLDivElement>
   const fileRow = (f: (typeof files)[number], depth?: number) => (
-            <div key={f.path} className={`sp-row ${f.path === here ? 'sel' : ''} ${viewed(f.path) ? 'fr-done' : ''} ${f.path === lastPin ? 'fr-pin-end' : ''}`} style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => go(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={`${f.path} · Space: Quick Look · right click: more`}>
+            <div key={f.path} className="fr-fold" data-shut={leaving.has(f.path) ? '' : undefined}>
+            <div className={`sp-row ${f.path === here ? 'sel' : ''} ${viewed(f.path) ? 'fr-done' : ''} ${f.path === lastPin ? 'fr-pin-end' : ''}${f.path === just ? ' fr-just' : ''}`} style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => go(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={`${f.path} · Space: Quick Look · right click: more`}>
               <span className={`st st-${f.status[0] === '?' ? 'A' : f.status[0]}`}>{f.status[0] === '?' ? 'A' : f.status[0]}</span>
               <span className="sp-name">
                 {f.path.slice(f.path.lastIndexOf('/') + 1)} {depth === undefined && <span className="muted">{parentOf(f.path)}</span>}
@@ -819,8 +864,9 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                 <Icon name="pin" size={11} />
               </button>
               <label className="sp-viewed" onClick={e => e.stopPropagation()}>
-                <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} />
+                <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked, f.path)} />
               </label>
+            </div>
             </div>
   )
   return (
@@ -1168,7 +1214,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                               <Icon name="message" size={11} /> {n.body}
                             </div>
                           ))}
-                          {at && l === box && <CommentBox path={f.path} line={at.line} from={at.from} text={at.text} setText={text => setAt(a => a && { ...a, text })} api={api} onAdd={add} onClose={() => setAt(null)} />}
+                          {at && l === box && <CommentPop notes={notesEl}><CommentBox path={f.path} line={at.line} from={at.from} text={at.text} setText={text => setAt(a => a && { ...a, text })} api={api} onAdd={add} onClose={() => setAt(null)} /></CommentPop>}
                         </>
                       )}
                     />
@@ -1196,7 +1242,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
         ) : (
           <>
             <Edge x={{ right: nw }} to={(x, box) => setNw(Math.round(Math.max(200, Math.min(box.right - x, 720, box.width - left - 320))))} done={() => store(NOTES_W, nw)} reset={() => (setNw(NOTES_INIT), store(NOTES_W, NOTES_INIT))} init={NOTES_INIT} />
-            <div className="fr-notes">
+            <div className="fr-notes" ref={setNotesEl}>
               <div className="fr-notes-head">
                 {pr || agents.length ? (
                   <span className="seg">
