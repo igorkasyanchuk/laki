@@ -60,7 +60,7 @@ export function hookSpool() {
     take(f, n.endsWith('.jsonl') ? `${f}.${process.pid}.taken` : n.endsWith('.taken') ? f : '', n.replace(/\.jsonl(\.\d+\.taken)?$/, ''))
   }
   for (const x of rows.sort((a, b) => a.at - b.at)) {
-    if (!/^(idle|done|waiting|failed)$/.test(x.state) || !state.tabs.some(t => t.id === x.tab) || !hookOk(x.tab, x.key) || Date.now() - x.at >= LATE_MAX) continue // a closed tab's: no runtime made for it
+    if (!(/^(idle|done|waiting|failed)$/.test(x.state) || (x.state === 'cursor' && (x.payload as { hook_event_name?: unknown } | undefined)?.hook_event_name === 'stop')) || !state.tabs.some(t => t.id === x.tab) || !hookOk(x.tab, x.key) || Date.now() - x.at >= LATE_MAX) continue // a closed tab's: no runtime made for it
     const r = rtOf(x.tab)
     const ended = x.state !== 'waiting' && r.status === 'running' && x.at >= (r.turnFrom ?? Infinity) // its turn's end, the turn still running (its start unknown: never an earlier turn's)
     if (x.at <= (r.hookAt ?? 0) && !ended) continue

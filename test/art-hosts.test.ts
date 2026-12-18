@@ -54,7 +54,9 @@ test("ART_SHIM: localStorage, sessionStorage and document.cookie that throw beco
   win.localStorage.setItem('seen', '1')
   assert.deepEqual([win.localStorage.getItem('seen'), win.localStorage.length, win.localStorage.key(0), win.sessionStorage.getItem('x')], ['1', 1, 'seen', null])
   doc.cookie = 'a=1; path=/'
-  assert.equal(doc.cookie, 'a=1')
+  doc.cookie = 'b=x=y'
+  doc.cookie = 'a=2'
+  assert.equal(doc.cookie, 'a=2; b=x=y', 'each cookie by its name')
   const own = { localStorage: { own: true }, sessionStorage: { own: true } }
   runInNewContext(code, { window: own, document: { cookie: 'b=2' } })
   assert.deepEqual(own.localStorage, { own: true }, 'one that works stays')

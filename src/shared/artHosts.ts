@@ -75,5 +75,5 @@ export const artSay = (b: ArtBlocked[]) => b.map(x => `${x.host} (${Object.entri
 export const ART_SHIM = `<script>(() => {
   const mem = () => { const m = new Map(); return { getItem: k => (m.has(String(k)) ? m.get(String(k)) : null), setItem: (k, v) => void m.set(String(k), String(v)), removeItem: k => void m.delete(String(k)), clear: () => m.clear(), key: i => [...m.keys()][i] ?? null, get length() { return m.size } } }
   for (const k of ['localStorage', 'sessionStorage']) try { window[k] } catch { try { Object.defineProperty(window, k, { value: mem(), configurable: true }) } catch {} }
-  try { document.cookie } catch { try { let c = ''; Object.defineProperty(document, 'cookie', { get: () => c, set: v => void (c = String(v).split(';')[0]), configurable: true }) } catch {} }
+  try { document.cookie } catch { try { const c = new Map(); Object.defineProperty(document, 'cookie', { get: () => [...c].map(([k, v]) => k + '=' + v).join('; '), set: v => { const [k, ...r] = String(v).split(';')[0].split('='); c.set(k.trim(), r.join('=')) }, configurable: true }) } catch {} }
 })()</script>`

@@ -170,8 +170,11 @@ while the daemon runs shows without a restart, `changed()` telling open windows;
   sessionStart → start (its session_id, what --resume takes), beforeSubmitPrompt → running (claude's UserPromptSubmit, its
   prompt), stop → idle with the last answer from its transcript (`transcript_path`, only under `~/.cursor/projects` by its
   real path, its last 256 KB), interrupted when its last `turn_ended` is aborted (an Esc sends two stops, aborted then
-  error: both), failed with its error. Its user_email and folders never go on. hook.ts spools a late stop (R2). Its
-  approvals say nothing to a hook: `sweepRunning` reads its screen (`CURSOR_ASKS`, "Waiting for approval..."), waiting
+  error: both), failed with its error. Its user_email and folders never go on (hook.ts drops them first). hook.ts spools
+  a late stop (R2) and hookSpool.ts replays it. An older cursor-agent (its --help without --plugin-dir: agentCli.ts'
+  `cursor-agent` probe, `cursorTooOld`) is refused with `cursor-agent update`. Its
+  approvals say nothing to a hook: `sweepRunning` reads its screen's last 40 lines (`CURSOR_ASKS`, "Waiting for
+  approval...": a long command's box sits above its menu), waiting
   while it shows; its menu (`→ Run (once) (y)`, unnumbered: shared/ask.ts `keyedMenu`, numbered by place) is answered as a
   numbered one (arrows, Enter); *Skip & tell the agent* takes a no's words (`TELL_WHY`). `BUSY` "ctrl+c to stop"; Laki's
   note in front of a new chat's first message (memoryFirst, as agy's); its models from `cursor-agent models`

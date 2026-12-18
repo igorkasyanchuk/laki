@@ -4238,7 +4238,7 @@ export const hooksSeen = () =>
 // a command line that runs an agent: its program (or a node/bun/deno/python script's) named as one, a path or not
 // ponytail: by name; an agent under another name (an alias to a wrapper script) still spins
 export const agentRuns = (args: string): Agent | undefined => {
-  const [a = '', b = ''] = args.trim().split(/\s+/).map(x => (basename(x) === 'agy' ? 'gemini' : basename(x))) // agy: the gemini agent's
+  const [a = '', b = ''] = /(^|\/)cursor-agent(\/|\s|$)/.test(args) ? ['cursor'] : args.trim().split(/\s+/).map(x => (basename(x) === 'agy' ? 'gemini' : basename(x))) // agy: the gemini agent's; cursor-agent: its node under …/cursor-agent/versions/
   return isAgent(a) ? a : /^(node|bun|deno|python3?)$/.test(a) && isAgent(b) ? b : undefined
 }
 

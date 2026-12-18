@@ -3,7 +3,7 @@
 // turn's end, as Laki's own sends are), on the worker's tab view (stuck: laki wait's line, the workers dock's row), and
 // in the workspace's log. Once per stretch: the key (its kind and the turn it hit) is kept on the tab (state.json), so a
 // restart doesn't say it again; a Stop you pressed, a clean end or a tab you closed never counts. R57: a bot that waits on it is told the same way
-import type { Tab, TabStuck } from '../shared/types.ts'
+import { AGENT_NAMES, isAgent, type Tab, type TabStuck } from '../shared/types.ts'
 import { log, rtOf, save, send, sessions, state, tracked, wsLog } from './core.ts'
 import { meterView } from './meters.ts'
 import { followHooks } from './botFollow.ts'
@@ -21,7 +21,7 @@ export function stuckWords(t: Tab, kind: TabStuck['kind'], o: { reset?: number; 
   const ref = ws?.name || t.workspace
   const other = t.preset === 'codex' ? 'claude' : 'codex'
   const again = `laki send ${ref} "continue"`
-  const agent = AGENT_WORDS[t.preset ?? ''] ?? t.preset ?? 'its agent'
+  const agent = AGENT_WORDS[t.preset ?? ''] ?? (isAgent(t.preset) ? AGENT_NAMES[t.preset] : t.preset) ?? 'its agent'
   switch (kind) {
     case 'limit':
       return { why: `${agent} plan limit${o.reset ? ` (resets ${hm(o.reset)})` : ''}`, next: `${again} after the reset, or start its task again on another agent: laki new <project> --preset ${other} --prompt "<its task>"` }

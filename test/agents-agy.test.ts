@@ -39,6 +39,9 @@ test("agy's exit line: the last conversation id on screen is its chat; agy typed
   assert.equal(agyResume('Goodbye'), undefined)
   assert.equal(agentRuns('/Users/me/.local/bin/agy -c'), 'gemini')
   assert.equal(agentRuns('gemini -i hi'), 'gemini')
+  assert.equal(agentRuns('/Users/me/.local/share/cursor-agent/versions/2026.12.15-99da7c2/node /Users/me/.local/share/cursor-agent/versions/2026.12.15-99da7c2/index.js'), 'cursor') // its node, under its versions folder
+  assert.equal(agentRuns('cursor-agent --trust'), 'cursor')
+  assert.equal(agentRuns('node /tmp/my-cursor-agent-x.js'), undefined)
 })
 
 test('agy (the gemini agent): no hooks, its OSC 7501 says each turn and ask; the chat it printed as it exited resumes', async t => {
