@@ -1414,6 +1414,8 @@ run fails, saying so.
 - Groups: a task's right click › *Move to group* › *New group…* names one; drag a task onto a group's head to move it
   there, a click on the head folds it, its ⋯ turns all of them on or off, renames or ungroups it. ⌘-click picks tasks
   (⇧-click a run of them): the bar under the list turns them on or off or moves them. The Workflows page has the same.
+  The Workflows index and the Bots list (past 4) have a *Filter* box: words in a name, group, project or state (*asks*,
+  *working*, *off*, *paused*); ↓↑ pick a match, ⏎ opens it, Esc clears; Workflows also has a chip per project.
   With the keyboard: Tab to a task, Space picks it, ⇧F10 (or the Menu key) opens its menu.
 - On its tab: a workspace that tasks run in each time (that workspace, *the same one each run*, or the project's folder)
   has a line under its agent tabs' terminal: *2 scheduled · next 8:00* (*Paused* when all are off). A click lists them,

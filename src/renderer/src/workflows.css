@@ -392,3 +392,9 @@
 @supports (corner-shape: squircle) { [data-look='frosted'] .app:not(.narrow) :is(.wf-insp, .wf-bar) { corner-shape: squircle; } }
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .app:not(.narrow) :is(.wf-insp, .wf-bar) { background: var(--panel); backdrop-filter: none; } }
 html:not(.opaque, .glass-full) .wf-hist-list > .edge-glass { margin-bottom: calc(-48px - 2px); } /* V9: the list's gap given back too */
+/* U73: the index's filter: a project's chip, words; the arrows' pick */
+.list-filters { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; flex-wrap: wrap; }
+.list-filter { width: 160px; height: var(--h-s); }
+.wf-chip { border-radius: var(--r-pill); padding: 0 var(--sp-3); }
+.wf-chip.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.sched-row.hi { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-s); }

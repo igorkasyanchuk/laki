@@ -122,7 +122,9 @@ line (`newAt`: the old `seen`; `text.ts` `newFromOf` says over which group; `.bo
 keeps no room past the traffic lights beside the rail, the head's padding does; the AI page too)): the list, rows as
 the sidebar's (`markOf`: the `Glyph` of working, asks, `failed` (its last message an error) or `unread`; its icon, name,
 last words or About's first line, `at`'s time, an unread dot), `pinned` ones first (*Pinned*, by when), then
-`Schedules.tsx` `Grouped` by `group` (folds in `laki.botGroups`, drags, ⌘-picks, on and off for a group; its `rowMenu`:
+`Schedules.tsx` `Grouped` by `group` (U73: past 4 bots a *Filter* box over it, listFilter.ts `listMatch` on a bot's name,
+group, projects and state words, `stepIn` for ↓↑, ⏎ opens, Esc clears; the Workflows index the same, with a project's
+chips; their CSS in bots.css and workflows.css; folds in `laki.botGroups`, drags, ⌘-picks, on and off for a group; its `rowMenu`:
 a row's right click is the bot's ⋯), then the picked one's tab bar (**Chat**: Ai.tsx's `turns`, `Tools`, `Message`
 and its composer, `botAsk` with `queue`; **Tasks**: `BotTasks`, then `BotRoutines`; **Workspaces**; **Memory**: `Project.tsx` `MemoryList` with `bot`, its words,
 no Compact; **Terminal**: `BotTerm`, a `Term` on the shell of its own workspace in Terminals, made by `quickNew` with

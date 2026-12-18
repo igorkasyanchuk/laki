@@ -37,6 +37,7 @@ import { Folded, LoneRefs } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
+import { listMatch, stepIn } from './listFilter'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
@@ -175,9 +176,14 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
     null,
     { label: 'Delete…', icon: 'trash', danger: true, run: () => rm(x) },
   ]
+  // U73: the list's filter: words in a bot's name, group, projects or state (asks, working, idle, off, failed); ↓↑ pick
+  // among the matches, ⏎ opens it, Esc clears
+  const [q, setQ] = useState('')
+  const [hi, setHi] = useState(-1)
+  const wordsOf = (x: BotView) => [x.name, (leadOf(x) ?? x).group, x.state === 'asks' ? 'asks needs you' : x.state, x.off && 'off', x.failed && 'failed', ...(x.projects ?? []).map(p => view.projects.find(y => y.id === p)?.name)]
   const row = (x: BotView) => (
     <>
-    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}${x.under ? ' helper' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
+    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}${x.under ? ' helper' : ''}${q && x.id === hiId ? ' hi' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
       <Glyph s={markOf(x)} />
       <BotIcon b={x} size={12} />
       <span className="bot-text">
@@ -205,7 +211,14 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
   // the list's rows: each lead, then its helpers while unfolded (or one of them open), in the lead's group
   const listed = bots.filter(x => !x.pinned && !x.under).flatMap(x => [x, ...(unfolded.includes(x.id) || helpersOf(x).some(h => h.id === b?.id) ? helpersOf(x).filter(h => !h.pinned) : [])])
   const leadOf = (x: BotView) => (x.under ? bots.find(l => l.id === x.under) : undefined)
-  const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
+  const pinned = listMatch(bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!), q, wordsOf)
+  const matches = [...pinned, ...listMatch(listed, q, wordsOf)]
+  const hiId = matches[hi]?.id
+  const filterKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), setHi(i => stepIn(i, matches.length, e.key))
+    else if (e.key === 'Enter' && matches[Math.max(0, hi)]) e.preventDefault(), onPick(matches[Math.max(0, hi)].id)
+    else if (e.key === 'Escape' && q) e.preventDefault(), e.stopPropagation(), setQ(''), setHi(-1)
+  }
   // V19: List | Board and Pause all: the status bar's start (usePageSlot), with the counts and today's spend; without
   // the wide bar (off, a phone's) the list's foot, else the head (Board: no list; a narrow window hides the list,
   // bots.css shows them there)
@@ -296,6 +309,8 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
           <button className={`ai-new bots-new${at === 'new' ? ' on' : ''}`} aria-current={at === 'new' || undefined} onClick={() => onPick('new')}>
             <Icon name="pencil" size={13} /> New bot
           </button>
+          {bots.length > 4 && <input type="search" className="list-filter" value={q} placeholder="Filter" aria-label="Filter bots: name, group, project or state" onChange={e => (setQ(e.target.value), setHi(e.target.value.trim() ? 0 : -1))} onKeyDown={filterKey} />}
+          {q.trim() && !matches.length && <p className="muted small list-none">No bot matches “{q.trim()}”</p>}
           {pinned.length > 0 && (
             <div className="bots-pinned" aria-label="Pinned">
               <div className="grp-head loose">
@@ -309,7 +324,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
               ))}
             </div>
           )}
-          <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          <Grouped items={listMatch(listed, q, wordsOf)} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
           </div>
           {!slot && (
             <div className="bots-foot">

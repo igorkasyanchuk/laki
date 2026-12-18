@@ -7,6 +7,7 @@
 // opens (App's lazy import).
 import type { Call } from '../../shared/api'
 import { nudge } from './arrange'
+import { listMatch, stepIn } from './listFilter'
 import { type ChangeEvent, Fragment, type PointerEvent as PE, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { mergeActions, type Preset, type Project, type RunAction, type WorkspaceView } from '../../shared/types'
 import { ago } from '../../shared/widget'
@@ -143,6 +144,18 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   const templates = list?.filter(w => w.source === 'builtin') ?? []
   const [using, setUsing] = useState<WorkflowItem | null>(null) // a template's Use this… sheet
   const pname = (id?: string) => projects.find(p => p.id === id)?.name ?? id ?? ''
+  // U73: the index's filter: a project's chip ('' all, 'yours' your own), words in a workflow's name, group, project or
+  // state (paused, on); ↓↑ pick, ⏎ opens it, Esc clears
+  const [wq, setWq] = useState('')
+  const [wp, setWp] = useState('')
+  const [whi, setWhi] = useState(-1)
+  const wps = [...new Set((mine ?? []).map(w => w.project ?? 'yours'))]
+  const found = listMatch((mine ?? []).filter(w => !wp || (w.project ?? 'yours') === wp), wq, w => [w.name, w.group, pname(w.project), w.desc, w.stats?.paused ? 'paused' : 'on'])
+  const findKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), setWhi(i => stepIn(i, found.length, e.key))
+    else if (e.key === 'Enter' && found[Math.max(0, whi)]) e.preventDefault(), setAt({ kind: 'wf', sel: found[Math.max(0, whi)] })
+    else if (e.key === 'Escape' && wq) e.preventDefault(), e.stopPropagation(), setWq(''), setWhi(-1)
+  }
   // Save as a workflow (a workspace's menu: flowDraft): its draft in an editor, unsaved (its text the editor's draft,
   // so Save is on), yours under an id not taken; Save writes it through flowSave, as for every workflow
   const draftItem = useMemo(() => {
@@ -252,7 +265,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   const wfRow = (w: WorkflowItem) => {
                   const n = going.filter(r => runOf(r, w)).length
                   return (
-                    <div className="sched-row">
+                    <div className={`sched-row${wq && found[whi] === w ? ' hi' : ''}`}>
                       <span className="sched-icon">
                         <Icon name="flow" />
                       </span>
@@ -384,12 +397,18 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
             <div className="sched-head">
               <h3>Workflows</h3>
               {!!mine?.length && <span className="muted small">{mine.length}</span>}
+              {(mine?.length ?? 0) > 4 && (
+                <span className="list-filters">
+                  {wps.length > 1 && [['', 'All'], ...wps.map(p => [p, p === 'yours' ? 'Yours' : pname(p)])].map(([id, label]) => <button key={id} type="button" className={`wf-chip small ${wp === id ? 'on' : ''}`} aria-pressed={wp === id} onClick={() => setWp(id)}>{label}</button>)}
+                  <input type="search" className="list-filter" value={wq} placeholder="Filter" aria-label="Filter workflows: name, group, project or state" onChange={e => (setWq(e.target.value), setWhi(e.target.value.trim() ? 0 : -1))} onKeyDown={findKey} />
+                </span>
+              )}
             </div>
             {mine === null ? (
               <Ghosts loading={3} />
             ) : mine.length ? (
               <Grouped
-                items={mine}
+                items={found}
                 keyOf={keyOf}
                 groupOf={w => w.group}
                 onOf={w => !w.stats?.paused}

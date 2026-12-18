@@ -396,3 +396,7 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-join-tabs > button { color: var(--muted); }
 .bot-join-tabs > [data-s='done'] { color: var(--done); }
 .bot-join-tabs > [data-s='stopped'] { color: var(--error); }
+/* U73: the list's filter, under New bot; the arrows' pick */
+.bots-list .list-filter { width: auto; margin: 0 var(--sp-2) var(--sp-2); height: var(--h-s); }
+.bots-list .list-none { margin: 0 var(--sp-3) var(--sp-2); }
+.bot-row.hi { outline: 2px solid var(--accent); outline-offset: -2px; }
