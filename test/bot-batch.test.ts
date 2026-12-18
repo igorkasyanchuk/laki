@@ -7,7 +7,7 @@ import { existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync 
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { inScope, overlaps, validateBatch } from '../src/daemon/botBatch.ts'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 
@@ -403,4 +403,44 @@ test('A34: a step with a schema that also changed a file outside its scope: allo
   await end('r', '{"risk":"high"}')
   await until(() => saved().status === 'done', 'done')
   assert.deepEqual(JSON.parse(readFileSync(step('r').outputPath, 'utf8')), { risk: 'high' })
+})
+
+// R76: a worker that can't go on fails its step (stuck.ts: its process ended mid-turn), its batch held for Retry; a
+// restart types the prompt again into a step whose turn never started, once; maxMinutes kept to 1 to 1440
+test('R76: a worker that exits mid-turn fails its step, the batch held (Retry failed, Reduce with the rest); a step never begun is typed again after a restart', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  const steps = [{ title: 'Quit', prompt: 'hush: quit' }, { title: 'Fine', prompt: 'hush: fine' }, { phase: 'reduce', prompt: 'hush: join' }]
+  await assert.rejects(rig.rpc('botPlan', { project: p.id, title: 'Bad', steps, maxMinutes: 0, bot: bot.id, botKey: BOT_KEY }), /maxMinutes: a whole number, 1 to 1440/)
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Two', steps, maxMinutes: 90 }), reply({ content: 'Card.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'two' })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  assert.equal(saved().maxMinutes, 90)
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  const [quit, fine] = await until(() => (s => s.steps.slice(0, 2).every((x: any) => x.tabId) && s.steps)(saved()), 'both at work')
+  // its turn begun (heard), then its process gone
+  await rig.rpc('hook', { tab: quit.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await until(() => saved().steps[0].began === true, 'begun')
+  await rig.rpc('input', { tab: quit.tabId, data: 'exit\r' })
+  await until(() => saved().steps[0].status === 'failed', 'failed')
+  assert.equal(saved().steps[0].why, 'its agent exited mid-turn')
+  // the other never began: typed again after a restart, once
+  assert.equal(saved().steps[1].began, undefined)
+  await rig.stop()
+  await rig.start()
+  await until(() => saved().steps[1].began === true, 'typed again')
+  await until(() => /its prompt typed again/.test(rig.out), 'said in its log')
+  await rig.rpc('hook', { tab: fine.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: fine.tabId, state: 'done', payload: { last_assistant_message: 'fine' } })
+  const held = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.text === `${saved().id}:held`), 'held')
+  assert.deepEqual(held.ask.options, ['Retry failed', 'Reduce with 1 result', 'Cancel batch'])
+  assert.match(held.text, /Quit: its agent exited mid-turn/)
 })

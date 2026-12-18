@@ -145,6 +145,11 @@ a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce
 `botReport`. `batchesWire` (main.ts) loads every bot's on start: a running step whose tab is gone fails, then `pump`; a
 `reducing` one waits for its tab. The view: `BotView.batches` (`setBatchesOf`), drawn by BotTabs.tsx `BotBatches` over
 the chat's box. RPCs: `botPlan`, `botBatchStart`, `botBatchCancel`, `botBatchRetry` (agents no, remote no).
+R76: a step fails when its worker can't go on: stuck.ts `stuckHooks.step` (`stepStuck`: its process ended mid-turn,
+or nothing from it for `SILENT_MS`, its turn stopped; `stuckScan` watches a step's tab though no lead or bot follows it),
+or past the batch's `maxMinutes` (1 to 1440, unset 60: `overWhy` in the sweep, a wait on the user counts). `turnStarts`
+marks a step `began`; after a restart one running that never began gets its prompt typed again once it's idle (`retype`,
+`promptOf`; once: `began` set then).
 R31: `botBatchCancel` stops each running step's turn as its Stop does (Esc in its tab: `stopTab`, core's `input`;
 one still starting is stopped once `start` has its tab), marks it `stopped` with its `end`, and says how many stopped
 and which workspaces stay (a Laki line; the card's *Cancel* says it as its pick's answer); `ended1` hears no end of a

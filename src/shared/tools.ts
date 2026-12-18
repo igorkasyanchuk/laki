@@ -814,9 +814,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Plan a batch (a bot)',
     does: 'write',
     world: true,
-    description: "Only in a bot's chat: a batch of 3+ tasks, or tasks on one file or target. Its map steps run at once, each in its own worktree, its result in its own file (read only unless it names writeScope: the folder, file or glob it changes, several with commas; a change outside it, or a read-only step's, holds the batch; two with one writeScope go in turn); then its one reduce step writes the answer from every result. The user runs it from a card (Run plan, Run sequentially, Cancel): end your turn then. You hear when it's done or a step fails. cancel (alone): stop one of yours, its workspaces kept.",
-    inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (last), writeScope?, readOnly?, schema? (JSON Schema for its result), size?: S|M|L, preset?, model?, effort? } each; else Laki picks' }, cancel: str('a batch of yours to stop: its id or title') }),
-    run: a => rpc('botPlan', { project: a.project, title: a.title, steps: a.steps, cancel: a.cancel }),
+    description: "Only in a bot's chat: a batch of 3+ tasks, or tasks on one file or target. Its map steps run at once, each in its own worktree and result file (read only unless it names writeScope: the folders, files or globs it changes; a change outside it, or a read-only step's, holds the batch; two with one writeScope go in turn); then its reduce step answers from every result. The user runs it from a card: end your turn then. You hear when it's done or a step fails. cancel (alone): stop one of yours, its workspaces kept.",
+    inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (last), writeScope?, readOnly?, schema? (JSON Schema for its result), size?: S|M|L, preset?, model?, effort? } each; else Laki picks' }, cancel: str('a batch of yours to stop: its id or title'), maxMinutes: { type: 'number', description: 'a step past it fails (default 60)' } }),
+    run: a => rpc('botPlan', { project: a.project, title: a.title, steps: a.steps, cancel: a.cancel, maxMinutes: a.maxMinutes }),
   },
   {
     name: 'laki_bot_suggest',

@@ -8,7 +8,8 @@ import { log, rtOf, save, send, sessions, state, tracked, wsLog } from './core.t
 import { meterView } from './meters.ts'
 import { followHooks } from './botFollow.ts'
 
-export const stuckHooks: { limit?: (t: Tab, reset?: number) => void } = {} // X49: main.ts: phone.ts limitPhone
+// X49: limit: main.ts: phone.ts limitPhone. R76: step: botBatch.ts' (a batch's worker: is it one; kind: it failed so)
+export const stuckHooks: { limit?: (t: Tab, reset?: number) => void; step?: (t: Tab, kind?: 'exited' | 'silent') => boolean } = {}
 export const SILENT_MS = Number(process.env.LAKI_STUCK_SILENT_MS) || 10 * 60_000 // no output, or retrying an API error, this long
 export const BG_MS = Number(process.env.LAKI_STUCK_BG_MS) || 20 * 60_000 // its turn ended with a background task still running
 
@@ -41,6 +42,7 @@ export function stuckWords(t: Tab, kind: TabStuck['kind'], o: { reset?: number; 
 // a worker's stuck stretch: on its view, then told to its lead once (key: the kind and the turn it hit)
 export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuckWords>[2] = {}) {
   const ws = state.workspaces.find(w => w.id === t.workspace)
+  if (kind === 'exited' || kind === 'silent') stuckHooks.step?.(t, kind) // R76: a batch's step: failed, its batch held
   // R57: a bot that waits on it (botFollow.ts) hears of it too; a limit and a failed turn its turn's end tells it (bots.ts)
   const bots = kind !== 'limit' && kind !== 'failed' && !!followHooks.on?.(t)
   // X49: a plan limit is told whoever opened the workspace (a lead or you): its reset and Continue on the paired agent
@@ -73,7 +75,7 @@ export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuck
 // a running worker's long silence or retry, and an ended turn's background task (core's sweepRunning, every few seconds)
 export function stuckScan(t: Tab, now: number) {
   const ws = state.workspaces.find(w => w.id === t.workspace)
-  if (!ws?.fromTab && !followHooks.on?.(t)) return
+  if (!ws?.fromTab && !followHooks.on?.(t) && !stuckHooks.step?.(t)) return
   const r = rtOf(t.id)
   const s = sessions.get(t.id)
   if (!s || s.exited) return

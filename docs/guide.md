@@ -3348,7 +3348,9 @@ box each batch shows its map steps (a dot each), its write scopes (a lock each) 
 it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. So does a step that changed a file its plan
 doesn't allow (any file for a read-only one, one outside what it writes): the card names the files, and *Allow the changes*
 takes its result as it is. A step planned with a JSON Schema gives JSON that matches it: checked, asked for once more,
-then failed, saying what didn't match. A restart keeps it where it was.
+then failed, saying what didn't match. A step whose agent exits mid-turn, says nothing for 10 minutes or runs past
+the batch's time (60 minutes unless the bot plans another, `maxMinutes`) fails too, and the batch holds. A restart
+keeps it where it was; a step whose turn hadn't started gets its prompt again.
 Delete or archive a step's workspace, or close its agent's tab, and that step is left out: the rest go on, and with
 none left that has a result the batch ends itself (a line in the chat says why). A cancelled batch leaves the strip at
 once, a done or failed one after an hour. Ask the bot to stop one and it cancels it itself.

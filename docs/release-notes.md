@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot's batch step fails when its agent exits mid-turn, goes quiet for 10 minutes or runs past the batch's time (60 minutes by default), so the batch holds for Retry instead of waiting forever; after a restart a step that hadn't started gets its prompt again.
 - A bot whose model or network failed through every retry keeps one line saying what it missed, and hears where its workspaces stand once a wake works again; past 20 queued updates it's told how many older ones were cut.
 - Settings › Voice lists today's speech-to-text models and prices: MAI-Transcribe 2.5 is the default now (same price as 2), with Nemotron 3.5, GPT Transcribe, Muse Voice, Grok STT 2.0, Cohere Transcribe 2 and Voxtral Mini 3 added.
 - Laki AI at its limit of tool rounds says what it did and what's left, with a Continue button, instead of an error; it reads several things at once.
