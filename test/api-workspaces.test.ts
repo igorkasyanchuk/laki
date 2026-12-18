@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
+import { ART_SHIM } from '../src/shared/artHosts.ts'
+import { intoHead } from '../src/shared/pageTheme.ts'
 
 const noFp = ({ fp: _, ...s }: Record<string, unknown>) => s // a stat's numbers, without its content's mark (A4)
 
@@ -526,10 +528,10 @@ test('Artifacts: the files in a workspace storage folder, hidden ones not counte
   const page = await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/index.html`)
   assert.equal(page.status, 200)
   assert.match(page.headers.get('content-security-policy')!, new RegExp(`^sandbox allow-scripts; default-src 'none'.*; connect-src 127\\.0\\.0\\.1:${port}/artifact/${widgetKey}/${w.id}/site/$`)) // its fetch('data.json'): its own folder only
-  assert.equal(await page.text(), '<link rel="stylesheet" href="a.css"><h1>hi</h1>')
+  assert.equal(await page.text(), intoHead('<link rel="stylesheet" href="a.css"><h1>hi</h1>', ART_SHIM)) // the sandbox's storage stand-in first (ART_SHIM)
   // #3: the viewer's Comment: the page with the picker added; a stylesheet never
   const picking = await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/index.html?pick=1`)).text()
-  assert.ok(picking.startsWith('<link rel="stylesheet" href="a.css"><h1>hi</h1><script>') && picking.includes("laki: 'artPick'"))
+  assert.ok(picking.startsWith(`${ART_SHIM}<link rel="stylesheet" href="a.css"><h1>hi</h1><script>`) && picking.includes("laki: 'artPick'"))
   assert.equal(await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css?pick=1`)).text(), 'h1 { color: red }')
   const css = await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css`)
   assert.equal(css.headers.get('content-type'), 'text/css')
@@ -574,7 +576,7 @@ test('Artifacts: the files in a workspace storage folder, hidden ones not counte
   const wt = `http://127.0.0.1:${port}/worktree/${wv.wtKey}/${w.id}`
   const mail = await fetch(`${wt}/docs/mail.html`)
   assert.equal(mail.status, 200)
-  assert.equal(await mail.text(), '<link rel="stylesheet" href="m.css"><p>hello</p>')
+  assert.equal(await mail.text(), intoHead('<link rel="stylesheet" href="m.css"><p>hello</p>', ART_SHIM))
   assert.match(mail.headers.get('content-security-policy')!, /^sandbox allow-scripts; default-src 'none'/)
   assert.doesNotMatch(mail.headers.get('content-security-policy')!, /connect-src/)
   assert.equal((await fetch(`${wt}/docs/m.css`)).headers.get('content-type'), 'text/css')

@@ -11,7 +11,7 @@ export const INSTALL: Record<Agent, { cmd?: string; docs?: string }> = {
   grok: {},
   opencode: { cmd: 'curl -fsSL https://opencode.ai/install | bash', docs: 'https://opencode.ai/docs' },
   pi: { cmd: 'npm install -g @mariozechner/pi-coding-agent', docs: 'https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent' },
-  cursor: { cmd: 'curl https://cursor.com/install -fsS | bash', docs: 'https://cursor.com/docs/cli/overview' }, // cursor-agent (its terminal, Laki's hooks); CURSOR below is its ACP profile
+  cursor: { cmd: 'curl -fsSL https://cursor.com/install | bash', docs: 'https://cursor.com/docs/cli/overview' }, // cursor-agent (its terminal, Laki's hooks); CURSOR below is its ACP profile
 }
 // the agent a tab runs: its profile's (a profile named as an agent is that agent's)
 export const tabAgent = (t: { preset?: string }, presets: { name: string; agent?: string }[] = []): Agent | undefined =>
@@ -23,7 +23,7 @@ export const notInstalled = (t: { kind?: string; status?: string; code?: number 
 // turns). Its ready-made profile is the cursor agent now (AGENTS: cursor-agent in its terminal); one made before still
 // runs, and signin.ts' Sign in takes its command
 export const CURSOR = { name: 'cursor', agent: 'command' as const, cmd: 'cursor-agent acp', acp: true }
-export const CURSOR_INSTALL = { cmd: 'curl https://cursor.com/install -fsS | bash', docs: 'https://cursor.com/docs/cli/overview' }
+export const CURSOR_INSTALL = { cmd: 'curl -fsSL https://cursor.com/install | bash', docs: 'https://cursor.com/docs/cli/overview' }
 export const isCursor = (p?: { cmd?: string; acp?: boolean }) => !!p?.acp && /^\s*(?:\S*\/)?cursor-agent(?:\s|$)/.test(p.cmd ?? '')
 // GitHub Copilot CLI: its ACP server (`copilot --acp`, stdio; public preview, docs.github.com/en/copilot/reference/acp-server),
 // a ready-made profile as Cursor's, in a fresh install's list when copilot is on PATH. Its hooks live only in its own
