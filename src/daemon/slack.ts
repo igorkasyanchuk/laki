@@ -13,6 +13,7 @@ import WebSocket from 'ws'
 import { readCapped, readJson, writeAtomic } from '../shared/conn.ts'
 import type { Slack, SlackView } from '../shared/types.ts'
 import { changed, fileSave, imageSave, log, runningNow, runningSay, save, state } from './core.ts'
+import { turnPrefix } from './turnModel.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import type { PhoneFile } from './phoneFile.ts'
@@ -308,7 +309,7 @@ async function message(ev: Ev) {
   if (tab && !state.tabs.some(t => t.id === tab)) return void quiet(say(channel, '_Not sent: that tab is closed._', thread))
   if (tab && (text || ev.files?.length)) {
     const words = async () => [text, ...(await Promise.all((ev.files ?? []).slice(0, 5).map(fileIn))).map(p => p.path)].filter(Boolean).join('\n')
-    return void (await words().then(t => slackHooks.call?.('send', { target: tab, text: t, whenIdle: true })).then(() => quiet(say(channel, `_Sent to ${state.tabs.find(t => t.id === tab)?.name ?? 'it'}._`, thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
+    return void (await words().then(t => slackHooks.call?.('send', { target: tab, whenIdle: true, ...turnPrefix(t) /* U66: !model, !effort */ })).then(() => quiet(say(channel, `_Sent to ${state.tabs.find(t => t.id === tab)?.name ?? 'it'}._`, thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
   }
   const b = botNamed(text) ?? (spoke ? botNamed(text, true) : undefined) ?? (bot && (text || ev.files?.length) ? { id: bot.id, name: bot.name, text } : undefined)
   if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))

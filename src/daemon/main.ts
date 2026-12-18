@@ -110,6 +110,7 @@ import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
 import { wakeDismiss, wakeMark } from './wakeOffer.ts'
 import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
+import { modelBack, sendWith } from './turnModel.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
@@ -662,7 +663,7 @@ const api = {
   voiceLiveChunk: (p: In<typeof voiceLiveChunk>) => voiceLiveChunk(p), // B5: Cloud live: a piece of what you say → its words; end: the one under way called off
   voiceSpend: () => voiceSpend(), // B5: Settings › Voice: the last 30 days' minutes and dollars
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
-  send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string }) => {
+  send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string; model?: unknown; effort?: unknown; keep?: unknown }) => {
     stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
@@ -670,7 +671,8 @@ const api = {
     agentSend(p)
     await crossAsk(p, 'send')
     if (!p.byBot || core.resolveTarget(p.target).byBot !== p.byBot) core.touched(p.target, p.from) // A41: not by its own bot
-    return mode ? core.sendMode(p, mode) : core.send(p)
+    const go = () => (mode ? core.sendMode(p, mode) : core.send(p))
+    return p.model !== undefined || p.effort !== undefined ? sendWith(p, go) : go() // U66: another model or effort for it
   },
   prompts: () => core.promptList(), // your prompts, newest first: the prompt boxes' history
   chatList: (p: In<typeof chatList>) => chatList(p), // Import chats: Claude Code's and Codex's sessions in the project's folders, outside Laki
@@ -1619,7 +1621,7 @@ tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m
 tgMod.tgHooks.botsView = () => botsMod.botsView() ?? []
 // what a Telegram call may say beyond its method: one tab's Stop, never every turn; prAct's merge, never another act or force
 const TG_SAYS: Record<string, (p: Params) => string> = {
-  stopAll: p => (typeof p?.tab === 'string' && p.tab ? '' : 'every turn at once'),
+  stopAll: p => ((typeof p?.tab === 'string' && p.tab) || typeof p?.count === 'number' ? '' : 'every turn at once (/stopall with how many run)'), // M20: every one only with its count typed back
   prAct: p => (p?.act === 'merge' && p.force !== true && p.deleteBranch === undefined ? '' : `${String(p?.act)}: only a merge`),
   aiQuestion: p => (p?.act ? 'a question Laki acts on (archive, delete, run, an extension): ask it on the Mac' : ''),
 }
@@ -1643,6 +1645,7 @@ slackMod.slackHooks.call = (method, p) => {
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
 core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back as it ends
+core.turnEnds.add(modelBack) // U66: a model for one turn: the one before typed again
 // M12, M14: a reply in a card's thread: a held turn's Keep, or an ask's no with its words (Slack's gate, as its every call's)
 slackMod.slackHooks.card = (channel, ts) => {
   const a = phoneMod.askOfSlack(channel, ts)

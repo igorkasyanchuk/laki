@@ -141,3 +141,5 @@
 .rd-shown-name { flex: 0 1 auto; display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .rd-shown-says { flex: 1; display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; } .rd-shown-title { font-weight: 600; }
 .rd-shown > .link { flex: none; }
+/* U66: the next message's model and effort, beside the box's buttons (Reader.tsx tm): its picker, effort and how long */
+.rd-model { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }

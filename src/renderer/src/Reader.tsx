@@ -41,7 +41,8 @@ import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
 import { nudgeSaid, planNow } from '../../shared/todos'
-import { CLAUDE_MODES, HIDDEN, sendQueues, type TabView } from '../../shared/types'
+import { type Agent, CLAUDE_MODES, EFFORTS, HIDDEN, sendQueues, type TabView } from '../../shared/types'
+import { EffortPick, ModelPicker } from './ModelPicker'
 import type { ArtPick, AskExplained, Found, Proof, SaidShow, TurnMark } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 
@@ -289,6 +290,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     if (now) (pinned.current = true), void api.send(tab.id, msg).catch(put)
     else put()
   }
+  // U66: another model or effort for the next message (claude's /model, typed first by the daemon: turnModel.ts), this
+  // turn only or kept on the tab (a restart too); an effort, or codex's model, from its next restart only: kept
+  const [tm, setTm] = useState<{ open?: boolean; model?: string; effort?: string; keep?: boolean; err?: string }>({})
+  const liveModel = tab.preset === 'claude' && !tm.effort
   const send = () => {
     const t = text.trim()
     if (!t && !imgs.length) return
@@ -296,7 +301,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     setText('')
     setImgs([])
     if (look.scroll !== false) pinned.current = true // off: you stay where you were reading
-    void api.send(tab.id, withImages(withMentions(t, api.mentions?.(tab) ?? []), was)).catch(() => (setText(t), setImgs(was))) // a line for each @ it names
+    const msg = withImages(withMentions(t, api.mentions?.(tab) ?? []), was) // a line for each @ it names
+    const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
+    if (turn) setTm({})
+    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...turn }) : api.send(tab.id, msg)).catch((e: Error) => (setText(t), setImgs(was), turn && setTm({ ...turn, open: true, err: e.message })))
   }
   // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
   // laki-send-next on the box (canceled: stay), the Send menu by api.next
@@ -719,6 +727,22 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           )}
           {arts && api.artifacts && <ArtPicker load={() => api.artifacts!(tab)} onClose={() => setArts(false)} onPick={l => (setArts(false), setText(v => `${v}${v && !/\s$/.test(v) ? ' ' : ''}${l.map(a => pathText(a.path)).join(' ')} `), box.current?.focus())} />}
           {imp.button}
+          {(tab.preset === 'claude' || tab.preset === 'codex') && (
+            <button type="button" className={`rd-chip${tm.model || tm.effort ? ' on' : ''}`} aria-expanded={!!tm.open} data-tip="Another model or effort for the next message" onMouseDown={e => e.preventDefault()} onClick={() => setTm(x => ({ ...x, open: !x.open, err: undefined }))}>
+              {tm.model || tm.effort ? [tm.model, tm.effort].filter(Boolean).join(' · ') : 'Model'} ▾
+            </button>
+          )}
+          {tm.open && (
+            <span className="rd-model">
+              <ModelPicker agent={tab.preset} value={tm.model} onChange={model => setTm(x => ({ ...x, model, err: undefined }))} placeholder="as it is" label="Model for the next message" />
+              <EffortPick efforts={EFFORTS[tab.preset as Agent]} value={tm.effort} onChange={effort => setTm(x => ({ ...x, effort, err: undefined }))} none="effort as it is" />
+              <span className="seg" role="group" aria-label="How long">
+                <button type="button" className={liveModel && !tm.keep ? 'on' : ''} disabled={!liveModel} data-tip={liveModel ? 'Its /model now, the one before back as the turn ends' : 'Only claude changes its model as it runs, and no agent its effort: Keep, from its next restart'} onClick={() => setTm(x => ({ ...x, keep: false }))}>This turn only</button>
+                <button type="button" className={tm.keep || !liveModel ? 'on' : ''} data-tip="Kept on the tab: a restart starts with it" onClick={() => setTm(x => ({ ...x, keep: true }))}>Keep</button>
+              </span>
+              {tm.err && <span className="warn small">{tm.err}</span>}
+            </span>
+          )}
           {mic}
           {(q => (
             <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={!text.trim() && !imgs.length} data-tip={q ? 'Goes after this turn' : tab.status === 'running' && tab.steers ? 'Goes into this turn: it reads it as it works' : undefined}>

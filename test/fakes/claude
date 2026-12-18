@@ -205,6 +205,7 @@ const drawQuiz = () => {
 }
 const drawMenu = () => process.stdout.write(MENU.map((m, i) => `\x1b[2K${i + 1 === menu ? '❯' : ' '} ${i + 1}. ${m}`).join('\r\n') + '\r\n')
 const turn = text => {
+  if (text.startsWith('/model ')) return void process.stdout.write(`  ⎿  Set model to ${text.slice(7)}\r\n> `) // U66: its own command, no turn (no hooks)
   if (text.startsWith('hush')) return // typed, no hook at all: a test drives this turn's hooks itself (none of the fake's, late under load, lands on its next one)
   hook('UserPromptSubmit', { prompt: text, ...(/^(todo|To-dos|planmode|apierror|continue|needlogin)/.test(text) && { hook_event_name: 'UserPromptSubmit' }) })
   statusLine()

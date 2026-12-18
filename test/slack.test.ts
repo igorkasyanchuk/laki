@@ -449,3 +449,30 @@ test('M20: stop all from Slack: the count first, a wrong number stops nothing, t
   await said(/^Stopped 2 turns in all projects/)
   await until(async () => (await status()).every((x: string) => x !== 'running'), 'both stopped', 15000)
 })
+
+// U66: a reply under an agent's file with a leading !model: its /model first, then the words; an unknown effort said back
+test('U66: !model in a Slack thread: the agent switches first, then gets the words; !effort turbo is said back and not sent', async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'model-pick' })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage)), 'its folder')
+  const tab = (await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(w.id)), 'claude up'))!
+  const path = join(me.storage, 'shot.pdf')
+  writeFileSync(path, '%PDF-1.4 \0')
+  await rig.rpc('phoneSend', { path, from: { ws: w.id, tab: tab.id } })
+  const thread = (await until(() => s.of('files.completeUploadExternal')[0]?.body.thread_ts, 'its thread')) as string
+  const under = (text: string) => s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text, ts: `${Date.now()}.0`, thread_ts: thread })
+  under('!model haiku make it blue')
+  await until(async () => /answer: make it blue/.test(await rig.screen(tab.id)), 'the words after its /model')
+  assert.match(await rig.screen(tab.id), /Set model to haiku/)
+  await until(async () => (await rig.tab(w.id))?.status === 'idle', 'idle')
+  under('!effort turbo and green')
+  await until(() => s.of('chat.postMessage').some(c => /^Not sent: .*no effort turbo/.test(c.body.text)), 'said back')
+  assert.doesNotMatch(await rig.screen(tab.id), /and green/)
+})

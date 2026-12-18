@@ -426,6 +426,14 @@ test("Control: /stop a turn; a green PR's Merge asked twice on its card; the gat
   await until(async () => (await rig.tab(ws.id))?.status === 'running', 'it works')
   assert.match((await ask(`/stop ${ws.id}`)).body.text, /^Stopped <b>claude<\/b>/)
   await until(async () => (await rig.tab(ws.id))?.status !== 'running', 'stopped')
+  // M20: /stopall: how many run first; a wrong count stops nothing, that count every turn
+  await rig.rpc('input', { tab: tab.id, data: 'slow again\r' })
+  await until(async () => (await rig.tab(ws.id))?.status === 'running', 'it works again')
+  assert.match((await ask('/stopall')).body.text, /^1 turn is running in all projects\. To stop them all: \/stopall 1$/)
+  assert.match((await ask('/stopall 2')).body.text, /1 turn is running in all projects now, not 2: nothing stopped/)
+  assert.equal((await rig.tab(ws.id))?.status, 'running')
+  assert.match((await ask('/stopall 1')).body.text, /^Stopped 1 turn in all projects/)
+  await until(async () => (await rig.tab(ws.id))?.status !== 'running', 'stopped by /stopall')
   // the card: Merge #9, then its confirm, then merged
   const card = await cardOf()
   const keys = card.body.reply_markup.inline_keyboard.flat()
@@ -1289,4 +1297,27 @@ test("A49: a bot's file: into a topic of its own, its name on it; a reply, or wo
   // the bot gone: its topic too
   await rig.rpc('botRm', { id: bot.id })
   await until(() => b.of('deleteForumTopic').some(c => c.body.message_thread_id === topic), 'its topic gone')
+})
+
+// U66: a leading !model (or !effort) for that message only: taken off it, the agent's /model typed first; an unknown one
+// said back, nothing sent
+test('U66: !model haiku before a message to the agent talked to: its /model first, then the words; an unknown model said back, not sent', async t => {
+  const { b, rig } = await paired(t)
+  const { ws, tab } = await claude(rig)
+  const sent = () => b.of('sendMessage').length
+  const ask = async (text: string) => {
+    const n = sent()
+    b.message(text)
+    await until(() => sent() > n, `an answer to ${text}`)
+    return b.of('sendMessage').at(-1)!
+  }
+  await ask(`/talk ${ws.id}`)
+  b.message('!model haiku tidy the readme')
+  await until(async () => /answer: tidy the readme/.test(await rig.screen(tab.id)), 'the words, after its /model')
+  const screen = await rig.screen(tab.id)
+  assert.ok(screen.indexOf('Set model to haiku') >= 0 && screen.indexOf('Set model to haiku') < screen.indexOf('answer: tidy the readme'), screen)
+  assert.doesNotMatch(screen, /answer: !model/)
+  await until(async () => (await rig.tab(ws.id))?.status === 'idle', 'idle')
+  assert.match((await ask('!model gpt-9 do it')).body.text, /^Not sent: .*no model gpt-9 for claude/)
+  assert.doesNotMatch(await rig.screen(tab.id), /do it/)
 })

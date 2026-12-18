@@ -2848,6 +2848,12 @@ its terminal: the turn ends, the next message can go, and the command is under *
 the tab shows: *3 running* while any of the workspace's Claude Code tabs has one (*2 finished* for ten minutes after the
 last ends); a click lists them all with *Output* and *Stop*, the finished ones as *Done*.
 
+The Reader's *Model ▾* (Claude Code and Codex tabs) picks another model or effort for the next message, on the same tab:
+*This turn only* has Claude Code switch with its own `/model` first, then gets your words, and the model before comes back
+as that turn ends; *Keep* puts them on the tab, so a restart starts with them too. Codex's model and any effort change
+from the agent's next restart, so those are kept. No new tab, and your profile stays as it is. From Slack or Telegram,
+start the message with `!model haiku` (or `!effort high`); a name the agent doesn't know is said back and nothing goes.
+
 A Codex chat's subagents show too: each one it starts is a row of its own titled by its task, with a person icon. A
 click opens what it did (its steps) and its report; beside the title it says *At work*, how many steps it took, *Failed*
 or *Stopped*. *Subagents · n* over the box lists the ones still at work (*Stop* asks Codex to close it), and a Codex turn

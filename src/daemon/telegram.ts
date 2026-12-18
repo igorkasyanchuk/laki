@@ -15,6 +15,7 @@ import type { FlowView } from '../shared/workflow.ts'
 import { LIMITS, limitsOf } from './clients.ts'
 import { type AskPicks, type AskQs, batchReply } from './askBatch.ts'
 import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, runningNow, runningSay, save, sessions, state, tracked } from './core.ts'
+import { turnPrefix } from './turnModel.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
 import { lockedNotice } from './alerts.ts'
@@ -525,7 +526,7 @@ async function take(u: Update, gap: boolean) {
     return void (await started(p, words).then(r => sayIn(m, r), e => sayIn(m, `Not started: ${esc(scrub((e as Error).message))}`)))
   }
   const f = state.telegram?.focus && shownWs(state.telegram.focus) && agentsOf(state.telegram.focus)[0]
-  if (f) return void (await act('send', { target: f.id, text: words, whenIdle: true }).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`)))
+  if (f) return void (await act('send', { target: f.id, whenIdle: true, ...turnPrefix(words) }).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`))) // U66: !model, !effort
   return void whereTo(m, words)
 }
 // a reply's words (and its photo's or file's path) to its tab: a waiting ask's choice when it names one (its number or
@@ -549,7 +550,7 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   if (no) return void (await act('answer', { tab, n: no.n, label: no.label, say: text }), pickedFor(tab, `Picked: ${no.label}: “${clip80(redact(text))}”`))
   if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name, t.workspace)}`
   if (!text) throw new Error('nothing to send')
-  await act('send', { target: tab, text, whenIdle: true })
+  await act('send', { target: tab, whenIdle: true, ...turnPrefix(text) }) // U66: !model, !effort for this turn
   if (ask) void sayIn(m, `Queued: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : `${plainWhy()}: answer it on the Mac`}).`)
 }
 // a photo or a file from the chat into Laki's images or files (core's imageSave, fileSave): its path. Telegram gives a

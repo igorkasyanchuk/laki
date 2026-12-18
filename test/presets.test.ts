@@ -943,3 +943,34 @@ test('an agent installed while the daemon runs is among the presets within FOUND
   execFileSync('touch', ['-m', '-t', '203001010000', join(rig.repo, 'logo.svg')]) // a later mtime whatever the clock's grain
   assert.notEqual(await pic(), first, 'the new logo')
 })
+
+// U66: another model for one send on a live claude: its own /model typed first, the message after its screen says so,
+// the one before typed back as the turn ends; no tab added, no profile written. Keep writes it on the tab; an effort,
+// or a model for an agent with no /model, only from its next restart
+test('U66: a model for one send: /model first, then the message, then back; no new tab, the profile as it was; keep stays on the tab', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'per-turn-model' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  const before = await rig.rpc('state')
+  const tabs = before.tabs.length
+  const presets = JSON.stringify(before.presets)
+  await assert.rejects(rig.rpc('send', { target: tab.id, text: 'x', model: 'gpt-9' }), /no model gpt-9 for claude/)
+  await assert.rejects(rig.rpc('send', { target: tab.id, text: 'x', effort: 'turbo' }), /no effort turbo/)
+  await assert.rejects(rig.rpc('send', { target: tab.id, text: 'x', effort: 'high' }), /from its next restart only: keep it/)
+  const r = await rig.rpc('send', { target: tab.id, text: 'hello there', model: 'haiku' })
+  assert.equal(r.model, 'now')
+  await until(async () => /answer: hello there/.test(await rig.screen(tab.id)), 'the message after the model')
+  const screen = await rig.screen(tab.id)
+  assert.ok(screen.indexOf('Set model to haiku') < screen.indexOf('answer: hello there'), screen)
+  await until(async () => /Set model to default/.test(await rig.screen(tab.id)), 'the model before, typed back as the turn ended')
+  const after = await rig.rpc('state')
+  assert.equal(after.tabs.length, tabs, 'no tab added')
+  assert.equal(JSON.stringify(after.presets), presets, 'no profile written')
+  assert.equal(after.tabs.find((x: any) => x.id === tab.id).model, undefined, 'this turn only: not on the tab')
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id).status === 'idle', 'idle')
+  await rig.rpc('send', { target: tab.id, text: 'and keep it', model: 'opus', effort: 'high', keep: true })
+  const kept = (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  assert.deepEqual([kept.model, kept.effort], ['opus', 'high'], 'kept on the tab: a restart takes them')
+})
