@@ -8,7 +8,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ART_PICK } from '../shared/artPick.ts'
-import { artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
+import { ART_SHIM, artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
 import { intoHead, themedPage } from '../shared/pageTheme.ts'
 import { SHOW_BRIDGE } from '../shared/showBridge.ts'
 import { readCapped } from '../shared/conn.ts'
@@ -344,5 +344,7 @@ export function artifactPage(path: string, origin: string | undefined, host: str
     ...(origin === 'null' && !(wt ? /^(text\/html|application\/json)/ : /^text\/html/).test(ART_TYPES[extname(file).toLowerCase()] ?? '') && { 'access-control-allow-origin': 'null' }), // its page's module scripts and fonts: CORS loads, from its opaque origin (sandboxed: Origin null)
   })
   if (q.get('show') === '1' && /^text\/html/.test(ART_TYPES[extname(file).toLowerCase()] ?? '')) body = Buffer.from(intoHead(themedPage(body.toString('utf8'), q), SHOW_BRIDGE))
+  // storage the sandbox has none of, in memory, before its own scripts (ART_SHIM: ASCII, so latin1 keeps its bytes as they are)
+  if (/^text\/html/.test(ART_TYPES[extname(file).toLowerCase()] ?? '')) body = Buffer.from(intoHead(body.toString('latin1'), ART_SHIM), 'latin1')
   res.end(pick && /^text\/html/.test(ART_TYPES[extname(file).toLowerCase()] ?? '') ? Buffer.concat([body, Buffer.from(ART_PICK)]) : body)
 }

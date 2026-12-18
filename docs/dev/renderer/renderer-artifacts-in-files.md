@@ -14,7 +14,8 @@
   `inside`, never a host's; a CSP `sandbox allow-scripts`, its own files, scripts, styles and fonts from cdnjs, jsDelivr
   and unpkg, pictures and media from its folder, data: and blob: (S18: shared/artHosts.ts `artCsp`, with the hosts allowed:
   `artifactAllow`'s for that page, settings.artifactHosts' for all), `connect-src 'self'`: its JSON beside it, CORS null;
-  50 MB a file); `ArtifactView`'s `hosts` (the daemon's `artifactHosts`: `artBlocked` on the page's HTML, `artLoads`' tags,
+  50 MB a file; every HTML page gets `ART_SHIM` first in its head: the opaque origin's localStorage, sessionStorage and
+  document.cookie throw, so a page that reads them as it starts drew nothing; they become ones in memory); `ArtifactView`'s `hosts` (the daemon's `artifactHosts`: `artBlocked` on the page's HTML, `artLoads`' tags,
   srcset and CSS url()/@import) draw `.art-hosts` over it, *Allow for this report* (`artifactAllow`), *Always allow*
   (`settingsSet` artifactHosts, then the same allow) loading it again (`n`), *Keep blocked* hiding it; Dialogs' `artView`
   passes them when `hasCap(view, 'art.hosts')`; Settings › General › Storage lists the setting's hosts (settings.css); *Open in the browser*

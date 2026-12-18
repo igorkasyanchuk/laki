@@ -68,3 +68,12 @@ export function artCsp(allowed: string[]): string {
 // the words for the viewer's bar: "cdn.example (1 script) · i.imgur.com (2 images)"
 const WORD: Record<ArtKind, string> = { script: 'script', style: 'stylesheet', font: 'font', image: 'image', media: 'media file' }
 export const artSay = (b: ArtBlocked[]) => b.map(x => `${x.host} (${Object.entries(x.loads).map(([k, n]) => `${n} ${WORD[k as ArtKind]}${n === 1 ? '' : 's'}`).join(', ')})`).join(' · ')
+
+// the sandbox's opaque origin has no storage: a page that reads localStorage, sessionStorage or document.cookie as it
+// starts throws there (a review's "seen" marks) and draws nothing, though it opens fine as a file. Before its own
+// scripts (artifactPage), each one it can't reach becomes an empty one in memory: what it keeps lasts until it loads again
+export const ART_SHIM = `<script>(() => {
+  const mem = () => { const m = new Map(); return { getItem: k => (m.has(String(k)) ? m.get(String(k)) : null), setItem: (k, v) => void m.set(String(k), String(v)), removeItem: k => void m.delete(String(k)), clear: () => m.clear(), key: i => [...m.keys()][i] ?? null, get length() { return m.size } } }
+  for (const k of ['localStorage', 'sessionStorage']) try { window[k] } catch { try { Object.defineProperty(window, k, { value: mem(), configurable: true }) } catch {} }
+  try { document.cookie } catch { try { let c = ''; Object.defineProperty(document, 'cookie', { get: () => c, set: v => void (c = String(v).split(';')[0]), configurable: true }) } catch {} }
+})()</script>`

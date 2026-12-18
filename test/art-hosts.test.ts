@@ -2,7 +2,8 @@
 // (api.test.ts serves a page with it)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { artBlocked, artCsp, artHostOk, artLoads, artSay } from '../src/shared/artHosts.ts'
+import { runInNewContext } from 'node:vm'
+import { artBlocked, artCsp, artHostOk, artLoads, artSay, ART_SHIM } from '../src/shared/artHosts.ts'
 
 test('artLoads: each https host a page names, by what it loads; artBlocked: what the CSP keeps out', () => {
   const html = `<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><SCRIPT src='https://evil.example/a.js'></SCRIPT>
@@ -38,4 +39,23 @@ test("artCsp: three CDNs for scripts, styles and fonts; pictures and media from 
   assert.match(two, /img-src 'self' data: blob: https:\/\/i\.imgur\.com;/)
   assert.match(two, /script-src [^;]*https:\/\/unpkg\.com https:\/\/i\.imgur\.com;/)
   assert.doesNotMatch(two, /bad host/, 'a host that is not one: left out')
+})
+
+// the sandbox's opaque origin throws on storage: ART_SHIM gives the page empty ones in memory, a page that has storage
+// keeps its own
+test("ART_SHIM: localStorage, sessionStorage and document.cookie that throw become ones in memory; working ones stay", () => {
+  const code = ART_SHIM.replace(/^<script>|<\/script>$/g, '')
+  const no = () => {
+    throw new Error("SecurityError: The document is sandboxed and lacks the 'allow-same-origin' flag.")
+  }
+  const doc = Object.defineProperty({}, 'cookie', { get: no, set: no, configurable: true }) as { cookie: string }
+  const win = Object.defineProperties({}, { localStorage: { get: no, configurable: true }, sessionStorage: { get: no, configurable: true } }) as Record<string, Storage>
+  runInNewContext(code, { window: win, document: doc })
+  win.localStorage.setItem('seen', '1')
+  assert.deepEqual([win.localStorage.getItem('seen'), win.localStorage.length, win.localStorage.key(0), win.sessionStorage.getItem('x')], ['1', 1, 'seen', null])
+  doc.cookie = 'a=1; path=/'
+  assert.equal(doc.cookie, 'a=1')
+  const own = { localStorage: { own: true }, sessionStorage: { own: true } }
+  runInNewContext(code, { window: own, document: { cookie: 'b=2' } })
+  assert.deepEqual(own.localStorage, { own: true }, 'one that works stays')
 })

@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { SHOW_ANSWER, SHOW_BRIDGE, SHOW_VALUE_MAX, showAnswer, showValue } from '../src/shared/showBridge.ts'
+import { ART_SHIM } from '../src/shared/artHosts.ts'
+import { intoHead } from '../src/shared/pageTheme.ts'
 import { secretsInValue, secretsSwapped } from '../src/shared/secrets.ts'
 import { fresh, until } from './helpers.ts'
 
@@ -65,7 +67,7 @@ test('show page: html is kept in scratch/show, served sandboxed with no origin; 
     assert.match(r.csp, /^sandbox allow-scripts; default-src 'none'/)
     assert.doesNotMatch(r.csp, /allow-same-origin|allow-popups|allow-top-navigation|allow-forms/)
   }
-  assert.equal(plain.text, html, 'as it is: no bridge, no colors')
+  assert.equal(plain.text, intoHead(html, ART_SHIM), 'as it is but its storage shim: no bridge, no colors')
   assert.ok(shown.text.indexOf(SHOW_BRIDGE) < shown.text.indexOf('<title>') && shown.text.includes('--laki-accent:#ff7a45'), "before the page's own")
   assert.ok(shown.text.startsWith('<!doctype html>'), 'not in quirks mode')
   for (const q of ['?show=0', '?show=', '?pick=1', '?showing=1']) assert.ok(!(await get(q)).text.includes('showAnswer'), q)
