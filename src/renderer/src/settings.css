@@ -333,7 +333,6 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
    mode and an account for all, the names, the warning */
 .qa-head { display: flex; align-items: center; gap: var(--sp-4); }
 .qa-head button { margin-left: auto; font-size: var(--fs-3); letter-spacing: 0; } /* the page's main action: the accent's, at the row's end */
-.settings-main > .qa-head + p { max-width: none; } /* the page's width, not 66ch: a monospace look's 66ch ran to 7 lines */
 .quick-add { width: 560px; gap: var(--sp-4); overflow-y: auto; }
 .quick-add h3 { margin: 0; }
 .qa-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
