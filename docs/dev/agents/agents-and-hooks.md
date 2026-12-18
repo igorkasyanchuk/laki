@@ -162,6 +162,20 @@ while the daemon runs shows without a restart, `changed()` telling open windows;
   prices, keyed by its entry's id and time (a /fork's copy is the first chat's); the machine scan reads every one.
   Resumable (sleep, a restart) by its id; `BUSY` "esc to interrupt"; no permission prompts and no MCP (What it sees says
   so; its rules: `<agent dir>/AGENTS.md`, then each folder's AGENTS.md or CLAUDE.md from `/` down). Its update: `pi update self`.
+- **Cursor** (`cursor-agent`, Cursor's CLI; its old ACP profile, `cursor-agent acp`, still runs as one, C6): `cursor-agent
+  --trust --plugin-dir <h.dir>/cursor-plugin [--resume <id>] [--model <id>] [--auto-review | --plan | --force] <prompt>`
+  (agentCmd; never `-w`: the workspace is a worktree already). Laki's plugin (core.ts hookFiles: agentScripts.ts
+  `CURSOR_PLUGIN`, `cursorHooks`; `~/.cursor` never written): sessionStart, beforeSubmitPrompt and stop each run `laki hook
+  cursor` with Cursor's JSON on stdin; core.ts hook reads it first (agentCmd.ts `cursorHookOf`, shared/cursorHook.ts):
+  sessionStart → start (its session_id, what --resume takes), beforeSubmitPrompt → running (claude's UserPromptSubmit, its
+  prompt), stop → idle with the last answer from its transcript (`transcript_path`, only under `~/.cursor/projects` by its
+  real path, its last 256 KB), interrupted when its last `turn_ended` is aborted (an Esc sends two stops, aborted then
+  error: both), failed with its error. Its user_email and folders never go on. hook.ts spools a late stop (R2). Its
+  approvals say nothing to a hook: `sweepRunning` reads its screen (`CURSOR_ASKS`, "Waiting for approval..."), waiting
+  while it shows; its menu (`→ Run (once) (y)`, unnumbered: shared/ask.ts `keyedMenu`, numbered by place) is answered as a
+  numbered one (arrows, Enter); *Skip & tell the agent* takes a no's words (`TELL_WHY`). `BUSY` "ctrl+c to stop"; Laki's
+  note in front of a new chat's first message (memoryFirst, as agy's); its models from `cursor-agent models`
+  (`cursorModels`); no cost, context or limits yet (agentCaps.ts says why).
 - **Grok**: `grok --session-id <uuid> <prompt>`: Laki picks the chat's id, `--resume <id>` after. Its TUI takes hooks
   only from `~/.grok` (or `~/.claude/settings.json`), so it has none: Enter or a prompt sets running; `sweepRunning`
   reads its window title (`Session.title`: `BUSY` while it works, `ASKS` "Action Required": waiting) and ends the

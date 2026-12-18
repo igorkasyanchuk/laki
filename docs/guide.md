@@ -2,7 +2,7 @@
 
 Everything Laki does, how to use it, and where it keeps things. The short version is the [README](../README.md).
 
-A macOS app for running coding agents (Claude Code, Codex, Antigravity, Grok, OpenCode, Pi, or any command) side by side, each in its own
+A macOS app for running coding agents (Claude Code, Codex, Antigravity, Grok, OpenCode, Pi, Cursor, or any command) side by side, each in its own
 git worktree. You get a sidebar of projects and workspaces, tabs per workspace, real terminals you can split
 into panes, and live agent status (running, waiting for you, finished). It also has a follow-up queue, a
 side panel (files, changes, review), a Run button, dev servers, listening ports, PRs and ship. Agents keep running when you quit the app;
@@ -39,7 +39,7 @@ changing it: [AGENTS.md](../AGENTS.md).
   address of its own for its `$PORT`, `http://<workspace>.<project>.localhost:5254` (in every tab as `$LAKI_URL`; the
   Preview and the status bar's globe open it), so two workspaces' sign-ins and storage never mix; the plain
   `localhost:$PORT` still works (Settings › Terminal › *Workspace addresses* turns them off). Files git ignores that a worktree needs (`.env`…) are copied in (`.worktreeinclude`); when the checkout's copy changes later, Info says the workspace's is behind, with *Update* (the project's page: *Update all n*), and one changed in both is overwritten only after you say so (an `.env`'s *Keys* lists the keys that differ, never their values), and a repo's submodules are checked out before setup (Project settings › Worktrees to turn it off).
-- **Agents**: Claude Code, Codex, Antigravity (Google's `agy`, Gemini CLI's successor), Grok, OpenCode, Pi or any command, started from presets (args, env). Live status per tab and
+- **Agents**: Claude Code, Codex, Antigravity (Google's `agy`, Gemini CLI's successor), Grok, OpenCode, Pi, Cursor (`cursor-agent`) or any command, started from presets (args, env). Live status per tab and
   workspace; notifications and a count on the Dock icon and in the menu bar; pushes to your phone; a follow-up queue; resume after a restart; usage limits wait
   and continue; a model and effort per workspace; turn timers (off by default); ⌘J jumps to the next tab that
   needs you. An agent's numbered choices (a permission prompt, a question) are buttons under the terminal and on its
@@ -1825,7 +1825,7 @@ never the last prompt.
   paths), then the agent in its color (a preset, *Shell*, *Custom command…* or *No agent*;
   the menu marks your default and, for another agent, offers *Make … the default for new workspaces*), the model
   (*Model*: the agent's default, one of its models or *Another model by name…*; Claude Code and Codex list the models they say they have, a gateway's or custom ones too, Antigravity, Grok, OpenCode
-  and Pi the ones their own CLI lists, asked once a day per account and kept for the next start (*Loading models…* while it asks, a word on why when none came
+  Pi and Cursor the ones their own CLI lists (`cursor-agent models`), asked once a day per account and kept for the next start (*Loading models…* while it asks, a word on why when none came
   back, and *Refresh models* at the menu's foot asks the agent now; a failure is asked again, never kept as none); when the API refuses a model because the installed Claude Code is too old for it, the turn says so
   (the version it needs), the model leaves the menus and the page warns on one typed or a profile's, with *Update
   Claude Code* (a terminal running `claude update`), until it's updated; Claude's show how they compare in cost, $ to $$$$; the star at a row's end puts a model in *Favorites* at the top of the menu, with their count, a click on it folding them away;
@@ -3777,7 +3777,7 @@ title large at the top and small in the glass head once you scroll.
   says the delay doesn't apply. When an update
   is out, Settings on the rail says so in its tooltip, and has a dot with *A dot on Settings when an agent update is
   out* on (off by default).
-- *Agents & profiles*: an agent is a CLI Laki starts (Claude Code, Codex, Antigravity, Grok, OpenCode, Pi, or any command); a
+- *Agents & profiles*: an agent is a CLI Laki starts (Claude Code, Codex, Antigravity, Grok, OpenCode, Pi, Cursor, or any command); a
   profile is how it starts, grouped under its agent: a model and an effort, and for Claude Code and Codex a
   permission mode, *Fast mode* and *Sandbox* (a workspace that picks its own wins), an account (Claude Code and Codex), flags
   (e.g. `--add-dir ../shared`; flags that set a permission mode keep theirs, and the mode picker is off) and
@@ -3889,10 +3889,16 @@ title large at the top and small in the glass head once you scroll.
   without its tools. *Sign in* runs Codex's own `codex mcp login planetscale` for that tab's account in a terminal tab,
   and once it's in, the tab restarts with its chat to reconnect it; on Claude Code it types `/mcp` at its prompt, where
   you pick the server and sign in. × hides it until the agent starts again. *What it sees* marks such a server too.
-- **Cursor**: *Quick add* › *Cursor* (there already when `cursor-agent` is installed) adds Cursor's agent CLI,
-  `cursor-agent acp`, spoken to over the Agent Client Protocol: its tabs open in the Reader. The new-workspace page's
-  model and effort menus list the models Cursor offers; its chats come back after a restart or sleep; signed out, its
-  tab shows the same band, whose *Sign in* runs `cursor-agent login`. Not installed: *Install in a terminal*.
+- **Cursor**: an agent like Claude Code and Codex (there already when `cursor-agent` is installed): `cursor-agent` in its
+  own terminal tab, started with `--trust` (the worktree is Laki's) and Laki's plugin (`--plugin-dir <data>/cursor-plugin`:
+  its hooks tell Laki when a turn starts and ends, its last answer and its chat's id; `~/.cursor` is never written). Its
+  model (`--model`, from the list `cursor-agent models` gives), its permission mode (*Auto-review*: `--auto-review`;
+  *Plan mode*: `--plan`; *Run everything*: `--force`; none: it asks), its approval menus (*Run this command?*) in Needs you,
+  the ask bar and on the phone, answered from there; Esc stops a turn; its chat comes back after sleep or a restart
+  (`--resume <id>`); Laki's note goes in front of a new chat's first message. Never `-w`: each workspace is its own
+  worktree already. Its tokens and costs aren't counted yet, nor its plan's limits. A profile made before, `cursor-agent
+  acp` over the Agent Client Protocol, still runs in the Reader; *Sign in* runs `cursor-agent login`. Not installed:
+  *Install in a terminal*.
   The chips under the arguments (`$PORT`, `$LAKI_WORKSPACE`, `$LAKI_TAB`, `$LAKI_PROJECT_PATH`, `$LAKI_STORAGE_FOLDER`) put a variable in at the
   cursor: the line goes through the shell, so they work there. Every tab also gets `LAKI_APP=true` (a program or
   skill can tell it runs in Laki), and an agent's `FORCE_HYPERLINK=1` (Claude Code's links show as their text, a click
@@ -3900,7 +3906,7 @@ title large at the top and small in the glass head once you scroll.
   *System prompt* (an agent's profile): your standing instructions for it (a "Reviewer" that never edits, a "Terse"
   one), added at each new tab's start on top of the project's memory, the same way as the note below (Claude Code's
   `--append-system-prompt`, Codex's `developer_instructions`, Grok's `--rules`, OpenCode's instructions, Pi's
-  `--append-system-prompt` (a file of the tab's), Antigravity's first message); `laki preset set <name> --system "…"` (`''` drops it).
+  `--append-system-prompt` (a file of the tab's), Antigravity's and Cursor's first message); `laki preset set <name> --system "…"` (`''` drops it).
   *Tell it about Laki* (on by default; Claude Code and Codex): each start adds a short note to the agent's system
   prompt (`--append-system-prompt`, Codex's `developer_instructions`; a preset whose arguments set their own keeps
   those, and so does Codex with `developer_instructions` in its `config.toml`: no note then): it runs in Laki, and how to name its workspace (`laki rename . "…"`), attach a PR (`laki pr . <n>`), show you something to open (`laki show … --open <folder|file|url>`: a card

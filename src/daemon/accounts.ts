@@ -8,6 +8,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { modelLines, piModels } from '../shared/modelParse.ts'
+import { cursorModels } from '../shared/cursorHook.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { type Account, ACCOUNT_AGENTS, agentOn, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
@@ -272,7 +273,7 @@ export function agentModels(o: { agent?: string; preset?: string; refresh?: bool
   const agent = o.agent
   if (!agentOn(state.settings, agent)) return Promise.resolve([]) // turned off: never asked
   if (agent === 'command' || agent === 'acp') return acpAsk(presetNamed(o.preset), o.refresh)
-  if (isAcp(agent) || agent === 'pi') return builtIn(agent, presetNamed(o.preset), o.refresh).then(saidEfforts(agent)) // a bot's effort may be one of them (bots.ts)
+  if (isAcp(agent) || agent === 'pi' || agent === 'cursor') return builtIn(agent, presetNamed(o.preset), o.refresh).then(saidEfforts(agent)) // a bot's effort may be one of them (bots.ts)
   if (agent !== 'claude' && agent !== 'codex') return Promise.resolve([])
   const pre = presetNamed(o.preset)
   const acct = pre?.account ?? accountUsed(agent)
@@ -316,6 +317,7 @@ const NATIVE = {
   gemini: { cmd: 'agy', args: ['models'], help: /^\s*models\b/m, parse: modelLines },
   grok: { cmd: 'grok', args: ['models'], help: /^\s*models\b/m, parse: modelLines },
   pi: { cmd: 'pi', args: ['--list-models'], help: /--list-models\b/, parse: piModels },
+  cursor: { cmd: 'cursor-agent', args: ['models'], help: /^\s*models\b/m, parse: cursorModels }, // "id - Its Name"
 } as const
 const helps = new Map<string, { at: number; has: Promise<boolean> }>()
 function helpSays(cmd: string, re: RegExp, env: NodeJS.ProcessEnv) {
@@ -325,7 +327,7 @@ function helpSays(cmd: string, re: RegExp, env: NodeJS.ProcessEnv) {
   helps.set(cmd, { at: Date.now(), has })
   return has
 }
-function builtIn(agent: AcpBackend | 'pi', pre: Preset | undefined, refresh?: boolean) {
+function builtIn(agent: AcpBackend | 'pi' | 'cursor', pre: Preset | undefined, refresh?: boolean) {
   const env = (agent === 'opencode' ? opencodeEnv(pre?.env) : { ...process.env, ...state.settings?.env, ...pre?.env }) as NodeJS.ProcessEnv
   const own = async (): Promise<AgentModel[]> => {
     if (agent === 'opencode') return opencodeModels(homedir(), env)
@@ -335,8 +337,8 @@ function builtIn(agent: AcpBackend | 'pi', pre: Preset | undefined, refresh?: bo
   }
   return kept(`models:${agent}:${envKey(pre?.env)}`, agent, refresh, () =>
     own().then(
-      l => (l.length || agent === 'pi' ? l : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),
-      e => (agent === 'pi' ? Promise.reject(e) : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),
+      l => (l.length || agent === 'pi' || agent === 'cursor' ? l : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),
+      e => (agent === 'pi' || agent === 'cursor' ? Promise.reject(e) : acpRaw(ACP_CMD[agent], ACP_LIST[agent], pre?.env)),
     ),
   )
 }

@@ -31,8 +31,9 @@ the Session an `AcpPty` for a pty, so the rest of Laki goes as for any agent:
 (`inReader`; no Terminal | Reader switch). Laki's permission modes and sandbox aren't applied (its settings say so);
 tried with the fakes in `test/fakes/acp-agent`, `test/fakes/cursor-agent` and Gemini CLI 0.4.1's `--experimental-acp` handshake.
 
-**Cursor** (C6, `shared/install.ts` `CURSOR`, `isCursor`): a ready-made profile, `cursor-agent acp` with `acp: true`, in
-a fresh install's list when `cursor-agent` is on PATH (core's `presets`) and in Settings' *Quick add*. Its
+**Cursor** (C6, `shared/install.ts` `CURSOR`, `isCursor`): a profile, `cursor-agent acp` with `acp: true`; no longer
+the ready-made one (a fresh install's list and *Quick add* make the cursor agent now: cursor-agent in its terminal,
+agents-and-hooks.md), a profile made before still runs as it did. Its
 models (`accounts.ts` `agentModels` with `agent: 'acp'`: `acpAsk` runs its command, `initialize` and a `session/new` in
 the home folder, `acp.ts` `acpModels` reads the model select and `thought_level`'s efforts, kept a day, 5 minutes after
 none) fill the new-workspace page's model and effort menus (panels.tsx `acpPro`). Laki AI's own ACP backends are asked

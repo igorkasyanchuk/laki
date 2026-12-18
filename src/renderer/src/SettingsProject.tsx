@@ -329,6 +329,7 @@ const ACTION_EG: Record<RunAction['target'], string> = {
   grok: 'Review the changes and fix what you find',
   opencode: 'Review the changes and fix what you find',
   pi: 'Review the changes and fix what you find',
+  cursor: 'Review the changes and fix what you find',
   shell: 'bundle exec rails db:migrate',
 }
 // a preset's args, for example
@@ -339,6 +340,7 @@ export const ARGS_EG: Record<Agent, string> = {
   grok: '--permission-mode acceptEdits',
   opencode: '--agent build',
   pi: '--tools read,grep,find,ls',
+  cursor: '--sandbox enabled',
 }
 
 // actions (Settings › Actions, a project's): a name, who it's for, and the prompt or command

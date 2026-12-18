@@ -158,7 +158,7 @@ export async function agentVersions(p: { fresh?: boolean } = {}): Promise<AgentC
     const t = u && state.tabs.find(x => x.id === u.tab)
     const s = t && sessions.get(t.id)
     const update = u && t ? { tab: t.id, ws: u.ws, state: !s || !s.exited ? 'running' : s.exitCode === 0 ? 'done' : 'failed', ...(s?.exited && { code: s.exitCode ?? undefined }) } as AgentCli['update'] : undefined
-    const running = state.tabs.filter(x => x.kind === 'agent' && (f.c.id === 'cursor' || f.c.id === 'copilot' ? x.preset === 'acp' && (f.c.id === 'cursor' ? isCursor : isCopilot)(presetOf(x) ?? { cmd: x.cmd, acp: true }) : x.preset === f.c.id) && sessions.get(x.id) && !sessions.get(x.id)!.exited).length
+    const running = state.tabs.filter(x => x.kind === 'agent' && (f.c.id === 'cursor' || f.c.id === 'copilot' ? (x.preset === 'acp' && (f.c.id === 'cursor' ? isCursor : isCopilot)(presetOf(x) ?? { cmd: x.cmd, acp: true })) || x.preset === f.c.id : x.preset === f.c.id) && sessions.get(x.id) && !sessions.get(x.id)!.exited).length
     const nv = newest.v[f.c.id]
     const pinned = !!f.pkg // npm, bun, pnpm: the exact version; else its own updater's (no delay)
     const offer = nv && pinned ? offerAt(nv) : 0

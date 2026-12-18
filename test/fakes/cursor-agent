@@ -3,13 +3,20 @@
 // (loadSession), session/new (auth_required, -32000, until signed in; configOptions: a model select and thought_level),
 // session/set_config_option, session/load (replays the chat: user_message_chunk, agent_message_chunk), session/prompt
 // (answers with its model and effort, the chat kept in $HOME/.cursor-fake/<session>.json). Every message it gets goes to
-// $FAKE_ACP_LOG, a JSON line each
+// $FAKE_ACP_LOG, a JSON line each. Anything else: the terminal agent (terminal() below): `models`, `--help`, and its TUI
+// as Laki runs it (--trust --plugin-dir <dir> [--resume <id>] [--model m] [prompt]): its args to $FAKE_LOG, the plugin's
+// hooks/hooks.json run with Cursor's JSON on stdin (sessionStart, beforeSubmitPrompt, stop), each turn in its transcript
+// ($HOME/.cursor/projects/<cwd>/agent-transcripts/<id>/<id>.jsonl, the real one's rows); "approve" in a prompt shows
+// its approval menu until Enter (arrows move), "slow" takes 5 s, "fail" ends with an error, Esc aborts (two stops, as
+// the real one sends: aborted, then error)
 const fs = require('fs'), path = require('path')
 const home = path.join(process.env.HOME, '.cursor-fake')
 const args = process.argv.slice(2)
 fs.mkdirSync(home, { recursive: true })
 if (args[0] === 'login') return void (fs.writeFileSync(path.join(home, 'auth'), 'fake-token'), process.stdout.write('Logged in\n'))
-if (args[0] !== 'acp') return void (process.stderr.write(`cursor-agent ${args.join(' ')}?\n`), (process.exitCode = 2))
+if (args[0] === 'models') return void process.stdout.write('Available models\n\nauto - Auto (current, default)\ncomposer-2.5-fast - Composer 2.5 Fast\ngpt-5.3-codex - Codex 5.3\n')
+if (args[0] === '--help') return void process.stdout.write('Usage: agent [options] [command] [prompt...]\n\nCommands:\n  models                       List available models for this account\n')
+if (args[0] !== 'acp') return void terminal()
 const log = m => fs.appendFileSync(process.env.FAKE_ACP_LOG || '/dev/null', JSON.stringify({ bin: 'cursor-agent', ...m }) + '\n')
 const out = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
 const update = (sessionId, update) => out({ method: 'session/update', params: { sessionId, update } })
@@ -54,3 +61,82 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
   }
   if (m.id !== undefined && m.method) out({ id: m.id, error: { code: -32601, message: `Method not found: ${m.method}` } })
 })
+
+function terminal() {
+  const cp = require('child_process')
+  const VALUED = new Set(['--plugin-dir', '--resume', '--model', '--mode', '--sandbox', '--workspace'])
+  const flags = {}
+  const words = []
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (VALUED.has(a)) flags[a] = args[++i]
+    else if (a.startsWith('-')) flags[a] = true
+    else words.push(a)
+  }
+  fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'cursor-agent', tab: process.env.LAKI_TAB, args, messages: words }) + '\n')
+  const id = flags['--resume'] || require('crypto').randomUUID()
+  const hooks = (() => { try { return JSON.parse(fs.readFileSync(path.join(flags['--plugin-dir'], 'hooks', 'hooks.json'), 'utf8')).hooks ?? {} } catch { return {} } })()
+  const tfile = path.join(process.env.HOME, '.cursor', 'projects', process.cwd().replace(/^\//, '').replace(/[^\w]+/g, '-'), 'agent-transcripts', id, `${id}.jsonl`)
+  const row = o => (fs.mkdirSync(path.dirname(tfile), { recursive: true }), fs.appendFileSync(tfile, JSON.stringify(o) + '\n'))
+  let chain = Promise.resolve()
+  const hook = (event, more = {}) =>
+    (chain = chain.then(() => Promise.all((hooks[event] ?? []).map(h => new Promise(done => {
+      const c = cp.spawn('/bin/sh', ['-c', h.command], { stdio: ['pipe', 'ignore', 'ignore'] })
+      c.on('exit', done).on('error', done)
+      c.stdin.end(JSON.stringify({ conversation_id: id, generation_id: 'gen-1', model: flags['--model'] ?? 'auto', session_id: id, hook_event_name: event, cursor_version: '2026.12.15-fake', workspace_roots: [process.cwd()], user_email: 'someone@example.invalid', transcript_path: fs.existsSync(tfile) ? tfile : null, ...more }))
+    })))))
+  const w = s => process.stdout.write(s)
+  w(`\x1b[?2004h  Cursor Agent (fake) ${args.join(' ')}\r\n`)
+  hook('sessionStart')
+  let busy, menu, typed = ''
+  const end = (t, status) => {
+    busy = undefined
+    if (status === 'error') row({ type: 'turn_ended', status: 'error', error: 'Connection failed: try again' }), hook('stop', { status: 'error' })
+    else row({ role: 'assistant', message: { content: [{ type: 'text', text: `answer: ${t.trim()}` }] } }), row({ type: 'turn_ended', status: 'success' }), hook('stop', { status: 'completed' })
+    w(`\x1b[2J\x1b[H  ${status === 'error' ? 'Connection failed' : `answer: ${t.trim()}`}\r\n  → Add a follow-up\r\n  Auto · 2%\r\n`)
+  }
+  const go = t => (busy = setTimeout(() => end(t, t.includes('fail') ? 'error' : 'ok'), t.startsWith('slow') ? 5000 : 300))
+  const turn = t => {
+    hook('beforeSubmitPrompt', { prompt: t, attachments: [] })
+    row({ role: 'user', message: { content: [{ type: 'text', text: `<user_query>\n${t}\n</user_query>` }] } })
+    w(`\x1b[2J\x1b[H  ${t}\r\n ⠋ Composing\r\n  → Add a follow-up                    ctrl+c to stop\r\n`)
+    if (!t.includes('approve')) return go(t)
+    menu = { t, at: 1 }
+    draw()
+  }
+  const draw = () => w(`\x1b[2J\x1b[H  $ touch made.txt Waiting for approval...\r\n Run this command?\r\n Not in allowlist: touch\r\n${['Run (once) (y)', 'Run Everything (shift+tab)', 'Skip & tell the agent what to do instead (esc or n)'].map((o, i) => `  ${i + 1 === menu.at ? '→' : ' '} ${o}\r\n`).join('')}                                ctrl+c to stop\r\n`)
+  process.stdin.setRawMode(true)
+  if (words.length) turn(words.join(' '))
+  else w('  → Add a follow-up\r\n')
+  process.stdin.on('data', d => {
+    const s = d.toString().replace(/\x1b\[20[01]~/g, '')
+    if (menu) {
+      if (s === '\x1b[B' || s === '\x1bOB') menu.at = Math.min(3, menu.at + 1), draw()
+      else if (s === '\x1b[A' || s === '\x1bOA') menu.at = Math.max(1, menu.at - 1), draw()
+      else if (s === '\r') {
+        const t = `${menu.t} (picked ${menu.at})`
+        menu = undefined
+        w(`\x1b[2J\x1b[H  $ touch made.txt 1s\r\n ⠋ Running                    ctrl+c to stop\r\n`)
+        go(t)
+      }
+      return
+    }
+    for (const ch of s) {
+      if (ch === '\x1b' && busy) {
+        clearTimeout(busy)
+        busy = undefined
+        hook('stop', { status: 'aborted', transcript_path: null })
+        row({ type: 'turn_ended', status: 'aborted', error: 'User aborted/interrupted manually.' })
+        hook('stop', { status: 'error' })
+        w('\x1b[2J\x1b[H  → Add a follow-up\r\n')
+      } else if (ch === '\r') {
+        w('\r\n')
+        const t = typed
+        typed = ''
+        if (t === 'exit') process.exit(0)
+        turn(t)
+      } else if (ch === '\x03') process.exit(130)
+      else if (ch !== '\x1b') (typed += ch), w(ch)
+    }
+  })
+}

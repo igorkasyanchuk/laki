@@ -3002,7 +3002,7 @@ export function SettingsPage(p: {
               <Group title="What agents call" hint="What agents asked of Laki in the last 7 days, through the laki command and its MCP server: each call, the ones Laki refused, the ones that failed. The most failing first; a name with an error shows its last one">
                 <AgentCalls />
               </Group>
-              {quick !== null && <QuickAdd start={quick} presets={presets} accounts={accts} missing={s.presets ? undefined : [...AGENTS, 'cursor', 'copilot'].filter(a => !p.presets.some(x => x.agent === a || (a === 'cursor' && isCursor(x)) || (a === 'copilot' && isCopilot(x))))} sandboxNew={s.sandboxNew} onAdd={quickAdd} onEmpty={emptyProfile} onClose={() => setQuick(null)} />}
+              {quick !== null && <QuickAdd start={quick} presets={presets} accounts={accts} missing={s.presets ? undefined : [...AGENTS, 'copilot'].filter(a => !p.presets.some(x => x.agent === a || (a === 'cursor' && isCursor(x)) || (a === 'copilot' && isCopilot(x))))} sandboxNew={s.sandboxNew} onAdd={quickAdd} onEmpty={emptyProfile} onClose={() => setQuick(null)} />}
               <McpServers
                 title="MCP servers"
                 hint="For every project's agents, given as they start (a project's own add to these; the same name: the project's); never written into the agents' own config"

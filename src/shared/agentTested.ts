@@ -9,6 +9,7 @@ export const TESTED: Partial<Record<Agent, string>> = {
   gemini: '1.5.27',
   grok: '1.0.106',
   opencode: '1.19.5',
+  cursor: '2026.12.15',
 }
 // x.y.z (a pre-release's tail ignored): a < b
 export const older = (a: string, b: string) => {

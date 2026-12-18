@@ -10,8 +10,11 @@ export const BUSY: Record<string, RegExp> = {
   grok: /^[^\n]* - (thinking|responding|running|compacting|waiting)\b/i, // its title (the first line): "⠋ - Thinking - <session> - grok"
   opencode: /esc (again to )?interrupt/i,
   pi: /esc to interrupt/i, // "Working... (esc to interrupt)"
+  cursor: /ctrl\+c to stop/i, // cursor-agent's input line while a turn works ("→ Add a follow-up … ctrl+c to stop")
 }
 export const ASKS = /action required/i // grok's title while a permission prompt waits
+// cursor-agent's approval while it waits: "$ touch x Waiting for approval..." over its menu ("Run this command?")
+export const CURSOR_ASKS = /Waiting for approval\.\.\./
 // what claude --resume / codex resume print for a chat id they don't have: a reworded one means Enter retries the dead id
 export const CHAT_GONE = /no (conversation|saved session|session|rollout)\b[^\n]*found|(conversation|session|thread)\b[^\n]*not found|invalid session identifier|session does not exist/i
 // Esc or ⌃C stopped a turn: claude's "Interrupted · What should Claude do instead?", codex's "Conversation

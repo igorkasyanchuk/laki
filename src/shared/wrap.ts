@@ -30,6 +30,7 @@ export const AGENT_WRITES: Record<Agent, string[]> = {
   grok: ['.grok'],
   opencode: ['.local/share/opencode', '.local/state/opencode', '.config/opencode', '.opencode'],
   pi: ['.pi'], // its sessions, settings and sign-ins: ~/.pi/agent (PI_CODING_AGENT_DIR)
+  cursor: ['.cursor', '.local/share/cursor-agent'], // its chats, projects' transcripts, cli-config.json; its versions (cursor-agent update)
 }
 // what no wrapped agent (nor a shared MCP server) reads: keys and tokens, the Keychains, clouds' and clusters' sign-ins,
 // browsers' cookies and profiles (each a folder: a subpath rule); every other agent's config (AGENT_WRITES)

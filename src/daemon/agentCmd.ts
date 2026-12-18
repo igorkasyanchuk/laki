@@ -2,9 +2,10 @@
 // of core.ts as they were (test/docs.test.ts CORE_MAX); core re-exports what other modules import from it. In core's
 // cycle: nothing here reads another module's binding as it loads (test/load-order.test.ts).
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
+import { cursorHook } from '../shared/cursorHook.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpHomed, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
 import { type Agent, agentOffSaid, agentOn, EFFORTS, isAgent, FAST, SUBAGENTS, subagentsOk, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
@@ -129,6 +130,14 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   } else if (tab.preset === 'opencode') {
     argv = again ? ['opencode', '--session', again] : ['opencode']
     if (ask.length) ask = ['--prompt', ...ask] // its positional is a folder
+  } else if (tab.preset === 'cursor') {
+    // cursor-agent (Cursor's CLI): Laki's plugin (<h.dir>/cursor-plugin, --plugin-dir: its hooks say a chat's id and
+    // each turn's start and end; ~/.cursor is never written), --trust (the worktree is Laki's own: no question about
+    // trusting it), its chat by the id its sessionStart hook said (--resume). No flag adds instructions: a new chat's
+    // first message carries Laki's note (memoryFirst), as agy's. Never -w: the workspace is the worktree already
+    argv = ['cursor-agent', '--trust', '--plugin-dir', join(h.dir, 'cursor-plugin'), ...(again ? ['--resume', again] : [])]
+    if (told && !resume) ask.length ? (ask = [memoryFirst(told, ask[0])]) : (rtOf(tab.id).noteDue = told)
+    if (ask[0]?.startsWith('-')) ask = [` ${ask[0]}`] // its prompt is its last word: one that starts with - would be a flag
   } else if (tab.preset === 'pi') {
     // Pi (pi-coding-agent): no hooks or ACP of its own; Laki's extension (<data>/pi/laki.js, -e) reports its turns to laki
     // hook. Its chat by the session id the extension said (--session); Laki's note by --append-system-prompt (a 0600 file
@@ -162,7 +171,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     const ownMcp = o.mcp && typeof o.mcp === 'object' && !Array.isArray(o.mcp) ? o.mcp : {}
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...o, ...(model && { model }), ...(ocNote && { instructions: [...(Array.isArray(o.instructions) ? o.instructions : []), ocNote] }), ...(mcp.length && { mcp: { ...ownMcp, ...openCodeMcp(mcp) } }) }) // #6: its MCP servers too (env: its environment, never argv)
   }
-  const flags = [...(model && tab.preset !== 'opencode' ? [tab.preset === 'claude' || tab.preset === 'gemini' || tab.preset === 'pi' ? '--model' : '-m', model] : []), ...(effort ? (tab.preset === 'claude' || tab.preset === 'gemini' ? ['--effort', effort] : tab.preset === 'pi' ? ['--thinking', effort] : ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]) : []), ...permArgs(tab.preset, perm), ...(fast && tab.preset === 'codex' ? ['-c', 'service_tier="fast"'] : []), ...(sandbox && tab.preset === 'codex' ? codexBox(perm, pr?.args, [...gitDirs, ...beside], pr?.net) : [])] // claude's fast and sandbox: its settings file
+  const flags = [...(model && tab.preset !== 'opencode' ? [tab.preset === 'claude' || tab.preset === 'gemini' || tab.preset === 'pi' || tab.preset === 'cursor' ? '--model' : '-m', model] : []), ...(effort ? (tab.preset === 'claude' || tab.preset === 'gemini' ? ['--effort', effort] : tab.preset === 'pi' ? ['--thinking', effort] : ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]) : []), ...permArgs(tab.preset, perm), ...(fast && tab.preset === 'codex' ? ['-c', 'service_tier="fast"'] : []), ...(sandbox && tab.preset === 'codex' ? codexBox(perm, pr?.args, [...gitDirs, ...beside], pr?.net) : [])] // claude's fast and sandbox: its settings file
   // the most subagents at once: the tab's, its profile's, else Settings'; claude's in its env (a profile's own env var of
   // that name wins over Settings'), codex's a key (its flags' own stay last). Neither says: the CLI's own limit
   const own = (tab.preset === 'claude' && pr?.env?.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS) || (tab.preset === 'codex' && /\bmax_(concurrent_)?threads/.test(pr?.args ?? ''))
@@ -214,4 +223,33 @@ function netFile(tab: Tab, net: Net | undefined, variant: string): string | unde
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   writeFileSync(file, JSON.stringify(s, null, 2), { mode: 0o600 })
   return file
+}
+
+// Cursor's hooks (`laki hook cursor`: core.ts hookFiles' plugin) as Laki's states (shared/cursorHook.ts, core.ts hook),
+// a turn's end with its transcript's tail: only a .jsonl in cursor-agent's own folder (~/.cursor/projects, by its real
+// path: the payload names it, and its words go on to the window and the phone), its last 256 KB
+const TAIL = 256 << 10
+function cursorTail(path: unknown): string {
+  if (typeof path !== 'string' || !path.endsWith('.jsonl')) return ''
+  try {
+    const root = realpathSync(join(homedir(), '.cursor', 'projects')) + sep
+    const real = realpathSync(path)
+    if (!real.startsWith(root)) return ''
+    const fd = openSync(real, 'r')
+    try {
+      const size = fstatSync(fd).size
+      const buf = Buffer.alloc(Math.min(size, TAIL))
+      readSync(fd, buf, 0, buf.length, size - buf.length)
+      return buf.toString('utf8')
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return '' // none yet (its first stop may come before the file), or gone
+  }
+}
+export function cursorHookOf<T extends { state: string; payload?: unknown }>(q: T): T {
+  if (q.state !== 'cursor') return q
+  const p = (q.payload && typeof q.payload === 'object' && !Array.isArray(q.payload) ? q.payload : {}) as Record<string, unknown>
+  return { ...q, ...cursorHook(p, p.hook_event_name === 'stop' ? cursorTail(p.transcript_path) : '') }
 }

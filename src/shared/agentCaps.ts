@@ -46,6 +46,15 @@ export const AGENT_CAPS: Record<Agent, Record<AgentCap, true | string>> = {
     permissionModes: 'Pi asks no permission before it acts: there is no mode to set',
     subagents: 'Pi starts no subagents of its own',
   },
+  cursor: {
+    ...{ start: true, resume: true, hooks: true, skills: true, permissionModes: true },
+    cost: "Cursor's hooks say a turn's tokens, not what its plan charges for them",
+    context: "Cursor's footer says how full its context is; Laki doesn't read it yet",
+    loop: "Laki's hooks for Cursor say turns, not a command's end",
+    usageScan: "The machine scan doesn't read Cursor's chats yet",
+    limits: "Cursor doesn't say its plan's limits",
+    subagents: "Cursor's subagents aren't in the Reader",
+  },
 }
 // an agent's capability (one Laki doesn't know: undefined)
 export const capOf = (agent: string | undefined, cap: AgentCap): true | string | undefined => (agent && Object.hasOwn(AGENT_CAPS, agent) ? AGENT_CAPS[agent as Agent][cap] : undefined)

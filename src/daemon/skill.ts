@@ -70,7 +70,7 @@ description: Drive Laki, the desktop app that runs coding agents (Claude Code, C
 # Laki
 
 Laki runs each task in a **workspace**: a git worktree on its own branch (\`laki/<id>\`), or the repo itself
-(\`--local\`), with tabs for agents (claude, codex, gemini: Antigravity CLI, grok, opencode, pi), shells and a dev server. A **project** is a repo (or a
+(\`--local\`), with tabs for agents (claude, codex, gemini: Antigravity CLI, grok, opencode, pi, cursor: Cursor's cursor-agent), shells and a dev server. A **project** is a repo (or a
 folder) added to Laki; \`Terminals\` and \`Browsers\` (\`kind\` shells or browsers in \`ls --json\`) are the user's own terminals and web pages,
 not for new workspaces. The app shows all of it live; the CLI drives the same daemon.
 
@@ -97,7 +97,7 @@ prompts are the user's prompt templates (read-only), each variable an argument.
 
 1. \`laki ls --json\`: the projects (ids), workspaces (id, branch, path; \`tabs\`: how its tabs are split, \`a | b\` side by
    side, \`a / b\` stacked) and tabs with their status.
-2. \`laki new <project> --prompt "<task>" [--preset claude|codex|gemini|grok|opencode|<profile>] [--name short-name] [--base <branch>]\`:
+2. \`laki new <project> --prompt "<task>" [--preset claude|codex|gemini|grok|opencode|pi|cursor|<profile>] [--name short-name] [--base <branch>]\`:
    a new worktree on a new branch, set up by the project's setup script, with the agent started on the
    prompt. \`--local\` works in the repo itself; \`--preset shell\` or \`none\` starts no agent; \`--model\` and
    \`--effort\` pick the agent's (blank: its own), \`--perm\` its permission mode (none: yours now, where its agent has it and it
@@ -349,7 +349,7 @@ more than 30 minutes late is skipped and logged as missed).
   session and sidebar row each run) or a workspace id (its running agent gets the prompt, queued while it works).
 - \`--base <branch>\` (with \`new\`): the branch each run's worktree starts off (none: the one the project has checked
   out); a run whose branch is gone fails and says so.
-- \`--preset claude|codex|gemini|grok|opencode|<preset>\`; \`--name "Nightly deps {{DD-MM}}"\`: \`{{DD-MM-YY}}\`, \`{{YYYY-MM-DD}}\`,
+- \`--preset claude|codex|gemini|grok|opencode|pi|cursor|<preset>\`; \`--name "Nightly deps {{DD-MM}}"\`: \`{{DD-MM-YY}}\`, \`{{YYYY-MM-DD}}\`,
   \`{{HH:mm}}\` or \`{{ddd D MMM}}\` in the name or the prompt become the run's date, so each run's workspace
   has its own name; \`{{branch}}\`, \`{{path}}\`, \`{{port}}\`, \`{{pr}}\`, \`{{workspace}}\`, \`{{tab}}\` in the prompt
   become the run's workspace's and tab's.
@@ -554,7 +554,7 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
 
     laki ls --json                                        # projects (ids), workspaces, tabs: status running | waiting | idle | exited, done, last (its last answer)
     laki new <project|.> --name <task-id> --prompt '…'    # a worker: a new worktree and branch, its agent on the prompt; prints its workspace id
-         [--preset claude|codex|gemini|grok|opencode|<profile>] [--model m] [--effort e] [--perm acceptEdits (claude's: codex's never asks, not yours to start)] [--base <branch>] [--no-setup]
+         [--preset claude|codex|gemini|grok|opencode|pi|cursor|<profile>] [--model m] [--effort e] [--perm acceptEdits (claude's: codex's never asks, not yours to start)] [--base <branch>] [--no-setup]
          [--tab codex] [--tab opencode:openrouter/moonshotai/kimi-k3] [--tab 'npm run dev']   # more tabs there: an agent (agent:model) waiting for laki send, or a command (the user allows yours in the app)
     laki tab <ws> --preset codex --name review --prompt '…'  # a second agent in a workspace that exists (a review of what the first did)
     laki tab <ws> --cmd 'npm run dev'                     # a command in a terminal tab of it (the user allows yours in the app, each time)
@@ -569,7 +569,8 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki limits --use-reset [account]                     # a Codex account's plan-limit reset spent: the user says yes on Laki's card first; only when they asked for it
     laki load [--json]                                    # the Mac's memory pressure and load: before a heavy build or test run; when it says to hold off, wait or run less at once
 
-Models: claude and codex take their own names (\`--model opus\`, \`--model gpt-5.5\`); opencode takes \`provider/model\`
+Models: claude and codex take their own names (\`--model opus\`, \`--model gpt-5.5\`); cursor takes an id as
+\`cursor-agent models\` lists it (\`--model composer-2.5-fast\`, \`--model auto\`); opencode takes \`provider/model\`
 exactly as \`opencode models\` lists it (OpenRouter's too: \`openrouter/<org>/<model>\`): run it first, never guess. Laki
 refuses one opencode doesn't know and names the close ones (opencode itself would start on its last used model, saying
 nothing).

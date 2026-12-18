@@ -27,6 +27,11 @@ export const STARTERS: Partial<Record<Agent, Starter[]>> = {
     { label: 'Plan only', name: 'agy-plan', perm: 'plan' },
   ],
   pi: [{ label: 'high', name: 'pi-high', effort: 'high' }],
+  cursor: [
+    { label: 'Auto-review', name: 'cursor-auto-review', perm: 'auto' },
+    { label: 'Plan only', name: 'cursor-plan', perm: 'plan' },
+    { label: 'YOLO', name: 'cursor-yolo', perm: BYPASS },
+  ],
 }
 // the agents a new profile of gets the wrapper sandbox on a Mac (SettingsSystem.tsx wrapNew): no sandbox of their own
 export const WRAPPED: string[] = ['gemini', 'grok', 'opencode', 'pi']

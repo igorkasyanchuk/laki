@@ -46,7 +46,36 @@ export function askOf(text: string, cursor?: number): Ask | undefined {
     const tabs = lines.slice(0, first).filter(l => STEPS.test(l)).at(-1) // anywhere above: its Submit tab lists every answer first
     if (opts.length >= 2 && at) (best = { options: [...opts], at, ...(q => q && { question: q })(questionAt(lines, first)), ...(tabs !== undefined && { steps: true, ...(q => q.length > 0 && { qs: q })(stepsOf(tabs)) }) }), (bestAt = first)
   })
+  if (!best) {
+    const k = keyedMenu(lines)
+    if (k) (bestAt = k.first), (best = k.ask)
+  }
   return cursor !== undefined && cursor >= bestAt ? undefined : best
+}
+
+// cursor-agent's approval menu: no numbers, its choice marked → and each line its key in brackets at its end ("→ Run
+// (once) (y)", "Run Everything (shift+tab)", "Skip & tell the agent what to do instead (esc or n)"): numbered here by
+// place, so it's answered as a numbered one is (core.ts answer: arrows from the marked one, then Enter). The last such
+// run of two or more lines with one marked; a key that isn't one (an answer's "(see below)") ends a run
+const KEYED = /^\s*(→\s+)?(\S.*?)\s+\(([^()]{1,24})\)\s*$/
+const KEY = /^(?:[a-z]|(?:shift\+)?tab|enter|esc(?: or [a-z])?)$/i
+function keyedMenu(lines: string[]): { ask: Ask; first: number } | undefined {
+  let best: { ask: Ask; first: number } | undefined
+  let run: { label: string; on: boolean }[] = []
+  let from = 0
+  const end = () => {
+    const at = run.findIndex(o => o.on) + 1
+    if (run.length >= 2 && at) best = { ask: { options: run.map((o, i) => ({ n: i + 1, label: o.label.slice(0, 80) })), at, ...(q => q && { question: q })(questionAt(lines, from)) }, first: from }
+    run = []
+  }
+  lines.forEach((line, i) => {
+    const m = KEYED.exec(line)
+    if (!m || !KEY.test(m[3].trim())) return end()
+    if (!run.length) from = i
+    run.push({ label: m[2], on: !!m[1] })
+  })
+  end()
+  return best
 }
 
 // what it asks: the nearest line or two above the menu with words in them (blank ones just above skipped), the one just
@@ -291,7 +320,7 @@ export function bulkOk(t: { status?: string; ask?: Ask; secret?: unknown }, sand
 }
 // "No, and say why": the agent's own way to hear it (claude's "No, and tell Claude what to do differently (esc)",
 // codex's), else a no that's its menu's last (deny: the words go as the next message once it took the answer)
-export const TELL_WHY = /\btell \w+ what to do differently\b/i
+export const TELL_WHY = /\btell \w+ what to do differently\b|\btell the agent what to do instead\b/i // claude's, codex's; cursor-agent's Skip & tell …
 export const denyOf = (a: Ask) => a.options.find(o => TELL_WHY.test(o.label)) ?? (a.options.length >= 2 && NO.test(a.options.at(-1)!.label) && !standing(a.options.at(-1)!.label) ? a.options.at(-1) : undefined)
 // B12: a no's words as a window's IPC hands them on to core's answer (which takes them with a no only): none, the plain no
 export const sayOf = (v: unknown): { say?: string } => (typeof v === 'string' && v.trim() ? { say: v.trim().slice(0, 2000) } : {})

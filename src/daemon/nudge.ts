@@ -18,7 +18,7 @@ const NUDGE_MS = Number(process.env.LAKI_NUDGE_MS) || 800 // after the hook retu
 const TAKEN_MS = Number(process.env.LAKI_NUDGE_TAKEN_MS) || 20_000 // none taken by then, the end is told after all: claude, opencode and pi say as they take one; another's screen shows it at work
 const works = (tab: Tab) => (s => !!s && !s.exited && (!!BUSY[tab.preset ?? '']?.test(`${s.title}\n${s.screenText(15)}`) || Date.now() - s.lastOutput < Math.min(3000, TAKEN_MS / 2)))(sessions.get(tab.id))
 
-const SAYS = new Set(['claude', 'opencode', 'pi']) // a hook of theirs says as a prompt is taken
+const SAYS = new Set(['claude', 'opencode', 'pi', 'cursor']) // a hook of theirs says as a prompt is taken
 const planOf = (tab: Tab, r: Runtime): TabPlan | undefined => {
   if (tab.preset === 'codex') meterRead(tab, true) // its list is in its transcript
   return r.plan ?? meterView(tab).plan

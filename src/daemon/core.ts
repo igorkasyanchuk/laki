@@ -68,7 +68,7 @@ import { type Client, Session } from './session.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWake, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
 import { secretsDrop, secretsDropWs } from './secrets.ts'
-import { COPILOT, CURSOR } from '../shared/install.ts'
+import { COPILOT } from '../shared/install.ts'
 import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
@@ -109,12 +109,12 @@ import { SHELL_DIRS, SHELL_KINDS, shellKind } from '../shared/shells.ts'
 import { proxyDrop } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
-import { ASKS, BUSY, busyPhase, CHAT_GONE, escEnded } from '../shared/screens.ts'
+import { ASKS, BUSY, busyPhase, CHAT_GONE, CURSOR_ASKS, escEnded } from '../shared/screens.ts'
 import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
 import { diskFullNow, lastSaved, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
-import { agentCmd, mcpOf, promptLater, ungated } from './agentCmd.ts'
+import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { copyIncludes, spareDrop, spareMake, spareTake, unsaved } from './worktreeOps.ts'
@@ -133,7 +133,7 @@ import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storag
 import { lendsView, peek } from './browse.ts'
 import { run } from './toolStop.ts'
 import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
-import { OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } from './agentScripts.ts'
+import { CURSOR_PLUGIN, cursorHooks, OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } from './agentScripts.ts'
 import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
@@ -218,7 +218,7 @@ const FOUND_MS = () => Number(process.env.LAKI_FOUND_MS) || 10_000
 export const onPath = (cmd: string) => (process.env.PATH ?? '').split(':').some(d => d && existsSync(join(d, cmd)))
 function foundNow() {
   if (found && Date.now() - found.at < FOUND_MS()) return found.list
-  const list = [...AGENTS.filter(a => a === 'claude' || a === 'codex' || onPath(agentBin(a))).map(a => ({ name: a, agent: a }) as Preset), ...(onPath('cursor-agent') ? [{ ...CURSOR }] : []), ...(onPath('copilot') ? [{ ...COPILOT }] : [])]
+  const list = [...AGENTS.filter(a => a === 'claude' || a === 'codex' || onPath(agentBin(a))).map(a => ({ name: a, agent: a }) as Preset), ...(onPath('copilot') ? [{ ...COPILOT }] : [])] // cursor-agent: the cursor agent (AGENTS), its ACP profile no more
   if (found && JSON.stringify(found.list) !== JSON.stringify(list)) setImmediate(() => changed()) // after the view being built now
   found = { list, at: Date.now() }
   return list
@@ -583,7 +583,7 @@ export function hookFiles(h: Hooks): Record<string, string> {
   return {
     ...claude,
     'opencode/plugin/laki.js': OPENCODE_PLUGIN.replace('HOOK', () => JSON.stringify(h.argv)),
-    'pi/laki.js': PI_EXTENSION.replace('HOOK', () => JSON.stringify(h.argv)),
+    'pi/laki.js': PI_EXTENSION.replace('HOOK', () => JSON.stringify(h.argv)), 'cursor-plugin/.cursor-plugin/plugin.json': CURSOR_PLUGIN, 'cursor-plugin/hooks/hooks.json': cursorHooks(h.cmd('cursor')), // cursor-agent's: --plugin-dir (agentCmd)
   }
 }
 
@@ -684,7 +684,7 @@ export const tabStatus = (id: string): Status => rt.get(id)?.status ?? 'idle'
 // an agent whose turns Laki follows: by its hooks (HOOKED), or by its screen (sweepRunning)
 export const tracked = (t: Tab) => t.kind === 'agent' && (isAgent(t.preset) || t.preset === 'acp')
 // a hook, notify or plugin says when a turn ends (Runtime.hooked: one came); the rest by OSC 7501 or their screen
-export const HOOKED = new Set(['claude', 'codex', 'opencode', 'pi'])
+export const HOOKED = new Set(['claude', 'codex', 'opencode', 'pi', 'cursor'])
 // BUSY: what an agent shows while it works, on screen or in its window title (shared/screens.ts, with the other words
 // read off a screen): a quiet screen without it means the turn is over; ASKS: grok's title while a permission prompt waits
 const QUIET = Number(process.env.LAKI_QUIET_MS) || 4000 // a turn with no hook: idle this long after its last output (tests' shorter)
@@ -3702,8 +3702,8 @@ export function tabOfToken(token: unknown) {
   }
 }
 const CODEX_LATER = Number(process.env.LAKI_CODEX_LATER_MS) || 1500 // a codex notify while it still looks busy: judged this much later (tests' shorter)
-export function hook(p: { tab: string; state: string; payload?: any; at?: number }) {
-  const tab = state.tabs.find(t => t.id === p.tab)
+export function hook(q: { tab: string; state: string; payload?: any; at?: number }) {
+  const p = cursorHookOf(q), tab = state.tabs.find(t => t.id === p.tab) // Cursor's hooks as Laki's states (agentCmd.ts)
   if (tab) rtOf(p.tab).hooked = true
   if (tab && p.state === 'elicit') return elicitWait(tab, p)
   if (tab && p.state === 'team') return teamHook(tab, p.payload ?? {}) // an agent team's teammate idle or at work (team.ts)
@@ -4148,8 +4148,8 @@ export function sweepRunning(now = Date.now()) {
     const native = screen && t.preset !== 'acp' && s ? rootOf(s)?.state : undefined
     if (native === 'working' || native === 'blocked') continue
     if (screen && !native && s && !s.exited && r?.status === 'idle' && !r.limit && !asleep.has(t.id) && now - s.lastOutput < QUIET && now - (r.idleAt ?? now) > 2000 && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) Object.assign(r, { status: 'running', since: now, done: false }), changed() // R59: at work again (a quiet spell taken for its end, or one it began itself)
-    if (screen && !native && s && !s.exited && r && r.status !== 'idle') {
-      const asks = ASKS.test(s.title)
+    if ((screen || t.preset === 'cursor') && !native && s && !s.exited && r && r.status !== 'idle') { // cursor-agent's hooks say nothing of its approvals: its screen does
+      const asks = t.preset === 'cursor' ? CURSOR_ASKS.test(s.screenText(15)) : ASKS.test(s.title)
       if (asks && r.status === 'running') turn({ tab: t.id, state: 'waiting' })
       else if (!asks && r.status === 'waiting') turn({ tab: t.id, state: 'running' }) // answered
     }
@@ -4172,7 +4172,7 @@ export function sweepRunning(now = Date.now()) {
 // Hooks not heard: an agent whose hooks say as a turn starts (HEARS; codex's notify comes only as one ends), on this Mac,
 // started DEAF_AFTER ago, given a prompt (a send, Enter, its start's) its screen answered, and not one hook since: the
 // tab's view has hookless, the likely why (hookHealth.ts), until a hook comes (hook). Every 30 s (main.ts)
-const HEARS = new Set(['claude', 'opencode', 'pi'])
+const HEARS = new Set(['claude', 'opencode', 'pi', 'cursor'])
 const DEAF_AFTER = 2 * 60_000
 export const prompted = new WeakMap<Session, number>() // a session's first prompt: a new start asks again
 const deaf = new WeakMap<Session, HookWhy>()

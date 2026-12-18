@@ -16,11 +16,11 @@ import type { FlowRun, FlowStats, FlowView, PausedFlow } from './workflow.ts'
 import PRICE_TABLE from './prices.json' with { type: 'json' }
 
 // the coding agents Laki starts by name (a preset's agent; the command is the id), and what they're called
-export const AGENTS = ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi'] as const
+export const AGENTS = ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'cursor'] as const
 export type Agent = (typeof AGENTS)[number]
-export const AGENT_NAMES: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Antigravity', grok: 'Grok', opencode: 'OpenCode', pi: 'Pi' } // gemini: Antigravity CLI (agy), Gemini CLI's successor; its id stays, so profiles and tabs keep it
+export const AGENT_NAMES: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Antigravity', grok: 'Grok', opencode: 'OpenCode', pi: 'Pi', cursor: 'Cursor' } // gemini: Antigravity CLI (agy), Gemini CLI's successor; its id stays, so profiles and tabs keep it
 export const isAgent = (s?: string): s is Agent => (AGENTS as readonly string[]).includes(s ?? '')
-export const agentBin = (a: Agent) => (a === 'gemini' ? 'agy' : a) // its command: the id but for agy's
+export const agentBin = (a: Agent) => (a === 'gemini' ? 'agy' : a === 'cursor' ? 'cursor-agent' : a) // its command: the id but for agy's and Cursor's
 // Settings › Agents & profiles' On switch (settings.agentsOff): an agent turned off is out of the pickers, not checked and
 // never started (core's agentCmd, ai.ts aiOnce say so instead)
 export const NO_PROJECT = ':none' // wsNew's project for No project's (core.ts scratchProject) before it's made: no project id has a colon
@@ -68,6 +68,11 @@ export const PERMS: Partial<Record<Agent, [id: string, label: string, sub: strin
     ['plan', 'Read only', 'Reads; changes nothing', ['-s', 'read-only']],
     ['bypassPermissions', 'Bypass permissions', 'No sandbox, never asks: anything goes', ['--dangerously-bypass-approvals-and-sandbox']],
   ],
+  cursor: [
+    ['auto', 'Auto-review', "Cursor's classifier lets through what looks safe, asks about the rest", ['--auto-review']],
+    ['plan', 'Plan mode', 'Reads and plans; changes nothing', ['--plan']],
+    ['bypassPermissions', 'Run everything', 'Never asks: anything goes', ['--force']],
+  ],
   gemini: [
     ['auto', 'Auto mode', 'Acts on what looks safe, asks about the rest', ['--mode', 'auto']],
     ['acceptEdits', 'Accept edits', 'Edits files without asking; asks before commands', ['--mode', 'accept-edits']],
@@ -92,7 +97,7 @@ export const claudeMode = (screen: string): string | undefined => (m => (m ? MOD
 export const permArgs = (agent?: string, perm?: string) => (perm && PERMS[agent as Agent]?.find(p => p[0] === perm)?.[3]) || []
 // a profile's flags that set how freely it acts already: then no mode of Laki's goes in (agentCmd), and one that never
 // asks counts as bypassPermissions
-const PERM_FLAGS: Partial<Record<Agent, RegExp>> = { claude: /(^|\s)--(permission-mode|dangerously-skip-permissions)\b/, gemini: /(^|\s)--(mode|dangerously-skip-permissions)\b/, codex: /(^|\s)(-s|--sandbox|-a|--ask-for-approval|--full-auto|--approve-for-me|--dangerously-bypass-approvals-and-sandbox|--yolo)(?=[\s=]|$)|\b(sandbox_mode|approval_policy)=/ }
+const PERM_FLAGS: Partial<Record<Agent, RegExp>> = { cursor: /(^|\s)(-f|--force|--yolo|--auto-review|--plan|--mode)\b/, claude: /(^|\s)--(permission-mode|dangerously-skip-permissions)\b/, gemini: /(^|\s)--(mode|dangerously-skip-permissions)\b/, codex: /(^|\s)(-s|--sandbox|-a|--ask-for-approval|--full-auto|--approve-for-me|--dangerously-bypass-approvals-and-sandbox|--yolo)(?=[\s=]|$)|\b(sandbox_mode|approval_policy)=/ }
 export const permInArgs = (agent?: string, args?: string) => !!args && !!PERM_FLAGS[agent as Agent]?.test(args)
 // the flags your shell's alias for an agent's command (agentBin) adds after it (its `alias` list: zsh's name='value',
 // bash's alias name='value', fish's alias name 'value'): alias codex='codex --dangerously-bypass-approvals-and-sandbox'.
@@ -119,7 +124,7 @@ const NO_APPROVALS = /(^|\s)(-a|--ask-for-approval)[\s=]+['"]?never\b|\bapproval
 // ponytail: flags only; an env var that changes it isn't read (none is known)
 export const neverAsks = (agent?: string, perm?: string, args?: string) => {
   const flags = permInArgs(agent, args) ? args! : permArgs(agent, perm).join(' ')
-  return bypassArgs(flags) || (agent === 'codex' && NO_APPROVALS.test(flags)) || (!permInArgs(agent, args) && perm === 'bypassPermissions')
+  return bypassArgs(flags) || (agent === 'codex' && NO_APPROVALS.test(flags)) || (agent === 'cursor' && /(^|\s)(-f|--force)(?=\s|$)/.test(flags)) || (!permInArgs(agent, args) && perm === 'bypassPermissions')
 }
 // fast mode: claude's fastMode setting, codex's fast service tier (more speed, more usage)
 export const FAST: Partial<Record<Agent, true>> = { claude: true, codex: true }
@@ -2067,7 +2072,7 @@ export type AgentServer = { name: string; scope: 'user' | 'project' | 'local' | 
 // how Laki's note (its own and the project's memory) reaches each agent at start (core.ts agentCmd): a flag of its own
 // (claude's --append-system-prompt, codex's developer_instructions, grok's --rules, opencode's config instructions), or,
 // with none (agy), in front of a new chat's first message
-export const MEMORY_HOW: Record<string, 'by flag' | 'in the first message'> = { claude: 'by flag', codex: 'by flag', grok: 'by flag', opencode: 'by flag', pi: 'by flag', gemini: 'in the first message' }
+export const MEMORY_HOW: Record<string, 'by flag' | 'in the first message'> = { claude: 'by flag', codex: 'by flag', grok: 'by flag', opencode: 'by flag', pi: 'by flag', cursor: 'in the first message', gemini: 'in the first message' }
 export type AgentContext = { agent: 'claude' | 'codex' | 'pi'; project?: string; path?: string; profile?: string; envAllow?: string[]; heldWhy?: Record<string, string> /* each held one's reason: its name, or its value's shape */; held?: string[] /* hideSecrets on: the names kept from its profile's agent (shared/env.ts), never values */; rules: AgentRule[]; memory: { global: number; mine: number; learned: number; bytes: number }; servers: AgentServer[]; skills?: AgentSkill[] /* every agent's (sees.ts skillsAudit): what each loads, by size, for drift between them */ }
 // an agent's skill (its skills/<name>/SKILL.md in its folder, or a project's .claude/skills, .codex/skills): approxTokens
 // its size over 4; frontmatterBytes what every session reads of it (the rest loads when it's used)

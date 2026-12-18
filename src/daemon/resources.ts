@@ -314,7 +314,7 @@ export const isLive = (t: Tab) => asleep.has(t.id) || !!(sessions.get(t.id) && !
 // a chat its next start resumes (core's agentCmd): by its id, or agy as its workspace's only agy tab (-c: its folder's
 // latest) before it said its id
 const resumable = (t: Tab) =>
-  t.preset === 'gemini' ? !!t.resumeId || !state.tabs.some(x => x.id !== t.id && x.workspace === t.workspace && x.preset === 'gemini') : ['claude', 'codex', 'acp', 'grok', 'opencode', 'pi'].includes(t.preset ?? '') && !!t.resumeId
+  t.preset === 'gemini' ? !!t.resumeId || !state.tabs.some(x => x.id !== t.id && x.workspace === t.workspace && x.preset === 'gemini') : ['claude', 'codex', 'acp', 'grok', 'opencode', 'pi', 'cursor'].includes(t.preset ?? '') && !!t.resumeId
 // why a tab can't sleep even when asked: a chat it can resume, here, idle with nothing waiting for it
 // A18: reuse or reap. An agent's helpers (tabs it opened in its workspace: parentTab): --reuse sends a new task to one
 // that fits (an agent's: one of its own helpers you never touched; yours: an agent tab there) (its profile; its name, or one starting with it, when given; its model, when given) and is idle or asleep,

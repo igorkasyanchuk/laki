@@ -59,22 +59,22 @@ test('A2: signed out: the band keeps the message; Sign in runs claude auth login
   assert.equal((await rig.tab(ws.id)).signedOut, undefined)
 })
 
-test('C6: Cursor: a ready-made ACP profile, its models and effort before the first message, Sign in, its chat loaded after a restart', async t => {
+test('C6: Cursor over ACP: a profile of its own (cursor-agent acp; the cursor agent is the ready-made one now), its models and effort before the first message, Sign in, its chat loaded after a restart', async t => {
   const rig = await fresh(t, { env: { LAKI_SIGNIN_MS: '300', LAKI_MODELS_RETRY_MS: '200' } })
   const log = join(rig.data, 'acp.log')
   const got = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [])
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  // on PATH: in the profiles from the start
+  // on PATH: the cursor agent (cursor-agent in its terminal) from the start; its ACP profile, one you add
   const cur = (await rig.rpc('state')).presets.find((x: any) => x.name === 'cursor')
-  assert.deepEqual(cur, { name: 'cursor', agent: 'command', cmd: 'cursor-agent acp', acp: true })
-  await rig.rpc('presetSave', { name: 'cursor', set: { env: { FAKE_ACP_LOG: log } } })
+  assert.deepEqual(cur, { name: 'cursor', agent: 'cursor' })
+  await rig.rpc('settingsSet', { presets: [...(await rig.rpc('state')).presets, { name: 'cursor-acp', agent: 'command', cmd: 'cursor-agent acp', acp: true, env: { FAKE_ACP_LOG: log } }] })
 
   // its models before the first message: its configOptions' model select, thought_level's efforts each
-  const models = await rig.rpc('agentModels', { agent: 'acp', preset: 'cursor' })
+  const models = await rig.rpc('agentModels', { agent: 'acp', preset: 'cursor-acp' })
   assert.deepEqual(models, [], 'signed out: none said (asked again later)')
 
   // signed out: the band, the prompt kept; Sign in runs cursor-agent login, then the tab starts again and sends it
-  const ws2 = await rig.rpc('wsNew', { project: p.id, preset: 'cursor', prompt: 'add a footer', model: 'composer-2' })
+  const ws2 = await rig.rpc('wsNew', { project: p.id, preset: 'cursor-acp', prompt: 'add a footer', model: 'composer-2' })
   const tab = (await until(() => rig.tab(ws2.id))).id
   assert.equal((await rig.tab(ws2.id)).preset, 'acp')
   const out = await until(async () => (await rig.tab(ws2.id)).signedOut, 'signed out')
@@ -85,10 +85,10 @@ test('C6: Cursor: a ready-made ACP profile, its models and effort before the fir
   assert.ok(got().some(m => m.method === 'session/set_config_option' && m.params.configId === 'model' && m.params.value === 'composer-2'), 'the model set over ACP')
 
   // now signed in: the models and efforts it says
-  const said = await until(async () => (l => (l.length ? l : undefined))(await rig.rpc('agentModels', { agent: 'acp', preset: 'cursor' }).catch(() => [])), 'its models', 15000)
+  const said = await until(async () => (l => (l.length ? l : undefined))(await rig.rpc('agentModels', { agent: 'acp', preset: 'cursor-acp' }).catch(() => [])), 'its models', 15000)
   assert.deepEqual(said.map((m: any) => [m.id, m.name, m.efforts, !!m.def]), [['auto', 'Auto', ['low', 'medium', 'high'], true], ['composer-2', 'Composer 2', ['low', 'medium', 'high'], false], ['gpt-5', 'GPT-5', ['low', 'medium', 'high'], false]])
   // an effort it said: taken, set over ACP at the start
-  const ws3 = await rig.rpc('wsNew', { project: p.id, preset: 'cursor', prompt: 'hello', model: 'gpt-5', effort: 'high' })
+  const ws3 = await rig.rpc('wsNew', { project: p.id, preset: 'cursor-acp', prompt: 'hello', model: 'gpt-5', effort: 'high' })
   const tab3 = (await until(() => rig.tab(ws3.id))).id
   await until(async () => (await rig.rpc('chatRead', { tab: tab3 })).said?.some((s: any) => s.text === 'cursor gpt-5/high: hello'), 'on gpt-5, high')
 

@@ -4,13 +4,13 @@
 import { useEffect, useState } from 'react'
 import { AGENT_NAMES, AGENTS, isAccountAgent, PERMS } from '../../shared/types'
 import type { AccountView, Agent, Preset } from '../../shared/types'
-import { COPILOT, COPILOT_INSTALL, CURSOR, CURSOR_INSTALL, INSTALL, isCopilot, isCursor } from '../../shared/install'
+import { COPILOT, COPILOT_INSTALL, INSTALL, isCopilot } from '../../shared/install'
 import { BYPASS, freeName, fromModels, hasStarter, type Starter, starterPreset, STARTERS, WRAPPED } from '../../shared/starters'
 import { useModels } from './SettingsAgents'
 import { Icon } from './ui'
 
-type Tab = Agent | 'cursor' | 'copilot'
-const ACP = { cursor: { p: CURSOR, i: CURSOR_INSTALL, name: 'Cursor', is: isCursor }, copilot: { p: COPILOT, i: COPILOT_INSTALL, name: 'GitHub Copilot', is: isCopilot } }
+type Tab = Agent | 'copilot' // Cursor: one of AGENTS now (cursor-agent in its terminal); its ACP profile (C6) still runs, none made here
+const ACP = { copilot: { p: COPILOT, i: COPILOT_INSTALL, name: 'GitHub Copilot', is: isCopilot } }
 const mac = /Mac/.test(navigator.userAgent)
 const n = (k: number) => `${k} profile${k === 1 ? '' : 's'}`
 
@@ -24,12 +24,12 @@ export function QuickAdd({ start, presets, accounts, missing, sandboxNew, onAdd,
   onEmpty: (agent: Agent | 'command') => void
   onClose: () => void
 }) {
-  const [tab, setTab] = useState<Tab>(([...AGENTS, 'cursor', 'copilot'] as string[]).includes(start ?? '') ? (start as Tab) : 'claude')
+  const [tab, setTab] = useState<Tab>(([...AGENTS, 'copilot'] as string[]).includes(start ?? '') ? (start as Tab) : 'claude')
   const [picked, setPicked] = useState<string[]>([]) // chips' names
   const [perm, setPerm] = useState('') // for all: none, as each says
   const [account, setAccount] = useState('')
   useEffect(() => (setPicked([]), setPerm(''), setAccount('')), [tab])
-  const acp = tab === 'cursor' || tab === 'copilot' ? ACP[tab] : undefined
+  const acp = tab === 'copilot' ? ACP[tab] : undefined
   const agent = acp ? undefined : (tab as Agent)
   const said = useModels(agent) // undefined: still asking
   // the agent's own list's: keyed apart (own:), none that is a ready-made one already
@@ -64,9 +64,9 @@ export function QuickAdd({ start, presets, accounts, missing, sandboxNew, onAdd,
       <div className="modal quick-add" role="dialog" aria-modal aria-label="Quick add">
         <h3>Quick add</h3>
         <div className="qa-tabs" role="tablist">
-          {([...AGENTS, 'cursor', 'copilot'] as Tab[]).map(t => (
+          {([...AGENTS, 'copilot'] as Tab[]).map(t => (
             <button key={t} type="button" role="tab" aria-selected={t === tab} className={missing?.includes(t) ? 'muted' : ''} onClick={() => setTab(t)}>
-              {t === 'cursor' || t === 'copilot' ? ACP[t].name : AGENT_NAMES[t]}
+              {t === 'copilot' ? ACP[t].name : AGENT_NAMES[t]}
             </button>
           ))}
         </div>

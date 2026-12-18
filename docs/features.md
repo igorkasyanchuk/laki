@@ -185,6 +185,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Turn an agent off**: Settings › Agents & profiles › *On*: an agent you don't use leaves every menu and picker,
   its version isn't looked at, and nothing starts it.
 - **Pi** (`pi`, Mario Zechner's pi-coding-agent): its model (`provider/id`) and thinking level, its turns, last answer and context from Laki's own extension (loaded by a flag; `~/.pi` is never written), its cost from its session files, its chat resumed after sleep or a restart, Laki's skills by `--skill`. No permission prompts and no MCP: Pi has neither.
+- **Cursor** (`cursor-agent`, Cursor's CLI) in its own terminal: its model (`cursor-agent models` lists them), its permission modes (Auto-review, Plan, Run everything), its turns, last answer and chat id from Laki's own plugin (loaded by `--plugin-dir`; `~/.cursor` is never written), its approval menus answered from Needs you and the phone, its chat resumed after sleep or a restart.
 - **Antigravity** (Google's `agy`, Gemini CLI's successor) as the gemini agent: its model, effort and permission modes (`--mode`), its status from what it tells the terminal (OSC 7501), its chat resumed by the id it prints as it exits.
 - **Skills loaded**: a click on the status bar's context meter lists the skills a Claude Code or Codex chat loaded, in order; one opens its SKILL.md.
 - **What fills the context**: the context meter's *What fills it* (Claude Code): one bar and a row per part, the system

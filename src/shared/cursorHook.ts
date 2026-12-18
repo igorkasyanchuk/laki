@@ -1,0 +1,60 @@
+// Cursor's CLI (cursor-agent) as a Laki agent: its hooks (Laki's plugin, `--plugin-dir <data>/cursor-plugin`: daemon/core.ts
+// hookFiles) run `laki hook cursor` with Cursor's own payload, read here as the state Laki keeps (core.ts hook):
+// sessionStart, its chat's id (session_id, what --resume takes); beforeSubmitPrompt, a turn at work (claude's
+// UserPromptSubmit, its prompt); stop, the turn's end as its transcript's last line says it (Cursor sends two stops on an
+// Esc, aborted then error: the transcript's turn_ended aborted makes both interrupted), its last answer from the same
+// file. Only what Laki keeps goes on: never its user_email or folders. Pure: test/cursor.test.ts
+import type { AgentModel } from './types.ts'
+
+const ID = /^[A-Za-z0-9][\w-]{7,79}$/ // never a flag to --resume
+type Row = { role?: string; type?: string; status?: string; error?: string; message?: { content?: { type?: string; text?: string }[] } }
+const rows = (tail: string) =>
+  tail
+    .split('\n')
+    .map(l => {
+      try {
+        return JSON.parse(l) as Row
+      } catch {
+        return undefined // the first line of a tail read from the middle
+      }
+    })
+    .filter((r): r is Row => !!r && typeof r === 'object')
+// the turn's last answer: the last assistant row with words, after the last user row
+export function cursorAnswer(tail: string): string | undefined {
+  const rs = rows(tail)
+  const from = rs.findLastIndex(r => r.role === 'user')
+  const a = rs.slice(from + 1).findLast(r => r.role === 'assistant' && r.message?.content?.some(c => c.type === 'text' && c.text?.trim()))
+  return a?.message?.content?.filter(c => c.type === 'text' && c.text).map(c => c.text).join('\n').trim() || undefined
+}
+export function cursorHook(p: Record<string, unknown>, tail = ''): { state: string; payload: Record<string, unknown> } {
+  const id = [p.session_id, p.conversation_id].find((x): x is string => typeof x === 'string' && ID.test(x))
+  const base = { ...(id && { session_id: id }) }
+  switch (p.hook_event_name) {
+    case 'sessionStart':
+      return { state: 'start', payload: base }
+    case 'beforeSubmitPrompt':
+      return { state: 'running', payload: { ...base, hook_event_name: 'UserPromptSubmit', ...(typeof p.prompt === 'string' && { prompt: p.prompt }) } }
+    case 'stop': {
+      const ended = rows(tail).findLast(r => r.type === 'turn_ended')
+      const status = ended?.status ?? p.status
+      if (status === 'aborted') return { state: 'interrupted', payload: base }
+      if (status === 'error') return { state: 'failed', payload: { ...base, error: (typeof ended?.error === 'string' && ended.error) || 'Cursor ended the turn with an error' } }
+      const said = cursorAnswer(tail)
+      return { state: 'idle', payload: { ...base, ...(said && { last_assistant_message: said }) } }
+    }
+  }
+  return { state: 'running', payload: base } // another event (one Laki's plugin doesn't ask for): it works
+}
+
+// cursor-agent models: "id - Its Name", the one it uses "(current)" or "(default)" after its name
+export function cursorModels(out: string): AgentModel[] {
+  const seen = new Map<string, AgentModel>()
+  for (const l of out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').split('\n')) {
+    const m = /^\s*([A-Za-z0-9][\w.:@/+-]*)\s+-\s+(\S.*?)\s*$/.exec(l)
+    if (!m || seen.has(m[1])) continue
+    const def = /\((?:[^)]*\b)?(current|default)\b[^)]*\)/i.test(m[2])
+    const name = m[2].replace(/\s*\([^)]*\)\s*$/, '').replace(/[​-‍]/g, '').trim()
+    seen.set(m[1], { id: m[1], name: name || m[1], ...(def && { def: true }) })
+  }
+  return [...seen.values()]
+}

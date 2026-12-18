@@ -1,5 +1,5 @@
 // What Laki writes for agents to run (core.ts writeHooks, hookFiles), out of core.ts (E3): claude's status line
-// script, opencode's plugin and Pi's extension. HOOK in the last two: the `laki hook` argv, filled in by hookFiles.
+// script, opencode's plugin, Pi's extension and cursor-agent's plugin. HOOK in the last two: the `laki hook` argv, filled in by hookFiles.
 
 // claude's status line command (meters.ts): runs at every redraw, so sh only, never fails. Its JSON kept for the tab
 // (a rename: never half a file), then your own command with the same input (unset first: one that runs this again ends)
@@ -90,3 +90,9 @@ export default function (pi) {
   })
 }
 `
+
+// cursor-agent's plugin (--plugin-dir <data>/cursor-plugin, agentCmd: ~/.cursor never written): its manifest, and its
+// hooks: a chat's start (its id), a prompt taken, a turn's end, each `laki hook cursor` with Cursor's JSON on stdin
+// (shared/cursorHook.ts reads it); they print nothing, so Cursor goes on as it would
+export const CURSOR_PLUGIN = JSON.stringify({ name: 'laki', version: '1.0.0', description: "Laki's hooks: tells Laki when this tab's turns start and end" }, null, 2)
+export const cursorHooks = (cmd: string) => JSON.stringify({ version: 1, hooks: Object.fromEntries(['sessionStart', 'beforeSubmitPrompt', 'stop'].map(e => [e, [{ command: cmd, timeout: 5 }]])) }, null, 2)

@@ -53,7 +53,7 @@ const NONE = Symbol('no answer')
 const got = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, wait).catch((e: { answered?: true }) => (e?.answered ? undefined : NONE)) // its own no: nothing kept
 // R2: a turn's end or an ask the daemon didn't answer (restarting, stalled) kept for it to replay (daemon/hookSpool.ts),
 // so its Done check and notices still come; with the key only (the replay checks it); never fails or waits
-if (got === NONE && key && /^(idle|done|waiting|failed)$/.test(state)) {
+if (got === NONE && key && (/^(idle|done|waiting|failed)$/.test(state) || (state === 'cursor' && (payload as { hook_event_name?: unknown })?.hook_event_name === 'stop'))) { // cursor-agent's turn end (shared/cursorHook.ts)
   const row = `${JSON.stringify({ tab, state, payload, key, at: Math.round(performance.timeOrigin) })}\n`
   const d = join(dataDir(), 'hooks-late')
   const bare = tab.replace(/[^\w.-]/g, '')

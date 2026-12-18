@@ -12,6 +12,7 @@ const CMD: Record<string, (id: string) => string> = {
   grok: id => `grok --resume ${id}`,
   opencode: id => `opencode --session ${id}`,
   pi: id => `pi --session ${id}`,
+  cursor: id => `cursor-agent --resume ${id}`,
 }
 // dir: its account's folder, when it's on one added in Laki (the chat is kept there). None: no chat yet, an agent with no
 // resume of its own (ACP), or an id that isn't one (it came from the agent: never a flag, nor a shell's word)
