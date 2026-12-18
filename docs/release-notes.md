@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Any agent can report its plan as steps (laki progress --step): dots on its tab, in the Reader and on the Board; a click asks about that step. Its progress stays after the turn, until your next prompt.
 - A bot's Activity has Open turn: what started that turn, each tool it called and what came back, and its answer and cost; Ask about this turn asks the bot why.
 - The Specs chat can be made wider or narrower (drag its edge); it and the list get the glass edge, and Frosted makes them glass.
 - In a review the comments column keeps Yours · PR · GitHub · Agent at its top as it scrolls, with a glass edge under it; Frosted makes the column glass.

@@ -5,6 +5,7 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
+import { StepDots } from './StepDots'
 import { agentSaid, HANDOFF } from '../../shared/fence'
 import { mentionText, useRefDrop } from './refDrop'
 import { plainLine } from '../../shared/island'
@@ -322,6 +323,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     return () => el?.removeEventListener('laki-send-next', on)
   })
   const now = tab.plan && !tab.plan.stale ? planNow(tab.plan) : undefined
+  // F46: a step's dot (here or on its tab): "About step N (its title): " after what's typed, the box focused
+  const stepPut = (t: string) => (setText(v => (v.trim() ? `${v.trimEnd()}\n${t}` : t)), box.current?.focus())
+  useEffect(() => {
+    const on = (e: Event) => (d => d.tab === tab.id && stepPut(d.text))((e as CustomEvent<{ tab: string; text: string }>).detail)
+    addEventListener('laki-step-ask', on)
+    return () => removeEventListener('laki-step-ask', on)
+  }, [tab.id])
   const silent = useSilent(tab, said, active) // #23: seconds it's been quiet past SILENT_S, while it runs
   const stopTurn = () => api.keys?.(tab.id, '\x1b') // Esc in its terminal: the turn stops
   // Run in background: Claude Code's ⌃B while a shell command of its turn runs: the command goes on in the background
@@ -586,6 +594,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               <Glyph s="running" /> {tab.team ? `Team ${tab.team.n}/${tab.team.m} working` : (now ?? 'Working')}…
             </div>
           )}
+          {tab.plan && <div className="rd-steps"><StepDots plan={tab.plan} onPick={stepPut} /></div> /* F46 */}
           {retrying(tab) && <RetryNote retry={tab.retry!} />}
           {tab.failed && (
             <div className="rd-failed small">

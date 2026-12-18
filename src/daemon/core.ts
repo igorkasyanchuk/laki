@@ -40,7 +40,7 @@ import { CAPS } from '../shared/caps.ts'
 import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
 import { emojiOf, isIconName, lookOf, setIconLook } from '../shared/icons.ts'
-import { planDone, planFrom, type TabPlan } from '../shared/todos.ts'
+import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared/todos.ts'
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
 import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
@@ -730,13 +730,13 @@ function statusOf(t: Tab): Status {
 // wait or end pushed again once it runs
 function noteStatus(t: Tab, status: Status) {
   const r = rtOf(t.id)
+  if (status === 'exited' || (status === 'running' && r.idleAt !== undefined)) r.progress = undefined // F46: kept past its turn's end, till its next prompt (or its end)
   if (status === 'running' || status === 'waiting') r.runAt ??= Date.now()
   else r.runAt = undefined
   if (status === 'idle') r.idleAt ??= Date.now()
   else r.idleAt = undefined
   if (status === 'waiting') r.waitAt ??= Date.now()
   else r.waitAt = undefined
-  if (status === 'idle' || status === 'exited') r.progress = undefined // however it ended (an Esc, sweepRunning)
   if (status === 'running') pushed.delete(t.id)
 }
 
@@ -4042,19 +4042,19 @@ export function goalTick() {
 const bgAgents = (tasks: unknown) =>
   Array.isArray(tasks) && tasks.some(t => /^(subagent|workflow)$/.test(t?.type) && !/^(completed?|done|failed|killed|stopped|cancell?ed|error)$/i.test(String(t?.status ?? '')))
 
-// an agent's estimate of how far along its task is (laki progress, MCP's laki_progress; the skill asks for one every
-// 20-30 s while LAKI_PROGRESS is set): on its tab until the turn ends
-export function progress(o: { tab?: string; pct: number | string; note?: string }) { // pct: laki progress's word as typed (50%: 50)
+// an agent's estimate of how far along its task is (laki progress, MCP's laki_progress, every 20-30 s while LAKI_PROGRESS
+// is set), on its tab till its next prompt; F46: or its plan as steps, the tab's plan (pct: their done share if none)
+export function progress(o: { tab?: string; pct?: number | string; note?: string; steps?: unknown }) { // pct: laki progress's word as typed (50%: 50)
   const tab = state.tabs.find(t => t.id === o.tab)
   if (!tab) throw new Error(o.tab ? `no tab ${o.tab}` : 'which tab? (run it in a Laki tab: $LAKI_TAB)')
-  const pct = typeof o.pct === 'number' ? o.pct : typeof o.pct === 'string' && o.pct.trim() ? Number(o.pct) : NaN // JSON's NaN is null
+  const plan = (p => (p && (rtOf(tab.id).plan = p), p))(stepsPlan(o.steps))
+  const pct = typeof o.pct === 'number' ? o.pct : typeof o.pct === 'string' && o.pct.trim() ? Number(o.pct) : plan ? stepsPct(plan) : NaN // JSON's NaN is null
   if (!Number.isFinite(pct)) throw new Error('a percentage: 0 to 100')
   const note = typeof o.note === 'string' && o.note.trim() ? o.note.trim().replace(/\s+/g, ' ').slice(0, 120) : undefined
-  rtOf(tab.id).progress = { pct: Math.min(100, Math.max(0, Math.round(pct))), ...(note && { note }) }
-  const p = rtOf(tab.id).progress!
+  const p = (rtOf(tab.id).progress = { pct: Math.min(100, Math.max(0, Math.round(pct))), ...(note && { note }) })
   wsLog({ id: tab.workspace }, `${tab.name}: ${p.pct}%${note ? ` · ${note}` : ''}`)
   changed()
-  return { ok: true, ...p }
+  return { ok: true, ...p, ...(plan && { steps: plan.items.length }) }
 }
 
 turnEnds.add((tab, o) => void (o.limit || dndNote(tab, 'done', o.failed ? `stopped: ${o.last ?? ''}` : (o.last ?? ''))))

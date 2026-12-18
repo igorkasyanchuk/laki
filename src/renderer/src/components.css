@@ -272,3 +272,16 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 .term .cmd-bar::after { content: ''; position: absolute; top: 0; left: 6px; width: var(--cmd-w, 0); height: 100%; border-radius: var(--r-m); pointer-events: none; opacity: 0; transition: opacity var(--t-fast) var(--ease); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 16%, transparent), var(--lift-1); }
 .term .cmd-bar:is(.on, :hover)::after { opacity: 1; }
 [data-look='frosted'] .term .cmd-bar::after { box-shadow: inset 0 1px 0 var(--f-hi), inset 0 0 0 1px var(--f-edge), var(--lift-1); }
+
+/* F46: an agent's plan as dots (StepDots.tsx): on its tab, in the Reader and on Board's card; done filled, under way
+   ringed and pulsing (motion only), to do hollow, skipped struck */
+.step-dots { display: inline-flex; align-items: center; gap: var(--sp-1); vertical-align: middle; }
+.step-dot { width: 8px; height: 8px; padding: 0; border: 1px solid var(--muted); border-radius: var(--r-pill); background: none; cursor: var(--cur-act); }
+.step-dot.done { border-color: var(--accent); background: var(--accent); }
+.step-dot.now { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.step-dot.skip { opacity: 0.4; background: linear-gradient(135deg, transparent 45%, var(--muted) 45% 55%, transparent 55%); }
+.step-dot:hover { border-color: var(--accent); }
+.step-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) { .step-dot.now { animation: step-now 1.6s ease-in-out infinite; } }
+@keyframes step-now { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); } }
+.rd-steps { padding: var(--sp-1) 0; }

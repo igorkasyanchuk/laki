@@ -3,7 +3,7 @@
 // codex's update_plan (the whole list) from its transcript (share.ts meterOf). stale: from an earlier turn (a prompt
 // came since and it wrote none)
 
-export type PlanItem = { id?: string; text: string; state: 'todo' | 'now' | 'done' }
+export type PlanItem = { id?: string; text: string; state: 'todo' | 'now' | 'done' | 'skip' /* F46: laki_progress's, left out */ }
 export type TabPlan = { items: PlanItem[]; stale?: boolean }
 
 const STATE: Record<string, PlanItem['state']> = { pending: 'todo', in_progress: 'now', completed: 'done' }
@@ -39,10 +39,27 @@ export const planCount = (p: TabPlan) => `${p.items.filter(t => t.state === 'don
 export const planNow = (p: TabPlan) => (p.items.find(t => t.state === 'now') ?? p.items.find(t => t.state === 'todo'))?.text
 // its done and total while it's this turn's (the bubble's ring, Watch's): none for no plan or an earlier turn's
 export const planPair = (p?: TabPlan): [number, number] | undefined => (p?.items.length && !p.stale ? [p.items.filter(t => t.state === 'done').length, p.items.length] : undefined)
-export const planDone = (p: TabPlan) => p.items.length > 0 && p.items.every(t => t.state === 'done')
+export const planDone = (p: TabPlan) => p.items.length > 0 && p.items.every(t => t.state === 'done' || t.state === 'skip')
+// F46: an agent's plan as steps, whichever agent (laki_progress steps, laki progress --step state:title): 12 at most, a title 60
+// characters; its done share (a skipped one counts as done) when no pct is given
+const STEP: Record<string, PlanItem['state']> = { done: 'done', active: 'now', todo: 'todo', skip: 'skip' }
+export const STEPS_MAX = 12
+export function stepsPlan(steps: unknown): TabPlan | undefined {
+  if (steps === undefined) return
+  if (!Array.isArray(steps) || !steps.length || steps.length > STEPS_MAX) throw new Error(`steps: 1 to ${STEPS_MAX}, each { title, state: done, active, todo or skip }`)
+  return {
+    items: steps.map((x: { title?: unknown; state?: unknown } | string, i) => {
+      const o = typeof x === 'string' ? (m => (m && STEP[m[1]] ? { state: m[1], title: m[2] } : { state: 'todo', title: x }))(/^(\w+):\s*(.*)$/.exec(x)) : x
+      const text = words(o?.title).slice(0, 60)
+      if (!text || !STEP[String(o?.state)]) throw new Error(`step ${i + 1}: a title and a state (done, active, todo or skip)`)
+      return { text, state: STEP[String(o.state)] }
+    }),
+  }
+}
+export const stepsPct = (p: TabPlan) => Math.round((100 * p.items.filter(t => t.state === 'done' || t.state === 'skip').length) / p.items.length)
 
 // ---------- the nudge (daemon/nudge.ts): an agent that ends its turn with items still open
-export const openTodos = (p: TabPlan) => p.items.filter(t => t.state !== 'done')
+export const openTodos = (p: TabPlan) => p.items.filter(t => t.state !== 'done' && t.state !== 'skip')
 // an item that says what it waits on: waits on CI, until #123 merges, blocked by the review, needs your choice
 const WAITS = /\b(?:wait(?:s|ing)?|pending)\s+(?:on|for|until|till|your|review|approval|ci)\b|\bblocked\s+(?:on|by|until)\b|\b(?:until|once|after)\b.{1,60}\b(?:merge[sd]?|lands?|landed|pass(?:es|ed)?|green|approve[sd]?|approval|deploy(?:s|ed)?|reviewed|answer(?:s|ed)?)\b|\bneeds?\s+(?:your|the user|approval)\b|\byour\s+(?:call|choice|decision|approval|go-ahead)\b/i
 export const planWaits = (p: TabPlan) => openTodos(p).some(t => WAITS.test(t.text))

@@ -3,6 +3,7 @@
 // onto another column, makes one with the default agent; a click on a card opens its workspace, a right click (or ⋯)
 // is its menu: open, archive, delete; Done's ⋯ archives the merged ones. A to-do takes screenshots and files pasted or dropped
 // in: their paths go after its text as it starts.
+import { StepDots } from './StepDots'
 import { quickKind } from './appCtx'
 import { type DragEvent, type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { AgentMap, type MapLook } from './AgentMap'
@@ -285,6 +286,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                       </div>
                     )}
                     {last && <div className="board-last">{last}</div>}
+                    {tabs.map(t => t.plan && <StepDots key={`s${t.id}`} plan={t.plan} tab={t.id} /> /* F46: each agent's plan */)}
                     {/* U72: an agent's choice answered right here (risky, secret or multi-step ones: open it) */}
                     {col === 'answer' &&
                       tabs.filter(t => t.status === 'waiting').map(t =>

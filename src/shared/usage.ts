@@ -95,7 +95,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               user's Needs you till you ask or start again; --done: not any more
   laki wait-on --until checks|merged|review|ws:<id> ["<what>"]   in an agent's tab: end your turn, and one message wakes you as your
                                               PR's checks are done, it merged, it has a review, or that workspace's agents are done (a day at most)
-  laki progress <0-100> [what you're on]      in an agent's tab: how far along its task is, shown on the tab
+  laki progress <0-100> [what you're on] [--step done:Title]…  in an agent's tab: how far along its task is, or its plan's steps (done, active, todo, skip), shown on the tab
   laki update --when-idle [--off]             update Laki once no agent works or asks: the app, then its daemon
   laki secret <what it is> [--field name[:plain]]…   in an agent's tab: the user types a token on a masked card;
                                               prints only the path of a 0600 file that holds it (gone after 24 hours);

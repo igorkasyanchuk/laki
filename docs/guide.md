@@ -2020,7 +2020,10 @@ notice wait for the whole team.
 
 With *Progress on tabs* on (Settings › Terminal), Claude and Codex tabs started from then on are told to report how
 far along their task is every 20–30 seconds (`laki progress 40 "writing tests"`; Claude may run it without asking):
-the tab shows `40%` over a bar, its tooltip what they're on, until the turn ends. *Show progress* puts it on the tab,
+the tab shows `40%` over a bar, its tooltip what they're on, until its next prompt. Any agent can report its plan as
+steps instead (`laki progress --step done:Read --step active:Parse --step todo:Ship`, or `laki_progress`'s `steps`, 12 at
+most: done, active, todo or skip): a row of dots on its tab, in the Reader and on its Board card, each step's title on
+hover; a click puts *About step N (its title):* in the Reader's box. Claude's own to-do list shows the same way. *Show progress* puts it on the tab,
 in the sidebar (the workspace's row: `40%`, a line under it, or both) or both. Other agents get `LAKI_PROGRESS=1`
 and report through the laki skill (Settings › Agent skill) or MCP's `laki_progress`.
 
@@ -4577,6 +4580,7 @@ laki doctor --bundle | pbcopy                           # diagnostics for a bug 
 laki doctor --disk                                      # what each workspace takes on disk, and the free space (Settings › Resources › Disk)
 laki skills audit [--project shop]                      # every agent's skills: size, ~tokens, the large ones and ones only one agent has
 laki progress 40 "writing the tests"                    # in an agent's tab: its estimate, shown on the tab
+laki progress --step done:Read --step active:Parse      # its plan as steps (done, active, todo, skip): dots on its tab, the percent their share
 laki spec done 2                                        # in an agent's tab: an item of the Spec sent to it done (undo: not)
 laki dev capture <ws>/<tab> interrupted                 # a developer's, Laki from source: the tab's screen as a test fixture
 path=$(laki secret "Stripe test key")                   # in an agent's tab: you type it on a masked card; it gets a 0600 file's path

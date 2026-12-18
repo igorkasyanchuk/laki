@@ -390,3 +390,4 @@ needs no bump: `settingsSet` keeps any field.
 381: toolPic {ws, path} (C11: a picture its agent read or took, its workspace's own by real path, for the Reader's tool line thumbnails)
 382: the widget place composer (C13: a strip above the Reader's prompt box, per workspace; widgetSet takes it)
 383: botTurns {id}, botTurn {id, at}, BotAct.turn (F45: a bot's turns as recorded, `<data>/bots/<id>/turns/<start>.jsonl`, masked, kept 7 days; Activity's Open turn)
+384: progress {steps?: [{title, state: done|active|todo|skip}]} (F46: any agent's plan as steps, the tab's plan, pct optional with them: their done share); a tab's progress kept past its turn till its next prompt

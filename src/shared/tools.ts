@@ -511,9 +511,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_progress',
     title: 'Report progress',
     does: 'write',
-    description: "Say how far along your task is, shown on your tab in Laki: an estimate of the whole task (0-100) and what you're on. When LAKI_PROGRESS is set, call it every 20-30 seconds of work; 100 when done.",
-    inputSchema: obj({ pct: { type: 'number', description: '0 to 100: how much of the whole task is done' }, note: str('what you are on now, a few words') }, ['pct']),
-    run: a => rpc('progress', { tab: process.env.LAKI_TAB, pct: a.pct, note: a.note }),
+    description: "Say how far along your task is, shown on your tab in Laki: an estimate of the whole task (0-100) and what you're on, or your plan as steps (pct then follows). When LAKI_PROGRESS is set, call it every 20-30 seconds of work; 100 when done.",
+    inputSchema: obj({ pct: { type: 'number', description: '0 to 100: how much of the whole task is done' }, note: str('what you are on now, a few words'), steps: { type: 'array', maxItems: 12, description: 'your plan, in order', items: obj({ title: str('a few words'), state: { type: 'string', enum: ['done', 'active', 'todo', 'skip'] } }, ['title', 'state']) } }),
+    run: a => rpc('progress', { tab: process.env.LAKI_TAB, pct: a.pct, note: a.note, steps: a.steps }),
   },
   {
     name: 'laki_tell_bot',

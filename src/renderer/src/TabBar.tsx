@@ -1,5 +1,6 @@
 // The tab bar: the workspace's tabs (TabList: over the terminals, or a strip beside them, settings.tabsAt), the
 // buttons after them, and the Layout menu (layoutOf). App renders them with what appCtx.ts says they read.
+import { StepDots } from './StepDots'
 import { BRIEF } from '../../shared/brief'
 import { briefDelete, briefMenu, briefNow, briefsHere, briefsLoad, useBriefs } from './briefs'
 import type { BriefItem } from '../../shared/brief'
@@ -260,6 +261,7 @@ export function TabList({ app }: { app: AppCtx }) {
             )}
             {ts.filter(t => t.alias).map(t => <span key={t.id} className="tab-alias">@{t.alias}</span> /* laki name: what other agents call it */)}
             {settings.progressAt !== 'sidebar' && ts.map(t => t.progress && <span key={t.id} className="tab-pct" style={{ '--p': `${t.progress.pct}%` } as CSSProperties}>{t.progress.pct}%</span>)}
+            {ts.map(t => t.plan && <StepDots key={`s${t.id}`} plan={t.plan} tab={t.id} /> /* F46: its plan's steps */)}
             {settings.timers && <TurnTime tabs={ts} />}
             {ts.some(t => t.bell) && ( // T16: a bell; its click turns it off
               <span className="ws-mark ws-bell" aria-label="Bell off" data-tip="A bell: told once when it next finishes or asks. Click to turn it off" onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), ts.filter(t => t.bell).forEach(t => void call('tabBell', { id: t.id, on: false }).catch(() => {}))))}>

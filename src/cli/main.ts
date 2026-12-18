@@ -48,6 +48,7 @@ const views: string[] = [] // F34: and its --view <file|name>
 const choices: string[] = [] // laki alert's --choice, again and again
 const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and again (#7)
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
+const steps: string[] = [] // F46: laki progress's --step state:title, again and again
 const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again): to its bot's inbox
 const wsRefs: string[] = [] // laki events' --ws, again and again
 // --subagents n: the most subagents the agent runs at once (claude, codex); the daemon checks the number
@@ -99,6 +100,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
   else if (!textOnly && args[0] === 'browser' && (a === '--leave' || a === '--ref')) a === '--ref' ? (flags.ref = argv[++i] ?? '') : (flags.leave = true) // laki browser's: past a page that asks to stay; A6: an element by snapshot's ref
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
+  else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
   else if (!textOnly && args[0] === 'bot' && args[1] === 'tell' && a === '--file') tellFiles.push(argv[++i] ?? '') // A25: laki bot tell's, each one
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
   else if (!textOnly && args[0] === 'limits' && a === '--use-reset') flags['use-reset'] = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : true // its account, else the default
@@ -1392,10 +1394,11 @@ async function main() {
       return out(r, r ? 'Laki updates once no agent works or asks: the app first, then its daemon (tabs resume)' : 'Update when idle: off')
     }
     case 'progress': {
-      // laki progress <0-100> [what you're on]: an agent's estimate, on its tab (LAKI_TAB) until its turn ends
-      if (!rest[0]) throw new Error('usage: laki progress <0-100> [what you are on]')
-      const r = await rpc('progress', { tab: (typeof flags.tab === 'string' && flags.tab) || process.env.LAKI_TAB, pct: String(rest[0]).replace(/%$/, ''), note: rest.slice(1).join(' ') || undefined })
-      return out(r, `${r.pct}%`) // as the tab shows it: 0 to 100, whole
+      // laki progress <0-100> [what you're on] [--step state:title]…: an agent's estimate, on its tab (LAKI_TAB) till its next
+      // prompt; F46: its plan as steps (done, active, todo, skip), the percent their done share when none is given
+      if (!rest[0] && !steps.length) throw new Error('usage: laki progress <0-100> [what you are on] [--step done:Title --step active:Title]')
+      const r = await rpc('progress', { tab: (typeof flags.tab === 'string' && flags.tab) || process.env.LAKI_TAB, ...(rest[0] && { pct: String(rest[0]).replace(/%$/, '') }), note: rest.slice(1).join(' ') || undefined, ...(steps.length && { steps }) })
+      return out(r, `${r.pct}%${r.steps ? ` · ${r.steps} steps` : ''}`) // as the tab shows it: 0 to 100, whole
     }
     case 'alert': {
       // laki alert <text…> [--title t] [--choice A]… [--image f] [--progress "60 Uploading"] [--note]: an important card on the user's screen (bottom right, over every app,
