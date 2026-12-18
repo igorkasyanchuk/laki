@@ -850,6 +850,15 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     }) as HTMLAttributes<HTMLDivElement>
   // an expanded line: its numbers (a thread's or a comment's jump), the file's right click; no comment or Revert
   const ctxAttrs = (path: string, l: DiffLine) => ({ 'data-old': l.old, 'data-new': l.new, onClick: (e: MouseEvent) => e.metaKey && setSym(symAt(e) ?? null), onContextMenu: (e: MouseEvent) => fileMenu(e, path, l) }) as HTMLAttributes<HTMLDivElement>
+  // V54: each row's weight bar, by the heaviest file listed (its adds green, its deletes red); a picture, none
+  const heaviest = Math.max(1, ...listed.map(f => (f.add ?? 0) + (f.del ?? 0)))
+  const weight = (f: (typeof files)[number]) =>
+    !IMAGE.test(f.path) && (f.add || f.del) ? (
+      <span className="fr-weight" aria-hidden>
+        <i className="a" style={{ width: `${((f.add ?? 0) / heaviest) * 100}%` }} />
+        <i className="d" style={{ width: `${((f.del ?? 0) / heaviest) * 100}%` }} />
+      </span>
+    ) : null
   const fileRow = (f: (typeof files)[number], depth?: number) => (
             <div key={f.path} className="fr-fold" data-shut={leaving.has(f.path) ? '' : undefined}>
             <div className={`sp-row ${f.path === here ? 'sel' : ''} ${viewed(f.path) ? 'fr-done' : ''} ${f.path === lastPin ? 'fr-pin-end' : ''}${f.path === just ? ' fr-just' : ''}`} style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => go(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={`${f.path} · Space: Quick Look · right click: more`}>
@@ -857,6 +866,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
               <span className="sp-name">
                 {f.path.slice(f.path.lastIndexOf('/') + 1)} {depth === undefined && <span className="muted">{parentOf(f.path)}</span>}
               </span>
+              {weight(f)}
               {risks.has(f.path) && <RiskMark risk={risks.get(f.path)!} cls="fr-risk" />}
               {(notes.some(n => n.path === f.path) || live.some(t => t.path === f.path)) && <Icon name="message" size={11} />}
               {!!hits.get(f.path) && <span className="fr-hits" data-tip={`“${findWord}” ${hits.get(f.path)} ${hits.get(f.path) === 1 ? 'time' : 'times'} in its changes`}>{hits.get(f.path)}</span>}

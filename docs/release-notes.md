@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Review's file list has a small bar for each file's weight of change, green adds and red deletes.
 - Star an agent that waits in Needs you: it's first there and for ⌘J until you answer it.
 - Send the next message with another model or effort: the Reader's Model chip, for this turn only or kept on the tab; in Slack and Telegram start it with `!model haiku`.
 - Review: a line's comment opens beside it in the comments column (or as a card when that's folded), and the diff no longer moves as you type. Marking a file viewed goes on to the next one, and [ ] land on a change with a light tap.

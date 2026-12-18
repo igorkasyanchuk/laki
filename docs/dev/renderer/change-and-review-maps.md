@@ -26,4 +26,5 @@ diff's `scrollHeight` doesn't grow. U64: `mark` of one file on a wide window goe
 thumb bar does it there): with Unviewed on, its row folds out of the list (`.fr-fold`, `grid-template-rows` to 0,
 `FOLD_MS`), else it keeps a moment's tint (`fr-just`, 400 ms); Motion: None or Reduce motion, at once. GitHub's viewed
 mark is as ever. U65: `[` and `]` landing on a hunk: one `haptic('alignment')` (wheel and mouse scrolls none) and, in
-Frosted, its @@ row's sheen (`data-land`, 700 ms); Motion: None or Reduce motion, the instant jump and no sheen.
+Frosted, its @@ row's sheen (`data-land`, 700 ms); Motion: None or Reduce motion, the instant jump and no sheen. V54: each row of the files list has a 36px bar (`weight`, `.fr-weight`): its `add` green and its `del` red, by the
+heaviest file listed (no new diff read); a picture or an empty diff none.
