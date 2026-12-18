@@ -135,6 +135,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     // each turn's start and end; ~/.cursor is never written), --trust (the worktree is Laki's own: no question about
     // trusting it), its chat by the id its sessionStart hook said (--resume). No flag adds instructions: a new chat's
     // first message carries Laki's note (memoryFirst), as agy's. Never -w: the workspace is the worktree already
+    if (h === localHooks && agentCliMod.cursorTooOld()) throw new Error('cursor-agent is too old for Laki (no --plugin-dir): update it with cursor-agent update')
     argv = ['cursor-agent', '--trust', '--plugin-dir', join(h.dir, 'cursor-plugin'), ...(again ? ['--resume', again] : [])]
     if (told && !resume) ask.length ? (ask = [memoryFirst(told, ask[0])]) : (rtOf(tab.id).noteDue = told)
     if (ask[0]?.startsWith('-')) ask = [` ${ask[0]}`] // its prompt is its last word: one that starts with - would be a flag

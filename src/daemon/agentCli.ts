@@ -9,6 +9,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { AGENT_NAMES, type AgentCli, agentOn, type Tab } from '../shared/types.ts'
 import { isCopilot, isCursor } from '../shared/install.ts'
+import { cursorReady } from '../shared/cursorHook.ts'
 import { changed, log, presetOf, quickNew, run, save, sessions, spawnTab, state } from './core.ts'
 import { inRig } from './dir.ts'
 import { newerThanTested, older } from '../shared/agentTested.ts'
@@ -45,6 +46,7 @@ const PROBE_AGAIN = Number(process.env.LAKI_PROBE_AGAIN_MS) || 60_000
 const PROBES = {
   claude: { args: ['--help'], read: (out: string) => new Set(/--append-system-prompt(-file|\[-file\])/.test(out) ? ['note-file'] : []) },
   codex: { args: ['features', 'list'], read: (out: string) => new Set([...out.matchAll(/^([a-z0-9_]+)\s{2,}/gm)].map(m => m[1])) },
+  'cursor-agent': { args: ['--help'], read: (out: string) => new Set(cursorReady(out) ? ['plugin-dir'] : []) },
 }
 type Probe = { key: string; value: Set<string>; ok: boolean; at: number; asking?: Promise<void> }
 const probes = new Map<string, Probe>()
@@ -73,7 +75,9 @@ function probe(cmd: keyof typeof PROBES): Probe | undefined {
   return p
 }
 // once each has answered, or had its 5 s: before an agent starts where that can wait (a tab, a workspace, a call of Laki AI)
-export const probesReady = async () => void (await Promise.all([probe('claude')?.asking, probe('codex')?.asking]))
+export const probesReady = async () => void (await Promise.all([probe('claude')?.asking, probe('codex')?.asking, probe('cursor-agent')?.asking]))
+// a cursor-agent too old for Laki's flags (--trust, --plugin-dir): only once its --help answered without them
+export const cursorTooOld = (): boolean => (p => !!p?.ok && !p.value.has('plugin-dir'))(probe('cursor-agent'))
 export const claudeNoteFile = (): boolean => !!probe('claude')?.value.has('note-file')
 // whether this Mac's codex lists a feature (`codex features list`: its name, stage and whether it's on), asked as
 // claudeNoteFile's: a `-c features.<name>` it doesn't know stops it with an error, so one it doesn't list is never

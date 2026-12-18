@@ -3897,8 +3897,10 @@ title large at the top and small in the glass head once you scroll.
   the ask bar and on the phone, answered from there; Esc stops a turn; its chat comes back after sleep or a restart
   (`--resume <id>`); Laki's note goes in front of a new chat's first message. Never `-w`: each workspace is its own
   worktree already. Its tokens and costs aren't counted yet, nor its plan's limits. A profile made before, `cursor-agent
-  acp` over the Agent Client Protocol, still runs in the Reader; *Sign in* runs `cursor-agent login`. Not installed:
-  *Install in a terminal*.
+  acp` over the Agent Client Protocol, still runs in the Reader (one of yours named `cursor` keeps that name: `--preset
+  cursor` starts it); *Sign in* runs `cursor-agent login`. Not installed: *Install in a terminal*. An older cursor-agent
+  (no `--plugin-dir`) is refused with what to run: `cursor-agent update`. The wrapper sandbox hides the Keychain it
+  signs in with: a wrapped Cursor profile starts at its login screen.
   The chips under the arguments (`$PORT`, `$LAKI_WORKSPACE`, `$LAKI_TAB`, `$LAKI_PROJECT_PATH`, `$LAKI_STORAGE_FOLDER`) put a variable in at the
   cursor: the line goes through the shell, so they work there. Every tab also gets `LAKI_APP=true` (a program or
   skill can tell it runs in Laki), and an agent's `FORCE_HYPERLINK=1` (Claude Code's links show as their text, a click

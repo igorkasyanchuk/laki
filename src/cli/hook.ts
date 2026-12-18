@@ -30,6 +30,8 @@ try {
     if (text.trim()) payload = JSON.parse(text)
   }
 } catch {}
+// Cursor's payload: the user's email and folders go nowhere (not to the daemon, nor into a late hook's file)
+if (state === 'cursor' && payload && typeof payload === 'object') for (const k of ['user_email', 'workspace_roots']) delete (payload as Record<string, unknown>)[k]
 const gated = state === 'running' && (payload as { hook_event_name?: unknown })?.hook_event_name === 'PreToolUse' && existsSync(join(dataDir(), 'tool-gates'))
 const closed = gated && (() => {
   try {

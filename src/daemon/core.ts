@@ -4149,7 +4149,7 @@ export function sweepRunning(now = Date.now()) {
     if (native === 'working' || native === 'blocked') continue
     if (screen && !native && s && !s.exited && r?.status === 'idle' && !r.limit && !asleep.has(t.id) && now - s.lastOutput < QUIET && now - (r.idleAt ?? now) > 2000 && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) Object.assign(r, { status: 'running', since: now, done: false }), changed() // R59: at work again (a quiet spell taken for its end, or one it began itself)
     if ((screen || t.preset === 'cursor') && !native && s && !s.exited && r && r.status !== 'idle') { // cursor-agent's hooks say nothing of its approvals: its screen does
-      const asks = t.preset === 'cursor' ? CURSOR_ASKS.test(s.screenText(15)) : ASKS.test(s.title)
+      const asks = t.preset === 'cursor' ? CURSOR_ASKS.test(s.screenText(40)) : ASKS.test(s.title) // 40: a long command's box above its menu
       if (asks && r.status === 'running') turn({ tab: t.id, state: 'waiting' })
       else if (!asks && r.status === 'waiting') turn({ tab: t.id, state: 'running' }) // answered
     }

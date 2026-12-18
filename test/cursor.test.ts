@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { askOf } from '../src/shared/ask.ts'
-import { cursorAnswer, cursorHook, cursorModels } from '../src/shared/cursorHook.ts'
+import { cursorAnswer, cursorHook, cursorModels, cursorReady } from '../src/shared/cursorHook.ts'
 import { neverAsks, permArgs } from '../src/shared/types.ts'
 import { fresh, until } from './helpers.ts'
 
@@ -30,10 +30,17 @@ test("cursorHook: Cursor's events as Laki's states; its email and folders never 
   assert.deepEqual(cursorHook({ ...base, hook_event_name: 'stop', status: 'error' }, err).payload, { session_id: base.session_id, error: 'Connection failed' })
   assert.equal(cursorHook({ hook_event_name: 'sessionStart', session_id: '--resume' }).payload.session_id, undefined, 'an id that is no id')
   assert.equal(cursorAnswer(`${T}\n${T.split('\n')[0]}`), undefined, "a new prompt's: no answer yet")
+  // this turn's stop before its turn_ended is written: the last one (an Esc'd turn's) isn't its; its status is
+  assert.equal(cursorHook({ ...base, hook_event_name: 'stop', status: 'completed' }, `${esc}\n${T.split('\n')[0]}`).state, 'idle')
+})
+
+test('cursorReady: a cursor-agent that takes --trust and --plugin-dir; an older one does not', () => {
+  assert.ok(cursorReady('Options:\n  --trust                      Trust the current workspace\n  --plugin-dir <path>          Load a local plugin directory\n'))
+  assert.ok(!cursorReady('Options:\n  --resume [chatId]            Resume a chat session.\n  --model <model>              Model to use\n'))
 })
 
 test('cursorModels: "id - Name", its default marked', () => {
-  const out = 'Available models\n\nauto - Auto (current, default)\ncomposer-2.5-fast - Composer 2.5 Fast\ngrok-4.7-low-fast - Grok 4.7 Low Fast​​\n'
+  const out = 'Available models\n\nauto - Auto (current, default)\ncomposer-2.5-fast - Composer 2.5 Fast\ngrok-4.7-low-fast - Grok 4.7 Low Fast​​\nNote - some need a paid plan\n'
   assert.deepEqual(cursorModels(out), [
     { id: 'auto', name: 'Auto', def: true },
     { id: 'composer-2.5-fast', name: 'Composer 2.5 Fast' },

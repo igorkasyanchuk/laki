@@ -35,7 +35,9 @@ export function cursorHook(p: Record<string, unknown>, tail = ''): { state: stri
     case 'beforeSubmitPrompt':
       return { state: 'running', payload: { ...base, hook_event_name: 'UserPromptSubmit', ...(typeof p.prompt === 'string' && { prompt: p.prompt }) } }
     case 'stop': {
-      const ended = rows(tail).findLast(r => r.type === 'turn_ended')
+      // this turn's end only: one after its prompt's row (Cursor may call the hook before it writes it: then its status)
+      const rs = rows(tail)
+      const ended = rs.slice(rs.findLastIndex(r => r.role === 'user') + 1).findLast(r => r.type === 'turn_ended')
       const status = ended?.status ?? p.status
       if (status === 'aborted') return { state: 'interrupted', payload: base }
       if (status === 'error') return { state: 'failed', payload: { ...base, error: (typeof ended?.error === 'string' && ended.error) || 'Cursor ended the turn with an error' } }
@@ -50,7 +52,7 @@ export function cursorHook(p: Record<string, unknown>, tail = ''): { state: stri
 export function cursorModels(out: string): AgentModel[] {
   const seen = new Map<string, AgentModel>()
   for (const l of out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').split('\n')) {
-    const m = /^\s*([A-Za-z0-9][\w.:@/+-]*)\s+-\s+(\S.*?)\s*$/.exec(l)
+    const m = /^\s*([a-z0-9][\w.:@/+-]*)\s+-\s+(\S.*?)\s*$/.exec(l) // its ids are lowercase: a "Note - …" line isn't one
     if (!m || seen.has(m[1])) continue
     const def = /\((?:[^)]*\b)?(current|default)\b[^)]*\)/i.test(m[2])
     const name = m[2].replace(/\s*\([^)]*\)\s*$/, '').replace(/[​-‍]/g, '').trim()
@@ -58,3 +60,6 @@ export function cursorModels(out: string): AgentModel[] {
   }
   return [...seen.values()]
 }
+
+// a cursor-agent Laki can start: its --help names --trust and --plugin-dir (an older one stops on "unknown option")
+export const cursorReady = (help: string) => /(^|\s)--trust\b/m.test(help) && /(^|\s)--plugin-dir\b/m.test(help)
