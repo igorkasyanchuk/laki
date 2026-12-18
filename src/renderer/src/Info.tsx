@@ -67,6 +67,7 @@ export type WsInfo = {
   prLinked?: boolean // the PR a prompt named, not checked out: no auto switches
   stat?: { files: number } // its changes (the view's stat): none, Changes opens on the PR
   fixTries?: number // failing CI sent this many times in a row for the current PR
+  fixSaved?: string[] // W28: each try's diff, kept in its Artifacts
   mergeTries?: number // and its merge conflicts
   prScan: number // minutes between PR checks (Settings › Pull requests)
   prQuiet: number // a quiet PR's (open, nothing running): no sooner than prScan
@@ -580,7 +581,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
               <h4>Let the agent fix</h4>
               <AutoToggles w={w} onToggle={onToggle} names={['failing CI', 'review comments', 'conflicts']} row={k => send(FIX[k]!)} keys={pr.forge === 'gitlab' ? LAB_FIXES : FIXES} />
               {w.prLinked && <div className="pr-sends">{(pr.forge === 'gitlab' ? (['ci'] as const) : (['ci', 'review', 'conflict'] as const)).map(what => send(what, true))}</div>}
-              {w.autoFix && (w.fixTries ?? 0) > w.prTries && <span className="warn small">Gave up after {w.prTries} fixes; turn failing CI off and on to try again.</span>}
+              {w.autoFix && (w.fixTries ?? 0) > w.prTries && <span className="warn small">Gave up after {w.prTries} fixes; turn failing CI off and on to try again.{w.fixSaved?.length ? ` Each try's diff is in its Artifacts: ${w.fixSaved.join(', ')}` : ''}</span>}
               {w.autoMerge && (w.mergeTries ?? 0) > w.prTries && <span className="warn small">Gave up on the conflicts after {w.prTries} tries; turn conflicts off and on to try again.</span>}
             </div>
           )}

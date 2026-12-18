@@ -105,7 +105,11 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
   (`PR_TRIES`, 3), then status waiting and a notification (`overToYou`, once, as the count goes over); conflicts on a new head commit →
   `prFix('conflict')` (merge the base in, push), `fix.merge`/`fix.merges`, the same tries (mergeable UNKNOWN, as after a
   push, keeps the count); `wsSet` turning a switch on again gives its tries back at the next scan (`retry`: a scan under way
-  would write its copy of `ws.fix` over a reset made then). New review threads → `reviewMessage`
+  would write its copy of `ws.fix` over a reset made then). W28: before each next CI fix goes, and as it's over to you,
+  `trySave` keeps the try before it (`diff(ws.id)`, the branch against its base: `redact`ed, cut at 60 KB and said so)
+  as `ci-fix/try-<n>-<head>.diff` in its storage folder (Artifacts), `wx` and a `-2…` suffix so none is replaced;
+  `fix.saved` lists them (the last 20) for the over-to-you card's words and Info's *Gave up* line; a turn back on starts
+  the list over, the files stay. Nothing merges or pushes from there. New review threads → `reviewMessage`
   (GraphQL `reviewThreads`, which first drops comments hidden on GitHub, `isMinimized`, and the threads left with none, for every reader, `prThreads`' `all` too, `prTalk` likewise, and says how many, `hidden`: people with write access, and bots only by `settings.prBots` (`PR_BOTS`: github-actions,
   copilot-pull-request-reviewer, coderabbitai; Settings › Pull requests' *Review bots*), another bot's skipped and said
   once per PR in daemon.log; `reviewKey` counts yours too, but not the agent's: it comments as you, so yours made while a

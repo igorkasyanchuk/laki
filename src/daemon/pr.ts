@@ -1,8 +1,10 @@
 // pull requests: branches followed, PR scans (gh), the PR switches' feedback to the agent (failing CI, review comments,
 // conflicts), merge when green, and the side panel's PR calls. core.ts imports it, and its users import it directly.
 
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { redact } from './share.ts'
+import { storageOf } from './storage.ts'
 import { diffPath } from '../shared/diffPath.ts'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
@@ -10,7 +12,7 @@ import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, find
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
-import { genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
+import { diff, genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
 import { ghRepo } from './codespace.ts'
 import { away, csRefresh, readHostCfgs } from './hosts.ts'
 import { phone } from './phone.ts'
@@ -850,6 +852,27 @@ export async function archiveIdleTick(now = Date.now()) {
 // conflicts do, the same way. The prompts (PR_PROMPTS, settings.prPrompts) ask it to push.
 export const retry = new Set<string>() // `<ws>:ci`, `<ws>:merge`: a switch turned on again (wsSet)
 
+// W28: each CI fix's work kept before the next one goes (and as it's over to you): the branch's diff against its base as
+// that try left it, in the workspace's Artifacts (ci-fix/try-<n>-<head>.diff), never one replaced (a name taken: -2…);
+// cut at 60 KB and said so, its secrets masked first. Nothing merged or pushed. Its path in PRFix.saved
+const TRY_DIFF_MAX = 60_000
+async function trySave(ws: Workspace, f: PRFix, n: number, head: string) {
+  const store = storageOf(ws)
+  if (!store || ws.host) return
+  try {
+    const text = redact((await diff(ws.id)).diff)
+    const body = text.length > TRY_DIFF_MAX ? `${text.slice(0, TRY_DIFF_MAX)}\n… truncated: cut at 60 KB of ${text.length} characters\n` : text
+    const name = (k: number) => join(store, 'ci-fix', `try-${n}-${head.slice(0, 7)}${k > 1 ? `-${k}` : ''}.diff`)
+    let k = 1
+    while (existsSync(name(k))) k++
+    mkdirSync(dirname(name(k)), { recursive: true })
+    writeFileSync(name(k), body, { flag: 'wx' })
+    f.saved = [...(f.saved ?? []), relative(store, name(k))].slice(-20)
+  } catch (e) {
+    wsLog(ws, `fix CI: try ${n}'s diff not kept: ${(e as Error).message}`)
+  }
+}
+
 async function autoPR(ws: Workspace, pr: PR) {
   // a GitLab MR: Fix failing CI only (its jobs' logs through glab: gitlab.ts labCiLogs); ponytail: the other switches
   // are gh's (review threads' trust, merge-tree's conflicts on GitHub's word, merge when green)
@@ -858,7 +881,7 @@ async function autoPR(ws: Workspace, pr: PR) {
   if (!(ws.autoFix || (!lab && (ws.autoReview || ws.autoMerge || ws.autoLand)))) return
   if (pr.state !== 'OPEN' || ws.prLinked) return wsLog(ws, `switches: nothing to do, the PR is ${ws.prLinked ? 'only linked (its branch is not this workspace\'s)' : pr.state}`)
   const f: PRFix = ws.fix?.pr === pr.number ? { ...ws.fix } : { pr: pr.number }
-  if (retry.delete(`${ws.id}:ci`)) Object.assign(f, { ci: undefined, tries: 0 }) // and the current commit's failure goes again
+  if (retry.delete(`${ws.id}:ci`)) Object.assign(f, { ci: undefined, tries: 0, saved: undefined }) // and the current commit's failure goes again (W28: its kept tries stay in Artifacts)
   if (retry.delete(`${ws.id}:merge`)) Object.assign(f, { merge: undefined, merges: 0 })
   if (retry.delete(`${ws.id}:land`)) f.land = undefined
   const max = state.settings?.prTries || PR_TRIES
@@ -867,8 +890,9 @@ async function autoPR(ws: Workspace, pr: PR) {
     else if (pr.checks === 'fail' && pr.failedOptional && !prAllows(findProject(ws.project).config, 'optional')) wsLog(ws, "fix CI: only checks the base doesn't require failed: not sent (the project's PR settings send those too)")
     else if (pr.checks === 'fail' && pr.head && pr.head !== f.ci) {
       const tries = (f.tries ?? 0) + 1
+      if (tries > 1 && tries - 1 <= max) await trySave(ws, f, tries - 1, pr.head) // W28: the last try's work, before the next goes (or it's over)
       if (tries > max) {
-        if (tries - 1 <= max) overToYou(ws, `CI still fails after ${max} fixes`) // once, as it goes over (max may have changed)
+        if (tries - 1 <= max) overToYou(ws, `CI still fails after ${max} fixes${f.saved?.length ? `. Each try's diff is in its Artifacts: ${f.saved.join(', ')}` : ''}`) // once, as it goes over (max may have changed)
         wsLog(ws, `fix CI: still failing after ${max} tries: over to you`)
         Object.assign(f, { ci: pr.head, tries })
       } else if (await prFix({ ws: ws.id, what: 'ci' }).then(() => true, e => (log(`fix ci ${ws.id}: ${e.message}`), wsLog(ws, `fix CI: not sent (try ${tries} of ${max}): ${e.message}`), false)))

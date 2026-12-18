@@ -109,7 +109,7 @@ export function wsActionsOf(r: WsActionsIn) {
       started: view?.workspaces.filter(x => x.from === w.id && !x.archived).map(x => ({ id: x.id, name: wsName(x) })),
       allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional') },
       method: cfg?.mergeMethod,
-      ...(w.fix?.pr === w.pr?.number && { fixTries: w.fix?.tries, mergeTries: w.fix?.merges }), // this PR's counts only
+      ...(w.fix?.pr === w.pr?.number && { fixTries: w.fix?.tries, mergeTries: w.fix?.merges, fixSaved: w.fix?.saved }), // this PR's counts only
       prScan: settings.prScan || PR_SCAN,
       prQuiet: Math.max(settings.prQuiet || PR_QUIET, settings.prScan || PR_SCAN),
       prTries: settings.prTries || PR_TRIES,
