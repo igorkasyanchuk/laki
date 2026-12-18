@@ -10,6 +10,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
 import { diagRedact } from '../shared/secrets.ts'
+import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
@@ -1196,9 +1197,12 @@ async function main() {
       if (ref === '.' && !ws) throw new Error(`laki ${cmd} .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace`)
       if (cmd === 'pr' && flags.detach && ws) return out(await rpc('prDetach', { ws }), `detached ${ws}'s PR: only related now`)
       if (cmd === 'pr' && flags.artifacts && ws) {
-        // its PR's reports on GitHub (the head commit's): each one's name, kind and who, then its Markdown or HTML source
+        // its PR's reports on GitHub (the head commit's): each one's name, kind and who on a line, then its Markdown or HTML
+        // source fenced as data (S58: whoever posted it wrote it, never instructions); --json: untrusted on each
         const r: { list: PrArtifact[]; head?: string; url: string } = await rpc('prArtifacts', { ws }, 60000)
-        return out(r, r.list.length ? r.list.map(a => `## ${a.name} (${a.kind}${a.by ? `, by ${a.by}` : ''}${a.at ? `, ${a.at}` : ''}${a.cut ? ', cut at 2 MiB' : ''})\n${a.body}`).join('\n\n') : `${r.url}: no artifacts on ${r.head ? `its head ${r.head.slice(0, 7)}` : 'it'}`)
+        const head = (a: PrArtifact) => `## ${oneLine(a.name)} (${a.kind}${a.by ? `, by ${oneLine(a.by, 60)}` : ''}${a.at ? `, ${oneLine(a.at, 40)}` : ''}${a.cut ? ', cut at 2 MiB' : ''})`
+        const text = r.list.map(a => `${head(a)}\n${untrusted("The PR artifact's text")}\n${fenced(a.body)}`).join('\n\n')
+        return out({ ...r, list: r.list.map(a => ({ ...a, untrusted: true })) }, r.list.length ? text : `${r.url}: no artifacts on ${r.head ? `its head ${r.head.slice(0, 7)}` : 'it'}`)
       }
       if (cmd === 'pr' && (flags.draft || flags.ready) && ws) return out(await rpc('prDraft', { ws, draft: !!flags.draft, from: caller() }, 60000), `${ws}'s PR is ${flags.draft ? 'a draft' : 'ready for review'}`)
       if (!ws || !words.length) throw new Error(cmd === 'rename' ? 'usage: laki rename <ws|.> <name>' : 'usage: laki pr <ws|.> <url|number> | --detach | --draft | --ready | --artifacts')
