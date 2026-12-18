@@ -134,6 +134,11 @@ answer level (`newOk`, as `sendOk`). Out: `out`, one call at a time, `LAKI_TG_GA
 (`tgHtml`: the title bold, every value escaped by `esc`, secrets' shapes by `redact`, over 300 characters folded in a
 `blockquote expandable`), `disable_notification` when done, `link_preview_options` off, a button per choice
 (`callback_data` `nonce:n`, unsigned: only the paired user's private chat counts) at answer and up unless titles only; its
+M19: a permission ask's push looks first for the same safe ask in tabs whose own push is still to go (`waits`;
+phone.ts `groupOf`, `groupAsks`' key: the project, the command's kind, the very command, its choices; never a risky,
+chained, secret, ruled (S60) or after-untrusted-text (S56) one): one push for them all (`Push.group`, the workspaces'
+names, `N agents ask the same`), their own pushes dropped; its tap (`Awaits.group`) answers each tab whose ask is still
+the one pushed. Telegram, Slack and the webhook alike.
 `message_id` stays with the nonce (`awaiting`'s `msg`), and as it goes (`gone`) `tgDone` edits it
 (`editMessageText` with an empty `inline_keyboard`) to say *Picked: …* or *Answered on the Mac, or it moved on*. A tap
 from the paired user (level answer and up, and on) is `takeTap(tap, true)`: an agent's ask only (a workflow's ask goes

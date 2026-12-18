@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { denyOf, secretText, type WaitKind, waitKind } from '../shared/ask.ts'
+import { denyOf, groupAsks, secretText, type WaitKind, waitKind } from '../shared/ask.ts'
+import type { Ask } from '../shared/types.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
 import { ALERT_WAIT, answerOk, type PopupView, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
@@ -66,7 +67,7 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
-function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
+function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
   const sl = !!t.sl && !!(ask?.tab || ask?.flow || ask?.popup) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
@@ -85,6 +86,15 @@ function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep'
       refs => void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce))), // answered before its cards were up: their buttons gone at once
       e => log(`slack ${what}: ${e.message}`),
     )
+}
+// M19: the tabs whose push of this same ask is still to go (waits: scheduled, not sent), its group's (groupAsks), if any
+function groupOf(tab: Tab, a: Ask) {
+  const askOf = (t: Tab): Ask | undefined => (s => (m => (m && rtOf(t.id).perm ? { ...m, ...rtOf(t.id).perm } : m))(s && !s.exited ? s.ask() : undefined))(sessions.get(t.id))
+  const project = (t: Tab) => state.workspaces.find(w => w.id === t.workspace)?.project ?? ''
+  const others = state.tabs.filter(t => t !== tab && waits.has(t.id) && rtOf(t.id).status === 'waiting' && !t.muted && !mutedWs(state.workspaces.find(w => w.id === t.workspace)))
+  const cards = [{ t: tab, a }, ...others.map(t => ({ t, a: askOf(t) }))].filter(c => c.a && !guardFor(c.a))
+  const g = groupAsks(cards, c => ({ project: project(c.t), t: { status: 'waiting', ask: c.a, secret: rtOf(c.t.id).secret, planAsk: rtOf(c.t.id).planAsk } })).find(x => x.items.some(c => c.t === tab))
+  return g && { tabs: g.items.filter(c => c.t !== tab).map(c => c.t), choices: g.choices }
 }
 // a muted workspace, or one of a muted project (Mute project)
 export const mutedWs = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
@@ -150,6 +160,16 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     const nay = ask && ask.options.length > 1 ? (no || ask.options.at(-1)) : undefined
     const options = guard && ask?.options.length ? [{ n: ask.options[0].n, label: 'Allow anyway' }, ...(nay ? [nay] : [])] : ask?.options
     const twice = guard ? 'Allow anyway takes two taps.' : ''
+    // M19: the same safe ask in other tabs whose push is still to go (groupAsks' key: the project, the command's kind,
+    // the very command, its choices; never a risky, chained, secret or ruled one): one push for them all, the label the
+    // workspaces' names; a tap answers each. Theirs then go no more (waits)
+    const mates = wk === 'perm' && ask && perm && !guard ? groupOf(tab, { ...ask, ...perm }) : undefined
+    if (mates && ask && perm) {
+      for (const m of mates.tabs) waits.delete(m.id)
+      const all = [tab, ...mates.tabs]
+      const names = all.map(x => (w => w?.name || x.workspace)(state.workspaces.find(w => w.id === x.workspace)))
+      return void send(to, { event: kind, workspace: names.join(', '), tab: tab.id, agent: `${all.length} agents`, question: `${all.length} agents ask the same (${names.join(', ')}):\n${says}`, options: mates.choices, group: all.length }, { tab: tab.id, key: JSON.stringify(ask.options), group: all.map(x => x.id) }, { slTaps: !(perm.secrets?.length || (perm.tool === 'Bash' && risky(perm.what))) })
+    }
     send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: [guard && guardLine(guard), says, risk].filter(Boolean).join('\n') || undefined, options, ...(no && { deny: no.n }), ...(guard && { guard: true }) }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg: no ? { ...tg, note: 'Or reply with words: a no, and why.' } : tg, ...((no || guard) && { sl: { note: [no && 'Reply in its thread to say no, and why.', twice].filter(Boolean).join(' ') } }), slTaps: !(perm?.secrets?.length || (perm?.tool === 'Bash' && risky(perm.what))) })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
@@ -203,7 +223,7 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
+type Awaits = { group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
@@ -337,6 +357,24 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
     } catch (e) {
       return void (log(`Keep from the phone, ${a.tab}: ${(e as Error).message}`), done(undefined))
     }
+  }
+  if (a.group) {
+    // M19: each tab of the group whose ask is still the one pushed, the same choice; one gone on: left out
+    const picked: string[] = []
+    for (const id of a.group) {
+      const g = sessions.get(id)
+      const at = g && !g.exited && rtOf(id).status === 'waiting' ? g.ask() : undefined
+      const o = at && JSON.stringify(at.options) === a.key ? at.options.find(x => x.n === tap.n) : undefined
+      if (!o) continue
+      const perm = rtOf(id).perm
+      unansweredHeard(id)
+      await answer({ tab: id, n: o.n, label: o.label }).then(
+        r => (answered(state.tabs.find(t => t.id === id)?.workspace, perm, r.picked), touched(id), picked.push(r.picked)),
+        e => log(`answer from the phone ${id}: ${(e as Error).message}`),
+      )
+    }
+    log(`answered ${picked.length} of ${a.group.length} grouped asks from the phone`)
+    return done(picked.length ? `Picked: ${picked[0]} for ${picked.length}` : undefined)
   }
   const s = sessions.get(a.tab)
   const now = s && !s.exited && rtOf(a.tab).status === 'waiting' ? s.ask() : undefined

@@ -261,6 +261,27 @@ test('S60: a push held by a rule for the night: its line, Allow anyway and the n
   await until(async () => /picked: Yes/.test(await rig.screen(tab.id)), 'the second tap allowed it')
 })
 
+// M19: the same safe ask in two tabs: one push for both, named by their workspaces; one tap answers each
+test('M19: two tabs asking the same npm test: one push with count 2, one tap answers both', async t => {
+  const { b, rig } = await paired(t, { LAKI_PUSH_WAIT_MS: '1500' })
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const tabs = []
+  for (const name of ['one', 'two']) {
+    const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude', name })
+    const tab = await rig.tab(ws.id)
+    await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+    tabs.push(tab)
+  }
+  await Promise.all(tabs.map(tab => rig.rpc('send', { target: tab.id, text: 'perm bash :: npm test' })))
+  const push = (await until(() => b.of('sendMessage').find(c => c.body.reply_markup?.inline_keyboard?.length), 'the push with buttons'))!
+  assert.match(push.body.text, /2 agents ask the same \(one, two\)/)
+  await sleep(2000)
+  assert.equal(b.of('sendMessage').filter(c => c.body.reply_markup?.inline_keyboard?.length).length, 1, 'one push, not two')
+  const nonce = push.body.reply_markup.inline_keyboard[0][0].callback_data.split(':')[0]
+  b.tap(`${nonce}:1`)
+  for (const tab of tabs) await until(async () => /picked: Yes/.test(await rig.screen(tab.id)), `${tab.name} answered`)
+})
+
 test('P1: a message older than two minutes is dropped with a word; a tap in the first batch after a gap too', async t => {
   const { b, rig } = await paired(t)
   b.message('hello from the morning', { ago: 600 })

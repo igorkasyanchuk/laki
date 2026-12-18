@@ -436,7 +436,7 @@ export function groupAsks<T>(cards: readonly T[], of: (c: T) => { project: strin
   for (const c of cards) {
     const { project, t } = of(c)
     const a = t.ask
-    if (t.status !== 'waiting' || t.secret || t.planAsk || t.held || !a?.tool || !GROUP_TOOLS.includes(a.tool) || a.diff || a.steps || a.secrets?.length || !a.options.length) continue
+    if (t.status !== 'waiting' || t.secret || t.planAsk || t.held || !a?.tool || !GROUP_TOOLS.includes(a.tool) || a.diff || a.steps || a.secrets?.length || a.guard || a.injected || !a.options.length) continue // S60, S56: one a rule holds, or after untrusted text: its own card
     const s = streakOf(a)
     if (!s) continue
     const choices = a.options.filter(o => !standing(o.label))
