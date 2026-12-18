@@ -17,6 +17,7 @@ import { LevelBars } from './PromptInput'
 import './stats.css'
 import { whisperLang, whisperUrl } from '../../shared/whisper'
 import type { AuditedSkill, SkillAuditView, SkillFlag } from '../../shared/skillAudit'
+import type { LocalModel } from '../../shared/types'
 
 // Settings › AI: Laki's own AI (daemon/ai.ts, the AI page): on, how it runs, the OpenRouter key (a file only you can
 // read: sent once, never shown again), each backend's model, the steps an ask may take, and what it cost
@@ -1514,5 +1515,33 @@ export function AgentCalls() {
       )}
       {r.unused.length > 0 && <div className="muted small">No calls in {r.days} days: {r.unused.join(', ')}</div>}
     </>
+  )
+}
+
+// C6: the model servers on this Mac (Ollama, LM Studio: the daemon's localModels, 127.0.0.1 only), each model with its
+// size and whether it fits this Mac's memory; Make a profile adds a Codex profile on its --oss provider, opened to edit
+const SERVER_NAMES = { ollama: 'Ollama', lmstudio: 'LM Studio' }
+export const localProfile = (m: LocalModel, name: string): Preset => ({ name, agent: 'codex', model: m.id, args: `--oss${m.server === 'lmstudio' ? ' --local-provider lmstudio' : ''}`, env: { CODEX_OSS_BASE_URL: m.endpoint } })
+const gb = (n: number) => `${(n / 1e9).toFixed(n < 1e10 ? 1 : 0)} GB`
+export function LocalModels({ load, make }: { load: () => Promise<LocalModel[]>; make: (m: LocalModel) => void }) {
+  const [list, setList] = useState<LocalModel[]>()
+  const [err, setErr] = useState('')
+  const read = () => void load().then(l => (setList(l), setErr('')), (e: Error) => setErr(e.message))
+  useEffect(read, [])
+  return (
+    <Group title="Local models" act={<button className="link small" onClick={read}>Look again</button>} hint="Models an Ollama or LM Studio server on this Mac serves (127.0.0.1 only). Make a profile: a Codex profile that runs it through that server">
+      {err ? <p className="err small">{err}</p> : !list ? <p className="muted small">Looking…</p> : !list.length ? <p className="muted small">No local model server</p> : (
+        <div>
+          {list.map(m => (
+            <div key={`${m.server}:${m.id}`} className="row">
+              <span className="mono grow">{m.id}</span>
+              <span className="muted small">{SERVER_NAMES[m.server]}{m.size ? ` · ${gb(m.size)}` : ''}</span>
+              {m.fit && <span className={`tag${m.fit === 'tight' ? ' warn' : ''}`} data-tip={m.fit === 'fits' ? "Its size is well within this Mac's memory" : "Close to this Mac's memory: it may be slow, or crowd out other apps"}>{m.fit}</span>}
+              <button className="small" onClick={() => make(m)}>Make a profile</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </Group>
   )
 }

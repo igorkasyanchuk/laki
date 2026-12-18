@@ -38,7 +38,8 @@ import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
 import { ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, QuickRepliesField, type Scripts, TemplatesField } from './SettingsProject'
 import { SEL_REPLIES_MAX, type SelReply } from '../../shared/nextStep'
-import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
+import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, LocalModels, localProfile, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
+import type { LocalModel } from '../../shared/types'
 import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, ServersSection, type SimApi, SimSection, SlackSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
@@ -680,6 +681,7 @@ export function SettingsPage(p: {
   presets: Preset[] // the daemon's: the settings', or its defaults
   accounts?: AccountsApi // claude's and codex's sign-ins (an older daemon: none)
   hooks?: () => Promise<Record<string, HookSeen>> // Agents & profiles: each agent's last hook (the daemon's hooksSeen)
+  localModels?: () => Promise<LocalModel[]> // C6: Agents & profiles' Local models (the daemon's localModels)
   typeIn?: (cmd: string, project?: string) => void // F6's What it sees: the agent's CLI command typed in a terminal (App's termType)
   openTab?: (tab: string) => void // a tab Settings made (an agent CLI's update): shown, Settings closed
   versions?: boolean // A9: the daemon lists the agents' CLIs (agent.versions)
@@ -2975,6 +2977,7 @@ export function SettingsPage(p: {
                   </div>
                 </Group>
               ))}
+              {p.localModels && <LocalModels load={p.localModels} make={m => (k => ((keys.current[presets.length] = k), opening(k), setPresets([...presets, localProfile(m, freeProfile(m.id.replace(/[^\w.-]+/g, '-').slice(0, 40)))])))(Math.random())} />}
               <div className="row">
                 {s.presets && (
                   <button className="link" onClick={() => setPresets(null)}>

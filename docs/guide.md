@@ -3832,7 +3832,10 @@ title large at the top and small in the glass head once you scroll.
   profiles: a tab per agent and Cursor and Copilot, its chips (Opus · high, Sonnet · medium · auto, Plan only, YOLO…) and
   some from the agent's own model list; click the ones you want, pick a permission mode or an account for all of them if
   you like, and *Add 3 profiles*; the toast's Undo takes them back. YOLO (bypass permissions) is red and says what it means
-  before it's added; *Empty profile* and *A command* add a blank one. Edit `claude` or `codex` to change how every new one starts; a tab started from a profile uses its current settings when it restarts or resumes.
+  before it's added; *Empty profile* and *A command* add a blank one. *Local models* lists the models an Ollama or LM
+  Studio server on this Mac serves (asked on 127.0.0.1 only), each with its size and *fits* or *tight* for this Mac's
+  memory (*No local model server* when none answers); *Make a profile* adds a Codex profile that runs it through that
+  server (`--oss`, its address in `CODEX_OSS_BASE_URL`), opened for you to edit. Edit `claude` or `codex` to change how every new one starts; a tab started from a profile uses its current settings when it restarts or resumes.
   Each profile is one row: its switch, its name and badges for its model, effort, permission mode (bypass in red, on or
   off), account, fast mode and sandbox, and *default* on the one new workspaces start with. A click opens its form; ⋯
   has *Duplicate* (⌘D on a row), *Make default*, *Move up* and *Move down* (in its agent's group: the menus' order),

@@ -305,6 +305,7 @@ export function Pages({ app }: { app: AppCtx }) {
           skill={{ app: 'Laki', load: () => api.call<SkillInfo[]>('skills').then(r => (stale(r), r)), set: (agent, on, skill) => api.call<SkillInfo[]>('skillSet', { agent, on, skill }).then(r => (stale(r), r)), doctor: () => api.call<Doctor>('doctor'), ...(hasCap(view, 'skill.audit') && { audit: () => api.call('skillAudit') }) }}
           accounts={layoutsOn ? accountsApi : undefined}
           hooks={hasCap(view, 'hooks.seen') ? () => api.call('hooksSeen') : undefined}
+          localModels={hasCap(view, 'local.models') ? () => api.call('localModels') : undefined}
           typeIn={(cmd, project) => void termType(cmd, project)}
           versions={hasCap(view, 'agent.versions')}
           openTab={tab => (t => t && (setDialog(null), selectTab(t)))(view.tabs.find(x => x.id === tab))}

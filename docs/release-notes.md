@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Settings › Agents & profiles › Local models: the models Ollama or LM Studio serves on this Mac, whether each fits its memory, and Make a profile.
 - A shared MCP server's Wakes agents on: a notification you name (a new mail, a changed resource) wakes its idle agents with one line.
 - Settings › Notifications › Compact before the cache goes cold: a big idle Claude chat gets /compact once, 2 minutes before its prompt cache expires (off unless you turn it on).
 - A bot's Fresh chat knows a new model's context window from a dated list shipped with Laki, not only from its name.

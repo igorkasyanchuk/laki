@@ -1924,6 +1924,7 @@ export type OnlyIf = { kind: 'commits' } | { kind: 'prs'; what: 'failing' | 'rev
 // a merge queue (pr.ts): a project's PRs merged one after another in the order given, each when green; one that can't
 // go stops it with why
 export type QueueStatus = 'waiting' | 'updating' | 'checking' | 'merged' | 'stopped'
+export type LocalModel = { server: 'ollama' | 'lmstudio'; id: string; size?: number; fit?: 'fits' | 'tight'; endpoint: string } // C6: a model a server on this Mac serves (daemon/localModels.ts)
 export type MergeQueue = { project: string; at: number; items: { ws: string; pr: number; status: QueueStatus; why?: string; group?: string /* C1: a stack's items, its lowest workspace's id: merged in order, Move onto between, stopped as one */ }[]; stopped?: string; done?: number }
 // a secret kept for next time (laki secret's card: Keep for this project or all projects; secrets.ts): its name only, the
 // value in the Keychain (else a 0600 file). scope: a project's id, or '*' for every project
@@ -2341,7 +2342,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 377
+export const API = 378
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

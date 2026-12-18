@@ -135,6 +135,7 @@ import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
 import { warmTick, warmTyped } from './warmCompact.ts'
+import { localModels } from './localModels.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind, voiceWarmStop } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
@@ -434,6 +435,7 @@ const api = {
   agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)),
   hookTick: (p: { now?: number }) => core.hookTick(p?.now), // tests move the clock
   hooksSeen: () => core.hooksSeen(), // Settings › Agents & profiles: each agent's last hook
+  localModels: () => localModels(), // C6: Settings › Agents & profiles' Local models: Ollama's and LM Studio's on 127.0.0.1
   wsFan: (p: In<typeof core.wsFan>) => core.wsFan(yours(core.byCaller(p))),
   // F15: your answer counted toward a rule's suggestion (askStreak.ts): the ask as it was before it's answered
   answer: async (p: In<typeof core.answer>) => {
