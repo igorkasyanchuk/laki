@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- On an SSH host, the status bar lists the ports its agent listens on there; a click forwards one and opens it.
 - A project's network list can say `localhost:3000`: that port only, not every port of this Mac (macOS).
 - Settings › Project › Done check lists the project's flaky tests: Fix task suggests one now, Clear forgets it.
 - Watch: a working agent's tile shows a big ring, filled by its plan's steps done when it has a plan.

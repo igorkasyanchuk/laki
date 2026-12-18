@@ -37,3 +37,18 @@ test('#2 keep running: a dropped connection reattaches to the same shell; Close 
   await rig.rpc('tabClose', { id: tab.id })
   await until(() => !has(), 'its session ended with the tab', 10000)
 })
+
+// F42: an SSH host's answer: only a listener under an agent tab's own pid counts (ss's lines, or lsof -Fpn's)
+test("F42: hostListens: the agent's tree's ports (ss or lsof), a stranger's dropped", async () => {
+  const { hostListens } = await import('../src/shared/hostListens.ts')
+  const head = 'T t1 100\nT t2 900\n---\n  100     1\n  101   100\n  102   101\n  500     1\n  900     1\n---\n'
+  const ss = [
+    'LISTEN 0      511          0.0.0.0:3000       0.0.0.0:*    users:(("node",pid=102,fd=21))',
+    'LISTEN 0      128        127.0.0.1:5432       0.0.0.0:*    users:(("postgres",pid=500,fd=5))',
+    'LISTEN 0      511             [::]:4000          [::]:*    users:(("vite",pid=101,fd=3),("vite",pid=102,fd=3))',
+  ].join('\n')
+  assert.deepEqual([...hostListens(head + ss)], [['t1', [3000, 4000]]])
+  const lsof = 'p102\nf21\nn*:3000\np500\nf5\nn127.0.0.1:5432\np900\nf7\nn[::1]:8080\n'
+  assert.deepEqual([...hostListens(head + lsof)], [['t1', [3000]], ['t2', [8080]]])
+  assert.deepEqual([...hostListens('')], [])
+})

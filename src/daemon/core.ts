@@ -94,7 +94,7 @@ import { resetsSeen } from './usage.ts'
 import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
-import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts } from './hosts.ts'
+import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostPorts, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -834,7 +834,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     cost: wsCost(w, wsTabs, proj),
     ...(s => ({ setup: s, setupTail: s ? setupTail(w) : undefined }))(existsSync(setupMarker(w))),
     // what runs there
-    ports: ports.get(w.id) ?? [],
+    ports: ports.get(w.id) ?? [], ...((h => h?.length && { hostPorts: h })(hostPorts.get(w.id))), // F42: its host's agents' ports there
     procs: procs.get(w.id),
     portNames,
     url: wsProxyUrl(w), // F5: <ws>.<project>.localhost (wsProxy.ts)

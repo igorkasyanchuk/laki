@@ -7,6 +7,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | file | what |
 |---|---|
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
+| `src/shared/hostListens.ts` | F42: `hostListens`, an SSH host's answer (its agent tabs' pid files, ps, ss or lsof) into each tab's listening ports, only those under its agent (`test/host-keep.test.ts`) |
 | `src/shared/hold.ts` | Q15's push to talk, pure: `flagsOf` (a flagsChanged mask as 1 Fn, 2 Right Option alone; floater.ts' JXA watch is built from its masks), `holdStep` (arm, open, send, close or nothing), `HOLD_MS` (`test/hold.test.ts`) |
 | `src/shared/stamp.ts` | `stamp`: `{{DD-MM-YY}}` dates in names, prompts, templates and actions (apart from when.ts, which the window loads later) |
 | `src/shared/voiceModels.ts` | Settings › Voice's speech-to-text models with OpenRouter's pricing as of `PRICED`: the page's till the live list loads, the daemon's for a recording's cost; `audioMs`, a recording's length |

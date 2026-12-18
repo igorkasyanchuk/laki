@@ -23,6 +23,12 @@ A project with `host` (`projectAdd` `host:path`, `REMOTE` in `shared/types.ts`: 
   payload holds whole files). Nothing listens on the host, and nothing there reaches the daemon.
 - `forward`: each live workspace's `$PORT` (`ssh -O forward -L port:localhost:port`) when the host connects and in
   `wsNew`/`wsRestore`; cancelled in `teardown`.
+- F42, `hostPortsScan` (main.ts' `hostPorts` tick, 15 s, `LAKI_HOST_PORTS_MS`): an agent tab's script there writes its
+  pid (`<dir>/pids/<tab>`: `exec` keeps it for the agent; `hostTabGone` removes it); one ssh per host with a live agent
+  tab reads those, `ps -axo pid=,ppid=` and `ss -Hltnp` (else `lsof -Fpn`), and `shared/hostListens.ts` keeps a listener
+  only under a live tab's pid (an ended tab's pid may be a stranger's). `WorkspaceView.hostPorts` (not `$PORT`) shows in
+  the status bar beside this Mac's (Chrome.tsx `ports`); a click is `hostPortOpen` (user only): `sshForward -L` for that
+  port, then the window opens it. Nothing is forwarded that nobody clicked.
 - `mcpRelay` (#8, `mcpRelay.ts`): a host tab's sign-in link clicked (Term.tsx' `openLink`, before it opens: a link whose
   `redirect_uri` is `http://localhost:<port>`) listens on this Mac's 127.0.0.1:<port> for that path and the link's
   `state`, one callback or 5 minutes; the callback goes to the host's localhost:<port> through a short `-L` from a free
