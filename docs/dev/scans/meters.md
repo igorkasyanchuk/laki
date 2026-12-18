@@ -189,7 +189,15 @@ marks `State.capDay.over`, a notice with *Add $<cap> today* and a push, and each
 A new chat's first prompt waits the same way (R8, cap.ts `promptWaits` from core.ts `spawnTab`: over a workspace's cap or today's, it goes first in
 the tab's queue and the agent starts without it; a scheduled task's run says *waits: over today's spend cap*, a workflow
 block's line says its prompt waits, and its timeout still counts); `capSet`, `dayEnd` and a raise type it in (`queueResume`).
-A new day, the cap gone or raised past today's spend lifts it (`dayLift`, `dayRaise`). `wsCapRaise { ws, usd, go? }`
+A new day, the cap gone or raised past today's spend lifts it (`dayLift`, `dayRaise`). X48, the burn cap
+(`Settings.burnCap`, dollars; unset $15, 0 off): `burnTick` in `capTick` keeps a record each time a workspace's spend
+today moves (`todayView().ws`), and `burnOf` sums the last 10 minutes (`BURN_MS`). `burnPause`: past the cap with the
+records of workspaces whose turn has ended, or past twice it with a running turn's too (that turn shows in `View.burn.flying`
+and the menu bar's first line, App.tsx `trayItems`, but alone pauses nothing below twice); then `burnOver()` makes
+`capOver()` true everywhere (sends queue), each workspace with a running turn gets `capOver` with `capBurn` and its turns
+stopped as their tool call ends (`stopTurns`), one push and a notice with *Go on* (`burnLift(true)`: its records
+forgotten). Under the cap again it lifts on its own; kept in memory, so a restart lifts it and clears its `capBurn` marks.
+`test/pr-costs.test.ts`. `wsCapRaise { ws, usd, go? }`
 (API 264): Needs you's *Raise $5 and continue* on an agent card of a workspace over a dollar cap, the user's alone
 (gates.ts: agent no, remote Full): adds to today's when that's over, else to the workspace's own (`capSet`), then with
 `go`, once under, sends Continue to each tab that cap stopped (`held`, by the `capOver` it was for); remote access at Answer only can't set

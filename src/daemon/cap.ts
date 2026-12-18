@@ -11,6 +11,7 @@
 // every send, until tomorrow or you add to today's (wsCapRaise, the notice's choice). wsCapRaise: Needs you's Raise and
 // Continue, the user's alone (gates.ts)
 // ponytail: a host's tabs aren't metered
+import type { View } from '../shared/types.ts'
 import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { now as clock } from '../shared/clock.ts'
@@ -75,13 +76,82 @@ export function capView(w: Workspace, tabs?: readonly TabView[], proj?: Project)
   const parts = [cap.usd && priced ? usd / cap.usd : undefined, cap.tokens && counted ? tokens / cap.tokens : undefined].filter((x): x is number => x !== undefined)
   return { cap, ...(priced && { usd: Math.round(usd * 100) / 100 }), ...(counted && { tokens }), measured: parts.length > 0, ...(parts.length && { share: Math.max(...parts) }), ...(none.size && { unpriced: [...none] }) }
 }
-export const capOver = (ws?: string) => !!ws && (!!state.workspaces.find(w => w.id === ws)?.capOver || dayOver())
+export const capOver = (ws?: string) => !!ws && (!!state.workspaces.find(w => w.id === ws)?.capOver || dayOver() || burnOver())
 const today = () => dayOf(clock())
 // a bot's Spend a day (Bot.cap): its own asks (bots.ts botSpend) and its workspaces' agents today (meters.ts botToday:
 // the ledger's, a deleted workspace's too); at: with today's raise
 export const botSpent = (b: Bot) => Math.round(((b.spent?.day === today() ? b.spent.usd : 0) + botToday(b.id)) * 100) / 100
 export const botCapToday = (b: Bot) => (b.cap === undefined ? undefined : b.cap + (b.capToday?.day === today() ? (b.capToday.add ?? 0) : 0))
 export const dayOver = () => !!state.capDay?.over && state.capDay.day === today()
+// X48: a swarm's burn. Each meter tick, a workspace's spend today that moved is a record ({ at, usd, ws }); burnOf sums
+// the last BURN_MS of them. Past Settings.burnCap ($15 unset, 0 off) with the turns that ended, new turns pause
+// everywhere (burnOver: capOver's, so sends wait in their queues), each running turn is stopped as its tool call ends
+// (capBurn: dayTick's way), one push and one notice. A workspace whose turn still runs is in flight: its spend shows
+// (View.burn, the menu bar's line) but pauses the rest only once it alone takes the sum past twice the cap. Lifted as
+// the 10 minutes pass under the cap, or by the notice's Go on (its records forgotten).
+// ponytail: kept in memory: a daemon restart lifts it (and its marks: burnTick)
+export const BURN_MS = 10 * 60e3
+export const BURN_CAP = 15
+export type Burn = { at: number; usd: number; ws: string }
+export const burnOf = (evs: readonly Pick<Burn, 'at' | 'usd'>[], now: number) => Math.round(evs.reduce((n, e) => (e.at > now - BURN_MS && e.at <= now ? n + e.usd : n), 0) * 100) / 100
+export const burnPause = (done: number, all: number, cap: number) => cap > 0 && (done >= cap || all >= cap * 2)
+let burns: Burn[] = []
+const spentWs = new Map<string, number>()
+let burnAt = 0
+let burnSeen: View['burn']
+export const burnOver = () => burnAt > 0
+export const burnView = () => burnSeen
+function burnTick(now = Date.now()) {
+  const cap = state.settings?.burnCap ?? BURN_CAP
+  for (const w of todayView()?.ws ?? []) {
+    const was = spentWs.get(w.ws)
+    if (was !== undefined && w.cost > was) burns.push({ at: now, usd: w.cost - was, ws: w.ws })
+    spentWs.set(w.ws, w.cost)
+  }
+  burns = burns.filter(e => e.at > now - BURN_MS)
+  const flying = new Set(state.workspaces.filter(w => agents(w).some(t => rtOf(t.id).status === 'running')).map(w => w.id))
+  const all = burnOf(burns, now)
+  const done = burnOf(burns.filter(e => !flying.has(e.ws)), now)
+  const was = JSON.stringify(burnSeen)
+  burnSeen = cap > 0 && (burnAt || all >= cap) ? { usd: all, cap, ...(burnAt && { over: burnAt }), ...(all > done && { flying: Math.round((all - done) * 100) / 100 }) } : undefined
+  if (JSON.stringify(burnSeen) !== was) changed()
+  if (!burnAt && burnPause(done, all, cap)) {
+    burnAt = now
+    burnSeen = { ...burnSeen!, over: now }
+    log(`the last 10 minutes' spend $${all.toFixed(2)}: past the burn cap ($${cap}), new turns paused`)
+    const go = 'Go on'
+    const text = `Agents spent $${all.toFixed(2)} in 10 minutes, past your $${cap}: new turns are paused, and running ones stop as their tool call ends.`
+    flowPhone('Laki', undefined, 'paused a fast burn', text, 'Workspace')
+    void Promise.resolve(alertShow({ text, choices: [go, LEAVE] }, 'notice', 'Laki', undefined, [go]))
+      .then(a => a && 'choice' in a && a.choice === go && burnLift(true))
+      .catch(e => log(`the burn cap's notice: ${(e as Error).message}`))
+    changed()
+  } else if (burnAt && all < cap) burnLift()
+  if (!burnAt) {
+    for (const w of state.workspaces) if (w.capBurn) (w.capOver = undefined), (w.capBurn = undefined), save(), changed() // a restart's left marks
+    return
+  }
+  for (const w of state.workspaces)
+    if (!w.archived && !w.capOver && agents(w).some(t => rtOf(t.id).status === 'running')) (w.capOver = burnAt), (w.capBurn = true), save(), changed()
+  for (const w of state.workspaces) if (w.capBurn && w.capOver) stopTurns(w)
+}
+// under it again, or Go on (forget: its records too): each workspace it marked lifted, and the queues it held go
+function burnLift(forget = false) {
+  burnAt = 0
+  burnSeen = undefined
+  if (forget) burns = []
+  for (const w of state.workspaces) {
+    if (w.capBurn) {
+      w.capOver = undefined
+      w.capBurn = undefined
+      for (const t of agents(w)) stopped.delete(t.id)
+    }
+    if (!capOver(w.id)) for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
+  }
+  log('the burn cap lifted')
+  save()
+  changed()
+}
 // R8: a new chat's first prompt while its workspace is over its spend cap, or today's spend is over the daily one: it
 // waits first in the tab's queue, as one sent then would (core's send), and the agent starts without it (core's
 // spawnTab: every start comes through there, a scheduled task's, a workflow block's, laki new's; a resume keeps its own
@@ -183,6 +253,7 @@ export function capTick() {
     if (w.capOver) stopTurns(w)
   }
   dayTick()
+  burnTick()
   botTick()
   costRead = state.settings?.contextMeter !== false || state.settings?.costs !== false // both off: meterTick read nothing, so turning one on later is a first read too
 }
@@ -371,7 +442,12 @@ export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
   return { over: capOver(w.id), ...(v && { spend: v }) }
 }
 // the settings' own: a cost warning's dollars, the default cap, the daily one (settingsSet's, before it saves)
-export function capSettings<T extends { costWarn?: unknown; cap?: unknown; dayCap?: unknown }>(o: T): T {
+export function capSettings<T extends { costWarn?: unknown; cap?: unknown; dayCap?: unknown; burnCap?: unknown }>(o: T): T {
+  if ('burnCap' in o) {
+    const n = o.burnCap == null || o.burnCap === '' ? 0 : Number(o.burnCap) // cleared: off
+    if (!(n === 0 || (n >= 1 && n <= 10000))) throw new Error('a cap for 10 minutes? dollars, 1 to 10000, or empty for none')
+    o = { ...o, burnCap: Math.round(n * 100) / 100 }
+  }
   if ('costWarn' in o) o = { ...o, costWarn: costWarnParse(o.costWarn) } // #3: dollars, or refused
   if ('cap' in o) o = { ...o, cap: o.cap == null || (typeof o.cap === 'string' && /^(none)?$/i.test(o.cap.trim())) ? undefined : (c => (some(c) ? c : undefined))(capParse(o.cap)) } // null, '' or none: no default cap (Settings' field cleared)
   if (!('dayCap' in o)) return o

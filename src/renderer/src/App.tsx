@@ -706,7 +706,7 @@ export function App() {
     const asks = t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') || 'waiting for you' : 'finished'
     return { tab: t.id, label: `${w ? wsName(w) : t.workspace} · ${t.name}: ${asks.replace(/\s+/g, ' ').slice(0, 60)}` }
   })
-  const trayItems = [...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
+  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}agents spent $${view.burn.usd.toFixed(2)} in 10 minutes${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
   const trayInfo = view && view.settings.trayState !== false ? stateOf(view) : undefined

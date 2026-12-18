@@ -209,6 +209,7 @@ export type AppSettings = Paint & {
   riskHold?: string[]
   cap?: Cap | string | null // a workspace's spend cap when it, its profile and its project have none ($5, 2M tokens; daemon cap.ts)
   dayCap?: number | null // dollars: every agent's spend today past it stops their turns till tomorrow or a raise
+  burnCap?: number | null // X48: dollars in any 10 minutes past which new turns pause (unset: 15, null: none)
   costWarn?: CostWarn // #3: a workspace's cost past these dollars: colored, told once each (on only if true)
   backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
   backupDir?: string
