@@ -1668,6 +1668,9 @@ export type BotView = Bot & { waits?: { n: number; titles: string[] } /* R58: up
 // a bot's command in the background (botWork.ts botShell): exit once it ended ('stopped': yours or its Stop)
 export type BotProc = { pid: number; cmd: string; at: number; exit?: number | string; end?: number; adopted?: true } // adopted: R29, left running by a daemon that was killed, taken back
 export type BotToolTest = { ok: true; ms: number; tools: { name: string; description?: string; readOnly?: true /* it says it only reads: a hint, never a permission */ }[] } // botToolTest: what one of its MCP servers has, 100 at most
+// F45: a bot's turn as recorded (daemon/botTurns.ts), one line an event, masked, each text its first 8 KB
+export type BotTurnLine = { kind: 'trigger'; at: number; origin?: string; text: string } | { kind: 'call'; at: number; name: string; args: string; result: string } | { kind: 'end'; at: number; ms: number; text?: string; cost?: number; model?: string; error?: string }
+export type BotTurnRow = { at: number; text: string; origin?: string; calls: number; cost?: number; error?: string; open?: true /* no end yet: at work, or cut by a restart */ }
 export type BotProcOut = { pid: number; cmd: string; cwd: string; at: number; end?: number; exit?: number | string; adopted?: true; out: string } // botProcOut: its output's last 32 KB, masked
 export type BotAskCard = { id: string; text: string; options: string[]; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
@@ -1679,7 +1682,7 @@ export type BotNext = { kind: 'task' | 'checkin' | 'routine'; at?: number; text:
 // 'check-in', 'routine: <name>', 'another bot: <name>', 'Telegram'; auto: a card Never ask answered Yes
 // http: S14, a laki_bot_http that used a vault secret (botVault.ts): what, where (the path, never a query), which secrets by
 // name, how it ended; never a value, a header or a body
-export type BotAct = { at: number; closed?: number /* A41: tab's, its ClosedTab.at: Reopen */; kind: 'tab' /* A41: a helper of its own closed */ | 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http' | 'task' /* R13: a task marked done while its work wasn't over (force, its why) */; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
+export type BotAct = { turn?: number /* F45: its turn's start: its record (botTurn) */; at: number; closed?: number /* A41: tab's, its ClosedTab.at: Reopen */; kind: 'tab' /* A41: a helper of its own closed */ | 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http' | 'task' /* R13: a task marked done while its work wasn't over (force, its why) */; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
 // the New bot dialog's starters: a name, an icon, an About and Instructions to edit
@@ -2343,7 +2346,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 382
+export const API = 383
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

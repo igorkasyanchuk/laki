@@ -3162,7 +3162,8 @@ Telegram's below Control. On your own message it merges a PR (green; failing or 
 archives (with Restore) at once, and from a routine, a check-in or its own follow-up too, but then only a workspace
 it started: another one is a card that says "It isn't a workspace I started.", and Never ask me leaves it alone. Its
 *Activity* tab lists what it did on its own, by day (where each came from at the right; an archive's Restore, a closed
-helper tab's Reopen), and
+helper tab's Reopen; *Open turn*: that turn as it was recorded, what started it, each tool it called with what came back,
+masked, and its answer and cost, kept 7 days, with *Ask about this turn* to ask the bot itself why), and
 the list shows "3 on its own today". The rest (another bot's ask,
 a failing PR, a routine, a delete) it asks about with one card, and does at your Yes; one question at a time, a typed
 yes or no answers it. *Never ask me* (Settings › General, or "never ask me" in its chat) stops the asking: it decides

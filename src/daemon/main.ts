@@ -82,6 +82,7 @@ import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
+import { botTurn, botTurns } from './botTurns.ts'
 import * as botKit from './botKit.ts'
 import * as vaultMod from './botVault.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
@@ -387,6 +388,7 @@ const api = {
   botThread: (p: In<typeof botsMod.botThread>) => botsMod.botThread(p), // F9: a side thread's new, rename, close, open (the window's)
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run; call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
   ...botWork.botWorkApi,
+  botTurns: (p: In<typeof botTurns>) => botTurns(p), botTurn: (p: In<typeof botTurn>) => botTurn(p), // F45: a bot's turns as recorded (botTurns.ts), read only
   preShip: (p: In<typeof preShip>) => preShip(p), // X31: Ship's Quick check, on this Mac's own model
   botToolTest: (p: In<typeof botToolTest>) => botToolTest(p), // U36: Settings › Tools' Test
   botExport: (p: In<typeof botKit.botExport>) => botKit.botExport(p), // K1, K2, K8: botKit.ts

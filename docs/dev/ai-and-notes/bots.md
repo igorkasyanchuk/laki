@@ -277,6 +277,17 @@ card. One open question a chat (`oneQuestion`): the same again draws "already as
 text after a question isn't shown; a typed yes or no answers it (`typedPick`), any other message closes it as answered
 in words. A bot's "Nothing new" draws no line.
 
+**Turn records** (F45, `botTurns.ts`): every turn of a bot's chats (the user's own too) is one file,
+`<data>/bots/<id>/turns/<its start>.jsonl` (0600, the folder 0700): a `trigger` line (its origin, from `Thread.origin`,
+`you` on the user's own; its words), a `call` line a tool (`runTool` for OpenRouter and an endpoint; claude's stream: a
+`tool_use` with its `tool_result`; codex's `mcp_tool_call` item at its end) with its arguments and result, and an `end`
+line (its answer, model, the turn's cost, ms, error). Each text `redact()`ed and cut at 8 KB as it's written; a write that
+fails stops the file, never the turn. Files past `TURN_DAYS` (7) go as a bot's turn starts, once a day a bot.
+`botTurns {id}` (its 50 newest: start, trigger, calls, cost, error, `open` while no end) and `botTurn {id, at}` (its
+lines and path) are the window's (AGENT_NO). A `BotAct` carries its turn's start (`turn`, `Thread.turnAt`): Activity's
+*Open turn* (BotTabs.tsx `BotTurnView`) shows it, *Ask about this turn* sends its path fenced to the bot's chat
+(`laki_bot_read` reads it: its own folder). `laki backup` takes them with the bot's folder.
+
 **Activity** (`botActs.ts`): what a bot did on a turn that wasn't the user's own message, one JSON line each in
 `<data>/bots/<id>/acts.jsonl` (0600, the newest 500, trimmed on write; to the Trash with the bot): `BotAct` (kind: merge,
 ship, archive, relay, send, message, routine, file; its workspace and project; a label of 120 characters, secrets

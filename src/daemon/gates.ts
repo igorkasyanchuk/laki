@@ -128,6 +128,8 @@ export const GATES: Record<string, Gate> = {
   botArtifactRm: { who: 'from', agent: { no: "delete a bot's artifact" }, remote: 'full' },
   botArtifacts: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
   botActs: { who: 'from', agent: { no: "a bot's activity" }, remote: 'answer', read: true },
+  botTurns: { who: 'from', agent: { no: "a bot's turns" }, remote: 'answer', read: true }, // F45
+  botTurn: { who: 'from', agent: { no: "a bot's turn" }, remote: 'answer', read: true },
   botCost: { who: 'from', agent: { no: "a bot's costs" }, remote: 'answer', read: true },
   botOwner: { who: 'from', agent: { no: 'what every bot knows of the user (Bots › About you)' }, remote: 'answer', read: true }, // A11: a bot has it in its prompt already
   botOwnerSet: { who: 'from', agent: { no: "write what every bot knows of the user (they do: Bots › About you; a bot asks them)" }, remote: 'full' },

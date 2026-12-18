@@ -22,7 +22,7 @@ import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
+import { BotTurnView, BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
@@ -722,6 +722,7 @@ function BotProcs({ b }: { b: BotView }) {
 }
 function BotActivity({ b, view }: { b: BotView; view: View }) {
   const [acts, setActs] = useState<BotAct[]>()
+  const [turn, setTurn] = useState<number>() // F45: the turn open (its record)
   const [more, setMore] = useState(false)
   const [err, setErr] = useState('')
   const load = (before?: number) =>
@@ -770,6 +771,11 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
                       Restore
                     </button>
                   )}
+                  {a.turn && Date.now() - a.turn < 7 * 86_400_000 && (
+                    <button className="small" data-tip="What it saw on that turn, each tool's result, its decision" onClick={() => setTurn(a.turn)}>
+                      Open turn
+                    </button>
+                  )}
                 </div>
               )
             })}
@@ -781,6 +787,7 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
         </button>
       )}
       {err && <div className="ai-err">{err}</div>}
+      {turn && <BotTurnView bot={b.id} at={turn} onClose={() => setTurn(undefined)} />}
     </div>
   )
 }

@@ -7,7 +7,9 @@ import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
-import type { AiMsg, Plan, Preset, ProjectConfig } from '../../shared/types'
+import type { AiMsg, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
+import { fenced } from '../../shared/fence'
+import { Modal } from './panels'
 import { api, bridge, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
 import { recentGroups } from './fold'
@@ -1151,5 +1153,45 @@ export function BotStorage({ b }: { b: BotView }) {
         {err && <span className="err small">{err}</span>}
       </div>
     </div>
+  )
+}
+
+// F45: a turn as the bot recorded it (daemon/botTurns.ts), read only: what started it, each tool it called with what came
+// back (masked, the first 8 KB), its answer and cost; Ask about this turn sends its file's path to its chat
+export function BotTurnView({ bot, at, onClose }: { bot: string; at: number; onClose: () => void }) {
+  const [d, setD] = useState<{ path: string; lines: BotTurnLine[] }>()
+  const [err, setErr] = useState('')
+  const [asked, setAsked] = useState(false)
+  useEffect(() => void api.call<{ path: string; lines: BotTurnLine[] }>('botTurn', { id: bot, at }).then(setD, e => setErr((e as Error).message)), [bot, at])
+  const askAbout = () =>
+    d && api.call('botAsk', { id: bot, text: `About your turn at ${dayClock(at)}: what did you see, and why did you decide as you did? Its record, one JSON line an event (read it with laki_bot_read):\n${fenced(d.path)}`, queue: true }).then(() => setAsked(true), e => setErr((e as Error).message))
+  const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+  return (
+    <Modal title={`Turn at ${dayClock(at)}`} onClose={onClose} wide>
+      {err && <div className="ai-err">{err}</div>}
+      {!d ? !err && <p className="muted small">Reading…</p> : (
+        <ol className="bot-turn">
+          {d.lines.map((l, i) => (
+            <li key={i} className={`bot-turn-${l.kind}`}>
+              <span className="muted small">{time(l.at)}</span>
+              {l.kind === 'trigger' ? (
+                <div><b>{l.origin ? `From ${l.origin}` : 'Started'}</b><pre>{l.text}</pre></div>
+              ) : l.kind === 'call' ? (
+                <details><summary><code>{l.name}</code> <span className="muted small">{l.args.slice(0, 160)}</span></summary><pre>{l.result || '(nothing)'}</pre></details>
+              ) : (
+                <div>
+                  <b>{l.error ? 'Failed' : 'Decided'}</b> <span className="muted small">{[l.model, l.cost !== undefined && `$${l.cost.toFixed(4)}`, `${Math.round(l.ms / 1000)} s`].filter(Boolean).join(' · ')}</span>
+                  {(l.error || l.text) && <pre>{l.error || l.text}</pre>}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="row">
+        <span className="grow muted small">Masked as it was written; kept 7 days.</span>
+        <button type="button" disabled={!d || asked} onClick={() => void askAbout()}>{asked ? 'Asked in its chat' : 'Ask about this turn'}</button>
+      </div>
+    </Modal>
   )
 }

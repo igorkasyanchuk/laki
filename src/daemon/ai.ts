@@ -61,6 +61,7 @@ import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct, helperClose } from './botActs.ts'
+import { turnRec } from './botTurns.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -112,8 +113,8 @@ export type Reply = { error?: ApiError; model?: string; usage?: Usage; text?: un
 export const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
 // a line of claude -p's stream-json or codex exec's --json, as it may come
 type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; cached_input_tokens?: number /* codex's: of input_tokens */ }
-type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; name?: unknown; input?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
-type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; server?: string; tool?: string; arguments?: unknown }; error?: { message?: string } }
+type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; id?: string; name?: unknown; input?: unknown; tool_use_id?: string; content?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
+type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; server?: string; tool?: string; arguments?: unknown; result?: unknown; error?: unknown }; error?: { message?: string } }
 const target = (backend = state.settings?.ai?.backend): Target => {
   if (backend !== 'endpoint') return { url: api(), key: readKey(), model: state.settings?.ai?.models?.openrouter || AI_MODEL, or: true, name: 'OpenRouter', redirect: 'follow' }
   const e = state.settings?.aiEndpoint
@@ -293,7 +294,7 @@ export function aiMayAlert(chat?: string) {
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
   memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
-  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -688,6 +689,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
   const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
   if (AI_CLIS.includes(backend) && !t.resume[sessionKey(o)] && t.chat.some(m => m.contextReset)) o.ask = retold(earlier(t.chat.slice(0, -1))) + o.ask // U31
+  Object.assign(t, { turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
     await runWith(o, bot && !tg ? bot : undefined, call)
@@ -709,6 +711,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     throw new Error(msg)
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
+    t.rec = void t.rec?.end({ text: r.text, cost: r.cost, model: r.model, ...(call.error && { error: call.error }) })
     if (r.in) t.lastIn = r.last ?? r.in // its context now: the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id)
     if (bot) botKeyDrop(t.id) // F16: its key goes with its turn
@@ -828,9 +831,10 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
     const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(args ?? {}))
     const text = typeof r === 'string' ? r : JSON.stringify(r)
     const max = tool.max ?? TOOL_TEXT
+    t.rec?.call(name, args, text) // F45: what it saw
     return text.length > max ? `${text.slice(0, max)}\n[truncated: shown ${max} of ${text.length} chars]` : text
   } catch (e) {
-    return `failed: ${(e as Error).message}`
+    return (f => (t.rec?.call(name, args, f), f))(`failed: ${(e as Error).message}`)
   }
 }
 
@@ -1759,14 +1763,17 @@ async function claude(o: Opts) {
   const r = o.r
   let failed = ''
   try {
+    const used = new Map<string, { name?: unknown; input?: unknown }>() // F45: its tool calls, till their results
     await cli<ClaudeLine>(o, 'claude', args, j => {
       if (j.session_id) (resume[sk] = j.session_id), usageSkip(j.session_id) // resumed: its transcript kept, the call log counts it
       if (j.type === 'system' && j.model) r.model = j.model
       if (j.type === 'assistant' && j.message?.usage) r.last = (u => (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0))(j.message.usage)
       if (j.type === 'assistant')
         for (const b of j.message?.content ?? []) {
-          if (b.type === 'tool_use') (r.calls++, say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`))
+          if (b.type === 'tool_use') (r.calls++, say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`), b.id && o.t.rec && used.set(b.id, b))
         }
+      if (j.type === 'user' && o.t.rec) // F45: a tool's result, with its call
+        for (const b of j.message?.content ?? []) (u => u && (used.delete(b.tool_use_id!), o.t.rec?.call(String(u.name).replace(/^mcp__laki__/, ''), u.input, typeof b.content === 'string' ? b.content : JSON.stringify(b.content ?? ''))))(b.type === 'tool_result' && b.tool_use_id ? used.get(b.tool_use_id) : undefined)
       if (j.type === 'result') {
         r.text = j.result ?? ''
         r.cost = j.total_cost_usd
@@ -1831,6 +1838,7 @@ async function codex(o: Opts) {
       const it = j.item
       if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
+      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
       if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
@@ -2424,7 +2432,7 @@ function botDid(t: Thread, a: Did) {
   const b = botOf(t.id)
   if (!b || t.own) return
   const ws = a.ws ? state.workspaces.find(w => w.id === a.ws) : undefined
-  botAct(b.id, { kind: a.kind, ...(ws && { ws: ws.id, project: ws.project }), label: a.label, origin: t.origin ?? 'Laki', ...(a.auto && { auto: true as const }) })
+  botAct(b.id, { kind: a.kind, ...(ws && { ws: ws.id, project: ws.project }), label: a.label, origin: t.origin ?? 'Laki', ...(a.auto && { auto: true as const }), ...(t.turnAt && { turn: t.turnAt }) })
 }
 export const aiBotDid = (chat: string, a: Did) => botDid(thread(chat), a) // botWork's botMessage, main.ts' send
 const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
