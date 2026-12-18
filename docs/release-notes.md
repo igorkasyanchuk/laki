@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.102.0 · Dec 18, 2026
 
 - Broadcast mode covers keys, tokens, emails, IP addresses and your account name wherever Laki draws them, the prompt box as you type too, while you share the screen; the agent and Copy still get the real text. In ⌘K, the menu bar and Settings › Notifications, and on with a share.
 - Drag a workspace from the sidebar onto the Reader's box: its @ mention goes in. A PR's chip drags its link in.
