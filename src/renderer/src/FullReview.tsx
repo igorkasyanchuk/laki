@@ -874,7 +874,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                 <Icon name="pin" size={11} />
               </button>
               <label className="sp-viewed" onClick={e => e.stopPropagation()}>
-                <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked, f.path)} />
+                <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} />
               </label>
             </div>
             </div>

@@ -122,11 +122,12 @@ function burnTick(now = Date.now()) {
     const go = 'Go on'
     const text = `Agents spent $${all.toFixed(2)} in 10 minutes, past your $${cap}: new turns are paused, and running ones stop as their tool call ends.`
     flowPhone('Laki', undefined, 'paused a fast burn', text, 'Workspace')
+    const at = now // its own pause's Go on only: one lifted since and paused again isn't this notice's
     void Promise.resolve(alertShow({ text, choices: [go, LEAVE] }, 'notice', 'Laki', undefined, [go]))
-      .then(a => a && 'choice' in a && a.choice === go && burnLift(true))
+      .then(a => a && 'choice' in a && a.choice === go && burnAt === at && burnLift(true))
       .catch(e => log(`the burn cap's notice: ${(e as Error).message}`))
     changed()
-  } else if (burnAt && all < cap) burnLift()
+  } else if (burnAt && (cap <= 0 || all < cap)) burnLift() // under it again, or the cap turned off while paused
   if (!burnAt) {
     for (const w of state.workspaces) if (w.capBurn) (w.capOver = undefined), (w.capBurn = undefined), save(), changed() // a restart's left marks
     return

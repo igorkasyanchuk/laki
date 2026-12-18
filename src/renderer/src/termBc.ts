@@ -48,7 +48,8 @@ export function termBroadcast(term: Terminal) {
   let bars: Bar[] = []
   let due = 0
   let last = 0
-  const clear = () => (bars.forEach(b => b.d.dispose()), (bars = []))
+  const drop = (b: Bar) => (b.d.dispose(), b.m.dispose()) // its marker too: a decoration's dispose leaves it in the buffer
+  const clear = () => (bars.forEach(drop), (bars = []))
   const paint = () => {
     due = 0
     last = performance.now()
@@ -72,7 +73,7 @@ export function termBroadcast(term: Terminal) {
       else {
         const i = want.findIndex(w => w.y === b.m.line && w.x === b.x && w.w === b.w && w.text === b.text)
         if (i >= 0) want.splice(i, 1), kept.push(b)
-        else b.d.dispose()
+        else drop(b)
       }
     }
     bars = kept

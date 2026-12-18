@@ -285,7 +285,7 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
   if (!a || (tg && (!ours || !a.tg)) || (sl && (!ours || !a.sl))) return // X9, M11: Slack's, an ask it had buttons for
   awaiting.delete(tap.nonce) // taken: a second tap of it finds nothing
   // S60: a rule for the night holds it, so each yes takes a second tap within a minute (a no, one)
-  if (a.tab && a.push?.guard && tap.n !== (a.push.deny ?? a.push.options?.at(-1)?.n)) {
+  if (a.tab && a.push?.guard && tap.n !== (a.push.deny ?? ((a.push.options?.length ?? 0) > 1 ? a.push.options?.at(-1)?.n : undefined))) { // its no: one tap; an ask with one button has none
     const armed = a.armed && a.armed.n === tap.n && Date.now() - a.armed.at < 60_000
     if (!armed) return (a.armed = { n: tap.n, at: Date.now() }), awaiting.set(tap.nonce, a), 'Your rule holds this one: tap Allow anyway again to allow'
   }

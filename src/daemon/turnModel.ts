@@ -36,7 +36,13 @@ export async function sendWith<R extends object>(p: { target: string; model?: un
     save(), changed()
   }
   if (live) await liveModel(tab, model!, keep)
-  const r = await go()
+  let r: R
+  try {
+    r = await go()
+  } catch (e) {
+    modelBack(tab) // nothing went: this turn's model typed back now, not left on till some later turn ends
+    throw e
+  }
   return { ...r, ...(model && { model: live ? 'now' : 'next restart' }), ...(effort && { effort: 'next restart' }) }
 }
 
@@ -44,12 +50,14 @@ async function liveModel(tab: Tab, model: string, keep: boolean) {
   const s = sessions.get(tab.id)
   if (!s || s.exited) throw new Error(`${tab.name} isn't running`)
   if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} is ${rtOf(tab.id).status === 'waiting' ? 'asking you something' : 'working'}: change its model when it's idle`)
-  const was = s.screenText(40)
+  // its confirm, a new one: a Set model line already on screen (an earlier /model) says nothing about this one
+  const sets = () => s.screenText(40).split('\n').slice(-12).filter(l => SET.test(l))
+  const was = sets()
   typeInto(s, `/model ${model}`)
   for (let t = 0; t < WAIT_MS; t += 100) {
     await new Promise(ok => setTimeout(ok, 100))
-    const now = s.screenText(40)
-    if (now !== was && SET.test(now.split('\n').slice(-12).join('\n'))) {
+    const now = sets()
+    if (now.length > was.length || (now.length > 0 && now.at(-1) !== was.at(-1))) {
       if (!keep && !back.has(tab.id)) back.set(tab.id, tab.model || presetOf(tab)?.model?.trim() || 'default')
       return
     }

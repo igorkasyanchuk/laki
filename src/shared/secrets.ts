@@ -20,7 +20,7 @@ export const SECRETS: [RegExp, string, string][] = [ // the pattern, what it's m
 // never match. Kinds: GitHub token, AWS access key, Slack token, OpenAI key, Anthropic key, private key, JWT, password,
 // secret in a variable, Bearer token, token in a URL, password in a URL, API key (the rest)
 export type SecretSpan = { kind: string; start: number; end: number }
-const PAIR = /\b(?:[a-z0-9]+[_-])*?(?:password|passwd|pwd|pass|secret|api[_-]?key|token|access[_-]?key|client[_-]?secret)\s*[=:]\s*(['"]?)([^\s'"&,;]{8,200})\1/gi // the generic "password=…" pairs, any case, a prefix too (DB_PASSWORD=, API_TOKEN=)
+const PAIR = /\b(?:[a-z0-9]+[_-]){0,4}?(?:password|passwd|pwd|pass|secret|api[_-]?key|token|access[_-]?key|client[_-]?secret)\s*[=:]\s*(['"]?)([^\s'"&,;]{8,200})\1/gi // the generic "password=…" pairs, any case, a prefix too (DB_PASSWORD=, API_TOKEN=; 4 words at most: a long a-b-c-… run stays linear)
 // a value read from the environment, in code: a name, never the secret (API_KEY = process.env.API_KEY)
 export const READS_ENV = /^(?:process\.env|import\.meta\.env|Deno\.env|os\.(?:environ|getenv))\b/
 const entropy = (s: string) => {

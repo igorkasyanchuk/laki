@@ -750,7 +750,7 @@ function tabView(t: Tab, status: Status): TabView {
   const menu = waiting && s ? s.ask(shellAgents.has(t.id)) : undefined
   const asked = menu && r.perm ? { ...menu, ...r.perm } : menu
   const guard = asked && waitKind({ ask: asked, planAsk: r.planAsk, secret: r.secret, elicit: r.elicit }) === 'perm' ? guardFor(asked) : undefined // S60
-  const injected = asked?.tool === 'Bash' && !!s && looksInjected(s.screenText(60)) // S56: untrusted words just before it: said on its card, no standing choice for this one (Allow, Deny and saved rules stay)
+  const injected = asked?.tool === 'Bash' && !!s && looksInjected(s.screenText(60), asked.cmd ?? asked.what) // S56: untrusted words just before it: said on its card, no standing choice for this one (Allow, Deny and saved rules stay)
   const ask = guard || injected ? { ...asked!, ...(guard && { guard }), ...(injected && { injected: true as const, options: asked!.options.filter(o => !standing(o.label)) }) } : asked
   // usedAt: restoreAll's, moved by every hook: not the view's (a tool call would send one)
   const u = status === 'running' && tracked(t) ? usual(state.turnTimes?.[turnKey(t)] ?? []) : undefined

@@ -109,17 +109,19 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
   const capsule = choices.length >= 2 && choices.length <= 4 && choices.every(c => c.length <= CAPSULE_MAX)
   const [hot, setHot] = useState(0)
   useEffect(() => {
-    if (!choices.length || choices.length > 9) return
+    if (!choices.length || choices.length > 9 || moved) return // choices that just changed: a key meant for the old ones picks nothing
     const k = (e: KeyboardEvent) => {
       const n = Number(e.key)
-      if (!(n >= 1 && n <= choices.length) || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
+      const t = e.target as HTMLElement | null
+      // its own keys: the window or nothing focused, never a box or another part of Laki (Needs you's 1–9)
+      if (!(n >= 1 && n <= choices.length) || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable]') || !(t === document.body || box.current?.closest('.modal')?.contains(t))) return
       e.preventDefault()
       setHot(n - 1)
       pick(choices[n - 1])
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [choices.join('\n'), busy])
+  }, [choices.join('\n'), busy, moved])
   const was = useRef(choices.join('\0'))
   useEffect(() => {
     if (was.current === choices.join('\0')) return
