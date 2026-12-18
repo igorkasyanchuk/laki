@@ -7,7 +7,7 @@ import { agentVars, fillVars, isAccountAgent } from '../shared/types.ts'
 import { now as clock } from '../shared/clock.ts'
 import { shellKind, shellWord } from '../shared/shells.ts'
 import type { Session } from './session.ts'
-import { HOOKED, changed, checkHooks, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, titleFrom, tracked, whenPrompt, wsLog } from './core.ts'
+import { HOOKED, changed, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, titleFrom, tracked, whenPrompt, wsLog } from './core.ts'
 import { accountFor, accountIds, accounts } from './accounts.ts'
 import { asleep, wake } from './resources.ts'
 import { capOver } from './cap.ts'
@@ -19,7 +19,7 @@ import { memoryFirst } from './agentCmd.ts'
 import { riskGate } from './phone.ts'
 import { followAhead, followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
 import { save } from './stateSave.ts'
-import { fenced, untrusted } from '../shared/fence.ts'
+import { fenced, HANDOFF, untrusted } from '../shared/fence.ts'
 import { widgetEvent } from './widgets.ts'
 // ---------- typing into agents, queue
 
@@ -87,6 +87,7 @@ export function textFor(tab: Tab, text: string): string | Promise<string> {
 // the running turn it goes in now; Laki's own sends (PR fixes, workflows, laki ask, schedules) keep turn boundaries: queued
 export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean; follow?: Follower /* a bot's: told of its turn's end (botFollow.ts) */ }) {
   const tab = resolveTarget(p.target)
+  if (p.enter !== false && tab.draft?.startsWith(HANDOFF)) tabDraft({ tab: tab.id, text: '' }) // X40: given its task (a brief's, a send): the handoff draft is moot
   if (p.vars) p = { ...p, text: varsIn(tab, p.text) } // an action's: its {{branch}}… now, queued or not
   if (p.agent && !tracked(tab)) throw new Error(`${tab.name} isn't an agent: an agent's messages go to agents only (ask the user to run it there)`)
   if (p.agent && !p.whenIdle && rtOf(tab.id).status === 'waiting') throw new Error(`${tab.name} is asking the user something: only they answer it (or send with when_idle)`) // a trusted client's to an agent too (main.ts' agentSend sets agent)
@@ -138,6 +139,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
 // again before it edits. One agent alone: nothing. ponytail: a turn still at work says nothing yet (its files come
 // with its end), and one typed into its terminal by hand isn't a turn of this one's
 const lastSent = new Map<string, number>() // a tab's last message typed in by Laki
+export const sentTo = (id: string) => lastSent.has(id) // handoff.ts: a tab given its task already takes no draft
 export function withSiblings(tab: Tab, text: string, now = Date.now()) {
   if (!tracked(tab) || /^\s*[/!]/.test(text)) return text // a slash command or a ! shell line: never a word added (the next message says it)
   const since = lastSent.get(tab.id)

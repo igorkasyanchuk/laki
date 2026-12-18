@@ -42,4 +42,8 @@ test('X40: a second agent tab in a dirty tree has the draft; a clean tree, or a 
   await sleep(800)
   assert.equal(await draftOf(asked.id), '', 'a prompt of its own: none')
   assert.ok(!(await rig.screen(second.id)).includes(HANDOFF.trim()), 'never sent')
+  // given its task by a send (a brief's): the draft goes
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === second.id)?.status === 'idle', 'second ready')
+  await rig.rpc('send', { target: second.id, text: 'check the login' })
+  await until(async () => (await draftOf(second.id)) === '', 'its draft gone')
 })

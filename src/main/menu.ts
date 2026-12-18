@@ -67,7 +67,7 @@ let quietUntil = 0 // U8: the last badge's: quiet until (ms), its picture slashe
 export const quietOn = () => quietUntil > Date.now()
 let share = SHARE_IDLE // B2: what a screen share turned on (shareLook)
 let shareBc = false // and Broadcast mode, turned on by it
-floatHooks.bc = () => trayMenu()
+app.whenReady().then(() => (floatHooks.bc = () => trayMenu())) // once every module is in: floater.ts and this one import each other
 const quietSet = (o: object) => void rpc('dndSet', o).catch(() => {})
 let trayBuilt: Menu | null = null // the menu: the tray's own (a click), or a right click's with Inbox
 let lastBadgeCount: string | undefined

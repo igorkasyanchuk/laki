@@ -1341,7 +1341,7 @@ function talkPage() {
     // B13: Cloud live (not in a conversation: each of its turns is short): its pieces written down as you talk, the words
     // so far under the pill, its cap a recording's (voiceCloudLive.ts, the phone's and the window's); else one recording
     let capNote = ''
-    const lv = stream && liveCap && !convo ? (await liveMod!).cloudLive(stream, { cap: liveCap.cap, call: (_m, p) => bridge!.talkLiveChunk!(p), on: (text, usd) => phase === 'rec' && ((heardEl.textContent = liveLine(text, usd, 90)), (heardEl.hidden = !text)), capped: usd => ((capNote = `Stopped at your limit a recording (${liveUsd(usd)})`), stopRec?.(true)) }) : undefined
+    const lv = stream && liveCap && !convo ? (await (liveMod ??= import('./voiceCloudLive'))).cloudLive(stream, { cap: liveCap.cap, call: (_m, p) => bridge!.talkLiveChunk!(p), on: (text, usd) => phase === 'rec' && ((heardEl.textContent = liveLine(text, usd, 90)), (heardEl.hidden = !text)), capped: usd => ((capNote = `Stopped at your limit a recording (${liveUsd(usd)})`), stopRec?.(true)) }) : undefined
     const ctx = stream && new AudioContext()
     const an = ctx?.createAnalyser()
     if (an && ctx && stream) (an.fftSize = 512), ctx.createMediaStreamSource(stream).connect(an)
