@@ -1452,7 +1452,7 @@ export function voiceFillers(text: string): { text: string; n: number } {
   copy(text.length)
   return { text: out.trim(), n }
 }
-export const VOICE_MODEL = 'microsoft/mai-transcribe-2'
+export const VOICE_MODEL = 'microsoft/mai-transcribe-2.5'
 // Q11: a speech-to-text model's price, from OpenRouter's pricing: by the second of audio, said an hour's; by the token
 // (GPT-4o Transcribe, Gemini), $ per million in / out. ponytail: OpenRouter gives most per second but Microsoft's MAI
 // per hour ($0.10, $0.36): over a cent a second ($36 an hour) is taken as an hour's. Nothing usable: undefined

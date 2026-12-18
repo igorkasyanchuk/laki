@@ -4139,8 +4139,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   one taken gets a `-2`): a workflow's agent block names the action by it (`use: xhigh-code-review`).
 - *Voice*: how the prompt boxes' mic turns speech into text. *On this Mac* (the default) is macOS dictation, free
   (Fn twice starts it anywhere). *Cloud* has Laki record you and a speech-to-text model on OpenRouter write it down,
-  with the OpenRouter key Laki AI uses (one key for both, set in either section): *Model* picks it (MAI-Transcribe 2
-  by default: 60 languages, mixed in one sentence too, about $0.10 an hour of audio; Whisper, Parakeet, GPT-4o
+  with the OpenRouter key Laki AI uses (one key for both, set in either section): *Model* picks it (MAI-Transcribe 2.5
+  by default: 60 languages, mixed in one sentence too, about $0.10 an hour of audio; Whisper, Parakeet, Nemotron, GPT
   Transcribe and others, or *Another model…* for any id), each with its price for a minute of talk (*~*: a guess, for a
   model paid by the token) and as OpenRouter says it: OpenRouter's now when its list loads
   (its other speech-to-text models under *More on OpenRouter*), else as Laki last knew it, with the date. Neither the audio nor the text is kept.

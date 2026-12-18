@@ -243,7 +243,7 @@ test("voice: the cloud's recording goes to OpenRouter's speech-to-text with the 
   assert.deepEqual(await rig.rpc('voiceText', { audio: wav }), { text: 'make the button blue' })
   assert.equal(or.hits[0].auth, 'Bearer sk-or-v1-voice')
   const { prompt, ...body } = or.hits[0].body
-  assert.deepEqual(body, { model: 'microsoft/mai-transcribe-2', input_audio: { data: wav, format: 'wav' } })
+  assert.deepEqual(body, { model: 'microsoft/mai-transcribe-2.5', input_audio: { data: wav, format: 'wav' } })
   assert.match(prompt, /^claude, codex/, "#V1: the project's words (here only the profiles) as its prompt")
   await rig.rpc('settingsSet', { voice: { on: true, engine: 'cloud', model: 'openai/whisper-large-v3-turbo', fixes: 'hi → Hello' } })
   assert.deepEqual(await rig.rpc('voiceText', { audio: wav }), { text: 'Hello', fixed: ['hi → Hello'] }) // Word fixes, after the transcript
@@ -255,10 +255,10 @@ test("voice: the cloud's recording goes to OpenRouter's speech-to-text with the 
   assert.equal(or.hits.length, sent)
   await rig.rpc('settingsSet', { voice: { on: true, engine: 'cloud', model: 5 } }) // not a string (an odd import): the default
   await rig.rpc('voiceText', { audio: wav })
-  assert.equal(or.hits[2].body.model, 'microsoft/mai-transcribe-2')
+  assert.equal(or.hits[2].body.model, 'microsoft/mai-transcribe-2.5')
   await assert.rejects(rig.rpc('voiceText', { audio: wav }), /OpenRouter 400: model not found$/)
   assert.deepEqual(await rig.rpc('voiceText', { audio: wav }), { text: 'again' }) // a 429, then tried again
-  await assert.rejects(rig.rpc('voiceText', { audio: wav }), /OpenRouter 429: Provider returned error: rate-limited upstream \(microsoft\/mai-transcribe-2 is busy: try again in a moment, or another model in Settings › Voice\)/)
+  await assert.rejects(rig.rpc('voiceText', { audio: wav }), /OpenRouter 429: Provider returned error: rate-limited upstream \(microsoft\/mai-transcribe-2\.5 is busy: try again in a moment, or another model in Settings › Voice\)/)
   await assert.rejects(rig.rpc('voiceText', { audio: wav }), /OpenRouter 502: Provider returned error: \{"error":"quota"\} \(/)
   const ws = await rig.connect() // the app's way: the socket takes 32 MB, HTTP 16
   t.after(() => ws.close())
@@ -312,7 +312,7 @@ test('voice: each cloud recording is counted (length, model, dollars; nothing sa
   await rig.rpc('settingsSet', { voice: { engine: 'cloud', live: true, liveEngine: 'cloud', liveModel: 'openai/whisper-large-v3-turbo', fixes: 'pineapple → Laki' } })
   for (const bad of [{ audio: '' }, { audio: wavFor(10_500) }, { audio: Buffer.from('no wav').toString('base64') }, { audio: 5 }]) await assert.rejects(piece(bad), /up to 10 seconds of WAV/)
   await assert.rejects(piece({ id: '../x' }), /id: the recording/)
-  assert.deepEqual(await piece({}), { text: 'Pineapple piece', cost: (0.012 / 60) * (2.5 / 60) }, 'as it was heard: cleaned once, whole; its dollars (B10)')
+  assert.deepEqual(await piece({}), { text: 'Pineapple piece', cost: (3.33e-6 * 60 * 2500) / 60_000 }, 'as it was heard: cleaned once, whole; its dollars (B10)')
   assert.equal(or.hits.at(-1)!.body.model, 'openai/whisper-large-v3-turbo', 'a model of its own')
   assert.equal((await rig.rpc('voiceText', { text: 'Pineapple piece' })).text, 'Laki piece', 'the whole: your word fixes, nothing sent')
   await rig.rpc('voiceText', { audio: wavFor(1000) })
@@ -332,11 +332,11 @@ test('voice: each cloud recording is counted (length, model, dollars; nothing sa
   const rows = log.trim().split('\n').map(l => JSON.parse(l))
   const near = (n: number) => Math.round(n * 1e6) / 1e6
   assert.deepEqual(rows.map(r => [r.from, r.model, r.ms, r.cost === undefined ? undefined : near(r.cost), r.est]), [
-    ['voice', 'microsoft/mai-transcribe-2', 60_000, near(0.1 / 60), true],
-    ['voice', 'microsoft/mai-transcribe-2', 60_000, 0.25, undefined],
+    ['voice', 'microsoft/mai-transcribe-2.5', 60_000, near(0.1 / 60), true],
+    ['voice', 'microsoft/mai-transcribe-2.5', 60_000, 0.25, undefined],
     ['voice', 'someone/unknown', 3000, undefined, undefined],
-    ['voice', 'openai/whisper-large-v3-turbo', 2500, near((0.012 / 60) * (2.5 / 60)), true],
-    ['voice', 'microsoft/mai-transcribe-2', 1000, near(0.1 / 3600), true],
+    ['voice', 'openai/whisper-large-v3-turbo', 2500, near(3.33e-6 * 2.5), true],
+    ['voice', 'microsoft/mai-transcribe-2.5', 1000, near(0.1 / 3600), true],
   ])
   assert.ok(rows.every(r => Object.keys(r).every(k => ['at', 'from', 'backend', 'model', 'in', 'out', 'ms', 'tools', 'ok', 'ask', 'cost', 'est'].includes(k)) && r.ask === (r.ms === 2500 ? 'voice: a live piece' : 'voice: a recording')))
   assert.deepEqual((await rig.rpc('aiState')).calls.map((c: { ms: number }) => c.ms), [1000, 3000, 60_000, 60_000], "the AI page's list: no live pieces")
