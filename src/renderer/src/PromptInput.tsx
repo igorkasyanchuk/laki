@@ -13,6 +13,7 @@ import { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'
 import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
 import type { ChatDraft } from './drafts'
+import { mentionText, useRefDrop } from './refDrop'
 import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, said, type Trigger, triggerAt, withPaths } from './text'
 import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHistory'
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
@@ -349,6 +350,9 @@ export function PromptInput(p: {
   history?: HistScope // U18: where its ↑ history looks first (usePromptHistory)
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  // a workspace's sidebar row dropped on the box (refDrop.ts): the @ list's mention of it, at the cursor
+  useRefDrop(wrap, p.complete?.mentions && (id => (t => t && (box.current?.focus(), insertText(t)))(mentionText(id, p.complete!.mentions!()))))
   const hint = useSecretHint(p.value, p.onChange, { ws: p.ws, send: p.onSubmit, vault: p.vault })
   const imp = useImprove(box, p.value, p.onChange, p.improve)
   const [err, setErr] = useState('')
@@ -535,7 +539,7 @@ export function PromptInput(p: {
     </span>
   )
   return (
-    <div className="prompt-input" onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={drop}>
+    <div ref={wrap} className="prompt-input" data-ref-drop={p.complete?.mentions ? '' : undefined} onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={drop}>
       {hidden.line}
       <textarea
         ref={box}

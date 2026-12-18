@@ -15,7 +15,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { askJson, schemaGiven } from '../shared/jsonSchema.ts'
 import { type ConsultRecord, HOME_ACCOUNT, type Preset, type Workspace } from '../shared/types.ts'
 import { accountNamed } from './accounts.ts'
-import { aiOnce } from './ai.ts'
+import { aiOnce, type Progress } from './ai.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
 import { dir } from './dir.ts'
 import { redact } from './share.ts'
@@ -25,9 +25,24 @@ const AGENTS = ['claude', 'codex', 'grok', 'gemini', 'opencode'] as const
 const ANSWER_MAX = 20_000
 const SYSTEM = "Another coding agent in Laki asks you one question about the code in this folder. Answer it in full, plainly, in one reply: what you found, where (file:line), what you'd do. You may read files; change nothing. There is no follow-up."
 const fileOf = (ws: string) => join(dir, 'consults', `${ws.replace(/[^\w.-]/g, '_')}.json`)
-export const consultList = (p: { ws?: unknown }) => (readJson<ConsultRecord[]>(fileOf(findWs(String(p.ws ?? '')).id)) ?? []).slice().reverse()
+// X38: the ones at work, by id: what they did so far (consult.progress to the windows, consultProgress to laki consult's
+// line by its key), Stop's controller. ponytail: in memory: a restart ends them anyway
+type Live = { rec: ConsultRecord; key?: string; step: string; file?: string; files: Set<string>; stop: AbortController; told: number }
+const live = new Map<string, Live>()
+const liveRec = (l: Live): ConsultRecord => ({ ...l.rec, live: true, ms: Date.now() - l.rec.at, files: l.files.size, step: l.file ? `${l.step} ${l.file}` : l.step })
+export const consultList = (p: { ws?: unknown }) => {
+  const ws = findWs(String(p.ws ?? '')).id
+  return [...[...live.values()].filter(l => l.rec.ws === ws).map(liveRec), ...(readJson<ConsultRecord[]>(fileOf(ws)) ?? []).slice().reverse()]
+}
+export const consultProgress = (p: { key?: unknown }) => (l => (l ? { step: l.step, ...(l.file && { file: l.file }), files: l.files.size, ms: Date.now() - l.rec.at } : { done: true as const }))([...live.values()].find(x => typeof p.key === 'string' && x.key === p.key))
+export function consultStop(p: { id?: unknown }) {
+  const l = live.get(String(p.id))
+  if (!l) throw new Error('that consult has ended')
+  l.stop.abort()
+  return { ok: true }
+}
 
-export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; schema?: unknown; parentTab?: string; signal?: AbortSignal }) {
+export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; schema?: unknown; parentTab?: string; signal?: AbortSignal; progressKey?: unknown /* X38: laki consult's, its line on stderr */ }) {
   const ws = findWs(String(p.ws ?? ''))
   if (ws.archived) throw new Error(`${ws.name ?? ws.id} is archived: restore it first`)
   if (ws.host) throw new Error(`${ws.name ?? ws.id} runs on an SSH host: consult an agent there with laki ask`)
@@ -45,7 +60,15 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
   // one turn: its answer, a key it read in a file redacted (never kept, nor handed on); cut to ANSWER_MAX as it's kept,
   // after --schema's check (a long JSON answer whole)
-  const once = async (text: string) => redact(await aiOnce({ prompt: text, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, box: ws, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal: p.signal, onCall: c => Object.assign(rec, { model: c.model, ms: rec.ms + c.ms, ...(c.cost !== undefined && { cost: (rec.cost ?? 0) + c.cost }) }) /* --schema's follow-up: both calls' */ }))
+  const once = async (text: string) => redact(await aiOnce({ prompt: text, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, box: ws, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal, onProgress, onCall: c => Object.assign(rec, { model: c.model, ms: rec.ms + c.ms, ...(c.cost !== undefined && { cost: (rec.cost ?? 0) + c.cost }) }) /* --schema's follow-up: both calls' */ }))
+  const l: Live = { rec, ...(typeof p.progressKey === 'string' && p.progressKey && { key: p.progressKey.slice(0, 64) }), step: 'starting', files: new Set(), stop: new AbortController(), told: 0 }
+  live.set(rec.id, l)
+  const tell = (force = false) => (force || Date.now() - l.told > 500) && ((l.told = Date.now()), broadcast({ ev: 'consult.progress', ws: ws.id, id: rec.id, step: l.step, ...(l.file && { file: l.file }), files: l.files.size, ms: Date.now() - rec.at }))
+  const beat = setInterval(() => tell(true), 5000) // nothing said by its agent (an ACP one's, a long think): its seconds still
+  beat.unref()
+  tell(true)
+  const signal = p.signal ? AbortSignal.any([p.signal, l.stop.signal]) : l.stop.signal
+  const onProgress = (x: Progress) => ((l.step = x.step), (l.file = x.file), x.file && l.files.size < 500 && l.files.add(x.file), tell())
   try {
     // --schema: JSON that matches it, one follow-up naming what didn't (shared/jsonSchema.ts; a one-off each: the question again)
     const j = schema ? await askJson(once, prompt, schema, true) : undefined
@@ -56,6 +79,9 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
     rec.error = (e as Error).message.slice(0, 300)
     throw e
   } finally {
+    clearInterval(beat)
+    live.delete(rec.id)
+    if (l.stop.signal.aborted && !rec.ok) rec.error = 'stopped'
     keep(rec)
   }
 }

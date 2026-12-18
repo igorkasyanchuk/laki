@@ -78,7 +78,7 @@ export const FIXED: [string, string][] = [
 // the ⌘K commands that can get a key (Settings › Keys; settings.cmdKeys: { id: keys }): none has one until you give it.
 // Their ids are Palette.tsx's: a command that doesn't apply right now (no workspace, no PR) lets the key go on
 export const COMMANDS: { id: string; label: string }[] = [
-  ['ship', 'Ship: commit, push, open a PR'], ['overlaps', 'Check overlaps'], ['share', 'Share live view'], ['recording', 'Recording mode on / off'], ['notify', 'macOS notifications on / off'],
+  ['ship', 'Ship: commit, push, open a PR'], ['overlaps', 'Check overlaps'], ['share', 'Share live view'], ['recording', 'Recording mode on / off'], ['broadcast', 'Broadcast mode on / off'], ['notify', 'macOS notifications on / off'],
   ['layout-agent', 'Layout: Just the agent'], ['layout-preview', 'Layout: Agent | Preview'], ['layout-changes', 'Layout: Agent | Changes'], ['layout-dev', 'Layout: Agent | dev server'], ['layout-shell', 'Layout: Agent / shell'],
   ['run', 'Run the run script'], ['stopRun', 'Stop the run script'], ['script-test', 'Run the test script'], ['script-lint', 'Run the lint script'], ['script-format', 'Run the format script'], ['script-deploy', 'Run the deploy script'],
   ['review', 'PR comments: checks and threads'], ['hideSpace', 'Hide whitespace in diffs on / off'], ['showGenerated', 'Show generated files in diffs'], ['openPR', "Open the workspace's PR"], ['openPort', 'Open localhost at $PORT'], ['projectSettings', 'Project settings'], ['copyTab', "Copy the tab's contents"], ['floatTab', 'Float the tab in its own window'], ['remind', 'Remind me about this workspace'],

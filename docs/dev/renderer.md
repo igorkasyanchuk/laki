@@ -44,3 +44,4 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Profile rows (Settings › Agents & profiles)](renderer/profile-rows.md): Each profile is a `ProfileRow` (renderer/ProfileRow.tsx): its switch, its name
 - [Artifacts by kind: chips, the filter, From Laki (U26)](renderer/artifacts-kinds.md): renderer/artChips.ts, pure: `artPick(files, links, chip, filter)` gives the
 - [What agents put on your screen](renderer/agents-windows.md): popups in turn, a live page's answer, forms, web pictures
+- [Broadcast mode, workspace drags, Lend to agent, Run in background](renderer/broadcast-drag-lend.md): what's covered while you share, a sidebar row onto a prompt box, a Browsers tab an agent drives, ⌃B.

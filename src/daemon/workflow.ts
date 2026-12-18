@@ -22,8 +22,10 @@ import { FIXTURE_MAX, heard, heardNow } from './flowHeard.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
 import { schemaAgain } from '../shared/jsonSchema.ts'
 import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from './flowSchema.ts'
-import { answerAsk, carryFromRun, jsonOf, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { answerAsk, carryFromRun, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
+import { BUSY, busyPhase } from '../shared/screens.ts'
+import { awake, napAdd, napTick } from './flowSleep.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
@@ -63,6 +65,7 @@ const DETAILED = 10 // the newest ended runs keep their details; older ones keep
 const RESUME_AFTER = Number(process.env.LAKI_FLOW_RESUME_MS) || 8000 // after a restart: the agents' tabs come back first (tests' shorter)
 const AFTER_TURN = 900 // a turn's end to the next block: core types what was queued at 800 ms
 const RETRY_WAIT = [10, 60] // seconds before a block's first try again, then before each later one
+const COMPACTING = /\bcompacting\b|compacting (the )?conversation|summari[sz]ing (the )?(conversation|chat)/i
 const STALL = 10 * 60000 // an agent block's tab printing nothing this long while it works: a nudge, then you
 const NUDGE = `Laki here: nothing printed for ${STALL / 60000} minutes. Finish this step, or say what is blocking you.`
 const RESUMED = 'Laki restarted while you were on this step. Finish it, then stop.' // the agent's chat came back with the prompt in it
@@ -609,7 +612,7 @@ export async function flowStart(o: Start) {
   const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, ...(pick && { pick: pick.id }), where: wf.where, session: wf.session, ...(o.dry && { dry: true }), task, trigger: o.trigger || 'you', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), ...(o.evWs && { evWs: o.evWs }), ...(o.hops && { hops: o.hops }), status: queue ? 'queued' : 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (old) r.of = old.id
   ;(tz => tz && (r.tz = tz))((typeof o.tz === 'string' && zoneOf(o.tz)) || wf.tz) // W17
-  if (typeof o.check === 'string' && o.check) r.vars.check_output = scrub(r, o.check.slice(0, ANSWER_MAX + 100)) // W18
+  if (typeof o.check === 'string' && o.check) r.vars.check_output = r.vars['check.output'] = scrub(r, o.check.slice(0, ANSWER_MAX + 100)) // W18; W26: as the schedule's prompt spells it too
   if (o.fromBot) (b => b && (r.fromBot = { id: b.id, name: b.name }))(state.bots?.find(x => x.id === o.fromBot))
   if (o.by !== 'agent') Object.assign(r, breaksOf(o))
   if (lined.inner.length) Object.assign(r, { inner: lined.inner, calls: lined.calls })
@@ -808,6 +811,7 @@ function next() {
 // cut: a restart's, the block it cut short: it finishes first, a pause asked for waits until after it
 function enter(r: FlowRun, b: Block, again = false, cut = false): void {
   if (!live(r)) return
+  if (r.pre && b.id !== r.pre.block && b.id !== r.pre.from) (say(r, `your early answer to ${r.pre.block} was dropped: the run went to ${blockName(b)} instead`), delete r.pre) // X41: its agent failed, or went elsewhere
   if (r.hold && !cut) return park(r, b, again) // Pause after this block: the one before is done, this one waits for Resume
   if (!cut && r.past !== b.id && (r.stepMode || r.breakpoints?.includes(b.id))) return park(r, b, again, undefined, r.stepMode ? 'step' : 'breakpoint')
   // back from a wait that freed its slot and the workflow's at once is full now: it waits for one, ahead of the queue
@@ -985,6 +989,13 @@ async function work(r: FlowRun, b: Block) {
       throw new Error('no branch matched, and no else')
     }
     case 'ask': {
+      // X41: answered early (flowPreAnswer): used now, when it asks just what it did then
+      const p = r.pre
+      if (p?.block === b.id) {
+        delete r.pre
+        if (p.q === fill(b.question ?? '', vars) && (b.options ?? [])[p.n]?.label === p.label) return (r.vars.answer = p.label), say(r, `${blockName(b)}: used your early answer`), leave(r, b, p.label, `you, early: ${p.label}`, true)
+        say(r, `${blockName(b)}: your early answer was dropped: it asks something else now`)
+      }
       // W8: wait: a deadline (absolute: a restart keeps it), then its else; remind: before it
       const until = b.deadline && b.fallback ? Date.now() + b.deadline * 60000 : undefined
       return ask(r, 'ask', fill(b.question ?? '', vars), fill(b.show ?? '', vars), (b.options ?? []).map(o => o.label), until ? { until, fallback: b.fallback, ...(b.remind && { remindAt: until - b.remind * 60000 }) } : undefined)
@@ -1185,6 +1196,9 @@ function agent(r: FlowRun, b: Block) {
 // an agent block's turn, at each tick: past its timeout, Esc and the error way; silent STALL while it works (its prompt
 // typed in, not queued), Laki checks in once, then asks you
 type AgentWait = Extract<FlowWait, { kind: 'agent' }>
+// W24: the Mac asleep is nobody's time (flowSleep.ts): told to the runs going
+export const flowSlept = (from: unknown, to = Date.now()) => (m => m >= 1 && runs().forEach(r => live(r) && r.status === 'running' && say(r, `Mac slept ${m}m: not its time`)))(napAdd(from, to))
+const usedOf = (w: AgentWait, now: number, r?: FlowRun) => (w.used ?? 0) + awake(w.since ?? r?.at ?? now, now)
 const quiet = new Map<string, { sig: string; at: number }>() // by run: its agent's screen as the stall check last saw it, and since when
 function agentTick(r: FlowRun, b: Block, w: AgentWait, now: number) {
   const min = b.timeout ?? AGENT_TIMEOUT
@@ -1192,15 +1206,19 @@ function agentTick(r: FlowRun, b: Block, w: AgentWait, now: number) {
   // still in its tab's queue (behind your turn, over a spend cap): its clock starts once it's typed in
   if (w.queued !== undefined && t?.queue?.includes(w.queued)) return void ((w.since = now), quiet.delete(r.id))
   if (riskGate.held?.(w.tab)) return void (w.since = now) // its turn is done and held (Risk Hold): your time, not its
-  const used = (w.used ?? 0) + now - (w.since ?? r.at ?? now)
+  const used = usedOf(w, now, r)
   if (used > min * 60000) return esc(r, b, w.tab, () => leave(r, b, 'error', `no answer after ${min} min`))
   const s = sessions.get(w.tab)
   if (!s || s.exited || tabStatus(w.tab) !== 'running') return void quiet.delete(r.id)
+  // W23: thinking (its working line says so) or summing up its chat (claude's PreCompact, codex's compaction on its last lines) is
+  // at work, printing nothing else for minutes: the clock waits, and no nudge lands in the middle of it
+  const shown = `${s.title}\n${s.screenText(15)}`
+  if (rtOf(w.tab).compacting || busyPhase(shown, t?.preset) === 'thinking' || (BUSY[t?.preset ?? '']?.test(shown) && COMPACTING.test(s.screenText(4)))) return void quiet.set(r.id, { sig: '', at: now })
   // silent: its screen, less the working line (claude's and codex's tick every second) and numbers, the same since
   const sig = s.screenText(40).split('\n').filter(l => !/esc to interrupt/i.test(l)).join('\n').replace(/\d+/g, '')
   const q = quiet.get(r.id)
   if (!q || q.sig !== sig) quiet.set(r.id, { sig, at: s.lastOutput }) // changed: by its last print, near enough
-  if (now - Math.max(quiet.get(r.id)!.at, w.since ?? 0, w.nudged ?? 0) < STALL) return
+  if (awake(Math.max(quiet.get(r.id)!.at, w.since ?? 0, w.nudged ?? 0), now) < STALL) return
   if (!w.nudged) return nudge(r, b, w, now)
   stuck(r, b, `${blockName(b)}: its agent printed nothing for ${STALL / 60000} minutes, even after Laki checked in`, STALLED, { tab: w.tab, used })
 }
@@ -1351,7 +1369,7 @@ turnWaits.add((tab: Tab, o: { question: string; options: { n: number; label: str
     if (w.kind === 'agent' && w.queued !== undefined && tab.queue?.includes(w.queued)) continue // your turn asks, before ours: in its tab
     const b = blockOf(r, r.cur)!
     const question = o.question.trim() || `${tab.name} asks something`
-    Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind: 'agent-ask', tab: tab.id, question, options: [...o.options.map(x => x.label), 'Stop the run'], ns: o.options.map(x => x.n), used: w.kind === 'agent' ? (w.used ?? 0) + Date.now() - (w.since ?? Date.now()) : (w.used ?? 0) } })
+    Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind: 'agent-ask', tab: tab.id, question, options: [...o.options.map(x => x.label), 'Stop the run'], ns: o.options.map(x => x.n), used: w.kind === 'agent' ? usedOf(w, Date.now()) : (w.used ?? 0) } })
     say(r, `${blockName(b)}: ${tab.name} asks: ${clip(question, 120)}`, o.options.map(x => `${x.n}. ${x.label}`).join('\n'))
     touch()
     toBot(r, 'its agent asks the user', question)
@@ -2164,6 +2182,19 @@ function stuck(r: FlowRun, b: Block, why: string, options = ['Try again', 'Stop 
   ask(r, 'stuck', why, undefined, options, more)
 }
 
+// X41: the next ask's answer, given while the agent block before it works (the bubble's Next); clear: taken back
+export function flowPreAnswer(o: { id: string; n?: number; clear?: boolean }) {
+  const r = flowGet(o)
+  if (o.clear === true) return r.pre && (say(r, `your early answer to ${r.pre.block}: taken back`), delete r.pre, touch()), r
+  const x = live(r) && r.status === 'running' && r.wait?.kind === 'agent' ? nextAsk(r) : undefined
+  if (!x) throw new Error('its next question isn’t known for sure yet: answer it when it asks')
+  const label = typeof o.n === 'number' ? x.options[o.n] : undefined
+  if (label === undefined) throw new Error(`choice ${o.n}? 0 to ${x.options.length - 1}`)
+  r.pre = { block: x.block, from: r.cur!, n: o.n!, label, q: x.question }
+  say(r, `${x.block}: you answered early: ${label} (used as it asks)`)
+  touch()
+  return r
+}
 export async function flowAnswer(o: { id: string; n: number; text?: string; q?: string /* the question as it was shown (Needs you's row, the island's card): another by now isn't answered by this pick */ }) {
   const r = flowGet(o)
   const w = r.wait
@@ -2234,7 +2265,7 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
 // status between two looks counts as the later one's (a few seconds); the Mac asleep mid-run counts
 function sample(r: FlowRun, now = Date.now()) {
   const from = r.clock ?? now
-  if (r.status === 'running' && !parLimits(r) && now > from) r.spent = (r.spent ?? 0) + (now - from)
+  if (r.status === 'running' && !parLimits(r) && now > from) r.spent = (r.spent ?? 0) + awake(from, now)
   r.clock = Math.max(now, from)
 }
 // past its budget (spent, or cost: its AI calls', decisions' and agents' turns', the one under way too): what's used up;
@@ -2519,7 +2550,10 @@ export function flowForget(o: { id: string }) {
 }
 
 // every 5 s: waits, agents that went away, workspaces that did
-export function flowTick(now = Date.now()) {
+export function flowTick(at?: number, slept?: number /* tests: the Mac slept this long, up to now */) {
+  const now = at ?? Date.now()
+  if (at === undefined) flowSlept(napTick(now)) // the ticker's own: a late one with no CPU used was asleep
+  if (typeof slept === 'number' && slept > 0) flowSlept(now - slept, now)
   if (!flowsOn(state.settings) || safeOn()) return // safe mode: runs wait at their blocks until you leave it (safe.ts)
   if (resumeLater) flowResume() // turned on since the start
   timers(now)
@@ -2539,7 +2573,7 @@ export function flowTick(now = Date.now()) {
     // W2: an agent's turn past the $ budget: asked now, the turn goes on until you pick; at twice it, stopped (Esc)
     const w = r.wait
     if (b && over === 'money' && r.status === 'running' && w?.kind === 'agent' && !(w.queued !== undefined && tabOf(w.tab)?.queue?.includes(w.queued))) {
-      budgetAsk(r, b, { tab: w.tab, used: (w.used ?? 0) + now - (w.since ?? now) })
+      budgetAsk(r, b, { tab: w.tab, used: usedOf(w, now) })
       continue
     }
     if (b && w?.kind === 'stuck' && w.tab && !w.capped && budgetAsked(w) && r.budget?.usd && !r.dry && costNow(r) >= 2 * r.budget.usd && tabStatus(w.tab) === 'running') {

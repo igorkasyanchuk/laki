@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { GateMode } from '../shared/browserRisk.ts'
 import { isRef } from '../shared/browserSnap.ts'
 import { keyEvent, VIEWPORTS, viewportOf } from '../shared/types.ts'
-import { broadcast, clients, findWs, q, state } from './core.ts'
+import { broadcast, changed, clients, findWs, q, state, wsLog } from './core.ts'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flowSteps, REC_OPS, slotOf, slotsIn } from '../shared/browserRecord.ts'
@@ -48,7 +48,8 @@ export async function browse(p: BrowseIn) {
   // a path is on the workspace's $PORT, localhost:3000 gets its http://
   const full = (u?: string) => (!u ? undefined : u.startsWith('/') ? `http://localhost:${ws.port}${u}` : /^https?:\/\//.test(u) ? u : `http://${u}`)
   const url = full(p.url?.trim())
-  if (url && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(url)) throw new Error(`the agent browser opens this Mac's localhost only, not ${url}`)
+  const lend = lends.get(ws.id) // a Browsers tab you lent it: that site's pages too
+  if (url && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(url) && !(lend && originOf(url) === lend.origin)) throw new Error(lend ? `the lent tab stays on ${lend.origin}, not ${url}` : `the agent browser opens this Mac's localhost only, not ${url}`)
   // --expect-url: the page the op is meant for; main refuses it, nothing done, when the browser is elsewhere
   const expect = full(p.expect?.trim())
   if (expect && p.op === 'open') throw new Error('browser open: --expect-url is for the ops on a page already open (click, fill, text, screenshot…)')
@@ -133,3 +134,26 @@ export function browserFlowSave(p: { ws: string; steps: unknown; name?: unknown 
   if (tab) send({ target: tab.id, text: `[Laki] The user recorded what they did in the agent browser as a flow, ${steps.length} steps${secrets ? ` (${secrets} with a secret left out: they fill it)` : ''}; run it again with: ${command}`, whenIdle: true })
   return { path: file, command, steps: steps.length, secrets, told: !!tab }
 }
+
+// Lend to agent (main's browser-lend, a Browsers page's toolbar): which workspace's agent drives which Browsers tab, on
+// which site, while the app runs; said in the workspace's log, in the view (View.lends: the page's row, Take back)
+export type Lend = { origin: string; browser: string; at: number }
+// ponytail: kept while the daemon runs: after the app's relaunch a stale row's Take back clears it (main, which no longer
+// has the tab, refuses that site on its own windows anyway)
+export const lends = new Map<string, Lend>() // by the agent's workspace
+const originOf = (u: string) => { try { return new URL(u).origin } catch { return '' } }
+export function browserLend(p: { ws?: unknown; on?: unknown; url?: unknown; browser?: unknown }) {
+  const ws = findWs(String(p.ws ?? ''))
+  const was = lends.get(ws.id)
+  if (p.on !== true) {
+    if (was) lends.delete(ws.id), wsLog(ws, `the lent Browsers tab (${was.origin}) was taken back`), changed()
+    return { ok: true }
+  }
+  const origin = originOf(String(p.url ?? ''))
+  if (!/^https?:/.test(origin)) throw new Error('a lent tab: a website')
+  lends.set(ws.id, { origin, browser: typeof p.browser === 'string' ? p.browser : (was?.browser ?? ''), at: was?.at ?? Date.now() })
+  if (was?.origin !== origin) wsLog(ws, `lent a signed-in Browsers tab: ${origin} (laki browser drives it until it's taken back)`)
+  changed()
+  return { ok: true }
+}
+export const lendsView = () => [...lends].map(([ws, l]) => ({ ws, ...l }))

@@ -40,7 +40,10 @@ function DevServers({ list, go }: { list: DevServer[]; go: (port: number) => voi
   )
 }
 
-export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, servers }: { servers?: DevServer[]; onGuest?: (id: number | null) => void; url: string; hidden: boolean; onPage: (url: string, title: string) => void; onOpen: (url: string) => void; onShot?: (r: { path?: string; error?: string }) => void }) {
+// Lend to agent: this tab (your sign-ins in it) driven by one workspace's laki browser (main's browser-lend), a row while
+// it is, Take back; agents: the workspaces with an agent, to: the one it's lent to (the view's lends)
+type LendTo = { browser: string; to?: { ws: string; label: string }; agents: { ws: string; label: string }[] }
+export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, servers, lend, onErr }: { lend?: LendTo; onErr?: (m: string) => void; servers?: DevServer[]; onGuest?: (id: number | null) => void; url: string; hidden: boolean; onPage: (url: string, title: string) => void; onOpen: (url: string) => void; onShot?: (r: { path?: string; error?: string }) => void }) {
   const [addr, setAddr] = useState(shown(url))
   const [blank, setBlank] = useState(!shown(url)) // nothing loaded yet: the dev servers instead
   const [menu, openMenu] = useMenu()
@@ -130,9 +133,22 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
           />
         )}
         {bridge && <IconButton icon="code" title="Developer tools (or right click › Inspect Element)" onClick={() => on(v => (v.isDevToolsOpened() ? v.closeDevTools() : v.openDevTools()))} />}
+        {bridge?.browserLend && lend && (
+          <button type="button" className={`small ${lend.to ? 'on' : ''}`} data-tip="Hand this tab, signed in as you, to one agent: its laki browser drives it until you take it back" onClick={e =>
+            openMenu(e, lend.agents.length ? [{ head: 'Lend this tab to' }, ...lend.agents.map(a => ({ label: a.label, icon: 'agent' as const, ...(lend.to?.ws === a.ws && { hint: '✓' }), run: () => (id => (id ? void bridge!.browserLend!(a.ws, id, lend.browser).then(ok => ok || onErr?.("It can't be lent: a website's page only"), (e: Error) => onErr?.(e.message)) : onErr?.('Nothing loaded yet')))(on(v => v.getWebContentsId()) as number | undefined) }))] : [{ head: 'No agent to lend it to: start one in a workspace' }])
+          }>
+            {lend.to ? 'Lent' : 'Lend to agent'} ▾
+          </button>
+        )}
         {bridge?.cookieImport && <IconButton icon="more" title="More" onClick={e => openMenu(e, [{ label: 'Import sign-ins from your browser…', icon: 'download', key: 'i', run: () => setSignIns(true) }])} />}
       </div>
       {menu}
+      {lend?.to && (
+        <div className="web-lent small" role="status">
+          <span className="grow">{lend.to.label} is using this tab</span>
+          <button type="button" className="small" onClick={() => void bridge?.browserLend?.(lend.to!.ws, null, lend.browser).catch((e: Error) => onErr?.(e.message))}>Take back</button>
+        </div>
+      )}
       {signIns && <Suspense fallback={null}><SignIns onClose={() => setSignIns(false)} /></Suspense>}
       {err && <div className="warn small pad">{err}</div>}
       {google && <div className="warn small pad">Google won’t sign in inside Laki’s browser: it opened in your own browser instead.</div>}

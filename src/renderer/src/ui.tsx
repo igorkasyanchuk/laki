@@ -3,6 +3,7 @@
 import { haptic } from './haptic'
 import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as KE, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { flipMoves } from './flip'
+import { refDrop, refOver } from './refDrop'
 import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf, iconPx, isIconName, onIconLook } from '../../shared/icons'
 import { type Account, accountMark, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
 import { createPortal, flushSync } from 'react-dom'
@@ -1182,6 +1183,7 @@ export function useRowDrag(onDrop: (d: RowDrop) => void) {
       const into = onHead && !!r && ev.clientY > r.top + r.height / 3
       cur = target && target !== id && r ? { kind, id, target, after: into || (!onHead && ev.clientY > r.top + r.height / 2), into } : null
       setOver(cur)
+      if (kind === 'ws') refOver(ev.clientX, ev.clientY) // over a prompt box: lit (refDrop.ts)
     }
     const up = (ev?: Event) => {
       window.removeEventListener('pointermove', move)
@@ -1193,6 +1195,8 @@ export function useRowDrag(onDrop: (d: RowDrop) => void) {
       delete row.dataset.lifted // its glide to the new place (useFlip) settles it
       setOver(null)
       dragged.current = moved // the click that ends a drag isn't one
+      if (!cur && kind === 'ws' && moved && ev?.type === 'pointerup') refDrop((ev as PointerEvent).clientX, (ev as PointerEvent).clientY, id) // onto a prompt box: its @ mention
+      refOver(-1, -1) // the box lit: unlit
       if (cur) done.current(cur)
     }
     window.addEventListener('pointermove', move)

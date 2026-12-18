@@ -1,12 +1,9 @@
 // A run's call block on the canvas, opened (W21): the steps of the workflow it runs, in its order (a call's inside it
 // too), each with how it went (shared/workflow.ts callSteps), its breakpoint's dot and a click that shows its decisions
-import { BAD_EXITS, BLOCK_NAMES, type CallStep } from '../../shared/workflow'
+import { BAD_EXITS, BLOCK_NAMES, type CallStep, stepsIn } from '../../shared/workflow'
 import { type Brk, KIND_COLOR } from './Workflows'
 
 const SAYS = { running: 'running', waiting: 'asks you', done: 'ok', failed: 'error', skipped: 'skipped' } as const
-// every step shown under a call, its own calls' under them: what the canvas makes room for
-export const stepsIn = (steps: Record<string, CallStep[]>, call: string): (CallStep & { depth: number })[] => (steps[call] ?? []).flatMap(s => [{ ...s, depth: call.split('/').length - 1 }, ...stepsIn(steps, s.id)])
-
 export function CallSteps({ steps, call, sel, brk, onPick }: { steps: Record<string, CallStep[]>; call: string; sel?: string | null; brk?: Brk; onPick?: (id: string) => void }) {
   return (
     <div className="wf-steps" role="group" aria-label={`The steps of ${call}`} onPointerDown={e => e.stopPropagation() /* a press on one never drags the block */}>

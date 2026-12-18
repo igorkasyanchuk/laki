@@ -2,12 +2,13 @@
 // state.json, the view and the log; pairing by a one-time code; only the paired user's private chat counts; the long
 // poll's 409 and 401; the old webhook format migrated
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_NO, clientMethod, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
-import { plainPush } from '../src/daemon/push.ts'
+import { plainPush, webPushPayload } from '../src/daemon/push.ts'
+import { spotOf } from '../src/shared/pwa.ts'
 import { esc, redactLines, scrub, tgDiff, tgHtml, topicColor } from '../src/daemon/telegram.ts'
 import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
@@ -26,6 +27,7 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
   let id = 0
   let msg = 100
   let next: object | undefined
+  const broken = { on: false } // A52: every file refused
   const gone = new Set<number>() // topics deleted in Telegram: a message there is refused
   const srv = createServer(async (q, r) => {
     const raw: Buffer[] = []
@@ -51,6 +53,7 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
     }
     if (call.method === 'getFile') return ok({ file_id: call.body.file_id, file_unique_id: 'u', file_path: call.body.file_id === 'big' ? undefined : call.body.file_id === 'doc' ? 'documents/notes.txt' : call.body.file_id === 'voice' ? 'voice/file_2.oga' : 'photos/file_1.jpg' })
     if (/^send/.test(call.method) && gone.has(Number(call.body.message_thread_id))) return void r.writeHead(400).end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: message thread not found' }))
+    if (broken.on && /^send(Photo|Document)$/.test(call.method)) return void r.writeHead(502).end(JSON.stringify({ ok: false, error_code: 502, description: 'Bad Gateway' }))
     if (call.method === 'sendPhoto' && call.body.photo.name === 'tall.png') return void r.writeHead(400).end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: PHOTO_INVALID_DIMENSIONS' }))
     if (/^send(Message|Photo|Document)$/.test(call.method)) return ok({ message_id: (call.id = ++msg), chat: { id: call.body.chat_id, type: 'private' }, date: Math.floor(Date.now() / 1000) })
     ok(true)
@@ -60,6 +63,7 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
   const now = () => Math.floor(Date.now() / 1000)
   return {
     calls,
+    broken,
     gone,
     url: `http://127.0.0.1:${(srv.address() as { port: number }).port}`,
     of: (method: string) => calls.filter(c => c.method === method),
@@ -970,7 +974,7 @@ test("M12, M14: a held turn's Keep from Telegram, its done push only then, Undo 
   assert.match((await until(() => b.of('editMessageText').find(c => c.body.message_id === next.id), 'edited'))!.body.text, /Picked: No[^]*use vitest/)
 })
 
-test("laki phone send: a picture as a photo, one Telegram won't take and a PDF as documents, in the workspace's topic; a reply goes to its agent; by the rules for pushes", async t => {
+test("laki phone send: a JPEG as a photo, a PNG sharp as a document (M18; --as picks), one Telegram won't take and a PDF as documents, in the workspace's topic; a reply goes to its agent; by the rules for pushes", async t => {
   const { b, rig } = await paired(t, {}, { topics: true })
   await rig.rpc('telegramSet', { topics: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -983,19 +987,28 @@ test("laki phone send: a picture as a photo, one Telegram won't take and a PDF a
   Object.assign(rig.env, { LAKI_WORKSPACE: w.id, LAKI_TAB: tab.id })
   const r = await rig.cli('phone', 'send', png, '--caption', 'The new <page> sk-ant-api03-' + 'a'.repeat(95))
   assert.equal(r.out.trim(), 'login.png sent to Telegram', r.err)
-  const photo = b.of('sendPhoto')[0]
+  const photo = b.of('sendDocument')[0] // M18: a PNG, sharp as it is
+  assert.equal(b.of('sendPhoto').length, 0)
   const topic = b.of('createForumTopic')
   assert.equal(topic.length, 1)
-  assert.deepEqual([photo.body.photo, photo.body.chat_id, photo.body.disable_notification, photo.body.message_thread_id], [{ name: 'login.png', bytes: 8 }, String(ME), 'true', String(Object.values(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).telegram.threads)[0])])
+  assert.deepEqual([photo.body.document, photo.body.chat_id, photo.body.disable_notification, photo.body.message_thread_id], [{ name: 'login.png', bytes: 8 }, String(ME), 'true', String(Object.values(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).telegram.threads)[0])])
   assert.match(photo.body.caption, /^The new &lt;page&gt; [\s\S]*\n<i>claude · fix-login<\/i>$/)
   assert.ok(!photo.body.caption.includes('sk-ant-api03'), 'a secret in the caption is masked')
 
-  // not a photo to Telegram: the same file as a document; a PDF is one at once
+  // M18: a JPEG is a photo; --as says which; not a photo to Telegram: the same file as a document; a PDF is one at once
   const from = { ws: w.id, tab: tab.id }
-  assert.deepEqual((await rig.rpc('phoneSend', { path: at('tall.png', Buffer.from([0x89, 0x50, 0])), from })).sent, ['Telegram'])
+  const docs = () => b.of('sendDocument').map(c => c.body.document.name), photos = () => b.of('sendPhoto').map(c => c.body.photo.name)
+  const jpg = at('cat.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0]))
+  await rig.rpc('phoneSend', { path: jpg, from })
+  assert.deepEqual([docs(), photos()], [['login.png'], ['cat.jpg']])
+  assert.equal((await rig.cli('phone', 'send', jpg, '--as', 'document')).code, 0)
+  assert.deepEqual([docs(), photos()], [['login.png', 'cat.jpg'], ['cat.jpg']])
+  assert.deepEqual((await rig.rpc('phoneSend', { path: at('tall.png', Buffer.from([0x89, 0x50, 0])), as: 'photo', from })).sent, ['Telegram'])
   await rig.rpc('phoneSend', { path: at('invoice.pdf', '%PDF-1.4 \0'), from })
-  assert.deepEqual(b.of('sendDocument').map(c => c.body.document.name), ['tall.png', 'invoice.pdf'])
-  assert.equal(b.of('sendPhoto').length, 2)
+  assert.deepEqual(docs().slice(2), ['tall.png', 'invoice.pdf'])
+  assert.equal(photos().length, 2)
+  await assert.rejects(rig.rpc('phoneSend', { path: join(me.storage, 'invoice.pdf'), as: 'photo', from }), /can't go as a photo/)
+  await assert.rejects(rig.rpc('phoneSend', { path: png, as: 'sticker', from }), /as: photo or document/)
 
   // S54: a compressed archive goes, and says it wasn't looked into; a real picture's bytes are never read as words
   const zip = await rig.rpc('phoneSend', { path: at('logs.zip', 'PK\x03\x04\0\0'), caption: 'The logs', from })
@@ -1003,7 +1016,7 @@ test("laki phone send: a picture as a photo, one Telegram won't take and a PDF a
   assert.match(b.of('sendDocument').at(-1)!.body.caption, /^The logs\s+Archive: contents not checked for secrets\s/)
   assert.match((await rig.cli('phone', 'send', join(me.storage, 'logs.zip'))).out, /logs\.zip sent to Telegram\nArchive: contents not checked/)
   await rig.rpc('phoneSend', { path: at('noise.png', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), Buffer.from(` ghp_${'a1B2'.repeat(9)} `)])), from })
-  assert.equal(b.of('sendPhoto').at(-1)!.body.photo.name, 'noise.png')
+  assert.equal(docs().at(-1), 'noise.png')
 
   // a reply to the photo is that agent's
   b.message('Make the button blue', { reply: photo.id })
@@ -1013,7 +1026,7 @@ test("laki phone send: a picture as a photo, one Telegram won't take and a PDF a
   const was = Number(photo.body.message_thread_id)
   b.gone.add(was)
   await rig.rpc('phoneSend', { path: png, from })
-  assert.notEqual(Number(b.of('sendPhoto').at(-1)!.body.message_thread_id), was)
+  assert.notEqual(Number(b.of('sendDocument').at(-1)!.body.message_thread_id), was)
 
   // what never goes
   const n = b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length
@@ -1035,12 +1048,76 @@ test("laki phone send: a picture as a photo, one Telegram won't take and a PDF a
   await assert.rejects(rig.rpc('phoneSend', { ws: w.id, path: png, byUser: true, from }), /an agent can't send a file as the user/)
   await assert.rejects(rig.rpc('phoneSend', { ws: w.id, path: join(me.path, '.env'), byUser: true }), /not a file you can show/)
   assert.deepEqual((await rig.rpc('phoneSend', { ws: w.id, path: png, byUser: true })).sent, ['Telegram'])
-  assert.match(b.of('sendPhoto').at(-1)!.body.caption, /from you · fix-login/)
+  assert.match(b.of('sendDocument').at(-1)!.body.caption, /from you · fix-login/)
   await rig.rpc('dndSet', { off: true })
   await rig.rpc('wsSet', { id: w.id, muted: true })
   await assert.rejects(rig.rpc('phoneSend', { path: png, from }), /is muted/)
   assert.equal(b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length, n + 1, 'nothing went but yours')
   assert.ok(!daemonLog(rig).includes(TOKEN))
+})
+
+test("M16: at Notify no file goes, and words there are told that nothing comes back, once, and go nowhere", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage)), 'its folder')
+  const tab = await until(() => rig.tab(w.id), 'its agent')
+  const path = join(me.storage, 'cat.jpg')
+  writeFileSync(path, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0]))
+  const from = { ws: w.id, tab: tab.id }
+  await rig.rpc('phoneSend', { path, from })
+  const sent = b.of('sendPhoto')[0]
+  await rig.rpc('telegramSet', { level: 'notify' })
+  await assert.rejects(rig.rpc('phoneSend', { path, from }), /not sent: Telegram is set to pushes only \(Settings › Telegram\): switch to Answer for files/)
+  assert.equal(b.of('sendPhoto').length, 1)
+  b.message('Make it blue', { reply: sent.id })
+  b.message('Hello?')
+  const told = () => b.of('sendMessage').filter(c => /set to pushes only: answer on your Mac, or switch to Answer/.test(c.body.text))
+  await until(() => told().length, 'told')
+  await sleep(500)
+  assert.equal(told().length, 1, 'once')
+  assert.ok(!(await rig.screen(tab.id)).includes('Make it blue'))
+})
+
+test("A52: tries that fail don't use up the 10 files in 10 minutes, and say why; ten at once don't get past them", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage)), 'its folder')
+  const path = join(me.storage, 'cat.jpg')
+  writeFileSync(path, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0]))
+  const from = { ws: w.id }
+  b.broken.on = true
+  for (let i = 0; i < 12; i++) await assert.rejects(rig.rpc('phoneSend', { path, from }), /not sent: .*Bad Gateway/)
+  assert.ok(!(await rig.rpc('state')).workspaces.find((x: any) => x.id === w.id).phone, 'nothing for the phone')
+  b.broken.on = false
+  const got = await Promise.allSettled(Array.from({ length: 12 }, () => rig.rpc('phoneSend', { path, from })))
+  assert.equal(got.filter(x => x.status === 'fulfilled').length, 10)
+  await assert.rejects(rig.rpc('phoneSend', { path, from }), /10 files in 10 minutes at most/)
+})
+
+test("M17: what went to the phone is kept for its page (phone/, the newest 10) and told by Web Push, its name and place, never its bytes; a remote page can't send one", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const wsOf = () => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage))
+  const me = await until(wsOf, 'its folder')
+  const path = join(me.storage, 'cat.jpg')
+  writeFileSync(path, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0]))
+  for (let i = 0; i < 9; i++) await rig.rpc('phoneSend', { path, caption: `n${i}`, from: { ws: w.id } })
+  for (let i = 9; i < 12; i++) await rig.rpc('phoneSend', { path, caption: `n${i}`, ws: w.id, byUser: true }) // yours: a count of their own
+  const { phone } = await wsOf()
+  assert.deepEqual(phone.map((x: any) => x.caption), Array.from({ length: 10 }, (_, i) => `n${11 - i}`))
+  assert.deepEqual([phone[0].name, phone[1].path, phone[0].path], ['cat.jpg', 'phone/cat-11.jpg', 'phone/cat.jpg'], 'a name of its own; the first one gone, its name free again')
+  assert.deepEqual(readFileSync(join(me.storage, phone[0].path)), readFileSync(path))
+  assert.deepEqual(readdirSync(join(me.storage, 'phone')).sort(), phone.map((x: any) => x.path.slice(6)).sort(), 'the oldest went')
+  await assert.rejects(rig.rpc('phoneSend', { path: join(me.path, '.env'), from: { ws: w.id } }))
+  assert.equal(b.of('sendPhoto').length, 12)
+  const o = webPushPayload({ format: 'webpush' }, { event: 'file', workspace: w.id, tab: 't1', agent: 'claude', title: 'claude · fix-login: cat.jpg', question: 'The cat', art: phone[0].path })
+  assert.deepEqual([o.title, o.body, o.ws, (o as any).art], ['claude · fix-login: cat.jpg', 'The cat', w.id, phone[0].path])
+  assert.equal((webPushPayload({ format: 'webpush', detail: 'none' }, { event: 'file', workspace: w.id, tab: 't1', agent: 'claude', title: 'claude · fix-login: cat.jpg', art: phone[0].path }) as any).art, undefined, 'no name at all: no place either')
+  assert.deepEqual(spotOf(`#ws=${w.id}&tab=t1&art=phone%2Fcat.jpg`), { ws: w.id, tab: 't1', art: 'phone/cat.jpg' })
+  assert.ok(REMOTE_NO.has('phoneSend'))
 })
 
 test('F36, F37: a window that waits is pushed when you are away: its choices as buttons, a tap answers it; a longer form on the Mac; muted, quiet, Recording or titles only: none or no words', async t => {
@@ -1142,7 +1219,7 @@ test("A49: a bot's file: into a topic of its own, its name on it; a reply, or wo
   const folders = async (id: string) => (await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === id && x.path && x.storage)), 'its folders')) as { id: string; storage: string; path: string }
   const [me, other] = [await folders(mine.id), await folders(yours.id)]
   const at = (dir: string, name: string, data: string | Buffer) => (mkdirSync(dir, { recursive: true }), writeFileSync(join(dir, name), data), join(dir, name))
-  const png = at(me.storage, 'chart.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]))
+  const png = at(me.storage, 'chart.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3])) // M18: a JPEG goes as a photo
   const send = (o: object = {}) => rig.rpc('phoneSend', { path: png, caption: 'This week', ...as, ...o })
   assert.deepEqual((await send()).sent, ['Telegram'])
   const photo = b.of('sendPhoto')[0]

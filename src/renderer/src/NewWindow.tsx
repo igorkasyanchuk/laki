@@ -7,6 +7,7 @@ import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useR
 import type { Coverage } from '../../shared/lcov'
 import { type ActionFile, aiOn, type ArtPick, veiled, type View, type WorkspaceView } from '../../shared/types'
 import { api, bridge, daemonBase, openExternal, reportView } from './api'
+import { setBroadcast } from './broadcast'
 import { setSecretHint } from './secretHint'
 import { AiPage } from './Ai'
 import { Glyph } from './Glyph'
@@ -71,6 +72,7 @@ function useView() {
   setSendKey(view?.settings.sendKey) // Settings › Keys › Send with
   clockPrefs({ pref: view?.settings.clock }) // Settings › Appearance › Time, as the app's window (main.tsx gives the Mac's)
   setSecretHint(view?.settings.secretHint) // a pasted secret's line (secretHint.tsx)
+  useEffect(() => setBroadcast(view?.settings.broadcast === true), [view?.settings.broadcast]) // Broadcast mode (broadcast.ts)
   if (view) setBadges(view.projects.filter(p => !p.kind), view.settings.projectBadges !== false) // #5: badges as the app window's (Settings › Layout › Project badges)
   return view
 }

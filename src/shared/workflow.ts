@@ -1118,7 +1118,7 @@ export function flowVars(wf: Workflow): FlowVar[] { // yours, {{vars.NAME}}, are
   const out: FlowVar[] = [
     { name: 'task', what: 'what the run works on (Run’s task, a schedule’s prompt)' },
     ...(start?.inputs ?? []).map(i => ({ name: `inputs.${i.name}`, what: `an input of the run's: ${i.kind === 'choice' ? (i.choices ?? []).join(', ') : i.kind}${i.optional ? ', optional' : ''}${i.default !== undefined ? `, ${i.default || "''"} unless given` : ''}`, from: start!.id })),
-    { name: 'check_output', what: 'what its scheduled task’s Check first printed' },
+    { name: 'check_output', what: 'what its scheduled task’s Check first printed ({{check.output}} too)' },
     { name: 'project', what: 'the project’s name' },
     { name: 'answer', what: 'what you typed with your last Ask you pick (else its label)' },
     { name: 'pr.url', what: 'the workspace’s PR, once there is one' },
@@ -1283,7 +1283,7 @@ export const outsideOn = (on?: string) => GH_EVENTS.includes(on ?? '') || on ===
 const JSON_VAR = /^steps\.[^.]+\.(?:items\[\d+\]\.)?json(?:\.|$)/
 export function outsideVar(k: string, on: string | undefined, blocks: Pick<Block, 'id' | 'kind' | 'as'>[]): string | undefined {
   if (blocks.some(x => x.kind === 'each' && (k === (x.as || 'item') || k.startsWith(`${x.as || 'item'}.`)))) return 'an item of a for-each block’s list'
-  if (k === 'check_output') return "a command's output" // W18
+  if (k === 'check_output' || k === 'check.output') return "a command's output" // W18; W26: either spelling
   if (k.startsWith('event.')) return GH_EVENTS.includes(on ?? '') ? 'from GitHub, where anyone can write it' : on === 'webhook' ? "from a webhook's sender" : outsideOn(on) ? 'from an extension or an agent' : AGENT_WORDS.includes(k) ? "an agent's own words" : undefined
   // a for-each block's items' outputs (steps.<id>.items[n].*): a command's, a webhook's or the item's own words
   const it = /^steps\.(.+?)\.items\[\d+\]\./.exec(k)
@@ -1491,6 +1491,7 @@ export type FlowRun = {
   cur?: string // the block it's on
   at?: number // since when
   wait?: FlowWait
+  pre?: { block: string; from: string; n: number; label: string; q: string } // X41: an answer you gave the next ask while the agent block before it still ran (from), used as it asks the same
   hold?: number // Pause after this block: when you asked; the block on finishes, then the run parks (wait hold) before the next
   breakpoints?: string[] // the canvas's dots (the user's: flowStart's, flowBreak's): it parks before each of these blocks as it comes to it
   stepMode?: boolean // Step: it parks before the next block it comes to; Resume (Continue) ends it
@@ -1612,8 +1613,14 @@ export function callSteps(r: Pick<FlowRun, 'inner' | 'decisions' | 'cur' | 'stat
   for (const c of new Set((r.inner ?? []).map(b => callOf(b.id)))) if (!c.includes('/')) walk(c, r.decisions)
   return out
 }
+// W21's canvas: every step shown under a call, its own calls' under them: what the canvas makes room for. W22: a step seen already (a
+// run's snapshot that loops back on itself), or past DEPTH calls in, goes no deeper
+const DEPTH = 8
+export const stepsIn = (steps: Record<string, CallStep[]>, call: string, seen = new Set([call]), depth = 0): (CallStep & { depth: number })[] =>
+  depth > DEPTH ? [] : (steps[call] ?? []).flatMap(s => (seen.has(s.id) ? [] : (seen.add(s.id), [{ ...s, depth: call.split('/').length - 1 }, ...stepsIn(steps, s.id, seen, depth + 1)])))
+
 export const SHOWN_MAX = 512 << 10 // a Show you's body
-export type FlowView = Omit<FlowRun, 'flow' | 'log' | 'decisions' | 'vars' | 'tabs' | 'resume' | 'shown' | 'inner' | 'calls' | 'par' | 'spans' | 'each'> & { name: string; block?: string; decisions: number; last?: Decision; steps?: number; quick?: true /* quickWait: a word may answer it */ } // the view's: the details come from flowGet; steps: its blocks (U15: the Dock's progress)
+export type FlowView = Omit<FlowRun, 'flow' | 'log' | 'decisions' | 'vars' | 'tabs' | 'resume' | 'shown' | 'inner' | 'calls' | 'par' | 'spans' | 'each'> & { name: string; block?: string; decisions: number; last?: Decision; steps?: number; quick?: true /* quickWait: a word may answer it */; next?: NextAsk & { picked?: string } /* X41: the ask its agent's turn goes on to, answerable now */ } // the view's: the details come from flowGet; steps: its blocks (U15: the Dock's progress)
 // M6: may a button in Telegram (or a word said: B8) answer a run's wait: an Ask you's choices, or a breakpoint's, when
 // neither they nor the question say a word of these; never a Confirm's, a stuck run's or an unsure decision's.
 // ponytail: English words; a choice in another language is held back by where it leads alone (quickWait)
@@ -1622,6 +1629,20 @@ export const safeFlowButtons = (w: { kind: string; question?: string; options?: 
 // the same for a run, and no answer goes straight to an action others see (OUTWARD), whether that one asks first or not:
 // one inside a for-each too, and a called workflow, whose blocks aren't known here
 const outward = (b?: Block): boolean => !!b && (b.kind === 'call' || (b.kind === 'action' && OUTWARD.includes(b.action ?? '')) || (b.children ?? []).some(outward))
+// X41: the Ask you an agent block's turn goes on to, for sure: its next way, with no max that could send it elsewhere, is
+// an ask whose question, words and choices are all fixed (no {{vars}}), with no deadline, no risky word (safeFlowButtons)
+// and no choice that goes straight to an action others see (quickWait's rule): you may answer it while the agent works
+export type NextAsk = { block: string; question: string; options: string[] }
+export function nextAsk(r: Pick<FlowRun, 'flow' | 'cur' | 'inner'>): NextAsk | undefined {
+  const all = [...r.flow.blocks, ...(r.inner ?? [])]
+  const b = all.find(x => x.id === r.cur)
+  if (b?.kind !== 'agent' || b.max || !b.to?.next) return
+  const a = all.find(x => x.id === b.to!.next)
+  if (a?.kind !== 'ask' || a.deadline || a.max || !a.options?.length) return
+  const w = { kind: 'ask', question: a.question ?? '', options: a.options.map(o => o.label) }
+  if ([w.question, a.show ?? '', ...w.options].some(x => x.includes('{{')) || !safeFlowButtons(w) || a.options.some(o => outward(all.find(x => x.id === o.to)))) return
+  return { block: a.id, question: w.question, options: w.options }
+}
 export function quickWait(r: Pick<FlowRun, 'flow' | 'cur' | 'wait' | 'inner'>): boolean {
   const w = r.wait
   if (!w || !safeFlowButtons(w)) return false
@@ -1633,7 +1654,7 @@ export function quickWait(r: Pick<FlowRun, 'flow' | 'cur' | 'wait' | 'inner'>): 
 export const flowView = ({ flow, log, decisions, vars, tabs, resume, shown, inner, calls: _c, par: _p, spans: _s, each: _e, ...r }: FlowRun): FlowView => {
   const b = flow.blocks.find(x => x.id === r.cur) ?? inner?.find(x => x.id === r.cur) ?? [...flow.blocks, ...(inner ?? [])].flatMap(x => (x.kind === 'each' ? (x.children ?? []) : [])).find(x => x.id === r.cur)
   const wait = r.wait && 'show' in r.wait ? { ...r.wait, show: undefined } : r.wait // an agent's whole answer: flowGet has it
-  return { ...r, wait, name: flow.name, steps: flow.blocks.length, ...(quickWait({ flow, cur: r.cur, wait: r.wait, inner }) && { quick: true as const }), block: b && blockName(b), decisions: decisions.length, last: decisions.at(-1), ...(r.sim && { sim: { ...r.sim, sent: [] } }) } // a simulation's sent: flowGet's
+  return { ...r, wait, name: flow.name, steps: flow.blocks.length, ...(quickWait({ flow, cur: r.cur, wait: r.wait, inner }) && { quick: true as const }), ...(r.status === 'running' && r.wait?.kind === 'agent' && (x => x && { next: { ...x, ...(r.pre?.block === x.block && { picked: r.pre.label }) } })(nextAsk({ flow, cur: r.cur, inner }))), block: b && blockName(b), decisions: decisions.length, last: decisions.at(-1), ...(r.sim && { sim: { ...r.sim, sent: [] } }) } // a simulation's sent: flowGet's
 }
 
 // the format in words: MCP's laki_workflow_write and Laki AI's guide to writing one
@@ -1650,7 +1671,7 @@ var <NAME>: <value> (any number of these lines: its variables, {{vars.NAME}}; th
 
 Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind key sets its kind:
 - ## start, with "input: task" and "next: <block>": where it begins. {{task}} is what the user asked: input: task needs one to run, task? takes one if given, none asks for none (a workflow that needs no words, e.g. a review of the workspace's PR). Its inputs, besides the task, on one line: "inputs: issue:number, base:branch=main, reviewer?, size:choice(s|m|l)=m" (name[?][:kind][=default]; kinds text (the default), number, branch, choice(a|b|…); ? optional): each is {{inputs.<name>}}, asked for as the run starts (laki_workflow_run's inputs); a scheduled run takes the defaults.
-- agent: <preset: claude, codex…> · model: <opus…> · effort: <high…> · perm: auto|acceptEdits|plan|bypassPermissions · fast: yes · subagents: <the most it runs at once> · session: run|new|<agent block id> · use: <an agent action's slug: laki_workflows lists them>, then the prompt as "> " lines (timeout: <minutes>, 60 unless said: then Esc and its error way). Waits for the agent's turn to end; exits next, error. One that prints nothing for 10 minutes is nudged once, then asks the user (Nudge again, Try again, Skip it, Stop the run). Its answer is {{steps.<id>.answer}}; json: yes (JSON mode) tells it to end with one JSON object or list, and its answer is that JSON (bare in a decide's state, json() in a case's JS). session run (the default): the run's tab of that agent; <block id>: the same tab as that block. use: one of the user's agent actions (Run ▾'s, in Settings or the project's: laki_actions): its prompt goes first, the block's "> " lines after it (none needed). perm: how freely it acts (claude and codex; unset: the head's perm:, else its profile's (Settings › Agents & profiles), else the agent's own, which asks, and an unattended run stops at its first permission prompt): ${PERM_IDS.map(id => `${id} (${PERMS.claude!.find(p => p[0] === id)![2].replace(/;/g, ',')})`).join(', ')}; codex's are its sandbox and approvals in the same spirit (plan: read only). An agent can't start a workflow with a bypassPermissions block. fast: yes is fast mode (claude, codex: more speed, more usage; unset: its profile's). Blocks sharing a tab (session run of the same agent, or session: <block>) need the same perm and fast: the tab starts once.
+- agent: <preset: claude, codex…> · model: <opus…> · effort: <high…> · perm: auto|acceptEdits|plan|bypassPermissions · fast: yes · subagents: <the most it runs at once> · session: run|new|<agent block id> · use: <an agent action's slug: laki_workflows lists them>, then the prompt as "> " lines (timeout: <minutes>, 60 unless said: then Esc and its error way). Waits for the agent's turn to end; exits next, error. One that prints nothing for 10 minutes is nudged once, then asks the user (Nudge again, Try again, Skip it, Stop the run). Its answer is {{steps.<id>.answer}}; json: yes (JSON mode) tells it to end with one JSON object or list, and its answer is that JSON (bare in a decide's state, json() in a case's JS). session run (the default): the run's tab of that agent; <block id>: the same tab as that block. use: one of the user's agent actions (Run ▾'s, in Settings or the project's: laki_actions): its prompt goes first, the block's "> " lines after it (none needed). perm: how freely it acts (claude and codex; unset: the head's perm:, else its profile's (Settings › Agents & profiles), else the agent's own, which asks, and an unattended run stops at its first permission prompt): ${PERM_IDS.map(id => `${id} (${PERMS.claude!.find(p => p[0] === id)![2].replace(/;/g, ',')})`).join(', ')}; codex's are its sandbox and approvals in the same spirit (plan: read only). An agent can't start a workflow with a bypassPermissions block. fast: yes is fast mode (claude, codex: more speed, more usage; unset: its profile's). Blocks sharing a tab (session run of the same agent, or session: <block>) need the same perm, fast and subagents: the tab starts once.
 - run: <shell command> (in the run's folder; timeout: <minutes>). Exits ok (exit 0), fail. {{steps.<id>.output}}: its last lines. Its {{vars}} go in as environment variables, never as text the shell reads: write them bare or in double quotes ("{{event.pr.title}}"), never in single quotes (check says so).
 - ask: <question>, show: <text with {{vars}}>, then options "- <label> → <block>". Waits for the user; what they type is {{answer}}. A deadline: "wait: 2h · remind: 30 · phone: yes" (minutes or hours, a week at most; remind: minutes before it, a notification, and a push with its choices with phone: yes) and "else: <one of its options' labels>" on its own line (needed with wait:): no answer by then, it takes that one; it must be the safe way (nothing it leads to ships, approves, merges or archives before another ask).
 - choice: <variable or block id> contains|matches|equals "<text>", or <variable> >=|<=|>|< <number> (if/else; "if:" is the same), then two options: the first when it holds, the second when not.

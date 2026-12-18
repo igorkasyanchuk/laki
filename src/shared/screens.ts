@@ -24,10 +24,23 @@ export function escEnded(text: string, agent?: string) {
   const lastOf = (re?: RegExp) => (re ? lines.findLastIndex(l => re.test(l)) : -1)
   return lastOf(ESC_ENDED) > lastOf(BUSY[agent ?? ''])
 }
+// B15: a turn at work that thinks (no tool running): claude's spinner line says Thinking…, or ends "· thinking)" ("· Blanching… (8s · ↓ 534
+// tokens · thinking)"), grok's title says Thinking. Anything else at work (a tool, its answer coming) is undefined. Only
+// ever the phase: never the words it thinks. ponytail: claude and grok alone; codex and the rest say nothing of it
+const SPIN = /^\S\s+(\S[^\n(]*?)…\s*\(([^)\n]*)\)\s*$/ // claude's spinner line: a glyph, a verb…, (its facts)
+export function busyPhase(text: string, agent?: string): 'thinking' | undefined {
+  if (!agent || !BUSY[agent]?.test(text)) return
+  if (agent === 'grok') return /^[^\n]* - thinking\b/i.test(text) ? 'thinking' : undefined
+  if (agent !== 'claude') return
+  const m = SPIN.exec(text.split('\n').findLast(l => SPIN.test(l.trim()))?.trim() ?? '')
+  // ponytail: "Thinking…" is one of its spinner's verbs too (a tool's turn may draw it): read as thinking
+  return m && (/^thinking$/i.test(m[1]) || /(^|·)\s*thinking\s*$/i.test(m[2])) ? 'thinking' : undefined
+}
 // a captured screen's state (its fixture's name, <agent>-<state>-<version>.txt) and what recognizes it; neutral: none
 export const SCREEN_STATES: Record<string, (text: string, agent: string) => boolean> = {
   'chat-gone': text => CHAT_GONE.test(text),
   interrupted: escEnded,
   declined: escEnded,
   busy: (text, agent) => !!BUSY[agent]?.test(text),
+  thinking: (text, agent) => busyPhase(text, agent) === 'thinking',
 }

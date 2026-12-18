@@ -18,7 +18,7 @@ import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
-import { type ConvoNote, convoNext, convoTake, heldWord, spokenNo } from '../../shared/talk'
+import { type ConvoNote, convoNext, convoTake, guardOf, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo } from '../../shared/talk'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
@@ -43,7 +43,10 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
   b.title = text
   b.setAttribute('aria-label', text)
 }
-export type Float = { popup?: { id: string; title: string } /* B16: its agent's window that waits for you */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+// B15: phase, a working one that thinks (a slower pulse, Thinking, never its words); B18: thought, its last turn's
+// thinking, folded on its card (this Mac's alone); X41: next, its run's next ask, answerable now (its chip opens the menu)
+type FloatMore = { phase?: 'thinking'; thought?: { s: number; text: string }; next?: { run: string; question: string; options: string[]; picked?: string } }
+export type Float = FloatMore & { popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
@@ -104,6 +107,10 @@ type Bridge = {
     onTalkSpeak?: (cb: (text: string) => void) => void
     onTalkNote?: (cb: (n: TalkNote) => void) => void
     talkText: (audio: string) => Promise<{ text?: string; error?: string }>
+    talkLiveChunk?: (p: { id: string; audio?: string; end?: true }) => Promise<{ text?: string; cost?: number }> // B13
+    talkLiveText?: (said: object) => Promise<{ text?: string; error?: string }>
+    talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
+    talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; error?: string }> // X32: guardAdd
     talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
@@ -124,7 +131,7 @@ type Bridge = {
 // npm run test:ui's (no microphone opened); ai: Laki AI is on (Tab goes to it too)
 // Q14: an agent's finish or ask in a conversation (main's talk-note: convoNote's words, '' when not read out), the agents now
 type TalkNote = { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: TalkTab[]; alert?: string /* B11: a held turn's */ } // end: Quiet, Recording mode or the switch off
-type Talk = { run?: FlowAsk; earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
+type Talk = { live?: { cap?: number } /* B13: Cloud live */; popups?: PopupTalk[] /* B17: agents' windows that wait, a spoken pick answers */; run?: FlowAsk; earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
 // a waiting one's ask (what a spoken yes or no answers) and held: its secret or plan (never answered from the pill)
 type TalkTab = RouteTab & { ask?: Ask; held?: boolean } // speech: the on-device engine's locale (main's Laki Speech), else Cloud
 // Q5: Route by first words, on: the projects (a new task in one), Laki AI's word and whether it's on, the word fixes,
@@ -226,7 +233,7 @@ if (mode === 'card') {
     if ((f.status as string) === 'tip') return card.replaceChildren(el('b', f.name), el('div', f.last ?? '', 'meta')), bridge.cardSize(f.tab, card.offsetWidth, card.offsetHeight)
     card.style.setProperty('--c', `var(--${f.status})`)
     const meta = el('div', '', 'meta')
-    meta.append(el('i', WORDS[f.status] ?? f.status), `${(r => (r && f.status === 'running' ? ` · ${r.words}` : ''))(turnRing(f.started, f.usual, Date.now()))} · ${f.project} · click to open${f.status === 'done' ? ' · right click: seen' : ''}`)
+    meta.append(el('i', f.status === 'running' && f.phase === 'thinking' ? 'thinking' : (WORDS[f.status] ?? f.status)), `${(r => (r && f.status === 'running' ? ` · ${r.words}` : ''))(turnRing(f.started, f.usual, Date.now()))} · ${f.project} · click to open${f.status === 'done' ? ' · right click: seen' : ''}`)
     const pr = f.pr && el('div', '', 'pr')
     if (pr && f.pr) pr.append(el('span', f.pr.state, `st ${/^[a-z]+$/.test(f.pr.state) ? f.pr.state : ''}`), el('span', f.pr.text, 'title'), ...(f.pr.meta ? [el('div', f.pr.meta, 'sub')] : []))
     const name = el('div', '', 'nm')
@@ -236,6 +243,7 @@ if (mode === 'card') {
       ...(f.perm ? [((p: HTMLElement) => (p.append(el('b', f.perm!.tool), ' · ', el('span', f.perm!.what, 'mono')), p))(el('div', '', 'perm'))] : []), // claude's permission ask: the tool and what it touches
       meta,
       ...[f.branch, f.agents].flatMap(x => (x ? [el('div', x, 'row')] : [])),
+      ...(f.thought ? [el('div', `Thought for ${f.thought.s} s`, 'thought')] : []),
       ...(f.last ? [el('div', f.last, 'last')] : []),
       ...(pr ? [pr] : []),
       ...(f.lines ?? []).map(x => el('div', x, 'row')),
@@ -251,7 +259,7 @@ else {
   page('card')
   // a drag from anywhere on the drop (a circle too: less than 4px is its click); main moves the window, the pointer's
   // screen position stays true while it does
-  let drag: { x: number; y: number; moved: boolean; tab?: string; popup?: string; act?: string; wasOpen?: boolean } | null = null
+  let drag: { x: number; y: number; moved: boolean; tab?: string; popup?: string; next?: string; act?: string; wasOpen?: boolean } | null = null
   let cur: Floats | null = null // the last list, drawn again as the + opens or closes
   let stack = false // the + open, its actions stacked over it (floaterMenu stack)
   let menuOpen = false // its menu beside the drop (card), and when that last closed: a press on the + takes its focus,
@@ -275,7 +283,7 @@ else {
     if (e.button !== 0 || notch()) return
     bar.setPointerCapture(e.pointerId)
     const at = e.target as HTMLElement
-    drag = { x: e.screenX, y: e.screenY, moved: false, popup: at.closest<HTMLElement>('.fl-ask')?.dataset.popup, tab: at.closest<HTMLElement>('.fl-dot')?.dataset.tab, act: at.closest<HTMLElement>('.fl-btn')?.dataset.act, wasOpen: menuOpen || Date.now() - menuShut < 400 }
+    drag = { x: e.screenX, y: e.screenY, moved: false, popup: at.closest<HTMLElement>('.fl-ask')?.dataset.popup, next: at.closest<HTMLElement>('.fl-next')?.dataset.next, tab: at.closest<HTMLElement>('.fl-dot')?.dataset.tab, act: at.closest<HTMLElement>('.fl-btn')?.dataset.act, wasOpen: menuOpen || Date.now() - menuShut < 400 }
   }
   bar.onpointermove = e => {
     if (!drag) return void (away || hot((e.target as HTMLElement).closest('.fl-dot, .fl-btn')))
@@ -290,6 +298,7 @@ else {
     if (click && !d?.moved && (d?.tab || d?.popup || d?.act === 'new' || d?.act === 'ai' || d?.act === 'area' || d?.act === 'screen' || d?.act === 'tell')) (away = true), hot() // the bar hides, or a window comes over it: not lit as it comes back
     if (d?.moved) document.body.classList.remove('dragging'), bridge?.drag('end')
     else if (click && d?.popup) hover(''), bridge?.open(`${POPUP}${d.popup}`) // B16: that window, up in Laki
+    else if (click && d?.next) hover(''), bridge?.menuTab(d.next) // X41: its Next, in its menu
     else if (click && d?.tab && alt) hover(''), bridge?.reply(d.tab) // ⌥-click: a reply to it, Laki stays where it is
     else if (click && d?.tab) hover(''), bridge?.click(d.tab) // Q4: main pins a waiting one's card, else opens its tab
     else if (click && d?.act === 'plus') plus(!!d.wasOpen)
@@ -414,7 +423,7 @@ else {
     const labels = initials(items.map(f => f.name))
     for (const [i, f] of items.entries()) {
       const d = document.createElement('div')
-      d.className = `fl-dot ${WORDS[f.status] ? f.status : 'running'}`
+      d.className = `fl-dot ${WORDS[f.status] ? f.status : 'running'}${f.status === 'running' && f.phase === 'thinking' ? ' thinking' : ''}`
       d.textContent = labels[i]
       d.dataset.tab = f.tab
       d.style.setProperty('--fl-d', phase(f.tab))
@@ -433,6 +442,17 @@ else {
       d.onmouseenter = () => !drag?.moved && hover(f.tab, along(d))
       d.onmouseleave = () => !drag?.moved && hover('')
       bar.append(d)
+      if (f.next && !f.popup) {
+        // X41: its workflow's next question, answerable now: a click opens its circle's menu (main: Next, its choices, Undo)
+        const nx = el('div', f.next.picked ? '✓' : '›', 'fl-ask fl-next')
+        nx.dataset.next = f.tab
+        nx.setAttribute('role', 'button')
+        nx.setAttribute('aria-label', `Next: ${f.next.question}${f.next.picked ? ` (answered early: ${f.next.picked})` : ''}`)
+        const q = f.next
+        nx.onmouseenter = () => !drag?.moved && ((hovered = ''), bridge?.tip(`Next: ${q.question}`, q.picked ? `Answered early: ${q.picked}. Click to change it` : 'Click to answer it now: used when it asks', along(nx)))
+        nx.onmouseleave = () => !drag?.moved && hover('')
+        bar.append(nx)
+      }
       if (f.popup) {
         const ask = el('div', '?', 'fl-ask')
         ask.dataset.popup = f.popup.id
@@ -743,6 +763,7 @@ function islandPage() {
       else if (!whole(a)) parts.push(el('div', "Can't show it whole here: answer in its tab", 'i-sub'))
     } else {
       parts.push(head(f, f.took ? `done in ${tookText(f.took)}` : 'done'))
+      if (f.thought) parts.push(thoughtEl(f.thought, fit))
       parts.push(el('div', plainLines(f.answer, 2).join('\n') || 'Finished', 'i-answer'))
       if (f.peek?.risk) parts.push(riskEl(f.peek.risk, f.tab))
       if (f.peek && peeked.has(f.tab)) parts.push(peekEl(f.peek))
@@ -756,6 +777,15 @@ function islandPage() {
     fit(true)
   }
   bridge?.onIsland(onIsland)
+}
+// B18: its turn's thinking, folded: Thought for 40 s, a click shows it in place (its words stay in this window)
+function thoughtEl(t: { s: number; text: string }, fit: () => void) {
+  const d = document.createElement('details')
+  d.className = 'i-thought'
+  const s = el('summary', `Thought for ${t.s} s`)
+  d.append(s, el('div', t.text, 'i-thought-text'))
+  d.ontoggle = () => fit()
+  return d
 }
 // Peek's (the island's finished card): the tabs shown open, and its box: the last answer in a line, then the top files,
 // all as text
@@ -1089,6 +1119,10 @@ function talkPage() {
   let convo: { turns: number; at: number; agent?: string; notes: ConvoNote[]; later: ConvoNote[] /* B14: other agents' asks, kept */; pull?: boolean /* the oldest of them next */; held?: string /* the tab whose held turn was read while it waits for its agent */; back?: boolean /* nothing said to that: waiting again */ } | undefined
   let held = '' // B11: the held turn's card keep or undo answers
   let engine: 'mac' | 'cloud' = 'cloud'
+  let liveCap: { cap?: number } | undefined // B13: Cloud live: its words in .t-heard as you say them
+  let liveMod: Promise<typeof import('./voiceCloudLive')> | undefined
+  let popups: PopupTalk[] = [] // B17: windows that wait: the newest first, its title and choices over the pill
+  const popEl = box.querySelector<HTMLElement>('.t-pop')!
   let smokeRun = false
   let ear = false // Settings › Voice › Sounds, not in Quiet: a chime as it listens, a tick as it sends
   const heardEl = box.querySelector<HTMLElement>('.t-heard')!
@@ -1268,6 +1302,11 @@ function talkPage() {
     if (c.mic === 'not-determined') say('macOS asks once: Laki hears what you say to an agent, and only while this pill shows red')
     else say(HINT)
     engine = c.speech ? 'mac' : 'cloud'
+    liveCap = !c.speech && c.live && bridge?.talkLiveChunk ? c.live : undefined
+    if (liveCap) liveMod ??= import('./voiceCloudLive') // loaded as the pill opens: the key's second press never waits on it
+    popups = (c.popups ?? []).filter(x => x.choices?.length || x.pick)
+    popEl.hidden = !popups.length
+    if (popups[0]) popEl.replaceChildren(el('b', popups[0].title || 'A window waits'), ...(popups[0].choices ?? popups[0].pick!.options.map(o => o.label)).map((l, n) => el('span', popups[0].compare && popups[0].choices?.length === 2 ? `${n ? 'right' : 'left'}: ${l}` : l, 't-pop-o')))
     smokeRun = !!c.smoke
     ear = !!c.earcons && !c.smoke
     convo = c.convo ? { turns: 0, at: Date.now(), notes: [], later: [] } : undefined
@@ -1299,6 +1338,10 @@ function talkPage() {
     if (!over) say(convo ? CONVO_HINT : HINT)
     let ep: Ep = {}
     let spoke: number | undefined // a conversation's: where this utterance's speech began (the silence before it isn't sent)
+    // B13: Cloud live (not in a conversation: each of its turns is short): its pieces written down as you talk, the words
+    // so far under the pill, its cap a recording's (voiceCloudLive.ts, the phone's and the window's); else one recording
+    let capNote = ''
+    const lv = stream && liveCap && !convo ? (await liveMod!).cloudLive(stream, { cap: liveCap.cap, call: (_m, p) => bridge!.talkLiveChunk!(p), on: (text, usd) => phase === 'rec' && ((heardEl.textContent = liveLine(text, usd, 90)), (heardEl.hidden = !text)), capped: usd => ((capNote = `Stopped at your limit a recording (${liveUsd(usd)})`), stopRec?.(true)) }) : undefined
     const ctx = stream && new AudioContext()
     const an = ctx?.createAnalyser()
     if (an && ctx && stream) (an.fftSize = 512), ctx.createMediaStreamSource(stream).connect(an)
@@ -1314,6 +1357,7 @@ function talkPage() {
       const l = levelOf(buf)
       an.getByteFrequencyData(freq)
       setLevel(l, l < FLAT ? undefined : bandsOf(freq, ctx!.sampleRate, an.fftSize))
+      lv?.level(l) // B13: where a piece ends
       if (l >= FLAT) loud = Date.now()
       if (convo) {
         if (ep.from !== undefined) spoke = ep.from
@@ -1324,7 +1368,7 @@ function talkPage() {
       if (q !== deaf) (deaf = q), say(q ? quietSay(device) : HINT, q)
     }, 60)
     if (smoke && convo) setTimeout(() => stopRec?.(true), 700) // the smoke's: an utterance, no mic
-    const r = stream && new MediaRecorder(stream)
+    const r = stream && !lv ? new MediaRecorder(stream) : undefined
     const chunks: Blob[] = []
     r?.addEventListener('dataavailable', e => chunks.push(e.data))
     r?.start()
@@ -1339,8 +1383,9 @@ function talkPage() {
         void ctx?.close()
         box.classList.remove('rec')
         setLevel(0)
-        if (!send) return convo ? next() : close()
-        if (Date.now() - at < VOICE_SHORT_MS && !convo) return void (say('Too short: say it, then press the key again', true), setTimeout(close, 1500))
+        if (!send) return void lv?.drop(), convo ? next() : close() // Esc: every piece called off
+        if (Date.now() - at < VOICE_SHORT_MS && !convo) return void (lv?.drop(), say('Too short: say it, then press the key again', true), setTimeout(close, 1500))
+        if (lv) return void lvHeard(lv, capNote)
         void heard(smoke ? 'smoke test' : undefined, r && new Blob(chunks, { type: r.mimeType }), spoke === undefined ? 0 : Math.max(0, spoke - at - 400))
       }
       if (r && r.state !== 'inactive') (r.onstop = done), r.stop()
@@ -1399,6 +1444,15 @@ function talkPage() {
       bridge?.talkListenStop(true)
     }
   }
+  // B13: Cloud live's end: the last piece's words (or the recording from a piece that failed) written down, then as said
+  async function lvHeard(lv: { stop: () => Promise<{ said: object }> }, note: string) {
+    phase = 'writing'
+    say(`${note ? `${note}. ` : ''}Writing it down…`)
+    const w = await lv.stop().then(x => bridge!.talkLiveText!(x.said), (e: Error) => ({ error: e.message, text: undefined }))
+    heardEl.hidden = true
+    if (w?.error) return void ((convo = undefined), say(w.error, true), setTimeout(close, 4000))
+    void heard(w?.text?.trim() || undefined, null)
+  }
   async function heard(given?: string, audio?: Blob | null, skip = 0) { // skip: ms of the recording before its speech
     phase = 'writing'
     say('Writing it down…')
@@ -1434,6 +1488,23 @@ function talkPage() {
       phase = 'card'
       if (heard.pick) return void (say(`${heard.card}: ${heard.pick} in 2 s · any key stops it`), (cardT = setTimeout(() => ((cardT = undefined), convo ? next() : close()), 1800))) // main answers at 2 s (HEARD_MS): a key after it can't stop it, so the pill's gone by then
       return void (say(`${heard.card}: ${heard.refuse ? `click to answer (${heard.refuse})` : `“${text}” isn't one of its choices`}`, true), after(3500))
+    }
+    // X32: "until 9:00, don't push": a rule for the night (guardAdd), never a message
+    if (guardOf(text) && bridge?.talkGuard) {
+      phase = 'answer'
+      const g = await bridge.talkGuard(text)
+      if (g?.error) return void (say(g.error, true), after(3500))
+      return void (say(`Until ${new Date(g.until!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: no ${g.pattern} without your word`), after(2500))
+    }
+    // B17: a window an agent opened that waits: a short pick among its choices answers it (popupAnswer), never a message
+    const pp = popups[0] && popupPick(text, popups[0]) // the one the pill shows
+    if (pp && bridge?.talkPopup) {
+      phase = 'answer'
+      const r = await bridge.talkPopup(pp.id, 'choice' in pp ? { choice: pp.choice } : { values: pp.values })
+      if (r?.error) return void (say(r.error, true), after(3500))
+      popups = popups.filter(x => x.id !== pp.id)
+      popEl.hidden = !popups.length
+      return void (say(`Picked: ${pp.label}`), after(1500))
     }
     // a spoken yes or no with an ask waiting (the pill's target's, else the newest): that ask's answer, not a message
     const yes = answers && spokenAnswer(text, lang)

@@ -120,3 +120,11 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
   Messages go to the first live claude/codex tab with `send({ whenIdle })`. Each starts with `prPrompt`: the
   `settings.prPrompts` text for ci, review or conflict, else `PR_PROMPTS` (`shared/types.ts`), `{{pr}}`, `{{url}}`,
   `{{base}}` filled in; the checks' logs or the threads follow. Info's send buttons use the same.
+
+**A PR's artifacts** (`daemon/prArtifacts.ts`): GitHub's reports on a commit, read when asked (Changes › *Artifacts*,
+`PrArtifacts.tsx`; `laki pr <ws> --artifacts`): `gh api repos/<o>/<r>/pulls/<n>/artifacts?per_page=20&commit_oid=<head>`
+(`--hostname` for GitHub Enterprise), kept a minute per PR and head, a failure not kept, a 404 (none, or a host without
+them) an empty list; a merge request (GitLab) has none. `generic` is Markdown, `embedded_html` HTML; a kind it doesn't
+know left out; a body past 2 MiB cut and marked. The window draws Markdown with `Markdown`, HTML as source, and
+*Preview* in an iframe sandboxed to `allow-scripts` (an opaque origin) with `sealed(…, true)`'s CSP: its own inline
+scripts, nothing from the network. Gate: `agent: 'own'` (its own workspace's PR).

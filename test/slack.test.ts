@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { WebSocketServer, type WebSocket } from 'ws'
@@ -246,6 +247,71 @@ test("M12, M14: a held turn's card in Slack has Keep alone, Undo the Mac's; a re
   dm('use vitest, not jest', ts)
   await until(async () => /use vitest, not jest/.test(await rig.screen(tab.id)), 'its agent has the words')
   await until(() => posts().some(c => c.body.text === 'Said no, with your words.'), 'said')
+})
+
+test("M15: an agent's file has a Slack thread of its own: words under it go to its tab, never to an open ask as its no", async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '150' } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage)), 'its folder')
+  const asker = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(w.id)), 'claude up'))!
+  const other = await rig.rpc('tabNew', { ws: w.id, preset: 'claude' })
+  const of = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  await until(async () => (await of(other.id)).status === 'idle', 'the second claude up')
+  await rig.rpc('send', { target: asker.id, text: 'perm bash :: npm test' })
+  const posts = () => s.of('chat.postMessage')
+  const ask = (await until(() => posts().find(c => /npm test/.test(c.body.text)), 'the ask'))!
+  const askTs = `${100 + posts().indexOf(ask) + 1}.0` // the fake's: one a post
+  const path = join(me.storage, 'shot.pdf')
+  writeFileSync(path, '%PDF-1.4 \0')
+  for (const tab of [asker.id, other.id]) await rig.rpc('phoneSend', { path, from: { ws: w.id, tab } })
+  const [one, two] = s.of('files.completeUploadExternal').map(c => c.body.thread_ts)
+  assert.equal(new Set([askTs, one, two]).size, 3, 'three threads')
+  const under = (text: string, thread: string) => s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text, ts: `${Date.now()}.0`, thread_ts: thread })
+  under('looks good, but move the button', two)
+  await until(async () => (await rig.screen(other.id)).includes('move the button'), "its own tab's")
+  under('and here a bigger font', one)
+  await until(() => posts().filter(c => /^_Sent to /.test(c.body.text)).length === 2, 'both sent')
+  assert.equal((await of(asker.id)).status, 'waiting', 'the ask still waits')
+  assert.ok(!posts().some(c => /^Said no/.test(c.body.text)))
+})
+
+test("M13: a voice clip in Slack is heard, shown back and goes as words, to the bot it names; no ffmpeg: said in the thread", async t => {
+  const s = await fakeSlack(t)
+  const or = await openrouter(t, [{ text: ' Reporter, what broke today? ' }, reply({ content: 'Nothing.' })])
+  const bin = mkdtempSync(join(tmpdir(), 'laki-ffmpeg-'))
+  t.after(() => rmSync(bin, { recursive: true, force: true }))
+  const ffmpeg = join(bin, 'ffmpeg')
+  writeFileSync(ffmpeg, '#!/bin/sh\ncat >/dev/null\nprintf "RIFF fake wav"\n', { mode: 0o755 })
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_AI_API: or.url, LAKI_FFMPEG: ffmpeg } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-sl' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  const dm = (o: object) => s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', ts: '5.0', ...o })
+  dm({ text: `pair ${code}` })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  await rig.rpc('botAdd', { name: 'Reporter' })
+  const clip = [{ name: 'audio_message.m4a', mimetype: 'audio/mp4', size: 9, url_private_download: s.files }]
+  dm({ subtype: 'file_share', text: '', ts: '6.0', files: clip })
+  const posts = () => s.of('chat.postMessage').map(c => c.body)
+  await until(() => posts().some(b => b.text === '*Reporter:* Nothing.' && b.thread_ts === '6.0'), 'its answer in the thread')
+  assert.ok(posts().some(b => b.text === '🎙 _Reporter, what broke today?_' && b.thread_ts === '6.0'))
+  assert.equal(or.hits[0].body.input_audio.format, 'wav')
+  const asked = JSON.stringify(or.hits[1].body.messages)
+  assert.ok(asked.includes('what broke today?') && !asked.includes('(a file:'))
+  rmSync(ffmpeg)
+  dm({ subtype: 'file_share', text: '', ts: '7.0', files: clip })
+  await until(() => posts().some(b => /^Not heard: this Mac has no ffmpeg/.test(b.text) && b.thread_ts === '7.0'), 'said so')
+  assert.equal(or.hits.length, 2)
+  assert.ok(!rig.out.includes(BOT) && !JSON.stringify(posts()).includes('xoxb-'))
 })
 
 test("laki phone send: a file into the workspace's Slack thread; a reply under it goes to that agent; without files:write it says which scope", async t => {

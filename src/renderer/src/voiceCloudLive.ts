@@ -6,7 +6,6 @@
 // livePieces, liveQueue). The whole is recorded too: after a piece that fails, or too many waiting, the recording goes from there to
 // its end as you stop (the daemon's voiceText joins it to the live words), so nothing said is lost nor paid for twice
 import { livePieces, speechSpan } from '../../shared/talk'
-import { api } from './api'
 import { base64, wavOf } from './text'
 import { pcmOf, RATE } from './voiceRec'
 
@@ -14,7 +13,11 @@ import { pcmOf, RATE } from './voiceRec'
 // pause: the quiet between, ms)
 export type LiveSaid = { text: string } | { audio: string; before?: string; over?: boolean; pause?: number }
 
-export function cloudLive(stream: MediaStream, o: { on: (text: string, usd: number) => void; cap?: number; capped?: (usd: number) => void }) {
+// call: how it reaches the daemon (B13: the talk key's pill, through main); unset: this window's own connection
+type Call = (method: 'voiceLiveChunk', p: { id: string; audio?: string; end?: true }) => Promise<{ text?: string; cost?: number }>
+const own: Call = async (m, p) => (await import('./api')).api.call(m, p)
+export function cloudLive(stream: MediaStream, o: { on: (text: string, usd: number) => void; cap?: number; capped?: (usd: number) => void; call?: Call }) {
+  const call = o.call ?? own
   const id = crypto.randomUUID()
   const recorder = () => {
     const r = new MediaRecorder(stream)
@@ -29,15 +32,15 @@ export function cloudLive(stream: MediaStream, o: { on: (text: string, usd: numb
   const live = livePieces<Blob>({
     ...o,
     rec: recorder,
-    cancel: () => void api.call('voiceLiveChunk', { id, end: true }).catch(() => undefined), // gone already, or the daemon is: nothing to call off
+    cancel: () => void call('voiceLiveChunk', { id, end: true }).catch(() => undefined), // gone already, or the daemon is: nothing to call off
     send: async p => {
       const rec = await p.blob
       if (!rec.size) return { quiet: 0 } // ended as it began: nothing to decode
       const pcm = await pcmOf(rec)
       const span = speechSpan(pcm, RATE)
       if (!span) return { quiet: ms(pcm.length) }
-      const r = await api.call('voiceLiveChunk', { id, audio: base64(wavOf(pcm.slice(...span), RATE)) })
-      return { text: r.text, cost: r.cost, before: ms(span[0]), after: ms(pcm.length - span[1]) }
+      const r = await call('voiceLiveChunk', { id, audio: base64(wavOf(pcm.slice(...span), RATE)) })
+      return { text: r.text ?? '', cost: r.cost, before: ms(span[0]), after: ms(pcm.length - span[1]) }
     },
   })
   return {

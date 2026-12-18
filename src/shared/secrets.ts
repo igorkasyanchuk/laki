@@ -114,3 +114,21 @@ export function diagRedact(t: string, homes: string[] = []) {
   s = s.replace(/^(\S+ (?:alert|notice) [^\n:]*: ).+$/gm, '$1••••')
   return s
 }
+// Broadcast mode (the renderer's broadcast.ts): what's covered on screen while you share it: secretsIn's spans, emails,
+// IP addresses (v4; v6 with a hex letter or ::) and the account's name in a home folder's path (/Users/<name>, /home/<name>).
+// Display only: the text itself is never changed. ponytail: shapes again: a host's bare name or a code with no shape stays
+const EMAIL = /(?<![\w.+-])[\w.+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z][A-Za-z0-9-]{0,62}\b/g // the last part has a letter: react@18.2.0 isn't one
+const IPV4 = /(?<![\w.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?![\w.]*\w)/g
+const IPV6 = /(?<![\w:])(?=[0-9a-f:]*(?:[a-f][0-9a-f:]*:|::))(?:[0-9a-f]{1,4}:){1,7}(?::|[0-9a-f]{1,4})(?:[0-9a-f]{0,4}:?){0,6}(?![\w:])/gi
+const HOME = /(?<![\w.~-])\/(?:Users|home)\/([^/\s'"`<>:]{1,64})/g
+export function privateSpans(text: string): SecretSpan[] {
+  if (text.length > 200_000) return [] // ponytail: past 200 KB not covered (one node that big is a file's text)
+  const out = secretsIn(text)
+  const free = (a: number, b: number) => !out.some(x => a < x.end && b > x.start)
+  const add = (kind: string, a: number, b: number) => b > a && free(a, b) && out.push({ kind, start: a, end: b })
+  for (const m of text.matchAll(EMAIL)) add('email', m.index!, m.index! + m[0].length)
+  for (const m of text.matchAll(IPV4)) if (m[0] !== '127.0.0.1' && m[0] !== '0.0.0.0') add('IP address', m.index!, m.index! + m[0].length)
+  for (const m of text.matchAll(IPV6)) if (m[0].split(':').filter(Boolean).length >= 3) add('IP address', m.index!, m.index! + m[0].length) // three groups at least: a::b and ::1 aren't one
+  for (const m of text.matchAll(HOME)) if (m[1] !== 'Shared') add('account name', m.index! + m[0].length - m[1].length, m.index! + m[0].length)
+  return out.sort((x, y) => x.start - y.start)
+}

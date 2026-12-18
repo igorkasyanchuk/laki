@@ -19,6 +19,7 @@ import { memoryFirst } from './agentCmd.ts'
 import { riskGate } from './phone.ts'
 import { followAhead, followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
 import { save } from './stateSave.ts'
+import { fenced, untrusted } from '../shared/fence.ts'
 import { widgetEvent } from './widgets.ts'
 // ---------- typing into agents, queue
 
@@ -111,7 +112,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     // its profile's Send into the running turn (claude, codex, on unless false: both read what's typed while they work): typed now,
     // unless it asks something, hit a limit, is waking, or has a queue (that goes first, in order)
     if (p.steer && r.status === 'running' && !r.limit && !woke && !tab.queue?.length && steerable(tab)) {
-      typeInto(s!, textFor(tab, p.text)) // not woke: its live session
+      typeInto(s!, textFor(tab, withSiblings(tab, p.text))) // not woke: its live session
       followOn(tab, p.follow)
       changed()
       return { tab: tab.id, sent: true, steered: true }
@@ -125,12 +126,28 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
       return { tab: tab.id, queued: tab.queue.length }
     }
   }
-  typeInto(s!, textFor(tab, noteFirst(tab, p.text))) // woken ones are running: queued above
+  typeInto(s!, textFor(tab, noteFirst(tab, withSiblings(tab, p.text)))) // woken ones are running: queued above
   promptTyped(tab, p.text)
   followOn(tab, p.follow)
   if (tracked(tab)) r.status = 'running'
   changed()
   return { tab: tab.id, sent: true }
+}
+// X42: two agents in one workspace: a message to one says which files another changed since its own last turn (that
+// one's last turn's files, turns.ts' changes, ended after this one's last message), fenced as data, so it reads them
+// again before it edits. One agent alone: nothing. ponytail: a turn still at work says nothing yet (its files come
+// with its end), and one typed into its terminal by hand isn't a turn of this one's
+const lastSent = new Map<string, number>() // a tab's last message typed in by Laki
+export function withSiblings(tab: Tab, text: string, now = Date.now()) {
+  if (!tracked(tab) || /^\s*[/!]/.test(text)) return text // a slash command or a ! shell line: never a word added (the next message says it)
+  const since = lastSent.get(tab.id)
+  lastSent.set(tab.id, now)
+  if (since === undefined) return text // its first: it reads the tree as it is
+  const others = state.tabs.filter(x => x.workspace === tab.workspace && x.id !== tab.id && x.kind === 'agent' && tracked(x))
+  const rows = others.flatMap(x => (c => (c && c.at > since ? c.files.slice(0, 20).map(f => ({ who: x.name, line: `${f.path} (+${f.add} −${f.del})` })) : []))(rtOf(x.id).changes))
+  if (!rows.length) return text
+  const who = [...new Set(rows.map(r => r.who))].join(', ')
+  return `${text}\n\n${untrusted(`Files ${who} (another agent here) changed since your last turn`)}\n${fenced(rows.map(r => r.line).join('\n'))}\nRead them again before you edit them.`
 }
 export const steerable = (tab: Tab) => (tab.preset === 'claude' || tab.preset === 'codex') && presetOf(tab)?.steer !== false
 // #4: laki send's modes, and the result says which happened: queue (the default: after its turn, now when it's idle),
@@ -184,7 +201,8 @@ export function deliver(id: string) {
   wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
   const note = r.noteDue
   inFlight.add(id)
-  void typeInto(s, textFor(tab, noteFirst(tab, msg))).then(ok => (inFlight.delete(id), ok || undelivered(tab, s, msg, note)))
+  const was = lastSent.get(id) // not typed in: its retry says the siblings' files again
+  void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msg)))).then(ok => (inFlight.delete(id), ok || (was === undefined ? lastSent.delete(id) : lastSent.set(id, was), undelivered(tab, s, msg, note))))
   promptTyped(tab, msg)
   r.status = 'running'
   changed()

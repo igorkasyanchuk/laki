@@ -8,11 +8,12 @@
 // 1–9 answer and Enter opens.
 import { haptic } from './haptic'
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { Ask, AskExplained, BotView, PopupView, Schedule, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
+import type { Ask, AskExplained, BotView, PopupView, Schedule, TabView, TempGuard, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { capSpent, capText } from '../../shared/types'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
-import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/ask'
+import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, optLabel } from '../../shared/ask'
+import { guardHits } from '../../shared/talk'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
@@ -42,6 +43,8 @@ export type NeedsApi = {
   answerFor?: (t: TabView, n: number, label: string) => Promise<unknown> // a group's choice, one tab at a time: its failure that tab's own
   pick: (t: TabView, pick: 'first' | 'last', say?: string) => void // a permission prompt with no menu read: Allow / Deny (say: why not)
   permission: (t: TabView) => boolean // its last wait said "permission" (the turn event's text)
+  guards?: TempGuard[] // X32: your rules for the night (the view's live ones)
+  guardRm?: (id: string) => void // its Clear rule
   review: (t: TabView) => void
   seen: (t: TabView) => void
   reply?: (t: TabView, text: string) => Promise<unknown> // a finished turn's Reply (R on its card): a message after its turn, as you stay where you are
@@ -513,6 +516,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const allow = waiting && !opts.length && api.permission(t)
   const stop = (e: MouseEvent) => (e.target as HTMLElement).closest('button') && e.stopPropagation() // a button's own click; the row's room around it opens the tab
   const why = useSayWhy(waiting ? t.ask : undefined, (n, label, say) => (n ? api.answer(t, n, label, say) : api.pick(t, 'last', say)), allow) // the note button, ⌥-click, a long press or N: No, and say why
+  const guard = waiting && t.ask && (allow || t.ask.tool) ? guardHits(api.guards, [t.ask.tool, t.ask.what, t.ask.question].filter(Boolean).join('\n'))[0] : undefined // X32
+  const no = guard && t.ask && opts.length ? denyOf(t.ask) : undefined
   const x = useExplain(t.id, waiting ? t.ask : undefined, api.explain && (() => api.explain!(t)), t.preset) // ? or E: what its command will do
   const key = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return // a button of its own has the key
@@ -590,6 +595,15 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {t.elicit && <div onClick={e => e.stopPropagation()}><ElicitStrip tab={t} compact /></div>}
           {!t.elicit && <div className="need-q">{t.secret ? `Asks for a secret: ${t.secret.label}${t.secret.saved ? " (kept: one click gives it)" : ""}` : t.ask?.question || (allow ? 'Asks for permission' : 'Waiting for you')}</div>}
           {t.held && <div className="muted small">Asked because it touches {t.held}</div>}
+          {guard && (
+            // X32: a rule of yours for the night holds this one: your call, never refused for you
+            <div className="need-guard" role="note" onClick={stop}>
+              <span className="grow">Until {clock(guard.until)} · {guard.note}</span>
+              <button type="button" className="on" onClick={() => (no ? api.answer(t, no.n, no.label, guard.note) : api.pick(t, 'last', guard.note))}>Deny with note</button>
+              <button type="button" onClick={() => (opts[0] ? api.answer(t, opts[0].n, opts[0].label) : api.pick(t, 'first'))}>Allow anyway</button>
+              {api.guardRm && <button type="button" className="link" onClick={() => api.guardRm!(guard.id)}>Clear rule</button>}
+            </div>
+          )}
           {err && <div className="need-err small">For all didn't answer this one: {err}</div>}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}
           {t.ask?.steps && api.keys && <AskSteps ask={t.ask} keys={d => api.keys!(t, d)} />}

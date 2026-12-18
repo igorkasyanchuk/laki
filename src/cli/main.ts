@@ -13,7 +13,7 @@ import { diagRedact } from '../shared/secrets.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { AI_BACKENDS, type BotTask, type BotView } from '../shared/types.ts'
+import { AI_BACKENDS, type BotTask, type BotView, type PrArtifact } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
@@ -114,7 +114,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last'].includes(a)) flags[k] = argv[++i] ?? '' // L2, L3: laki bot set's and laki bot chat's
   else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
-  else if (!textOnly && args[0] === 'phone' && a === '--caption') flags.caption = argv[++i] ?? '' // laki phone send's
+  else if (!textOnly && args[0] === 'phone' && (a === '--caption' || a === '--as')) flags[k] = argv[++i] ?? '' // laki phone send's
   else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover' || a === '--close')) flags[k] = true // F34, A46
   else if (!textOnly && ['preset', 'presets'].includes(args[0]) && ['--agent', '--args', '--account', '--env', '--system'].includes(a)) a === '--env' ? envs.push(argv[++i] ?? '') : (flags[k] = argv[++i] ?? '') // laki preset's only
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
@@ -1107,10 +1107,10 @@ async function main() {
       return out(c, `shown in Laki${c.open.length ? `: ${c.open.map((o: { label: string }) => o.label).join(', ')}` : ''}`)
     }
     case 'phone': {
-      // laki phone send <file> [--caption "…"]: a workspace's file to the user's phone (Telegram, Slack), answered there
-      if (rest[0] !== 'send' || !rest[1]) throw new Error('usage: laki phone send <file> [--caption "<words>"]')
+      // laki phone send <file> [--caption "…"] [--as photo|document]: a workspace's file to the user's phone (Telegram, Slack), answered there
+      if (rest[0] !== 'send' || !rest[1]) throw new Error('usage: laki phone send <file> [--caption "<words>"] [--as photo|document]')
       const at = resolve(rest[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'))
-      const r: { sent: string[]; name: string; failed?: string[]; note?: string } = await rpc('phoneSend', { path: existsSync(at) ? at : rest[1], caption: [flags.caption, ...rest.slice(2)].filter(x => typeof x === 'string' && x).join(' ') || undefined, from: caller() }, 400_000)
+      const r: { sent: string[]; name: string; failed?: string[]; note?: string } = await rpc('phoneSend', { path: existsSync(at) ? at : rest[1], caption: [flags.caption, ...rest.slice(2)].filter(x => typeof x === 'string' && x).join(' ') || undefined, as: flags.as, from: caller() }, 400_000)
       return out(r, `${r.name} sent to ${r.sent.join(' and ')}${r.failed?.length ? ` (not to ${r.failed.join('; ')})` : ''}${r.note ? `\n${r.note}` : ''}`)
     }
     case 'worker': {
@@ -1195,8 +1195,13 @@ async function main() {
       const ws = ref === '.' ? process.env.LAKI_WORKSPACE : ref
       if (ref === '.' && !ws) throw new Error(`laki ${cmd} .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace`)
       if (cmd === 'pr' && flags.detach && ws) return out(await rpc('prDetach', { ws }), `detached ${ws}'s PR: only related now`)
+      if (cmd === 'pr' && flags.artifacts && ws) {
+        // its PR's reports on GitHub (the head commit's): each one's name, kind and who, then its Markdown or HTML source
+        const r: { list: PrArtifact[]; head?: string; url: string } = await rpc('prArtifacts', { ws }, 60000)
+        return out(r, r.list.length ? r.list.map(a => `## ${a.name} (${a.kind}${a.by ? `, by ${a.by}` : ''}${a.at ? `, ${a.at}` : ''}${a.cut ? ', cut at 2 MiB' : ''})\n${a.body}`).join('\n\n') : `${r.url}: no artifacts on ${r.head ? `its head ${r.head.slice(0, 7)}` : 'it'}`)
+      }
       if (cmd === 'pr' && (flags.draft || flags.ready) && ws) return out(await rpc('prDraft', { ws, draft: !!flags.draft, from: caller() }, 60000), `${ws}'s PR is ${flags.draft ? 'a draft' : 'ready for review'}`)
-      if (!ws || !words.length) throw new Error(cmd === 'rename' ? 'usage: laki rename <ws|.> <name>' : 'usage: laki pr <ws|.> <url|number> | --detach | --draft | --ready')
+      if (!ws || !words.length) throw new Error(cmd === 'rename' ? 'usage: laki rename <ws|.> <name>' : 'usage: laki pr <ws|.> <url|number> | --detach | --draft | --ready | --artifacts')
       if (cmd === 'rename') await rpc('wsSet', { id: ws, name: words.join(' '), from: caller(), ...(flags.asked && { asked: true }) }) // an agent's: refused when you named it, unless you asked (--asked)
       else await rpc('prAttach', { ws, pr: words[0] }, 60000)
       return out({ ok: true }, cmd === 'rename' ? `renamed ${ws}` : `attached ${words[0]} to ${ws}`)
@@ -1249,7 +1254,16 @@ async function main() {
       if (!ws || !prompt) throw new Error('usage: laki consult <ws> [--preset claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"')
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
       const schema = schemaFlag()
-      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort'), ...(schema && { schema }) }, schema ? 1_240_000 : 620_000) // --schema: a follow-up may take a second turn
+      // X38: on a terminal, a line on stderr of what it does as it goes (consultProgress by a key of ours, every second);
+      // stdout stays the answer (or the JSON) alone, for pipes
+      const key = process.stderr.isTTY ? `cli-${crypto.randomUUID()}` /* another caller can't guess it */ : undefined
+      const t0 = Date.now()
+      const line = (s: string) => process.stderr.write(`\r\x1b[2K${s.slice(0, Math.max(20, (process.stderr.columns || 100) - 1))}`)
+      const tick = key ? setInterval(() => void rpc('consultProgress', { key }).then(
+        (x: { done?: true; step?: string; file?: string; files?: number; ms?: number }) => !x.done && line(`consulting ${str('preset') ?? 'claude'} · ${Math.round((x.ms ?? Date.now() - t0) / 1000)} s${x.files ? ` · ${x.files} file${x.files === 1 ? '' : 's'} read` : ''}${x.step && x.step !== 'starting' ? ` · ${x.step}${x.file ? ` ${x.file}` : ''}` : ''}`),
+        () => line(`consulting · ${Math.round((Date.now() - t0) / 1000)} s`), // an older daemon: its seconds alone
+      ), 1000) : undefined
+      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort'), ...(schema && { schema }), ...(key && { progressKey: key }) }, schema ? 1_240_000 : 620_000).finally(() => tick && (clearInterval(tick), process.stderr.write('\r\x1b[2K'))) // --schema: a follow-up may take a second turn
       if (schema && !Array.isArray(r.errors)) throw new Error("Laki's daemon is older than this laki: it doesn't know --schema (restart it: laki stop, then open Laki)")
       return schema ? jsonOut({ value: r.json, errors: r.errors ?? [], answer: r.answer, first: r.first }) : out(r, r.answer)
     }

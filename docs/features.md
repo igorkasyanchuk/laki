@@ -17,6 +17,9 @@ short version.
   (a button at the sidebar's head) lists every workspace across projects by when it last worked: Running, Today,
   Yesterday, Last 7 days, Last 30 days, Older. *Show › Workers* off keeps an orchestrator's workers out of the sidebar,
   counted on their lead's row. A turn running longer than you set (off by default) tells you once, with *Stop*.
+- **Thinking or working**: a tab thinking pulses slower than one running tools, in the bubbles, the menu bar's tip
+  (*2 working (1 thinking)*) and the Reader; a turn's card says *Thought for 12 s*. A second agent's new tab in a dirty
+  tree opens with a handoff draft (what changed, by file), and each agent hears which files the others changed since its last turn.
 - **Looping**: a Claude Code agent failing the same command with the same error (3 times in a row, or 5 in a turn)
   shows *looping ×n* on its row, in Needs you and on the Board, with *Nudge*, *Stop* and *Let it work*, and a phone push
   (Settings › Notifications › *An agent loops*).
@@ -141,6 +144,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **The whole command**: a command ask's card (Needs you, the Reader) shows the command as written, every line, and the
   folder it runs in, amber when that's outside the workspace; one too long to show says *cut short*.
 - **Deny with a note**: an ask's note button (or N) denies it and tells the agent what to do instead, in one go.
+- **A rule for now**: *Until 09:00, don't push* (⌘K › Temporary rule…, or said to the Talk pill) marks the asks it matches
+  till then: the card says *Until 09:00 · don't push* with *Deny with note*, *Allow anyway* and *Clear rule*.
 - **MCP tool asks**: when an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments a
   row each (`channel: #eng`), a long one folded till *Show all*, one with characters you wouldn't see marked.
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
@@ -182,6 +187,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Pi** (`pi`, Mario Zechner's pi-coding-agent): its model (`provider/id`) and thinking level, its turns, last answer and context from Laki's own extension (loaded by a flag; `~/.pi` is never written), its cost from its session files, its chat resumed after sleep or a restart, Laki's skills by `--skill`. No permission prompts and no MCP: Pi has neither.
 - **Antigravity** (Google's `agy`, Gemini CLI's successor) as the gemini agent: its model, effort and permission modes (`--mode`), its status from what it tells the terminal (OSC 7501), its chat resumed by the id it prints as it exits.
 - **Skills loaded**: a click on the status bar's context meter lists the skills a Claude Code or Codex chat loaded, in order; one opens its SKILL.md.
+- **What fills the context**: the context meter's *What fills it* (Claude Code): one bar and a row per part, the system
+  prompt and tools, skills, attachments, the conversation and what's free; Claude's own `/context` figures when it ran,
+  else an estimate, marked.
 - **Claude's own numbers**: Claude Code tabs pass Laki their status line, so the context meter knows the chat's real
   window and the plan limits come from Claude itself; your own status line still shows. Codex's plan limits come from
   Codex's own app server; each window shows its newest reading across an account's tabs. Costs count a chat's
@@ -245,6 +253,12 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself). *Send and next* (⌥⌘⏎, or Send ▾): sends, then opens the next tab that needs you; in an agent's terminal it presses ⏎ and moves on.
 - **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
   link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
+- **Drag a workspace onto a prompt**: its sidebar row dropped on the Reader's box puts in its `@` mention (the box lights
+  up); a PR's chip drags its link, an artifact's card its file.
+- **Run in background**: *Run in background (⌃B)* in the Reader while Claude Code runs a shell command: the turn ends,
+  the command goes on under *Background · n*.
+- **Continue after sleep**: a turn left quiet by the Mac's sleep gets one *Continue* offer in the Reader; nothing is sent
+  unless you click.
 - **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
   (a drag) and grows taller by its corner; a double click zooms in, or fits it again, as *Fit* does. A picture opened big
   (Artifacts, the Reader, Laki AI, a terminal link) zooms the same way, a scroll moving it.
@@ -267,6 +281,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
   ends, one notification and card sum up what waits, finished and failed.
 - **Recording mode**: mark workspaces or projects *Private*; Recording mode (⌘K, the menu bar) hides them everywhere,
   notifications and phone pushes too, while they keep running.
+- **Broadcast mode**: keys, tokens, emails, IP addresses and your account name covered wherever Laki draws them (chats,
+  the prompt box as you type, file previews, Settings) while you share; the agent and Copy get the real text. ⌘K, the
+  menu bar, Settings › Notifications; on with a share.
 - **Wait for background work** (Settings › Notifications, off by default): a Claude Code turn that ends while its
   background shells or tasks still run says *Working in the background*; its done (notification, sound, phone push,
   Needs you, the Dock count) comes once they end, or 20 minutes on. A failed turn or a limit tells you at once.
@@ -311,6 +328,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   each with its workspace, port, name and process; a click opens it there.
 - **Hidden browser pages**: an optional memory budget unloads the oldest Browsers page you aren't on; it never touches one playing,
   downloading, being inspected, or with typing or form edits. A page that plays sound shows a speaker on its row: a click mutes just it. A site behind a password asks in a card over the page (the Preview too), and a page's `prompt()` in the same kind of card.
+- **Lend a Browsers tab to an agent**: *Lend to agent* on a Browsers page hands that tab, signed in as you, to one
+  workspace's `laki browser` (its site only, the risky-step check as ever); a row says who uses it, with *Take back*.
 
 ## PRs and review
 
@@ -329,6 +348,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   number, and a right click on the PR in the status bar copies its link or `#number`. GitLab too, through `glab`: a
   merge request's state, its pipeline as checks, Ship, merge, approve, close, draft and issues, its discussion threads
   (read, *Reply…*, *Resolve*) and *Fix failing CI* with its failed jobs' logs (not yet the other PR switches).
+- **A PR's artifacts**: Changes › *Artifacts*: the reports GitHub keeps on the PR's head commit (an audit, a test
+  summary), Markdown drawn, HTML as source with a sandboxed *Preview*; agents read them with `laki pr . --artifacts`.
 - **Side panel**: the issue (or PR) a workspace was started from, its comments and pictures, with *Comment* as you and *Send to the agent*; a *Canvas* of screens an agent drew (`laki canvas`), real HTML at real sizes side by side, to pan, zoom, use live or keep as an artifact; files (Markdown rendered, Mermaid diagrams too, with an outline of its headings; a changed HTML file as a page; CSV as a table you can edit, an Excel workbook's sheets as tables, a SQLite database's tables, rows, schema and a read-only query), the diff (the branch's or only what isn't committed; against another base branch, picked there; one column or two side by side; *Hide whitespace* (`git diff -w`, kept per project, ⌘K too: a whitespace-only file reads *whitespace only*); generated files (lock files, `linguist-generated` in `.gitattributes`) folded to a row with *Show*, *Show generated* or ⌘K for all; files as a list or a tree by folder; comment on a line; images before and after;
   a Viewed box per file, the same as GitHub's; revert a hunk, picked lines or a whole file, with Undo), the branch's commits (pushed or not, each one's diff), review threads (*Reply…*, *Resolve*, *Fixed in <commit>* and *Unresolve*, as you on GitHub), and a preview of the dev
   server that sends screenshots to the agent, and a design mode: pick an element (⌥⌘P), say what to change, and its

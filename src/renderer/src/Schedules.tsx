@@ -27,6 +27,7 @@ export type SchedulesApi = {
   testCheck?(s: { id?: string; project: string; check: string }): Promise<CheckTest> // W18: Test check (scheduleTestCheck) tried instead
   trust?(id: string, hash?: string): Promise<{ hash: string; check: string; moved: string[]; files: { path: string; text: string }[] }> // Check first: its changed files looked at, then (the hash) trusted and on again; none: a daemon before it
   open(ws: string, tab?: string): void
+  openRun?(id: string): void // W25: a workflow run, on the Workflows page
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
   flows?: () => Promise<WorkflowItem[]> // Workflows on: a task may run one instead of a prompt
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
@@ -1144,6 +1145,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       </button>
                     )}
                     {r.held && <span className="tag">{r.skipped ? 'day limit' : 'fork'}</span>}
+                    {r.active && api.openRun && (
+                      <button type="button" className="link small" data-tip="The run still going, that this one waited for" onClick={e => (e.stopPropagation(), api.openRun!(r.active!))} onKeyDown={e => e.stopPropagation()}>
+                        Open run
+                      </button>
+                    )}
                     {r.check && (
                       <button type="button" className="link small" aria-expanded={shown1 === r.id} onClick={e => (e.stopPropagation(), setShown1(x => (x === r.id ? undefined : r.id)))} onKeyDown={e => e.stopPropagation()}>
                         Check

@@ -1,11 +1,12 @@
 // The floating bubbles and the island's cards (E3, out of App.tsx): what main shows while Laki isn't in front
-import { type MutableRefObject, useEffect, useMemo, useState } from 'react'
-import { aiOn, earconsOn, type Project, type TabView, type View, voiceRecords, type WorkspaceView } from '../../shared/types'
+import { type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { aiOn, earconsOn, liveEngineOf, liveOn, type Project, type TabView, type View, voiceRecords, type WorkspaceView } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import { emojiOf } from '../../shared/icons'
 import { floatChip, flowChip } from '../../shared/island'
 import { flowWaits, popupWaits } from '../../shared/nextStep'
-import { peekOf, plainCards } from '../../shared/tray'
+import { peekOf, plainCards, type TurnThought, turnThought } from '../../shared/tray'
+import { api } from './api'
 import { bridge } from './api'
 import { wsName } from './appCtx'
 import { hc } from './clock'
@@ -37,7 +38,27 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
   // the island's cards (floaterAt notch) and the reply window: the agent, since when it needs you, its menu, its last
   // answer and how long its turn took (runs: each tab's last turn start, as the view gave it while it ran)
   for (const t of view?.tabs ?? []) if (t.runAt) turnAt.current[t.id] = t.runAt
-  const islandOf = (t: TabView) => ({ ...(t.done && (p => p && { peek: p })(peekOf(t.last, t.changes, peekHidden(view?.workspaces.find(w => w.id === t.workspace)?.project ?? ''), plainCards(view?.settings)))), agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
+  // B18: a claude turn's thinking, read once its turn ends, on this Mac's window alone (its bubbles), while Settings ›
+  // Show thinking is on: never the view, a push or the menu bar
+  const thinkOn = !!bridge && fs?.thinking !== false
+  const [thoughts, setThoughts] = useState<Record<string, TurnThought & { at: number }>>({})
+  const asked = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!thinkOn) return
+    for (const t of view?.tabs ?? []) {
+      if (t.kind !== 'agent' || t.preset !== 'claude' || t.status !== 'idle' || !t.last || !t.runAt || asked.current.get(t.id) === `${t.runAt}:${t.last.length}`) continue // its last answer grown: read again
+      const at = t.runAt
+      asked.current.set(t.id, `${at}:${t.last.length}`)
+      void api.call<{ said?: { who: string; text: string; took?: number }[] }>('chatRead', { tab: t.id, think: true, n: 60 }).then(
+        r => (x => x && setThoughts(o => ({ ...o, [t.id]: { ...x, at } })))(turnThought(r.said ?? [])),
+        (e: Error) => console.debug(`the bubble's thinking for ${t.id}: ${e.message}`), // a bubble without its chip: nothing to tell
+      )
+    }
+  }, [view?.tabs, thinkOn])
+  // B15, X41: a working one's phase, and its workflow's next ask, answerable now
+  const phaseNext = (t: TabView) => (t.status !== 'running' ? {} : { ...(t.phase && { phase: t.phase }), ...((f => f?.next && { next: { run: f.id, ...f.next } })(view?.flows?.find(f => f.wait?.kind === 'agent' && f.wait.tab === t.id))) })
+  const thoughtOf = (t: TabView) => (x => (thinkOn && x && x.at === t.runAt && t.status === 'idle' ? { thought: { s: x.s, text: x.text } } : {}))(thoughts[t.id])
+  const islandOf = (t: TabView) => ({ ...(t.done && (p => p && { peek: p })(peekOf(t.last, t.changes, peekHidden(view?.workspaces.find(w => w.id === t.workspace)?.project ?? ''), plainCards(view?.settings)))), agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }), ...thoughtOf(t) })
   const talkOn = fs?.talkOn === true && fs?.voice?.on !== false && (voiceRecords(fs?.voice) || fs?.voice?.talkEngine === 'mac') // Q2: the talk key: its pill needs the cloud engine, or this Mac's (Laki Speech)
   // Settings' Recent sessions too: the workspaces whose agent worked last, one bubble each, after the ones at work
   // (finished ones you haven't seen first, then by when; one idle longer than floaterRecentHours drops out)
@@ -59,7 +80,7 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
       const t = ag.find(t => t.status === 'waiting') ?? ag.find(t => t.status === 'running')
       const last = t && (t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') : t.last && `Its last turn: ${t.last}`) // working: what it said the turn before
       const p = t && asks.find(x => x.tab && ag.some(y => y.id === x.tab)) // B16: a window of its agent's that waits: a chip under its circle
-      return t ? [{ tab: t.id, ...(p && { popup: { id: p.id, title: p.title } }), name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
+      return t ? [{ tab: t.id, ...(p && { popup: { id: p.id, title: p.title, ...(p.choices && { choices: p.choices }), ...(p.compare && { compare: true }), ...(p.pick && { pick: p.pick }) } }), name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', ...phaseNext(t), color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
     }).sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
     const workingWs = new Set(atWork.map(f => tabById.get(f.tab)?.workspace).filter(Boolean))
     const freshDone = (t: TabView) => t.done && !isStale(t, staleMin)
@@ -76,8 +97,8 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
     const floats = fs?.floater === false ? [] : pool // the talk pill's are the same, with the bubbles off too
     const quietNow = (view?.dnd?.until ?? 0) > Date.now()
     const optsBase = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
-      menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(voiceRecords(fs?.voice) && { cloudVoice: true }),
-      ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), ...(aiOn(fs) && hasCap(view, 'ask.explain') && { explain: true }), ...((c => c && { flow: c })(flowChip(view?.flows, view ? flowWaits(view) : []))), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.floaterFollow === true && { follow: true }), ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(typeof fs?.notchWidth === 'number' && { notchWidth: fs.notchWidth }), ...(fs?.hideFloats === true && { hide: true }), ...(fs?.autoRecording === true && { autoRec: true }), ...((c => c && { cycle: c })(hc().hourCycle)) /* the cards' times (ask.ts) */,
+      menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(voiceRecords(fs?.voice) && { cloudVoice: true }), ...(talkOn && liveOn(fs?.voice, false) && liveEngineOf(fs?.voice) === 'cloud' && { talkLive: { ...(fs?.voice?.maxUtteranceUsd !== undefined && { cap: fs.voice.maxUtteranceUsd }) } }),
+      ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), ...(aiOn(fs) && hasCap(view, 'ask.explain') && { explain: true }), ...((c => c && { flow: c })(flowChip(view?.flows, view ? flowWaits(view) : []))), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.floaterFollow === true && { follow: true }), ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(typeof fs?.notchWidth === 'number' && { notchWidth: fs.notchWidth }), ...(fs?.hideFloats === true && { hide: true }), ...(fs?.autoRecording === true && { autoRec: true }), ...(fs?.broadcast === true && { bc: true }), ...((c => c && { cycle: c })(hc().hourCycle)) /* the cards' times (ask.ts) */,
       ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
       ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
       ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !quietNow && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }), ...(talkOn && earconsOn(fs, quietNow) && { earcons: true }),

@@ -28,6 +28,35 @@ test('Q8 stateOf: blocked over waiting over working over idle; muted, archived a
   assert.equal(stateOf(view([tab({ status: 'running' })], [{ id: 'w1', archived: true }]), now).state, 'idle')
 })
 
+test("B15: a thinking screen is the thinking phase, a tool's (grep, a command) is working; the tray counts it, its tip says so, never its words", async () => {
+  const { busyPhase } = await import('../src/shared/screens.ts')
+  const { readFileSync } = await import('node:fs')
+  const foot = '\n────\n❯ \n────\n  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt'
+  assert.equal(busyPhase(readFileSync(new URL('./fixtures/screens/claude-busy-2.1.340.txt', import.meta.url), 'utf8'), 'claude'), 'thinking')
+  assert.equal(busyPhase(`⏺ I'll look for the config.\n\n✶ Pondering… (12s · ↓ 1.2k tokens · thinking)${foot}`, 'claude'), 'thinking')
+  assert.equal(busyPhase(`⏺ Bash(grep -rn "secret: hunter2" src)\n  ⎿  Running…\n\n✶ Pondering… (14s · ↓ 1.3k tokens)${foot}`, 'claude'), undefined, 'a command runs')
+  assert.equal(busyPhase(`⏺ Search(pattern: "thinking")\n\n· Searching… (3s · ↑ 20 tokens)${foot}`, 'claude'), undefined, 'the word in a tool call is not the phase')
+  assert.equal(busyPhase('✶ Pondering… (12s · thinking)\n❯ ', 'claude'), undefined, 'not at work: no esc to interrupt')
+  assert.equal(busyPhase('⠋ - Thinking - s1 - grok\nhi', 'grok'), 'thinking')
+  assert.equal(busyPhase('⠋ - Running - s1 - grok\nhi', 'grok'), undefined)
+  assert.equal(busyPhase('• Working (5s • esc to interrupt)', 'codex'), undefined)
+  const now = 1_000_000
+  const i = stateOf(view([tab({ status: 'running', phase: 'thinking' }), tab({ status: 'running' }), tab({ status: 'idle', phase: 'thinking' })]), now)
+  assert.deepEqual(i, { state: 'working', needs: 0, working: 2, blocked: 0, thinking: 1 })
+  assert.equal(trayTip(i), 'Laki: 2 working (1 thinking)')
+})
+
+test("B18: a finished turn's thinking for the bubble's chip: how long and what, from your last message on; a push and the peek never have it", async () => {
+  const { turnThought, peekOf } = await import('../src/shared/tray.ts')
+  const { pushText } = await import('../src/daemon/push.ts')
+  const said = [{ who: 'you', text: 'old' }, { who: 'think', text: 'an old thought', took: 9000 }, { who: 'agent', text: 'old answer' }, { who: 'you', text: 'fix the test' }, { who: 'think', text: 'It fails on a null.', took: 30_400 }, { who: 'tool', text: 'Read a.ts' }, { who: 'think', text: 'Guard it.', took: 9_600 }, { who: 'agent', text: 'Fixed.' }]
+  assert.deepEqual(turnThought(said), { s: 40, text: 'It fails on a null.\n\nGuard it.' })
+  assert.equal(turnThought(said.slice(0, 4)), undefined, 'none this turn')
+  const last = 'Fixed.' // the view's t.last: the answer alone (chatRead without think)
+  const p = pushText({ event: 'done', workspace: 'w', tab: 't', agent: 'claude', question: last })
+  assert.ok(!p.text.includes('null') && !JSON.stringify(peekOf(last, undefined)).includes('null'))
+})
+
 test('Q8 its words: the tooltip and the title', () => {
   assert.equal(trayTip({ needs: 2, working: 3, blocked: 0 }), 'Laki: 2 need you, 3 working')
   assert.equal(trayTip({ needs: 1, working: 0, blocked: 1 }), 'Laki: 1 needs you, 1 blocked')

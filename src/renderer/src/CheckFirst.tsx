@@ -9,6 +9,7 @@ const codeSays = (c?: number | 'timeout') => (c === undefined ? '' : c === 'time
 
 export function CheckFirst({ id, project, check, prompt, kind, set, test, onTrust }: { id?: string; project: string; check: string; prompt: string; kind: 'agent' | 'workflow' | 'bot'; set: (o: { check?: string; prompt?: string }) => void; test?: (o: { id?: string; project: string; check: string }) => Promise<CheckTest>; onTrust?: () => void }) {
   const [tried, setTried] = useState<'busy' | CheckTest>()
+  const [copied, setCopied] = useState(false)
   const n = useRef(0) // an answer for a script changed since isn't shown
   useEffect(() => (n.current++, setTried(undefined)), [check, project, id])
   const go = () => {
@@ -45,7 +46,8 @@ export function CheckFirst({ id, project, check, prompt, kind, set, test, onTrus
       {typed && (
         <div className="schedule-preview muted">
           <span>
-            What it prints is {'{{check.output}}'} in {kind === 'workflow' ? 'the task, {{check_output}} in the workflow’s blocks' : kind === 'bot' ? 'what the bot is asked' : 'the prompt'}
+            What it prints is <code>{'{{check.output}}'}</code> in {kind === 'workflow' ? 'the workflow’s blocks (or {{check_output}}): ' : kind === 'bot' ? 'what the bot is asked' : 'the prompt'}
+            {kind === 'workflow' && <button type="button" className="link small" data-tip="Copies it: paste it into a block's prompt" onClick={() => void navigator.clipboard.writeText('{{check.output}}').then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy'}</button>}
             {prompt.includes('{{check.output}}') || kind === 'workflow' ? '' : <> (it isn't there yet: <button type="button" className="link small" onClick={() => set({ prompt: `${prompt.trimEnd()}${prompt.trim() ? '\n\n' : ''}{{check.output}}` })}>Add it</button>)</>}. Nothing printed, or exit 78: {kind === 'workflow' ? 'no run' : kind === 'bot' ? 'the bot isn’t woken' : 'no agent starts'}.
           </span>
         </div>

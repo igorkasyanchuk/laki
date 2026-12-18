@@ -135,6 +135,13 @@ tab's queue (behind your turn, over a spend cap) each tick moves `since` on (a p
 claude and codex tick every second; a change dated by `Session.lastOutput`) while `tabStatus` says running: `nudge` (core's `send`, not
 `whenIdle`, `NUDGE`'s words, `nudged`), then a stuck with `STALLED` (Nudge again, Try again: Esc then the block anew,
 Skip it: next with an empty answer, Stop the run last) and the wait's `tab`, whose turn's end `turnEnds` still takes.
+W23: the clock waits (`quiet` set to now) while its screen says it thinks (shared/screens.ts `busyPhase`: claude's spinner
+line, grok's title) or it sums up its chat (`rtOf().compacting`, or `COMPACTING` on its last lines while busy): no nudge lands
+mid-thought. W24: the Mac asleep is nobody's time (flowSleep.ts: naps from presence's `slept` and late ticks with no CPU,
+`awake`): taken off the stall clock, `usedOf` and `sample`'s `spent`, a "Mac slept Nm" line in the run's log. X41: an
+agent block whose next way is a fixed, harmless ask (shared/workflow.ts `nextAsk`) can be answered early (`flowPreAnswer`,
+`r.pre`; `FlowView.next`, the bubble's › and its menu): used as the ask comes with the same question (`work`'s ask case),
+dropped when the run enters another block (`enter`), taken back with `clear`.
 Retries (`retry` 1-`RETRY_MAX`
 on `RETRY_KINDS`, a run block's `retryOn` exit codes): `leave` hands a bad exit with tries left to `retry`, which keeps the count
 in `r.tries` (cleared when the block is entered anew, not on a try), decides `retry`, says it, and waits

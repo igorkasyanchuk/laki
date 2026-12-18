@@ -151,3 +151,50 @@ test('R61: a slow answer comes whole past any limit of fetch; its own limit says
   assert.equal(await run("const c = new AbortController(); setTimeout(() => c.abort(new Error('my own end')), 200); await rpc('alertShow', {}, 5000, c.signal).catch(e => console.log(e.message))"), 'my own end')
   await until(() => closed.includes('tabConsult') && closed.includes('alertShow'), 'their sockets closed')
 })
+
+// X38: a consult at work, as it goes: consult.progress to the windows (its files, a path each, never what's in them),
+// laki consult's line by its key, Info's live row and Stop; stdout the answer alone; an agent that says nothing: its seconds
+test('X38: a consult says what it reads as it goes; stdout stays the answer; Stop ends it', async t => {
+  const rig = await fresh(t, { env: KEY })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'shell', name: 'one' })
+  for (const f of ['a.ts', 'b.ts', 'c.ts']) writeFileSync(join(ws.path, f), `secret: ghp_${'x1Y2'.repeat(9)}\n`)
+  const c = await rig.connect()
+  t.after(() => c.close())
+  const key = 'k-test-1'
+  const asked = rig.rpc('tabConsult', { ws: ws.id, prompt: 'files a.ts b.ts c.ts', progressKey: key })
+  const mid = await until(async () => (x => x.files >= 1 && x)(await rig.rpc('consultProgress', { key })), 'a file read')
+  assert.equal(mid.step, 'Read')
+  const live = (await rig.rpc('consultList', { ws: ws.id }))[0]
+  assert.deepEqual([live.live, live.files >= 1, /^Read [abc]\.ts$/.test(live.step)], [true, true, true])
+  const r = await asked
+  assert.equal(r.answer, 'Read 3 files.')
+  assert.deepEqual(await rig.rpc('consultProgress', { key }), { done: true })
+  const ev = c.events.filter((e: any) => e.ev === 'consult.progress' && e.ws === ws.id)
+  assert.ok(ev.some((e: any) => e.file === 'c.ts'), JSON.stringify(ev))
+  assert.ok(!JSON.stringify(ev).includes('ghp_'), 'a path, never what is in it')
+  assert.equal((await rig.rpc('consultList', { ws: ws.id }))[0].live, undefined, 'kept as done')
+
+  // laki consult in a pipe: stdout the answer alone
+  const out = await rig.cli('consult', ws.id, 'files a.ts')
+  assert.equal(out.out, 'Read 1 files.\n', out.err)
+
+  // Stop: the one at work ends, kept as stopped
+  const slow = rig.rpc('tabConsult', { ws: ws.id, prompt: 'slow down' }).catch((e: Error) => e)
+  const id = (await until(async () => (await rig.rpc('consultList', { ws: ws.id })).find((x: any) => x.live), 'at work')).id
+  await assert.rejects(rig.rpc('consultStop', { id, from: { ws: ws.id, tab: (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id } }), /stop a consult/)
+  await rig.rpc('consultStop', { id })
+  assert.ok((await slow) instanceof Error)
+  assert.equal((await rig.rpc('consultList', { ws: ws.id })).find((x: any) => x.id === id).error, 'stopped')
+})
+
+test('X38 stepsOf: claude tool calls by their path in the folder; codex items; anything else none', async () => {
+  const { stepsOf } = await import('../src/daemon/ai.ts')
+  const tool = (name: string, input: object) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'hm' }, { type: 'tool_use', name, input }] } })
+  assert.deepEqual(stepsOf(tool('Read', { file_path: '/w/src/a.ts' }), 'claude', '/w'), [{ step: 'Read', file: 'src/a.ts' }])
+  assert.deepEqual(stepsOf(tool('Read', { file_path: '/etc/hosts' }), 'claude', '/w'), [{ step: 'Read', file: 'hosts' }], 'outside: its name alone')
+  assert.deepEqual(stepsOf(tool('Grep', { pattern: 'TODO' }), 'claude', '/w'), [{ step: 'Grep', file: 'TODO' }])
+  assert.deepEqual(stepsOf(JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'cat .env' } }), 'codex'), [{ step: 'reading' }], 'a command: never its words')
+  assert.deepEqual(stepsOf('not json', 'claude'), [])
+  assert.deepEqual(stepsOf(JSON.stringify({ type: 'result', result: 'x' }), 'claude'), [])
+})

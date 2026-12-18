@@ -3,7 +3,8 @@
 // sign-in, at most every 5 minutes (usage.ts); Settings › Appearance picks the agents. Under them, today's tokens and
 // their ≈ cost at API prices (the daemon's meters, View.today); and the words a tab's context and usage are said in.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, Page, ScrollEdge, act } from './ui'
+import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, type MenuItem, Page, ScrollEdge, act } from './ui'
+import type { CtxParts } from '../../shared/types'
 import { ago as agoOf } from './Info'
 import { FORECAST_WARN } from '../../shared/forecast'
 import { median, type ModelScore, type ScoreDay, scoresOf } from '../../shared/scores'
@@ -36,6 +37,19 @@ export const levelWord = (p: number) => ({ high: 'nearly full', mid: 'filling up
 // a tab's context (142K of 200K tokens · 71%) and what its chat used (≈ $0.42 · 1.2M tokens)
 export const tokensText = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${n}`)
 export const ctxPct = (c: { used: number; max: number }) => Math.min(100, Math.round((c.used / c.max) * 100))
+// what fills a claude tab's context (the meter's menu, contextParts): one bar of marks (the free part ░) and a row each
+const CTX_MARKS = ['■', '▓', '▒', '▪', '◆', '●', '▲', '◇', '◼']
+export function ctxItems(p: CtxParts): MenuItem[] {
+  const rows = [...p.parts.filter(x => x.tokens > 0), { name: 'Free', tokens: Math.max(0, p.max - p.used) }]
+  const mark = (i: number) => (i === rows.length - 1 ? '░' : CTX_MARKS[i % CTX_MARKS.length])
+  const bar = rows.map((r, i) => mark(i).repeat(Math.round((r.tokens / p.max) * 32))).join('')
+  const when = p.at ? new Date(p.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+  return [
+    { head: `Context · ${ctxText(p)}${p.est ? ' · estimated' : when ? ` · /context's, at ${when}` : ''}` },
+    { label: bar || '░', mono: true, run: () => {} },
+    ...rows.map((r, i) => ({ label: r.name, mark: <span className="ctx-mark" aria-hidden>{mark(i)}</span>, hint: `${tokensText(r.tokens)} · ${Math.round((r.tokens / p.max) * 100)}%`, run: () => {} })),
+  ]
+}
 export const ctxText = (c: { used: number; max: number }) => `${tokensText(c.used)} of ${tokensText(c.max)} tokens · ${ctxPct(c)}%`
 export const usageText = (u: { tokens: number; cost?: number }) => `${u.cost !== undefined ? `≈ $${u.cost.toFixed(2)} · ` : ''}${tokensText(u.tokens)} tokens`
 // the ring's: the shortest window, which usage.ts lists first (Claude's 5-hour, Codex's primary)

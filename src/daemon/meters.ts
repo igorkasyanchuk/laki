@@ -893,6 +893,8 @@ export async function skillOpen(p: { tab?: unknown; name?: unknown }) {
   await openPath(f, 'editor', ws?.project)
   return { path: f }
 }
+// the transcript a tab's meter reads, this chat's (contextParts.ts' breakdown)
+export const meterFile = (t: Tab) => (f => (f?.endsWith(`${t.resumeId}.jsonl`) ? f : t.preset === 'claude' && t.resumeId ? transcriptOf('claude', accountNamed(t.account)?.dir ?? homeDir('claude'), t.resumeId) : undefined))(meters.get(t.id)?.file) // not read yet (only its status line said): looked for
 export function meterView(t: Tab): Pick<TabView, 'context' | 'usage' | 'plan' | 'background' | 'retry' | 'skills' | 'goal'> {
   const r = meters.get(t.id)
   const m = r?.file?.endsWith(`${t.resumeId}.jsonl`) ? r.m : undefined // another chat's (a /clear): until this one's is read

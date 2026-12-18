@@ -1539,8 +1539,10 @@ export const wholePage = (s: string) => /^\s*(<!doctype html|<html[\s>])/i.test(
 // the page with a CSP first in its head: nothing loaded (no fetch, no picture, no font from the web) but what it holds;
 // the frame's sandbox runs no script; a link opens a new window (the base's target), a popup the sandbox blocks: none
 // followed. The parser puts a <meta> after a doctype or <html> in a head
-export const sealed = (s: string) =>
-  s.replace(/http-equiv\s*=\s*(["']?)refresh\1/gi, 'data-refresh').replace(/(<(?:a|area|form)\b[^>]*?\s)target\s*=/gi, '$1data-target=').replace(/<!doctype html[^>]*>|<html[^>]*>|<head[^>]*>/i, m => `${m}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><base target="_blank">`)
+// scripts: its own inline scripts run too (a PR artifact's report draws itself), still nothing from the network, in a frame
+// sandboxed to allow-scripts alone (an opaque origin)
+export const sealed = (s: string, scripts = false) =>
+  s.replace(/http-equiv\s*=\s*(["']?)refresh\1/gi, 'data-refresh').replace(/(<(?:a|area|form)\b[^>]*?\s)target\s*=/gi, '$1data-target=').replace(/<!doctype html[^>]*>|<html[^>]*>|<head[^>]*>/i, m => `${m}<meta http-equiv="Content-Security-Policy" content="default-src 'none';${scripts ? " script-src 'unsafe-inline';" : ''} style-src 'unsafe-inline'; img-src data:; font-src data:"><base target="_blank">`)
 
 // #8: a file's path as an agent writes it: src/app.ts, ./a/b.md, src/app.ts:42 (:42:7), src/app.ts#L42, an absolute
 // one (/Users/me/app/src/a.ts: the Reader maps it into the workspace); a bare name only with an extension (app.ts).

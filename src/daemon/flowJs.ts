@@ -55,7 +55,8 @@ async function asked(m: Ask): Promise<boolean> {
   if (jsW !== me) throw new Error('its worker ended') // meanwhile (another's overrun)
   const id = ++jsN
   return new Promise<boolean>((ok, no) => {
-    const t = setTimeout(() => (no(new Error('Script execution timed out after 200ms')), me.waits.delete(id), jsW === me && (jsW = undefined), void me.w.terminate()), JS_KILL) // the next call: a new worker, never this one ending
+    const t = setTimeout(() => (no(new Error('Script execution timed out after 200ms')), me.waits.delete(id), jsW === me && (jsW = undefined), void me.w.terminate()), JS_KILL)
+    t.unref() // W22: never what keeps the daemon (or a test) up // the next call: a new worker, never this one ending
     me.waits.set(id, { ok: v => (clearTimeout(t), ok(v)), no: e => (clearTimeout(t), no(e)) })
     me.w.postMessage({ id, ...m })
   })

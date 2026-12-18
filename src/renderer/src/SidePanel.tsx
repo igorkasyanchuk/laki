@@ -15,6 +15,7 @@ import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
+import { PrArtifacts } from './PrArtifacts'
 import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
@@ -317,6 +318,7 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
 function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn, reviewed, stat, onOpen }: { api: PanelApi; ws: string; project?: string; pr?: { number: number; url: string; forge?: 'gitlab' }; linked?: boolean; empty?: boolean; worktree: boolean; reviewed?: number; stat?: string; turn?: boolean; onOpen: (url: string) => void }) {
   const [scope, setScope] = useScope('laki.changesScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, turn, empty)
   // R11: Since I reviewed's count: asked as the mark or the workspace's files move, only while there's a mark
+  const [arts, setArts] = useState(false) // its PR's GitHub artifacts instead of the diff (PrArtifacts.tsx)
   const [since, setSince] = useState(0)
   useEffect(() => {
     let on = true
@@ -540,6 +542,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
             </Fold>
           </div>
   )
+  if (arts && pr) return <PrArtifacts ws={ws} onBack={() => setArts(false)} onOpen={onOpen} />
   return (
     <>
       <div className="sp-tools" ref={sp.room}>
@@ -581,6 +584,11 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
         {files.length > 1 && <IconButton icon={tree ? 'list' : 'tree'} title={tree ? 'A list: every file with its folder' : 'A tree: the files by folder'} on={tree} onClick={() => pickTree(!tree)} />}
         {scope !== 'pr' && wsApi.noSpaceOk && <HideSpace h={hs} />}
         <SplitToggle s={sp} />
+        {pr && pr.forge !== 'gitlab' && (
+          <button type="button" className="small" data-tip="The reports GitHub keeps on its head commit: an audit, a test summary" onClick={() => setArts(true)}>
+            Artifacts
+          </button>
+        )}
         {pr && <IconButton icon="github" title="Files changed, on GitHub" onClick={() => onOpen(`${pr.url}/files`)} />}
         {files.some(f => open.has(f.path)) ? <IconButton icon="collapse" title="Collapse all" onClick={() => setOpen(new Set())} /> : <IconButton icon="expand" title={viewed ? 'Expand all but the viewed ones' : 'Expand all'} onClick={() => setOpen(new Set(files.filter(f => viewedOf(f.path) !== 'VIEWED' && !gn.folds(f.path)).map(f => f.path)))} />}
         <IconButton icon="refresh" title="Refresh" onClick={reload} />

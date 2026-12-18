@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { check, FLOW_ENDED, flowVars, hints, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
-import { callSteps, simTrace } from '../src/shared/workflow.ts'
+import { callSteps, simTrace, stepsIn } from '../src/shared/workflow.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
 // parallel: commands (and AI calls, webhooks) at once, join all or any
@@ -537,4 +537,13 @@ test('W21: a breakpoint on a step inside a called workflow parks the run before 
   assert.ok(r.decisions.find((x: any) => x.block === 'sub').why.length < 120)
   const line = r.log.find((l: string) => /sub → fail/.test(l))
   assert.ok(line.split('\n').slice(1).join('\n').includes('END'), line)
+})
+
+test("W22: stepsIn keeps a call's steps in order, its own call's under them; a snapshot that loops back on itself ends", () => {
+  const st = (id: string) => ({ id, name: id, kind: 'agent' as const })
+  const steps = { c: [st('c/a'), st('c/d')], 'c/a': [st('c/a/x')], 'c/d': [st('c'), st('c/a')] }
+  assert.deepEqual(stepsIn(steps, 'c').map(s => [s.id, s.depth]), [['c/a', 0], ['c/a/x', 1], ['c/d', 0]])
+  const deep: Record<string, ReturnType<typeof st>[]> = {}
+  for (let i = 0; i < 50; i++) deep[`n${i}`] = [st(`n${i + 1}`)]
+  assert.ok(stepsIn(deep, 'n0').length <= 10, 'no deeper than 8 calls in')
 })

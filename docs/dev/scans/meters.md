@@ -267,3 +267,18 @@ read, a line at a time), each line as it was but its `sessionId` and a picked `t
 fork goes and it says so. Then `addTab` resumes it in the same workspace with the tab's profile, account, model and
 switches, named `<name> (trimmed)`; the tab you were in goes on as it was. The user's and a phone's (AGENT_NO,
 REMOTE_OK). Info's *Where it went* lists them under *Heavy tool outputs* (`Spend.tsx` `Trim`), *Trim and fork*.
+
+**What fills it** (`daemon/contextParts.ts`, the context meter's menu, Claude Code tabs): read when asked, never polled.
+The transcript's last 8 MB (`meterFile`: the meter's file, or `transcriptOf` before the meter read one), from its last
+`compact_boundary` on. Claude's own figures when the chat ran `/context` since then (`contextSaid`: its
+`<local-command-stdout>` lines, `Name: 2.9k tokens (1.5%)`; Free left to the bar), with when it said so; else estimated
+(`partsOf`): the first answer's input less your first message (the system prompt, tools, MCP tools, memory files),
+pictures at 1,600 tokens each, then skills (the Skill tool's calls and the SKILL.md text it put in) against the rest of
+the conversation by characters, scaled so the parts add up to the tokens the meter says are in use. `Usage.tsx`
+`ctxItems` draws one bar of marks and a row per part. Gate: the user's (an agent's call refused).
+
+**Continue after the Mac wakes** (`daemon/wakeOffer.ts`): presence's `slept` (main's powerMonitor resume) marks each
+tracked agent tab at work then (its stretch, its transcript's mtime). `sweepRunning`'s `wakeScan`: its transcript written
+again, its turn's end or a new one, a stop: unmarked; else quiet `WAKE_QUIET` (2 min; `LAKI_WAKE_QUIET_MS`) or a retry
+seen within it: `TabView.woke`, the Reader's strip (*Continue*: `wakeDismiss`, then `send` in interrupt mode with
+"Continue"; *Dismiss*: `wakeDismiss`). Once per turn; nothing sent by Laki.

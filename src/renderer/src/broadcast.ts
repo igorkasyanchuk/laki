@@ -1,0 +1,102 @@
+// Broadcast mode (settings.broadcast: ⌘K, the menu bar, Settings › Notifications; on by itself as a share starts with
+// While sharing the screen): what this window draws of secrets and private details (shared/secrets.ts privateSpans) is
+// covered, the text itself as it was: Copy, the agent, files and logs get the real words. Text on the page: a CSS
+// highlight over each span (::highlight(laki-broadcast), nothing in the DOM changed); a text box with one in it (the
+// prompt as you type): a copy of its text over it (.bc-mirror, highlighted the same), its own letters see-through;
+// [data-private] (remote access's link and code): blurred whole. ponytail: a terminal draws on a canvas: not covered
+import { privateSpans } from '../../shared/secrets'
+import './broadcast.css'
+
+const NAME = 'laki-broadcast'
+const QUICK = /@|\d\.\d|[0-9a-f]:[0-9a-f]|\/(?:Users|home)\/|[\w-]{16}|BEGIN|[=:]\s*\S/i // a cheap first look: a span needs one of these
+const BOXES = 'textarea, input:not([type]), input[type=text], input[type=search], input[type=url], input[type=email]'
+let on = false
+let obs: MutationObserver | undefined
+let due = 0
+const mirrors = new Map<HTMLTextAreaElement | HTMLInputElement, HTMLDivElement>()
+
+export const broadcastOn = () => on
+export function setBroadcast(v: boolean) {
+  if (v === on || typeof CSS === 'undefined' || !CSS.highlights) return
+  on = v
+  document.documentElement.classList.toggle('broadcast', v)
+  if (v) {
+    obs = new MutationObserver(soon)
+    obs.observe(document.body, { subtree: true, childList: true, characterData: true })
+    for (const ev of ['input', 'scroll', 'resize', 'focusin']) window.addEventListener(ev, soon, true)
+    soon()
+  } else {
+    obs?.disconnect()
+    clearTimeout(due), (due = 0)
+    for (const ev of ['input', 'scroll', 'resize', 'focusin']) window.removeEventListener(ev, soon, true)
+    CSS.highlights.delete(NAME)
+    for (const [box, m] of mirrors) box.classList.remove('bc-see-through'), m.remove()
+    mirrors.clear()
+  }
+}
+// at most every 120 ms (a streaming answer changes the page each frame), and again while a copy is up (a box's value
+// set by the app, its text sent: no DOM change says so)
+let last = 0
+function soon() {
+  if (due) return
+  const wait = Math.max(0, 120 - (performance.now() - last))
+  due = window.setTimeout(() => requestAnimationFrame(() => ((due = 0), (last = performance.now()), on && paint())), wait)
+}
+
+function paint() {
+  boxes()
+  const ranges: Range[] = []
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const text = n.nodeValue ?? ''
+    if (text.length < 5 || !QUICK.test(text) || n.parentElement?.closest('script, style, textarea, .xterm')) continue
+    for (const s of privateSpans(text)) {
+      const r = new Range()
+      r.setStart(n, s.start)
+      r.setEnd(n, s.end)
+      ranges.push(r)
+    }
+  }
+  CSS.highlights.set(NAME, new Highlight(...ranges))
+  if (mirrors.size) setTimeout(soon, 400)
+}
+
+// a text box with a span in it: its text again, over it, in its place and its look; its own letters see-through (the caret
+// stays). Above whatever holds it (its ancestors' z-index), on the page's body: never inside React's own nodes
+const COPY = ['font', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textAlign', 'textIndent', 'textTransform', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'boxSizing', 'direction'] as const
+function boxes() {
+  const live = new Set<HTMLTextAreaElement | HTMLInputElement>()
+  for (const box of document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>(BOXES)) {
+    const r = box.getBoundingClientRect()
+    if (!r.width || !r.height || !box.value || !QUICK.test(box.value) || !privateSpans(box.value).length) continue
+    live.add(box)
+    let m = mirrors.get(box)
+    if (!m) {
+      m = document.createElement('div')
+      m.className = 'bc-mirror'
+      m.setAttribute('aria-hidden', 'true')
+      m.dataset.color = getComputedStyle(box).color // its own, before its letters go see-through
+      document.body.append(m)
+      mirrors.set(box, m)
+      box.classList.add('bc-see-through')
+    }
+    box.classList.add('bc-see-through') // again: a render of the app's that set its className took it off
+    const cs = getComputedStyle(box)
+    for (const k of COPY) m.style[k] = cs[k]
+    // over whatever holds it (its ancestors' z-index), cut to what its scrolling ancestors show of it
+    let z = 0
+    const v = { t: r.top, l: r.left, b: r.bottom, r: r.right }
+    for (let a: Element | null = box.parentElement; a; a = a.parentElement) {
+      const st = getComputedStyle(a)
+      z = Math.max(z, Number(st.zIndex) || 0)
+      if (st.overflow !== 'visible') (c => Object.assign(v, { t: Math.max(v.t, c.top), l: Math.max(v.l, c.left), b: Math.min(v.b, c.bottom), r: Math.min(v.r, c.right) }))(a.getBoundingClientRect())
+    }
+    const clip = `inset(${v.t - r.top}px ${r.right - v.r}px ${r.bottom - v.b}px ${v.l - r.left}px)`
+    Object.assign(m.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, zIndex: String(z + 1), color: m.dataset.color ?? '', whiteSpace: box instanceof HTMLTextAreaElement ? 'pre-wrap' : 'pre', clipPath: clip, display: v.b > v.t && v.r > v.l ? '' : 'none' })
+    const text = box.value + (box.value.endsWith('\n') ? '​' : '') // a last empty line keeps its height
+    if (m.textContent !== text) m.textContent = text
+    m.scrollTop = box.scrollTop
+    m.scrollLeft = box.scrollLeft
+  }
+  for (const [box, m] of mirrors) if (!live.has(box)) box.classList.remove('bc-see-through'), m.remove(), mirrors.delete(box)
+}

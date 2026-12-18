@@ -3,6 +3,7 @@
 import { ElicitStrip } from './Elicit'
 import type { AppCtx } from './appCtx'
 import type { ConsultRecord } from '../../shared/types'
+import { consultDraft } from '../../shared/fence'
 import { type AgentDid, type Doctor, placesOf, prAllows, type TabView, type WorkspaceView } from '../../shared/types'
 import { clipHash, pasteAsks } from '../../shared/osc52'
 import type { Clipped } from '../../shared/osc52'
@@ -130,6 +131,12 @@ export function bodyOf(app: AppCtx) {
     const undo = gone.length ? () => void Promise.all(gone.map(id => app.restore(id))) : undefined
     if (kept.length) toast(`Archived ${gone.length}; kept (uncommitted changes, or held): ${kept.map(name).join(', ')}`, undo)
     else done(`Archived ${gone.length}`, undo)
+  }
+  // Lend to agent (Browser.tsx): the workspaces with an agent tab, each by its agent and name; the one this page is lent to
+  const lendOf = (browser: string) => {
+    const agents = live.filter(w => w.browser === undefined && !w.term).flatMap(w => (t => (t ? [{ ws: w.id, label: `${t.name} · ${wsName(w)}` }] : []))(view.tabs.find(t => t.workspace === w.id && t.kind === 'agent')))
+    const l = view.lends?.find(x => x.browser === browser)
+    return { browser, agents, ...(l && { to: agents.find(a => a.ws === l.ws) ?? { ws: l.ws, label: l.ws } }) }
   }
   return (
         <div className={`body${!narrow && (settings.panelAt === 'bottom' || settings.panelAt === 'auto') ? ` panel-${settings.panelAt}` : ''}`} style={{ '--panel-h': `${load('laki.panelH', PANEL_H)}px` } as CSSProperties}>
@@ -275,7 +282,7 @@ export function bodyOf(app: AppCtx) {
             )}
             {browsed.flatMap(id => {
               const w = live.find(x => x.id === id)
-              return w?.browser !== undefined ? [<BrowserPane key={id} servers={/^(about:blank)?$/.test(w.browser) ? devServers(live, pid => view.projects.find(p => p.id === pid)?.name ?? '', wsName) : undefined} onGuest={g => (g ? guests.current.set(id, g) : guests.current.delete(id))} url={w.browser} hidden={id !== ws?.id || !!dialog} onPage={(url, title) => pageSeen(id, url, title)} onOpen={openExternal} onShot={r => (r.error ? toast(`No screenshot: ${r.error}`) : r.path ? toast(`Saved to Downloads: ${r.path.split('/').pop()}`, () => void bridge?.openPath?.(r.path!), 'Open', true) : done('Screenshot copied'))} />] : []
+              return w?.browser !== undefined ? [<BrowserPane key={id} lend={lendOf(id)} onErr={m => toast(m)} servers={/^(about:blank)?$/.test(w.browser) ? devServers(live, pid => view.projects.find(p => p.id === pid)?.name ?? '', wsName) : undefined} onGuest={g => (g ? guests.current.set(id, g) : guests.current.delete(id))} url={w.browser} hidden={id !== ws?.id || !!dialog} onPage={(url, title) => pageSeen(id, url, title)} onOpen={openExternal} onShot={r => (r.error ? toast(`No screenshot: ${r.error}`) : r.path ? toast(`Saved to Downloads: ${r.path.split('/').pop()}`, () => void bridge?.openPath?.(r.path!), 'Open', true) : done('Screenshot copied'))} />] : []
             })}
             {reviewOn && ws && <Suspense fallback={null}><FullReview key={ws.id} ws={ws.id} unpushed={{ commits: ws.stat?.toPr ?? 0, dirty: ws.stat?.dirty ?? 0 }} conflicts={conflictsOf(ws)} project={ws.project} base={ws.base} branch={ws.branch} pr={ws.pr} linked={ws.prLinked} empty={!ws.stat?.files} worktree={ws.kind === 'worktree'} api={reviewApi(ws)} stat={statKey} notesAt={ws.notesAt} caps={!settings.design || settings.design === 'classic' || settings.design === 'frosted'} onOpen={openExternal} onTight={() => setReviewTight(true)} next={() => (q => q[0] && { name: wsName(q[0]), files: q[0].stat?.files, pr: q[0].pr?.state === 'OPEN' ? `${prNo(q[0].pr)} ${q[0].pr.checks === 'pass' ? 'checks pass' : q[0].pr.checks === 'fail' ? 'checks fail' : 'in review'}` : 'no PR', more: q.length - 1, key: kh('reviewNext'), go: () => reviewGo(q[0]) })(reviewQueue(view, ws.id))} primary={() => reviewPrimary(ws)}
               agents={view?.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')} onAnswer={(tab, n) => call('answer', { tab, n })} phone={(at => at ? () => setDialog({ phoneAt: at, name: wsName(ws) }) : undefined)(phoneAt(ws.id, 'changes'))} /></Suspense>}
@@ -396,6 +403,8 @@ export function bodyOf(app: AppCtx) {
                 trim={hasCap(view, 'context.excise') && !ws.host ? { tabs: view.tabs.filter(t => t.workspace === ws.id && t.preset === 'claude' && t.resumeId), list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => selectTab({ id: r.tab, workspace: ws.id })) } : undefined}
                 tabName={id => view.tabs.find(t => t.id === id)?.name ?? id}
                 consults={hasCap(view, 'consults') && !ws.host ? () => call<ConsultRecord[]>('consultList', { ws: ws.id }) : undefined}
+                consultStop={id => void call('consultStop', { id }).catch(fail)}
+                consultGo={c => void call<{ id: string }>('tabNew', { ws: ws.id, preset: c.preset }).then(t => call('tabDraft', { tab: t.id, text: consultDraft(c) }).then(() => selectTab({ id: t.id, workspace: ws.id })), fail)}
                 helpers={{ tabs: view.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent'), open: id => selectTab({ id, workspace: ws.id }), sleep: ids => void Promise.all(ids.map(tab => call('tabSleep', { tab }))).catch(fail), close: ids => void Promise.all(ids.map(id => call('tabClose', { id }))).catch(fail) }}
                 copied={hasCap(view, 'copied') ? { update: files => call('copiedUpdate', { ws: ws.id, ...(files && { files }) }), keys: file => call<KeyDiff>('copiedKeys', { ws: ws.id, file }) } : undefined}
                 onPin={hasCap(view, 'link.pin') && !ws.host ? (url, pin) => void call('linkPin', { ws: ws.id, url, pin }).catch((e: Error) => toast(e.message)) : undefined}

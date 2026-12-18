@@ -3,6 +3,33 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Broadcast mode covers keys, tokens, emails, IP addresses and your account name wherever Laki draws them, the prompt box as you type too, while you share the screen; the agent and Copy still get the real text. In ⌘K, the menu bar and Settings › Notifications, and on with a share.
+- Drag a workspace from the sidebar onto the Reader's box: its @ mention goes in. A PR's chip drags its link in.
+- A PR's Artifacts beside its changes: the reports GitHub keeps on its head commit, Markdown drawn, HTML previewed in a sandbox; agents read them with `laki pr . --artifacts`.
+- The context meter's What fills it: the system prompt and tools, skills, attachments, the conversation and what's free, Claude's own figures when it ran /context.
+- A turn left hanging by the Mac's sleep gets one Continue offer in the Reader; nothing is sent unless you click.
+- Lend a signed-in Browsers tab to an agent: its laki browser drives that tab on its site until you take it back.
+- Run in background (⌃B) in the Reader while Claude Code runs a long command: the turn ends and the command goes on.
+- Each new version updates the Laki skills you installed for your agents, an older copy in ~/.agents/skills too, and Settings › Agent skill says what it updated; it never installs one you didn't. The skills now cover a PR's artifacts, a lent Browsers tab and photos sent as pictures.
+- A file an agent sends to your phone is on Laki's page there too, under *Sent from Mac*, with a push that opens it in Artifacts. Screenshots go to Telegram sharp, as a file. `laki phone send shot.png --as photo`
+- The bubbles, the menu bar and the Reader tell an agent that thinks from one that runs a command: a calm pulse and *Thinking*. After Claude's turn its bubble has *Thought for 40 s*, opened in place.
+- Answer a workflow's next question from the bubble while its agent still works: the *›* under it, *Undo* there too. Used when the question comes.
+- A voice message in Slack is heard, shown back and sent as words, as in Telegram.
+- The talk key's pill writes your words as you say them with Cloud live, within your limit a recording.
+- Say a short pick to a window an agent opened: “left”, “the second”, “prod”. The pill shows its choices.
+- A rule for the night: “Until 9:00, don't push”, said to the pill or in ⌘K › *Temporary rule…*. A permission ask that would push gets a line on its card: *Deny with note*, *Allow anyway*, *Clear rule*.
+- A workflow's agent that thinks or sums up its chat for minutes, or a Mac with its lid closed, no longer gets a *Laki here* nudge, nor counts as the run's time. "Mac slept 20m" in its log.
+- A file in Slack gets a thread of its own: your reply under a screenshot never says no to another question. With Telegram on *Notify*, what you send there gets a line saying so instead of nothing.
+- A scheduled workflow whose last run still goes is skipped, not failed: no red row, and *Open run* goes to the one still going.
+- `{{check.output}}` works in a workflow's blocks, as `{{check_output}}` does.
+- `laki consult` says what it reads as it goes, and Info's *Consultations* shows it live, with *Stop* and *Continue in new tab*.
+- A second agent opened where another's work isn't committed gets a draft of what the one before believed: its changes, its last answer, what it waits on. *Clear* empties it; nothing is sent.
+- Two agents in one workspace: a message to one says which files the other changed since its last turn, so it reads them again first.
+- Settings › Updates keeps its buttons on one line.
+- Fixed: tries to send a file that failed used up the 10 files in 10 minutes; the help for workflows didn't say blocks sharing a tab need the same subagents.
+
 ## 0.101.0 · Dec 17, 2026
 
 - An agent's window that waits for your answer is everywhere you look: *Needs you*, the Board, the menu bar's count, a *?* on its bubble, and your phone, where its choices are buttons in Telegram and Slack. `laki_show`

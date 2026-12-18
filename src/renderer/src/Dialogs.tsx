@@ -130,7 +130,7 @@ const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
 // the pages in the main area, over the panes
 export function Pages({ app }: { app: AppCtx }) {
   const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, artPage, artView, bgUrl, panelApi,
-    busyWith, byId, call, calOn, cfgSheet, copy, inReader, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
+    artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
     onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
     replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor,
@@ -277,7 +277,7 @@ export function Pages({ app }: { app: AppCtx }) {
             setSeenSecs(l => (l.includes(id) ? l : [...l, id]))
             if (id === 'resources' || id === 'simulator') earn(id === 'resources' ? 'resources' : 'simTab')
           }}
-          onSave={({ achievements: _, recording: __, modelEfforts: ___, ...s }) => {
+          onSave={({ achievements: _, recording: __, broadcast: ____, modelEfforts: ___, ...s }) => {
             // achievements: App's own (earn), never this page's copy from when it opened (Recording mode and the efforts per
             // model likewise: ⌘K's, the new-workspace page's); a profile: the list longer than the one in use
             if (s.presets && s.presets.length > (settings.presets ?? view.presets).length) earn('profile')
@@ -697,6 +697,7 @@ export function Pages({ app }: { app: AppCtx }) {
             rm: (id, dependents) => api.call('scheduleRm', { id, ...(dependents && { dependents }) }),
             toast: (text, undo) => toast(text, undo),
             run: id => api.call('scheduleRun', { id }),
+            openRun: id => setDialog({ workflows: '', run: id }),
             release: run => api.call('scheduleRelease', { run }),
             testOnlyIf: s => api.call('scheduleTestOnlyIf', s),
             ...(hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
@@ -770,6 +771,8 @@ export function Pages({ app }: { app: AppCtx }) {
       )}
       {ws && gallery === ws.id && ws.storage && (
         <ArtifactsBar
+          key={artAt?.path ?? ''}
+          start={artAt?.path}
           ws={ws.id}
           n={ws.artifacts ?? 0}
           links={ws.links}

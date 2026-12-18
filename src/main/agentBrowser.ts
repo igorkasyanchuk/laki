@@ -3,7 +3,7 @@
 // screenshot…) through the Chrome DevTools Protocol, each one's errors, blocked loads and the changes it caused, each
 // tab's console and requests (#4: console, network); the
 // app window only asks (browse), the daemon's call through it
-import { AGENT_BROWSER, agentLocal, uploadsOk } from './guards.ts'
+import { AGENT_BROWSER, agentLocal, BROWSER, uploadsOk } from './guards.ts'
 import { CERT, type CertAsk } from '../shared/cert.ts'
 import { dataDir } from '../shared/conn.ts'
 import { join } from 'node:path'
@@ -13,7 +13,8 @@ import { isRef, REF_ATTR, refGone, refSel, SNAP, SNAP_MAX, type Snap, snapText }
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
 import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, secretKind, selCands } from '../shared/browserRecord.ts'
 import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, session, webContents } from 'electron'
+import { rpc } from '../shared/conn.ts'
 import { trusted, win } from './index.ts'
 
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
@@ -24,7 +25,7 @@ type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
 // size: laki browser viewport's, every tab's (unset: 1280×800)
-type AgentWin = { held?: boolean /* #1: Take over: the window is yours, ops refused */; signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size; rec?: Rec /* A7: Record, while held */ }
+type AgentWin = { lend?: Electron.WebContents /* a Browsers tab you lent it: ops go there (lentOp) */; held?: boolean /* #1: Take over: the window is yours, ops refused */; signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size; rec?: Rec /* A7: Record, while held */ }
 const AGENT_TABS = 5 // ponytail: five tabs per workspace; a sixth is refused
 export const agentWins = new Map<string, AgentWin>()
 export const agentEnd = (a: AgentWin) => (clearTimeout(a.idle), a.tabs.forEach(w => !w.isDestroyed() && w.destroy()))
@@ -96,6 +97,8 @@ function agentTab(a: AgentWin) {
 }
 ipcMain.handle('browse', async (e, r: Browse) => {
   if (e.sender !== win?.webContents) throw new Error('not the app window')
+  const lend = lent.get(r.ws)
+  if (lend && !lend.isDestroyed()) return lentOp(lend, r)
   if (agentWins.get(r.ws)?.held) throw new Error('the user has the page (Take over in Laki): try again once they give it back')
   let a = agentWins.get(r.ws)
   if (!a) agentWins.set(r.ws, (a = { tabs: [], at: 0, errors: [], blocked: [], turn: Promise.resolve() }))
@@ -238,7 +241,7 @@ async function browseOp(entry: AgentWin, r: Browse) {
 async function browseIn(entry: AgentWin, r: Browse) {
   entry.errors.length = entry.blocked.length = 0 // this op's only
   entry.signIn = undefined
-  const wc = entry.tabs[entry.at].webContents
+  const wc = entry.lend ?? entry.tabs[entry.at].webContents
   // what a click starts gets a moment; a page it loads, until it's loaded (5 s at most)
   const settle = async (c = wc) => {
     await new Promise(ok => setTimeout(ok, 300))
@@ -250,7 +253,7 @@ async function browseIn(entry: AgentWin, r: Browse) {
       })
   }
   const load = async (c: Electron.WebContents, u: string) => {
-    if (!agentLocal(u)) throw new Error(`only this Mac's localhost: ${u}`)
+    if (!agentLocal(u) && !(entry.lend && sameSite(u, entry.lend.getURL()))) throw new Error(entry.lend ? `a lent tab stays on its site: ${u}` : `only this Mac's localhost: ${u}`)
     if (r.trust) trusted.add(r.trust)
     refusedCert.delete(c)
     await c.loadURL(u).catch(err => {
@@ -285,7 +288,7 @@ async function browseIn(entry: AgentWin, r: Browse) {
     } else if (act !== 'list') throw new Error(`browser tabs ${act}? list, new <url>, select <n> or close <n>`)
     return { tabs: entry.tabs.map((w, n) => ({ n: n + 1, url: w.webContents.getURL(), title: w.webContents.getTitle(), ...(n === entry.at && { current: true }) })), ...caused() }
   }
-  const viewport = () => (([w, h]) => `${w}×${h}`)(entry.tabs[entry.at].getContentSize())
+  const viewport = () => (entry.lend ? undefined : (([w, h]) => `${w}×${h}`)(entry.tabs[entry.at].getContentSize()))
   if (r.op === 'viewport' && r.size) {
     // #2: every tab laid out at it (a phone's width: its own breakpoints), and the next ones
     entry.size = r.size
@@ -470,4 +473,39 @@ async function pageLog(wc: Electron.WebContents, r: Browse, url: string) {
         () => '(its body is gone: the page moved on, or it had none)',
       )
   return { url, request: { ...d, ...(reqBody !== undefined && { reqBody }), ...(resBody !== undefined && { resBody }) } satisfies NetDetail }
+}
+
+// Lend to agent (a Browsers page's toolbar): that page's tab, your sign-ins in it, driven by one workspace's laki browser
+// until you take it back or close it: its ops (open on its own site, click, fill, read, snapshot, screenshot…) on it, the
+// risky-step check as ever; its tabs, size, logs and uploads stay yours. The daemon keeps the record (browserLend: the
+// site its URLs may go to, the workspace's log); a tab lent again goes to the new one
+const lent = new Map<string, Electron.WebContents>() // by the agent's workspace
+const sameSite = (u: string, here: string) => { try { return new URL(u).origin === new URL(here).origin } catch { return false } }
+// taken back: its DevTools protocol session (a snapshot's) let go, so its own DevTools open again
+const letGo = (wc: Electron.WebContents) => { try { if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach() } catch {} }
+const lendSay = (ws: string, on: boolean, url = '', browser = '') => void rpc('browserLend', { ws, on, url, browser }).catch((e: Error) => console.error(`browserLend: ${e.message}`))
+ipcMain.handle('browser-lend', (e, ws: unknown, id: unknown, browser: unknown) => {
+  if (e.sender !== win?.webContents || typeof ws !== 'string') return false
+  for (const [w, wc] of lent) if (w === ws || wc.id === id) lent.delete(w), letGo(wc), w !== ws && lendSay(w, false)
+  if (typeof id !== 'number') return lendSay(ws, false), true // taken back
+  const wc = webContents.fromId(id)
+  if (!wc || wc.getType() !== 'webview' || wc.hostWebContents !== win.webContents || wc.session !== session.fromPartition(BROWSER) || !/^https?:/.test(wc.getURL())) return false // a Browsers page's own tab, on a website
+  lent.set(ws, wc)
+  const by = typeof browser === 'string' ? browser : ''
+  lendSay(ws, true, wc.getURL(), by)
+  wc.on('did-navigate', (_e, u) => lent.get(ws) === wc && lendSay(ws, true, u, by)) // you went elsewhere: its site goes with you
+  wc.once('destroyed', () => lent.get(ws) === wc && (lent.delete(ws), lendSay(ws, false)))
+  return true
+})
+const NOT_LENT = ['tabs', 'viewport', 'console', 'network', 'upload']
+function lentOp(wc: Electron.WebContents, r: Browse) {
+  if (NOT_LENT.includes(r.op)) throw new Error(`${r.op}: not on a tab the user lent (its tabs, size, logs and files are theirs)`)
+  if (r.op === 'open' && !r.url) throw new Error('browser open: which page? a lent tab opens pages of its own site only')
+  if (!/^https?:/.test(wc.getURL())) throw new Error('the lent tab has no page open: the user opens one first')
+  const entry: AgentWin = { lend: wc, tabs: [], at: 0, errors: [], blocked: [], turn: Promise.resolve() }
+  // while its op runs, a link or a redirect off its site is stopped (said as blocked); yours, between ops, go anywhere
+  const site = wc.getURL()
+  const stay = (ev: Electron.Event, u: string) => void (!sameSite(u, site) && (ev.preventDefault(), entry.blocked.length < 20 && entry.blocked.push(u)))
+  wc.on('will-navigate', stay).on('will-redirect', stay)
+  return guarded(wc, r.leave, () => browseIn(entry, r)).finally(() => wc.isDestroyed() || wc.off('will-navigate', stay).off('will-redirect', stay))
 }

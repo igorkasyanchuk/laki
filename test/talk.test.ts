@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
+import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { convoNext, convoTake, heldWord, spokenNo } from '../src/shared/talk.ts'
 import { heldSay, heldSpoken } from '../src/shared/speak.ts'
 import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
@@ -638,4 +638,62 @@ test("B14 convoTake: with an agent at work another's ask waits, one a tab, the o
   assert.deepEqual(convoTake(later, ask('b')), { now: ask('b'), later: [later[1]] }, 'nobody waited on: read now, not twice')
   for (const t of ['next', 'Next.', 'далі']) assert.ok(convoNext(t), t)
   for (const t of ['next add a test', 'go on', 'weiter']) assert.ok(!convoNext(t), `${t}: the agent's`)
+})
+
+test("B13: the talk pill's Cloud live line: each piece's words show before the end, cost beside them, the start cut; Esc calls the piece under way off", async () => {
+  const { liveLine } = await import('../src/shared/talk.ts')
+  const shown: string[] = []
+  let n = 0
+  const rec = () => ({ at: Date.now() - 5000, stop: async () => `p${++n}` })
+  const l = livePieces<string>({ rec, on: (text, usd) => shown.push(liveLine(text, usd, 20)), cancel: () => {}, send: async p => heardAs(await p.blob === 'p1' ? 'fix the login' : 'and its test', 0.001) })
+  l.level(1) // past its longest: cut, the old one goes on a little
+  await until(() => shown.length > 0)
+  assert.deepEqual(shown, ['fix the login · ~$0.001'], 'the words so far, before the end')
+  const end = await l.stop()
+  assert.equal(end.text, 'fix the login and its test')
+  assert.equal(shown.at(-1), '…e login and its test · ~$0.002')
+  let off = 0
+  const esc = livePieces<string>({ rec, on: () => assert.fail('after Esc'), cancel: () => off++, send: () => new Promise(() => {}) })
+  esc.level(1)
+  await wait(LIVE_OVERLAP_MS + 50) // its first piece on its way
+  esc.drop()
+  assert.equal(off, 1, 'the piece on its way called off')
+})
+
+test('B17: a short spoken pick answers a window that waits: left or right of two pictures, a word of one choice, its place, its one enum field; a sentence is a message', async () => {
+  const { popupPick } = await import('../src/shared/talk.ts')
+  const cmp = { id: 'p1', title: 'Which header?', compare: true, choices: ['Keep the old one', 'Use the new one'] }
+  assert.deepEqual(popupPick('left', cmp), { id: 'p1', label: 'Keep the old one', choice: 'Keep the old one' })
+  assert.deepEqual(popupPick('Ліве.', cmp)?.label, 'Keep the old one')
+  assert.deepEqual(popupPick('the right one', cmp)?.label, 'Use the new one')
+  const env = { id: 'p2', title: 'Where?', choices: ['Deploy to staging', 'Deploy to prod', 'Wait'] }
+  assert.equal(popupPick('prod', env)?.label, 'Deploy to prod')
+  assert.equal(popupPick('the second', env)?.label, 'Deploy to prod')
+  assert.equal(popupPick('deploy', env), undefined, 'a word of two of them')
+  assert.equal(popupPick('left', env), undefined, 'left and right: two pictures only')
+  assert.equal(popupPick('I think we should deploy it to prod after lunch', env), undefined, 'a sentence is a message')
+  const form = { id: 'p3', title: 'Size?', pick: { name: 'size', options: [{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }] } }
+  assert.deepEqual(popupPick('large', form), { id: 'p3', label: 'Large', values: { size: 'l' } })
+  assert.equal(popupPick('large', { id: 'p4', title: 'x' }), undefined, 'nothing to pick: the keyboard')
+})
+
+test('X32: a rule for the night in words; it holds back a whole word of a command until its time, nothing else; never a crash on its characters', async () => {
+  const { guardOf, guardHits, guardsLive } = await import('../src/shared/talk.ts')
+  const night = new Date(2026, 11, 18, 23, 0).getTime()
+  const g = guardOf("Until 09:00, don't push", night)!
+  assert.deepEqual([g.pattern, g.note, new Date(g.until).getHours(), g.until > night], ['push', "You said: don't push", 9, true])
+  assert.equal(guardOf('Until 9:00, don’t push', night)?.pattern, 'push', 'a curly apostrophe too')
+  assert.equal(guardOf('До ранку не пуш', night)?.pattern, 'push')
+  assert.equal(guardOf('до утра не мержить', night)?.pattern, 'merge')
+  assert.equal(guardOf('until 9am never deploy to prod', night)?.pattern, 'deploy')
+  assert.equal(guardOf('push the fix', night), undefined, 'no rule: a message')
+  assert.equal(guardOf('until next year don’t push', night), undefined, 'a day at most')
+  const gs = [{ id: 'a', ...g }]
+  assert.equal(guardHits(gs, 'git push origin main', night).length, 1)
+  assert.equal(guardHits(gs, 'git push --force', night)[0].id, 'a')
+  assert.equal(guardHits(gs, 'npm test', night).length, 0, 'another command')
+  assert.equal(guardHits(gs, 'git pushd x', night).length, 0, 'a whole word only')
+  assert.equal(guardHits(gs, 'git push', g.until + 1).length, 0, 'expired')
+  assert.deepEqual(guardsLive(gs, g.until + 1), [], 'pruned once past')
+  assert.deepEqual(guardHits([{ id: 'b', pattern: 'a(b[c', note: '', until: night + 1000 }], 'x a(b[c y', night).map(x => x.id), ['b'], 'its characters as they are')
 })

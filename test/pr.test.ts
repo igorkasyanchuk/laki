@@ -1404,3 +1404,31 @@ test("the hourly gh line names why: each kind's reasons (timer, event, refreshâ€
   assert.match(ghSaid(), /pr view 4 \(timer 1, event 2, refresh 1\)/)
   assert.match(ghSaid(), /api graphql 1(\)|,|$)/)
 })
+
+test("a PR's artifacts: its head commit's reports through gh api, Markdown and HTML, cut past 2 MiB; none on a 404; refused without a PR", async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await assert.rejects(rig.rpc('prArtifacts', { ws: ws.id }), /has no PR/)
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://github.com/o/r/pull/7', headRefOid: 'a1b2c3d', statusCheckRollup: [] }))
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.pr, 'PR scanned')
+  assert.deepEqual(await rig.rpc('prArtifacts', { ws: ws.id }), { list: [], head: 'a1b2c3d', url: 'https://github.com/o/r/pull/7' }, 'a 404: none')
+  const big = 'x'.repeat((2 << 20) + 5)
+  writeFileSync(join(gh, 'artifacts.json'), JSON.stringify([
+    { number: 1, name: 'Bundle size', type: 'generic', body: '**+2 KB**', commit_oid: 'a1b2c3d', updated_at: '2026-12-15T12:00:00Z', updated_by_actor: { login: 'ci-bot' } },
+    { number: 2, name: 'Lighthouse', type: 'embedded_html', body: big, commit_oid: 'a1b2c3d', updated_at: '2026-12-15T12:01:00Z', updated_by_actor: null },
+    { number: 3, name: 'Odd', type: 'something_new', body: 'x', commit_oid: null, updated_at: '' },
+  ]))
+  // kept a minute per head: the 404's empty list is still the answer; a new head asks again
+  assert.equal((await rig.rpc('prArtifacts', { ws: ws.id })).list.length, 0)
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://github.com/o/r/pull/7', headRefOid: 'e4f5a6b', statusCheckRollup: [] }))
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.pr?.head === 'e4f5a6b', 'new head scanned')
+  const r = await rig.rpc('prArtifacts', { ws: ws.id })
+  assert.deepEqual(r.list.map((a: any) => [a.n, a.name, a.kind, a.by, a.cut]), [[1, 'Bundle size', 'markdown', 'ci-bot', undefined], [2, 'Lighthouse', 'html', undefined, true]])
+  assert.equal(r.list[0].body, '**+2 KB**')
+  assert.equal(r.list[1].body.length, 2 << 20)
+  assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh api repos\/o\/r\/pulls\/7\/artifacts\?per_page=20&commit_oid=e4f5a6b/)
+})

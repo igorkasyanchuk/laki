@@ -6,7 +6,7 @@ import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef
 import { changedPath } from '../shared/tray.ts'
 import { sayOf } from '../shared/ask.ts'
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
-import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
+import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { followDelay, FOLLOW_MS } from '../shared/island.ts'
 import { GROW_MIN, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
@@ -39,15 +39,16 @@ const mac = process.platform === 'darwin' // index.ts' too: this module's own, r
 // the voice window are the bar's window.open: the four share one renderer process. Dragged anywhere (floater-drag: the
 // page sends how far the pointer went, so its cursors work; macOS's drag regions take them away), it snaps to the
 // edge nearest where it's let go (left, right, top or bottom: a row there, its windows below or above it), and stays there
-type Float = { tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
+type Float = { next?: Next /* X41 */; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
 type FloatOpts = {
   still?: boolean /* Settings › Appearance › Motion: None: the bubbles' pulses stop (body[data-still]) */
+  talkLive?: { cap?: number } /* B13: Settings › Voice › Live transcription by Cloud live: the talk pill's words as you say them, at most cap dollars a recording */
   cloudVoice?: boolean /* Settings › Voice › Engine: Cloud: Say it (#voice) records and has the daemon's voiceText write it down (talk-text), not macOS dictation */
   talkConvo?: boolean /* Q14: Settings › Voice › Talk key › Conversation, on (never in Quiet or Recording mode: the app window says) */
   hold?: boolean /* Q15: Settings › Voice › Talk key › Hold Right Option, on (a Mac's; never in Quiet or Recording mode: the app window says) */
   explain?: boolean /* Laki AI on: a command ask's ? on the island's card (askExplain) */
   flow?: FlowChip /* the workflow runs going: the island pill's chip (shared/island.ts flowChip) */
-  speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; autoRec?: boolean /* B2: Settings' While sharing the screen: Recording mode and Quiet (menu.ts shareLook) */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */
+  speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; autoRec?: boolean /* B2: Settings' While sharing the screen: Recording mode and Quiet (menu.ts shareLook) */; bc?: boolean /* Broadcast mode is on (settings.broadcast): the menu bar's tick, a share's turning it on */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */
   earcons?: boolean /* Settings › Voice › Sounds, not in Quiet (the app window says): the pill's chime and tick */
   speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */; notchWidth?: number /* Settings' Notch width (island.ts notchOf) */
   follow?: boolean /* Settings' Follow active display: the edge's drop goes to the screen the pointer is on (followScreen) */
@@ -275,12 +276,14 @@ export function placeFloater() {
   if (!floater.isVisible()) floater.showInactive()
 }
 const sendFloats = () => floater?.webContents.send('floats', floats)
+export const floatHooks: { bc?: () => void } = {} // menu.ts: Broadcast mode turned on or off: its tick again
 ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
   if (e.sender !== win?.webContents) return
   const o = (opts && typeof opts === 'object' ? opts : {}) as Partial<FloatOpts>
   const was = floats.at
   const convoWas = floats.talkConvo
   const holdWas = !!floats.hold
+  const bcWas = floats.bc === true
   floats = {
     items: Array.isArray(items) ? items.slice(0, 12).map(x => (({ started: _s, usual: _u, ...rest }) => ({ ...rest, ...floatTimes(x) }))((x && typeof x === 'object' ? x : {}) as Float & { started?: unknown; usual?: unknown })) : [], // a turn's started and usual: checked (guards.ts)
     colors: colors && typeof colors === 'object' ? (colors as Record<string, string>) : {},
@@ -293,6 +296,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ai: o.ai === true,
     ...(o.still === true && { still: true }),
     ...(o.cloudVoice === true && { cloudVoice: true }),
+    ...(o.talkLive && typeof o.talkLive === 'object' && { talkLive: { ...(typeof o.talkLive.cap === 'number' && Number.isFinite(o.talkLive.cap) && o.talkLive.cap > 0 && { cap: o.talkLive.cap }) } }),
     at: o.at === 'notch' ? 'notch' : 'edge',
     ...((o.islandOn === 'main' || o.islandOn === 'pointer') && { islandOn: o.islandOn }),
     ...(typeof o.notchWidth === 'number' && Number.isFinite(o.notchWidth) && { notchWidth: o.notchWidth }),
@@ -308,6 +312,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.speak === true && { speak: true }),
     ...(o.hide === true && { hide: true }),
     ...(o.autoRec === true && { autoRec: true }),
+    ...(o.bc === true && { bc: true }),
     ...((o.cycle === 'h12' || o.cycle === 'h23') && { cycle: o.cycle }),
     ...(o.follow === true && { follow: true }),
     ...(o.aiShow === true && { aiShow: true }),
@@ -327,6 +332,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
   placeFloater()
   islandFloats()
   protectFloats()
+  if ((floats.bc === true) !== bcWas) floatHooks.bc?.()
   if (pinned.tab) pinGo({ kind: 'list', waiting: floats.items.filter(x => x.status === 'waiting' || (dropFor?.tab === x.tab)).map(x => x.tab) }), pinned.tab && pinCard() // Q4: answered elsewhere: unpinned; else its new text (Q9: a drop's card stays while its bubble does)
 })
 // Stop (Settings › Resources): the bubbles' windows closed, until an agent's state changes
@@ -545,8 +551,22 @@ ipcMain.on('floater-menu-tab', (e, tab: unknown) => {
     { label: 'Reply…', toolTip: '⌥-click', click: () => replyTo(tab) },
     { label: 'Open tab', click: () => (app.focus({ steal: true }), show(tab)) },
     ...(f.status === 'done' || f.unseen ? [{ label: 'Seen', click: () => void rpc('seen', { tab }).catch(() => {}) }] : []),
+    ...nextItems(f.next),
   ]).popup({ window: floater })
 })
+// X41: its workflow's next ask (the renderer's view: FlowView.next), answered now: used when it asks the same
+type Next = { run: string; question: string; options: string[]; picked?: string }
+const pre = (o: { id: string; n?: number; clear?: boolean }) => void rpc('flowPreAnswer', o).catch((e: Error) => console.error(`flowPreAnswer: ${e.message}`))
+function nextItems(x?: Next): MenuItemConstructorOptions[] {
+  if (!x || typeof x.run !== 'string' || !Array.isArray(x.options)) return []
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+  return [
+    { type: 'separator' },
+    { label: `Next: ${cut(String(x.question), 60)}`, enabled: false },
+    ...x.options.slice(0, 8).map((o, n): MenuItemConstructorOptions => ({ label: cut(String(o), 60), type: 'checkbox', checked: o === x.picked, click: () => pre({ id: x.run, n }) })),
+    ...(x.picked ? [{ label: 'Undo early answer', click: () => pre({ id: x.run, clear: true }) }] : []),
+  ]
+}
 let replyFor = '' // the tab the voice window answers (a circle's Reply…), until it closes
 function replyTo(tab: string) {
   replyFor = tab
@@ -851,7 +871,7 @@ export function talk() {
     talkTo = new Set(list.map(f => f.tab))
     talkReady = talkW === w
     heldTell()
-    w.webContents.send('talk', { ...(floats.speech && speechBin() && { speech: floats.speech }), ...(floats.talkConvo && { convo: true }), answers: !floats.noAnswers, ...((f => f && { run: f })(floats.flow?.ask?.find(x => x.kind === 'ask' && x.quick && x.options.length === 2))), ...(floats.talkCards && { cards: true }), ...(floats.earcons && { earcons: true }), list, to: (floats.talkAi || floats.talkConvo) && floats.ai ? AI_TO : talkDefault(list, talkLast), ai: floats.ai, colors: floats.colors, mic: mac ? systemPreferences.getMediaAccessStatus('microphone') : 'granted', smoke: !!smoke, route: routeFor(), ...(talkSel && { selection: { label: selLabel(talkSel), head: talkSel.split('\n')[0].slice(0, 120) } }) })
+    w.webContents.send('talk', { ...(floats.speech && speechBin() && { speech: floats.speech }), ...(floats.talkLive && { live: { ...(typeof floats.talkLive.cap === 'number' && { cap: floats.talkLive.cap }) } }), ...(talkPops().length && { popups: talkPops() }), ...(floats.talkConvo && { convo: true }), answers: !floats.noAnswers, ...((f => f && { run: f })(floats.flow?.ask?.find(x => x.kind === 'ask' && x.quick && x.options.length === 2))), ...(floats.talkCards && { cards: true }), ...(floats.earcons && { earcons: true }), list, to: (floats.talkAi || floats.talkConvo) && floats.ai ? AI_TO : talkDefault(list, talkLast), ai: floats.ai, colors: floats.colors, mic: mac ? systemPreferences.getMediaAccessStatus('microphone') : 'granted', smoke: !!smoke, route: routeFor(), ...(talkSel && { selection: { label: selLabel(talkSel), head: talkSel.split('\n')[0].slice(0, 120) } }) })
     w.show()
     w.focus() // its keys (Tab, ⏎, Esc) without bringing Laki's window forward (a panel)
   })
@@ -942,6 +962,37 @@ async function voiceTodo(text: string, pid?: string): Promise<{ kept?: boolean; 
     (err: Error) => ({ error: err.message }),
   )
 }
+// B13: Cloud live from the talk pill: its pieces to the daemon's voiceLiveChunk (an id of the pill's, a WAV piece or
+// end), then its words, or the recording from where a piece failed, written down by voiceText; the pill's alone
+ipcMain.handle('talk-live-chunk', async (e, p: unknown) => {
+  const o = (p && typeof p === 'object' ? p : {}) as { id?: unknown; audio?: unknown; end?: unknown }
+  if (!fromTalk(e) || typeof o.id !== 'string') return Promise.reject(new Error('not the talk pill'))
+  return rpc('voiceLiveChunk', { id: o.id.slice(0, 64), ...(typeof o.audio === 'string' && { audio: o.audio }), ...(o.end === true && { end: true }) })
+})
+ipcMain.handle('talk-live-text', async (e, said: unknown) => {
+  if (!fromTalk(e)) return { error: 'not the talk pill' }
+  const s = (said && typeof said === 'object' ? said : {}) as Record<string, unknown>
+  if (typeof s.text === 'string') return rpc<{ text: string }>('voiceText', { text: s.text.slice(0, 20000) }).catch((err: Error) => ({ error: err.message })) // every piece heard: cleaned as the window's (fillers, your word fixes)
+  if (typeof s.audio !== 'string') return { error: 'nothing heard' }
+  return rpc<{ text: string }>('voiceText', { audio: s.audio, ...(typeof s.before === 'string' && { before: s.before }), ...(s.over === true && { over: true }), ...(typeof s.pause === 'number' && { pause: s.pause }) }).catch((err: Error) => ({ error: err.message }))
+})
+// B17: the agents' windows that wait, with choices a spoken pick may answer (the bubbles' items'), newest first; answered
+// as its button's click (popupAnswer), only one the pill was shown
+// ponytail: the bubbles' alone: a bot's window, or one of a workspace with no bubble, is the keyboard's
+type TalkPop = { id: string; title: string; choices?: string[]; compare?: boolean; pick?: { name: string; options: { value: string; label: string }[] } }
+const talkPops = (): TalkPop[] => (floats.items as { popup?: TalkPop }[]).flatMap(f => (f.popup && typeof f.popup.id === 'string' && (f.popup.choices?.length || f.popup.pick) ? [f.popup] : []))
+ipcMain.handle('talk-popup', async (e, id: unknown, a: unknown) => {
+  const p = fromTalk(e) && typeof id === 'string' ? talkPops().find(x => x.id === id) : undefined
+  if (!p) return { error: 'that window is gone' }
+  const o = (a && typeof a === 'object' ? a : {}) as { choice?: unknown; values?: unknown }
+  if (typeof o.choice === 'string' && p.choices?.includes(o.choice)) return rpc('popupAnswer', { id, choice: o.choice }).then(() => ({}), (err: Error) => ({ error: err.message }))
+  const v = o.values && typeof o.values === 'object' ? (o.values as Record<string, unknown>) : undefined
+  const val = p.pick && v?.[p.pick.name]
+  if (typeof val === 'string' && p.pick!.options.some(x => x.value === val)) return rpc('popupAnswer', { id, values: { [p.pick!.name]: val } }).then(() => ({}), (err: Error) => ({ error: err.message }))
+  return { error: 'not one of its choices' }
+})
+// X32: a rule for the night, said to the pill: the daemon's guardAdd reads it again
+ipcMain.handle('talk-guard', (e, text: unknown) => (fromTalk(e) && typeof text === 'string' ? rpc<{ pattern: string; until: number }>('guardAdd', { text: text.slice(0, 300) }).catch((err: Error) => ({ error: err.message })) : { error: 'not the talk pill' }))
 // Undo: only a send still in its queue (typed into a terminal, it can't be taken back)
 ipcMain.handle('talk-undo', async e => {
   if (fromTalk(e) && talkTakeBack) return (f => ((talkTakeBack = null), f().then(() => ({}), (err: Error) => ({ error: err.message }))))(talkTakeBack)

@@ -166,7 +166,7 @@ export function WebhookSection({ w, onChange: put, test, mac, onMac }: { w: Webh
 // Settings › Telegram (daemon/telegram.ts): your own bot, set up in three steps (make it, paste its token, pair your
 // chat by a one-time code), what the chat may do, what it sends, how it works and what keeps it safe
 const LEVELS: [TgLevel, string, string][] = [
-  ['notify', 'Notify', 'Pushes only: who waits for you, who is done. Nothing comes back.'],
+  ['notify', 'Notify', 'Pushes only: who waits for you, who is done. Nothing comes back: words you send there are answered with a line saying so, and go nowhere.'],
   ['answer', 'Answer', "Pushes; a tap on a push's button picks that choice, as a click here would; a reply to a push goes to its agent, a photo or a file too (a choice's number answers its question); /menu's buttons open any workspace, and its Talk here sends what you type or say to its agent; /ai talks to Laki AI, whose tools do only what this level allows; /status, /screen, /diff and /quiet."],
   ['control', 'Control', 'Everything Answer does, and /new <project> <task> or a project\'s New task (its next message, typed or said, a screenshot or a file too) starts a workspace (10 an hour at most); /stop or a workspace\'s ⏹ Stop ends its turn; a green PR\'s 🔀 Merge, asked twice. Ship, archive and settings stay on the Mac at every level.'],
 ]
@@ -832,7 +832,9 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
       {r?.link && <PagePrint served={r.page} />}
       {r?.link ? (
         <div className="remote-on">
-          <QR text={r.link} label="the remote access link" />
+          <div data-private>
+            <QR text={r.link} label="the remote access link" />
+          </div>
           <div className="remote-side">
             {r.idleOffAt && (
               <p className="muted small">
@@ -840,7 +842,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
               </p>
             )}
             <div className="tunnel-code">
-              <code>{r.link}</code>
+              <code data-private>{r.link}</code>
               <IconButton icon="copy" title="Copy the link" onClick={() => api.copy(r.link!)} />
               {r.pin && <IconButton icon="clipboard" label="Copy all" title="Copy the link and the PIN, to send in one message" onClick={() => api.copy(remoteText(r))} />}
               {!r.via && !r.used && <IconButton icon="link" title="Open (here: the link opens once)" onClick={() => api.open(r.link!)} />}

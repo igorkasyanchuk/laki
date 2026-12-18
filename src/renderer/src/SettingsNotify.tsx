@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { quietUntil } from '../../shared/tray'
 import { capText, COST_WARN, type NotifyKind } from '../../shared/types'
 import type { WaitKind } from '../../shared/ask'
-import { bridge, openExternal } from './api'
+import { api, bridge, openExternal } from './api'
 import type { AppSettings } from './Settings'
 import type { CliApi, CliState } from './SettingsSystem'
 import { Group, Says } from './SettingsKit'
@@ -84,9 +84,13 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
         {quiet && cli && macApp() && <FocusQuiet cli={cli} />}
         {macApp() && (
           <Switch className="switch-row" on={s.autoRecording === true} onChange={v => set({ autoRecording: v })}>
-            <Says title="While sharing the screen" hint="Recording mode and Quiet turn on as you share or record the screen (Zoom, Screen Sharing, ⌘⇧5) and off as you stop; one you turned on yourself stays. The menu bar's Pause Once skips this share" />
+            <Says title="While sharing the screen" hint="Recording mode, Broadcast mode and Quiet turn on as you share or record the screen (Zoom, Screen Sharing, ⌘⇧5) and off as you stop; one you turned on yourself stays. The menu bar's Pause Once skips this share" />
           </Switch>
         )}
+        {/* Broadcast mode: set at once (as ⌘K's and the menu bar's), never by this page's Save (Dialogs' onSave leaves it out) */}
+        <Switch className="switch-row" on={s.broadcast === true} onChange={v => (set({ broadcast: v }), void api.call('settingsSet', { broadcast: v }).catch((e: Error) => console.warn(`broadcast: ${e.message}`)))}>
+          <Says title="Broadcast mode" hint="Covers keys, tokens, emails, IP addresses and your account name in folder paths wherever Laki draws them: chats, the prompt box as you type, file previews, Settings. Only what's drawn: the agent, Copy and files get the real text. Terminals aren't covered. Also in ⌘K and the menu bar." />
+        </Switch>
         <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
           <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
         </Switch>

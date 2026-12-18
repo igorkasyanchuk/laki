@@ -90,7 +90,7 @@ export function UpdatesField({ on, onOn, delay, onDelay, idle, onIdle }: { on: b
     <div className="setting-box">
       <div className="row cli-row update-top">
         <Says title={`Laki ${u.version}`} hint={says} />
-        <span className="grow" />
+        <span className="update-acts">
         {idle && onIdle ? (
           <button type="button" onClick={() => onIdle(false)} data-tip="Laki updates once no agent works or asks you: the app, then its daemon (tabs resume)">
             Updates when idle · Cancel
@@ -125,6 +125,7 @@ export function UpdatesField({ on, onOn, delay, onDelay, idle, onIdle }: { on: b
         <button type="button" disabled={u.status === 'checking' || u.status === 'downloading' || u.status === 'ready'} onClick={() => run('check')}>
           Check now
         </button>
+        </span>
       </div>
       {u.status === 'downloading' && u.bytes && <progress className="update-bar" {...(u.bytes.all > 0 && { value: u.bytes.got, max: u.bytes.all })} aria-label="Download" />}
       {l && u.status !== 'ready' && (

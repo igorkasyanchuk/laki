@@ -259,7 +259,7 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
   const n = pr.state === 'OPEN' && !w.prLinked ? keys.filter(k => w[k]).length : -1 // -1: no switches
   return (
     <span className={`pr-status${pr.asOf ? ' stale' : ''}`} onContextMenu={onMenu}>
-      <button className={`pr pr-${pr.checks || 'none'} pr-${pr.state.toLowerCase()}`} aria-label={`${prName(pr)}: ${pr.title ?? ''}`} onPointerEnter={e => e.pointerType === 'mouse' && rest(e.currentTarget)} onPointerLeave={() => rest()} onPointerDown={() => (clearTimeout(timer.current), setCard(null))} onClick={() => onOpen(pr.url)}>
+      <button className={`pr pr-${pr.checks || 'none'} pr-${pr.state.toLowerCase()}`} draggable onDragStart={e => (e.dataTransfer.setData('text/uri-list', pr.url), e.dataTransfer.setData('text/plain', pr.url)) /* onto a prompt box: its URL, as # puts it in */} aria-label={`${prName(pr)}: ${pr.title ?? ''}`} onPointerEnter={e => e.pointerType === 'mouse' && rest(e.currentTarget)} onPointerLeave={() => rest()} onPointerDown={() => (clearTimeout(timer.current), setCard(null))} onClick={() => onOpen(pr.url)}>
         {prNo(pr)}
       </button>
       {card && (
@@ -625,6 +625,8 @@ export function InfoTab(p: {
   copied?: CopiedApi // copied files the checkout changed: Update, an .env's keys (none: an older daemon)
   helpers?: HelpersApi // A18: its agents and the helper tabs each opened
   consults?: () => Promise<ConsultRecord[]> // A17: laki consult's answers here, newest first
+  consultStop?: (id: string) => void // X38: one at work, stopped
+  consultGo?: (c: ConsultRecord) => void // X38: Continue in new tab: an agent tab here with its question and answer as a draft
 }) {
   const { w } = p
   return (
@@ -743,22 +745,29 @@ export function InfoTab(p: {
         {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} trim={p.trim} />}
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
         {p.helpers && <Helpers h={p.helpers} />}
-        {p.consults && <Consults key={`consults:${w.id}`} ws={w.id} load={p.consults} tabName={p.tabName} onCopy={p.onCopy} />}
+        {p.consults && <Consults key={`consults:${w.id}`} ws={w.id} load={p.consults} tabName={p.tabName} onCopy={p.onCopy} onStop={p.consultStop} onGo={p.consultGo} />}
       </div>
   )
 }
 
 // A17: Consultations (n): each laki consult here, folded: the agent, its model, how long, what it cost, who asked; open:
 // its question and answer, Copy. A consult event for this workspace loads them again
-function Consults({ ws, load, tabName, onCopy }: { ws: string; load: () => Promise<ConsultRecord[]>; tabName?: (id: string) => string; onCopy: (text: string) => void }) {
+// X38: one at work first, live (consult.progress): how long, files read, its last step, Stop; a done one's Continue in new tab
+function Consults({ ws, load, tabName, onCopy, onStop, onGo }: { ws: string; load: () => Promise<ConsultRecord[]>; tabName?: (id: string) => string; onCopy: (text: string) => void; onStop?: (id: string) => void; onGo?: (c: ConsultRecord) => void }) {
   const [list, setList] = useState<ConsultRecord[]>([])
   const loadRef = useRef(load)
   loadRef.current = load
+  const listRef = useRef(list)
+  listRef.current = list
   useEffect(() => {
     const get = () => void loadRef.current().then(setList, (e: Error) => console.warn(`consults: ${e.message}`))
     get()
     return api.on(m => {
       if (m.ev === 'consult' && m.ws === ws) get()
+      if (m.ev === 'consult.progress' && m.ws === ws) {
+        if (!listRef.current.some(c => c.id === m.id)) return get() // a new one: the list again
+        setList(l => l.map(c => (c.id === m.id ? { ...c, ms: Number(m.ms) || c.ms, files: Number(m.files) || 0, step: [m.step, m.file].filter(Boolean).join(' ') } : c)))
+      }
     })
   }, [ws])
   if (!list.length) return null
@@ -768,15 +777,23 @@ function Consults({ ws, load, tabName, onCopy }: { ws: string; load: () => Promi
       {list.map(c => (
         <details key={c.id} className="info-consult">
           <summary>
-            <b>Consulted {c.preset}</b>{' '}
-            <span className="muted small">{[c.model, `${Math.round(c.ms / 100) / 10} s`, c.cost !== undefined && `$${c.cost.toFixed(3)}`, c.parentTab && `by ${tabName?.(c.parentTab) ?? c.parentTab}`, !c.ok && 'failed'].filter(Boolean).join(' · ')}</span>
+            <b>{c.live ? 'Consulting' : 'Consulted'} {c.preset}</b>{' '}
+            <span className="muted small">{c.live ? [`${Math.round(c.ms / 1000)} s`, c.files ? `${c.files} file${c.files === 1 ? '' : 's'} read` : '', c.step && c.step !== 'starting' && c.step].filter(Boolean).join(' · ') : [c.model, `${Math.round(c.ms / 100) / 10} s`, c.cost !== undefined && `$${c.cost.toFixed(3)}`, c.parentTab && `by ${tabName?.(c.parentTab) ?? c.parentTab}`, !c.ok && (c.error === 'stopped' ? 'stopped' : 'failed')].filter(Boolean).join(' · ')}</span>
+            {c.live && onStop && <button type="button" className="link small" onClick={e => (e.preventDefault(), onStop(c.id))}>Stop</button>}
           </summary>
           <p className="muted small">{c.prompt}</p>
-          {c.ok ? <pre className="info-consult-answer">{c.answer}</pre> : <p className="small">{c.error}</p>}
+          {c.ok ? <pre className="info-consult-answer">{c.answer}</pre> : !c.live && <p className="small">{c.error}</p>}
           {c.ok && (
-            <button type="button" className="btn ghost" onClick={() => onCopy(c.answer)}>
-              Copy
-            </button>
+            <span className="row">
+              <button type="button" className="btn ghost" onClick={() => onCopy(c.answer)}>
+                Copy
+              </button>
+              {onGo && (
+                <button type="button" className="btn ghost" data-tip="An agent tab here, its question and answer in its box as a draft: nothing is sent" onClick={() => onGo(c)}>
+                  Continue in new tab
+                </button>
+              )}
+            </span>
           )}
         </details>
       ))}

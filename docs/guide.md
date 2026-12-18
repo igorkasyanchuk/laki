@@ -83,7 +83,10 @@ changing it: [AGENTS.md](../AGENTS.md).
   the tokens the chat used and ≈ what they'd cost at API prices. A click on the status bar's lists the skills the
   chat loaded, in the order it loaded them (a Skill call, a `/skill`, a SKILL.md it read), and one opens its
   SKILL.md in your editor: you see whether the agent used your project's skill or skipped it. The Reader marks the
-  step that loaded one (*skill · name*).
+  step that loaded one (*skill · name*). Its *What fills it* (Claude Code's tabs) breaks the window down: one bar and
+  a row per part with its tokens and share: Claude's own `/context` figures when the chat ran it since its last
+  compact, else an estimate (marked) from its chat: the system prompt and tools, skills, attachments, the
+  conversation, and what's free.
 - **Spend cap**: a workspace's menu › *Spend cap…* (or New workspace › More, `laki new --cap 5`; a project's or a
   profile's for every new one): dollars ($5), or tokens (2M tokens) for an agent Laki can't price. At 80% Laki tells
   you; past it, it stops the workspace's agents as their tool call ends, marks the workspace, and asks: *Add $5 again*,
@@ -156,7 +159,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   a workspace archived once its PR merges (off by default).
 - **Side panel** (⌥⌘B): the workspace's info (⌘I), its files (search, preview, several open as tabs, new file or folder, changed files marked),
   its changes against the base branch (click a line to comment on the PR or tell the agent), its PR's checks
-  and review comments, and a browser preview of its dev server (a screenshot, or a picked element's selector,
+  and review comments, its PR's *Artifacts* (the reports GitHub keeps on its head commit, an audit or a test summary:
+  Markdown drawn, HTML as its source with *Preview* in a sandbox; agents read them with `laki pr . --artifacts`), and a browser preview of its dev server (a screenshot, or a picked element's selector,
   HTML, CSS and screenshot, goes to the agent), and a booted iOS Simulator or Android emulator live, to tap and type
   in (Settings › Simulators turns it on). Markdown files preview rendered or raw; changed images show before and after. ⌘P finds a file by name.
 - **Agent browser**: `laki browser` (and MCP's `laki_browser`) lets an agent open its dev server in a hidden
@@ -587,7 +591,10 @@ selected workspace's PR is in the status bar.
   - *Import sign-ins from your browser…* (a Browser page's ⋯, or Settings › Security › *Sign-ins*): pick Chrome, Arc,
     Brave, Edge, Safari or Firefox (and its profile), every site or a few (`stripe.com, staging.example.com`), and
     whether they go to the Browsers, the Preview or both; the sites you're signed in to there are signed in here too,
-    so you don't log in to staging or an admin page again before an agent tests it. Their cookies are copied once,
+    so you don't log in to staging or an admin page again before an agent tests it. *Lend to agent* (a Browser page's
+    toolbar) hands that tab, signed in as you, to one workspace's agent: its `laki browser` steps run on it (pages of its
+    own site only; its tabs, size, logs and file uploads stay yours), the risky-step check asks as ever, a row says who
+    uses it with *Take back*, and the workspace's log says both. Their cookies are copied once,
     never written to a file of Laki's or a log. A Chromium browser keeps their key in your Keychain: macOS asks you
     first. Safari's need Full Disk Access for Laki. Google's sign-ins stay where they are (Google signs out a session
     that moves), and the agent browser keeps none. It ends with a line such as *312 cookies from 41 sites · Google
@@ -715,6 +722,11 @@ selected workspace's PR is in the status bar.
   *Pause Once* skips this share. Agents, Laki AI and remote access's page don't get them either while it's on (`laki ls`
   from an agent's tab, MCP's state): their names, branches and last answers stay out of other agents' context. The
   status bar says *Recording* while it's on; a click there turns it off.
+- *Broadcast mode* (⌘K, the menu bar icon's *Broadcast Mode*, Settings › Notifications): covers what Laki draws of
+  secrets and private details while you share or record the screen: API keys and tokens, emails, IP addresses and your
+  account name in folder paths, in chats, the prompt box as you type, file previews and Settings, and remote access's
+  link and its QR code. Only what's drawn: the agent gets the real prompt, Copy copies the real text, files and logs stay
+  as they are. Terminals aren't covered. *While sharing the screen* turns it on with Recording mode as a share starts.
 - Groups: a project's ⋯ › *Add a group* puts a named head over its workspaces, up to the next group; it shows how
   many it holds. *Sort workspaces ›* (a project's ⋯, and a group's menu): *As dragged* (the default), *Newest first*,
   *Last active first* (its agents' latest turn) or *By name*; a group's own sort wins over the project's (*Like the
@@ -842,7 +854,7 @@ selected workspace's PR is in the status bar.
   under the terminal (not while the sidebar's Needs you list shows its card: the same buttons): a click picks one, as
   the arrows and ⏎ would. Its notification has a button per choice
   (macOS shows the first and the rest under *Options*; set Laki's notifications to *Alerts* in System Settings to
-  keep them on screen); a click on the notification itself opens the tab. A turn that ends on an API error that isn't a plan limit shows the error with *Continue* (it sends "continue" to the same chat) and *Dismiss*, in the Reader and Needs you; *Continue after an API error by itself* (Settings › General, off) does it once per turn, a minute later, never after your Esc, a refused model or a limit. *Tell me when a turn runs longer than* (Settings › General, off) notifies once per turn, with *Stop*, and pushes to your phone; only time the agent is working counts. A Claude Code agent that keeps failing the same command (the same error 3 times in a row, or 5 times in a turn) shows *looping ×n* on its row and a card in Needs you: *Nudge* opens a message to it you can change before it goes, *Stop* is its Esc, *Let it work* hides it till the turn ends; Settings › Notifications › *An agent loops* (on) tells you once, and your phone when you're away from the Mac. A choice picked there only goes in while
+  keep them on screen); a click on the notification itself opens the tab. A turn that ends on an API error that isn't a plan limit shows the error with *Continue* (it sends "continue" to the same chat) and *Dismiss*, in the Reader and Needs you; a turn at work as the Mac went to sleep whose chat has been quiet two minutes since it woke (or retries an API error) gets one offer in the Reader, *Continue* (Esc, then "Continue") or *Dismiss*, sent only on a click and gone as the turn goes on, ends or stops; *Continue after an API error by itself* (Settings › General, off) does it once per turn, a minute later, never after your Esc, a refused model or a limit. *Tell me when a turn runs longer than* (Settings › General, off) notifies once per turn, with *Stop*, and pushes to your phone; only time the agent is working counts. A Claude Code agent that keeps failing the same command (the same error 3 times in a row, or 5 times in a turn) shows *looping ×n* on its row and a card in Needs you: *Nudge* opens a message to it you can change before it goes, *Stop* is its Esc, *Let it work* hides it till the turn ends; Settings › Notifications › *An agent loops* (on) tells you once, and your phone when you're away from the Mac. A choice picked there only goes in while
   the same menu is still on screen. A permission prompt whose menu wasn't read gets *Allow* (the first choice) and
   *Deny* (the last).
 - When Claude Code asks for permission, Laki shows what it wants to do: the tool and its command, file or address,
@@ -1832,7 +1844,7 @@ workspace is never hidden: a folded project or group holding it, or the one you 
   goes after your text. Any other file (a PDF, a log, a zip; up to 25 MB) goes the same way, as a chip with its name and
   size (✕ takes it off): Laki keeps a copy for the agent to open, for as long as pasted images (Settings › AI); a path
   with a space goes in quotes. A file over 25 MB (a picture over 20 MB) goes as its own path when the agent is on this
-  Mac, a chip with its size the agent reads from disk; for an SSH host or a codespace it's refused. A folder dropped in is its path, typed where the cursor is. Laki AI takes images only;
+  Mac, a chip with its size the agent reads from disk; for an SSH host or a codespace it's refused. A folder dropped in is its path, typed where the cursor is. A workspace's row dragged from the sidebar onto the Reader's box (or a bot's) puts in its `@` mention, as the `@` list does; the box lights up under it. A PR's chip dragged in puts its URL, an artifact's card its file. Laki AI takes images only;
 - `@` (at the start or after a space) finds a file of the project, the changed ones first, and puts its path in; `#` an
   open PR or issue of its repo (`#42 Fix cart total · PR`; an issue's row also says who is assigned and the PRs that
   close it, `issue · @ann · #45 draft`), by number or words, and puts its link in (a fork with `origin` and `upstream`:
@@ -2763,8 +2775,11 @@ the chat, with what you answered and *Open again*. The pencil over a picture (in
 it goes into that agent's prompt, for you to add words and send. At most 8 cards and windows a minute come from all agents together.
 
 **Files to your phone**: `laki phone send <file> --caption "The new login page"` (an agent runs it when you ask, or when it's
-what you wait for and you're away) sends a workspace's file to your phone: into its Telegram topic, and into its Slack
-thread. A picture up to 10 MB shows inline, anything else goes as a file, 50 MB at most. Your reply to it goes to that agent.
+what you wait for and you're away) sends a workspace's file to your phone: into its Telegram topic, into a Slack thread of
+its own (never an ask's), and onto Laki's page on your phone, under the bar as *Sent from Mac* (and in *More*), with a Web
+Push when that's how your pushes go. It opens in the workspace's Artifacts there; the last 10 are kept in its `phone/`
+folder. 50 MB at most. On Telegram a JPEG shows inline; a screenshot (PNG, WebP) goes as a file, as sharp as it is:
+`--as photo` or `--as document` picks. Telegram at *Notify* gets none. Your reply to it goes to that agent.
 A bot sends one too (what it may show you; `laki_show` with `to: "phone"`), into a Telegram topic and a Slack thread of its own:
 your reply there, or a photo with a few words, goes to the bot. Not with its *Alerts & popups* off, nor in Recording mode.
 Nothing goes while Do not disturb is on, from a muted workspace, or to a Telegram that gets titles only; text with what looks like a key in it never does.
@@ -2822,7 +2837,9 @@ While Claude Code compacts a long chat, its tab and row say *Compacting…*.
 **Subagents and background tasks**: while a Claude Code chat has subagents at work or commands left running in the
 background (a dev server), chips over the box say so: *Subagents · 2*, *Background · 1*. A click lists them; each has
 *Show output* (the end of its output file, kept up to date, over the box) and *Stop*, which asks the agent to stop it
-(a subagent in the turn at work stops with the turn: Esc). They go as each ends. The status bar says so too, whatever
+(a subagent in the turn at work stops with the turn: Esc). They go as each ends. While Claude Code's turn runs a shell
+command, the Reader's *Run in background (⌃B)* (or ⌃B in its box) moves the command to the background, as ⌃B does in
+its terminal: the turn ends, the next message can go, and the command is under *Background · n*. The status bar says so too, whatever
 the tab shows: *3 running* while any of the workspace's Claude Code tabs has one (*2 finished* for ten minutes after the
 last ends); a click lists them all with *Output* and *Stop*, the finished ones as *Done*.
 
@@ -3968,7 +3985,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   `t.me/<your bot>?start=…` link; scan it with the phone's camera (or open the link there) and tap *Start* in Telegram:
   Laki says *Paired* (with *Confirm risky actions with Touch ID* on, the code and *Control* each ask for Touch ID first). The code is 128 random bits, works once, for 10 minutes, and only the Telegram account that sends
   it is let in, in its private chat with the bot; anyone else who finds the bot gets no answer at all. **3 · What
-  Telegram may do**: *Notify* (pushes only; Laki doesn't read the chat), *Answer* (the default: a tap on a push's
+  Telegram may do**: *Notify* (pushes only; what you send there goes nowhere, and a line says so, once a minute at most; no files go to it), *Answer* (the default: a tap on a push's
   button picks that choice, as a click in Laki would; a reply to a push, swiped left or long-pressed › Reply, goes to its
   agent, queued while it works, a 👍 on your message its receipt; a choice's number as the reply answers its question;
   a photo or a file, 20 MB at most, goes as its path on this Mac; never a line that starts with `!`, and only to an
@@ -4236,7 +4253,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   (`skills/laki-specs`, on its own) teaches an agent to brainstorm with you before building: what you want and why, one
   question at a time, two or three approaches with a pick, the design played back, then written into Laki as a spec or a
   brainstorm for you to approve (`laki plan`), nothing built until you do; Laki AI's brainstorm chats follow the same
-  method (adapted from obra/superpowers' brainstorming skill, MIT). An agent reads and messages the
+  method (adapted from obra/superpowers' brainstorming skill, MIT). Each new version of Laki updates the skills you
+  installed as it starts (an older Laki's copy in `~/.agents/skills` too), never installs one you didn't, and leaves
+  one another Laki's data folder runs; Settings › Agent skill says what it updated. An agent reads and messages the
   workspaces it started without Laki asking you; any other workspace, Laki asks first. Agents can also talk by name:
   `laki name <name>` in one's tab makes it `@<name>` for the others (`laki agents` lists them), `laki ask @<name>
   "<question>"` asks it and prints its reply, `laki send @<name>` tells it something; MCP's `laki_name` and
@@ -4249,7 +4268,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   and closes the finished ones. `laki consult <ws> [--preset
   claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
   in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; on a Mac it runs in a sandbox that hides the Keychain, so claude needs a setup-token (*Accounts*' *Setup-token…*) or a key in its profile's env; another workspace's asks
-  you first; each one is under Info's *Consultations*. With `--schema f.json` (`laki ask` too; `anyOf`, `oneOf`, `pattern`, and `format`'s `date-time`, `uri` and `email` are checked too) the answer is JSON that
+  you first; each one is under Info's *Consultations*, the one at work too: its seconds, the files it read so far (a path
+  each, never what's in them), its last step and *Stop*; a finished one's *Continue in new tab* opens an agent tab here with
+  its question and answer as a draft. On a terminal `laki consult` writes that as one line on stderr; stdout stays the answer. With `--schema f.json` (`laki ask` too; `anyOf`, `oneOf`, `pattern`, and `format`'s `date-time`, `uri` and `email` are checked too) the answer is JSON that
   matches that JSON Schema (type, properties, required, items, enum, bounds): one that doesn't gets one follow-up naming
   what was wrong, then exit 1 with it; `--quiet` prints the JSON alone. `laki bell <ws|tab>` (`--off`), or *Tell me when it finishes* in a tab's or a
   workspace's menu and ⌘K, tells you once when it next finishes, asks, fails or hits a plan limit: a notification and
@@ -4555,12 +4576,13 @@ laki rename . "login redirect" --asked                  # an agent, over a name 
 laki pr . 42                                            # attach a PR (URL or number) to the workspace
 laki pr . --detach                                      # its PR only related, kept off this workspace
 laki pr . --draft                                       # its PR back to a draft (--ready: ready for review)
+laki pr . --artifacts                                   # the reports GitHub keeps on its head commit (Markdown, HTML), to read
 laki show "Smoke test evidence" --open "$LAKI_STORAGE_FOLDER/smoke"   # in a tab: a card under it, a button opens it
 laki show --view latest                                 # open it in Laki's window now: the newest screenshot; or a path, or words of a name
 laki show --view before.png --view after.png --compare --choice Keep --choice Redo   # before and after; prints your pick
 laki show "Where to?" --form deploy.json                # a form (a flat JSON Schema): prints what you send as JSON
 laki show "62 of 80 tests" --id 1a2b3c4d                # change a window it opened (its id: what laki show printed); --close closes it
-laki phone send report.pdf --caption "The totals"       # a file of this workspace to your phone (Telegram, Slack)
+laki phone send report.pdf --caption "The totals"       # a file of this workspace to your phone (Telegram, Slack, Laki's page there); --as photo|document
 laki tab <tab> --session                                # its chat's session ID and the command that resumes it
 laki preset ls | preset add claude-ask --perm auto | preset set claude-ask --model opus | preset set reviewer --system "Review only" | preset off codex | preset rm …
 laki memory . | memory add . "<a line>" [--mine] | memory rm . <id>   # the project's memory (Project memory)

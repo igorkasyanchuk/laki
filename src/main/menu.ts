@@ -8,7 +8,7 @@ import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, menuSymb
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
 import { type KeyId, keyMap } from '../shared/keys.ts'
-import { floats, fnCut, protectFloats } from './floater.ts'
+import { floatHooks, floats, fnCut, protectFloats } from './floater.ts'
 import { execFile } from 'node:child_process'
 import { rpc } from '../shared/conn.ts'
 import { screenItems, screenshot } from './shots.ts'
@@ -66,6 +66,8 @@ export let trayNow: TrayState | undefined // the last badge's state (its picture
 let quietUntil = 0 // U8: the last badge's: quiet until (ms), its picture slashed, End Quiet in the menu
 export const quietOn = () => quietUntil > Date.now()
 let share = SHARE_IDLE // B2: what a screen share turned on (shareLook)
+let shareBc = false // and Broadcast mode, turned on by it
+floatHooks.bc = () => trayMenu()
 const quietSet = (o: object) => void rpc('dndSet', o).catch(() => {})
 let trayBuilt: Menu | null = null // the menu: the tray's own (a click), or a right click's with Inbox
 let lastBadgeCount: string | undefined
@@ -89,6 +91,7 @@ export function trayMenu() {
       { label: 'New Task…', click: () => quickWin() }, // the quick bar (Q1), over the app you're in
       ...(share.sharing && !share.paused && (share.rec || share.quiet) ? [{ label: `Screen shared: ${[share.rec && 'Recording mode', share.quiet && 'Quiet'].filter(Boolean).join(' and ')} on`, enabled: false }, { label: 'Pause Once', click: () => shareLook(true) }] : []), // B2
       { label: 'Recording Mode', type: 'checkbox', checked: recording, click: () => void rpc('settingsSet', { recording: !recording }).catch(() => {}) }, // private workspaces hidden
+      { label: 'Broadcast Mode', type: 'checkbox', checked: floats.bc === true, click: () => void rpc('settingsSet', { broadcast: floats.bc !== true }).catch(() => {}) }, // secrets and private details covered as drawn
       // U8: Quiet (the daemon's dndSet, as the app): no notifications, sounds, cards or pushes but asks and laki alert's
       quietOn() ? { label: `End Quiet (until ${hhmm(quietUntil)})`, click: () => quietSet({ off: true }) } : { label: 'Quiet', submenu: quietChoices().map((c, i) => ({ label: c.label.replace(/\b[a-z]/g, ch => ch.toUpperCase()), click: () => quietSet(quietChoices()[i].o) /* as it's clicked: a menu built at 8:50 and clicked at 9:05 means tomorrow's 9:00 */ })) },
       { label: 'Screenshot Area…', click: () => screenshot(true) }, // to the new-workspace page, for an agent
@@ -116,6 +119,10 @@ function shareLook(pause = false) {
     share = r.s
     if (r.set.recording !== undefined) void rpc('settingsSet', { recording: r.set.recording }).catch(() => {})
     if (r.set.quiet !== undefined) quietSet(r.set.quiet ? { on: true } : { off: true })
+    // Broadcast mode too: on as the share starts unless it is already, off as it ends or pauses, only when it turned it on
+    const live = share.sharing && !share.paused
+    if (live && !(was.sharing && !was.paused) && floats.bc !== true) (shareBc = true), void rpc('settingsSet', { broadcast: true }).catch(() => {})
+    if (!live && shareBc) (shareBc = false), floats.bc === true && void rpc('settingsSet', { broadcast: false }).catch(() => {})
     if (JSON.stringify(was) !== JSON.stringify(share)) trayMenu()
   })
 }
@@ -175,7 +182,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
   if (!on) return void (tray?.destroy(), (tray = null), (lastTrayIcon = ''), (lastTrayTitle = lastTrayTip = undefined), (lastTrayMenuKey = ''), (lastTrayCtx = undefined), inboxHide())
   const num = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0)
   quietUntil = num(st?.quiet) // sent with Show state off too (no state then)
-  const info = st && TRAY_STATES.includes(st.state as TrayState) ? { state: st.state as TrayState, needs: num(n), working: num(st.working), blocked: num(st.blocked), quiet: quietUntil } : undefined
+  const info = st && TRAY_STATES.includes(st.state as TrayState) ? { state: st.state as TrayState, needs: num(n), working: num(st.working), blocked: num(st.blocked), ...(num(st.thinking) > 0 && { thinking: num(st.thinking) }), quiet: quietUntil } : undefined
   trayNow = info?.state
   const qOn = quietOn()
   if (!tray) {
@@ -204,7 +211,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
     tray.setToolTip(tip)
   }
   const normItems = (Array.isArray(items) ? items : []).slice(0, 30).map(i => [String(i.tab), String(i.label).slice(0, 90)] as const)
-  const menuKey = JSON.stringify([normItems, recording, share, qOn ? quietUntil : quietChoices()[2].label, barInbox, shotOn, keys.tell, keys.shot, keys.open]) // Quiet's until 9:00 or tomorrow's
+  const menuKey = JSON.stringify([normItems, recording, floats.bc, share, qOn ? quietUntil : quietChoices()[2].label, barInbox, shotOn, keys.tell, keys.shot, keys.open]) // Quiet's until 9:00 or tomorrow's
   if (menuKey !== lastTrayMenuKey) {
     trayTabs = normItems.map(([tab, label]) => ({ label, click: () => show(tab || undefined) }))
     trayMenu()

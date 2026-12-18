@@ -16,6 +16,7 @@
 /* glow: a soft halo, breathing */
 [data-fstyle='glow'] .fl-dot.running { box-shadow: 0 0 3px 0 color-mix(in srgb, var(--c) 25%, transparent); }
 [data-fstyle='glow'] .fl-dot.running::after { box-shadow: 0 0 9px 1px color-mix(in srgb, var(--c) 45%, transparent); animation-duration: 2.8s; }
+body .fl-dot.running.thinking::after, body .fl-dot.running.thinking::before { animation-duration: 4.8s; } /* B15: thinking: one calm pulse, slower than a tool's */
 /* gradient: the agent's color turning slowly inside (a gradient drawn once, behind the initials, turned) */
 [data-fstyle='gradient'] .fl-dot.running { border-color: color-mix(in srgb, var(--c) 35%, transparent); background: var(--bg); isolation: isolate; }
 [data-fstyle='gradient'] .fl-dot.running::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 50%; background: conic-gradient(color-mix(in srgb, var(--c) 38%, var(--bg)), var(--bg) 40%, color-mix(in srgb, var(--c) 22%, var(--bg)) 70%, color-mix(in srgb, var(--c) 38%, var(--bg))); animation: fl-spin 5s linear infinite; }

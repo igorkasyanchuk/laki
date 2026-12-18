@@ -1,36 +1,41 @@
 // Agents send a file to your phone (laki phone send <file>): a screenshot, a PDF, a short recording, into the workspace's
-// Telegram topic (telegram.ts tgFile: a picture up to 10 MB as a photo, one Telegram won't take as a photo and anything
-// else up to 50 MB as a document) and the workspace's Slack thread (slack.ts slackFile); a reply to it goes to that agent.
+// Telegram topic (telegram.ts tgFile: a JPEG up to 10 MB as a photo, anything else up to 50 MB as a document: Telegram
+// makes a photo of a screenshot blurry; as: picks, M18) and a Slack thread of its own (slack.ts slackFile); a reply to it
+// goes to that agent. M17: a paired phone's page has the last 10 too (sentKeep: phone/ in the workspace's storage folder), told by Web Push.
 // Only what the workspace may show (showFile.ts: its worktree and storage folder, never an .env, .git or a secret's
 // file), never text with a secret in it, and by your own rules for pushes: nothing while Do not disturb is on, from a
 // muted workspace, one Recording mode hides, or to a Telegram that gets titles only. You send one too (U61: an artifact's
 // Send to phone, byUser: the window's, never an agent's): while quiet too, as you asked for it now; the rest holds. A49: a
 // bot too (chat: main.ts' word, never the caller's): what its chat may show, RATE of its own, none while Recording mode is on
 // or its Alerts & popups are Off on its own turn; into its own topic and thread, a reply there its message
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
-import { basename, extname } from 'node:path'
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join } from 'node:path'
 import { secretsIn } from '../shared/secrets.ts'
-import { HIDDEN } from '../shared/types.ts'
-import { agentCaller, log, state } from './core.ts'
+import { HIDDEN, type Workspace } from '../shared/types.ts'
+import { agentCaller, changed, log, save, state } from './core.ts'
 import { hidden, mutedWs } from './phone.ts'
 import { aiOwnTurn } from './ai.ts'
 import { botOf } from './bots.ts'
+import { pushTo, webPush } from './push.ts'
 import { dndOn } from './queue.ts'
 import { redact } from './share.ts'
 import { showFile } from './showFile.ts'
 import { slackFile, slackOn } from './slack.ts'
-import { tgFile, tgOn } from './telegram.ts'
+import { levelAtLeast, tgFile, tgOn } from './telegram.ts'
 
 export const PHONE_FILE_MAX = 50 << 20
 export const PHONE_PIC_MAX = 10 << 20
 const CAPTION = 900 // Telegram takes 1,024 with the line that says who sent it
 const RATE = 10 // in 10 minutes, from a workspace. ponytail: in memory
-const sent = new Map<string, number[]>()
-export type PhoneFile = { name: string; data: Buffer; pic: boolean; caption: string; who: string; tab?: string; ws: string /* or a bot's chat: bot:<id> */; bot?: { id: string; name: string } }
+const sent = new Map<string, number[]>() // what went (A52: a try that failed doesn't count)
+const going = new Map<string, number>() // and what is on its way: calls at once don't get past it
+const lately = (count: string) => (sent.get(count) ?? []).filter(x => Date.now() - x < 600_000)
+export type PhoneFile = { name: string; data: Buffer; pic: boolean /* as a photo, else a document */; caption: string; who: string; tab?: string; ws: string /* or a bot's chat: bot:<id> */; bot?: { id: string; name: string } }
 const UNSEEN = new RegExp(HIDDEN.source, 'gu')
 
-export async function phoneSend(o: { path?: unknown; caption?: unknown; ws?: unknown; chat?: string; byUser?: unknown; by?: unknown; from?: { ws?: string; tab?: string } }) {
+export async function phoneSend(o: { path?: unknown; caption?: unknown; as?: unknown; ws?: unknown; chat?: string; byUser?: unknown; by?: unknown; from?: { ws?: string; tab?: string } }) {
   const mine = o.byUser === true
+  if (o.as !== undefined && o.as !== 'photo' && o.as !== 'document') throw new Error('as: photo or document')
   if (mine && (agentCaller(o.from) || o.by === 'ai' || o.chat)) throw new Error("an agent can't send a file as the user: leave byUser out")
   const id = mine ? String(o.ws ?? '') : agentCaller(o.from) ?? o.from?.ws
   const bot = !mine && !agentCaller(o.from) && o.chat ? botOf(o.chat) : undefined
@@ -46,38 +51,93 @@ export async function phoneSend(o: { path?: unknown; caption?: unknown; ws?: unk
   if (f.kind === 'folder') throw new Error(`${String(o.path)}: a folder: send one file`)
   const t = state.telegram
   // each place it can go, or why not
-  const tgNo = !tgOn() ? 'Telegram isn’t connected' : t?.detail ? 'Telegram gets no more than titles (Settings › Telegram › What a push says), so no files' : t?.pushOff && (bot || t.focus !== ws!.id) ? 'Telegram hears only when you ask there (Settings › Telegram › Only when I ask)' : ''
+  const tgNo = !tgOn() ? 'Telegram isn’t connected' : t?.detail ? 'Telegram gets no more than titles (Settings › Telegram › What a push says), so no files' : !levelAtLeast('answer') ? 'Telegram is set to pushes only (Settings › Telegram): switch to Answer for files' : t?.pushOff && (bot || t.focus !== ws!.id) ? 'Telegram hears only when you ask there (Settings › Telegram › Only when I ask)' : ''
   const slNo = slackOn() ? '' : 'Slack isn’t connected'
-  if (tgNo && slNo) throw new Error(`not sent: ${tgOn() ? tgNo : `${tgNo}, nor is Slack: Settings › Telegram sets them up`}`)
-  const now = Date.now()
+  const hook = state.settings?.webhook
+  const wp = !!ws?.storage && hook?.format === 'webpush' && !!webPush.devices?.().length // M17
+  if (tgNo && slNo && !wp) throw new Error(`not sent: ${tgOn() ? tgNo : `${tgNo}, nor is Slack: Settings › Telegram sets them up`}`)
   const count = mine ? 'you' : bot ? `bot:${bot.id}` : ws!.id // yours don't use up its agents'
-  const recent = (sent.get(count) ?? []).filter(x => now - x < 600_000)
-  if (recent.length >= RATE) throw new Error(`not sent: ${RATE} files in 10 minutes at most${mine ? '' : bot ? ' from a bot' : ' from a workspace'}`)
+  if (lately(count).length + (going.get(count) ?? 0) >= RATE) throw new Error(`not sent: ${RATE} files in 10 minutes at most${mine ? '' : bot ? ' from a bot' : ' from a workspace'}`)
 
   const data = read(f.path)
   const found = secretInFile(data, f.path)
   if (found) throw new Error(`not sent: ${basename(f.path)} has what looks like ${/^(an?|the) /i.test(found.kind) ? found.kind : `${/^[aeiou]/i.test(found.kind) ? 'an' : 'a'} ${found.kind}`} in it`)
   const packed = isPacked(data, f.path)
+  const picture = /^\.(png|jpe?g|webp)$/i.test(extname(f.path)) && data.length <= PHONE_PIC_MAX
+  if (o.as === 'photo' && !picture) throw new Error(`not sent: ${basename(f.path)} can't go as a photo: a PNG, JPEG or WebP of 10 MB at most can`)
   const said = redact(String(o.caption ?? '').replace(UNSEEN, ' ').trim())
   const tab = bot ? undefined : (state.tabs.find(x => x.id === o.from?.tab && x.workspace === ws!.id) ?? state.tabs.find(x => x.workspace === ws!.id && x.kind === 'agent'))
   const file: PhoneFile = {
     name: basename(f.path).replace(UNSEEN, '').replace(/["\r\n]/g, '') || 'file',
     data,
-    pic: /^\.(png|jpe?g|webp)$/i.test(extname(f.path)) && data.length <= PHONE_PIC_MAX,
+    pic: picture && (o.as ? o.as === 'photo' : /^\.jpe?g$/i.test(extname(f.path))),
     caption: packed ? [said.slice(0, CAPTION - PACKED.length - 1), PACKED].filter(Boolean).join('\n') : said.slice(0, CAPTION),
     who: [mine ? 'from you' : (bot ?? tab)?.name, ws && (ws.name ?? ws.id)].filter(Boolean).join(' · '),
     ...(tab && { tab: tab.id }),
     ws: bot ? `bot:${bot.id}` : ws!.id,
     ...(bot && { bot: { id: bot.id, name: bot.name } }),
   }
-  sent.set(count, [...recent, now])
-  const tries: [string, Promise<unknown>][] = [...(tgNo ? [] : [['Telegram', tgFile(file)] as [string, Promise<unknown>]]), ...(slNo ? [] : [['Slack', slackFile(file)] as [string, Promise<unknown>]])]
-  const got = await Promise.allSettled(tries.map(x => x[1]))
+  going.set(count, (going.get(count) ?? 0) + 1)
+  let tries: [string, Promise<unknown>][] = []
+  let got: PromiseSettledResult<unknown>[] = []
+  let kept: ReturnType<typeof sentKeep>
+  try {
+    if (ws) kept = sentKeep(ws, f.path, file)
+    tries = [
+      ...(tgNo ? [] : [['Telegram', tgFile(file)] as [string, Promise<unknown>]]),
+      ...(slNo ? [] : [['Slack', slackFile(file)] as [string, Promise<unknown>]]),
+      // its name and where it is, never its bytes: the page reads it from here
+      ...(wp && kept ? [['Laki on your phone', pushTo(hook!, { event: 'file', workspace: ws!.id, tab: '' /* its tag its own: never over that tab's ask */, agent: file.who, title: hook!.detail ? 'A file for you' : `${file.who}: ${file.name}`, question: said.slice(0, CAPTION), art: kept.path })] as [string, Promise<unknown>]] : []),
+    ]
+    got = await Promise.allSettled(tries.map(x => x[1]))
+    if (got.some(x => x.status === 'fulfilled')) sent.set(count, [...lately(count), Date.now()])
+    else kept?.drop()
+  } finally {
+    const n = (going.get(count) ?? 1) - 1
+    n > 0 ? going.set(count, n) : going.delete(count)
+  }
   const ok = tries.flatMap(([where], i) => (got[i].status === 'fulfilled' ? [where] : []))
   const failed = tries.flatMap(([where], i) => ((r => r.status === 'rejected' ? [`${where}: ${(r.reason as Error).message.replace(/^(Telegram|Slack): /, '')}`] : [])(got[i])))
   log(`phone file from ${file.ws}: ${file.name} (${data.length} bytes) to ${ok.join(', ') || 'nowhere'}${failed.length ? `; ${failed.join('; ')}` : ''}`)
-  if (!ok.length) throw new Error(`not sent: ${failed.join('; ')}`)
+  if (!ok.length) throw new Error(`not sent: ${failed.join('; ') || "its copy for your phone couldn't be written"}`)
   return { sent: ok, name: file.name, size: data.length, ...(failed.length && { failed }), ...(packed && { note: PACKED }) }
+}
+// M17: what went to the phone, for a paired phone's page (Phone.tsx' Sent from Mac): the bytes that were checked, in the
+// workspace's storage folder's phone/, the newest SENT_KEEP, their names in state.json (Workspace.phone, so in the view).
+// Its place there, and drop when it went nowhere. A copy that can't be written holds back no other send.
+// ponytail: whole copies, 500 MB a workspace at worst; links to the originals if that bites
+export const SENT_KEEP = 10
+function sentKeep(ws: Workspace, from: string, f: PhoneFile) {
+  if (!ws.storage) return
+  try {
+    const at = join(realpathSync(ws.storage), 'phone')
+    mkdirSync(at, { recursive: true })
+    if (realpathSync(at) !== at) throw new Error('phone/ is a link')
+    const was = ws.phone ?? []
+    const again = dirname(from) === at && was.find(x => x.path === `phone/${basename(from)}`) // one of these, sent again: moved up
+    const ext = extname(f.name)
+    const base = f.name.slice(0, f.name.length - ext.length).slice(0, 100) || 'file'
+    let name = again ? basename(from) : `${base}${ext}`
+    for (let n = 2; !again && existsSync(join(at, name)); n++) name = `${base}-${n}${ext}`
+    if (!again) writeFileSync(join(at, name), f.data, { flag: 'wx', mode: 0o600 })
+    const path = `phone/${name}`
+    const next = [{ path, name: f.name, ...(f.caption && { caption: f.caption }), at: Date.now() }, ...was.filter(x => x.path !== path)]
+    ws.phone = next.slice(0, SENT_KEEP)
+    for (const x of next.slice(SENT_KEEP)) rmSync(join(at, basename(x.path)), { force: true })
+    save(), changed()
+    return {
+      path,
+      drop: () => {
+        if (again) return
+        ws.phone = ws.phone?.filter(x => x.path !== path)
+        if (!ws.phone?.length) delete ws.phone
+        rmSync(join(at, name), { force: true })
+        save(), changed()
+      },
+    }
+  } catch (e) {
+    log(`phone file: no copy for the phone's page: ${(e as Error).message}`)
+  }
 }
 // S54: the first secret in a file, the whole of it looked at (50 MB: under a second). A text as UTF-8; one with a zero
 // byte (a database, UTF-16, an archive that isn't compressed) byte by byte, and again with each zero after a plain

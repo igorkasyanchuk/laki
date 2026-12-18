@@ -2,6 +2,7 @@
 import { SECRETS } from './secrets.ts'
 import type { Ask } from './types.ts'
 import { denyOf, risky, sayable, standing } from './ask.ts'
+import { parseAt } from './when.ts'
 
 const ALLOW = /^(yes|allow|approve)\b/i // a plain allow: what a spoken yes picks (cardPick)
 
@@ -395,6 +396,8 @@ export function livePieces<B>(o: { rec: () => { at: number; stop: () => Promise<
 }
 // B10: what a recording cost so far, beside the words: ~$0.004
 export const liveUsd = (usd: number) => `~$${usd < 0.0995 ? usd.toFixed(3) : usd.toFixed(2)}`
+// M10, B13: Cloud live's words so far in a pill (the phone's, the talk key's): their last `max`, what it cost
+export const liveLine = (text: string, usd: number, max = 120) => `${text.length > max ? `…${text.slice(-max)}` : text}${usd ? ` · ${liveUsd(usd)}` : ''}`
 // Stop after silence (settings.voice.silence: seconds, one of SILENCES; unset: off): a recording with nothing heard that
 // long ends by itself: what was said before typed (never sent: nobody let go of a key), or dropped when it heard nothing
 export const SILENCES: [number, string][] = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes']]
@@ -589,4 +592,74 @@ export function plainText(b: Uint8Array): string | undefined {
   } catch {
     return undefined
   }
+}
+
+// B17: a short spoken pick for a window an agent opened that waits for you (laki_show): one of its buttons by its words,
+// a word of only one of them ("prod") or its place ("the second"), left or right of two pictures compared, or an option of
+// its one enum field. A form of more fields, or words none of them has: undefined (the keyboard's)
+export type PopupTalk = { id: string; title: string; choices?: string[]; compare?: boolean; pick?: { name: string; options: { value: string; label: string }[] } }
+export type PopupPick = { id: string; label: string } & ({ choice: string } | { values: Record<string, string> })
+const ORD: [RegExp, number][] = [
+  [/^(1|one|first|left|один|одна|одне|перш(ий|а|е)|лів(ий|а|е)|первы(й)|первая|первое|левы(й)|левая|левое)$/, 0],
+  [/^(2|two|second|right|два|дві|друг(ий|а|е)|прав(ий|а|е)|второй|вторая|второе|правы(й)|правая|правое)$/, 1],
+  [/^(3|three|third|три|трет(ій|я|є)|трет(ий|ья|ье))$/, 2],
+  [/^(4|four|fourth|чотири|четвер(тий|та|те)|четыре|четвёрт(ый|ая|ое))$/, 3],
+]
+const popWords = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim().split(/\s+/).filter(Boolean)
+const FILL = new Set(['the', 'a', 'pick', 'choose', 'take', 'option', 'one', 'please', 'it', 'is', 'go', 'with', 'обираю', 'обери', 'варіант', 'вибери', 'выбери', 'вариант'])
+export function popupPick(text: string, p: PopupTalk): PopupPick | undefined {
+  const said = popWords(text)
+  const core = said.length > 1 ? said.filter(w => !FILL.has(w)) : said
+  if (!core.length || core.length > 4) return // a sentence is a message, not a pick
+  const labels = p.choices?.length ? p.choices : p.pick?.options.map(o => o.label) ?? []
+  if (!labels.length) return
+  const k = core.join(' ')
+  const at = (n: number): PopupPick | undefined => {
+    if (n < 0 || n >= labels.length) return
+    if (p.choices?.length) return { id: p.id, label: labels[n], choice: labels[n] }
+    const o = p.pick!.options[n]
+    return { id: p.id, label: o.label, values: { [p.pick!.name]: o.value } }
+  }
+  const whole = labels.findIndex(l => popWords(l).join(' ') === k)
+  if (whole >= 0) return at(whole)
+  const some = labels.flatMap((l, n) => (` ${popWords(l).join(' ')} `.includes(` ${k} `) ? [n] : []))
+  if (some.length === 1) return at(some[0])
+  if (core.length === 1) {
+    const place = ORD.find(([re]) => re.test(k))?.[1]
+    const lr = /^(left|right|лів|прав|лев)/.test(k)
+    if (place !== undefined && (!lr || (p.compare && labels.length === 2))) return at(place) // left and right: two pictures' only
+  }
+}
+
+// X32: a rule for the night, said or typed in a line: "Until 09:00, don't push", "до ранку не пуш", "до утра не мержить".
+// Its until (when.ts parseAt; morning: 9:00), what it holds back (a word: push, deploy, merge…) and its note; a rule for a
+// day at most. guardHits: the live ones a permission's command or tool has as a whole word (any characters in a pattern
+// taken as they are), never one past its until
+export type TempGuardIn = { pattern: string; note: string; until: number }
+const GUARD_EN = /^(?:until|till|til)\s+(.+?)[,:;]?\s+(?:don['’]?t|do not|never|no)\s+(.+?)[.!]*$/i
+const GUARD_UK = /^до\s+(.+?)[,:;]?\s+не\s+(.+?)[.!]*$/i
+const WHEN_WORDS: [RegExp, string][] = [[/^(the )?morning|^ранку|^ранок|^утра|^утро/i, '9am'], [/^(the )?evening|^вечора|^вечер/i, '6pm'], [/^(noon|lunch)|^обіду|^обеда/i, '12pm']]
+const VERBS: [RegExp, string][] = [[/^(push|пуш|запуш)/i, 'push'], [/^(deploy|деплой|задеплой)/i, 'deploy'], [/^(merge|мерж|мердж|змерж|смерж)/i, 'merge'], [/^(release|реліз|релиз)/i, 'release'], [/^(delete|видаля|удаля)/i, 'rm'], [/^(publish|публік|публик)/i, 'publish']]
+export function guardOf(text: string, now = Date.now()): TempGuardIn | undefined {
+  const t = text.trim().replace(/\s+/g, ' ')
+  const m = GUARD_EN.exec(t) ?? GUARD_UK.exec(t)
+  if (!m) return
+  const when = WHEN_WORDS.find(([re]) => re.test(m[1]))?.[1] ?? m[1].replace(/^(?:о|в|at)\s+/i, '')
+  const until = parseAt(when, now)
+  if (typeof until !== 'number' || until <= now || until - now > 864e5) return
+  const act = m[2].trim()
+  const first = act.split(/\s+/)[0].replace(/ing$|es$|s$/i, '')
+  const pattern = VERBS.find(([re]) => re.test(first))?.[1] ?? first.toLowerCase()
+  if (!/^[\p{L}\p{N}._-]{2,40}$/u.test(pattern)) return
+  return { pattern, note: `You said: don't ${act}`.slice(0, 200), until }
+}
+export const guardsLive = <G extends { until: number }>(gs: readonly G[] | undefined, now = Date.now()) => (gs ?? []).filter(g => g.until > now)
+export function guardHits<G extends { pattern: string; until: number }>(gs: readonly G[] | undefined, what: string, now = Date.now()): G[] {
+  return guardsLive(gs, now).filter(g => {
+    try {
+      return new RegExp(`(?<![\\p{L}\\p{N}_-])${g.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'iu').test(what)
+    } catch {
+      return false
+    }
+  })
 }

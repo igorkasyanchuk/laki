@@ -261,10 +261,18 @@ The done push comes as it's kept (`riskTold`). A Telegram reply, or one in the S
 `laki phone send` (`phoneSend`, phoneFile.ts): the caller's workspace's file, found and checked by showFile.ts, read once
 (50 MB at most) from the path that was checked. Nothing goes while `dndOn`, from a muted or hidden workspace, to a Telegram
 with a `detail` or `pushOff` (unless you talk to that workspace there), or a text file `secretsIn` finds something in; 10 in
-10 minutes a workspace. Telegram (`tgFile`): `sendPhoto` up to 10 MB, a refused photo again as `sendDocument`, in its topic
+10 minutes a workspace, counted only once it went somewhere (A52: a try that failed doesn't count; `going` holds calls at
+once to it). Telegram only at Answer or Control (M16; at Notify, words in the chat get one line a minute saying it's pushes
+only). Telegram (`tgFile`): `sendPhoto` for a JPEG (M18: a PNG or WebP goes as `sendDocument`, sharp; `as` picks), up to 10 MB, a refused photo again as `sendDocument`, in its topic
 (one deleted there: made again), not in `out`'s line, so an upload never holds an ask back; its message id is remembered, so a
 reply is the agent's. Slack (`slackFile`): files.getUploadURLExternal, the bytes to the address it gives (Slack's own hosts
-only), files.completeUploadExternal in the thread of the workspace's last push, or of a line of its own; a reply there goes
+only), files.completeUploadExternal in the thread of a line of its own (M15: never an ask's card's, where words are its no); a reply there goes
 to the agent (`threads`, in `<data>/slack-threads.json`, R68). It needs the app's `files:write`. A bot's (A49) goes into a topic
 of its own (`topicOf`, `state.telegram.threads['bot:<id>']`, gone with the bot) and the thread its first file began; both maps
 keep `bot:<id>` where an agent's keep its tab, and a reply there (a photo too) is asked of that bot (`askAi`, `slackHooks.ai`).
+M17: the checked bytes are also kept in the workspace's storage folder's `phone/` (`sentKeep`: 0600, the newest 10, their
+names in `Workspace.phone`, so in the view), dropped when it went nowhere; with Web Push on (a paired phone), a push says
+its name and `art` (its place: the service worker opens `#ws=…&art=…`, App opens it in Artifacts), never its bytes, under
+its own tag. Phone.tsx' *Sent from Mac* lists them on the remote page. M13: a Slack voice clip (audio by type, else by
+name) is heard as Telegram's voice notes are (voiceNote.ts `heardWords`: ffmpeg to WAV, piped; none: said in the thread),
+shown back, then taken as typed words.

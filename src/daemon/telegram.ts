@@ -4,7 +4,6 @@
 // the view, a log or an error (scrub: a URL holds it). Only the paired user in their private chat counts; anyone else
 // is ignored without a word. What it may do is its level (types.ts TgLevel); what goes out goes through phone.ts' rules
 // (Do not disturb, mute, Recording mode, titles only) and redact, a message a second at most.
-import { spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
@@ -25,6 +24,7 @@ import type { PhoneFile } from './phoneFile.ts'
 import { plainPush, type Push, pushText, tapOf } from './push.ts'
 import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
+import { heardWords } from './voiceNote.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.LAKI_TELEGRAM_API ?? '') ? process.env.LAKI_TELEGRAM_API! : 'https://api.telegram.org')
@@ -381,8 +381,8 @@ let ctl: AbortController | undefined
 let offset = 0
 let lastOk = 0 // a poll answered then: a tap waiting since before a gap may be from hours ago (a callback has no date)
 let ignored = 0 // updates from anyone else, since the last log line
-// it runs while a pairing code waits, or paired, on, and at answer or control
-const wanted = () => !!state.telegram?.keyed && (!!pair && pair.until > Date.now() ? true : tgOn() && levelAtLeast('answer'))
+// it runs while a pairing code waits, or paired and on: at notify too (M16), to say there that nothing comes back
+const wanted = () => !!state.telegram?.keyed && (!!pair && pair.until > Date.now() ? true : tgOn())
 export function sync() {
   if (wanted() && !ctl) void loop()
   else if (!wanted() && ctl) ctl.abort(), (ctl = undefined)
@@ -437,6 +437,8 @@ async function loop() {
   if (ctl === c) ctl = undefined
   changed()
 }
+const ONLY_MS = 60_000
+let onlyTold = 0
 const nameOf = (u: User) => [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || 'you'
 // an update: only the paired user in their private chat (or the pairing code's sender), else nothing at all
 async function take(u: Update, gap: boolean) {
@@ -478,8 +480,13 @@ async function take(u: Update, gap: boolean) {
     return void out('answerCallbackQuery', { callback_query_id: q.id, text: cut(gap ? 'Laki was off: that tap is too old' : !tgAnswers() ? `${plainWhy()}: answer it on the Mac` : did || 'That ask moved on', 200) }).catch(() => {})
   }
   if (!m) return
+  // M16: pushes only: nothing it says is read or kept, and it's told so, once in a while
+  if (!levelAtLeast('answer')) {
+    if (Date.now() - onlyTold < ONLY_MS) return
+    onlyTold = Date.now()
+    return void sayIn(m, 'Telegram is set to pushes only: answer on your Mac, or switch to Answer there, in Settings › Telegram.')
+  }
   if (Date.now() / 1000 - m.date > STALE / 1000) return void sayIn(m, 'Laki was off when you sent that: send it again.')
-  if (!levelAtLeast('answer')) return
   const inWs = wsOfThread(m.message_thread_id)
   const to = m.reply_to_message && msgMap().get(m.reply_to_message.message_id)
   // a voice note: heard (Settings › Voice's cloud), its words shown back, then as if typed
@@ -889,25 +896,11 @@ function aiGo(text: string, images: string[], thread?: number, pick?: { id: stri
     )
     .finally(() => (clearInterval(tick), (aiAt = 0)))
 }
-// a voice note's words (Settings › Voice's cloud, as the talk key's): Telegram's ogg as WAV through ffmpeg when this Mac
-// has it, else as it came. LAKI_FFMPEG: tests' (none). ponytail: no ffmpeg and a model that takes no ogg: refused, said so
-const toWav = (buf: Buffer) =>
-  new Promise<Buffer | undefined>(ok => {
-    const p = spawn(process.env.LAKI_FFMPEG ?? 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ac', '1', '-ar', '16000', '-f', 'wav', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] })
-    const parts: Buffer[] = []
-    const t = setTimeout(() => p.kill(), 30_000)
-    p.stdout.on('data', (d: Buffer) => parts.push(d))
-    p.on('error', () => (clearTimeout(t), ok(undefined))) // none here
-    p.on('close', code => (clearTimeout(t), ok(code === 0 && parts.length ? Buffer.concat(parts) : undefined)))
-    p.stdin.on('error', () => {})
-    p.stdin.end(buf)
-  })
+// a voice note's words (voiceNote.ts), as it came where this Mac has no ffmpeg
 async function heard(f: TgFile) {
   spend('send')
   const { buf, path } = await download(f)
-  const wav = await toWav(buf)
-  const r = await act<{ text?: string }>('voiceText', { audio: (wav ?? buf).toString('base64'), format: wav ? 'wav' : extname(path).slice(1).toLowerCase() || 'ogg' })
-  return (r?.text ?? '').trim()
+  return heardWords(buf, extname(path).slice(1).toLowerCase() || 'ogg', p => act<{ text?: string }>('voiceText', p))
 }
 // a message's words, a photo's or a file's path after them (Laki's images or files)
 async function wordsOf(m: TgMessage) {

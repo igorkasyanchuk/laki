@@ -662,6 +662,28 @@ test('F6: the Reader’s times (a message’s, a finished turn’s end, length a
   assert.equal(chatOf('codex', line({ type: 'event_msg', timestamp: '2026-11-10T12:00:00.000Z', payload: { type: 'user_message', message: 'hi' } }))[0].at, Date.parse('2026-11-10T12:00:00.000Z'))
 })
 
+test("A50: pi's thinking blocks and codex's reasoning summaries are the Reader's thoughts, with how long; never without think", async () => {
+  const { chatOf, sansThoughts } = await import('../src/daemon/share.ts')
+  const line = (o: object) => JSON.stringify(o)
+  const pi = [
+    line({ type: 'message', timestamp: '2026-11-10T12:00:00.000Z', message: { role: 'user', content: [{ type: 'text', text: 'fix it' }] } }),
+    line({ type: 'message', timestamp: '2026-11-10T12:00:04.000Z', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'The test fails on a null.' }, { type: 'text', text: 'Fixed.' }] } }),
+  ].join('\n')
+  const codex = [
+    line({ type: 'event_msg', timestamp: '2026-11-10T12:00:00.000Z', payload: { type: 'user_message', message: 'fix it' } }),
+    line({ type: 'event_msg', timestamp: '2026-11-10T12:00:03.000Z', payload: { type: 'agent_reasoning', text: '**Looking at the test**' } }),
+    line({ type: 'response_item', timestamp: '2026-11-10T12:00:03.000Z', payload: { type: 'reasoning', summary: [{ type: 'summary_text', text: '**Looking at the test**' }], encrypted_content: 'x' } }),
+    line({ type: 'event_msg', timestamp: '2026-11-10T12:00:05.000Z', payload: { type: 'agent_message', message: 'Fixed.' } }),
+  ].join('\n')
+  for (const [agent, text, thought, took] of [['pi', pi, 'The test fails on a null.', 4000], ['codex', codex, '**Looking at the test**', 3000]] as const) {
+    const read = chatOf(agent, text, [], undefined, undefined, true)
+    assert.deepEqual(read.map(x => [x.who, x.text]), [['you', 'fix it'], ['think', thought], ['agent', 'Fixed.']], agent)
+    assert.equal(read[1].took, took)
+    assert.deepEqual(chatOf(agent, text).map(x => x.who), ['you', 'agent'], `${agent}: none unless asked`)
+    assert.ok(!JSON.stringify(sansThoughts(read)).includes(thought))
+  }
+})
+
 test('F1: a kept turn in a line: its number, prompt, files, when, how long, the cost', async () => {
   const { turnWords } = await import('../src/renderer/src/text.ts')
   const at = (h: number, m: number, s = 0) => new Date(2026, 10, 10, h, m, s).getTime()

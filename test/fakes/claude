@@ -53,7 +53,11 @@ if (args[0] === '-p' && args[args.indexOf('--input-format') + 1] === 'stream-jso
   })
   return
 }
-if (args[0] === '-p' && args[args.indexOf('--output-format') + 1] === 'json') {
+// X38: a consult's stream-json (--verbose, no --mcp-config): the same one answer, each Read it makes a line first
+const fmt = args[args.indexOf('--output-format') + 1]
+if (args[0] === '-p' && (fmt === 'json' || (fmt === 'stream-json' && !args.includes('--mcp-config') && !args.includes('--input-format')))) {
+  const streams = fmt === 'stream-json'
+  const step = (name, input) => streams && process.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } }) + '\n')
   const prompt = args.includes('--') ? args[args.length - 1] : fs.readFileSync(0, 'utf8') // no prompt after --: on stdin (a side chat's)
   const tools = args.includes('--allowedTools') ? args[args.indexOf('--allowedTools') + 1] : args.includes('--tools') ? args[args.indexOf('--tools') + 1] : ''
   // its session: a fork's new one (a side chat's first ask), else the one resumed
@@ -62,7 +66,15 @@ if (args[0] === '-p' && args[args.indexOf('--output-format') + 1] === 'json') {
   const done = result => process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, session_id, total_cost_usd: 0.002, usage: { input_tokens: 10, output_tokens: 5 } }))
   if (prompt.startsWith('side')) return done(`Answer from ${session_id} in ${process.cwd()}`)
   if (prompt.startsWith('fail')) return process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'it broke' })), (process.exitCode = 1)
+  // "files a b c": a consult that reads each, 400 ms apart (X38: its steps as they come), then answers
+  if (prompt.startsWith('files ')) {
+    const names = prompt.slice(6).trim().split(/\s+/)
+    let i = 0
+    const next = () => (i < names.length ? (step('Read', { file_path: `${process.cwd()}/${names[i++]}` }), setTimeout(next, 400)) : done(`Read ${names.length} files.`))
+    return next()
+  }
   if (prompt.startsWith('cat ')) { // a consult's Read (S27): the file, or why not (its sandbox's refusal)
+    step('Read', { file_path: prompt.slice(4).trim() })
     try { return done(fs.readFileSync(prompt.slice(4).trim(), 'utf8')) } catch (e) { return done(`refused ${e.code}`) }
   }
   // "upstream…" (a consult's): a model call to ANTHROPIC_BASE_URL with its token, as the stream-json one's below
@@ -228,6 +240,12 @@ const turn = text => {
     slow = true
     let n = 0
     ticker = setInterval(() => process.stdout.write(`\r\x1b[2K✻ Working… (${++n}s · esc to interrupt)`), 200)
+    return
+  }
+  if (text.startsWith('thinking')) { // W23: as tick, thinking: its working line says Thinking, its seconds tick
+    slow = true
+    let n = 0
+    ticker = setInterval(() => process.stdout.write(`\r\x1b[2K✻ Thinking… (${++n}s · esc to interrupt)`), 200)
     return
   }
   if (text.startsWith('mute')) return // a turn that ends without a hook or a word (a resumed chat's recap)

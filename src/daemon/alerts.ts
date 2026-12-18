@@ -189,7 +189,10 @@ export const popupsView = (): PopupView[] =>
     if (!waits.has(ev.id)) return []
     const at = ev.at as number
     if (popupHid(ev)) return [{ id: ev.id, title: '', name: '', at, till: at + ALERT_WAIT, hid: true }]
-    return [{ id: ev.id, title: ev.title, name: String(ev.name), at, till: at + ALERT_WAIT, ...(ev.tab && { tab: ev.tab }), ...(ev.ws ? { ws: ev.ws as string } : {}) }]
+    const w = waits.get(ev.id)!
+    const form = Array.isArray(ev.form) ? (ev.form as ElicitField[]) : []
+    const one = form.length === 1 && form[0].type === 'enum' && form[0].options?.length ? form[0] : undefined // B17: a pick by voice
+    return [{ id: ev.id, title: ev.title, name: String(ev.name), at, till: at + ALERT_WAIT, ...(ev.tab && { tab: ev.tab }), ...(ev.ws ? { ws: ev.ws as string } : {}), ...(w.choices.length > 0 && { choices: w.choices.slice(0, 8) }), ...(ev.compare === true && { compare: true as const }), ...(one && { pick: { name: one.name, options: one.options!.slice(0, 8) } }) }]
   })
 // A46: a window changed while it's up (a build's progress, the next step of a plan): popupShow with its id. Who may: the tab
 // (or the bot's chat, or a shell) that opened it, as main.ts knows it, never by a word of the caller's. What you give

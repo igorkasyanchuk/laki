@@ -43,6 +43,8 @@
       /* B16: an agent's window that waits: a glass chip under its circle (beside it in a row) */
       .fl-ask { width: 28px; height: 15px; margin-top: -3px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--waiting) 45%, transparent); border-radius: 8px; background: linear-gradient(color-mix(in srgb, var(--waiting) 30%, transparent), color-mix(in srgb, var(--waiting) 14%, transparent)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18); color: var(--waiting); font-size: 10px; font-weight: 700; line-height: 1; cursor: pointer; }
       .fl-ask:hover { background: color-mix(in srgb, var(--waiting) 40%, transparent); }
+      .fl-next { border-color: color-mix(in srgb, var(--running) 45%, transparent); color: var(--running); } /* X41: the workflow's next question */
+      .fl-next:hover { background: color-mix(in srgb, var(--running) 30%, transparent); }
       body:is([data-side='top'], [data-side='bottom']) .fl-ask { width: 16px; height: 22px; margin: 0 0 0 -3px; }
       .fl-ask + .fl-btns { margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line); }
       body:is([data-side='top'], [data-side='bottom']) .fl-ask + .fl-btns { margin: 0 0 0 2px; padding: 0 0 0 8px; border-top: none; border-left: 1px solid var(--line); }
@@ -97,6 +99,7 @@
       #card .st.closed { color: var(--tcred, var(--waiting)); }
       #card .perm { margin-top: 3px; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
       #card .perm .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+      #card .thought { margin-top: 6px; color: var(--muted); font-size: 11px; }
       #card .last { margin-top: 6px; color: var(--fg); opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
       /* the voice prompt (main's VOICE: 320 by 186) */
       /* Q2: the talk pill (main's TALK, 320 by 78): a red dot while it records (the mic is open only then), its level,
@@ -129,6 +132,10 @@
       #talk.convo .t-to { flex: 0 1 auto; } /* who gets it first, the last thing heard in what's left */
       .t-heard { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: 11px; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .t-heard[hidden] { display: none; }
+      .t-pop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 0 0 6px; font-size: 11px; color: var(--muted); } /* B17: a window that waits: its title, its choices to say */
+      .t-pop[hidden] { display: none; }
+      .t-pop > b { color: var(--fg); font-weight: 600; margin-right: 2px; }
+      .t-pop-o { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); }
       .t-undo { flex: none; font: inherit; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; padding: 2px 9px; cursor: pointer; }
       .t-note { flex: 1; min-width: 0; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .t-sel { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; padding: 0 2px 0 7px; }
@@ -249,6 +256,9 @@
       #island .i-opt[data-risk] { border-color: var(--error, #f7768e); color: var(--error, #f7768e); }
       #island button:disabled { opacity: 0.35; cursor: default; }
       .i-answer { white-space: pre-line; font-size: 13px; }
+      .i-thought { font-size: 12px; color: var(--muted); } /* B18: Thought for 40 s, folded */
+      .i-thought > summary { cursor: default; width: fit-content; }
+      .i-thought-text { margin-top: 4px; max-height: 160px; overflow-y: auto; white-space: pre-line; font-style: italic; }
       .i-peek { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .i-peek-said { margin-bottom: 4px; overflow-wrap: anywhere; color: #c0c4ce; }
       .i-peek-file { display: flex; gap: 6px; font-family: ui-monospace, monospace; font-size: 11px; } .i-peek-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
       .i-peek-file .a { color: #9ece6a; } .i-peek-file .d { color: #f7768e; }
@@ -311,6 +321,7 @@
       <div class="v-note">Dictation starts by itself · ⏎ sends · ⇧⏎ a new line · Esc closes</div>
     </div>
     <div id="talk" role="dialog" aria-label="Talk to an agent">
+      <div class="t-pop" hidden></div>
       <div class="t-row"><i class="t-rec" title="Recording"></i><span class="t-level"><i></i><i></i><i></i><i></i><i></i></span><span class="t-time">0:00</span><b class="t-to"></b><span class="t-heard" title="What it heard last" hidden></span><button class="t-wait" title="Another agent asks: say “next”, or click, to hear it" hidden></button><button class="t-undo" hidden>Undo</button></div>
       <div class="t-row"><span class="t-sel" hidden><span></span><button aria-label="Leave the selection out" title="Leave it out">×</button></span><div class="t-note"></div></div>
     </div>

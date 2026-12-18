@@ -1,6 +1,7 @@
 // the status bar (settings.statusBar, on unless false): under the terminals, or the wide one under everything (wideBar); App's, read from AppCtx
 import type { AppCtx } from './appCtx'
-import { type AgentUsage, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
+import { type AgentUsage, ctxItems, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
+import type { CtxParts } from '../../shared/types'
 import { type AiCredits, aiOn, costWords, DISK_LOW, type MachineLoad, type WorkspaceView } from '../../shared/types'
 import { BgButton } from './BgTasks'
 import { WorkspacePulse } from './WorkspacePulse'
@@ -182,6 +183,7 @@ export function statusBarOf(app: AppCtx) {
                   onClick={e =>
                     openMenu(e, [
                       { head: `Context · ${ctxText(tab.context!)}` },
+                      ...(tab.preset === 'claude' ? [{ label: 'What fills it', icon: 'pieChart' as const, tip: "Its parts and their tokens: Claude's /context figures if it ran, else an estimate from its chat", run: (r => () => void call<CtxParts>('contextParts', { tab: tab.id }).then(p => openMenu(r, ctxItems(p)), fail))(e.currentTarget.getBoundingClientRect()) }] : []),
                       { head: tab.skills?.length ? `Skills loaded (${tab.skills.length})` : 'No skills loaded yet' },
                       ...(tab.skills ?? []).map(s => ({ label: s.name, icon: 'bookOpen' as const, hint: s.path ? shortPath(s.path) : undefined, tip: 'Opens its SKILL.md in your editor', run: () => void call('skillOpen', { tab: tab.id, name: s.name }).catch(fail) })),
                     ])

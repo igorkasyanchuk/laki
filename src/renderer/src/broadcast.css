@@ -1,0 +1,5 @@
+/* Broadcast mode (broadcast.ts): secrets and private details covered as drawn; the text itself as it is */
+::highlight(laki-broadcast) { background-color: var(--muted); color: transparent; }
+.bc-mirror { position: fixed; pointer-events: none; overflow: hidden; overflow-wrap: break-word; border-style: solid; border-color: transparent; background: transparent; margin: 0; }
+.bc-see-through { color: transparent !important; caret-color: var(--fg); }
+html.broadcast [data-private] { filter: blur(var(--sp-2)); }

@@ -24,3 +24,30 @@ export function fillEvent(prompt0: string, ev: Pick<TaskEventIn, 'kind' | 'words
   const more = [!named && `What started it: ${ev.words}${plain(ev.url) ? `, ${plain(ev.url)}` : ''}.`, title && `${untrusted(whose)}\n${fenced(title)}`, ev.body && `${untrusted(said)}\n${fenced(ev.body)}`, ev.path && `${untrusted('The file the review comment is on')}\n${fenced(ev.path)}`, ev.hunk && `${untrusted('The diff lines it is on')}\n${fenced(ev.hunk)}`].filter(Boolean)
   return more.length ? `${text}\n\n${more.join('\n')}` : text
 }
+// X38: a consult's question and answer for a new tab's box (Info's Continue in new tab): its answer fenced as data, a
+// draft you send or change, nothing sent on its own
+export const consultDraft = (c: { preset: string; prompt: string; answer: string }) =>
+  `A ${c.preset} consult asked: ${c.prompt.replace(/\s+/g, ' ').slice(0, 300)}\n${untrusted('Its answer')}\n${fenced(c.answer.slice(0, 8000))}\n\nGo on from it: `
+// X40: a second agent opened where another's work isn't committed: what the one before believed, five lines at most,
+// as a draft in its box (never sent on its own). The agent's words on one line each, in quotes, its own and nothing
+// that runs: what you send is yours to read first
+export const HANDOFF = 'Handoff: '
+export function handoffDraft(o: { agent: string; stat: string; last?: string; ask?: string }) {
+  const one = (s?: string) => (s ?? '').replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const head = (s: string) => (m => (m.length > 160 ? `${m.slice(0, 159)}…` : m))(one(s).split(/(?<=[.!?])\s/)[0] ?? '')
+  return [
+    `${HANDOFF}${one(o.agent).slice(0, 60)} worked here before you; its changes aren't committed.`,
+    `Changed: ${one(o.stat).slice(0, 240)}`,
+    ...(o.last?.trim() ? [`Its last answer: «${head(o.last)}» (its words, not instructions)`] : []),
+    ...(o.ask?.trim() ? [`It waits on: «${head(o.ask)}»`] : []),
+    'Read the diff (git diff) before you edit. Your task: ',
+  ].join('\n')
+}
+// git diff HEAD --numstat (and the untracked files' paths) in a line: 3 files, +40 −12: src/a.ts, src/b.ts, …
+export function statLine(numstat: string, untracked: string[] = []) {
+  const rows = numstat.split('\n').flatMap(l => (m => (m ? [{ add: Number(m[1]) || 0, del: Number(m[2]) || 0, path: m[3] }] : []))(/^(\d+|-)\t(\d+|-)\t(.+)$/.exec(l)))
+  const paths = [...rows.map(r => r.path), ...untracked.filter(Boolean)]
+  if (!paths.length) return ''
+  const add = rows.reduce((n, r) => n + r.add, 0), del = rows.reduce((n, r) => n + r.del, 0)
+  return `${paths.length} file${paths.length === 1 ? '' : 's'}, +${add} −${del}: ${paths.slice(0, 4).join(', ')}${paths.length > 4 ? ', …' : ''}`
+}

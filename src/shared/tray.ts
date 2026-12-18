@@ -12,7 +12,7 @@ import type { RiskLine } from './walk.ts'
 
 export const TRAY_STATES = ['idle', 'working', 'waiting', 'blocked'] as const
 export type TrayState = (typeof TRAY_STATES)[number]
-export type TrayInfo = { state: TrayState; needs: number; working: number; blocked: number; quiet?: number /* U8: quiet until (ms) */ }
+export type TrayInfo = { state: TrayState; needs: number; working: number; blocked: number; thinking?: number /* B15: of those working, the ones that think (no tool runs): never what */; quiet?: number /* U8: quiet until (ms) */ }
 
 // the agents' tabs of workspaces you hear from (muted and archived ones aside, as the Dock's count): blocked (one at its
 // plan limit, or a turn ended on an error) over waiting (one needs you: asks, a secret, finished unseen) over working (one
@@ -24,7 +24,8 @@ export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
   const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length + popupWaits(view).length // M9: the workflow runs that ask too; B16: an agent's windows that wait
   const working = agents.filter(t => t.status === 'running').length
   const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed).length
-  return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked }
+  const thinking = agents.filter(t => t.status === 'running' && t.phase === 'thinking').length // its picture stays working's: a template image has four
+  return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked, ...(thinking && { thinking }) }
 }
 
 // U15: the Dock icon's progress bar (main's setProgressBar, sent with the badge): a Ship at work (its tab: laki
@@ -57,8 +58,8 @@ export function bounceOf(was: ReadonlySet<string> | null, view: Pick<View, 'tabs
 export const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 // when a Quiet ends, in words: its time today or tomorrow, the day too past a day (laki quiet on's: a week ahead)
 export const quietUntil = (t: number, now = Date.now()) => `until ${t - now > 864e5 ? `${new Date(t).toLocaleDateString([], { weekday: 'short' })} ` : ''}${hhmm(t)}`
-export function trayTip(i: Pick<TrayInfo, 'needs' | 'working' | 'blocked' | 'quiet'>, name = 'Laki', now = Date.now()) {
-  const parts = [(i.quiet ?? 0) > now && `quiet ${quietUntil(i.quiet!, now)}`, i.needs && `${i.needs} need${i.needs === 1 ? 's' : ''} you`, i.working && `${i.working} working`, i.blocked && `${i.blocked} blocked`].filter(Boolean)
+export function trayTip(i: Pick<TrayInfo, 'needs' | 'working' | 'blocked' | 'quiet' | 'thinking'>, name = 'Laki', now = Date.now()) {
+  const parts = [(i.quiet ?? 0) > now && `quiet ${quietUntil(i.quiet!, now)}`, i.needs && `${i.needs} need${i.needs === 1 ? 's' : ''} you`, i.working && `${i.working} working${i.thinking ? ` (${i.thinking} thinking)` : ''}`, i.blocked && `${i.blocked} blocked`].filter(Boolean)
   return parts.length ? `${name}: ${parts.join(', ')}` : name
 }
 
@@ -164,6 +165,16 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows'>, said:
 export const PEEK_MAX = 240
 export const PEEK_FILES = 5
 export type Peek = { summary: string; files: { path: string; add: number; del: number }[]; risk?: RiskLine }
+// B18: a finished turn's thinking (chatRead with think, this Mac's window alone): how long it thought in all, and what,
+// from the last thing you said on; none when it didn't. The bubbles' card shows it folded, its Copy the answer still
+export type TurnThought = { s: number; text: string }
+export function turnThought(said: readonly { who: string; text: string; took?: number }[]): TurnThought | undefined {
+  const from = said.findLastIndex(x => x.who === 'you' || x.who === 'new') + 1
+  const th = said.slice(from).filter(x => x.who === 'think')
+  if (!th.length) return
+  const text = th.map(x => x.text.trim()).filter(Boolean).join('\n\n')
+  return { s: Math.max(1, Math.round(th.reduce((n, x) => n + (x.took ?? 0), 0) / 1000)), text: text.length > 2000 ? `${text.slice(0, 1999)}…` : text }
+}
 export function peekOf(last: string | undefined, c: TurnChanges | undefined, hidden = false, plain = false): Peek | undefined {
   if (hidden) return
   const t = maskSecrets((last ?? '').slice(0, 4000).replace(/\s+/g, ' ').trim()) // masked, then cut: never half a secret left bare (a private key's block too: masked to the end); its head only, each render

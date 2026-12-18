@@ -81,6 +81,7 @@ import { slackView } from './slack.ts'
 import { serversView } from './servers.ts'
 import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { stuck, stuckScan } from './stuck.ts'
+import { wakeOffered, wakeScan } from './wakeOffer.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
 import { followGone, followStopped } from './botFollow.ts'
@@ -106,7 +107,8 @@ import { SHELL_DIRS, SHELL_KINDS, shellKind } from '../shared/shells.ts'
 import { proxyDrop } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
-import { ASKS, BUSY, CHAT_GONE, escEnded } from '../shared/screens.ts'
+import { ASKS, BUSY, busyPhase, CHAT_GONE, escEnded } from '../shared/screens.ts'
+import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
 import { diskFullNow, lastSaved, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
@@ -126,7 +128,7 @@ export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf
 import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv, worktreeLock } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
-import { peek } from './browse.ts'
+import { lendsView, peek } from './browse.ts'
 import { run } from './toolStop.ts'
 import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
 import { OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } from './agentScripts.ts'
@@ -234,7 +236,7 @@ export type Runtime = { staleSecrets?: true /* started before the Keychain gave 
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
-  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; asked?: string; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
+  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; asked?: string; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
   // changes: what its last turn changed (turns.ts); secret: what it asks you for (secrets.ts, laki secret); asked: its last prompt (claude's UserPromptSubmit,
@@ -770,6 +772,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(signedOut && { signedOut }),
     ...(mcpAuth && { mcpAuth }),
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
+    ...(wakeOffered(t.id) && { woke: true as const }), // a turn left quiet by the Mac's sleep: Continue offered (wakeOffer.ts)
     ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
     ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }),
@@ -795,7 +798,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(sleeping && { asleep: true }),
     ...(queued.has(t.id) && !dormant.has(t.id) && { queued: true }),
     ...(r.progress && { progress: r.progress }),
-    ...(r.compacting && status === 'running' && { compacting: true }), ...(r.team && status === 'running' && { team: r.team }),
+    ...(r.compacting && status === 'running' && { compacting: true }), ...(r.phase && status === 'running' && { phase: r.phase }), ...(r.team && status === 'running' && { team: r.team }),
     ...(r.suggest && idle && { suggest: r.suggest }),
     // what it left: a secret asked for, its changes, its marks, its plan
     ...(r.secret && { secret: r.secret }),
@@ -928,6 +931,8 @@ export function view(): View {
     ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysLeft().length && { secretsLeft: keysLeft() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
     ...(dndOn() && { dnd: { until: state.dnd!.until, ...(state.dnd!.open && { open: true }) } }), // U8; open: until it's turned off
+    ...((g => g.length > 0 && { tempGuards: g })(guardsLive(state.tempGuards))), // X32
+    ...((l => l.length > 0 && { lends: l })(lendsView())), // Lend to agent: which Browsers tab each workspace's agent drives
     ...(state.digest && { digest: state.digest }),
     caps: CAPS,
     built: BUILT,
@@ -4110,18 +4115,25 @@ export const agentOf = (ws: Workspace) => tabsOf(ws.id).find(t => tracked(t) && 
 // without hooks it's how every turn ends: done, as a hook would say (ponytail: a turn under 8s, likely Enter on a
 // menu, ends without a notification)
 const BG_MAX = 60 * 60_000, COMPACT_MAX = 5 * 60_000 // a pause on subagents past this: the screen's word again
+const phaseAt = new WeakMap<Session, number>() // B15: lastOutput its phase was read at
 const modeAt = new WeakMap<Session, number>() // lastOutput already checked for claudeMode once settled (>500 ms)
 export function sweepRunning(now = Date.now()) {
   hookSpool() // R2: turn ends and asks laki hook kept while the daemon didn't answer
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
-    if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now) // bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
+    if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)
     if (t.preset === 'claude' && s && !s.exited && r && r.status !== 'waiting' && modeAt.get(s) !== s.lastOutput) {
       if (now - s.lastOutput > 500) modeAt.set(s, s.lastOutput) // settled: headless xterm finished parsing
       const m = claudeMode(s.screenText(6))
       if (m ? r.mode !== m || r.modeUnknown : !r.modeUnknown) (m ? ((r.mode = m), (r.modeUnknown = undefined)) : (r.modeUnknown = true), changed())
+    }
+    // B15: what its turn does (thinks, or runs a tool), as its screen changes
+    if (r && s && !s.exited && t.kind === 'agent' && (r.status === 'running' ? phaseAt.get(s) !== s.lastOutput : r.phase)) {
+      phaseAt.set(s, s.lastOutput)
+      const p = r.status === 'running' ? busyPhase(`${s.title}\n${s.screenText(15)}`, t.preset) : undefined
+      if (p !== r.phase) (p ? (r.phase = p) : delete r.phase), changed()
     }
     const screen = tracked(t) && !HOOKED.has(t.preset!) && !r?.hooked // no hooks: the screen and title are all it says
     // unless it says over OSC 7501 (programSeen): working or asking is its word; idle, done or error with the tab still

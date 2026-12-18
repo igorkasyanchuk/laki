@@ -1129,7 +1129,7 @@ export async function aiHere(apple: string, o: { system: string; prompt: string;
 // that agent's model, effort, env and account, 10 minutes. perm (an extension's AI source or action, its id): the user's
 // own config too (its MCP servers; claude's tools: the ones it may use unasked, its other asks refused; codex's sandbox
 // read-only)
-export async function aiOnce(o: { prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; cwd?: string /* A17: a consult's workspace (else Laki AI's folder) */; read?: boolean /* A17: it may read files there, nothing more */; box?: Workspace /* S27: a consult's: its CLI in that workspace's read-only sandbox (wrapBox.ts consultBox) */; preset?: Preset & { agent: 'claude' | 'codex' | 'grok' | 'gemini' | 'opencode' }; via?: { backend: AiBackend; preset?: string }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
+export async function aiOnce(o: { onProgress?: (p: Progress) => void /* X38: a consult's steps as they come (claude's tool calls, codex's items): a path in its folder, never a file's text */; prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; cwd?: string /* A17: a consult's workspace (else Laki AI's folder) */; read?: boolean /* A17: it may read files there, nothing more */; box?: Workspace /* S27: a consult's: its CLI in that workspace's read-only sandbox (wrapBox.ts consultBox) */; preset?: Preset & { agent: 'claude' | 'codex' | 'grok' | 'gemini' | 'opencode' }; via?: { backend: AiBackend; preset?: string }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
   const s = state.settings?.ai ?? {}
   const agent = !!o.preset // the preset's model, effort, env and account
   // perm: an extension's id, the user's own config: claude asks you for a tool it may not use unasked in the app, not in
@@ -1158,7 +1158,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const sys = backend === 'claude' ? await sysArgs(o.system) : undefined // its instructions in a 0600 file when claude takes one (ps shows argv)
   const args =
     backend === 'claude'
-      ? ['-p', '--output-format', 'json', '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', o.read ? 'Read,Grep,Glob' : '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
+      ? ['-p', '--output-format', o.onProgress ? 'stream-json' : 'json', ...(o.onProgress ? ['--verbose'] : []), '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', o.read ? 'Read,Grep,Glob' : '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
       : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
   mkdirSync(home, { recursive: true })
   const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...pre?.env, ...acct, ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
@@ -1175,12 +1175,13 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
     const out = await new Promise<string>((ok, no) => {
       // a group of its own: a stop or a timeout ends its MCP servers and tools too
       const r = box ? box(backend, args, [cfg, sys?.file].filter((f): f is string => !!f)) : { cmd: backend, args, done: () => {} }
-      const c = execGroup(r.cmd, r.args, { cwd: o.cwd ?? home, env, maxBuffer: 16 << 20, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' || (box && /execvp.*No such file/.test(se)) ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? 'printed more than 16 MB' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
+      const c = execGroup(r.cmd, r.args, { cwd: o.cwd ?? home, env, maxBuffer: o.onProgress ? 64 << 20 : 16 << 20 /* stream-json: the files it read are in it */, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' || (box && /execvp.*No such file/.test(se)) ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? `printed more than ${o.onProgress ? 64 : 16} MB` : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
       c.once('close', r.done).once('error', r.done)
+      if (o.onProgress) stepsOn(c, backend, o.cwd, o.onProgress)
       own(c, o.name ?? `Laki AI · ${backend}`, agent ? o.stop : 'ai') // an extension's: agent:<id>, its runs (widgets.ts stopAgents)
     })
     let text = ''
-    for (const l of backend === 'claude' ? [out] : out.split('\n')) { // claude: one JSON document; codex: a line each
+    for (const l of backend === 'claude' && !o.onProgress ? [out] : out.split('\n')) { // claude: one JSON document (stream-json: a line each, its result one); codex: a line each
       let j: Omit<ClaudeLine, 'message'> & Omit<CodexLine, 'message'>
       try {
         j = JSON.parse(l)
@@ -1215,6 +1216,37 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   }
 }
 
+// X38: what a consult's agent does, from its output as it comes: a tool it calls (claude's Read, Grep, Glob) and the path
+// it names, relative to its folder (outside: the name alone); codex's commands as a step with no words of theirs
+export type Progress = { step: string; file?: string; ms: number }
+export function stepsOf(line: string, backend: string, cwd = ''): Omit<Progress, 'ms'>[] {
+  let j: { type?: string; message?: { content?: unknown }; item?: { type?: string } }
+  try {
+    j = JSON.parse(line)
+  } catch {
+    return []
+  }
+  const where = (p: unknown) => {
+    if (typeof p !== 'string' || !p) return undefined
+    const rel = cwd && p.startsWith(`${cwd}/`) ? p.slice(cwd.length + 1) : p.startsWith('/') ? p.split('/').pop()! : p
+    return redact(rel.replace(/[\u0000-\u001f]/g, '')).slice(0, 200)
+  }
+  if (backend === 'claude' && j.type === 'assistant' && Array.isArray(j.message?.content))
+    return (j.message.content as { type?: string; name?: string; input?: Record<string, unknown> }[]).flatMap(x =>
+      x?.type === 'tool_use' ? [{ step: String(x.name ?? 'tool').slice(0, 40), ...((f => f && { file: f })(where(x.input?.file_path ?? x.input?.path ?? x.input?.pattern))) }] : [])
+  if (backend === 'codex' && j.type === 'item.started' && j.item?.type) return [{ step: j.item.type === 'command_execution' ? 'reading' : String(j.item.type).replace(/_/g, ' ').slice(0, 40) }]
+  return []
+}
+function stepsOn(c: import('node:child_process').ChildProcess, backend: string, cwd: string | undefined, on: (p: Progress) => void) {
+  const at = Date.now()
+  let rest = ''
+  c.stdout?.on('data', (d: Buffer) => {
+    const lines = (rest + d.toString('utf8')).split('\n')
+    rest = lines.pop() ?? ''
+    if (rest.length > 1 << 20) rest = '' // a line that long is no step
+    for (const l of lines) for (const s of stepsOf(l, backend, cwd)) on({ ...s, ms: Date.now() - at })
+  })
+}
 // aiOnce on grok, agy or opencode: a new session with no MCP servers (their own tools held off where they can be:
 // aiAcp.ts), one prompt, its text back; logged as aiOnce's
 async function acpOnce(o: Parameters<typeof aiOnce>[0], backend: 'grok' | 'gemini' | 'opencode', call: AiCall, pre: Preset | undefined, model?: string, effort?: string) {

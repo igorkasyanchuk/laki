@@ -364,6 +364,7 @@ export type AppSettings = Paint & {
   talkTo?: 'ai' // Q10: who it goes to: Laki AI (unset: an agent, Q2's)
   updateCheck?: boolean // Check for updates at launch, then daily (main's update.ts), on unless false
   updateDelay?: number // a release is offered once it's this many days old (Update delay; unset: at once)
+  broadcast?: boolean // Broadcast mode: set at once by its switch (SettingsNotify), never by Save
   recording?: boolean // not this page's (⌘K's, the menu bar's): App's onSave leaves it out, as it does modelEfforts
   modelEfforts?: Record<string, string>
   specs?: boolean // Specs & Brainstorms (Specs.tsx), on unless false

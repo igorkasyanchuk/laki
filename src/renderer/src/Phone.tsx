@@ -8,20 +8,46 @@ import { useEffect, useRef, useState } from 'react'
 import { barFold, type BarFold } from './text'
 import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
-import { Icon, Num } from './ui'
+import { Icon, keep, load, Num } from './ui'
 import { still } from './motion'
-import { liveUsd, phoneCall, type PhoneCall, type PhoneRun, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 import { levels, MIC, recordMic, wavB64 } from './voiceRec'
 import type { LiveSaid } from './voiceCloudLive'
 import { api } from './api'
 import type { WorkflowItem } from '../../shared/workflow'
+import type { PhoneSent, WorkspaceView } from '../../shared/types'
+import { wsName } from './appCtx'
 
 export type BarItem = { key: string; icon: IconName; label: string; on: boolean; run: () => void; n?: number }
 export type QuietApi = { until?: number; set: (o: { off?: true; minutes?: number; until?: number }) => void }
 
 export const BAR_FIT = 4 // the items before More
 
-export function PhoneBar({ items, quiet, talk }: { items: BarItem[]; quiet: QuietApi; talk?: PhoneTalkCtx }) {
+// M17: the files agents (or you) sent to your phone (Workspace.phone), every workspace's, newest first: over the bar till
+// you open one or close it, and in More. A click opens it in its workspace's Artifacts; img: its page, a picture's only
+export type SentFile = PhoneSent & { ws: string; in: string; img?: string }
+export const sentToPhone = (all: WorkspaceView[], page: (w: WorkspaceView, path: string) => string | undefined): SentFile[] =>
+  all.flatMap(w => (w.phone ?? []).map(f => ({ ...f, ws: w.id, in: wsName(w), ...(/\.(png|jpe?g|webp|gif)$/i.test(f.path) && { img: page(w, f.path) }) }))).sort((a, b) => b.at - a.at).slice(0, 10)
+const SEEN = 'laki.phoneSent' // the newest one's time as you last opened or closed the strip
+const SentRow = ({ files, open }: { files: SentFile[]; open: (f: SentFile) => void }) => (
+  <div className="pb-sent-row">
+    {files.map(f => (
+      <button key={`${f.ws}/${f.path}`} type="button" className="pb-sent-file" title={[f.name, f.caption, f.in].filter(Boolean).join('\n')} onClick={() => open(f)}>
+        {f.img ? <img src={f.img} alt="" loading="lazy" onError={e => (e.currentTarget.hidden = true)} /> : <Icon name="file" size={18} />}
+        <span className="pb-sent-words">
+          <span className="pb-sent-name">{f.name}</span>
+          <span className="pb-sent-sub">{f.caption?.split('\n')[0] || f.in}</span>
+        </span>
+      </button>
+    ))}
+  </div>
+)
+
+export function PhoneBar({ items, quiet, talk, sent = [], onSent }: { items: BarItem[]; quiet: QuietApi; talk?: PhoneTalkCtx; sent?: SentFile[]; onSent?: (f: SentFile) => void }) {
+  const [seen, setSeen] = useState(() => load(SEEN, 0))
+  const fresh = sent.filter(f => f.at > seen)
+  const saw = () => fresh[0] && (keep(SEEN, fresh[0].at), setSeen(fresh[0].at))
+  const openSent = (f: SentFile) => (saw(), setMore(false), onSent?.(f))
   const [more, setMore] = useState(false)
   const head = items.slice(0, BAR_FIT)
   const rest = items.slice(BAR_FIT)
@@ -70,6 +96,12 @@ export function PhoneBar({ items, quiet, talk }: { items: BarItem[]; quiet: Quie
           <span className="pb-label">More</span>
         </button>
       </nav>
+      {fresh.length > 0 && (
+        <div className="pb-sent" role="region" aria-label="Sent from Mac">
+          <SentRow files={fresh} open={openSent} />
+          <button type="button" className="icon" aria-label="Close" onClick={saw}><Icon name="x" size={16} /></button>
+        </div>
+      )}
       {talk && <PhoneTalk t={talk} />}
       {more && (
         <div className="phone-sheet-back" role="presentation" onClick={() => setMore(false)}>
@@ -81,6 +113,12 @@ export function PhoneBar({ items, quiet, talk }: { items: BarItem[]; quiet: Quie
                 {!!x.n && <span className="pb-badge"><Num value={x.n} /></span>}
               </button>
             ))}
+            {sent.length > 0 && (
+              <div className="ps-sent">
+                <span className="ps-label">Sent from Mac</span>
+                <SentRow files={sent} open={openSent} />
+              </div>
+            )}
             <div className="ps-quiet">
               <Icon name="moon" size={18} />
               {quiet.until ? (
@@ -214,7 +252,7 @@ async function liveRec(o: { cap?: number; on: (text: string) => void; capped: ()
     const { cloudLive } = await import('./voiceCloudLive') // its own chunk: most never turn it on
     const at = Date.now()
     let note = ''
-    const l = cloudLive(stream, { cap: o.cap, on: (text, usd) => o.on(`${text.length > 120 ? `…${text.slice(-120)}` : text}${usd ? ` · ${liveUsd(usd)}` : ''}`), capped: usd => ((note = `Stopped at your limit a recording (${liveUsd(usd)})`), o.capped()) })
+    const l = cloudLive(stream, { cap: o.cap, on: (text, usd) => o.on(liveLine(text, usd)), capped: usd => ((note = `Stopped at your limit a recording (${liveUsd(usd)})`), o.capped()) })
     const meterOff = levels(stream, l.level)
     const max = setTimeout(o.capped, VOICE_MAX_MS)
     return {

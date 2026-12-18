@@ -156,7 +156,8 @@ export function foundOf(kind: Found['kind'], r: unknown): Omit<Found, 'step'> | 
   for (const f of Array.isArray(o.filenames) ? o.filenames : []) if (typeof f === 'string' && f && !hits.has(f)) hits.set(f, { n: 0 })
   return cut([...hits].map(([path, h]) => ({ path: path.slice(0, 1000), ...(h.line && { line: h.line }), ...(h.n && { n: h.n }) })), {})
 }
-// think: a claude chat's thinking summaries too (settings.thinking), a line of their own (who: think), for the Reader
+// think: a chat's thinking too (claude's summaries: settings.thinking; A50: pi's thinking blocks, codex's reasoning
+// summaries), a line of their own (who: think), for the Reader
 // alone: everyone else's reading (sharing, search, the last answer) goes without them (sansThoughts)
 const lineAt = new WeakMap<Said[], number>() // the time of the last line read onto a list: a thought's start
 export function sansThoughts(said: Said[]): Said[] {
@@ -251,7 +252,6 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
           if (x.is_error) c.error = true
         }
       }
-      if (think && at) lineAt.set(out, at)
     } else if (agent === 'pi') {
       // pi's session file: a message entry each (user, assistant: text, thinking, toolCall; toolResult: isError on its
       // call), the rest (its model, thinking level, compaction) not said. Its tools by name as a claude's are (Bash, Read)
@@ -265,6 +265,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
           if (m?.role === 'user' && x?.type === 'text') add('you', x.text)
           else if (m?.role === 'user' && x?.type === 'image') add('you', '[an image]')
           else if (m?.role === 'assistant' && x?.type === 'text') add('agent', x.text)
+          else if (m?.role === 'assistant' && x?.type === 'thinking') think && thought(x.thinking)
           else if (m?.role === 'assistant' && x?.type === 'toolCall') {
             add('tool', toolLine(String(x.name ?? 'tool').replace(/^\w/, ch => ch.toUpperCase()), x.arguments))
             if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
@@ -275,6 +276,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
       const p = j.payload
       if (j.type === 'event_msg' && p?.type === 'user_message') add('you', p.message)
       else if (j.type === 'event_msg' && p?.type === 'agent_message') add('agent', p.message)
+      else if (j.type === 'event_msg' && p?.type === 'agent_reasoning') think && thought((p as { text?: unknown }).text) // its reasoning's summary, as its UI shows it (response_item's reasoning holds the same, and encrypted)
       else if (j.type === 'response_item' && p?.type === 'function_call' && p.name === 'spawn_agent') {
         // #2: a subagent's launch, a line of its own (kidsInto puts its thread's steps and report on it); its call's
         // output names the thread
@@ -293,6 +295,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
         if (SHOW_TOOL.test(String(p.name)) && ids && typeof p.call_id === 'string') ids.set(p.call_id, out.length - 1)
       }
     }
+    if (think && at) lineAt.set(out, at)
   }
   return out
 }

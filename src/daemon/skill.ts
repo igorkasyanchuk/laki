@@ -1,7 +1,7 @@
 // The agent skill: SKILL.md and a launcher for the CLI in each agent's skills folder (~/.claude/skills/laki,
 // ~/.codex/…, ~/.gemini/config/… (agy's), ~/.grok/…, ~/.config/opencode/…), so their sessions know laki and can drive it. Written
 // when the user asks (Settings), and again as a daemon starts when a Laki update changed one installed for it
-import { chmodSync, closeSync, type Dirent, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
 import { BRAINSTORM_METHOD, BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from '../shared/plans.ts'
@@ -16,6 +16,7 @@ import { now as clock } from '../shared/clock.ts'
 import { homes, LAKI_OWN, skillsIn } from './shareSkills.ts'
 import { skillLoads } from './meters.ts'
 import { STARTER_KINDS } from '../shared/widgetStarters.ts'
+import { VERSION } from '../shared/version.ts'
 
 // home: the agent's folder in ~ (its skills/ is where it looks; agy's: its global customization root); add: its `mcp add`
 // for the user's scope, before the command
@@ -174,6 +175,8 @@ Below, \`laki\` stands for the launcher SKILL.md names (\`"${cli}"\`).
 A PR of your workspace's branch shows on the workspace on its own once pushed (its status, checks, author). One you
 opened on another branch, or in another repo, doesn't: attach it right after \`gh pr create\`, \`laki pr . <url>\`
 (MCP: \`laki_attach_pr\`). One that isn't this workspace's after all: \`laki pr . --detach\` (it stays only related).
+\`laki pr . --artifacts\` prints the reports GitHub keeps on its head commit (an audit, a bundle size, a test summary),
+Markdown or an HTML page's source: read them when asked to fix what one found, instead of asking for a screenshot of it.
 
 ## Keep files and links for the user
 
@@ -185,7 +188,7 @@ run \`open …\`. Nothing opens until they click. They asked to see it: \`laki s
 \`laki_show\`) opens it in Laki at once (\`--view latest\`: your newest screenshot; two with \`--compare\`: before and
 after); \`--choice\` and \`--form\` wait for their answer. When it lists several files, ask them which.
 They are away from the Mac: \`laki phone send <file> --caption "…"\` sends one file to their phone (Telegram, Slack); a
-reply there comes to you.
+reply there comes to you. A PNG or WebP goes as a file, whole; \`--as photo\` sends it as a picture to look at.
 
 ## Show it as UI in your answer
 
@@ -375,6 +378,11 @@ Add \`--expect-url /login\` (a path or a localhost URL) to an op meant for one p
 nothing is done. Something failed and the page doesn't say why? \`console\` prints its console (every level) and
 \`network --failed\` its 4xx, 5xx and failed requests (\`#14 POST /api/signup 500\`); \`network --id 14\` that request's
 headers and bodies (secrets redacted): read the server's answer instead of guessing. \`--keep\`: since the tab opened.
+
+A page behind the user's sign-in (staging, an admin page): ask them to lend you their tab (*Lend to agent* on a Browsers
+page in Laki), never for a password. While it's lent, your ops run on that tab, signed in as them, on its own site only
+(\`open\` takes that site's URLs); its tabs, size, console, network and uploads stay theirs, and a step that would pay,
+send or delete still asks them first. They take it back when they like: an op then says localhost only again.
 
 `,
   }
@@ -641,14 +649,29 @@ function info(a: SkillAgent, k: SkillName): SkillInfo {
 // laki's rows first, one per agent, then laki-widget's
 export const skills = () => SKILLS.flatMap(k => (Object.keys(AGENTS) as SkillAgent[]).map(a => info(a, k)))
 
-// as the daemon starts: an installed skill that's out of date (a Laki update changed it) is written again; never one
-// that isn't there, nor one whose launcher drives another data dir's daemon (another Laki, LAKI_HOME=…); what it
-// wrote, a line each (laki doctor --fix)
+// as the daemon starts (each new version's first start): an installed skill that's out of date (a Laki update changed
+// it) is written again; never one that isn't there, nor one whose launcher drives another data dir's daemon (another
+// Laki, LAKI_HOME=…); what it wrote, a line each (laki doctor --fix; Settings › Agent skill's last update: skillsDid)
+export let skillsDid: { at: number; version: string; lines: string[] } | undefined
 export function refreshSkills() {
   const did: string[] = []
   piSkills()
   const ours = q(`LAKI_HOME=${dir}`)
   const launcher = (at: string) => (existsSync(join(at, 'laki')) ? readFileSync(join(at, 'laki'), 'utf8') : '')
+  // ours in ~/.agents/skills (an older Laki's; Codex and Pi read it): kept up to date in place, as Codex's would be
+  for (const k of SKILLS) {
+    const at = join(homedir(), '.agents', 'skills', k)
+    if (!launcher(at).includes(` ${ours} `) || lstatSync(at).isSymbolicLink()) continue // a link (to another agent's copy): that one's kept instead
+    const fs = files(at, k, 'codex')
+    if (Object.entries(fs).every(([f, t]) => existsSync(join(at, f)) && readFileSync(join(at, f), 'utf8') === t)) continue
+    try {
+      for (const [f, t] of Object.entries(fs)) writeFileSync(join(at, f), t)
+      chmodSync(join(at, 'laki'), 0o755)
+      did.push(`updated the ${k} skill in ~/.agents/skills`)
+    } catch (e) {
+      did.push(`couldn't update the ${k} skill in ~/.agents/skills: ${(e as Error).message}`)
+    }
+  }
   for (const r of skills())
     if (r.state === 'outdated' && launcher(r.path).includes(` ${ours} `))
       try {
@@ -671,6 +694,8 @@ export function refreshSkills() {
       log(`skills: ${old} not moved to agy's folder: ${(e as Error).message}`)
     }
   }
+  for (const l of did) log(`skills: ${l}`)
+  if (did.length) skillsDid = { at: Date.now(), version: VERSION, lines: did }
   return did
 }
 

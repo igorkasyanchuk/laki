@@ -90,7 +90,7 @@ import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
-import { agentCommands, refreshSkills, skillAudit, skills, skillSet } from './skill.ts'
+import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
 import { bgGet, bgSet } from './background.ts'
 import { boxAccountState, boxTokenSaved, claudeToken } from './claudeSignIn.ts'
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
@@ -104,6 +104,12 @@ import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskK
 import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer, popupShow } from './alerts.ts'
 import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
+import { guardAdd, guardRm } from './tempGuards.ts'
+import { handoff } from './handoff.ts'
+import { prArtifacts } from './prArtifacts.ts'
+import { contextParts } from './contextParts.ts'
+import { wakeDismiss, wakeMark } from './wakeOffer.ts'
+import { browserLend } from './browse.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
@@ -115,7 +121,7 @@ import { type Follower, followNew, followsOff } from './botFollow.ts'
 import { wakeOn, wakeTick } from './wakeOn.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
-import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
+import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
@@ -442,6 +448,7 @@ const api = {
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
   suggestAnswer: (p: In<typeof suggestAnswer>) => suggestAnswer(p), // its card's Start, Dismiss, and Edit first's workspace made (started): yours
   browse: (p: In<typeof core.browse>) => gatedBrowse(p), // #8: a risky step asks first (browserGate.ts)
+  browserLend: (p: In<typeof browserLend>) => browserLend(p), // Lend to agent: a Browsers tab driven by a workspace's laki browser (main's browser-lend)
   browserGateLog: () => gateLog(), // #8: Settings › Browsers' recent decisions
   browserImport: ({ from, by: _, ...p }: In<typeof core.browserImport> & { from?: unknown }) => core.browserImport({ ...p, by: (ws => ws && wsShown(core.state.workspaces.find(w => w.id === ws) ?? { id: ws }))(core.agentCaller(from)) }), // #2: laki browser import (the app asks you first; an agent's: its workspace named)
   timer: (p: In<typeof core.timer>) => core.timer(p),
@@ -477,6 +484,7 @@ const api = {
     const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
     if (spec.kind === 'agent' && byBot) (t.byBot = byBot), close === true && (t.closeRead = true), core.save() // A41
     if (spec.kind === 'agent') followNew(t, follow, p.prompt)
+    if (spec.kind === 'agent' && !by && !byBot && !p.prompt) void handoff(at, t) // X40: another's uncommitted work here: a draft of it
     core.layoutPlace(t, p.beside, p.edge) // beside a pane, or the one you're on (settings.splitNew)
     if (t.parentTab) resourcesMod.helperTidy(t.parentTab)
     return t
@@ -489,7 +497,9 @@ const api = {
     void gone?.then(() => stop.abort()) // its caller gone: the agent's process with it
     return consultMod.tabConsult({ ...p, ...(parent && { parentTab: parent.id }), signal: stop.signal })
   },
-  consultList: (p: In<typeof consultMod.consultList>) => consultMod.consultList(p), // Info's Consultations, newest first
+  consultList: (p: In<typeof consultMod.consultList>) => consultMod.consultList(p), // Info's Consultations, the ones at work first, then newest first
+  consultProgress: (p: In<typeof consultMod.consultProgress>) => consultMod.consultProgress(p), // X38: laki consult's line, by its key
+  consultStop: (p: In<typeof consultMod.consultStop>) => consultMod.consultStop(p), // X38: Info's Stop
   layoutSet: (p: In<typeof core.layoutSet>) => core.layoutSet(p),
   layoutMove: (p: In<typeof core.layoutMove>) => core.layoutMove(p),
   tabFocus: (p: In<typeof core.tabFocus>) => core.tabFocus(p),
@@ -560,6 +570,7 @@ const api = {
   conflictAsk: (p: In<typeof conflictAsk>) => conflictAsk(p),
   wsUpdate: (p: In<typeof prMod.wsUpdate>) => prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
+  prArtifacts: (p: In<typeof prArtifacts>) => prArtifacts(p), // { ws }: its PR's head commit's reports on GitHub (side panel's Artifacts, laki pr --artifacts)
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)
   scriptLogs: () => scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces' (yours: AGENT_NO)
   progress: (p: In<typeof core.progress>) => core.progress(p),
@@ -669,6 +680,8 @@ const api = {
   stopAll: (p: { tab?: unknown; from?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); yours only (FROM, AGENT_NO)
   queueResume: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueResume(p.tab)), // a queue Stop all held
   dndSet: (p: In<typeof core.dndSet>) => core.dndSet(p), // U8: Do not disturb { minutes | until | off }; yours only
+  guardAdd: (p: In<typeof guardAdd>) => guardAdd(p), // X32: a rule for the night, in words
+  guardRm: (p: In<typeof guardRm>) => guardRm(p),
   queueNow: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab)), // its Send now: the turn stopped, the first one typed
   hook: ({ key: _, ...p }: In<typeof core.hook> & { key?: unknown }) => core.hook(p), // hookWho's first
   worktreeList: (p: { project: string }) => core.worktreeList(p.project),
@@ -703,6 +716,7 @@ const api = {
   fileUndo: async (p: In<typeof filesMod.fileUndo>) => (r => (core.streakReset(p?.ws, 'a revert'), r))(await filesMod.fileUndo(p)),
   hunkRedo: (p: In<typeof filesMod.hunkRedo>) => filesMod.hunkRedo(p),
   skills: () => skills(),
+  skillsDid: () => skillsDid ?? null, // the installed skills this version's start updated (Settings › Agent skill)
   skillAudit: () => skillAudit(), // Settings' skills audit: read only
   agentCommands: (p: In<typeof agentCommands>) => agentCommands(p), // the prompt boxes' / menu
   skillSet: (p: In<typeof skillSet>) => skillSet(p),
@@ -788,6 +802,8 @@ const api = {
   syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
   syncStop: () => syncMod.syncStop(),
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
+  wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
+  contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
   tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p),
   resources: () => resourcesMod.resources(),
@@ -848,7 +864,7 @@ const api = {
   stateOwn: () => core.view(), // S3: the whole view, its secrets too (laki remote's link, a profile's env): yours only; state's is masked
   remoteStop: () => remoteMod.remoteStop(),
   remoteCheck: () => remoteMod.remoteCheck(), // D8: Settings' Check: its address reached from outside now (Tailscale: tailscale status)
-  presence: (p: In<typeof phoneMod.presenceSet> & { slept?: unknown }) => (scheduleMod.awayCheck(p), phoneMod.presenceSet(p)), // #1: the app's powerMonitor: idle seconds and the lock, for holding phone pushes at the Mac (phone.ts); a wake's slept (when it slept): away and back's tasks (schedule.ts awayCheck)
+  presence: (p: In<typeof phoneMod.presenceSet> & { slept?: unknown }) => (scheduleMod.awayCheck(p), flowSlept(p.slept), wakeMark(p.slept), phoneMod.presenceSet(p)), // #1: the app's powerMonitor: idle seconds and the lock, for holding phone pushes at the Mac (phone.ts); a wake's slept (when it slept): away and back's tasks (schedule.ts awayCheck)
   screenLock: (p: In<typeof remoteMod.screenLock>) => remoteMod.screenLock(p), // D9: the app's powerMonitor: the Mac locked (true) or unlocked; remote access follows it (settings.remoteWhen)
   remoteLog: (p: { n?: number }) => activityList(Math.min(1000, Math.max(1, Number(p?.n) || 200))), // D9: what was done remotely, newest first
   agentLog: (p: { ws: string }) => agentLogOf(core.findWs(String(p?.ws ?? '')).id), // what its agents did through Laki, newest first (agentLog.ts)
@@ -1048,12 +1064,13 @@ const api = {
   flowHold: (p: In<typeof flowHold>) => (p?.on === false && notAgent(p, 'resume a workflow run the user paused'), flowHold(p)), // Pause after this block (on: true), Resume (on: false): the user's
   flowFirst: (p: In<typeof flowFirst>) => (notAgent(p, 'move a workflow run ahead of the queue'), flowFirst(p)), // Run First: a queued run goes next
   flowAnswer: (p: In<typeof flowAnswer>) => (notAgent(p, "answer a workflow's question"), flowAnswer(p)),
+  flowPreAnswer: (p: In<typeof flowPreAnswer>) => (notAgent(p, "answer a workflow's question"), flowPreAnswer(p)), // X41: the next ask's, early (a bubble's Next)
   flowTest: (p: In<typeof flowTest>) => flowTest(p), // the inspector's Test: one AI call, decision or webhook, alone
   flowGet: (p: In<typeof flowGet>) => flowGet(p),
   flowTrace: (p: In<typeof flowTrace>) => flowTrace(p),
   flowTrustDiff: (p: In<typeof flowTrustDiff>) => flowTrustDiff(p), // the trust sheet: what you allowed and what's there now; the user's
   flowForget: async (p: In<typeof flowForget> & { from?: unknown }) => (await runAsk(p, 'delete'), flowForget(p)),
-  flowTick: (p: { now?: number }) => flowTick(p.now), // tests move the clock
+  flowTick: (p: { now?: number; slept?: number }) => flowTick(p.now, p.slept), // tests move the clock (W24: and sleep)
   flowExport: (p: In<typeof flowExport>) => flowExport(p), // W10: a workflow as a clean file to share: its text, what changed, the inputs
   flowImport: (p: In<typeof flowImport>) => flowImport(p), // W10: read one: its inputs, what it would do; nothing saved or run
   flowImportSave: (p: In<typeof flowImportSave>) => flowImportSave(p), // W10: saved as yours with its inputs, turned off

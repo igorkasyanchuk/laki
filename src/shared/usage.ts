@@ -51,6 +51,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki rename <ws|.> <name> [--asked]         name a workspace (in a tab, . is its own); one you named: an agent only with --asked
   laki pr <ws|.> <url|number> | --detach      attach a GitHub PR to a workspace | detach its PR (only related, kept off)
   laki pr <ws|.> --draft | --ready            its PR back to a draft (it went ready too early) | ready for review
+  laki pr <ws|.> --artifacts                  its PR's reports on GitHub (an audit, a test summary): Markdown and HTML
   laki memory [<project>|.]                   a project's memory: the user's, and what agents learned
   laki memory add <project>|. <text> [--mine] remember something lasting about it (an agent's; --mine: yours, not in an agent's tab)
   laki memory rm <project>|. <id>             forget one agents learned
@@ -101,7 +102,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               --field: several on one card (a sign-in), a file each, as JSON
   laki show <text> [--open <folder|file|url>…] [--title t]   in a tab: a card under it in Laki, a button per --open
                                               (a folder in Finder, a file in its app, a page in the browser)
-  laki phone send <file> [--caption <words>]   a file of this workspace to the user's phone (Telegram, Slack): a screenshot, a PDF, a recording
+  laki phone send <file> [--caption <words>] [--as photo|document]   a file of this workspace to the user's phone (Telegram, Slack, Laki's page there): a screenshot, a PDF, a recording
   laki show [text] --view <file|name>… [--compare] [--choice A]… [--form f.json]   open files in Laki's window now; choices or a form: prints the answer
   laki show --id <id> [text] [--view <file>]… | --id <id> --close   change the window it opened, in place; or close it
   laki screen <ws>[/<tab>] [--lines n]        the bottom of a tab's screen
@@ -520,9 +521,10 @@ the user, up to 30 minutes, and print the answer (a form's as JSON); exit 1 when
   laki show "The new header" --view before.png --view after.png --compare --choice Keep --choice Redo
   laki show "Where should this go?" --form deploy.json
   laki show --id 1a2b3c4d "Built: 3 of 5"`,
-  phone: `In a workspace: send one of its files to the user's phone, into its Telegram topic and its Slack thread, when they
-asked for it or are away and it is what they wait for (a screenshot of the page, a PDF, a short recording). A picture
-up to 10 MB shows inline, anything else goes as a file, 50 MB at most. A reply from the phone comes to you. From the
+  phone: `In a workspace: send one of its files to the user's phone, into its Telegram topic and a Slack thread, when they
+asked for it or are away and it is what they wait for (a screenshot of the page, a PDF, a short recording). 50 MB at most.
+On Telegram a JPEG shows inline (--as photo: a PNG or WebP up to 10 MB too, less sharp), anything else is a file, sharp as
+it is (--as document: a JPEG too). A reply from the phone comes to you. From the
 workspace or its storage folder only; nothing goes while Do not disturb is on, or when Telegram gets titles only.
 
   laki phone send "$LAKI_STORAGE_FOLDER/screenshots/login.png" --caption "The new login page"`,
@@ -567,7 +569,8 @@ another repo (a PR of the workspace's own branch shows by itself once pushed). R
 
   laki pr . https://github.com/acme/shop/pull/118
   laki pr . --draft                       back to a draft: it went ready too early
-  laki pr . --ready                       ready for review`,
+  laki pr . --ready                       ready for review
+  laki pr . --artifacts                   the reports GitHub keeps on its head commit, to read`,
   browser: `A hidden browser on the workspace's localhost (the app must be open): open loads a path on its $PORT (laki run
 starts the dev server) or a localhost URL; screenshot prints a PNG's path; text prints the page's text. On an element
 by its CSS selector, or by its ref: click; fill types into a field; hover moves the mouse over it (a menu that opens on hover);

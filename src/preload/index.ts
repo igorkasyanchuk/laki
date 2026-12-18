@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('laki', {
   update: (op: 'state' | 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass'): Promise<object | null> => ipcRenderer.invoke('update', op),
   updateAuto: (on: boolean, days?: number, proxy?: string) => ipcRenderer.send('update-auto', on, days, proxy),
   agentHold: (ws: string, on: boolean): Promise<boolean> => ipcRenderer.invoke('agent-hold', ws, on), // #1: Take over, Give back
+  browserLend: (ws: string, id: number | null, browser: string): Promise<boolean> => ipcRenderer.invoke('browser-lend', ws, id, browser), // Lend to agent (null: Take back)
   agentRecord: (ws: string, on: boolean): Promise<{ n?: number; steps?: object[] } | undefined> => ipcRenderer.invoke('agent-record', ws, on), // A7: Record in Take over
   onAgentFrame: (cb: (f: object) => void) => {
     const f = (_e: unknown, x: object) => cb(x)
@@ -205,6 +206,10 @@ contextBridge.exposeInMainWorld('laki', {
     onTalkSpeak: (cb: (text: string) => void) => ipcRenderer.on('talk-speak', (_e, t) => typeof t === 'string' && cb(t)), // Laki AI's answer, to read out ('': none)
     onTalkNote: (cb: (n: { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: object[]; alert?: string }) => void) => ipcRenderer.on('talk-note', (_e, n) => cb(n)), // Q14: an agent's finish or ask in a conversation; end: Quiet, Recording mode or the switch off
     talkText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-text', audio),
+    talkLiveChunk: (p: { id: string; audio?: string; end?: true }): Promise<{ text?: string; cost?: number }> => ipcRenderer.invoke('talk-live-chunk', p), // B13: Cloud live's pieces
+    talkLiveText: (said: object): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-live-text', said),
+    talkPopup: (id: string, a: object): Promise<{ error?: string }> => ipcRenderer.invoke('talk-popup', id, a), // B17
+    talkGuard: (text: string): Promise<{ pattern?: string; until?: number; error?: string }> => ipcRenderer.invoke('talk-guard', text), // X32
     talkSend: (tab: string, text: string, project?: string, selection?: boolean): Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }> => ipcRenderer.invoke('talk-send', tab, text, project, selection), // Q10: shot: the screen went with it to Laki AI; Q11: selection: with the selection main has (the pill's × leaves it out)
     talkUndo: (): Promise<{ error?: string }> => ipcRenderer.invoke('talk-undo'),
     // the on-device engine (Laki Speech, main's): start, its lines, stop (keep: its final text), Cloud's cleanup of that text

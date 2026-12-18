@@ -187,6 +187,7 @@ export const GATES: Record<string, Gate> = {
   botThread: { who: 'from', agent: { no: "open or change a thread of one of the user's bots" }, remote: 'full' }, // F9
   browse: { who: 'open', agent: 'ok', remote: 'full' },
   browseDone: { who: 'open', agent: 'ok', remote: 'full' },
+  browserLend: { who: 'caller', agent: { no: "lend the user's signed-in Browsers tab (they do, on its page)" }, remote: 'no' }, // main's, as you lend or take back
   browserFlowSave: { who: 'from', agent: { no: "save a browser flow (the user's Record in Take over)" }, remote: 'full' }, // A7
   browserImport: { who: 'from', agent: 'ok', remote: 'no' }, // #2: the app's window asks you first, naming an agent's workspace
   browserGateLog: { who: 'from', agent: { no: "read the agent browser's decisions (the user's, in Settings)" }, remote: 'no' },
@@ -244,6 +245,8 @@ export const GATES: Record<string, Gate> = {
   ownWork: { who: 'from', agent: { no: 'read what Laki itself runs (Settings › Resources)' }, remote: 'answer', read: true }, // no client: a client never gets what an agent can't (client-gates.test.ts)
   diskUsage: { who: 'from', agent: { no: "read what takes room on the user's disk (Settings › Resources)" }, remote: 'answer', read: true },
   dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'full', telegram: 'answer' },
+  guardAdd: { who: 'from', agent: { no: "set the user's own rules for the night" }, remote: 'full' }, // X32
+  guardRm: { who: 'from', agent: { no: "clear the user's own rules" }, remote: 'full' },
   draftList: { who: 'from', agent: { no: 'read what the user is typing (their drafts)' }, remote: 'answer', read: true },
   draftRm: { who: 'from', agent: { no: "delete the user's drafts" }, remote: 'answer' },
   draftSend: { who: 'from', agent: { no: "send the user's drafts" }, remote: 'answer' },
@@ -263,6 +266,7 @@ export const GATES: Record<string, Gate> = {
   files: { who: 'from', agent: 'own', remote: 'answer', read: true },
   flowBreak: { who: 'from', agent: { no: "set a workflow run's breakpoints (the user does, on its canvas)" }, remote: 'full' },
   flowAnswer: { who: 'from', agent: { no: "answer a workflow's question" }, remote: 'answer' },
+  flowPreAnswer: { who: 'from', agent: { no: "answer a workflow's question" }, remote: 'answer' }, // X41
   flowDraft: { who: 'from', agent: 'own', remote: 'full' },
   flowEvent: { who: 'caller', agent: 'ok', remote: 'full' },
   flowExport: { who: 'from', agent: { no: "export the user's workflow (the user shares it: its ⋯ › Share…)" }, remote: 'full' },
@@ -392,6 +396,7 @@ export const GATES: Record<string, Gate> = {
   prLabels: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   prList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   prLog: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  prArtifacts: { who: 'from', agent: 'own', remote: 'answer', read: true }, // its PR's reports on GitHub, read
   prRefresh: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   prReview: { who: 'from', agent: { no: 'post a PR review as you' }, remote: 'full' },
   prSay: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
@@ -495,9 +500,12 @@ export const GATES: Record<string, Gate> = {
   sideState: { who: 'from', agent: { no: "read the user's side chat" }, remote: 'answer', read: true },
   signIn: { who: 'from', agent: { no: 'signing an agent in is yours' }, remote: 'full' },
   sim: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: simulators and emulators only, never a phone on USB (main.ts agentNo)
+  wakeDismiss: { who: 'from', agent: { no: "the user's offer to continue a turn after sleep" }, remote: 'answer' }, // its Continue or Dismiss
+  contextParts: { who: 'from', agent: { no: "read a tab's chat (the context meter's breakdown is the user's)" }, remote: 'answer', read: true }, // what fills a claude tab's context
   skillOpen: { who: 'from', agent: { no: "open a file in the user's editor (the user does, from the context meter)" }, remote: 'no' },
   skillSet: { who: 'from', agent: { no: "turn Laki's agent skills on or off (the user does, in Settings › Agents & profiles)" }, remote: 'no' },
   skills: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  skillsDid: { who: 'open', agent: 'ok', remote: 'answer', read: true }, // which installed skills this version's start updated
   skillAudit: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   sourceGuess: { who: 'from', agent: 'own', remote: 'answer', read: true },
   speakSum: { who: 'from', agent: { no: "have Laki AI sum up an answer to read out (the talk pill's conversation: it spends the user's AI money)" }, remote: 'no' },
@@ -521,6 +529,8 @@ export const GATES: Record<string, Gate> = {
   tabNew: { who: 'caller', agent: 'own', remote: 'answer', client: { scope: 'create', ws: 'ws' } },
   tabConsult: { who: 'caller', agent: 'ok', remote: 'answer' }, // A17: laki consult (another workspace's: crossAsk)
   consultList: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // S27: an agent's own workspace's only (rpcGates' OWN_READS)
+  consultProgress: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // X38: by a key its caller made (laki consult's line): steps and a count, no words of an answer
+  consultStop: { who: 'from', agent: { no: "stop a consult (the user's, in Info)" }, remote: 'answer' },
   tabPath: { who: 'from', agent: { no: "find a file by a terminal's folder (the user's ⌘-click)" }, remote: 'no' },
   tabReopen: { who: 'from', agent: 'own', remote: 'full' },
   tabSet: { who: 'from', agent: 'own', remote: 'full' },
@@ -686,7 +696,7 @@ agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browse
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter webhook inHooks continueOnError todoNudge selReplies riskHold bgHold coldHint outProxy allowHeadless longTurn costWarn cap dayCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
-keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
+keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
 // remote access's page (a phone): what it needs from there, not what outlives its session or opens Laki wider (M4):
 // outProxy: where Laki's own requests go (a proxy there reads them); allowHeadless: secrets kept plain in the Keychain
 // settings it may send back unchanged (Settings saves them all), not change; customCss: every window's look (it could

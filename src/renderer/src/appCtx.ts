@@ -210,6 +210,7 @@ export type AppBase = {
   forkWs: (w: WorkspaceView) => Promise<void>
   full: boolean
   gallery: string | null
+  artAt: { ws: string; path: string } | null // M17
   gated: <T>(w: WorkspaceView, step: Gate, f: (force?: boolean) => Promise<T>) => Promise<T | undefined>
   git: boolean
   going: Record<string, string>

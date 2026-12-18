@@ -4,7 +4,7 @@
 // a log or an error (scrub). Only paired Slack users count (a DM "pair <code>" while Settings shows a code); anyone else
 // is told once and refused (logged). Its level is Telegram's Answer (main.ts slackHooks.call): an agent's ask as a card
 // (Allow, Deny: an always-allow choice or a risky command opens Laki instead), "Name: task" in a DM or a mention to that
-// bot (its answer in the same thread), /bots, a file sent with a task, and an agent's own (laki phone send: slackFile).
+// bot (its answer in the same thread), /bots, a file sent with a task, a voice clip (M13: its words, as if typed), and an agent's own (laki phone send: slackFile).
 // A turn's end only with Progress on (off by default)
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { rmSync } from 'node:fs'
@@ -18,6 +18,7 @@ import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import type { PhoneFile } from './phoneFile.ts'
 import { pushText, type Push } from './push.ts'
 import { redact } from './share.ts'
+import { heardWords } from './voiceNote.ts'
 
 // Slack's Web API, or tests' fake on this Mac (LAKI_SLACK_API, as LAKI_TELEGRAM_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/api$/.test(process.env.LAKI_SLACK_API ?? '') ? process.env.LAKI_SLACK_API! : 'https://slack.com/api')
@@ -85,15 +86,13 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
       log(`slack: a push to ${u.id}: ${slackScrub((e as Error).message)}`)
     }
   }
-  const ws = state.tabs.find(t => t.id === p.tab)?.workspace
-  if (ws && refs.length) last.set(ws, refs)
   return refs
 }
-// an agent's file (phoneFile.ts), to each paired user: in the thread of its workspace's last push there, else of a line
-// that says who it's from (Slack's external upload: an address, the bytes, then it's shared). A reply in that thread goes
-// to the agent (message), after a restart too (R68: threads, in <data>/slack-threads.json, 0600, the newest 500; a channel,
-// a message's time and a tab's id, no token and no words)
-const last = new Map<string, SlackRef[]>() // a workspace's newest push. ponytail: in memory: after a restart the next file starts a thread
+// an agent's file (phoneFile.ts), to each paired user: in a thread of its own, under a line that says who it's from
+// (Slack's external upload: an address, the bytes, then it's shared). Never an ask's card's thread (M15): words there are
+// its no. A reply in that thread goes to the agent (message), after a restart too (R68: threads, in
+// <data>/slack-threads.json, 0600, the newest 500; a channel, a message's time and a tab's id, no token and no words)
+const botThread = new Map<string, SlackRef[]>() // a bot's files: the thread its first began. ponytail: in memory: after a restart the next file starts one
 const THREADS = 500
 const threadFile = () => join(dir, 'slack-threads.json')
 let kept: Map<string, string> | undefined // channel:ts → the tab whose file is in it
@@ -110,9 +109,9 @@ function threadKeep(at: string, tab: string) {
   }
 }
 const threadsForget = () => ((kept = new Map()), rmSync(threadFile(), { force: true })) // another app, or nobody paired
+const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') // no <!channel>, no link dressed up
 const uploadOk = (u: string) => (URL.canParse(u) && (x => x.protocol === 'https:' && /(^|\.)slack\.com$/.test(x.hostname))(new URL(u))) || (API() !== 'https://slack.com/api' && u.startsWith(API().replace(/\/api$/, '/')))
 export async function slackFile(f: PhoneFile) {
-  const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') // no <!channel>, no link dressed up
   const head = `${f.caption ? `${plain(f.caption)}\n` : ''}_${plain(f.who)}_`
   let went = 0
   let bad: Error | undefined
@@ -121,7 +120,7 @@ export async function slackFile(f: PhoneFile) {
     try {
       const channel = await dmOf(u.id)
       dms.set(u.id, channel)
-      const ref = last.get(f.ws)?.find(r => r.channel === channel) // a bot's: the thread its first file began
+      const ref = f.bot && botThread.get(f.ws)?.find(r => r.channel === channel)
       const ts = ref?.ts ?? (await say(channel, `${head}\n${plain(f.name)}`)).ts
       if (!ref && ts) line = { channel, ts }
       // an address each: a file is shared once
@@ -131,7 +130,7 @@ export async function slackFile(f: PhoneFile) {
       if (!res.ok) throw new Error(`Slack didn't take the file (${res.status})`)
       await api('files.completeUploadExternal', { files: [{ id: up.file_id, title: f.name }], channel_id: channel, ...(ts && { thread_ts: ts }), ...(ref && { initial_comment: head }) })
       if (ts && (f.tab || f.bot)) threadKeep(`${channel}:${ts}`, f.tab ?? f.ws)
-      if (line && f.bot) last.set(f.ws, [...(last.get(f.ws) ?? []).filter(r => r.channel !== channel), line])
+      if (line && f.bot) botThread.set(f.ws, [...(botThread.get(f.ws) ?? []).filter(r => r.channel !== channel), line])
       went++
     } catch (e) {
       const m = slackScrub((e as Error).message)
@@ -243,10 +242,11 @@ async function tapped(p: { type?: string; user?: { id?: string }; actions?: { ac
   }
 }
 // a bot by name, as Telegram's ("Reviewer: look at the PRs", "@Reviewer look…")
-function botNamed(text: string) {
+// heard: a voice clip's ("Reviewer, look at the PRs": nobody says the colon)
+function botNamed(text: string, heard = false) {
   const rx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   for (const b of [...(state.bots ?? [])].sort((x, y) => y.name.length - x.name.length)) {
-    const m = new RegExp(`^(?:@?${rx(b.name)}\\s*:|@${rx(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, 'i').exec(text)
+    const m = new RegExp(heard ? `^${rx(b.name)}(?![\\p{L}\\p{N}])[\\s,.:!]*([\\s\\S]+)$` : `^(?:@?${rx(b.name)}\\s*:|@${rx(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, heard ? 'iu' : 'i').exec(text)
     if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
   }
 }
@@ -259,7 +259,7 @@ async function message(ev: Ev) {
   const u = String(ev.user ?? '')
   const channel = String(ev.channel ?? '')
   const thread = ev.thread_ts ?? ev.ts
-  const text = String(ev.text ?? '').replace(/<@[A-Z0-9]+>/g, '').trim()
+  let text = String(ev.text ?? '').replace(/<@[A-Z0-9]+>/g, '').trim()
   const code = /^pair\s+([0-9a-f]{8})$/i.exec(text)?.[1]
   if (code && ev.channel_type === 'im') {
     if (!pair || pair.until < Date.now() || !same(code.toLowerCase(), pair.code)) return void quiet(say(channel, 'That code ran out, or is no code of Laki\'s: show a new one in Settings › Telegram › Slack.', thread))
@@ -273,6 +273,22 @@ async function message(ev: Ev) {
   }
   if (!paired(u)) return refuse(u, channel, thread)
   if (/^\/?bots$/i.test(text)) return void quiet(say(channel, botsList(), thread))
+  // M13: a voice clip: heard, its words shown back, then as if typed; what else came with it stays a file
+  const clips = (ev.files ?? []).filter(isVoice).slice(0, 3)
+  const spoke = clips.length > 0 && !text
+  if (clips.length) {
+    ev.files = ev.files!.filter(f => !clips.includes(f))
+    try {
+      const said: string[] = []
+      for (const f of clips) said.push(await heardWords(await fileData(f), voiceExt(f), p => slackHooks.call!('voiceText', p), true))
+      const words = said.filter(Boolean).join('\n')
+      if (!words) return void quiet(say(channel, 'Not heard: no words in it.', thread))
+      quiet(say(channel, `🎙 _${plain(redact(words)).replace(/\s+/g, ' ').slice(0, 500)}_`, thread))
+      text = [text, words].filter(Boolean).join('\n')
+    } catch (e) {
+      return void quiet(say(channel, `Not heard: ${slackScrub((e as Error).message)}`, thread))
+    }
+  }
   // a reply in an ask's card's thread (M14): its no, with these words; a held turn's (M12): keep
   const card = ev.thread_ts ? slackHooks.card?.(channel, ev.thread_ts) : undefined
   if (card) return void (await card(text).then(r => quiet(say(channel, r, thread)), e => quiet(say(channel, `Not done: ${slackScrub((e as Error).message)}`, thread))))
@@ -285,7 +301,7 @@ async function message(ev: Ev) {
     const words = async () => [text, ...(await Promise.all((ev.files ?? []).slice(0, 5).map(fileIn))).map(p => p.path)].filter(Boolean).join('\n')
     return void (await words().then(t => slackHooks.call?.('send', { target: tab, text: t, whenIdle: true })).then(() => quiet(say(channel, `_Sent to ${state.tabs.find(t => t.id === tab)?.name ?? 'it'}._`, thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
   }
-  const b = botNamed(text) ?? (bot && (text || ev.files?.length) ? { id: bot.id, name: bot.name, text } : undefined)
+  const b = botNamed(text) ?? (spoke ? botNamed(text, true) : undefined) ?? (bot && (text || ev.files?.length) ? { id: bot.id, name: bot.name, text } : undefined)
   if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))
   if (!slackHooks.ai) return
   const images: string[] = []
@@ -306,8 +322,13 @@ async function message(ev: Ev) {
     e => quiet(say(channel, `*${b.name}:* ${slackScrub((e as Error).message)}`, thread)),
   )
 }
-// a file sent with a task: into Laki's images or files (core's imageSave, fileSave), with the bot token (Slack's private URLs)
-async function fileIn(f: NonNullable<Ev['files']>[number]) {
+// M13: a voice clip or a sound file, by its type, else its name (a video is a file)
+type SlackFile = NonNullable<Ev['files']>[number]
+const VOICE_EXT = /\.(ogg|oga|m4a|mp3|wav|webm)$/i
+const isVoice = (f: SlackFile) => /^audio\//i.test(f.mimetype ?? '') || (!/^(video|image|text)\//i.test(f.mimetype ?? '') && VOICE_EXT.test(f.name ?? ''))
+const voiceExt = (f: SlackFile) => VOICE_EXT.exec(f.name ?? '')?.[1].toLowerCase() ?? (/ogg/i.test(f.mimetype ?? '') ? 'ogg' : /webm/i.test(f.mimetype ?? '') ? 'webm' : /mpeg|mp3/i.test(f.mimetype ?? '') ? 'mp3' : /wav/i.test(f.mimetype ?? '') ? 'wav' : 'm4a')
+// a file sent: its bytes, with the bot token (Slack's private URLs)
+async function fileData(f: SlackFile) {
   if ((f.size ?? 0) > FILE_MAX) throw new Error('over 20 MB')
   const url = String(f.url_private_download ?? '')
   const ok = url.startsWith('https://files.slack.com/') || (API() !== 'https://slack.com/api' && url.startsWith(API().replace(/\/api$/, '/')))
@@ -318,6 +339,11 @@ async function fileIn(f: NonNullable<Ev['files']>[number]) {
   if (!res.ok) throw new Error(`Slack didn't send the file (${res.status})`)
   const { buf, cut } = await readCapped(res, FILE_MAX)
   if (cut) throw new Error('over 20 MB')
+  return buf
+}
+// one sent with a task: into Laki's images or files (core's imageSave, fileSave)
+async function fileIn(f: SlackFile) {
+  const buf = await fileData(f)
   const name = String(f.name ?? 'file').replace(/[/\\]/g, '_').slice(0, 120)
   const ext = (/\.(png|jpe?g|gif|webp)$/i.exec(name)?.[1] ?? '').toLowerCase()
   return ext ? { image: true, path: await imageSave({ data: buf.toString('base64'), ext }) } : { image: false, path: await fileSave({ name, data: buf.toString('base64') }) }

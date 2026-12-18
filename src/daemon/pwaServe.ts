@@ -169,7 +169,7 @@ self.addEventListener('notificationclick', e => {
   e.notification.close()
   if (e.action) return e.waitUntil(fetch('/tap', { method: 'POST', body: e.action + (typeof e.reply === 'string' && e.reply.trim() ? '\\n' + e.reply.trim().slice(0, 500) : ''), credentials: 'same-origin' }))
   const d = e.notification.data || {}
-  const at = typeof d.ws === 'string' ? '#ws=' + encodeURIComponent(d.ws) + (typeof d.tab === 'string' ? '&tab=' + encodeURIComponent(d.tab) : '') : typeof d.tab === 'string' ? '#tab=' + encodeURIComponent(d.tab) : ''
+  const at = typeof d.ws === 'string' ? '#ws=' + encodeURIComponent(d.ws) + (typeof d.tab === 'string' ? '&tab=' + encodeURIComponent(d.tab) : '') + (typeof d.art === 'string' ? '&art=' + encodeURIComponent(d.art) : '') : typeof d.tab === 'string' ? '#tab=' + encodeURIComponent(d.tab) : ''
   const u = typeof d.url === 'string' && d.url.startsWith('https://') ? d.url : '/' + at // D4: remote access's link; else its workspace and tab
   const same = new URL(u, self.location.origin).origin === self.location.origin
   // M3: a window of this page open already: that one focused and told where (laki-open), never a second; another

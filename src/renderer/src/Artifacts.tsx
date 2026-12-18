@@ -245,12 +245,13 @@ const DataHead = ({ path, text, whole }: { path: string; text: string; whole: bo
 }
 // links: what its agents published (the daemon's links file): first in the folder itself, a click opens them in the
 // browser, a right click takes one off
-export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: string; n: number; links?: { path: string; url: string; title: string; at: number }[]; api: ArtifactsApi; onClose: () => void }) {
+// start: one shown big at once (M17: a file sent to this phone)
+export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { start?: string; ws: string; n: number; links?: { path: string; url: string; title: string; at: number }[]; api: ArtifactsApi; onClose: () => void }) {
   const linkOf = (path: string) => links.find(l => l.path === path)
   const [menu, openMenu] = useMenu()
   const [files, setFiles] = useState<Artifact[] | null>(null)
   const [err, setErr] = useState('')
-  const [big, setBig] = useState<string | null>(null) // the file shown big, by path: a reload (a new one first) keeps it
+  const [big, setBig] = useState<string | null>(start ?? null) // the file shown big, by path: a reload (a new one first) keeps it
   const [gallery, setGallery] = useState(false) // Larger: every one here big, with its details; the big view over it, back to it as that closes
   const [dir, setDir] = useState('') // the folder shown, '' the storage folder itself
   const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once
@@ -265,7 +266,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
   // today's folders and files, Laki's own (proof/, briefs/, flows/, the canvas) under From Laki instead
   const [chipNow, setChipNow] = useState<ArtChip>('all')
   const [filter, setFilter] = useState('')
-  useEffect(() => (setDir(''), setFilter(''), setChipNow((v => (CHIPS.some(([c]) => c === v) ? (v as ArtChip) : 'all'))(chipStore(ws)))), [ws])
+  useEffect(() => (setDir(start?.includes('/') ? start.slice(0, start.lastIndexOf('/')) : ''), setFilter(''), setChipNow(start ? 'all' : (v => (CHIPS.some(([c]) => c === v) ? (v as ArtChip) : 'all'))(chipStore(ws)))), [ws])
   const pick = useMemo(() => {
     if (!files) return null
     const r = artPick(files, links, chipNow, filter)

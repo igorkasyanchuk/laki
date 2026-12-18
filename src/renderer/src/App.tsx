@@ -9,6 +9,7 @@ import { version as appVersion } from '../../../package.json'
 import { Outbox } from './OutboxStrip'
 import { allowTap, api, bridge, daemonBase, type Msg, notify, openExternal, reportView, setHaptics, setQuiet } from './api'
 import { usePanelHost } from './panelWin'
+import { setBroadcast } from './broadcast'
 import { setSecretHint } from './secretHint'
 import { maskSecrets } from '../../shared/secrets'
 import { DOCK_ICONS, dockPng } from './dock'
@@ -43,7 +44,7 @@ import { workspacePulse } from '../../shared/botLive'
 import { xterms } from './Term'
 import { changesFileGo } from './reviewFile'
 import type { SelectionUse } from './SelPill'
-import { PhoneBar, useDrawerSwipe } from './Phone'
+import { PhoneBar, sentToPhone, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
@@ -243,7 +244,9 @@ export function App() {
   const [reply, setReply] = useState<{ tab: string; text: string; x: number; y: number; quote?: true /* the Reader's: words, not output (U39) */ } | null>(null) // Reply on a terminal's selected text
   const { notes, setNotes, note, setNote, toast, done, fail } = useToasts()
   const [menu, showMenu] = useMenu()
-  const [gallery, setGallery] = useState<string | null>(null) // the workspace whose Artifacts show over the status bar
+  const [gallery, setGalleryOf] = useState<string | null>(null) // the workspace whose Artifacts show over the status bar
+  const [artAt, setArtAt] = useState<{ ws: string; path: string } | null>(null) // M17: and the one opened big there (a file sent to this phone)
+  const setGallery: typeof setGalleryOf = g => (setArtAt(null), setGalleryOf(g))
   const [branchFull, setBranchFull] = useState(() => load('laki.branchFull', false)) // the status bar's branch: all of it, base too
   // Collision radar's overlaps you hid, until they change (each one's radarKey)
   const [radarHid, setRadarHid] = useState<string[]>(() => load('laki.radarHide', []))
@@ -721,7 +724,7 @@ export function App() {
   const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden, plainCards(view.settings)) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
   // the Inbox's Today line (costs on, not in Recording mode): its click opens Usage
   const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }) } : undefined // quiet: its Quiet buttons'
-  const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked], trayQuiet, dockBar, inboxItems, inboxSum])
+  const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, view?.settings.broadcast, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked, trayInfo.thinking], trayQuiet, dockBar, inboxItems, inboxSum])
   // Handoff: remote access's address while it runs, with Settings' switch on (main offers only a lasting https one)
   const rem = view?.remote
   useEffect(() => bridge?.handoff?.(view?.settings.remoteHandoff && rem?.url ? { url: rem.url, via: rem.via, host: rem.host } : null), [view?.settings.remoteHandoff, rem?.url, rem?.via, rem?.host])
@@ -806,6 +809,7 @@ export function App() {
   imagesVia(view?.imgKey && base !== null ? u => `${base}/img?k=${view.imgKey}&u=${encodeURIComponent(u)}` : undefined)
   showAvatars(view?.settings.avatars !== false)
   setSecretHint(view?.settings.secretHint) // a pasted secret's line in the prompt boxes (secretHint.tsx)
+  useEffect(() => setBroadcast(view?.settings.broadcast === true), [view?.settings.broadcast]) // Broadcast mode (broadcast.ts)
   ;(setQuiet(!!view?.dnd), setHaptics(view?.settings?.haptics !== false)) // haptic.ts: the trackpad's taps. U8: Quiet: api.ts notify sends nothing but an important ask's card and laki alert's
   // as it ends: one notification of what its digest card holds, a click opens Needs you (not for a card a restart found
   // waiting; the daemon keeps no digest when nothing happened)
@@ -1050,12 +1054,12 @@ export function App() {
     if (!go || go.to === 'wait') return
     routed.current = true
     const rest = new URLSearchParams(location.hash.slice(1)) // a pairing link's k stays (api.ts')
-    ;['ws', 'tab', 'panel', 'new', 'needs', 'last'].forEach(k => rest.delete(k))
+    ;['ws', 'tab', 'panel', 'art', 'new', 'needs', 'last'].forEach(k => rest.delete(k))
     history.replaceState(history.state, '', `${location.pathname}${location.search}${rest.toString() ? `#${rest}` : ''}`)
     const shared = takeShare() // a share's text and link: the new task's prompt (pwa.tsx)
     if (go.to === 'new') setLink(`laki://new${shared ? `?prompt=${encodeURIComponent(shared)}` : ''}`)
     else if (shared && go.to === 'needs') toast('This device can only answer: a share starts no task')
-    if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}${go.tab ? `?tab=${encodeURIComponent(go.tab)}` : ''}`), go.panel && /^(info|files|changes|commits|issue|canvas|review|preview|device|side|ext:.+)$/.test(go.panel) && showPanel(go.panel as PanelTab)
+    if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}${go.tab ? `?tab=${encodeURIComponent(go.tab)}` : ''}`), go.panel && /^(info|files|changes|commits|issue|canvas|review|preview|device|side|ext:.+)$/.test(go.panel) && showPanel(go.panel as PanelTab), go.art && setArtAt({ ws: go.ws, path: go.art })
     else if (go.to === 'needs') setSideOpen(true), setFolded(f => f.filter(x => x !== 'needs')) // the drawer, its Needs you list unfolded
   }, [view])
   // M3: a notification tapped with this page open: the worker focuses it and says where (pwa.tsx' laki-open), no second
@@ -1067,11 +1071,13 @@ export function App() {
       const h = new URLSearchParams(u.hash.slice(1))
       const tab = h.get('tab') ?? undefined
       const ws = h.get('ws') ?? (tab ? viewRef.current?.tabs.find(t => t.id === tab)?.workspace : undefined)
-      if (ws) setLink(`laki://ws/${encodeURIComponent(ws)}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`)
+      const art = h.get('art')
+      if (ws) setLink(`laki://ws/${encodeURIComponent(ws)}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`), art && setArtAt({ ws, path: art })
     }
     window.addEventListener('laki-open', on)
     return () => window.removeEventListener('laki-open', on)
   }, [])
+  useEffect(() => void (artAt && ws?.id === artAt.ws && ws.storage && setGalleryOf(artAt.ws)), [artAt, ws?.id])
   useEffect(() => {
     if (!link || !view) return
     setLink(undefined)
@@ -2141,7 +2147,7 @@ export function App() {
     checking, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, copy, copyTab, costsOn, ctxLook, ctxOn, deskOn, devRunning, devTab,
     dialog, dock, done, doStep, dropAgent, dropOn, dropProps, earn, editLayout, editor, editorName, editScripts, extCfg,
     extInserts, extItems, extMenus, extModal, extOn, extRun, extWs, fail, find, findIn, fitFoot, floated, floatTab,
-    flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, gallery, gated, git,
+    flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, artAt, gallery, gated, git,
     going, group, groupMoves, groups, held, hereCtx, hist, histNav, historyOn, hotkey, quickKey, tellKey, talkKey, inBrowser, info, inReader,
     inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
     listOff, live, made, making, mark, markUnread, moveWs, narrow, needAfter, needing, needsYou, newFor, newImages,
@@ -2229,6 +2235,8 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
         <PhoneBar
           items={phoneItems}
           quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
+          sent={bridge ? undefined : sentToPhone(live, (w, path) => artPage(w, path)) /* the phone's page: this Mac's window has its Artifacts */}
+          onSent={x => (setWsId(x.ws), setArtAt({ ws: x.ws, path: x.path }))}
           // its talk button (Phone.tsx PhoneTalk): each live agent by its workspace's name (its tab's as an alias)
           talk={voiceRecords(settings.voice) ? { tabs: view.tabs.flatMap(t => (w => (t.kind === 'agent' && t.status !== 'exited' && w && !w.archived ? [{ tab: t.id, name: wsName(w), status: t.status, at: t.needAt, project: w.project, alias: t.name }] : []))(view.workspaces.find(x => x.id === t.workspace))), projects: view.projects.map(p => ({ id: p.id, name: p.name })), aiOn: aiOn(settings), aiWord: settings.voice?.aiWord, front: ws ? tabByWs[ws.id] : undefined, flowsOn, runs: (view.flows ?? []).flatMap(r => (r.status === 'waiting' && r.wait && 'options' in r.wait && 'question' in r.wait ? [{ id: r.id, name: r.name, kind: r.wait.kind, ...(r.quick && { quick: true as const }), question: r.wait.question, options: r.wait.options }] : [])), open: openExternal, ...(liveOn(settings.voice, false) && { live: { cap: settings.voice?.maxUtteranceUsd } }) } : undefined}
         />

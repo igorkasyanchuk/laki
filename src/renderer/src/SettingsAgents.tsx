@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel, voiceLiveCan } from './voice'
 import { LIVE_CHUNK_MS, LIVE_X, SILENCES } from '../../shared/talk'
 import { older, TESTED } from '../../shared/agentTested'
-import { api, bridge } from './api'
+import { api, api as daemon, bridge } from './api'
 import { Group, Says } from './SettingsKit'
 import { acctStyle, Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { ModelPicker, useAgentModels } from './ModelPicker'
@@ -1118,6 +1118,8 @@ export function SkillSection({ api }: { api: SkillApi }) {
   const fail = (e: unknown) => setErr(String((e as Error)?.message ?? e))
   useEffect(() => void api.load().then(setRows, fail), [])
   useEffect(() => void api.doctor?.().then(setDoc, () => {}), [])
+  const [did, setDid] = useState<{ at: number; version: string; lines: string[] } | null>(null) // what this version's start updated
+  useEffect(() => void daemon.call<typeof did>('skillsDid').then(setDid, (e: Error) => console.warn(`skillsDid: ${e.message}`)), [])
   const set = (agent: string, on: boolean, skill?: string) => {
     setBusy(true)
     setErr('')
@@ -1138,7 +1140,9 @@ export function SkillSection({ api }: { api: SkillApi }) {
       <h2>Agent skill</h2>
       <p className="muted">
         Teaches your agents about {api.app}, each skill installed on its own. It goes in your home folder, so every session has it, in {api.app} or not.
+        Each new version of {api.app} updates the ones installed as it starts; one that isn't installed stays that way.
       </p>
+      {did && <p className="muted small">Updated with {did.version}, {new Date(did.at).toLocaleString()}: {did.lines.join('; ')}.</p>}
       {err && <div className="warn small">{err}</div>}
       {old.length > 0 && (
         <div className="row skill-old">

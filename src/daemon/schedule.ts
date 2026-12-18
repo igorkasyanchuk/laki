@@ -1338,7 +1338,12 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     } else if (s.workflow) {
       // a workflow's run, unless the last one this task started is still going
       const going = state.flows?.find(f => !FLOW_ENDED.includes(f.status) && f.workflow === s.workflow && f.source === (s.source ?? 'yours') && f.project === s.project && f.trigger === `schedule ${s.id}`)
-      if (going) throw new Error(`skipped: its last run (${going.id}) is still going`)
+      if (going) {
+        // W25: a skip, not a failure: no red row, no failed count, no schedule.ran for what watches for failures
+        Object.assign(r, { skipped: true, active: going.id, what: `skipped: its last run (${going.id}) is still going` })
+        log(`scheduled task ${s.id}: ${r.what}`)
+        return logRun(r)
+      }
       if (!flowHooks.start || !flowsOn(state.settings)) throw new Error('Workflows are off: Settings › General › Pages')
       const run = await flowHooks.start({ workflow: s.workflow, source: s.source, project: s.project, task: prompt, trigger: `schedule ${s.id}`, ...(s.tz && { tz: s.tz }), ...(found && { check: cutOut(found) }) })
       Object.assign(r, { ws: run.ws, flow: run.id, state: 'running' }) // T1: its end, scheduleFlowEnded

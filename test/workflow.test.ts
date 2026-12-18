@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { fillData, hints, outsideVar, apiQuestions, shellFill, inputVals, branchOf, check, exitsOf, FLOW_ENDED, flowPortable, flowSummary, flowVars, fromApi, holds, jsonFill, outsOf, parse, portableInputs, renameBlock, runOf, simTrace, toFile, varsFill } from '../src/shared/workflow.ts'
+import { nextAsk, fillData, hints, outsideVar, apiQuestions, shellFill, inputVals, branchOf, check, exitsOf, FLOW_ENDED, flowPortable, flowSummary, flowVars, fromApi, holds, jsonFill, outsOf, parse, portableInputs, renameBlock, runOf, simTrace, toFile, varsFill } from '../src/shared/workflow.ts'
 import { valuesMasked } from '../src/shared/secrets.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { AGENT, FLOW } from './flows.ts'
@@ -546,7 +546,7 @@ end: success
   assert.ok(first.ok, first.what)
   assert.match(first.what, /started a run of triage/)
   const again = await rig.rpc('scheduleRun', { id: s.id })
-  assert.deepEqual([again.ok, /skipped: its last run \(\w+\) is still going/.test(again.what)], [false, true])
+  assert.deepEqual([again.ok, again.skipped, /skipped: its last run \(\w+\) is still going/.test(again.what)], [true, true, true]) // W25: a skip, not a failure
   const flows = (await rig.rpc('state')).flows
   assert.ok(flows.some((f: any) => f.trigger === `schedule ${s.id}` && f.task === 'the inbox'))
   // back to a prompt
@@ -1813,4 +1813,165 @@ test('W20: the workflow runs once per item, the item through with: alone (data t
   const { id } = await rig.rpc('flowStart', { workflow: 'per', project: p.id, simulate: {} })
   const sim = await until(async () => (x => (FLOW_ENDED.includes(x.status) || x.status === 'waiting') && x)(await rig.rpc('flowGet', { id })), 'simulated')
   assert.match(sim.sim.sent.find((x: any) => x.block === 'loop').what, /2 items, the first: api\n\nsub: run sub\npart: api/)
+})
+
+// W23, W24: an agent block's stall clock: thinking, summing up its chat or the Mac asleep is nobody's silence
+const QUIET = `# Quiet
+
+runs in: main · session: new
+
+## start
+input: task
+next: a
+
+## a
+agent: claude
+> {{task}}
+next: e
+
+## e
+end: success
+`
+async function quietRun(t: Parameters<typeof fresh>[0], task: string) {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'quiet', text: QUIET })
+  const run = await rig.rpc('flowStart', { workflow: 'quiet', project: p.id, task })
+  const get = () => rig.rpc('flowGet', { id: run.id })
+  const r = await until(async () => (x => x.wait?.kind === 'agent' && x)(await get()), 'its turn')
+  return { rig, get, tab: r.wait.tab as string }
+}
+const MIN = 60000
+
+test('W23: a turn that thinks for 11 minutes (its line ticking) gets no nudge; nor does one summing up its chat', async t => {
+  const { rig, get, tab } = await quietRun(t, 'thinking hard')
+  await until(async () => /Thinking… \(\d+s · esc to interrupt\)/.test(await rig.screen(tab)), 'thinking, ticking')
+  const t0 = Date.now()
+  for (const m of [1, 6, 11]) await rig.rpc('flowTick', { now: t0 + m * MIN })
+  assert.equal((await get()).wait.nudged, undefined, 'no nudge')
+  assert.ok(!(await rig.screen(tab)).includes('Laki here'))
+
+  const c = await quietRun(t, 'slow')
+  await c.rig.rpc('hook', { tab: c.tab, state: 'compacting', payload: { hook_event_name: 'PreCompact', trigger: 'auto' } })
+  await until(async () => (await c.rig.rpc('state')).tabs.find((x: any) => x.id === c.tab)?.compacting, 'compacting')
+  const t1 = Date.now()
+  for (const m of [1, 11, 21]) await c.rig.rpc('flowTick', { now: t1 + m * MIN })
+  assert.equal((await c.get()).wait.nudged, undefined, 'no nudge while it sums up')
+})
+
+test("W24: 20 minutes of the Mac asleep aren't an agent's silence nor the run's time; it says so in its log", async t => {
+  const { rig, get } = await quietRun(t, 'slow')
+  const t0 = Date.now()
+  await rig.rpc('flowTick', { now: t0 + 1000 })
+  const before = (await get()).spent ?? 0
+  await rig.rpc('flowTick', { now: t0 + 20 * MIN + 2000, slept: 20 * MIN })
+  const r = await get()
+  assert.equal(r.wait.nudged, undefined, 'no nudge')
+  assert.ok((r.spent ?? 0) - before < 5000, `its time: ${r.spent - before} ms`)
+  assert.ok(r.log.some((l: string) => /Mac slept 20m/.test(l)), r.log.join('\n'))
+  await rig.rpc('flowTick', { now: t0 + 31 * MIN })
+  assert.ok((await get()).wait.nudged, 'awake and silent 10 minutes: nudged')
+})
+
+test('W26: {{check.output}} in a block is what its schedule’s Check first printed, as {{check_output}} is, never its braces', async t => {
+  const rig = await fresh(t, { env: { LAKI_RUN_ENDED_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true, scheduleAtOnce: 0 })
+  await rig.rpc('flowSave', { id: 'look', text: '# Look\nLooks.\n\nruns in: main\n\n## start\ninput: task?\nnext: r\n\n## r\nrun: echo "dot {{check.output}} under {{check_output}}"\nok: done\nfail: done\n\n## done\nend: success\n' })
+  const s = await rig.rpc('scheduleSet', { project: p.id, workflow: 'look', prompt: 'look', when: 'every day at 9am', check: "echo 'PR #7'" })
+  await rig.rpc('scheduleRun', { id: s.id })
+  const id = await until(async () => ((await rig.rpc('state')).runs ?? []).find((r: any) => r.schedule === s.id && r.flow)?.flow, 'its run')
+  const run = await until(async () => (r => r.status === 'done' && r)(await rig.rpc('flowGet', { id })), 'its run ends')
+  assert.equal(run.vars['steps.r.output'], 'dot PR #7 under PR #7')
+  const { outsideVar } = await import('../src/shared/workflow.ts')
+  assert.equal(outsideVar('check.output', undefined, []), "a command's output", 'fenced as data, either spelling')
+})
+
+test('W27: the workflow help says blocks sharing a tab need the same perm, fast and subagents, as check does', async () => {
+  const { WORKFLOW_FORMAT } = await import('../src/shared/workflow.ts')
+  assert.match(WORKFLOW_FORMAT, /need the same perm, fast and subagents/)
+  const { workflow } = parse('# T\n\nruns in: main\n\n## start\ninput: task\nnext: a\n\n## a\nagent: claude · subagents: 2\n> a\nnext: b\n\n## b\nagent: claude · subagents: 4\n> b\nnext: e\n\n## e\nend: success\n', 't')
+  assert.ok(check(workflow).some(x => /shares .*tab.*subagents/.test(x)), check(workflow).join('\n'))
+})
+
+// X41: the next ask answered while its agent block still works: used as it asks, taken back, dropped when the agent fails
+const EARLY = `# Early
+
+runs in: main · session: new
+
+## start
+input: task
+next: a
+
+## a
+agent: claude
+timeout: 1
+> slow {{task}}
+next: q
+error: bad
+
+## q
+ask: Look good?
+- Keep going → e
+- Stop here → e2
+
+## e
+end: success
+
+## e2
+end: failed
+
+## bad
+end: failed
+`
+test('X41 nextAsk: only a sure, fixed and harmless next ask can be answered early', () => {
+  const at = (text: string) => { const { workflow } = parse(text, 't'); return nextAsk({ flow: workflow, cur: 'a' }) }
+  assert.deepEqual(at(EARLY), { block: 'q', question: 'Look good?', options: ['Keep going', 'Stop here'] })
+  assert.equal(at(EARLY.replace('ask: Look good?', 'ask: Look good for {{task}}?')), undefined, 'a variable in it')
+  assert.equal(at(EARLY.replace('- Stop here → e2', '- Delete the branch → e2')), undefined, 'a risky word')
+  assert.equal(at(EARLY.replace('ask: Look good?', 'ask: Look good?\nwait: 2h\nelse: Keep going')), undefined, 'a deadline')
+  assert.equal(at(EARLY.replace('next: q\nerror: bad', 'next: e\nerror: bad')), undefined, 'no ask next')
+})
+
+test('X41: an early answer is used as its ask comes; one taken back waits for you; one before a failed agent is dropped', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'early', text: EARLY })
+  const start = async (task: string) => {
+    const run = await rig.rpc('flowStart', { workflow: 'early', project: p.id, task })
+    const r = await until(async () => (x => x.wait?.kind === 'agent' && x)(await rig.rpc('flowGet', { id: run.id })), 'its turn')
+    await until(async () => (await rig.screen(r.wait.tab)).includes('esc to interrupt'), 'at work')
+    return { id: run.id as string, tab: r.wait.tab as string }
+  }
+  const view = async (id: string) => (await rig.rpc('state')).flows.find((f: any) => f.id === id)
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  const turnEnds = (tab: string) => rig.rpc('hook', { tab, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+
+  const a = await start('one')
+  assert.deepEqual((await view(a.id)).next, { block: 'q', question: 'Look good?', options: ['Keep going', 'Stop here'] })
+  await assert.rejects(rig.rpc('flowPreAnswer', { id: a.id, n: 5 }), /choice 5/)
+  await rig.rpc('flowPreAnswer', { id: a.id, n: 0 })
+  assert.equal((await view(a.id)).next.picked, 'Keep going')
+  await turnEnds(a.tab)
+  const done = await until(async () => (r => r.status === 'done' && r)(await get(a.id)), 'it ends')
+  assert.ok(done.log.some((l: string) => /used your early answer/.test(l)), done.log.join('\n'))
+  assert.equal(done.vars.answer, 'Keep going')
+
+  const b = await start('two')
+  await rig.rpc('flowPreAnswer', { id: b.id, n: 1 })
+  await rig.rpc('flowPreAnswer', { id: b.id, clear: true })
+  assert.equal((await view(b.id)).next.picked, undefined)
+  await turnEnds(b.tab)
+  const asks = await until(async () => (r => r.status === 'waiting' && r)(await get(b.id)), 'it asks')
+  assert.equal(asks.wait.kind, 'ask')
+  await rig.rpc('flowStop', { id: b.id })
+
+  const c = await start('three')
+  await rig.rpc('flowPreAnswer', { id: c.id, n: 0 })
+  await rig.rpc('flowTick', { now: Date.now() + 2 * 60000 }) // past its timeout: Esc, its error way
+  const failed = await until(async () => (r => r.status === 'failed' && r)(await get(c.id)), 'its error way')
+  assert.ok(failed.log.some((l: string) => /early answer to q was dropped/.test(l)), failed.log.join('\n'))
+  await assert.rejects(rig.rpc('flowPreAnswer', { id: c.id, n: 0 }), /isn’t known for sure/)
 })

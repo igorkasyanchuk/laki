@@ -5,6 +5,8 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
+import { HANDOFF } from '../../shared/fence'
+import { mentionText, useRefDrop } from './refDrop'
 import { plainLine } from '../../shared/island'
 import { readerSel, ReaderReply, type SelectionUse } from './SelPill'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -153,6 +155,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const hidden = useHiddenPaste(box, text) // #6: a paste's hidden characters
   const [histMenu, history] = usePromptHistory(box, setText, { ws: tab.workspace, project, here: 'This workspace' }) // ↑ in the empty box: your prompts (U18: this workspace's first)
   const at = useComplete(box, api.mentions && { key: tab.id, mentions: () => api.mentions!(tab) }, setText) // @ a workspace or project
+  // a workspace's sidebar row dropped on the box (refDrop.ts): its @ mention at the cursor, as the @ list puts it in
+  useRefDrop(box, api.mentions && (id => (t => t && (box.current?.focus(), document.execCommand('insertText', false, t)))(mentionText(id, api.mentions!(tab)))))
   // the mic, as the prompt box's (PromptInput): Voice's cloud records into this box (a click starts, the next writes it
   // down; the phone's page too, voiceText at Answer), else macOS dictation in the app
   const voice = useVoice()
@@ -310,6 +314,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const now = tab.plan && !tab.plan.stale ? planNow(tab.plan) : undefined
   const silent = useSilent(tab, said, active) // #23: seconds it's been quiet past SILENT_S, while it runs
   const stopTurn = () => api.keys?.(tab.id, '\x1b') // Esc in its terminal: the turn stops
+  // Run in background: Claude Code's ⌃B while a shell command of its turn runs: the command goes on in the background
+  // (Background · n), the turn ends and the next message can go
+  const shellNow = tab.preset === 'claude' && tab.status === 'running' && !!api.keys && /^Bash\b/.test(lastStep(said) ?? '')
+  const toBackground = () => api.keys?.(tab.id, '\x02')
   // the chips over the box: Subagents · n, Background · n; a click lists them, each with Show output and Stop
   const [menu, openMenu] = useMenu()
   const [out, setOut] = useState<{ task: BgTask; got?: BgOut; err?: string; ended?: boolean }>()
@@ -568,6 +576,15 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               <button type="button" onClick={() => void api.dismiss(tab.id).catch(() => {})}>Dismiss</button>
             </div>
           )}
+          {tab.woke && tab.status === 'running' && (
+            // the Mac slept mid-turn and its chat has been quiet since it woke (daemon/wakeOffer.ts): Continue is Esc, then
+            // "Continue" (send's interrupt mode); nothing goes unless you click
+            <div className="rd-failed small" role="status">
+              <span className="rd-failed-why">The Mac slept while this turn was running, and the agent has been quiet since it woke.</span>
+              <button type="button" onClick={() => void daemon.call('wakeDismiss', { tab: tab.id }).then(() => daemon.call('send', { target: tab.id, text: 'Continue', mode: 'interrupt' })).catch((e: Error) => console.warn(`continue: ${e.message}`))}>Continue</button>
+              <button type="button" onClick={() => void daemon.call('wakeDismiss', { tab: tab.id }).catch((e: Error) => console.warn(`dismiss: ${e.message}`))}>Dismiss</button>
+            </div>
+          )}
         </div>
       </div>
       {outBox}
@@ -604,6 +621,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       ) : (
         <>
         {hint.line}
+        {text.startsWith(HANDOFF) && (
+          // X40: the agent before's work, as a draft: yours to send, change or clear
+          <div className="rd-handoff small muted" role="note">
+            A handoff from the agent before you: edit it, send it, or <button type="button" className="link small" onClick={() => setText('')}>Clear</button>
+          </div>
+        )}
         {imp.pill}
         {phone && !text.trim() && (q => (q.length > 0 || mine.length > 0) && (
           <div className="rd-quick" role="group" aria-label="Quick replies">
@@ -616,11 +639,16 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <div className="rd-silent small" role="status">
             <span className="rd-silent-dot" aria-hidden="true" />
             <span className="grow">
-              Thinking · {silent}s{(l => (l ? ` · last: ${l}` : ''))(lastStep(said))}
+              {tab.phase === 'thinking' ? 'Thinking' : (l => (l ? `Running ${l}` : 'Working'))(lastStep(said))} · {silent}s
             </span>
             {api.keys && (
               <button type="button" className="link" onClick={stopTurn} data-tip="Stops the turn, as Esc in its terminal">
                 Stop (Esc)
+              </button>
+            )}
+            {shellNow && (
+              <button type="button" className="link" onClick={toBackground} data-tip="The command goes on in the background (Background · n: its output, Stop) and the turn ends, as ⌃B in its terminal">
+                Run in background (⌃B)
               </button>
             )}
           </div>
@@ -632,7 +660,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             {imgs.map(i => <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
-        <form className="rd-box composer capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
+        <form className="rd-box composer capsule" data-run={running ? '' : undefined} data-ref-drop={api.mentions ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
           onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={e => takeImgs(filesIn(e.dataTransfer.items)) && e.preventDefault()}>
           {tab.status === 'idle' && pulse /* V39: its first row, one glass with it: --rd-dock has it */}
           {tab.mode && (
@@ -678,6 +706,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               if (ghost && e.key === 'Tab' && !e.shiftKey) return void (e.preventDefault(), setText(ghost))
               if (ghost && e.key === 'Escape') return void (e.preventDefault(), e.stopPropagation(), setHid(ghost))
               if (silent && e.key === 'Escape' && !text && api.keys) return void (e.preventDefault(), e.stopPropagation(), stopTurn()) // #23's Stop
+              if (shellNow && e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'b') return void (e.preventDefault(), toBackground()) // Run in background
               if (historyKey(e, !text)) return void (e.preventDefault(), history()) // your prompts
               if (sendIs(e) && !e.nativeEvent.isComposing) (e.preventDefault(), hint.guard(send)) // Settings › Keys › Send with; a pasted secret's line first
             }}
