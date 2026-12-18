@@ -1365,7 +1365,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .palette-list { overflow-y: auto; margin-top: 8px; }
 .palette-item { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); margin-inline: var(--sp-1); border-radius: var(--r-in); cursor: var(--cur-act); }
 .palette-item:hover { background: var(--hover); }
-.palette-item.sel { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.palette-item.sel { background: color-mix(in srgb, var(--accent) 20%, transparent); } .palette-list.slid { position: relative; } .palette-list.slid::before { content: ''; position: absolute; left: 0; top: 0; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); border-radius: var(--r-in); background: color-mix(in srgb, var(--accent) 20%, transparent); pointer-events: none; transition: translate var(--ind-t, var(--t-spring)) var(--spring), height var(--t-spring) var(--spring); } .palette-list.slid[data-still]::before { transition: none; } .palette-list.slid .palette-item { position: relative; } .palette-list.slid .palette-item.sel { background: transparent; } /* V56: ⌘K's pick a pill that slides to the next row (slide.ts) */
 .palette-item .pg { width: 16px; }
 .palette-item .pl { white-space: nowrap; }
 /* a project's mark (ui.tsx ProjectMark): its icon in its color, an emoji with a line in it; an accent, never the text's color */

@@ -110,3 +110,9 @@ null; Projects (`railTo`), Terminals, Browsers, Back, Esc and Close leave it. Th
 status bar's AI and Settings and ⌘, have no Projects beside them, so they still toggle (`pageToggle`). `PAGES` holds
 each page's test and its dialog, one place for both. The buttons say `aria-current="page"` (Pick, a real toggle, keeps
 `aria-pressed`). Tested in `test/units-more.test.ts` (`railPage`); `npm run test:ui`'s `bots-again`.
+
+V56: ⌘K's pick slides too (slide.ts: `.palette-list` in `GROUP`; its rows sit in `.palette-group`s, so `pickOf` finds
+`.palette-item.sel` anywhere in the list and `groupOf` maps a row to its list, the rows observed with their subtree):
+the list's `::before` is the pill (styles.css; Frosted's own glass pill, looks/frosted.css), on the spring, the row's
+own fill giving way to it. The filter changing the rows puts it back under the pick at once (or off, with none); the
+palette's height never animates. Motion: None and Reduce motion: no transition (styles.css' catch-all, `data-still`).
