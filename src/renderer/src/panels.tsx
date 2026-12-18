@@ -2550,7 +2550,8 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
   const failed = check.steps.find(s => s.state === 'fail')
   const note = check.review?.state === 'note' ? check.review.note : undefined
   const flaky = check.steps.find(s => s.state === 'pass' && s.flaky)?.flaky // F29
-  if (check.status === 'passed' && !note && !flaky) return null
+  const missed = check.asked?.items?.filter(x => !x.done) ?? [] // A55: what the first ask names that the diff doesn't show
+  if (check.status === 'passed' && !note && !flaky && !missed.length) return null
   const head =
     check.status === 'checking'
       ? 'Checking before telling you'
@@ -2558,7 +2559,7 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
         ? `${failed?.name ?? 'The check'} failed: sent back to ${tab.name} (try ${check.tries} of 3)`
         : check.status === 'over'
           ? `${failed?.name ?? 'The check'} failed ${check.tries} times in a row: over to you`
-          : note ? `Checked: ${check.review!.agent} has notes` : `Checked: passed the second time, ${flaky!.length === 1 ? 'a flaky test' : `${flaky!.length} flaky tests`}`
+          : note ? `Checked: ${check.review!.agent} has notes` : missed.length ? `Checked: ${missed.length} of what you asked may not be done` : `Checked: passed the second time, ${flaky!.length === 1 ? 'a flaky test' : `${flaky!.length} flaky tests`}`
   return (
     <div className={`queue-strip check-strip s-${check.status}`} data-dock="bottom" role="region" aria-label={`${tab.name}'s check`}>
       <div className="queue-head">
@@ -2606,6 +2607,24 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
           <li className={`c-${check.review.state === 'note' ? 'fail' : check.review.state}`}>
             <span className="check-mark">{check.review.state === 'run' ? <Glyph s="running" /> : check.review.state === 'note' ? '!' : check.review.state === 'fail' ? '–' : CHECK_MARK[check.review.state]}</span>
             <span className="queue-text">{check.review.agent} reviews the diff{check.review.state === 'fail' && check.review.note ? `: couldn't (${check.review.note})` : ''}</span>
+          </li>
+        )}
+        {check.asked && (
+          // A55: your first ask against the diff, by a fresh call that never saw the agent's chat: yours to judge, it blocks nothing
+          <li className={`c-${check.asked.state === 'run' ? 'run' : check.asked.state === 'fail' ? 'skip' : missed.length ? 'fail' : 'pass'}`}>
+            <span className="check-mark">{check.asked.state === 'run' ? <Glyph s="running" /> : check.asked.state === 'fail' ? '–' : missed.length ? '!' : '✓'}</span>
+            <span className="queue-text">
+              What you asked, against the diff{check.asked.state === 'fail' && check.asked.note ? `: couldn't (${check.asked.note})` : ''}
+              {!!check.asked.items?.length && (
+                <ul className="check-fails" aria-label="What you asked">
+                  {check.asked.items.map((x, i) => (
+                    <li key={i}>
+                      {x.done ? '✓' : '✗'} {x.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </span>
           </li>
         )}
       </ol>

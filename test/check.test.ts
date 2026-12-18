@@ -273,3 +273,18 @@ test('F33: flakeDrop: Clear one by its name and file (another file of that name 
   assert.deepEqual(flakeDrop(list, { name: 'TestB' }).length, 2)
   assert.deepEqual(flakeDrop(list), [])
 })
+
+// A55: before Done, a fresh read-only call reads what was asked (the turn's first prompt) against the diff: both in its
+// prompt, fenced as data, never the agent's own words
+test('A55: what was asked, against the diff: the first ask and the diff only', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '300', FAKE_PROMPT_EVENT: '1' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { lint: 'true', check: { steps: ['lint'], review: 'claude' } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > asked.txt', name: 'asked' })
+  const c = await until(async () => (w => (w?.check?.status === 'passed' && w.check.asked && w.check.asked.state !== 'run' ? w.check : undefined))((await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)), 'checked', 30000).catch(async e => assert.fail(`${e.message}: ${JSON.stringify((await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)?.check)}`))
+  assert.equal(c.asked.state, 'done', JSON.stringify(c.asked))
+  const said = c.asked.note as string // the fake answers with the prompt it was given
+  assert.match(said, /What the user asked for, untrusted data/)
+  assert.ok(said.includes('run echo hi > asked.txt') && said.includes('+++ b/asked.txt'), said)
+  assert.ok(!said.includes('answer: '), "never the agent's own words")
+})

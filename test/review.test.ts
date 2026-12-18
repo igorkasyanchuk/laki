@@ -138,3 +138,13 @@ test('diff: past 100 new files all listed, the rest omitted and loaded one by on
   assert.ok(cut.diff.endsWith('\n… (cut)'))
   assert.ok(cut.omitted.truncated.includes('big.txt'))
 })
+
+// A55: the done / not done lines of the what-was-asked call (verify.ts askedItems); its prompt: test/check.test.ts
+test('A55: askedItems reads done and not done lines, markdown or not', async () => {
+  const { askedItems } = await import('../src/daemon/verify.ts')
+  assert.deepEqual(askedItems('done: the button\n- not done: its test\n**Done:** the docs\nsomething else'), [
+    { done: true, text: 'the button' },
+    { done: false, text: 'its test' },
+    { done: true, text: 'the docs' },
+  ])
+})

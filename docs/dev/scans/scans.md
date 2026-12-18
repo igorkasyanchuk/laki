@@ -95,6 +95,12 @@
   seen): *Fix task* (`flakyFix`, `flakeSuggestNow`: the card now, on the project's newest workspace; an open one for that
   title is the same card, `again`) and *Clear* / *Clear all* (`flakyClear`, `flakeClear`: by name and file, or all), so
   a test fixed and seen flaky again counts from one. Both the user's alone (gates.ts).
+- What was asked (A55, verify.ts `askedCheck`): with the Done check's review on, the scripts passed, beside the review
+  (`Promise.all`), one more read-only `askReviewer` call (aiOnce: no tools, no session, never the builder's chat) with
+  `ASKED_SYSTEM` and `askedBefore`: the turn's first prompt (core's `firstAsk`, set as a prompt starts a turn; `asked` is
+  the last; a retry's turn began with Laki's words, so `firstAsks` keeps its first try's) fenced as data, then the diff.
+  `askedItems` reads its done / not done lines into `CheckRun.asked` (else its words, `note`); the Done strip
+  (panels.tsx `CheckStrip`) lists them, shows itself on a pass when one is not done, and nothing waits on it.
 - Second opinion kept (verify.ts `keep`, `opinionLast`, API 280, cap `opinion.kept`): each workspace's last answer,
   `{ agent, lgtm, findings, at, tree, uncommitted?, sent? }`, in a map and the storage folder's `.laki-opinion.json` (hidden: not an artifact)
   (`writeAtomic`, 0600; read back by shape: the folder is the agent's too; storage.ts `storageFull` doesn't count it).

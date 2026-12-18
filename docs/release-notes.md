@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The Done check's second opinion also reads what you first asked against the diff, and lists what may not be done.
 - A bot's Always for an MCP tool keeps its repo or path pattern (create_pull_request · repo acme/*): another one is asked again.
 - A PR artifact's Send to agent puts it in the agent's box as a draft, fenced as data: read it, then send.
 - On an SSH host, the status bar lists the ports its agent listens on there; a click forwards one and opens it.

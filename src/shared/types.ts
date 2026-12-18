@@ -374,7 +374,7 @@ export type Proof = { turn: number; tab: string; checks: ProofCheck[]; shots: { 
 // the prompt box's ＋ › Artifacts…' list (artifacts.ts artifactPick): a file's absolute path, its name in its folder, the workspace it's from
 export type ArtPick = { path: string; name: string; size: number; at: number; from: string; where: 'here' | 'other' | 'deleted' }
 export const CHECK_TRIES = 3 // a Done check's failures in a row sent back to the agent, then it's over to you (verify.ts)
-export type CheckRun = { tab: string; status: 'checking' | 'passed' | 'failed' | 'over'; steps: CheckStep[]; review?: { agent: string; model?: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string }; tries: number; at: number }
+export type CheckRun = { tab: string; status: 'checking' | 'passed' | 'failed' | 'over'; steps: CheckStep[]; review?: { agent: string; model?: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string }; asked?: { agent: string; state: 'run' | 'done' | 'fail'; items?: { done: boolean; text: string }[]; note?: string } /* A55: the turn's first ask against the diff (verify.ts askedCheck) */; tries: number; at: number }
 // a project's skills for its new workspaces (its Settings', and its trusted .laki.json's): deny's off, allow's never
 // (allow wins); a workspace's own list (Tools…, laki new --no-skill, its lead's) wins over both (daemon/wsTools.ts)
 export type SkillProfile = { allow?: string[]; deny?: string[] }
