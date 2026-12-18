@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- In a review the comments column keeps Yours · PR · GitHub · Agent at its top as it scrolls, with a glass edge under it; Frosted makes the column glass.
 - My Desk has the big title and glass edge of the other pages; ⌘1…⌘9 pick its tabs, and ← → move between them.
 - Settings' Find: ⌘F goes to it, ↓↑ pick a match and ⏎ opens that one, not only the first.
 - The Workflows editor has Redo: ⌘⇧Z (and an arrow beside Undo in its head) brings back what ⌘Z took.

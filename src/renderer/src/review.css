@@ -217,3 +217,12 @@ html[data-motion='none'] .fr-fold, html[data-motion='none'] .fr-files .sp-row.fr
 .fr-weight > i { height: 100%; }
 .fr-weight > .a { background: var(--add); }
 .fr-weight > .d { background: var(--del); }
+/* V61: the comments column's head (Yours · PR · GitHub · Agent) held at its top as it scrolls (over the column's
+   padding: negative margins), its glass edge right under it (top: the head's height); no gap past either */
+.fr-notes > .fr-notes-head { position: sticky; top: calc(-1 * var(--sp-4)); z-index: 3; margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-4); background: var(--panel); }
+.fr-notes > .scroll-edge { margin-bottom: calc(-1px - var(--sp-4)); }
+html:not(.opaque, .glass-full) .fr-notes > .edge-glass { top: calc(var(--h-m) + var(--sp-4)); margin-bottom: calc(-48px - var(--sp-4)); }
+/* Frosted: the column a translucent panel as the strip beside it, its head the same glass over what scrolls under it */
+[data-look='frosted'] .fr-notes { border-left-color: transparent; background: color-mix(in srgb, var(--panel) 62%, transparent); box-shadow: inset 1px 0 0 var(--f-edge), inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] .fr-notes > .fr-notes-head { background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--overlay-blur); box-shadow: inset 0 -1px 0 var(--f-edge); }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .fr-notes, [data-look='frosted'] .fr-notes > .fr-notes-head { background: var(--panel); backdrop-filter: none; } }

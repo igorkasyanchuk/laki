@@ -1275,6 +1275,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                 <span className="grow" />
                 <IconButton icon="chevronsRight" title="Hide the comments" onClick={() => hideNotes(true)} />
               </div>
+              <ScrollEdge glass /> {/* V61: under its head, held at the top, as the files' and the diff's */}
               {tab === 'mine' ? (
                 <>
                   {!notDone.length && <p className="muted small">Click a line to comment on it, or drag over lines. They wait here until you send them.</p>}

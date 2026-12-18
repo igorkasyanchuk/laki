@@ -2,7 +2,9 @@
 
 A list's scroll edge (ui.tsx `ScrollEdge glass`: the Reader, the sidebar's list with Needs you, a menu's bottom past the
 window, the Bots page's list and its tabs (V3); V9: Settings, Review's diff, Notes' list, a workflow's runs, Laki AI's
-and a bot's chat, Usage and Scheduled tasks) gets `.edge-glass`: sticky, 48px, its height given back by a margin, three `<i>` layers of `backdrop-filter`
+and a bot's chat, Usage and Scheduled tasks; V60: My Desk under its tabs; V61: Review's comments column, under its
+sticky head (Yours · PR · GitHub · Agent; review.css: the edge's `top` is the head's height; Frosted: the column a
+translucent panel, the head glass, solid under Reduce transparency)) gets `.edge-glass`: sticky, 48px, its height given back by a margin, three `<i>` layers of `backdrop-filter`
 blur at 0.15, 0.45 and 1 times `--glass-blur`, each masked shorter, the first with a fade to `--surface-bg`; shown while
 the sentinel says content is under it (`data-glass-top` + `data-scrolled`, `data-glass-end` + `data-more`), the list's
 own mask fade off then. html.opaque, full glass, Reduce transparency and Increase contrast: none, the mask fade. Never
