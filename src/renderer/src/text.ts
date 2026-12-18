@@ -1656,3 +1656,17 @@ export const newFromOf = (groups: ({ role: string; at: number } | { role: string
 // ponytail: no backslashes or variables; a word with both kinds of quotes doesn't come back as it was
 export const cmdWords = (line: string) => (line.match(/(?:"[^"]*"|'[^']*'|\S)+/g) ?? []).map(w => w.replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b))
 export const cmdLine = (words: string[]) => words.map(w => (!w || /[\s"']/.test(w) ? (w.includes("'") ? `"${w}"` : `'${w}'`) : w)).join(' ')
+// R78: files added one at a time, each on its own: one that fails doesn't stop the rest. What the row says after: nothing
+// when all went, else '<n> added · <m> failed: <names>' (each its reason in the title, not here)
+export async function addEach<F extends { name: string }>(files: readonly F[], add: (f: F) => Promise<unknown>) {
+  const added: string[] = []
+  const failed: { name: string; why: string }[] = []
+  for (const f of files)
+    try {
+      await add(f)
+      added.push(f.name)
+    } catch (e) {
+      failed.push({ name: f.name, why: (e as Error).message })
+    }
+  return { added, failed, says: failed.length ? `${added.length} added · ${failed.length} failed: ${failed.map(x => x.name).join(', ')}` : '' }
+}

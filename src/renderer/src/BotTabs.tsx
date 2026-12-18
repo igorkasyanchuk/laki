@@ -13,7 +13,7 @@ import { linkOptions, nodeState } from './nodeState'
 import { recentGroups } from './fold'
 import { BotPageModal, pageInfo, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
-import { cmdLine, cmdWords, dayClock } from './text'
+import { addEach, cmdLine, cmdWords, dayClock } from './text'
 import { FONT_SIZE, termLook } from './settingsBase'
 import type { AppSettings } from './Settings'
 import { Term } from './Term'
@@ -119,7 +119,8 @@ const TEXT = /\.(md|txt|json|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 export function BotArtifacts({ b }: { b: BotView }) {
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
-  // L9: Add files… (or a drop on the tab): yours, into its artifacts (from/you/<day>), FILE_MAX each, one at a time
+  // L9: Add files… (or a drop on the tab): yours, into its artifacts (from/you/<day>), FILE_MAX each, one at a time (R78: one
+  // that fails doesn't stop the rest; the row says how many went and which failed)
   const file = useRef<HTMLInputElement>(null)
   const [adding, setAdding] = useState(false)
   const addFiles = (fs?: FileList | null) => {
@@ -129,9 +130,8 @@ export function BotArtifacts({ b }: { b: BotView }) {
     if (!all.length) return
     setErr('')
     setAdding(true)
-    void all
-      .reduce<Promise<unknown>>((p, f) => p.then(() => b64(f)).then(data => api.call('botFileAdd', { id: b.id, name: f.name, data })), Promise.resolve())
-      .then(load, fail(setErr))
+    void addEach(all, f => b64(f).then(data => api.call('botFileAdd', { id: b.id, name: f.name, data })))
+      .then(r => (r.added.length && load(), setErr(r.says && `${r.says}${r.failed.length === 1 ? ` (${r.failed[0].why})` : ''}`)))
       .finally(() => setAdding(false))
   }
   const drop = { onDragOver: (e: React.DragEvent) => e.preventDefault(), onDrop: (e: React.DragEvent) => (e.preventDefault(), addFiles(e.dataTransfer.files)) }

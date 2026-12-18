@@ -3259,7 +3259,8 @@ folders, sites, vault, tools and Never ask me are set in the app.
 - **Save as quick prompt**: under any message of yours; it becomes a chip over its box (`Label: text` names the chip).
 - **Save chat as Markdown** (its ⋯): its chat as a `.md` file, who said what and when.
 - **Add files…** (its Artifacts tab, or drop files on it): yours, into its artifacts under `from/you/<day>`; it reads
-  them with its tools. `laki bot artifacts <name> add <file>…` does the same.
+  them with its tools; one that fails doesn't stop the rest, and the row says which failed. `laki bot artifacts <name>
+  add <file>…` does the same.
 - **Storage** (Settings › Limits): its folder by part (chat, threads, previous chats, artifacts, inbox, work folder),
   *Delete previous chats*, *Show in Finder*.
 - **From the terminal**: `laki bot memory`, `chat`, `search`, `cost`, and `bot set`'s quiet hours, notifications,

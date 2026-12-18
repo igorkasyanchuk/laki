@@ -311,7 +311,8 @@ L1–L10, bot files (API 364, cap `bot.files`):
   Snooze / Wake it; the list's row and the bar's `.bot-rest` chip (snoozed: a click wakes it, quiet: its Settings).
 - L8, L9: `botFileAdd { id, name, data }` (botKit.ts): base64, FILE_MAX, into `artifacts/from/you/<day>/<name>`
   (a taken name -2, -3; the name's unsafe characters to -), 0600. The Artifacts tab's *Add files…* and a drop on it
-  (one at a time, `b64`); `laki bot artifacts <name> add <file>…`.
+  (one at a time, `b64`; R78: text.ts `addEach`, each on its own: `<n> added · <m> failed: <names>`, the list loaded if
+  any went); `laki bot artifacts <name> add <file>…`.
   botSystem names the folder; botRead (laki_bot_read) of a folder in its own artifacts lists its files. botKeep
   never names a workspace's folder `you` (its id instead).
 - L10: `botDisk { id }` (botKit.ts, async: a work folder may be a clone): bytes of its chat, threads, previous chats, artifacts (less the inbox), inbox,

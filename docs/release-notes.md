@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Adding several files to a bot goes on past one that fails, and says how many were added and which failed.
 - A third Run of a page in a bot's chat asks which of the two running pages to stop, instead of stopping the oldest.
 - A bot's batch step fails when its agent exits mid-turn, goes quiet for 10 minutes or runs past the batch's time (60 minutes by default), so the batch holds for Retry instead of waiting forever; after a restart a step that hadn't started gets its prompt again.
 - A bot whose model or network failed through every retry keeps one line saying what it missed, and hears where its workspaces stand once a wake works again; past 20 queued updates it's told how many older ones were cut.

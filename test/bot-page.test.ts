@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { ownBackground, pageQuery, themedPage } from '../src/shared/pageTheme.ts'
 import { GATES } from '../src/daemon/gates.ts'
 import { runInstead, runOrAsk, RUNS } from '../src/renderer/src/pageRuns.ts'
+import { addEach } from '../src/renderer/src/text.ts'
 import { connect, fresh, seen, until } from './helpers.ts'
 
 const CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
@@ -166,4 +167,19 @@ test('R77: runOrAsk runs with room or one running already; past RUNS it asks wit
   assert.deepEqual(runOrAsk([a, b], c), { ask: [a, b] }, 'a third: asks which')
   assert.deepEqual(runInstead([a, b], 'a', c), [b, c])
   assert.deepEqual(runInstead([a, b], 'b', c), [a, c])
+})
+
+// R78: Add files…: one that fails doesn't stop the rest; the row names the failed ones and how many went
+test('R78: addEach adds every file, each on its own; the second of three failing: 2 added, 1 failed, named', async () => {
+  const tried: string[] = []
+  const add = async (f: { name: string }) => {
+    tried.push(f.name)
+    if (f.name === 'b.pdf') throw new Error('over 10 MB')
+  }
+  const r = await addEach([{ name: 'a.md' }, { name: 'b.pdf' }, { name: 'c.png' }], add)
+  assert.deepEqual(tried, ['a.md', 'b.pdf', 'c.png'], 'the third still tried')
+  assert.deepEqual(r.added, ['a.md', 'c.png'])
+  assert.deepEqual(r.failed, [{ name: 'b.pdf', why: 'over 10 MB' }])
+  assert.equal(r.says, '2 added · 1 failed: b.pdf')
+  assert.equal((await addEach([{ name: 'a.md' }], add)).says, '', 'all went: nothing to say')
 })
