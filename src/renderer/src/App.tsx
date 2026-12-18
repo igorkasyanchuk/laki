@@ -2235,6 +2235,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
         <PhoneBar
           items={phoneItems}
           quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
+          running={view.tabs.filter(t => t.kind === 'agent' && t.status === 'running').length}
           sent={bridge ? undefined : sentToPhone(live, (w, path) => artPage(w, path)) /* the phone's page: this Mac's window has its Artifacts */}
           onSent={x => (setWsId(x.ws), setArtAt({ ws: x.ws, path: x.path }))}
           // its talk button (Phone.tsx PhoneTalk): each live agent by its workspace's name (its tab's as an alias)

@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import WebSocket from 'ws'
 import { readCapped, readJson, writeAtomic } from '../shared/conn.ts'
 import type { Slack, SlackView } from '../shared/types.ts'
-import { changed, fileSave, imageSave, log, save, state } from './core.ts'
+import { changed, fileSave, imageSave, log, runningNow, runningSay, save, state } from './core.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import type { PhoneFile } from './phoneFile.ts'
@@ -273,6 +273,15 @@ async function message(ev: Ev) {
   }
   if (!paired(u)) return refuse(u, channel, thread)
   if (/^\/?bots$/i.test(text)) return void quiet(say(channel, botsList(), thread))
+  // M20: stop all <n>: every turn under way in all projects, only with how many run typed back; stop all alone says it
+  const stops = /^stop\s*all(?:\s+(\d+))?$/i.exec(text)
+  if (stops) {
+    const n = runningNow()
+    if (!stops[1]) return void quiet(say(channel, n ? `${runningSay(n)}. To stop them all, send: stop all ${n}` : 'No turn is running.', thread))
+    const r = await slackHooks.call!('stopAll', { count: Number(stops[1]) }).then(x => (k => `Stopped ${k} turn${k === 1 ? '' : 's'} in all projects: their tabs and work stay.`)((x as { stopped: string[] }).stopped.length), (e: Error) => slackScrub(e.message))
+    log(`slack: ${u} stop all ${stops[1]}: ${r}`)
+    return void quiet(say(channel, r, thread))
+  }
   // M13: a voice clip: heard, its words shown back, then as if typed; what else came with it stays a file
   const clips = (ev.files ?? []).filter(isVoice).slice(0, 3)
   const spoke = clips.length > 0 && !text

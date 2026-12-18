@@ -677,7 +677,7 @@ const api = {
   chatImport: (p: In<typeof chatImport>) => chatImport(p),
   queueClear: async (p: { target: string; from?: unknown }) => (await crossAsk(p, 'send', p.target, ''), core.clearQueue(p.target)),
   queueSet: async (p: In<typeof core.queueSet>) => (await crossAsk(p, 'send', p.tab, Array.isArray(p.queue) ? p.queue.join('\n\n') : ''), core.queueSet(p)), // the queue strip's edit, reorder, remove
-  stopAll: (p: { tab?: unknown; from?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); yours only (FROM, AGENT_NO)
+  stopAll: (p: { tab?: unknown; count?: unknown; from?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined, typeof p?.count === 'number' ? p.count : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); count (M20): the phone's, Telegram's, Slack's typed number; yours only (FROM, AGENT_NO)
   queueResume: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueResume(p.tab)), // a queue Stop all held
   dndSet: (p: In<typeof core.dndSet>) => core.dndSet(p), // U8: Do not disturb { minutes | until | off }; yours only
   guardAdd: (p: In<typeof guardAdd>) => guardAdd(p), // X32: a rule for the night, in words
@@ -1633,6 +1633,8 @@ tgMod.tgHooks.call = (method, p) => {
 }
 // X9: Slack's (slack.ts slackHooks.call): Telegram's gate at Answer, whatever Telegram's own level; a tap, its ask's
 slackMod.slackHooks.call = (method, p) => {
+  // M20: every turn stopped, only with the count typed back (slack.ts stop all <n>): the one Control act Slack has
+  if (method === 'stopAll' && typeof p.count === 'number' && p.tab === undefined) return call(method, { count: p.count })
   if (!Object.hasOwn(TELEGRAM_OK, method) || TELEGRAM_OK[method] !== 'answer') return Promise.reject(new Error(`not from Slack (${method}): do it on the Mac`))
   const ok = Object.hasOwn(TG_SAYS, method) ? TG_SAYS[method] : Object.hasOwn(ANSWER, method) ? ANSWER[method] : true
   const why = ok === true ? '' : ok(p)

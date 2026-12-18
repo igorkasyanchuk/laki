@@ -2443,7 +2443,7 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .ps-row.on { color: var(--accent-ink); background: var(--sel-fill); }
 .ps-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-quiet { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-4) 0; border-top: 1px solid var(--line); font-size: var(--fs-4); }
-.ps-quiet button { min-height: 36px; padding: 0 var(--sp-4); border-radius: var(--r-pill); }
+.ps-quiet button { min-height: 36px; padding: 0 var(--sp-4); border-radius: var(--r-pill); } .ps-stop .ps-label { white-space: normal; } .ps-stop input { width: 3.5em; min-height: 36px; text-align: center; } /* M20: Stop all */
 .narrow .ws, .narrow .project-head { height: 40px; font-size: var(--fs-4); }
 .narrow .project-head { font-size: var(--fs-2); }
 .narrow .tabbar { overflow-x: auto; scrollbar-width: none; padding: 0 var(--sp-2); scroll-padding-left: 36px; }

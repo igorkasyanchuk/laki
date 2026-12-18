@@ -228,8 +228,10 @@ function undelivered(tab: Tab, s: Session, msg: string, note?: string) {
 
 // U8: Stop all agents (⌘K, the menu): each agent turn under way gets its own interrupt key (Esc, as a long turn's Stop
 // does), nothing is killed; what was queued for it stays, held (queueHeld) until its Resume queue
-export function stopAll(only?: string) {
+// M20: count, from a phone, Telegram or Slack: how many you saw running and typed back; stops nothing unless it's that many
+export function stopAll(only?: string, count?: number) {
   const tabs = state.tabs.filter(t => t.kind === 'agent' && (!only || t.id === only) && rt.get(t.id)?.status === 'running' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
+  if (count !== undefined && count !== tabs.length) throw new Error(`${runningSay(tabs.length)} now, not ${count}: nothing stopped`)
   for (const t of tabs) {
     if (t.queue?.length) t.queueHeld = true
     input(t.id, '\x1b')
@@ -238,6 +240,8 @@ export function stopAll(only?: string) {
   log(`stop all: ${tabs.map(t => t.id).join(', ') || 'none running'}`)
   return { stopped: tabs.map(t => t.id) }
 }
+export const runningSay = (n: number) => (n ? `${n} turn${n === 1 ? ' is' : 's are'} running in all projects` : 'No turn is running')
+export const runningNow = () => state.tabs.filter(t => t.kind === 'agent' && rt.get(t.id)?.status === 'running' && sessions.get(t.id) && !sessions.get(t.id)!.exited).length
 export function queueResume(target: string) {
   const tab = resolveTarget(target)
   delete tab.queueHeld

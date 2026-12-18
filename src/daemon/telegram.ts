@@ -14,7 +14,7 @@ import { FLOW_ASKS } from '../shared/island.ts'
 import type { FlowView } from '../shared/workflow.ts'
 import { LIMITS, limitsOf } from './clients.ts'
 import { type AskPicks, type AskQs, batchReply } from './askBatch.ts'
-import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sessions, state, tracked } from './core.ts'
+import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, runningNow, runningSay, save, sessions, state, tracked } from './core.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
 import { lockedNotice } from './alerts.ts'
@@ -924,6 +924,7 @@ const COMMANDS: [string, string, TgLevel][] = [
   ['quiet', 'Do not disturb: /quiet 2h, /quiet 30m, /quiet off', 'answer'],
   ['new', 'Start a workspace: /new <project> <task>', 'control'],
   ['stop', "Stop an agent's turn: reply to its push, or /stop <workspace>", 'control'],
+  ['stopall', 'Stop every running turn in all projects: /stopall <how many run>', 'control'],
 ]
 const commandsSet = () => {
   if (!state.telegram?.user) return
@@ -1009,6 +1010,13 @@ async function command(c: string, arg: string, m: TgMessage) {
     const task = said ? arg.slice(said.length).trim() : ''
     if (!p || !task) return void sayIn(m, `/new &lt;project&gt; &lt;task&gt;, a project of: ${esc(state.projects.filter(x => !x.kind && !x.archived && !(state.settings?.recording && x.private)).map(x => x.name).join(', ') || 'none yet')}`)
     return void sayIn(m, await started(p.id, task))
+  }
+  if (c === 'stopall') {
+    // M20: every turn under way in all projects, only with how many run typed back (a stray command stops nothing)
+    const n = runningNow()
+    if (!/^\d+$/.test(arg)) return void sayIn(m, n ? `${runningSay(n)}. To stop them all: /stopall ${n}` : 'No turn is running.')
+    const r = await act<{ stopped: string[] }>('stopAll', { count: Number(arg) }).then(x => `Stopped ${x.stopped.length} turn${x.stopped.length === 1 ? '' : 's'} in all projects: their tabs and work stay.`, (e: Error) => esc(e.message))
+    return void sayIn(m, r)
   }
   if (c === 'stop') {
     // the push it replies to, else the workspace it names (or the one talked to): its agents' turns under way, each Esc

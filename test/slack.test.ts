@@ -416,3 +416,36 @@ test("A49: a bot's files: one thread of its own in Slack; a reply under them goe
   const said = await until(() => s.of('chat.postMessage').find(c => /Totals added/.test(c.body.text)), 'its answer')
   assert.deepEqual([said!.body.text, said!.body.thread_ts], ['*Reporter:* Totals added.', one.thread_ts])
 })
+
+// M20: every turn stopped from Slack only with how many run typed back: "stop all" says the number, a wrong one stops
+// nothing, the right one each running turn
+test('M20: stop all from Slack: the count first, a wrong number stops nothing, the right one stops each running turn', async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tabs: string[] = []
+  for (const name of ['one', 'two']) {
+    const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    const tab = await rig.tab(w.id)
+    await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+    await rig.rpc('input', { tab: tab.id, data: 'slow one\r' })
+    tabs.push(tab.id)
+  }
+  const status = async () => (await rig.rpc('state')).tabs.filter((x: any) => tabs.includes(x.id)).map((x: any) => x.status)
+  await until(async () => (await status()).every((x: string) => x === 'running'), 'both running', 15000)
+  const dm = (text: string) => s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text, ts: `${Date.now()}.0` })
+  const said = (re: RegExp) => until(() => s.of('chat.postMessage').some(c => re.test(c.body.text)), String(re))
+  dm('stop all')
+  await said(/^2 turns are running in all projects\. To stop them all, send: stop all 2$/)
+  dm('stop all 3')
+  await said(/2 turns are running in all projects now, not 3: nothing stopped/)
+  assert.deepEqual(await status(), ['running', 'running'])
+  dm('stop all 2')
+  await said(/^Stopped 2 turns in all projects/)
+  await until(async () => (await status()).every((x: string) => x !== 'running'), 'both stopped', 15000)
+})

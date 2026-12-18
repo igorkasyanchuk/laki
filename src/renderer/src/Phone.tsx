@@ -43,7 +43,23 @@ const SentRow = ({ files, open }: { files: SentFile[]; open: (f: SentFile) => vo
   </div>
 )
 
-export function PhoneBar({ items, quiet, talk, sent = [], onSent }: { items: BarItem[]; quiet: QuietApi; talk?: PhoneTalkCtx; sent?: SentFile[]; onSent?: (f: SentFile) => void }) {
+// M20: Stop every running turn, in all projects: how many run, and the button dead till that number is typed back (a
+// stray tap stops nothing); the daemon's stopAll checks the count again
+function StopAll({ n }: { n: number }) {
+  const [typed, setTyped] = useState('')
+  const [said, setSaid] = useState('')
+  const go = () => void api.call<{ stopped: string[] }>('stopAll', { count: n }).then(r => (setTyped(''), setSaid(`Stopped ${r.stopped.length}`)), (e: Error) => setSaid(e.message))
+  return (
+    <div className="ps-quiet ps-stop">
+      <Icon name="stopCircle" size={18} />
+      <span className="ps-label" title={said || undefined}>{said || `${n} turn${n === 1 ? '' : 's'} running, all projects. Type ${n} to stop all`}</span>
+      <input inputMode="numeric" aria-label={`Type ${n} to stop every running turn`} value={typed} onChange={e => (setSaid(''), setTyped(e.target.value.replace(/\D/g, '').slice(0, 3)))} />
+      <button type="button" disabled={Number(typed) !== n} onClick={go}>Stop all</button>
+    </div>
+  )
+}
+
+export function PhoneBar({ items, quiet, talk, sent = [], onSent, running = 0 }: { items: BarItem[]; quiet: QuietApi; talk?: PhoneTalkCtx; sent?: SentFile[]; onSent?: (f: SentFile) => void; running?: number }) {
   const [seen, setSeen] = useState(() => load(SEEN, 0))
   const fresh = sent.filter(f => f.at > seen)
   const saw = () => fresh[0] && (keep(SEEN, fresh[0].at), setSeen(fresh[0].at))
@@ -119,6 +135,7 @@ export function PhoneBar({ items, quiet, talk, sent = [], onSent }: { items: Bar
                 <SentRow files={sent} open={openSent} />
               </div>
             )}
+            {running > 0 && <StopAll n={running} />}
             <div className="ps-quiet">
               <Icon name="moon" size={18} />
               {quiet.until ? (

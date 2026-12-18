@@ -4009,7 +4009,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   agents' Markdown comes as bold, code and links) or *Control* (also `/new <project> <task>` and a project's ➕ *New
   task*: the next message, typed or said, is the new workspace's task (a screenshot or a file with a caption: the
   caption and its path on this Mac), and you talk to it from then on; *Where should this go?* offers
-  ➕ *New in* a project too; `/stop` as a reply to a push, or with a workspace's name, ends its turn as Esc does, and a
+  ➕ *New in* a project too; `/stop` as a reply to a push, or with a workspace's name, ends its turn as Esc does;
+  `/stopall` says how many turns run in all projects, and `/stopall <that number>` stops every one (Slack's DM: `stop all`,
+  then `stop all <n>`; the phone page's More: type the number, then *Stop all*; a wrong number stops nothing); and a
   workspace's card has ⏹ *Stop* and, when its PR's checks passed and GitHub would merge it, 🔀 *Merge #n*, which asks
   again with what it merges before it does). Laki AI's questions (`laki_ask`) come with a button per answer (several: one after another, sent as one); one Laki
   would act on (a removal, a command, an extension) stays the Mac's. 50 messages a minute and 10 new workspaces an hour at
