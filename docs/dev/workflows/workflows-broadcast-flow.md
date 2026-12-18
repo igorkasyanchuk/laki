@@ -8,7 +8,9 @@ else the last; an HTML5 drag, `DRAG`, onto the canvas drops one there, snapped, 
 (`VarList`: *This workflow's* through `edit`, *Every workflow's* through `WorkflowsApi.setGlobals`; `VarsBody`: a click copies `{{name}}`, a drag carries it as text into a field); a block's *Add a block after it* is
 `blockMenu` over the same `picks`; `Canvas`: `geo`'s bezier arrows, drag snaps to 10; `many` (⇧/⌘-click, a box on the
 empty canvas, `band`) moved as one (`from`) and the Editor's `remove` (Delete or ⌫ while the canvas, `tabIndex` 0, has
-the keyboard; the right click's *Delete these n*; never the start), ⌘A all, Esc none; `past` (50 files) is ⌘Z outside a
+the keyboard; the right click's *Delete these n*; never the start), ⌘A all, Esc none; U71: the arrows move the picked
+blocks (arrange.ts `nudge`: 10 px, ⇧ 50, never past 0), ⏎ opens the palette's kinds (`picks`) as a menu and adds the one
+chosen at the view's middle (Canvas works it out from its scroll and zoom); `past` (50 files) is ⌘Z outside a
 field; the head's ⋯ (and a row's on the index): *Make a copy*, *Delete* (no ask: a toast with Undo, `flowRestore`), the head's
 *History…* (`HistoryDialog`: `flowHistory`'s list, a version's text, *Put this one back*: `flowRevert`);
 `Inspector`, a case's branches as `.wf-branch` cards; File: the Markdown, `FileEdit`: highlight.ts' `highlightWorkflow`

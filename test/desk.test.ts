@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { deskCell, deskLayout } from '../src/shared/types.ts'
+import { DESK_COLS, deskCell, deskLayout } from '../src/shared/types.ts'
+import { DESK_H, DESK_STEPS, type DeskStep, deskStep, nudge } from '../src/renderer/src/arrange.ts'
 import { type Held, heldFailed, heldSaved, heldSeen } from '../src/renderer/src/held.ts'
 import { fixtureWidgets, fresh } from './helpers.ts'
 
@@ -115,4 +116,31 @@ test('the laki command for any shell: installed where it can write, run from any
   rmSync(join(spots, 'target.js')) // links to nothing now: still not written through
   await assert.rejects(rig.rpc('cliInstall'), /another laki/)
   assert.ok(!existsSync(join(spots, 'target.js')))
+})
+
+// U71: the keyboard's ways for what a drag does: My Desk's Arrange keeps a tile inside the grid at every step (off at an
+// edge), Workflows' arrow keys move the picked blocks 10 px, 50 with Shift, never past the top or left
+test('U71: Arrange keeps a tile inside the grid for every step, off at the edges; a Workflows nudge moves by 10 and 50', () => {
+  const steps = Object.keys(DESK_STEPS) as DeskStep[]
+  const inside = (b: { x: number; y: number; w: number; h: number }) => b.x >= 0 && b.y >= 0 && b.w >= 2 && b.h >= 2 && b.h <= DESK_H && b.x + b.w <= DESK_COLS
+  // a walk of every step from many places and sizes: each one taken lands inside
+  for (const x of [0, 3, 8, 10]) for (const w of [2, 4, DESK_COLS - x]) for (const h of [2, 6, DESK_H]) for (const y of [0, 5]) {
+    const t = { x, y, w, h }
+    if (!inside(t)) continue
+    for (const s of steps) (to => !to || assert.ok(inside(to), `${s} from ${JSON.stringify(t)}: ${JSON.stringify(to)}`))(deskStep(t, s))
+  }
+  assert.deepEqual(deskStep({ x: 2, y: 3, w: 4, h: 6 }, 'right'), { x: 3, y: 3, w: 4, h: 6 })
+  assert.deepEqual(deskStep({ x: 2, y: 3, w: 4, h: 6 }, 'taller'), { x: 2, y: 3, w: 4, h: 7 })
+  assert.equal(deskStep({ x: 0, y: 0, w: 4, h: 6 }, 'left'), undefined, 'at the left edge: off')
+  assert.equal(deskStep({ x: 0, y: 0, w: 4, h: 6 }, 'up'), undefined, 'at the top: off')
+  assert.equal(deskStep({ x: DESK_COLS - 4, y: 0, w: 4, h: 6 }, 'right'), undefined, 'at the right edge: off')
+  assert.equal(deskStep({ x: DESK_COLS - 4, y: 0, w: 4, h: 6 }, 'wider'), undefined)
+  assert.equal(deskStep({ x: 0, y: 0, w: 2, h: 2 }, 'narrower'), undefined, 'the smallest: off')
+  assert.equal(deskStep({ x: 0, y: 0, w: 2, h: DESK_H }, 'taller'), undefined)
+  const pos = new Map<string, [number, number]>([['a', [100, 40]], ['b', [5, 200]]])
+  assert.deepEqual(nudge(pos, ['a'], 'ArrowRight'), [['a', [110, 40]]], 'by 10')
+  assert.deepEqual(nudge(pos, ['a', 'b'], 'ArrowDown', true), [['a', [100, 90]], ['b', [5, 250]]], 'Shift: by 50, every picked one')
+  assert.deepEqual(nudge(pos, ['b'], 'ArrowLeft', true), [['b', [0, 200]]], 'never past the left')
+  assert.equal(nudge(pos, ['a'], 'Enter'), undefined)
+  assert.equal(nudge(pos, [], 'ArrowUp'), undefined, 'none picked: the canvas scrolls')
 })

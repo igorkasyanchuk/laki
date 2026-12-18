@@ -249,3 +249,7 @@ read; a remote one's: none. `hookMap` parses each hook's event and command (`red
 that says block, a decision or exit 2, or a prompt or agent hook) and `net` (pip install, curl, wget, npm i). Nothing
 runs. The table opens the first time a project shows that set (`hooksSeen.<project>`), a line after.
 `test/schedule.test.ts`, `test/schedule-runs.test.ts`.
+
+U71, the list's keyboard (Schedules.tsx `Grouped`, the Workflows page's too): a row is a `role="option"` with `tabIndex`
+0 and `aria-selected` in a multiselect listbox; Space picks it (as ⌘-click), ⇧F10 or the Menu key sends it a
+`contextmenu` at its corner, so its menu (*Move to group* for the picked ones) opens as a right click's.

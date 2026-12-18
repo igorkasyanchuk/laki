@@ -6,6 +6,7 @@
 // close the page: it stays open while runs go. The engine is the daemon's (daemon/workflow.ts). Loaded as the page
 // opens (App's lazy import).
 import type { Call } from '../../shared/api'
+import { nudge } from './arrange'
 import { type ChangeEvent, Fragment, type PointerEvent as PE, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { mergeActions, type Preset, type Project, type RunAction, type WorkspaceView } from '../../shared/types'
 import { ago } from '../../shared/widget'
@@ -700,7 +701,7 @@ export type CallLink = (ref: string) => { name: string; open: () => void } | und
 
 // many (the editor's): the blocks picked together (⇧ or ⌘-click, a box dragged on the canvas), moved and deleted as one;
 // onKey: a key while the canvas has the keyboard (Delete, ⌘A, Esc)
-function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, onKey, doomed, lit, onCall, brk }: { brk?: Brk; onCall?: CallLink; wf: Workflow; sel?: string | null; many?: string[]; onPick?: (id: string | null) => void; onMany?: (ids: string[]) => void; onMove?: (moves: [string, [number, number]][]) => void; onMenu?: (e: React.MouseEvent, id: string) => void; onDrop?: (kind: BlockKind, more: Partial<Block> | undefined, at: [number, number]) => void; onKey?: (e: React.KeyboardEvent) => void; doomed?: string | null; lit?: Lit }) {
+function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, onKey, doomed, lit, onCall, brk }: { brk?: Brk; onCall?: CallLink; wf: Workflow; sel?: string | null; many?: string[]; onPick?: (id: string | null) => void; onMany?: (ids: string[]) => void; onMove?: (moves: [string, [number, number]][]) => void; onMenu?: (e: React.MouseEvent, id: string) => void; onDrop?: (kind: BlockKind, more: Partial<Block> | undefined, at: [number, number]) => void; onKey?: (e: React.KeyboardEvent, at: [number, number]) => void; doomed?: string | null; lit?: Lit }) {
   const pos = placed(wf.blocks)
   // W21: the call blocks opened (a run's): what's below one moves down by its steps
   const [opened, setOpened] = useState<string[]>([])
@@ -813,7 +814,7 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
       className="wf-scroll"
       tabIndex={onKey ? 0 : undefined}
       onPointerDownCapture={e => onKey && (e.currentTarget as HTMLElement).focus({ preventScroll: true }) /* the keyboard: Delete, ⌘A */}
-      onKeyDown={onKey}
+      onKeyDown={e => (el => onKey?.(e, [Math.max(0, Math.round(((el.scrollLeft + el.clientWidth / 2) / z - W / 2) / 10) * 10), Math.max(0, Math.round(((el.scrollTop + el.clientHeight / 2) / z - H / 2) / 10) * 10)]))(e.currentTarget)} // the view's middle: ⏎'s block goes there
       onPointerDown={e => e.target === e.currentTarget && (onPick?.(null), onMany?.([]))}
       onDragOver={e => onDrop && e.dataTransfer.types.includes(DRAG) && (e.preventDefault(), (e.dataTransfer.dropEffect = 'copy'))}
       onDrop={e => {
@@ -1105,10 +1106,14 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
     api.toast(`${out.length === 1 ? 'Deleted a block' : `Deleted ${out.length} blocks`} · ⌘Z brings ${out.length === 1 ? 'it' : 'them'} back`)
   }
   const picked = many.length > 1 ? many : pick ? [pick] : []
-  // the canvas's keys: Delete or ⌫ deletes what's picked, ⌘A picks every block, Esc none
-  const onKey = (e: React.KeyboardEvent) => {
+  // the canvas's keys: Delete or ⌫ deletes what's picked, ⌘A picks every block, Esc none; U71: the arrows move what's
+  // picked 10 px (⇧: 50), ⏎ the block list, the one chosen added at the middle of the view (Canvas' at)
+  const onKey = (e: React.KeyboardEvent, at?: [number, number]) => {
     if (e.target !== e.currentTarget) return
-    if ((e.key === 'Delete' || e.key === 'Backspace') && picked.length) e.preventDefault(), remove(picked)
+    const moves = !ro && nudge(placed(wf.blocks), picked, e.key, e.shiftKey)
+    if (moves) e.preventDefault(), edit(w => moves.forEach(([id, p]) => (b => b && (b.at = p))(w.blocks.find(b => b.id === id))))
+    else if (e.key === 'Enter' && at && !ro) e.preventDefault(), openMenu(e.currentTarget.getBoundingClientRect(), picks(actions, presets, bots).flatMap(g => [{ head: g.head } as MenuItem, ...g.items.map(p => ({ label: p.label, run: () => addBlock(p.kind, p.more, pick, at) }))]))
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && picked.length) e.preventDefault(), remove(picked)
     else if (e.metaKey && e.key === 'a') e.preventDefault(), setMany(wf.blocks.map(b => b.id)), setPick(null)
     else if (e.key === 'Escape' && picked.length) e.preventDefault(), setMany([]), setPick(null)
   }

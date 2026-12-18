@@ -140,17 +140,28 @@ export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMo
       if (k) e.preventDefault(), onMove(live.includes(k) ? live : [k], g)
     },
   })
+  // U71: the keyboard's way: a row takes it, Space picks it (as ⌘-click), ⇧F10 or the Menu key opens its menu (Move to
+  // group for the picked ones), as a right click does
+  const rowKey = (e: React.KeyboardEvent<HTMLDivElement>, k: string) => {
+    if (e.target !== e.currentTarget) return
+    if (e.key === ' ') e.preventDefault(), setPicked(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k])), (anchor.current = k)
+    else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault()
+      const r = e.currentTarget.getBoundingClientRect()
+      e.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.x + 16, clientY: r.bottom - 4 }))
+    }
+  }
   const rowOf = (t: T) => {
     const k = keyOf(t)
     return (
-      <div key={k} className={`grp-row ${live.includes(k) ? 'picked' : ''}`} draggable onDragStart={e => (e.dataTransfer.setData('laki/row', k), (e.dataTransfer.effectAllowed = 'move'))} onClickCapture={e => click(e, k)} onContextMenu={e => (rowMenu && !(live.includes(k) && live.length > 1) ? openMenu(e, rowMenu(k, moveItems([k]))) : keysMenu(e, live.includes(k) ? live : [k]))}>
+      <div key={k} role="option" tabIndex={0} aria-selected={live.includes(k)} onKeyDown={e => rowKey(e, k)} className={`grp-row ${live.includes(k) ? 'picked' : ''}`} draggable onDragStart={e => (e.dataTransfer.setData('laki/row', k), (e.dataTransfer.effectAllowed = 'move'))} onClickCapture={e => click(e, k)} onContextMenu={e => (rowMenu && !(live.includes(k) && live.length > 1) ? openMenu(e, rowMenu(k, moveItems([k]))) : keysMenu(e, live.includes(k) ? live : [k]))}>
         {row(t)}
       </div>
     )
   }
   return (
     <>
-      <div className="sched-list">
+      <div className="sched-list" role="listbox" aria-multiselectable="true" aria-label={what}>
         {groups.length > 0 && loose.length > 0 && (
           <div className={`grp-head loose ${over === '' ? 'over' : ''}`} {...dropOn('')}>
             <span className="grp-name muted">No group</span>

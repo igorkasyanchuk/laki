@@ -6,6 +6,7 @@
 // placed here, a tile with its sample data, off until you turn it on. App.tsx passes a DeskApi.
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { emojiOf, iconLook } from '../../shared/icons'
+import { DESK_STEPS, type DeskStep, deskStep } from './arrange'
 import { DESK_COLS, DESK_ROW, DESK_TILE, deskCell, type DeskTab, type DeskTile, deskLayout, placesOf, type WidgetPlace, type WidgetView } from '../../shared/types'
 import { api as daemon, bridge } from './api'
 import { Modal } from './panels'
@@ -314,11 +315,24 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       ...(api.build ? [{ label: 'Build one with Laki AI…', icon: 'ai', run: () => setBuilding(true) } as MenuItem] : []),
       { label: 'Extensions in Settings…', icon: 'settings', run: () => api.settings() },
     ])
+  // U71: Arrange, the keyboard's move and resize: a cell or a size at a time (off at an edge), the others making room as
+  // for a drag, where it is now said to a screen reader
+  const [said, setSaid] = useState('')
+  const arrange = (w: WidgetView, s: DeskStep) => {
+    const t = laid.find(x => x.id === w.id)
+    const to = t && deskStep(t, s)
+    if (!t || !to) return
+    keep({ ...t, ...to })
+    setSaid(`${w.name}: column ${to.x + 1}, row ${to.y + 1}, ${to.w} by ${to.h}`)
+  }
+  const ARRANGE: Record<DeskStep, string> = { left: 'Move left', right: 'Move right', up: 'Move up', down: 'Move down', wider: 'Wider', narrower: 'Narrower', taller: 'Taller', shorter: 'Shorter' }
+  const arrangeItems = (w: WidgetView): MenuItem[] => (t => (Object.keys(DESK_STEPS) as DeskStep[]).map(s => ({ label: ARRANGE[s], off: !t || !deskStep(t, s), run: () => arrange(w, s) })))(laid.find(x => x.id === w.id))
   // its own items, then what every extension's right click has (api.items: Fetch now and Edit among them)
   const tileMenu = (e: React.MouseEvent, w: WidgetView) =>
     openMenu(e, [
       ...(api.items ? [] : [...(w.on && w.every !== undefined && w.here !== null ? [{ label: 'Fetch now', icon: 'refresh', run: () => void api.run(w.id, w.here ?? undefined).catch(() => {}) } as MenuItem] : []), { label: 'Edit', icon: 'settings', run: () => api.settings(w.id) } as MenuItem]),
       ...(w.full ? [{ label: 'Open its full view', icon: 'expand', run: () => api.full(w.id) } as MenuItem] : []),
+      { label: 'Arrange', icon: 'layout', items: arrangeItems(w) },
       {
         label: 'Move to tab',
         icon: 'arrowRight',
@@ -353,6 +367,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       }
     >
       {menu}
+      <span className="num-sr" aria-live="polite">{said}</span>
       {building && api.build && <DeskBuild onBuild={a => (setBuilding(false), api.build!(a))} onClose={() => setBuilding(false)} />}
       {(here.length > 0 || savedTabs.length > 0) && (
         <div className="desk-tabs" role="tablist" aria-label="Desk tabs">

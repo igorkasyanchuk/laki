@@ -10,7 +10,8 @@
   `typed` item *Use 🚀*; ui.tsx' `iconItems`: *Icon…*, a submenu, `setIcon`; *No icon*) or a color (`DeskTab.color`, `TAB_COLORS`,
   `setColor`: its icon in it, else `.desk-dot`), a
   head dropped on a tab moves the tile there (`moveTo`: no cell, so under the tiles there), a tile's ⋯ › *Move to tab*
-  too (or *A new tab*); Add puts one on the tab shown; *Fetch* only that tab's. Cells: a tile's `x`, `y` (`shared/types.ts`
+  too (or *A new tab*); U71: its ⋯ › *Arrange* (arrange.ts `deskStep`: a cell or a size at a time, off at an edge; `keep`
+  as a drag's end, the place said in a `.num-sr` `aria-live` span); Add puts one on the tab shown; *Fetch* only that tab's. Cells: a tile's `x`, `y` (`shared/types.ts`
   `deskLayout`: the one dragged or resized first, then the placed ones top to bottom, each pushed down past any it
   overlaps, then the unplaced as CSS grid's sparse flow would, under the placed ones: a gap left stays; Desk's `at` pins
   the tab's tiles where they are before one moves, so a tab never arranged keeps its flow); the head's pointer drag
