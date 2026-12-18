@@ -19,7 +19,7 @@ import { phone } from './phone.ts'
 import { isLive } from './resources.ts'
 import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, labCiLogs, labJobOf, labThreadReply, labThreadResolve, labThreads, noMR, glabRevert } from './gitlab.ts'
 import { gatesKey, widgetEvent } from './widgets.ts'
-import { stackMerged } from './stack.ts'
+import { stackMerged, stackMove } from './stack.ts'
 import { alertShow } from './alerts.ts'
 import { safeOn } from './safe.ts'
 import { outcomeMerged } from './meters.ts'
@@ -1534,7 +1534,7 @@ const queueBusy = new Set<string>()
 export function mergeQueueStart(o: { wss?: unknown }) {
   const ids = Array.isArray(o.wss) ? [...new Set(o.wss.map(String))] : []
   if (!ids.length) throw new Error('which workspaces, in the order to merge?')
-  const wss = ids.map(id => findWs(id))
+  const wss = stackOrder(ids.map(id => findWs(id)))
   const project = wss[0].project
   if (wss.some(w => w.project !== project)) throw new Error("a merge queue is one project's: pick workspaces of one")
   const proj = findProject(project)
@@ -1545,12 +1545,33 @@ export function mergeQueueStart(o: { wss?: unknown }) {
     if (isLab(pr)) throw new Error(`${w.name ?? w.id}: the merge queue is GitHub's PRs only (a GitLab MR merges on its own)`)
   }
   if ((state.mergeQueues ?? []).some(q => q.project === project && queueOn(q))) throw new Error(`a merge queue runs in ${proj.name} already: stop it first`)
-  const q: MergeQueue = { project, at: Date.now(), items: wss.map(w => ({ ws: w.id, pr: prs.get(w.id)!.number, status: 'waiting' })) }
+  const roots = wss.map(w => rootOf(w, wss))
+  const q: MergeQueue = { project, at: Date.now(), items: wss.map((w, i) => ({ ws: w.id, pr: prs.get(w.id)!.number, status: 'waiting', ...(roots.filter(r => r === roots[i]).length > 1 && { group: roots[i] }) })) }
   state.mergeQueues = [...(state.mergeQueues ?? []).filter(x => x.project !== project), q]
   save()
   changed()
   void queueStep(project)
   return q
+}
+// C1: a stack in the queue: each parent before the ones on top of it (the order given otherwise), a child whose parent's
+// PR is open refused without it; a stack's items share a group (its lowest workspace's id), merged and stopped as one
+const openParent = (w: Workspace) => (w.parent && !w.parentMerged ? state.workspaces.find(x => x.id === w.parent && prs.get(x.id)?.state === 'OPEN') : undefined)
+export function stackOrder(wss: Workspace[]) {
+  const out: Workspace[] = []
+  const add = (w: Workspace) => {
+    if (out.includes(w)) return
+    const up = openParent(w)
+    if (up && !wss.includes(up)) throw new Error(`${w.name ?? w.id} is on top of ${up.name ?? up.id}, whose PR is open: add it to the queue too`)
+    if (up) add(up)
+    out.push(w)
+  }
+  wss.forEach(add)
+  return out
+}
+const rootOf = (w: Workspace, wss: Workspace[]) => {
+  let root = w
+  for (let up = openParent(root); up && wss.includes(up); up = openParent(root)) root = up
+  return root.id
 }
 export function mergeQueueStop(o: { project?: unknown }) {
   const q = (state.mergeQueues ?? []).find(x => x.project === String(o.project ?? '') && queueOn(x))
@@ -1593,6 +1614,7 @@ async function queueStep(project: string) {
       const stop = (why: string) => {
         set('stopped', why)
         q.stopped = why
+        if (item.group) for (const i of q.items) if (i.group === item.group && i.status === 'waiting') (i.status = 'stopped'), (i.why = why) // C1: a stack stops as one
         save()
         changed()
         queueSay(q, `Stopped at PR #${item.pr}: ${why}. ${q.items.filter(i => i.status === 'waiting').length ? 'The rest are left as they are.' : ''}`.trim(), ws?.id)
@@ -1602,6 +1624,15 @@ async function queueStep(project: string) {
       if (pr.state === 'MERGED') {
         set('merged')
         continue
+      }
+      if (item.group && ws.parent && ws.parentMerged) {
+        // C1: the one below it merged: Move onto its base first (it and the ones on it, stack.ts), then its checks again
+        set('updating')
+        const r = await stackMove({ ws: ws.id }).then(x => x, (e: Error) => ({ moved: [], stopped: { why: e.message } }))
+        if (r.stopped) return stop('toAgent' in r.stopped ? 'moving it onto its base conflicts: over to its agent' : `moving it onto its base: ${r.stopped.why}`)
+        const me = r.moved.find(m => m.ws === ws.id)
+        if (!me?.pushed) return stop(me?.held ?? `moved onto ${me?.base ?? 'its base'}, not pushed: push it (Ship › Push), then start the queue again`)
+        return set('checking') // pushed: its checks run again, the next scan says
       }
       const proj = state.projects.find(p => p.id === ws.project)
       if (!prAllows(proj?.config, 'merge')) return stop("merging PRs is off for this project (its settings' Pull requests)")

@@ -135,7 +135,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
 // as they are: what moved, and where and why it stopped. The user's click, never by itself
 export async function stackMove(o: { ws: string; from?: { tab?: string } }) {
   const start = findWs(o.ws)
-  const moved: { ws: string; base: string; pushed?: boolean }[] = []
+  const moved: { ws: string; base: string; pushed?: boolean; held?: string }[] = []
   const was = new Map<string, string>()
   const queue = [start]
   for (let w = queue.shift(); w; w = queue.shift()) {

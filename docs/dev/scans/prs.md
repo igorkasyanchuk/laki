@@ -93,9 +93,13 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   `gated('merge', …, { by: 'auto' })` first; a draft, failing or cancelled checks, a conflict, GitHub blocking it, a gate
   holding it or gh refusing stops the queue (`stopped`, one notice: `alertShow`'s, Laki's own); one pushed to since the
   scan waits for its checks. `behind` (GitHub's BEHIND) gets Update (`git fetch origin <base>`, `mergeClean`, `wsUpdate`)
-  and stops there: Laki pushes nothing for Update. Saved, so it goes on after a restart at the next scan. The Board's
-  Merge column: *Merge in order (n)* per project (a confirm listing them), the queue's list with Stop; tray.ts
-  `dockProgress` its merged share.
+  and stops there: Laki pushes nothing for Update. Saved, so it goes on after a restart at the next scan. A stack (C1,
+  `stackOrder`): each parent before the ones on top of it, whatever the order given; a child whose parent's PR is open
+  is refused without it; a stack's items share a `group` (its lowest workspace's id). Once one below merged, the next of
+  its group gets Move onto first (`stackMove`: it and the ones on it, pushed), then waits for its checks; a conflict,
+  a hold or no push stops it. One of a group stopping stops the rest of it with the same `why`. The Board's
+  Merge column: *Merge in order (n)* per project (a confirm listing them), the queue's list with Stop (a stack one row:
+  its PRs, *step n of m*); tray.ts `dockProgress` its merged share.
 - `merge` (the button's, `autoMerge`'s): `gh pr merge --match-head-commit <the scan's head>` (glab: `--sha`), so a push
   after the scan refuses it (*PR #n got new commits: its checks run again*); a scan follows either way.
 - `autoPR` (workspace `autoFix` / `autoReview` / `autoMerge`, ported from wb's `review.go`): failing CI on a new head

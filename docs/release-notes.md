@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Merge in order knows stacks: a parent goes before the PRs on top of it, each moves onto its base once the one below merged, and the stack stops as one.
+
 ## 0.103.0 · Dec 18, 2026
 
 - Cursor is an agent like Claude Code and Codex: cursor-agent in its own tab, its model and permission mode, its turns and approvals in Needs you and on the phone, its chat back after a restart.

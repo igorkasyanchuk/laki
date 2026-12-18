@@ -196,7 +196,8 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **MCP and links**: `laki mcp` gives any MCP client (Claude Code, Codex…) Laki's tools; `laki://` links open
   a workspace, a tab or a page of the app.
 - **Board**: every workspace in a column by what it needs next (Working, Answer, Review, Fix, Merge, Done: the sidebar's rules), and to-dos
-  that start a workspace.
+  that start a workspace. The Merge column's *Merge in order* merges a project's PRs one after another, each once its
+  checks pass; a stack goes parent first, each one moved onto its base once the one below merged, and stops as one.
 - **Laki AI** (optional): ask in plain words, or paste a screenshot of PR links, and it works Laki for you: starts
   workspaces, reviews PRs in their own worktrees, sends prompts, tells you what your agents are doing, makes extensions. It runs on
   OpenRouter (your API key), claude -p / codex exec, Grok, Antigravity or OpenCode (on your plan) or your own

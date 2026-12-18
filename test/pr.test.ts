@@ -1088,14 +1088,14 @@ test("ship: the repo's PR template is the body, Laki's words under its Summary, 
 })
 
 // the merge queue: three workspaces' PRs, each its own fake PR (pr-<branch>.json), merged in the order given
-async function queueWorld(t: any, prOf: (n: number) => object = () => ({})) {
+async function queueWorld(t: any, prOf: (n: number) => object = () => ({}), on?: Record<number, number>) {
   const rig = await fresh(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const wss = []
   for (const n of [1, 2, 3]) {
-    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: `q${n}` })
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: `q${n}`, ...(on?.[n] && { on: wss[on[n] - 1].id }) })
     const pr = { number: n, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefOid: String(n).repeat(40), mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', baseRefName: 'main', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }], ...prOf(n) }
     writeFileSync(join(gh, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify(pr))
     wss.push(ws)
@@ -1147,6 +1147,17 @@ test('merge queue: a failing check stops it with why and leaves the third untouc
   await rig.rpc('mergeQueueStart', { wss: [wss[2].id] }) // a stopped one: a new queue may start
   await rig.rpc('mergeQueueStop', { project: p.id }).catch(() => {}) // done already, or stopped now
   await assert.rejects(rig.rpc('mergeQueueStop', { project: p.id }), /no merge queue runs/)
+})
+
+test('merge queue: a stack goes parent first whatever the order given, as one group; a child without its open parent is refused; a failed parent stops its child with the same why', async t => {
+  const failing = { statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] }
+  const { rig, wss, merged, queue } = await queueWorld(t, n => (n === 1 ? failing : {}), { 2: 1 })
+  await assert.rejects(rig.rpc('mergeQueueStart', { wss: [wss[1].id] }), /q2 is on top of q1, whose PR is open: add it to the queue too/)
+  const q = await rig.rpc('mergeQueueStart', { wss: [wss[1].id, wss[0].id, wss[2].id] })
+  assert.deepEqual(q.items.map((i: any) => [i.pr, i.group]), [[1, wss[0].id], [2, wss[0].id], [3, undefined]], 'parent, child, then the rest')
+  await until(async () => (await queue())?.stopped, 'stopped', 20000)
+  assert.deepEqual((await queue()).items.map((i: any) => [i.status, i.why]), [['stopped', 'its checks failed'], ['stopped', 'its checks failed'], ['waiting', undefined]])
+  assert.deepEqual(merged(), [])
 })
 
 test('merge queue: goes on after a daemon restart, from the PR it waited on', async t => {

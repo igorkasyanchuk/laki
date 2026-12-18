@@ -209,12 +209,19 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                         {!q.stopped && <button className="small" onClick={() => api.queueStop(q.project)}>Stop</button>}
                       </div>
                       <ol>
-                        {q.items.map(i => (
-                          <li key={i.ws} className={`q-${i.status}`}>
-                            #{i.pr} {(w => (w ? wsShown(w) : i.ws))(view.workspaces.find(w => w.id === i.ws))} <span className="muted">· {QUEUED[i.status]}</span>
-                            {i.why && <div className="muted small">{i.why}</div>}
-                          </li>
-                        ))}
+                        {q.items.map(i => {
+                          // C1: a stack is one row: its PRs, the step it's at (the first not merged) of how many
+                          const g = i.group ? q.items.filter(x => x.group === i.group) : [i]
+                          if (g[0] !== i) return null
+                          const at = g.find(x => x.status !== 'merged') ?? g[g.length - 1]
+                          const shown = (id: string) => (w => (w ? wsShown(w) : id))(view.workspaces.find(w => w.id === id))
+                          return (
+                            <li key={i.ws} className={`q-${at.status}`}>
+                              {g.map(x => `#${x.pr}`).join(' → ')} {shown(at.ws)} <span className="muted">· {g.length > 1 && `step ${g.indexOf(at) + 1} of ${g.length} · `}{QUEUED[at.status]}</span>
+                              {at.why && <div className="muted small">{at.why}</div>}
+                            </li>
+                          )
+                        })}
                       </ol>
                     </div>
                   ))}
