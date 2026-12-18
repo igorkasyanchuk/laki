@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ownBackground, pageQuery, themedPage } from '../src/shared/pageTheme.ts'
 import { GATES } from '../src/daemon/gates.ts'
-import { runInstead, runOrAsk, RUNS } from '../src/renderer/src/pageRuns.ts'
+import { runInstead, runOrAsk, RUNS, themeStale } from '../src/renderer/src/pageRuns.ts'
 import { addEach } from '../src/renderer/src/text.ts'
 import { connect, fresh, seen, until } from './helpers.ts'
 
@@ -182,4 +182,24 @@ test('R78: addEach adds every file, each on its own; the second of three failing
   assert.deepEqual(r.failed, [{ name: 'b.pdf', why: 'over 10 MB' }])
   assert.equal(r.says, '2 added · 1 failed: b.pdf')
   assert.equal((await addEach([{ name: 'a.md' }], add)).says, '', 'all went: nothing to say')
+})
+
+// U69: a bot's page over the window is the shared Modal (aria-modal, the focus back as it closes), the phone's More sheet a
+// modal of its own; a frame keeps its theme, and its bar says so once the window's changed, till Reload
+test('U69: Theme changed · Reload shows once the theme moved on from the frame\'s, gone after Reload; the page and More are modal', () => {
+  const dark = 'bg=000&fg=fff', light = 'bg=fff&fg=000'
+  assert.equal(themeStale(undefined, dark), false, 'no frame yet')
+  assert.equal(themeStale(dark, dark), false)
+  assert.equal(themeStale(dark, light), true, 'changed while it runs: the chip')
+  assert.equal(themeStale(light, light), false, 'Reload: the new frame has it')
+  const page = readFileSync(new URL('../src/renderer/src/BotPage.tsx', import.meta.url), 'utf8')
+  const modal = page.slice(page.indexOf('export function BotPageModal'), page.indexOf('// at most RUNS'))
+  assert.match(modal, /<Modal title=\{at\.name\} onClose=\{onClose\}/, 'the shared Modal: aria-modal, focus back')
+  assert.match(modal, /title="Close \(Esc\)" onClick=\{onClose\} autoFocus/, 'the keyboard on Close')
+  assert.match(modal, /Theme changed|<Stale/)
+  assert.match(readFileSync(new URL('../src/renderer/src/panels.tsx', import.meta.url), 'utf8'), /role="dialog" aria-modal="true"/)
+  const phone = readFileSync(new URL('../src/renderer/src/Phone.tsx', import.meta.url), 'utf8')
+  assert.match(phone, /className="phone-sheet" role="dialog" aria-modal="true"/)
+  assert.match(phone, /trapTab\(e, sheet\.current\)/)
+  assert.match(phone, /moreBtn\.current\?\.focus\(\)/)
 })

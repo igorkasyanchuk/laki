@@ -199,7 +199,9 @@ allow-scripts, `default-src 'none'`, no connect-src), realpath'd inside its arti
 out, `.html`/`.htm`, 2 MB at most, nothing while Bots are off. V26: the frame's address has the theme's colors as hex,
 checked by `shared/pageTheme.ts` `themedPage`, which puts them in a `<style>` before the page's own: `--laki-*` for any
 page; background, text and `color-scheme` only for one with no background of its own or that uses them. `BotPage.tsx`: the Artifacts tab's modal
-(`BotPageModal`, portaled into `.app`: inside the Bots page its fixed box sat under the page's head and the rail), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
+(`BotPageModal`: U69, the shared Modal over the whole window, `aria-modal`, Close focused, the focus back as it closes;
+a frame keeps the theme it was made with, and once the window's differs, pageRuns.ts `themeStale`, its bar shows *Theme
+changed · Reload*: `useThemeNow` reads `colorsNow` again as the root's theme attributes change), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
 `shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made only at Run (`PageRuns`: 2 at once; R77: a third asks
 which to stop, inline in its card: pageRuns.ts `runOrAsk`, `runInstead`; `ponytail:` by count); Open shows that card as a popover in the top layer, its frame never moved in the DOM, so
 the page keeps its state (Esc: back); Reload is a new key on the frame, and the box resizes by CSS; no postMessage bridge. **Files** with a message or `laki_send { files }` are copies (`filesTo`;

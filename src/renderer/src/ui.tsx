@@ -329,9 +329,17 @@ export function ScrollEdge({ end = false, glass = false }: { end?: boolean; glas
 export const act = <E extends Element>(f: ((e: MouseEvent<E>) => unknown) | false | null | undefined, space?: (() => unknown) | false) =>
   f ? { role: 'button', tabIndex: 0, onClick: f, onKeyDown: (e: KE<E>) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), e.key === ' ' && space ? space() : f(e as unknown as MouseEvent<E>)) } : {}
 
-export function IconButton({ icon, title, onClick, on, className = '', label, tip = true, disabled, onContextMenu, keyId }: { icon: IconName; title: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; on?: boolean; className?: string; label?: string; tip?: boolean; disabled?: boolean; onContextMenu?: (e: MouseEvent<HTMLButtonElement>) => void; keyId?: string }) {
+// U69: Tab and Shift+Tab kept inside box (a sheet of our own, not a <dialog>): past its last to its first, and back
+export function trapTab(e: KeyboardEvent, box: HTMLElement) {
+  const all = [...box.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !x.hasAttribute('disabled'))
+  const at = document.activeElement
+  if (!all.length || !(e.shiftKey ? at === all[0] || !box.contains(at) : at === all.at(-1) || !box.contains(at))) return
+  e.preventDefault()
+  ;(e.shiftKey ? all.at(-1)! : all[0]).focus()
+}
+export function IconButton({ icon, title, onClick, on, className = '', label, tip = true, disabled, onContextMenu, keyId, autoFocus }: { icon: IconName; title: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; on?: boolean; className?: string; label?: string; tip?: boolean; disabled?: boolean; onContextMenu?: (e: MouseEvent<HTMLButtonElement>) => void; keyId?: string; autoFocus?: boolean }) {
   return (
-    <button type="button" className={`ib ${on ? 'on' : ''} ${label ? 'labeled' : ''} ${className}`} data-tip={tip ? title : undefined} data-key={keyId} aria-label={title} disabled={disabled} onClick={onClick} onContextMenu={onContextMenu}>
+    <button type="button" className={`ib ${on ? 'on' : ''} ${label ? 'labeled' : ''} ${className}`} data-tip={tip ? title : undefined} data-key={keyId} aria-label={title} disabled={disabled} onClick={onClick} onContextMenu={onContextMenu} autoFocus={autoFocus}>
       <Icon name={icon} />
       {label && <span className="ib-label">{label}</span>}
     </button>

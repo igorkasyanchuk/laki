@@ -4,11 +4,12 @@
 // page nothing and listens to nothing from it. In a bot's chat a line that is only its path is a card; its frame is made
 // at Run, never by itself (a page in an old message or one a wake-up brought runs nothing)
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { flushSync } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
 import { hexOf } from './color'
 import { pageQuery } from '../../shared/pageTheme'
-import { type PageRun, RUNS, runInstead, runOrAsk } from './pageRuns'
+import { type PageRun, RUNS, runInstead, runOrAsk, themeStale } from './pageRuns'
+import { Modal } from './panels'
 import { popoverCollapse, popoverExpand } from './spring'
 import { Icon, IconButton, useEscape } from './ui'
 import './popBig.css'
@@ -52,30 +53,52 @@ function colorsNow() {
   const c = (k: string) => hexOf(x, bg, cs.getPropertyValue(k).trim())
   return pageQuery({ bg: c('--bg'), panel: c('--panel'), fg: c('--fg'), muted: c('--muted'), accent: c('--accent'), border: c('--line'), scheme: cs.colorScheme.includes('dark') ? 'dark' : 'light' })
 }
-function Frame({ info, className = '' }: { info: PageInfo; className?: string }) {
+// U69: the window's theme as a page gets it, read again (a little after) as the root's theme attributes change; on: only
+// while a frame runs
+function useThemeNow(on = true) {
+  const [now, setNow] = useState<string>()
+  useEffect(() => {
+    if (!on) return
+    setNow(colorsNow())
+    let t: ReturnType<typeof setTimeout> | undefined
+    const o = new MutationObserver(() => (clearTimeout(t), (t = setTimeout(() => setNow(colorsNow()), 300)))) // a look's own CSS loads after its attribute
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-look', 'data-theme'] })
+    return () => (o.disconnect(), clearTimeout(t))
+  }, [on])
+  return now
+}
+const Stale = ({ on, reload }: { on: boolean; reload: () => void }) =>
+  on ? (
+    <button type="button" className="small bot-page-stale" onClick={reload} title="The app's theme changed since this page started: Reload shows it">
+      Theme changed · Reload
+    </button>
+  ) : null
+function Frame({ info, className = '', onTheme }: { info: PageInfo; className?: string; onTheme?: (t: string) => void }) {
   const [theme] = useState(colorsNow)
+  useEffect(() => onTheme?.(theme), [theme])
   return <iframe className={`bot-page-frame ${className}`} title={info.name} src={info.src + theme} sandbox="allow-scripts" referrerPolicy="no-referrer" />
 }
 const Web = ({ info }: { info: PageInfo }) => (info.web ? <p className="warn small bot-page-web">This page asked for the web; pages here run offline</p> : null)
 
-// a page from its Artifacts tab, over the window, in .app itself (Watch.tsx's way): from inside the Bots page its fixed
-// box sat under the page's head and the rail, the bar with its × out of sight
+// a page from its Artifacts tab, over the whole window: U69: the shared Modal (aria-modal, the top layer, the window
+// under it inert; Esc and the focus it came from back as it closes), the keyboard on its Close
 export function BotPageModal({ bot, info: at, onClose }: { bot: string; info: PageInfo; onClose: () => void }) {
   const { info, rev, reload } = useReload(bot, at)
-  useEscape(onClose)
-  return createPortal(
-    <div className="bot-page-modal" role="dialog" aria-label={at.name}>
+  const [made, setMade] = useState<string>()
+  const now = useThemeNow()
+  return (
+    <Modal title={at.name} onClose={onClose} chromeless className="bot-page-modal">
       <div className="bot-page-bar">
         <span className="eyebrow">{at.name}</span>
         <span className="hint">no requests out · Esc closes</span>
         <span className="grow" />
+        <Stale on={themeStale(made, now)} reload={reload} />
         <IconButton icon="refresh" title="Reload the page" onClick={reload} />
-        <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
+        <IconButton icon="x" title="Close (Esc)" onClick={onClose} autoFocus />
       </div>
       <Web info={info!} />
-      <Frame key={rev} info={info!} className="big" />
-    </div>,
-    document.querySelector('.app') ?? document.body,
+      <Frame key={rev} info={info!} className="big" onTheme={setMade} />
+    </Modal>
   )
 }
 
@@ -104,6 +127,8 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
   const [open, setOpen] = useState(false)
   const [ask, setAsk] = useState<PageRun[]>() // R77: the running ones, one to stop for this
   const on = !!runs?.on.some(x => x.k === k)
+  const [made, setMade] = useState<string>() // U69: its frame's theme, and the window's now
+  const themeNow = useThemeNow(on)
   const me = { k, name: info?.name ?? path }
   const run = (then?: () => void) => (x => (x ? setAsk(x) : (setAsk(undefined), then?.())))(runs?.run(me))
   const big = on && open
@@ -123,6 +148,7 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
         <b>{info.name}</b>
         <span className="muted small">{big ? 'no requests out · Esc goes back to the chat' : 'page · no network'}</span>
         <span className="grow" />
+        <Stale on={on && themeStale(made, themeNow)} reload={reload} />
         {on && <IconButton icon="refresh" title="Reload the page" onClick={reload} />}
         {on && !big && <IconButton icon="stop" title="Stop the page" onClick={() => runs?.stop(k)} />}
         {!big && (
@@ -136,7 +162,7 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
       <Web info={info} />
       {on ? (
         <div className="bot-page-box">
-          <Frame key={rev} info={info} />
+          <Frame key={rev} info={info} onTheme={setMade} />
         </div>
       ) : ask ? (
         <div className="bot-page-run bot-page-ask" role="group" aria-label={`Stop a page to run ${info.name}`}>

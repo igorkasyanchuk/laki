@@ -11,7 +11,8 @@
   its width or a 0.45 px/ms flick opens or closes it and `--spring-soft` carries it there, a close's glide ending in
   `setSideOpen(false)`; an opening drag opens it at once to have it to follow), `PhoneBar` (App's `phoneItems`: Projects with `needing`'s count, the rail's
   pages in `railOrder` then the hidden ones, AI, Settings; `BAR_FIT` 4 shown and More's sheet, with Quiet's choices:
-  tray.ts `quietChoices`); the bar is a floating capsule (the floating surface's `--surface-bg`, `--surface-blur`,
+  tray.ts `quietChoices`; U69: a modal sheet, `aria-modal`, its first row focused, Tab kept in it by ui.tsx `trapTab`, More
+  focused again as it closes); the bar is a floating capsule (the floating surface's `--surface-bg`, `--surface-blur`,
   `--surface-edge`, `--surface-lift`: solid with Reduce transparency, a flat look or glass), `--sp-5` in from the sides
   at `--pbar-at` (the larger of `--sp-5` and `--safe-b`), 49px; its `--pbar` (49px, `--sp-3`, `--pbar-at`) pads
   `.app` (the last row and the terminal end clear of it: a terminal can't scroll under it) and ends the drawer, scrim,

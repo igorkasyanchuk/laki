@@ -320,7 +320,9 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-page-run:hover { color: var(--fg); }
 .bot-page-ask { flex-direction: column; }
 .bot-page-ask .row { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
-.bot-page-modal { position: fixed; inset: 0; z-index: var(--z-ask); display: flex; flex-direction: column; background: var(--bg); -webkit-app-region: no-drag; }
+.overlay:has(> .modal.bot-page-modal) { padding: 0; } /* U69: the shared Modal, over the whole window */
+.modal.bot-page-modal { width: 100vw; max-width: none; height: 100vh; max-height: none; padding: 0; border: none; border-radius: 0; background: var(--bg); -webkit-app-region: no-drag; }
+.bot-page-stale { color: var(--accent); }
 .bot-page-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); }
 .app.electron:not(.full) .bot-page-modal > .bot-page-bar { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
 .bot-page-frame.big { flex: 1; height: auto; }

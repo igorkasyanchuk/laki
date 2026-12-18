@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { barFold, type BarFold } from './text'
 import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
-import { Icon, keep, load, Num } from './ui'
+import { Icon, keep, load, Num, trapTab } from './ui'
 import { still } from './motion'
 import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 import { levels, MIC, recordMic, wavB64 } from './voiceRec'
@@ -69,11 +69,20 @@ export function PhoneBar({ items, quiet, talk, sent = [], onSent, running = 0 }:
   const rest = items.slice(BAR_FIT)
   const moreOn = rest.some(x => x.on)
   const moreN = rest.reduce((a, x) => a + (x.n ?? 0), 0)
+  // U69: a modal sheet: its first row has the keyboard, Tab stays in it, and More has it back as it closes (unless
+  // something else took it meanwhile)
+  const sheet = useRef<HTMLDivElement>(null)
+  const moreBtn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!more) return
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setMore(false))
+    sheet.current?.querySelector<HTMLElement>('button')?.focus()
+    const k = (e: KeyboardEvent) => (e.key === 'Escape' ? (e.preventDefault(), e.stopPropagation(), setMore(false)) : e.key === 'Tab' && sheet.current && trapTab(e, sheet.current))
     window.addEventListener('keydown', k, true)
-    return () => window.removeEventListener('keydown', k, true)
+    return () => {
+      window.removeEventListener('keydown', k, true)
+      const at = document.activeElement
+      if (!at || at === document.body || sheet.current?.contains(at)) moreBtn.current?.focus()
+    }
   }, [more])
   const go = (x: BarItem) => (setMore(false), x.run())
   // any scroller's scroll (capture: scroll doesn't bubble; passive), each scroller its own baseline; not the bar's or
@@ -104,7 +113,7 @@ export function PhoneBar({ items, quiet, talk, sent = [], onSent, running = 0 }:
     <>
       <nav className="phone-bar" aria-label="Pages" data-folded={folded ? '' : undefined} onFocus={() => step('focus')}>
         {head.map(cell)}
-        <button type="button" className={`pb-item ${moreOn || more ? 'on' : ''}`} aria-current={moreOn ? 'page' : undefined} aria-expanded={more} aria-label={moreN ? `More: ${moreN}` : 'More'} onClick={() => setMore(m => !m)}>
+        <button ref={moreBtn} type="button" className={`pb-item ${moreOn || more ? 'on' : ''}`} aria-current={moreOn ? 'page' : undefined} aria-expanded={more} aria-label={moreN ? `More: ${moreN}` : 'More'} onClick={() => setMore(m => !m)}>
           <span className="pb-icon">
             <Icon name="more" size={22} />
             {moreN > 0 && <span className="pb-badge"><Num value={moreN} /></span>}
@@ -121,7 +130,7 @@ export function PhoneBar({ items, quiet, talk, sent = [], onSent, running = 0 }:
       {talk && <PhoneTalk t={talk} />}
       {more && (
         <div className="phone-sheet-back" role="presentation" onClick={() => setMore(false)}>
-          <div className="phone-sheet" role="dialog" aria-label="More" onClick={e => e.stopPropagation()}>
+          <div ref={sheet} className="phone-sheet" role="dialog" aria-modal="true" aria-label="More" onClick={e => e.stopPropagation()}>
             {rest.map(x => (
               <button key={x.key} type="button" className={`ps-row ${x.on ? 'on' : ''}`} aria-current={x.on ? 'page' : undefined} onClick={() => go(x)}>
                 <Icon name={x.icon} size={18} />

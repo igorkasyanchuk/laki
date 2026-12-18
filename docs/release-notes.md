@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot's page over the whole window is a proper dialog (the keyboard on Close, back where it was after), and says *Theme changed · Reload* once the app's theme changes under it; the phone's More sheet keeps the keyboard inside it.
 - Deleting a Backlog to-do on the Board gives 8 seconds to Undo; it comes back with its text, pictures and files.
 - Adding several files to a bot goes on past one that fails, and says how many were added and which failed.
 - A third Run of a page in a bot's chat asks which of the two running pages to stop, instead of stopping the oldest.
