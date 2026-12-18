@@ -287,6 +287,8 @@ the conversation by characters, scaled so the parts add up to the tokens the met
 
 **Continue after the Mac wakes** (`daemon/wakeOffer.ts`): presence's `slept` (main's powerMonitor resume) marks each
 tracked agent tab at work then (its stretch, its transcript's mtime). `sweepRunning`'s `wakeScan`: its transcript written
-again, its turn's end or a new one, a stop: unmarked; else quiet `WAKE_QUIET` (2 min; `LAKI_WAKE_QUIET_MS`) or a retry
-seen within it: `TabView.woke`, the Reader's strip (*Continue*: `wakeDismiss`, then `send` in interrupt mode with
+again, its turn's end or a new one, a stop: unmarked; else quiet `WAKE_QUIET` (2 min; `LAKI_WAKE_QUIET_MS`) while the
+model is the quiet one (R71 `waitsOn` over the transcript's last 64 KB: a tool of this Mac's, Bash and the like or codex's
+shell, called with no result yet is `tool`, and no offer is made, since Continue would cut its command off; checked
+again each sweep, and its result landing moves the file's time, which unmarks it), or a retry seen at once: `TabView.woke`, the Reader's strip (*Continue*: `wakeDismiss`, then `send` in interrupt mode with
 "Continue"; *Dismiss*: `wakeDismiss`). Once per turn; nothing sent by Laki.
