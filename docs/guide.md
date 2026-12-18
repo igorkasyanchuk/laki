@@ -2028,7 +2028,8 @@ list shows the kind you pick, and its rail button goes back to the last workspac
 A workspace you go to some other way (⌘J, ⌘K, a notification, a link) shows its kind; ⌘↑/⌘↓ stay in the list, and the
 filter looks through every kind. Below a line, up to 5 workspaces, terminals or browsers you pinned there (a
 workspace's menu › *Pin to the rail*): their initials in their color (a terminal's or browser's icon), with a count when
-one needs you; a click opens it, a right click its menu (a pinned one isn't lit while open: its kind's button is).
+one needs you and a dot while it works; a click opens it, a right click its menu (a pinned one isn't lit while open: its kind's button is).
+A pinned one's count and dot are its own: its kind's button (Projects, Terminals, Bots) counts only the ones not pinned.
 Specs and brainstorms pin there too (the pin in an open one's header, or a right click on it in the list), counted in
 the same 5. A phone always has one sidebar.
 

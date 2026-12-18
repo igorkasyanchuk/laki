@@ -213,10 +213,12 @@ export function chromeOf(r: ChromeIn) {
   const achHidden = achKept.hidden ?? []
   const achAll = ACHIEVEMENTS.filter(a => !achHidden.includes(a.id))
   const achN = achAll.filter(a => achKept.got?.[a.id]).length
-  // each kind's tabs that need you (the Dock's rule) and whether one works, for its rail button
+  // each kind's tabs that need you (the Dock's rule) and whether one works, for its rail button: not a pinned one's (its
+  // own pin on the rail says it: the same news twice otherwise)
   const kinds = rail ? new Map(live.map(w => [w.id, kindOf(w)])) : null
   const railSays = (k: RailKind) => {
-    const mine = view.tabs.filter(t => kinds?.get(t.workspace) === k)
+    const pinned = new Set(railPins.map(w => w.id))
+    const mine = view.tabs.filter(t => kinds?.get(t.workspace) === k && !pinned.has(t.workspace))
     return { n: mine.filter(needsYou).length, busy: mine.some(t => spins(t)) }
   }
   // a rail button's color (its right click's swatches: settings.railColors, by its key); 'none' drops it
@@ -291,6 +293,10 @@ export function chromeOf(r: ChromeIn) {
   // bots pinned there (Bot.railPin, Bots on), after the specs, in the same 5 places: its icon and color, a dot while it
   // works, asks or has news; a click opens it on the Bots page
   const botPins = rail && botsHere ? (view.bots ?? []).filter(b => b.railPin).sort((a, b) => a.railPin! - b.railPin!).slice(0, Math.max(0, RAIL_PINS - railPins.length - planPins.length)) : []
+  // the Bots button's dot and count on the rail: the bots not pinned there (a pinned one's own pin says it)
+  const offRail = (view.bots ?? []).filter(b => !botPins.some(p => p.id === b.id))
+  const botsRailAsk = offRail.filter(b => b.state === 'asks').length
+  const botsRailMark = botsHere && botsPaused ? <span className="rail-dot rail-paused" /> : botsHere && (botsRailAsk || offRail.some(b => b.unread)) ? <span className={`rail-dot${botsRailAsk ? ' bad' : ''}`} /> : undefined
   const botButton = (b: BotView) => {
     if (b.face) faceCss ??= import('./bots.css') // V14: its character draws from the Bots page's CSS, loaded once one's pinned
     const says = b.state === 'asks' ? 'asks you' : b.state === 'working' ? 'working' : b.unread ? 'news' : b.off ? 'off' : 'idle'
@@ -391,7 +397,7 @@ export function chromeOf(r: ChromeIn) {
     ...(todosOn ? [{ key: 'todos', icon: 'listChecks' as const, label: 'To-dos', on: dialog === 'todos', tip: 'To-dos: your checklist', run: go('todos') }] : []),
     ...(calOn ? [{ key: 'calendar', icon: 'calendar' as const, label: 'Calendar', on: dialog === 'calendar', tip: `Calendar: scheduled tasks and reminders${calSoon ? ` · ${calSoon} rang` : ''}`, run: go('calendar'), n: calSoon }] : []),
     ...RAIL.slice(1).filter(([k]) => railOf(k) === k).map(kind => ({ key: kind[0], kind })),
-    ...(botsHere ? [{ key: 'bots', icon: 'robot' as const, label: 'Bots', on: !!botsOf(dialog), tip: BOTS_TIP, run: go('bots'), mark: botsMark, n: botsAsk }] : []),
+    ...(botsHere ? [{ key: 'bots', icon: 'robot' as const, label: 'Bots', on: !!botsOf(dialog), tip: BOTS_TIP, run: go('bots'), mark: botsRailMark, n: botsRailAsk }] : []),
   ]
   // the user's order and the ones they put into More (Settings › Appearance › Rail), then the ones that don't fit
   const railHide = settings.railHide ?? []
