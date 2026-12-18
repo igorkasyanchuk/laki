@@ -41,6 +41,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Stop every running turn from your phone, Telegram (`/stopall`) or Slack (`stop all`): type how many run, and only that number stops them.
 - A rule for the night reaches Telegram, Slack, the Allow key and quick Allows: they show it, and Allow anyway takes a second tap. Laki says how many tabs never ask.
 - Bots: a bot's row keeps its height when its unread dot or its "on its own today" count shows.
+- Settings › Agents & profiles: Quick add is the page's main button, and its intro uses the page's width.
 
 ## 0.102.0 · Dec 18, 2026
 

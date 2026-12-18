@@ -2920,11 +2920,11 @@ export function SettingsPage(p: {
           )}
           {on('presets') && (
             <>
-              <h2 className="qa-head">Agents & profiles <button className="small" onClick={() => setQuick('')}><Icon name="plus" /> Quick add</button></h2>
+              <h2 className="qa-head">Agents & profiles <button className="primary" onClick={() => setQuick('')}><Icon name="plus" /> Quick add</button></h2>
               <p className="muted small">
-                An agent is a CLI Laki starts (Claude Code, Codex…); a profile is how it starts: its model, effort, permission and fast mode, account, flags and env. Each profile
-                that's on is in the new-tab menu, the new-workspace page and scheduled tasks; switch off the ones you don't use (their tabs still start). Flags go
-                after the command, before the prompt, through the shell (so the variables work); env goes on top of the project's.
+                An agent is a CLI Laki starts (Claude Code, Codex, Cursor…). A profile is how it starts: its model, effort, permission and fast mode, account, flags
+                and env. The profiles that are on show in the new-tab menu, the new-workspace page and scheduled tasks; switch off the ones you don't use (their
+                tabs still start). Flags go after the command, before the prompt, through the shell, so variables work; env goes on top of the project's.
               </p>
               {/* U27: each agent's profiles, a click away (not installed: only while the list is the defaults, the one place
                   the view says which agents are found) */}
