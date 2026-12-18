@@ -2454,7 +2454,7 @@ export function titleFrom(tab: Tab, prompt: unknown) {
   save()
 }
 
-export function tabSet(o: { id: string; name?: string; color?: string; muted?: boolean; alias?: string; clip?: unknown; helper?: false }) {
+export function tabSet(o: { id: string; name?: string; color?: string; muted?: boolean; alias?: string; clip?: unknown; helper?: false; starred?: boolean }) {
   const t = findTab(o.id)
   // its @name: one live tab each (an ended agent's goes to the new one); '' drops it
   const alias = typeof o.alias === 'string' ? o.alias.trim().replace(/^@/, '').toLowerCase() : undefined
@@ -2468,11 +2468,11 @@ export function tabSet(o: { id: string; name?: string; color?: string; muted?: b
   if (o.muted !== undefined) t.muted = o.muted || undefined
   if (o.helper === false && (t.helper || t.parentTab)) t.helper = false // U20: Promote: a tab of its own (its parentTab kept)
   if (o.clip !== undefined) t.clip = o.clip === true // OSC 52: your answer for this shell tab (Body's clipCopy)
+  if (o.starred !== undefined) t.starred = o.starred && rtOf(t.id).status === 'waiting' ? true : undefined // U67: while it waits only
   save()
   changed()
   return { ...t, draft: undefined } // an agent names its own tab: what you typed stays yours
 }
-
 // T16: a one-time bell (tab.bell): its next ask or turn end (a failure, a limit) told once as an important workspace's
 // is (a card, its answers, the phone), notifyOn and mutes aside, then it's off. Do not disturb holds it (still set);
 // Recording mode's hidden workspaces stay quiet (the app's QUIET, phone.ts hidden). A workspace's: its running agents'
@@ -4128,6 +4128,7 @@ export function sweepRunning(now = Date.now()) {
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
+    if (t.starred && r?.status !== 'waiting') (t.starred = undefined), save(), changed() // U67: a star lasts while it waits
     if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)
     if (t.preset === 'claude' && s && !s.exited && r && r.status !== 'waiting' && modeAt.get(s) !== s.lastOutput) {

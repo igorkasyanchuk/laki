@@ -685,9 +685,10 @@ export function spinsUntil(tabs: TabView[], now = Date.now()) {
 // (settings.staleAfter; unset STALE_AFTER; 0 never); a waiting one never is, nor one looping (it's at work)
 export const STALE_AFTER = 30
 export const isStale = (t: TabView, after = STALE_AFTER, now = Date.now()) => t.status !== 'waiting' && !t.loop && !t.riskHeld && after > 0 && !!t.needAt && now - t.needAt >= after * 60e3
-// waiting first, the oldest first (one with no time yet last); then done, the newest first: fresh ones, then stale ones
+// waiting first, the starred ones before the rest (U67), each the oldest first (one with no time yet last); then done,
+// the newest first: fresh ones, then stale ones. ⌘J reads this same list
 export function needsSorted(tabs: TabView[], after = STALE_AFTER, now = Date.now()) {
-  const oldest = (a: TabView, b: TabView) => (a.needAt ?? Infinity) - (b.needAt ?? Infinity)
+  const oldest = (a: TabView, b: TabView) => Number(!!b.starred && b.status === 'waiting') - Number(!!a.starred && a.status === 'waiting') || (a.needAt ?? Infinity) - (b.needAt ?? Infinity)
   const newest = (a: TabView, b: TabView) => (b.needAt ?? 0) - (a.needAt ?? 0)
   const asks = (t: TabView) => t.status === 'waiting' || !!t.riskHeld // U50: a held turn waits for you as a question does
   const done = tabs.filter(t => !asks(t)).sort(newest)

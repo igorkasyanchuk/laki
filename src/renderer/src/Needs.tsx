@@ -43,6 +43,7 @@ export type NeedsApi = {
   pick: (t: TabView, pick: 'first' | 'last', say?: string) => void // a permission prompt with no menu read: Allow / Deny (say: why not)
   permission: (t: TabView) => boolean // its last wait said "permission" (the turn event's text)
   guardRm?: (id: string) => void // its Clear rule
+  star?: (t: TabView) => void // U67: a waiting one first in Needs you and ⌘J (tabSet starred)
   review: (t: TabView) => void
   seen: (t: TabView) => void
   reply?: (t: TabView, text: string) => Promise<unknown> // a finished turn's Reply (R on its card): a message after its turn, as you stay where you are
@@ -574,6 +575,12 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
         </b>
         <span className="need-tab">{t.name}</span>
         {t.needAt && <Elapsed since={t.needAt} />}
+        {waiting && api.star && (
+          // U67: starred, it's first in Needs you and ⌘J while it waits (not a group's pin, not a menu's Favorites)
+          <button type="button" className={`need-x need-star${t.starred ? ' on' : ''}`} aria-pressed={!!t.starred} aria-label={t.starred ? 'Unstar' : 'Star: answer this one first'} data-tip={t.starred ? 'Starred: first in Needs you and ⌘J while it waits · click: unstar' : 'Star: first in Needs you and ⌘J while it waits'} onClick={e => (e.stopPropagation(), api.star!(t))}>
+            <Icon name="star" size={12} />
+          </button>
+        )}
         {api.snooze && api.menu && !t.loop && (
           <>
             <button type="button" className="need-x" aria-label="Not now" data-tip={waiting ? "Out of Needs you till it asks something new or works again (it still waits in its tab)" : 'Out of Needs you till its next turn'} onClick={e => (e.stopPropagation(), api.snooze!(t))}>

@@ -1,6 +1,7 @@
 // a waiting agent's menu, read off its screen (shared/ask.ts): the Allow / Deny buttons and notification actions
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { needsSorted } from '../src/renderer/src/text.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
 
 test('ask: menus of claude, codex and gemini; not an answer’s numbered list', () => {
@@ -333,4 +334,12 @@ test("explainWhat: a command, another agent's menu, a bigger change; never claud
   assert.deepEqual(explainWhat({}, 'approve npm test?', 'codex'), { kind: 'command', text: 'approve npm test?' })
   assert.match(explainWhat({}, 'Which database?', 'claude') as string, /asks a question/)
   assert.match(explainWhat({ tool: 'Edit', what: 'a.ts', diff: '+a\n-b' }) as string, /its diff shows the change/)
+})
+
+// U67: a starred waiting tab comes first in Needs you and ⌘J (needsSorted, one list for both); the rest as before
+test('U67: three waiting, the middle one starred: it first, then the older of the other two; a done one starred counts for nothing', () => {
+  const t = (id: string, needAt: number, o: object = {}) => ({ id, status: 'waiting', needAt, ...o }) as never
+  const order = needsSorted([t('a', 100), t('b', 200, { starred: true }), t('c', 300), t('d', 50, { status: 'idle', starred: true })], 30, 400).map((x: { id: string }) => x.id)
+  assert.deepEqual(order, ['b', 'a', 'c', 'd'])
+  assert.deepEqual(needsSorted([t('a', 100, { starred: true }), t('b', 50, { starred: true })], 30, 400).map((x: { id: string }) => x.id), ['b', 'a'], 'starred among themselves: the oldest first')
 })

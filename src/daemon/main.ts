@@ -550,7 +550,7 @@ const api = {
   hookRm: (p: In<typeof hookRm>) => hookRm(p),
   hookSecret: (p: In<typeof hookSecret>) => hookSecret(p),
   hookExpose: (p: In<typeof hookExpose>) => hookExpose(p),
-  tabSet: ({ from: _, ...p }: In<typeof core.tabSet>) => core.tabSet(p), // from: whoCalls' (an agent names its own tab only: agentNo)
+  tabSet: ({ from, ...p }: In<typeof core.tabSet> & { from?: unknown }) => { if (from && p.starred !== undefined) throw new Error("only the user stars a tab (Needs you's star)"); return core.tabSet(p) }, // from: whoCalls' (an agent names its own tab only: agentNo); U67: a star the user's
   settingsSet: ({ from: _, ...p }: { [K in keyof Settings]?: unknown } & { from?: unknown }) => inTurn(() => withSecrets(() => ({ settings: core.settingsOk(outProxyOk(p) as Settings) }), () => core.settingsSet(outProxyOk(p) as Settings))), // p: a patch by Settings' names, its values as sent (null clears one; the cap as text): core.settingsSet checks them // from: whoCalls', not a setting; S26: checked whole (the policy too), then its secret env values wrapped before its save (envKeys.ts)
   storageInfo: () => core.storageInfo(), // Settings › General › Storage: its folder and size
   storageTidy: (p: { now?: number }) => core.storageTidy(p.now), // tests move the clock

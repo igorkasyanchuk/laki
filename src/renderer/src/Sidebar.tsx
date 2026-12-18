@@ -231,6 +231,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     pick: (t, pick, say) => void api.call('answer', { tab: t.id, pick, ...(say && { say }) }).catch(e => toast((e as Error).message, () => needsApi.open(t), 'Open', false, true)),
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),
     guardRm: id => void call('guardRm', { id }).catch((e: Error) => toast(e.message)),
+    star: t => void call('tabSet', { id: t.id, starred: !t.starred }).catch((e: Error) => toast(e.message)),
     review: t => (setDialog(null), setWsId(t.workspace), showPanel('changes'), narrow && setSideOpen(false)),
     heldLine: t => (w => w && (reviewGo(w), reviewFileGo(w.id, t.riskHeld!.file, t.riskHeld!.n), narrow && setSideOpen(false)))(live.find(w => w.id === t.workspace)),
     seen: t => void call('seen', { tab: t.id }).catch(() => {}),

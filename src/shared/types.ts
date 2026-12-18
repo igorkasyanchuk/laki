@@ -856,6 +856,7 @@ export type Tab = {
   color?: string // a tab color's name (red, blue, …); 'none' turns the agent's default off
   clip?: boolean // OSC 52 in a shell tab (Settings' termClip ask): your answer to its first copy, Allow or Not now, kept for its life (tabSet's; never an agent's)
   muted?: boolean // no notifications from it
+  starred?: true // U67: starred while it waits (Needs you's star): first in Needs you and ⌘J; gone once it waits no more (core.ts sweepRunning)
   snoozed?: number // Needs you's ✕ and Snooze (tabSnooze): out of Needs you and every count until then (SNOOZE_NEXT: until something new), or sooner as it asks something new or starts a turn
   bell?: boolean // T16: its next ask or turn end told once, then off (core's ring, tabBell)
   model?: string // the agent's --model (unset: its own default), kept for restarts

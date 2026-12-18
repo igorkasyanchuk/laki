@@ -89,3 +89,9 @@ decoded) set `Ask.injected` and drop its standing choices (`standing`: *don't as
 offers no *Always allow* for it. Needs you, the ask bar and the Reader say *Untrusted text was just in the terminal*. A
 hint, never a guarantee (claude folds a tool's output on its screen) and never a refusal: Allow and Deny stay, saved rules
 stay. Pushes are as ever. Laki AI's own cards (permCard.ts) have no terminal. `test/permission.test.ts`.
+
+**A star on a waiting tab** (U67): Needs you's ☆ on a waiting card (`NeedsApi.star`, Sidebar's: `tabSet { starred }`,
+the user's alone: main.ts refuses it from an agent) sets `Tab.starred` while it waits; text.ts `needsSorted` puts the
+starred waiting ones first, the oldest of them first, and ⌘J (App.tsx `needAfter`) walks that same list. core.ts
+`sweepRunning` drops a star once its tab waits no more. Not a sidebar group's pin, nor a menu's Favorites.
+`test/ask.test.ts`.
