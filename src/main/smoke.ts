@@ -775,6 +775,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       writeFileSync(join(dir, 'bubble-drop-window.png'), (await card!.webContents.capturePage()).toPNG())
       await c(`(e => { e.value = 'make it like this'; e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })(document.querySelector('#card.pinned input'))`)
     }, async () => !pinned.tab && (await rpc<string>('screen', { target: ws.answered.id, lines: 30 })).includes('make it like this')],
+    // S59: Broadcast mode reaches the bubbles' windows: an ask whose command holds a fake token, its card pinned: the card
+    // window's laki-broadcast highlight covers it; answered, Broadcast mode off again
+    ['bubble-broadcast', async () => {
+      const t = ws.answered.id
+      await rpc('settingsSet', { broadcast: true })
+      await rpc('send', { target: t, text: 'perm bash :: curl -d token=fake9not9real9Q8zr2LmX localhost' })
+      await waitFor(async () => floats.items.some(x => x.tab === t && x.status === 'waiting') && floats.bc === true, 'its bubble waiting, Broadcast mode on')
+      setFront(false)
+      await waitFor(async () => !!card && !card.isDestroyed(), 'the card window')
+      await nap(300)
+      pinGo({ kind: 'click', tab: t, waiting: true })
+      const c = <T>(code: string) => (card && !card.isDestroyed() ? (card.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
+      await waitFor(() => c<boolean>("!!document.querySelector('#card.pinned .pin-what')?.textContent.includes('fake9not9real')"), 'the pinned card with the token')
+      await waitFor(() => c<boolean>("(CSS.highlights.get('laki-broadcast')?.size ?? 0) > 0"), 'the token covered in the card window')
+      writeFileSync(join(dir, 'bubble-broadcast-window.png'), (await card!.webContents.capturePage()).toPNG())
+      await c("document.querySelector('#card.pinned [data-n]').click()")
+      await rpc('settingsSet', { broadcast: false })
+    }, async () => !pinned.tab && !(await rpc<View>('state')).tabs.some(t => t.id === ws.answered.id && t.status === 'waiting')],
     ['bubble-front', async () => setFront(true), async () => !floater?.isVisible()],
     // U5: the Ship sheet on dark-mode (notes.txt uncommitted, its PR #42 open): its file with a box, the PR's title
     // drafted, Push to PR (the main button follows the PR)

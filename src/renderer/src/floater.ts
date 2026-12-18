@@ -8,6 +8,7 @@
 // under the mouse. #voice: Say it's prompt, dictated (macOS's), sent to an agent of the list or a new session.
 // The bar opens the other three (window.open): one renderer process for all four.
 import './floater.css'
+import { setBroadcast } from './broadcast'
 import { askScope, denyOf, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
 import { sayWhy, whyKey } from './sayWhy'
 import { dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, POPUP, replyOf, tookText, turnRing } from '../../shared/island'
@@ -49,7 +50,7 @@ type FloatMore = { phase?: 'thinking'; thought?: { s: number; text: string }; ne
 export type Float = FloatMore & { popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
-type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
+type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; bc?: boolean /* S59: Broadcast mode */; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
 type IslandCard = { flow?: FlowAsk /* B8: a workflow run's question */; f?: Float; i?: number; n?: number; list?: Float[]; explain?: boolean } // explain: a command ask's ?
 type Said = { does: string; outside?: boolean; undo?: string; cut?: boolean } | { err: string }
 // the +'s actions, the menu bar's too: what, its name, what it does; Ask Laki AI while it's on (Settings › AI), last:
@@ -131,7 +132,7 @@ type Bridge = {
 // npm run test:ui's (no microphone opened); ai: Laki AI is on (Tab goes to it too)
 // Q14: an agent's finish or ask in a conversation (main's talk-note: convoNote's words, '' when not read out), the agents now
 type TalkNote = { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: TalkTab[]; alert?: string /* B11: a held turn's */ } // end: Quiet, Recording mode or the switch off
-type Talk = { live?: { cap?: number } /* B13: Cloud live */; popups?: PopupTalk[] /* B17: agents' windows that wait, a spoken pick answers */; run?: FlowAsk; earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
+type Talk = { bc?: boolean /* S59: Broadcast mode */; live?: { cap?: number } /* B13: Cloud live */; popups?: PopupTalk[] /* B17: agents' windows that wait, a spoken pick answers */; run?: FlowAsk; earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
 // a waiting one's ask (what a spoken yes or no answers) and held: its secret or plan (never answered from the pill)
 type TalkTab = RouteTab & { ask?: Ask; held?: boolean } // speech: the on-device engine's locale (main's Laki Speech), else Cloud
 // Q5: Route by first words, on: the projects (a new task in one), Laki AI's word and whether it's on, the word fixes,
@@ -207,6 +208,17 @@ const calmAsBar = () => {
   } catch {}
 }
 calmAsBar()
+// S59: Broadcast mode (broadcast.ts) here too: the bar and the menu by their floats (bc), the card, menu and voice windows
+// as the bar that opened them (its html.broadcast, watched), the talk pill (its own renderer) by its talk message
+const bcAsBar = () => {
+  try {
+    const top = (window.opener as Window | null)?.document.documentElement
+    if (mode === 'bar' || mode === 'talk' || !top) return
+    setBroadcast(top.classList.contains('broadcast'))
+    new MutationObserver(() => setBroadcast(top.classList.contains('broadcast'))).observe(top, { attributes: true, attributeFilter: ['class'] })
+  } catch {}
+}
+bcAsBar()
 if (/Mac/.test(navigator.userAgent)) document.body.dataset.os = 'mac' // the talk pill's glass (floater.html: main gives its window vibrancy there)
 let hinted = false // the reply hint on a finished one's card: once per session
 if (mode === 'card') {
@@ -390,6 +402,7 @@ else {
   })
   bridge?.onFloats(f => {
     cur = f
+    setBroadcast(f.bc === true)
     const shut = stack && (!f.add || f.menu === 'card') // closed by Settings: shrinks upward, as the + would
     if (shut) stack = false
     render(shut)
@@ -1284,6 +1297,7 @@ function talkPage() {
   }
   bridge?.onTalk(c => {
     clearTimeout(lateT)
+    setBroadcast(c.bc === true)
     paint(c.colors)
     list = c.list
     to = c.to

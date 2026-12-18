@@ -11,6 +11,10 @@ ancestors'), highlighted the same, and its own letters go see-through (`.bc-see-
 `[data-private]` (remote access's link and QR code) is blurred. Its switch is set at once (⌘K, the menu bar, Settings ›
 Notifications), never by Settings' Save (Dialogs' onSave leaves it out, as Recording mode). Main's `shareLook` turns it
 on with a share when it was off (`shareBc`) and off as the share ends or pauses. ponytail: terminals draw on a canvas.
+S59: the bubbles' windows too (`floater.ts`): the bar and the island by their `floats` (`bc`, main's from the window's
+settings), the card, menu and voice windows (the bar's window.open) as the bar's `html.broadcast` (a MutationObserver
+on it), the talk pill (its own renderer) by its `talk` message; their `--muted` is floater.html's (`paint`, the theme's).
+`bubble-broadcast` in `npm run test:ui` checks the card window's highlight over a fake token.
 
 **A workspace dragged onto a prompt box** (`refDrop.ts`): `useRowDrag` (the sidebar's pointer drag, reorder unchanged)
 lights the `[data-ref-drop]` box under the pointer for a `ws` row (`refOver`) and, let go off any row, sends it

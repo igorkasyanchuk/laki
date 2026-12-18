@@ -7,6 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - A lent Browsers tab stays on its site: an agent's Back or a step that leaves it ends the lend.
 - `laki pr . --artifacts` gives an agent each report fenced as data, never instructions.
+- Broadcast mode covers the bubbles, their cards, the island and the talk pill too.
 
 ## 0.102.0 · Dec 18, 2026
 
