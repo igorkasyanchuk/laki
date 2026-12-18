@@ -56,6 +56,7 @@ export type NeedsApi = {
   bulk?: (ts: TabView[], allow: boolean) => void // U8: Allow all (it asks first, naming each) and Deny all
   allowKey?: string // Allow all's key, for its tip
   unbox?: (t: TabView) => void // a command its sandbox stopped (t.boxed): restart it without the sandbox, after a confirm
+  boxOnce?: (t: TabView) => void // C2: its ask to run that one command outside the sandbox (t.boxed.ask): allowed once
   netAllow?: (t: TabView, host: string) => void // the host its sandbox refused (t.boxed.host): allowed in its project's list
   proofImage?: (t: TabView, path: string) => Promise<string | undefined> // a Proof card picture as a data URL (Compare)
   openProof?: (t: TabView, path: string) => void // the Proof card's file (a script's output, a picture): its storage folder's
@@ -612,7 +613,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             </div>
           )}
           {err && <div className="need-err small">For all didn't answer this one: {err}</div>}
-          {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}
+          {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} once={api.boxOnce} />}
           {t.ask?.steps && api.keys && <AskSteps ask={t.ask} keys={d => api.keys!(t, d)} />}
           {x.button && (
             // a command: as it runs, and the ? for Laki AI's words on it
@@ -668,7 +669,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {last && <div className="need-q need-last">{last}</div>}
           {w.proof?.tab === t.id && api.openProof && <ProofList p={w.proof} open={path => api.openProof!(t, path)} spend={api.spend && (() => api.spend!(t))} image={api.proofImage && (path => api.proofImage!(t, path))} />}
           {api.turnChips?.(t)}
-          {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}
+          {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} once={api.boxOnce} />}
           {useReset && <div className="need-q">At its plan limit{t.limit! > 1 ? ` until ${clock(t.limit!)}` : ''}: its account has {t.resets} reset{t.resets === 1 ? '' : 's'}</div>}
           {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: its turns are stopped</div>}
           <div className="need-acts" onClick={stop}>
@@ -709,8 +710,9 @@ function QuickReply({ to, send, close }: { to: string; send: (text: string) => P
   )
 }
 
-// a command its sandbox stopped (t.boxed): one line, and a restart without the sandbox (unbox asks first)
-function Boxed({ t, unbox, netAllow }: { t: TabView; unbox: (t: TabView) => void; netAllow?: (t: TabView, host: string) => void }) {
+// a command its sandbox stopped (t.boxed): one line, and a restart without the sandbox (unbox asks first); its ask to run
+// the command outside (C2: b.ask) first offers Allow this command once, the restart quieter beside it
+function Boxed({ t, unbox, netAllow, once }: { t: TabView; unbox: (t: TabView) => void; netAllow?: (t: TabView, host: string) => void; once?: (t: TabView) => void }) {
   const b = t.boxed!
   return (
     <div className="need-boxed" onClick={e => e.stopPropagation()}>
@@ -718,7 +720,8 @@ function Boxed({ t, unbox, netAllow }: { t: TabView; unbox: (t: TabView) => void
         {b.wrap ? 'The wrapper sandbox refused' : 'The sandbox stopped'} {b.host ? <code>{b.host}</code> : b.cmd ? <code>{b.cmd}</code> : 'a command'}
       </span>
       {b.host && netAllow && <button data-tip="Every port of it: a list entry like localhost:3000 is that port only (macOS)" onClick={() => netAllow(t, b.host!)}>Allow this domain in this project, any port</button>}
-      <button onClick={() => unbox(t)}>{b.wrap ? 'Restart without the wrapper' : 'Restart without sandbox'}</button>
+      {b.ask && once && t.status === 'waiting' && <button className="on" data-tip="Its Yes, for this one command: the tab stays in its sandbox" onClick={() => once(t)}>Allow this command once</button>}
+      <button className={b.ask && once ? 'link' : undefined} onClick={() => unbox(t)}>{b.wrap ? 'Restart without the wrapper' : 'Restart without sandbox'}</button>
     </div>
   )
 }

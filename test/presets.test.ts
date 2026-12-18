@@ -365,7 +365,7 @@ test("a new install starts claude and codex in their sandbox, one from before ke
   assert.equal((await rig.rpc('state')).settings.sandboxNew, true)
   // the words a stop is read from: a failure that says so, the ask to run it outside; anything else is none
   assert.deepEqual(sandboxStop({ hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'touch /etc/x\nmore' }, error: 'Exit code 1\ntouch: /etc/x: Operation not permitted' }), { cmd: 'touch /etc/x', why: 'touch: /etc/x: Operation not permitted' })
-  assert.deepEqual(sandboxStop({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'curl x.dev', dangerouslyDisableSandbox: true } }), { cmd: 'curl x.dev', why: 'it asks to run it outside the sandbox' })
+  assert.deepEqual(sandboxStop({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'curl x.dev', dangerouslyDisableSandbox: true } }), { cmd: 'curl x.dev', why: 'it asks to run it outside the sandbox', ask: true })
   assert.equal(sandboxStop({ hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'npm test' }, error: 'Exit code 1\n2 failing' }), undefined)
   assert.equal(sandboxStop({ hook_event_name: 'PostToolUseFailure', tool_name: 'Edit', error: 'Operation not permitted' }), undefined)
   // a stopped command: the tab's boxed until its next turn; an agent can't take it out of its sandbox, you can

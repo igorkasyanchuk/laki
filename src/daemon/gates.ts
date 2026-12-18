@@ -544,6 +544,7 @@ export const GATES: Record<string, Gate> = {
   tabSet: { who: 'from', agent: 'own', remote: 'full' },
   tabSleep: { who: 'from', agent: 'own', remote: 'full' }, // A18: an agent its own helpers (parentTab), none you touched
   tabSnooze: { who: 'from', agent: { no: "snooze or dismiss what's in the user's Needs you" }, remote: 'answer' },
+  tabBoxOnce: { who: 'from', agent: { no: 'run a command outside its sandbox (the user does, from its card)' }, remote: 'no' }, // C2: Allow this command once
   tabUnbox: { who: 'from', agent: { no: 'restart a tab outside its sandbox (the user does, from its card)' }, remote: 'no' },
   tabWake: { who: 'open', agent: 'ok', remote: 'full' },
   telegramLog: { who: 'from', agent: { no: 'read what was done from Telegram' }, remote: 'no' },

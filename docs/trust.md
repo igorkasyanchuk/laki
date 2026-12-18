@@ -32,6 +32,9 @@ The daemon listens on 127.0.0.1 only, behind its token and an Origin check ([SEC
 On a Mac, an MCP server you share between agents (*One process for every agent*) runs in macOS's sandbox by default: it
 can't read `~/.ssh`, `~/.aws`, the Keychains, other agents' settings or Laki's data folder. Turn its *Sandbox it* off for one
 that signs in with those; one shared before this default says *Not sandboxed*.
+When a sandboxed agent asks to run one command outside its sandbox, its card's *Allow this command once* answers that
+one ask with Yes; the tab stays in its sandbox. *Restart without sandbox* takes the whole tab out, after a confirm. Only
+you can do either, from this Mac or a phone with full access; each goes in `daemon.log`.
 
 ## Every network destination
 

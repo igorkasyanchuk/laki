@@ -133,6 +133,7 @@ import { devOf, devOrigins, devSocks, failsOf, FAILS_MAX, farSocks, idleLock, lo
 import { agentContext, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
+import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind, voiceWarmStop } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
@@ -549,7 +550,8 @@ const api = {
   folderMove: (p: In<typeof folderMove>) => folderMove(p), // { project, path? } | { ws, path }: a project's folder moved (the view's gone): Change folder, Check again; a worktree's (folderMove.ts)
   wsRepair: (p: In<typeof core.wsRepair>) => core.wsRepair(p), // { ws, how: recreate | relink | forget }: T13, a broken worktree (the view's broken)
   tabBell: (p: In<typeof core.tabBell>) => core.tabBell(p), // { id (a tab or a target) | ws, on }: T16's one-time bell (the user's, a phone's too)
-  tabUnbox: (p: In<typeof core.tabUnbox>) => core.tabUnbox(p), // { tab }: a command its sandbox stopped (the view's boxed): restarted once without it, its chat resumed
+  tabBoxOnce: (p: In<typeof tabBoxOnce>) => tabBoxOnce(p), // C2: its ask to run one command outside the sandbox, allowed once
+  tabUnbox: (p: In<typeof tabUnboxed>) => tabUnboxed(p), // { tab }: a command its sandbox stopped (the view's boxed): restarted once without it, its chat resumed
   secretsRestart: (p: In<typeof core.secretsRestart>) => core.secretsRestart({ tab: String(p?.tab ?? '') }), // a tab started before the Keychain gave a secret its env has (the view's staleSecrets)
   gateRestart: (p: In<typeof core.gateRestart>) => core.gateRestart({ tab: p.tab }), // S8: claude tabs started before a tool gate was on, the idle ones again (resumed)
   tabMode: (p: In<typeof core.tabMode>) => core.tabMode(p), // { tab, mode }: a running claude's permission mode, ⇧⇥ pressed for it

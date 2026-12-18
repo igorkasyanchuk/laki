@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A sandboxed agent's ask to run one command outside its sandbox offers Allow this command once: the tab stays in its sandbox; Restart without sandbox is still beside it.
 - Merge in order knows stacks: a parent goes before the PRs on top of it, each moves onto its base once the one below merged, and the stack stops as one.
 
 ## 0.103.0 · Dec 18, 2026

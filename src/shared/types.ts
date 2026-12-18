@@ -185,11 +185,11 @@ export const netPorts = (list: readonly string[]) => (list.some(h => h.toLowerCa
 export const SANDBOX_DENIED = /Operation not permitted|Read-only file system|blocked by (the )?sandbox|Connection to \S+ blocked/i
 // the host claude's sandbox names as it refuses a connection ("Connection to <host> blocked…", in the command's result)
 const NET_BLOCKED = /Connection to ([^\s:/]+)(?::\d+)? blocked/i
-export type Boxed = { cmd: string; why: string; host?: string; wrap?: true } // wrap: the macOS wrapper sandbox refused it (a write outside where it works)
+export type Boxed = { cmd: string; why: string; host?: string; wrap?: true; ask?: true } // wrap: the macOS wrapper sandbox refused it (a write outside where it works); ask (C2): its PermissionRequest to run it outside, which Allow once answers (tabBoxOnce)
 export function sandboxStop(pl: { hook_event_name?: unknown; tool_name?: unknown; tool_input?: { command?: unknown; dangerouslyDisableSandbox?: unknown }; error?: unknown; tool_response?: unknown }): Boxed | undefined {
   if (pl.tool_name !== 'Bash') return
   const cmd = String(pl.tool_input?.command ?? '').trim().split('\n')[0].slice(0, 200)
-  if (pl.hook_event_name === 'PermissionRequest' && pl.tool_input?.dangerouslyDisableSandbox === true) return { cmd, why: 'it asks to run it outside the sandbox' }
+  if (pl.hook_event_name === 'PermissionRequest' && pl.tool_input?.dangerouslyDisableSandbox === true) return { cmd, why: 'it asks to run it outside the sandbox', ask: true }
   // a failure's error, or a command that ended well but printed the proxy's refusal (curl without -f)
   const said = pl.hook_event_name === 'PostToolUseFailure' && typeof pl.error === 'string' ? pl.error : pl.hook_event_name === 'PostToolUse' ? (r => (r && typeof r === 'object' ? `${(r as { stdout?: unknown }).stdout ?? ''}\n${(r as { stderr?: unknown }).stderr ?? ''}` : ''))(pl.tool_response) : ''
   const line = said.split('\n').find(l => (pl.hook_event_name === 'PostToolUse' ? NET_BLOCKED : SANDBOX_DENIED).test(l))

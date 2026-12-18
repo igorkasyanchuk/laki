@@ -73,7 +73,10 @@ stopped (`sandboxStop`: claude's `PostToolUseFailure` for Bash whose `error` has
 or its `PermissionRequest` to run one again with `dangerouslyDisableSandbox`) is the tab's `boxed` (`{ cmd, why }`, while
 waiting or idle, until its next prompt): its Needs you card says so and offers *Restart without sandbox*, which asks
 first, then `tabUnbox` (the user's: AGENT_NO, REMOTE_NO) sets the tab's `sandbox: false` (its profile keeps its own) and
-starts it again, its chat resumed. ponytail: codex's denials reach no hook, so it gets no card.
+starts it again, its chat resumed. The ask to run one outside (C2: `boxed.ask`) offers *Allow this command once* first,
+the restart quieter beside it: `tabBoxOnce` (AGENT_NO, REMOTE_NO as well) answers that ask with its menu's plain Yes
+(`answer`, the label checked), nothing restarts and `sandbox` stays; both say so in `daemon.log`. A proxy's refusal (no
+ask) keeps the restart only. ponytail: codex's denials reach no hook, so it gets no card.
 The macOS wrapper sandbox (a profile's `wrap: 'macos'`, `shared/wrap.ts`; Settings' *Wrapper sandbox (macOS)*, `laki
 preset set <name> --wrap|--no-wrap`): for an agent whose own sandbox is off or that has none (wrap.ts' header lists each
 agent's, from its docs: OpenCode has none; agy's `--sandbox` and Grok's are theirs, off unless a profile's flags (Grok's env too) turn them
