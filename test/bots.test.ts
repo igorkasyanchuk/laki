@@ -1139,3 +1139,45 @@ test('bots: Tidy memory: a plan of merges and drops checked whole; never your li
   assert.deepEqual([r.skipped, r.what], [true, 'skipped: Never ask me is on, and Tidy memory always asks you first'])
   assert.equal(or.hits.length, turns + 3)
 })
+
+// R75: past EVENTS_MAX one line says how many went; after the last try fails one line stays in their place, and goes
+// with where its workspaces stand on the next wake that works
+test('R75: 25 events keep 20 and a line that 5 were cut; a wake that fails its last try keeps one catch-up line; the next that works sends it', async t => {
+  let down = false
+  const or = await openrouter(t, [], () => (down ? { status: 503, error: { message: 'down' } } : reply({ content: 'Noted.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_BOT_RETRY_MS: '10,10,10', LAKI_AI_RETRY_MS: '10' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(mine.id), 'its agent')
+  const end = async (last: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: last } })
+  }
+  const file = join(rig.data, 'bots', bot.id, 'events.json')
+  const events = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [])
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  await rig.rpc('botsPause', { on: true })
+  for (let i = 1; i <= 25; i++) await end(`Turn ${i}.`)
+  const held = events()
+  assert.equal(held.length, 21, '20 and the line')
+  assert.equal(held[0].cut, 5)
+  assert.match(held[0].text, /^- 5 older updates cut: the last 20 are kept$/)
+  assert.match(held[1].text, /Turn 6\./)
+  // the model down through every try: one line stays, its chat says it failed
+  down = true
+  await rig.rpc('botsPause', { on: false })
+  await until(() => events().length === 1 && events()[0].lost >= 1 && !events()[0].out, 'one catch-up line')
+  assert.match(events()[0].text, /didn't reach you: your model or the network failed/)
+  assert.ok(events()[0].next > Date.now() + 60_000, 'tried again later')
+  await until(async () => (await chat()).chat.some((m: any) => m.role === 'error'), 'its failure said')
+  // back: the next wake that works sends the line, with where its workspace stands
+  down = false
+  await end('Back again.')
+  await until(async () => (await chat()).chat.some((m: any) => m.laki && /didn't reach you/.test(m.text)), 'the line sent')
+  const sent = (await chat()).chat.filter((m: any) => m.laki).map((m: any) => m.text).join('\n')
+  assert.match(sent, /"mine" \(repo\): claude ended its turn/)
+  await until(() => !existsSync(file), 'all read')
+})

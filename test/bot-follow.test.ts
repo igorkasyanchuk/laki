@@ -11,7 +11,7 @@ import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 const call = (name: string, args: object) => reply({ content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 async function world(t: TestContext, env: Record<string, string> = {}, answer?: (body: any) => object) {
   const or = await openrouter(t, [], answer ?? (() => or.answers.shift() ?? reply({ content: 'Seen.' })))
-  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_QUIET_MS: '700', LAKI_BOT_RETRY_MS: '300,300,300', ...env } })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_QUIET_MS: '700', LAKI_BOT_RETRY_MS: '300,300,300', LAKI_AI_RETRY_MS: '-1' /* R73's own tries off: the bot's are tested */, ...env } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })
@@ -227,7 +227,7 @@ test('R58: what it hears waits behind its question, shown and let through; not b
   down = 4
   await task('four')
   await until(async () => (await chatOf()).chat.filter((m: any) => m.role === 'error').length === 1, 'said')
-  assert.deepEqual(await waits(), [])
+  assert.deepEqual(await waits(), [`${tab} armed`], "R75: waited on again; one line stays for its catch-up")
   // over its spend a day: held, and told the next day
   await rig.rpc('botSet', { id: bot.id, cap: 0.01 })
   const n = (await lakis()).length

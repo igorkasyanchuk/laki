@@ -76,7 +76,7 @@ wherever that is, by a follow (below), no `wakes` counted; its agent's tells cap
 (`laki bot tell <text>`, `botTell`: its own tab by `from`; none works with it: refused), a line of the same queue: an event
 line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what
 happened, the agent's words, a check's output and its CI's check names fenced as `shared/fence.ts` `fenced`, up to
-400 characters) queued for the bot (`EVENTS_MAX` 20, the oldest go), then `botsWake`: a bot whose chat is free, with no question of its
+400 characters) queued for the bot (`EVENTS_MAX` 20, the oldest go, and one line first says how many: `cut`, R75), then `botsWake`: a bot whose chat is free, with no question of its
 open (`asksYou`: Laki's message would pass it by; your answer's turn ends and wakes it) and with a free one of
 `AI_AT_ONCE` gets one turn (`aiAsk` with `laki`, on the Mac's rpc: its tools kept to its projects as
 always) with them all as one message, `[Laki] …` and `untrusted('Quoted text')` first; several while it worked: one.
@@ -345,7 +345,9 @@ it loads.
 
 **What it hasn't read** (R57, bots.ts `Ev`, `pending`): `<bot>/events.json` (0600, the words masked as in its chat), written before a wake and
 emptied of an event once a turn read it (`evDone`). A wake that failed (no model, the network) leaves nothing in the chat and tries again
-after 1, 5 and 15 minutes (`RETRY`, `LAKI_BOT_RETRY_MS`), then says so; past its day's spend it waits for the next day
+after 1, 5 and 15 minutes (`RETRY`, `LAKI_BOT_RETRY_MS`), then says so. R75: its events then go, the waits they ended are armed
+again, and one line stays (`evLost`: how many didn't reach it); it goes on the next wake of any bot that works (`lostNow`) or
+after 30 minutes (`LOST_MS`), with where its workspaces stand then (`botsCatchUp`). Past its day's spend it waits for the next day
 (`botsNewDay`). A usage limit or an error Laki sends *continue* for is told as still working, its end once it's real.
 
 **Behind a question** (R58): only cards that wait on your answer hold its events (types.ts `askHolds`: not a to-do's, a

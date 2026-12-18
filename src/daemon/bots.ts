@@ -880,7 +880,8 @@ export const turnMay = (b: Bot, chat: string) => !!wake && !wake.busy(chat) && !
 // (R58): a model that fails, its spend a day or a restart loses none. stand: a catch-up's; with: a tab it messaged;
 // thread: the chat its message came from; follow: the waits it ends (botFollow.ts); tries, next: RETRY's; out: in a turn now
 // hold: A42: kept for that join's one wake; to: its thread's chat ('': the main one), over its own
-type Ev = { id: string; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; follow?: string[]; tries?: number; next?: number; out?: true }
+// cut: R75: a line saying how many older ones went past EVENTS_MAX; lost: how many never reached it (evLost)
+type Ev = { id: string; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number }
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
@@ -894,11 +895,38 @@ function evSave(id: string) {
   }
 }
 const evSet = (id: string, list: Ev[]) => void (list.length ? pending.set(id, list) : pending.delete(id), evSave(id))
+// past EVENTS_MAX the oldest go, and one line first says how many (R75: never silently)
+const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 function evAdd(id: string, e: Omit<Ev, 'id' | 'at'>) {
-  const all = [...(pending.get(id) ?? []), { ...e, id: randomUUID().slice(0, 8), at: Date.now() }]
+  const was = pending.get(id) ?? []
+  const note = was.find(x => x.cut && !x.out)
+  const all = [...was.filter(x => x !== note), { ...e, id: randomUUID().slice(0, 8), at: Date.now() }]
   const left = all.slice(-EVENTS_MAX)
-  evSet(id, left)
-  if (all.length > left.length) followsRead(all.slice(0, -EVENTS_MAX).flatMap(x => x.follow ?? [])) // dropped: waited for no more
+  const gone = all.slice(0, all.length - left.length)
+  const n = (note?.cut ?? 0) + gone.reduce((s, x) => s + (x.cut ?? x.lost ?? 1), 0)
+  evSet(id, n ? [{ id: note?.id ?? randomUUID().slice(0, 8), ws: '', at: note?.at ?? Date.now(), cut: n, text: `- ${counted(n, 'older update')} cut: the last ${EVENTS_MAX} are kept` }, ...left] : left)
+  if (gone.length) followsRead(gone.flatMap(x => x.follow ?? [])) // dropped: waited for no more
+}
+// R75: its last try failed too (its model, the network): the events go, the waits they ended armed again, and one line
+// stays in their place. It goes on the next wake of any bot that works (lostNow) or after LOST_MS, with where its
+// workspaces stand then (botsWake: botsCatchUp)
+const LOST_MS = 30 * 60_000
+function evLost(id: string, go: readonly Ev[]) {
+  const ids = new Set(go.map(e => e.id))
+  const arm = new Set(go.flatMap(e => e.follow ?? []))
+  for (const t of state.tabs) for (const f of t.follows ?? []) if (arm.has(f.id) && f.state === 'told') f.state = 'armed'
+  const rest = (pending.get(id) ?? []).filter(e => !ids.has(e.id))
+  const old = rest.find(e => e.lost)
+  const n = (old?.lost ?? 0) + go.reduce((s, e) => s + (e.lost ?? e.cut ?? 1), 0)
+  const next = Date.now() + LOST_MS
+  evSet(id, [...rest.filter(e => e !== old), { id: old?.id ?? randomUUID().slice(0, 8), ws: '', at: Date.now(), stand: true, lost: n, tries: RETRY.length, next, text: `- ${counted(n, 'earlier update')} didn't reach you: your model or the network failed` }])
+  save()
+  retryAt([{ next } as Ev])
+}
+function lostNow() {
+  let any = false
+  for (const [id, l] of pending) for (const e of l) if (e.lost && e.next) delete e.next, (any = true), evSave(id)
+  if (any) setImmediate(botsWake)
 }
 // read (or let go): out of its queue, and the waits they ended over
 function evDone(id: string, evs: readonly Ev[]) {
@@ -1351,8 +1379,10 @@ export function botsWake() {
       continue
     }
     if (b.off) continue // R64: off, it keeps what it hadn't heard (nothing new comes meanwhile): told once it's on
-    const all = list.filter(e => !e.out && !e.hold && !(e.next && e.next > Date.now()))
-    if (!all.length || (restTill(b, now()) && !shown.has(id))) continue // K5, L7: its quiet hours: its wake-ups wait till they end (botsTick); you, other bots and workflows still reach it
+    const may = (e: Ev) => !e.out && !e.hold && !(e.next && e.next > Date.now())
+    let all = list.filter(may)
+    if (!all.length || (restTill(b, now()) && !shown.has(id))) continue
+    if (all.some(e => e.lost)) botsCatchUp(id), (all = (pending.get(id) ?? []).filter(may)) // R75: where they stand now // K5, L7: its quiet hours: its wake-ups wait till they end (botsTick); you, other bots and workflows still reach it
     // F16: the chat of its oldest event that may take a turn now, with that chat's others; the rest after it. One with a
     // question of its open waits for your answer, or your Show now (botShowNow)
     const chat = [...new Set(all.map(e => wokenChat(b, e)))].find(c => turnMay(b, c) && (shown.has(id) || !asksIn(c)))
@@ -1362,7 +1392,7 @@ export function botsWake() {
       botMay(b)
     } catch (e) {
       const day = dayOf(now())
-      if (!/a day/.test((e as Error).message)) evDone(id, list.filter(e => !e.hold))
+      if (!/a day/.test((e as Error).message)) evDone(id, (pending.get(id) ?? []).filter(e => !e.hold))
       // its spend a day: its events wait for the next one (botsTick), said once
       else if (capSaid.get(id) !== day) capSaid.set(id, day), wake.say(chat, `${(e as Error).message}. I stop following my workspaces until then.`)
       continue
@@ -1397,6 +1427,7 @@ export function botsWake() {
     wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), took: () => (took = true), ...(!last && { again: true as const }) }).then(
       r => {
         evDone(id, go)
+        lostNow() // R75: it works again: each bot's line that didn't reach it goes now
         for (const x of [...state.tabs]) if (x.closeRead && x.byBot === id && !x.follows?.length) helperClose(id, x, 'its result read') // A41: laki_new_tab's close
         refusedSaid.delete(id)
         if (!/^\s*Done:/i.test(r.text ?? '')) return
@@ -1419,10 +1450,10 @@ export function botsWake() {
         if (!state.bots?.some(x => x.id === id)) return // deleted meanwhile (botRm): nothing to say, nowhere
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
-        if (took && (last || msg === 'stopped')) return evDone(id, go) // its chat says so; your Stop isn't tried again
-        for (const ws of new Set(go.flatMap(x => (x.ws ? [x.ws] : [])))) (fb => fb?.wakes && fb.wakes--)(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent
+        if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
+        if (!(took && last)) for (const ws of new Set(go.flatMap(x => (x.ws ? [x.ws] : [])))) (fb => fb?.wakes && fb.wakes--)(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent
         save()
-        if (last) evDone(id, go)
+        if (last) evLost(id, go) // its chat says it failed (took), or the line below
         else {
           const next = Date.now() + RETRY[tries]
           for (const x of go) delete x.out, (x.tries = tries + 1), (x.next = next)
