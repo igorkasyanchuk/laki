@@ -285,7 +285,7 @@ export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options'>; planAsk?: unk
 // a risky command, one with a secret in it (X1), or, unless the tab's sandbox is known on, one that touches a path outside the worktree
 export function bulkOk(t: { status?: string; ask?: Ask; secret?: unknown }, sandboxOn = false) {
   const a = t.ask
-  if (t.status !== 'waiting' || t.secret || a?.secrets?.length || !a?.tool || !a.what?.trim() || a.what.endsWith('…') || a.steps) return false // cut (permOf's 300): its end unseen
+  if (t.status !== 'waiting' || t.secret || a?.secrets?.length || !a?.tool || !a.what?.trim() || a.what.endsWith('…') || a.steps || a.guard) return false // cut (permOf's 300): its end unseen; S60: a rule for the night holds it
   if (a.options.length && !yesNo(a)) return false
   return !risky(a.what) && (sandboxOn || !FILES.test(a.tool) || !OUTSIDE.test(a.what))
 }

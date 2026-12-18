@@ -18,7 +18,8 @@ import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
-import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY } from '../shared/ask.ts'
+import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { guardFor } from './tempGuards.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
@@ -746,7 +747,9 @@ function tabView(t: Tab, status: Status): TabView {
   const sleeping = asleep.has(t.id)
   const waiting = status === 'waiting', idle = status === 'idle'
   const menu = waiting && s ? s.ask(shellAgents.has(t.id)) : undefined
-  const ask = menu && r.perm ? { ...menu, ...r.perm } : menu
+  const asked = menu && r.perm ? { ...menu, ...r.perm } : menu
+  const guard = asked && waitKind({ ask: asked, planAsk: r.planAsk, secret: r.secret, elicit: r.elicit }) === 'perm' ? guardFor(asked) : undefined // S60
+  const ask = guard ? { ...asked!, guard } : asked
   // usedAt: restoreAll's, moved by every hook: not the view's (a tool call would send one)
   const u = status === 'running' && tracked(t) ? usual(state.turnTimes?.[turnKey(t)] ?? []) : undefined
   const planOn = state.settings?.livePlan !== false

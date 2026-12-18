@@ -240,6 +240,27 @@ test('P1: a tap counts only from the paired user in their private chat, never a 
   await until(() => b.of('answerCallbackQuery').some(c => c.body.text === 'Picked: Yes'), 'the tap answered') // after the edit: the daemon answers once its takeTap is done
 })
 
+// S60: a rule for the night holds an ask: its push says the rule; Allow anyway takes two taps, the first answers nothing
+test('S60: a push held by a rule for the night: its line, Allow anyway and the no; one tap of Allow anyway answers nothing, the second does', async t => {
+  const { b, rig } = await paired(t)
+  const at = new Date(Date.now() + 2 * 3600e3)
+  await rig.rpc('guardAdd', { text: `until ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}, don't push` })
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  await rig.rpc('send', { target: tab.id, text: 'perm bash :: git push origin main' })
+  const push = (await until(() => b.of('sendMessage').find(c => c.body.reply_markup?.inline_keyboard?.length), 'the push with buttons'))!
+  assert.match(push.body.text, /Your rule until [^\n]+: don.{1,6}t push/)
+  assert.deepEqual(push.body.reply_markup.inline_keyboard.map((r: any) => r[0].text), ['1. Allow anyway', '3. No'], 'no one-tap Allow, no standing one')
+  const nonce = push.body.reply_markup.inline_keyboard[0][0].callback_data.split(':')[0]
+  b.tap(`${nonce}:1`)
+  await until(() => b.of('answerCallbackQuery').some(c => /tap Allow anyway again/.test(c.body.text)), 'the first tap: asked again')
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id).status, 'waiting')
+  b.tap(`${nonce}:1`)
+  await until(async () => /picked: Yes/.test(await rig.screen(tab.id)), 'the second tap allowed it')
+})
+
 test('P1: a message older than two minutes is dropped with a word; a tap in the first batch after a gap too', async t => {
   const { b, rig } = await paired(t)
   b.message('hello from the morning', { ago: 600 })

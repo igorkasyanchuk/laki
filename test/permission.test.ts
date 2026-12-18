@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { alwaysOf, argsOf, diffCounts, lineDiff, optLabel, permDiff, permOf, permVerb } from '../src/shared/ask.ts'
 import { argsBody, noteWhole } from '../src/renderer/src/text.ts'
-import { until, shared } from './helpers.ts'
+import { fresh, openrouter, reply, until, shared } from './helpers.ts'
 import { priorOf } from '../src/shared/conn.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -166,4 +166,47 @@ test("a PermissionRequest's phone push: the command in the body, a token in it m
   await rig.rpc('send', { target: tab.id, text: 'perm bash' })
   const second = await until(() => posts[1], 'the second push')
   assert.doesNotMatch(second, /npm init/)
+})
+
+// S60: a rule for the night (X32) known to the daemon's asks: a permission ask it hits carries it in the view; guardAdd
+// says how many running agent tabs never ask (no rule holds them)
+const ruleText = () => (d => `until ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}, don't push`)(new Date(Date.now() + 2 * 3600e3))
+test("S60: a permission ask a rule for the night hits carries it in the view, another doesn't; guardAdd counts the tabs that never ask", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  const yolo = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'bypassPermissions' })
+  await until(async () => /> $/m.test(await rig.screen(yolo.id)), 'the bypass one up')
+  const g = await rig.rpc('guardAdd', { text: ruleText() })
+  t.after(() => rig.rpc('guardRm', { id: g.id }).catch(() => {}))
+  assert.ok(g.silent >= 1, 'the bypass tab: the rule can’t hold it')
+  const askOf = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)?.ask
+  await rig.rpc('send', { target: tab.id, text: 'perm bash :: npm test' })
+  await until(async () => (await askOf())?.what === 'npm test', 'its ask')
+  assert.equal((await askOf()).guard, undefined, 'no rule for it')
+  await rig.rpc('answer', { tab: tab.id, n: 1, label: 'Yes' })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)?.status !== 'waiting', 'answered')
+  await rig.rpc('send', { target: tab.id, text: 'perm bash :: git push origin main', whenIdle: true })
+  const ask = await until(async () => ((a: any) => a?.what === 'git push origin main' && a)(await askOf()), 'the push ask')
+  assert.deepEqual(ask.guard, { id: g.id, note: "You said: don't push", until: g.until })
+  await until(() => rig.rpc('answer', { tab: tab.id, n: 3, label: 'No' }).then(() => true, () => false), 'denied (past the last answer’s hold)')
+})
+
+// S60: a bot's Always (allowTools) never lets by what a rule for the night holds: it asks as any other
+test("S60: a bot's allowTools: a command a rule for the night holds is asked, not let by", { skip: process.platform !== 'darwin' }, async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Runner', level: 'ask' })
+  await rig.rpc('botSet', { id: b.id, allowTools: ['Bash(git push:*)'] })
+  await rig.rpc('guardAdd', { text: ruleText() })
+  const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+  or.answers.push(call('laki_bot_run', { cmd: 'git push origin main' }), reply({ content: 'Done.' }))
+  const run = rig.rpc('botAsk', { id: b.id, text: 'push it' })
+  const card = await until(async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'asked, its Always aside')
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: card.ask.id, n: card.ask.options.length - 1 }) // 0-based: Deny
+  await run
 })

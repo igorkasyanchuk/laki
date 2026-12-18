@@ -19,7 +19,7 @@ import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
-import { type ConvoNote, convoNext, convoTake, guardOf, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo } from '../../shared/talk'
+import { type ConvoNote, convoNext, convoTake, guardOf, neverAsk, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo } from '../../shared/talk'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
@@ -111,7 +111,7 @@ type Bridge = {
     talkLiveChunk?: (p: { id: string; audio?: string; end?: true }) => Promise<{ text?: string; cost?: number }> // B13
     talkLiveText?: (said: object) => Promise<{ text?: string; error?: string }>
     talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
-    talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; error?: string }> // X32: guardAdd
+    talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; silent?: number; error?: string }> // X32: guardAdd
     talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
@@ -1508,7 +1508,7 @@ function talkPage() {
       phase = 'answer'
       const g = await bridge.talkGuard(text)
       if (g?.error) return void (say(g.error, true), after(3500))
-      return void (say(`Until ${new Date(g.until!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: no ${g.pattern} without your word`), after(2500))
+      return void (say(`Until ${new Date(g.until!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: no ${g.pattern} without your word${g.silent ? `. ${neverAsk(g.silent)}` : ''}`), after(g.silent ? 4000 : 2500))
     }
     // B17: a window an agent opened that waits: a short pick among its choices answers it (popupAnswer), never a message
     const pp = popups[0] && popupPick(text, popups[0]) // the one the pill shows

@@ -24,6 +24,7 @@ import { type SlackRef, slackDone, slackOn, slackPush } from './slack.ts'
 import { risky } from '../shared/ask.ts'
 import { register } from './ticks.ts'
 import { unansweredHeard } from './unanswered.ts'
+import { guardFor, guardLine } from './tempGuards.ts'
 
 // a push to your phone (push.ts, telegram.ts) for a turn that waits or is done: once per state change of a tab (pushed: what went
 // since it last ran; view() clears it), never for a muted tab or workspace, nor a private one in Recording mode
@@ -144,7 +145,12 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     const file = perm?.diff && ws && !ws.host ? (perm.what.startsWith('~/') ? join(homedir(), perm.what.slice(2)) : isAbsolute(perm.what) ? perm.what : join(ws.path, perm.what)) : undefined
     const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : '', risk].filter(Boolean).join('\n') || undefined } : perm?.diff ? { diff: { text: perm.diff, file } } : undefined
     const no = ask && denyOf(ask) // M14: words go with it
-    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: [says, risk].filter(Boolean).join('\n') || undefined, options: ask?.options, ...(no && { deny: no.n }) }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg: no ? { ...tg, note: 'Or reply with words: a no, and why.' } : tg, ...(no && { sl: { note: 'Reply in its thread to say no, and why.' } }), slTaps: !(perm?.secrets?.length || (perm?.tool === 'Bash' && risky(perm.what))) })
+    // S60: a rule of yours for the night holds it: its line first; its buttons Allow anyway (two taps: takeTap) and the no
+    const guard = wk === 'perm' ? guardFor({ tool: perm?.tool ?? ask?.tool, what: perm?.what ?? ask?.what, question: ask?.question }) : undefined
+    const nay = ask && ask.options.length > 1 ? (no || ask.options.at(-1)) : undefined
+    const options = guard && ask?.options.length ? [{ n: ask.options[0].n, label: 'Allow anyway' }, ...(nay ? [nay] : [])] : ask?.options
+    const twice = guard ? 'Allow anyway takes two taps.' : ''
+    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: [guard && guardLine(guard), says, risk].filter(Boolean).join('\n') || undefined, options, ...(no && { deny: no.n }), ...(guard && { guard: true }) }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg: no ? { ...tg, note: 'Or reply with words: a no, and why.' } : tg, ...((no || guard) && { sl: { note: [no && 'Reply in its thread to say no, and why.', twice].filter(Boolean).join(' ') } }), slTaps: !(perm?.secrets?.length || (perm?.tool === 'Bash' && risky(perm.what))) })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
   if (kind === 'waiting') setTimeout(() => go(), hold ? Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000 : Number(process.env.LAKI_PUSH_WAIT_MS) || 800) // tests' shorter
@@ -197,7 +203,7 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
+type Awaits = { armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
@@ -278,6 +284,11 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
   const ours = !!(a?.tab || a?.flow || a?.popup)
   if (!a || (tg && (!ours || !a.tg)) || (sl && (!ours || !a.sl))) return // X9, M11: Slack's, an ask it had buttons for
   awaiting.delete(tap.nonce) // taken: a second tap of it finds nothing
+  // S60: a rule for the night holds it, so each yes takes a second tap within a minute (a no, one)
+  if (a.tab && a.push?.guard && tap.n !== (a.push.deny ?? a.push.options?.at(-1)?.n)) {
+    const armed = a.armed && a.armed.n === tap.n && Date.now() - a.armed.at < 60_000
+    if (!armed) return (a.armed = { n: tap.n, at: Date.now() }), awaiting.set(tap.nonce, a), 'Your rule holds this one: tap Allow anyway again to allow'
+  }
   // its message says what became of it (said: what was picked; none: it moved on, or failed), its buttons gone
   const done = <S extends string | undefined>(said: S) => (awaiting.set(tap.nonce, a), gone(tap.nonce, said), said)
   if (a.keep) return (remoteKeepHook.fn?.(), log('remote access kept on from the phone'), done('Kept on'))

@@ -30,6 +30,7 @@ import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
 import { APPLE_NAME, type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
+import { guardFor } from './tempGuards.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -2585,13 +2586,14 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   const t = asking(p.chat)
   const tool = String(p.tool ?? '').replace(/^mcp__/, '').slice(0, 100)
   if (!tool) throw new Error('a tool')
-  if (t.allowed?.has(tool)) return { allow: true }
   const i = (p.input && typeof p.input === 'object' ? p.input : {}) as Record<string, unknown>
+  const ruled = !!guardFor({ tool, what: [i.command, i.file_path, i.url].filter(x => typeof x === 'string').join('\n') }) // S60: a rule for the night: asked, never let by
+  if (t.allowed?.has(tool) && !ruled) return { allow: true }
   const b = botOf(t.id)
   // Always for this bot: at Laki only, L1's laki_* asks alone (an entry from a level it had before stays that level's)
   const held = b && by && b.tools?.find(x => x.toolPolicy && tool.startsWith(`${x.name}__`))
   if (held && by === 'claude' && /^[\w-]+__[\w.-]+$/.test(tool)) return { allow: true }
-  if (!held && b?.allowTools?.some(x => toolOk(x, tool, i)) && (b.level || LAKI_OP.test(tool))) return { allow: true }
+  if (!held && !ruled && b?.allowTools?.some(x => toolOk(x, tool, i)) && (b.level || LAKI_OP.test(tool))) return { allow: true }
   const file = String(i.file_path ?? i.notebook_path ?? '')
   if (b?.level && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool) && !botWritable(b, file)) return { allow: false, message: `${file || 'that file'}: outside your work folder and Read & write folders. Write there, or start a workspace to change a project.` }
   const keep = !held && b && toolKey(tool, i) // what Always for this bot would keep, said on its button (S37); none for a command asked each time

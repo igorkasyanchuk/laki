@@ -8,12 +8,11 @@
 // 1–9 answer and Enter opens.
 import { haptic } from './haptic'
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { Ask, AskExplained, BotView, PopupView, Schedule, TabView, TempGuard, Unanswered, View, WorkspaceView } from '../../shared/types'
+import type { Ask, AskExplained, BotView, PopupView, Schedule, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { capSpent, capText } from '../../shared/types'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
 import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, optLabel } from '../../shared/ask'
-import { guardHits } from '../../shared/talk'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
@@ -43,7 +42,6 @@ export type NeedsApi = {
   answerFor?: (t: TabView, n: number, label: string) => Promise<unknown> // a group's choice, one tab at a time: its failure that tab's own
   pick: (t: TabView, pick: 'first' | 'last', say?: string) => void // a permission prompt with no menu read: Allow / Deny (say: why not)
   permission: (t: TabView) => boolean // its last wait said "permission" (the turn event's text)
-  guards?: TempGuard[] // X32: your rules for the night (the view's live ones)
   guardRm?: (id: string) => void // its Clear rule
   review: (t: TabView) => void
   seen: (t: TabView) => void
@@ -516,7 +514,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const allow = waiting && !opts.length && api.permission(t)
   const stop = (e: MouseEvent) => (e.target as HTMLElement).closest('button') && e.stopPropagation() // a button's own click; the row's room around it opens the tab
   const why = useSayWhy(waiting ? t.ask : undefined, (n, label, say) => (n ? api.answer(t, n, label, say) : api.pick(t, 'last', say)), allow) // the note button, ⌥-click, a long press or N: No, and say why
-  const guard = waiting && t.ask && (allow || t.ask.tool) ? guardHits(api.guards, [t.ask.tool, t.ask.what, t.ask.question].filter(Boolean).join('\n'))[0] : undefined // X32
+  const guard = waiting ? t.ask?.guard : undefined // X32, S60: the daemon's (tempGuards.ts guardFor)
   const no = guard && t.ask && opts.length ? denyOf(t.ask) : undefined
   const x = useExplain(t.id, waiting ? t.ask : undefined, api.explain && (() => api.explain!(t)), t.preset) // ? or E: what its command will do
   const key = (e: KeyboardEvent) => {

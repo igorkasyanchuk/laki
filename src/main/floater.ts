@@ -992,7 +992,7 @@ ipcMain.handle('talk-popup', async (e, id: unknown, a: unknown) => {
   return { error: 'not one of its choices' }
 })
 // X32: a rule for the night, said to the pill: the daemon's guardAdd reads it again
-ipcMain.handle('talk-guard', (e, text: unknown) => (fromTalk(e) && typeof text === 'string' ? rpc<{ pattern: string; until: number }>('guardAdd', { text: text.slice(0, 300) }).catch((err: Error) => ({ error: err.message })) : { error: 'not the talk pill' }))
+ipcMain.handle('talk-guard', (e, text: unknown) => (fromTalk(e) && typeof text === 'string' ? rpc<{ pattern: string; until: number; silent?: number }>('guardAdd', { text: text.slice(0, 300) }).catch((err: Error) => ({ error: err.message })) : { error: 'not the talk pill' }))
 // Undo: only a send still in its queue (typed into a terminal, it can't be taken back)
 ipcMain.handle('talk-undo', async e => {
   if (fromTalk(e) && talkTakeBack) return (f => ((talkTakeBack = null), f().then(() => ({}), (err: Error) => ({ error: err.message }))))(talkTakeBack)

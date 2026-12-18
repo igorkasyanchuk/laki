@@ -230,7 +230,6 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     answerFor: (t, n, label) => api.call('answer', { tab: t.id, n, label }),
     pick: (t, pick, say) => void api.call('answer', { tab: t.id, pick, ...(say && { say }) }).catch(e => toast((e as Error).message, () => needsApi.open(t), 'Open', false, true)),
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),
-    guards: view.tempGuards,
     guardRm: id => void call('guardRm', { id }).catch((e: Error) => toast(e.message)),
     review: t => (setDialog(null), setWsId(t.workspace), showPanel('changes'), narrow && setSideOpen(false)),
     heldLine: t => (w => w && (reviewGo(w), reviewFileGo(w.id, t.riskHeld!.file, t.riskHeld!.n), narrow && setSideOpen(false)))(live.find(w => w.id === t.workspace)),

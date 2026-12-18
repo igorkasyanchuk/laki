@@ -69,3 +69,15 @@ island, a notification's first line and a phone push's. `letsSecret(ask, label)`
 `allowRuleOf` (through `ruleable`), `ruleFrom`, `streakOf`, `hotkeyAnswer`, `spokenMode` and talk.ts `cardPick` refuse
 it, and its Slack push has no buttons (`slTaps`); Telegram's stay: they're the user's own tap, with the line over them.
 The daemon's log has the command through `redact`. `test/perm-secrets.test.ts`.
+
+**A rule for the night** (X32, S60; `daemon/tempGuards.ts`): "Until 09:00, don't push" (⌘K's *Temporary rule…*, the
+talk pill), `state.tempGuards`, a day at most. `guardFor(ask)` runs shared/talk.ts `guardHits` over a permission ask's
+tool, command and question (`waitKind` `perm`) and returns the first live rule: `TabView.ask.guard` (`{ id, note, until }`,
+core.ts `tabView`), which Needs you's card reads (Deny with note, Allow anyway, Clear rule). A push (phone.ts `phone`)
+gets `guardLine` first ("Your rule until 09:00: don't push") and `Push.guard`: its buttons are *Allow anyway* (the first
+option's n) and the no; any yes from Telegram, Slack or ntfy takes a second tap within a minute (`takeTap`: `Awaits.armed`),
+a no one. `bulkOk` refuses a guarded ask (Allow all, the Inbox's Allow safe, the menu bar's safe mark), main's Allow key
+(`hotAnswer`) answers nothing and its card says "Held by your rule until …"; a bot's `allowTools` and Allow once in a chat
+(ai.ts `aiPermission`) ask instead. `guardAdd` returns `silent`: the running agent tabs that never ask (`tabNeverAsks`),
+said by ⌘K's toast and the pill (talk.ts `neverAsk`). Nothing is refused on its own. `test/permission.test.ts`,
+`test/telegram.test.ts`.

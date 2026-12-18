@@ -653,6 +653,8 @@ export function guardOf(text: string, now = Date.now()): TempGuardIn | undefined
   if (!/^[\p{L}\p{N}._-]{2,40}$/u.test(pattern)) return
   return { pattern, note: `You said: don't ${act}`.slice(0, 200), until }
 }
+// S60: guardAdd's silent: the running agent tabs that never ask, which no rule holds
+export const neverAsk = (n: number) => `${n} tab${n === 1 ? '' : 's'} never ask${n === 1 ? 's' : ''}: the rule can't hold ${n === 1 ? 'it' : 'them'}`
 export const guardsLive = <G extends { until: number }>(gs: readonly G[] | undefined, now = Date.now()) => (gs ?? []).filter(g => g.until > now)
 export function guardHits<G extends { pattern: string; until: number }>(gs: readonly G[] | undefined, what: string, now = Date.now()): G[] {
   return guardsLive(gs, now).filter(g => {

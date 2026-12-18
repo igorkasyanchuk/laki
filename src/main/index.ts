@@ -17,6 +17,7 @@ import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText
 import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
+import { hhmm } from '../shared/tray.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
 import { allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
@@ -755,6 +756,8 @@ async function hotAnswer(allow: boolean) {
   const r = hotkeyAnswer(t, hidden)
   const w = v.workspaces.find(x => x.id === t.workspace)
   const line = `${t.ask!.tool ?? ''}${t.ask!.what ? `: ${t.ask!.what.split('\n')[0].slice(0, 160)}` : t.ask!.question ? `: ${t.ask!.question.split('\n')[0].slice(0, 160)}` : ''}`
+  // S60: a rule for the night holds it: the Allow key answers nothing, its card says why (a click opens it in Laki)
+  if (allow && t.ask!.guard && !hidden) return card({ tab: t.id, tone: 'ask', title: `${w?.name ?? t.workspace} · ${t.name}`, body: `Held by your rule until ${hhmm(t.ask!.guard.until)}: answer it in Laki.\n${line}` }, 5000)
   if (r !== 'allow') return card(hidden ? { title: 'An agent is waiting', body: 'Open Laki to answer this one' } : { tab: t.id, tone: 'ask', title: `${w?.name ?? t.workspace} · ${t.name}`, body: `Open Laki to answer this one (${r.slice(7)}).\n${line}` }, 4000)
   const opt = bulkPick(t.ask!, allow)! // hotkeyAnswer's allow: a plain yes … no, never a standing permission
   addCard({ key: HOT, tab: t.id, ask: false, tone: 'ask', at, title: `${allow ? 'Allow' : 'Deny'}: ${w?.name ?? t.workspace} · ${t.name}`, body: `${line}\nEsc: don't`, actions: [] })

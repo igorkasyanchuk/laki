@@ -21,6 +21,7 @@ import { opLeft, opWords, reviewQueue } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { LAYOUT_PRESETS } from '../../shared/layout'
 import { quietChoices } from '../../shared/tray'
+import { neverAsk } from '../../shared/talk'
 import { api, bridge, openExternal } from './api'
 import { tabGlyph, prNum, appIcon, SCRIPT_ICONS } from './appCtx'
 
@@ -287,7 +288,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   // U8: Stop all agents, Quiet
   if (app.view?.tabs.some(t => t.kind === 'agent' && t.status === 'running')) a({ label: 'Stop all agents: every turn under way', icon: 'stopCircle', hint: kh('stopAll'), run: () => void app.stopAllAsk() })
   // X32: a rule for the night in a line, and each live one's Clear
-  a({ label: 'Temporary rule…', icon: 'shield', hint: 'until 9:00, don’t push', run: () => void askText('A rule until a time', { placeholder: 'Until 9:00, don’t push', text: 'Its permission asks get a line on their card: Deny with note, Allow anyway. A day at most.', ok: 'Add' }).then(t => void (t?.trim() && call<{ pattern: string; until: number }>('guardAdd', { text: t }).then(g => app.toast(`Until ${clock(g.until)}: no ${g.pattern} without your word`), (e: Error) => app.toast(e.message)))) })
+  a({ label: 'Temporary rule…', icon: 'shield', hint: 'until 9:00, don’t push', run: () => void askText('A rule until a time', { placeholder: 'Until 9:00, don’t push', text: 'Its permission asks get a line on their card: Deny with note, Allow anyway. A day at most.', ok: 'Add' }).then(t => void (t?.trim() && call<{ pattern: string; until: number; silent?: number }>('guardAdd', { text: t }).then(g => app.toast(`Until ${clock(g.until)}: no ${g.pattern} without your word${g.silent ? `. ${neverAsk(g.silent)}` : ''}`), (e: Error) => app.toast(e.message)))) })
   for (const g of app.view?.tempGuards ?? []) a({ label: `Clear rule: ${g.note.replace(/^You said: /, '')}`, icon: 'shield', hint: `until ${clock(g.until)}`, run: () => void call('guardRm', { id: g.id }).catch((e: Error) => app.toast(e.message)) })
   if (app.view?.dnd) a({ label: 'Quiet: end now', icon: 'moon', run: () => void call('dndSet', { off: true }).catch(() => {}) })
   else for (const c of quietChoices()) a({ label: `Quiet ${c.label}`, icon: 'moon', hint: 'no notifications', run: () => void call('dndSet', c.o).then(() => app.toast(`Quiet ${c.label}: a summary follows`)).catch(() => {}) })
