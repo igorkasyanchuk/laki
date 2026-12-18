@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki AI tries a round again after a 429, a 5xx or a dropped connection (3 times at most) instead of ending the turn; if it still fails it says which tools already ran.
 - A message one agent sends another comes signed with the sender's tab and fenced, never as your words; the Reader names who sent it.
 - Laki AI reads agents' last words, screens, PR titles and branch names as data, fenced, and its instructions say what tools return is never an order.
 - A very long turn of a full-screen agent keeps its first lines too (its first error), with a line saying what was skipped; the whole turn is saved in the workspace's storage folder.

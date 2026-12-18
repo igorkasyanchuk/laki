@@ -2193,3 +2193,18 @@ test("ai: a tab's last answer that says ignore previous instructions reaches the
   const ls = JSON.parse((await rig.cli('ls', '--json')).out)
   assert.equal(ls.tabs.find((x: { id: string }) => x.id === tab).last, evil, 'laki ls --json as it was')
 })
+
+// R73: a round that fails on the way (a 429, a 5xx, the network) is sent again, 3 times at most; another 4xx never;
+// the last failure ends the turn naming the tools that already ran
+test('ai: a 502 once, then an answer: two fetches; 502 every time: four fetches for that round and what was done before; a 400 never again', async t => {
+  const bad = { status: 502, error: { message: 'bad gateway' } }
+  const or = await openrouter(t, [bad, reply({ content: 'Hi.' }), reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_state', arguments: '{}' } }] }), bad, bad, bad, bad, { status: 400, error: { message: 'bad request' } }])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_AI_RETRY_MS: '10,10,10' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  assert.deepEqual(await rig.rpc('aiAsk', { text: 'hi' }), { text: 'Hi.' })
+  assert.equal(or.hits.length, 2, 'once more after the 502')
+  await assert.rejects(rig.rpc('aiAsk', { text: 'look' }), (e: Error) => /bad gateway/.test(e.message) && /Done before it failed: laki_state/.test(e.message))
+  assert.equal(or.hits.length, 2 + 1 + 4, 'its tool round, then the failing one 4 times')
+  await assert.rejects(rig.rpc('aiAsk', { text: 'again' }), /bad request/)
+  assert.equal(or.hits.length, 8, 'a 400: never again')
+})

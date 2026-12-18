@@ -920,7 +920,7 @@ type Round = { model?: string; usage?: Usage; message?: Message }
 async function roundOf(res: Response, onText: (text: string) => void, alive: () => void, name = 'OpenRouter'): Promise<Round> {
   if (!res.ok || !/text\/event-stream/.test(res.headers.get('content-type') ?? '')) {
     const j: Reply = await res.json().catch(() => ({}))
-    if (!res.ok || j.error) throw new Error(`${name}: ${errOf(j.error) ?? res.status}`)
+    if (!res.ok || j.error) throw Object.assign(new Error(`${name}: ${errOf(j.error) ?? res.status}`), !res.ok && { status: res.status, retryAfter: res.headers.get('retry-after') ?? undefined }) // R73: a 429's or 5xx's, tried again
     return { model: j.model, usage: j.usage, message: j.choices?.[0]?.message }
   }
   const m: { role: string; content: string; reasoning?: string; reasoning_details?: Record<string, unknown>[]; tool_calls?: ToolCall[] } = { role: 'assistant', content: '' }
@@ -973,6 +973,29 @@ async function roundOf(res: Response, onText: (text: string) => void, alive: () 
 }
 // A7: no chunk for this long ends a round (a stream that goes on isn't cut off however long it takes)
 const QUIET_MS = Number(process.env.LAKI_AI_QUIET_MS) || 120_000
+// R73: a round that failed on the way (the network, a 429, a 5xx) is sent again, the same messages,
+// after its Retry-After (a minute at most) or 2, 4 and 8 s (LAKI_AI_RETRY_MS: tests'), 3 times at most; any other 4xx
+// and a streamed error never; a Stop ends the wait at once. say: the quiet line meanwhile
+type Failed = Error & { status?: number; retryAfter?: string; net?: true }
+const retryWaits = () => (process.env.LAKI_AI_RETRY_MS ?? '2000,4000,8000').split(',').map(Number).filter(n => n >= 0)
+const afterOf = (h?: string) => (h === undefined ? undefined : /^\d+$/.test(h.trim()) ? Number(h) * 1000 : (d => (Number.isFinite(d) ? Math.max(0, d - Date.now()) : undefined))(Date.parse(h)))
+async function retried<T>(f: () => Promise<T>, signal: AbortSignal, say: (k: number, n: number, why: string) => void): Promise<T> {
+  const waits = retryWaits()
+  for (let k = 0; ; k++) {
+    try {
+      return await f()
+    } catch (e) {
+      const x = e as Failed
+      if (signal.aborted || k >= waits.length || !(x.net || x.status === 429 || (x.status ?? 0) >= 500)) throw e
+      say(k + 1, waits.length, x.message)
+      const ms = Math.min(afterOf(x.retryAfter) ?? waits[k], 60_000)
+      await new Promise<void>((ok, no) => {
+        const t = setTimeout(ok, ms)
+        signal.addEventListener('abort', () => (clearTimeout(t), no(new Error('stopped'))), { once: true })
+      })
+    }
+  }
+}
 
 async function openrouter(o: Opts) {
   const s = state.settings?.ai ?? {}
@@ -1004,12 +1027,14 @@ async function openrouter(o: Opts) {
   let shot: object | undefined // the message with laki_screenshot's pictures, until a round has taken it
   const stopped = new Promise<never>((_, no) => o.signal.addEventListener('abort', () => no(new Error('stopped')), { once: true }))
   stopped.catch(() => {}) // a Stop with no tool under way: nothing waits on it
-  for (let i = 0; ; i++) {
+  const ran: string[] = [] // R73: the tools this turn ran, said when a round fails for good
+  // one round: its request and its streamed answer, a quiet stream ended (A7: not tried again); a request that never got
+  // an answer marked net (R73)
+  const once = async () => {
     const quiet = new AbortController()
     let timer: NodeJS.Timeout | undefined
     const alive = () => (clearTimeout(timer), (timer = setTimeout(() => quiet.abort(new Error(`${at.name} sent nothing for ${Math.round(QUIET_MS / 1000)} s`)), QUIET_MS)))
     alive()
-    let j: Round
     try {
       const res = await fetch(`${at.url}/chat/completions`, {
         method: 'POST',
@@ -1017,16 +1042,22 @@ async function openrouter(o: Opts) {
         redirect: at.redirect,
         body: JSON.stringify({ model, messages, tools: fns, stream: true, ...(at.or ? { usage: { include: true } } : { stream_options: { include_usage: true } }) }),
         signal: AbortSignal.any([o.signal, quiet.signal]),
-      })
-      j = await roundOf(res, partial, alive, at.name)
+      }).catch(e => Promise.reject(o.signal.aborted || quiet.signal.aborted ? e : Object.assign(e instanceof Error ? e : new Error(String(e)), { net: true })))
+      return await roundOf(res, partial, alive, at.name)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  for (let i = 0; ; i++) {
+    let j: Round
+    try {
+      j = await retried(once, o.signal, (k, n, why) => partOut(o.t.id, `${why.slice(0, 200)}: retry ${k} of ${n}…`))
     } catch (e) {
       // a model that takes no pictures refuses the round laki_screenshot's came with: once more without them
-      if (!shot || o.signal.aborted) throw e
+      if (!shot || o.signal.aborted) throw ran.length && !o.signal.aborted ? new Error(`${(e as Error).message}\nDone before it failed: ${ran.join(', ')}`) : e
       messages[messages.indexOf(shot)] = { role: 'user', content: `The screenshot didn't reach you (${at.name}: ${(e as Error).message.slice(0, 200)}): this model may take no pictures. The user sees it in the chat; tell them you can't see it with this model (Settings › AI has others).` }
       shot = undefined
       continue
-    } finally {
-      clearTimeout(timer)
     }
     shot = undefined
     r.model = j.model || model
@@ -1050,6 +1081,7 @@ async function openrouter(o: Opts) {
       } catch {}
       if (o.signal.aborted) throw new Error('stopped')
       r.calls++
+      ran.push(c.function?.name ?? 'a tool')
       messages.push({ role: 'tool', tool_call_id: c.id, content: await Promise.race([runTool(o.t, list, c.function?.name, args, o.signal), stopped]) })
     }
     if (o.t.asked) return void (r.text = '') // it asked the user: their pick goes on from here, as the next ask
