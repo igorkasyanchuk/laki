@@ -9,3 +9,5 @@ export function rovingNext(key: string, at: number, n: number): number | undefin
   if (key === 'Home') return 0
   if (key === 'End') return n - 1
 }
+// V60: ⌘1…⌘9 on a page of tabs (My Desk's): the n-th of n, else none
+export const digitTab = (key: string, n: number) => (/^[1-9]$/.test(key) && Number(key) <= n ? Number(key) - 1 : undefined)

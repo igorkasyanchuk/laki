@@ -144,3 +144,21 @@ test('U71: Arrange keeps a tile inside the grid for every step, off at the edges
   assert.equal(nudge(pos, ['a'], 'Enter'), undefined)
   assert.equal(nudge(pos, [], 'ArrowUp'), undefined, 'none picked: the canvas scrolls')
 })
+
+// V60: My Desk's tabs from the keyboard: ← → between them (wrapping, roving.ts as every tablist), ⌘1…⌘9 the n-th
+test('V60: the next Desk tab by ← →, Home and End; ⌘1…⌘9 the n-th while there are that many; the page has a big title and a glass edge', async () => {
+  const { digitTab, rovingNext } = await import('../src/renderer/src/roving.ts')
+  assert.equal(rovingNext('ArrowRight', 2, 3), 0)
+  assert.equal(rovingNext('ArrowLeft', 0, 3), 2)
+  assert.equal(rovingNext('End', 0, 3), 2)
+  assert.equal(digitTab('1', 3), 0)
+  assert.equal(digitTab('3', 3), 2)
+  assert.equal(digitTab('4', 3), undefined, 'no 4th tab')
+  assert.equal(digitTab('0', 3), undefined)
+  assert.equal(digitTab('a', 3), undefined)
+  const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Desk.tsx'), 'utf8')
+  assert.match(src, /title="My Desk"\n\s+big\n/)
+  assert.match(src, /import '\.\/pagetitle\.css'/)
+  assert.match(src, /<ScrollEdge glass \/>/)
+  assert.match(readFileSync(join(import.meta.dirname, '../src/renderer/src/keydown.ts'), 'utf8'), /\.desk-tabs > \[role=tab\]/)
+})

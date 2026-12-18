@@ -3486,7 +3486,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘T / ⌘W | new shell tab / close tab (or the file in front in the preview, when one is open); in a browser: a new page / close it |
 | ⇧⌘T | reopen the tab you closed last in this workspace: an agent's chat resumed (a chat that's gone starts a new one), a shell in its folder; the tab bar's + menu lists the last 10 (File › Reopen Closed Tab). On a Browsers page: the page you closed last, with its name, color, group and pin (the last 10) |
 | ⌘⇧N | the tab bar's ＋ menu: shell, an agent preset or a command, picked with ↑↓ and ⏎ (or the item's letter) |
-| ⌘1…⌘9 | tabs |
+| ⌘1…⌘9 | tabs (on My Desk: its tabs; ← → move between them while the strip has the keys) |
 | Esc | close a dialog or menu |
 | ⌘↑ / ⌘↓ | previous / next workspace; in a terminal whose shell marks its commands (*A shell's commands*), the one before or after, and ⇧⌘↑ / ⇧⌘↓ the workspace |
 | ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |

@@ -15,13 +15,14 @@ import { useFlipXY } from './flipXY'
 import { haptic } from './haptic'
 import { useHeld } from './held'
 import { animateSpring, popoverCollapse, popoverExpand, springStop } from './spring'
-import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuItem, Page, TAB_COLORS, useEscape, useMenu } from './ui'
+import { Ghosts, colorVar, Icon, IconButton, iconItems, isIconName, type MenuItem, Page, ScrollEdge, TAB_COLORS, useEscape, useMenu, useRoving } from './ui'
 import { tileOld } from './text'
 import { ago } from './Info'
 import { CellButton, status, type WidgetApi, WidgetBody } from './Widgets'
 import { flushSync } from 'react-dom'
 import './desk.css'
 import './popBig.css'
+import './pagetitle.css'
 
 export type DeskApi = WidgetApi & {
   place(id: string, places: WidgetPlace[], on?: boolean): Promise<unknown> // its places (and on: turned on with it)
@@ -63,6 +64,8 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       localStorage.setItem(TAB_KEY, id)
     } catch {}
   }
+  // V60: ← → (Home, End) between its tabs while the strip has the keys; ⌘1…⌘9 pick one while it's shown (keydown.ts)
+  const tabKeys = useRoving(tabList.length, tabList.findIndex(t => t.id === tab), i => show(tabList[i].id))
   const tabOf = (t: DeskTile) => (t.tab && tabList.some(x => x.id === t.tab) ? t.tab : tabList[0].id)
   const [naming, setNaming] = useState<string | null>(null) // the tab whose name is being typed
   const [over, setOver] = useState<string | null>(null) // the tab a tile is dragged over
@@ -349,6 +352,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   return (
     <Page
       title="My Desk"
+      big
       wide
       esc={false} /* a page to stay on, as the rail's others: Esc never closes it */
       onClose={onClose}
@@ -370,7 +374,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       <span className="num-sr" aria-live="polite">{said}</span>
       {building && api.build && <DeskBuild onBuild={a => (setBuilding(false), api.build!(a))} onClose={() => setBuilding(false)} />}
       {(here.length > 0 || savedTabs.length > 0) && (
-        <div className="desk-tabs" role="tablist" aria-label="Desk tabs">
+        <div className="desk-tabs" role="tablist" aria-label="Desk tabs" onKeyDown={e => naming || tabKeys.onKeyDown(e)}>
           {tabList.map(t =>
             naming === t.id ? (
               <input key={t.id} className="desk-tab-name" autoFocus defaultValue={t.name} maxLength={40} aria-label="The tab's name" onFocus={e => e.currentTarget.select()} onBlur={e => rename(t.id, e.currentTarget.value)} onKeyDown={e => (e.key === 'Enter' ? rename(t.id, e.currentTarget.value) : e.key === 'Escape' && (e.preventDefault(), (e.currentTarget.value = t.name), setNaming(null)))} />
@@ -380,6 +384,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
                 type="button"
                 role="tab"
                 aria-selected={tab === t.id}
+                tabIndex={tabKeys.tabIndex(tabList.indexOf(t))}
                 className={`desk-tab${tab === t.id ? ' on' : ''}${drag && over === t.id ? ' over' : ''}`}
                 data-tip={drag ? `Move it to ${t.name}` : 'Double-click to rename; right click for more'}
                 onClick={() => show(t.id)}
@@ -397,6 +402,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
           <IconButton icon="plus" title="New tab" onClick={addTab} />
         </div>
       )}
+      <ScrollEdge glass /> {/* V60: under its tab strip, as the other pages' */}
       {!here.length ? (
         <div className="desk-empty">
           <Ghosts className="tiles" rows={[['My PRs', '3 open · 1 needs a review'], ['Today', '4 turns · 2 workspaces waiting'], ['Links', 'the staging site, the board, the docs']]} />

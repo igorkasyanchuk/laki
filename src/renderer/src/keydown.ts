@@ -10,6 +10,7 @@ import { pressOf } from '../../shared/widgetSchema'
 import { promptJump } from './Reader'
 import { api } from './api'
 import { cmdsIn } from './termCmds'
+import { digitTab } from './roving'
 
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
   const { canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
@@ -95,7 +96,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     arrowup: () => cmds?.jump(-1) || moveWs(-1),
     arrowdown: () => cmds?.jump(1) || (e.repeat && cmds?.any()) || moveWs(1), // held down past the last command: no further
   }
-  if (/^[1-9]$/.test(k)) act[k] = () => (n => (n < 0 ? openReview() : groups[n] && selectGroup(groups[n])))(Number(k) - 1 - (reviewTab ? 1 : 0)) // the review's tab first: ⌘1
+  const deskTabs = [...document.querySelectorAll<HTMLElement>('.desk-tabs > [role=tab]')].filter(x => x.offsetParent) // V60: My Desk shown: ⌘1…⌘9 its tabs
+  if (/^[1-9]$/.test(k)) act[k] = deskTabs.length ? () => (i => i !== undefined && deskTabs[i].click())(digitTab(k, deskTabs.length)) : () => (n => (n < 0 ? openReview() : groups[n] && selectGroup(groups[n])))(Number(k) - 1 - (reviewTab ? 1 : 0)) // the review's tab first: ⌘1
   if (!act[k] || (e.shiftKey && k !== 'arrowup' && k !== 'arrowdown' && k !== '+')) return
   if (k === 'd' && (e.target as HTMLElement | null)?.closest?.('.profile-row')) return // U27: Settings' profile row duplicates it
   const t = e.target as HTMLElement | null // ⌘↑/⌘↓ in a text field move its cursor (xterm's own textarea isn't one)
