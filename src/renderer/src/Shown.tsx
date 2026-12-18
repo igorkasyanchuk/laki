@@ -113,8 +113,8 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
     const k = (e: KeyboardEvent) => {
       const n = Number(e.key)
       const t = e.target as HTMLElement | null
-      // its own keys: the window or nothing focused, never a box or another part of Laki (Needs you's 1–9)
-      if (!(n >= 1 && n <= choices.length) || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable]') || !(t === document.body || box.current?.closest('.modal')?.contains(t))) return
+      // never a box's (a terminal's too), nor a Needs you card's own 1–9; it shows without taking the focus, so elsewhere it's its
+      if (!(n >= 1 && n <= choices.length) || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable], .need')) return
       e.preventDefault()
       setHot(n - 1)
       pick(choices[n - 1])
