@@ -4,7 +4,7 @@
 // copy or send (menus.ts). The normal screen only: xterm gives an app's own (vim's) no markers
 import type { IDecoration, IMarker, Terminal } from '@xterm/xterm'
 import { barRows, barTip, type Cmd, CmdMarks, cmdText, type CmdSent, osc133 } from '../../shared/osc133'
-import { stepCmd } from './termLines'
+import { barPaint, stepCmd } from './termLines'
 
 export type TermCmds = ReturnType<typeof termCmds>
 export const cmdsIn = new Map<string, TermCmds>() // by tab
@@ -18,7 +18,7 @@ export function termCmds(term: Terminal) {
   const now = () => b().baseY + b().cursorY
   let sel: { c: Cmd<IMarker>; y: number } | undefined // the one jumped to, and the first row in view then
   let going: { y: number; at: number } | undefined // the last jump's, till its scroll (Smooth scrolling's, 125 ms) is over
-  const paint = (c: Cmd<IMarker>, el?: HTMLElement) => el && (el.classList.add('cmd-bar'), (el.dataset.exit = c.exit === undefined ? '' : c.exit ? 'bad' : 'ok'), (el.dataset.tip = barTip(c, ran.get(c)?.ms)), el.classList.toggle('on', sel?.c === c))
+  const paint = (c: Cmd<IMarker>, el?: HTMLElement) => el && barPaint(el, c.exit, barTip(c, ran.get(c)?.ms), sel?.c === c, term.element?.querySelector<HTMLElement>('.xterm-screen')?.clientWidth ?? 0)
   const draw = (c: Cmd<IMarker>) => {
     if (bars.has(c)) return void paint(c, bars.get(c)!.element)
     const d = term.registerDecoration({ marker: c.at, x: 0, width: 1, height: barRows(c) }) // ponytail: its rows as they were: not counted again as the window narrows; xterm hides it with its prompt off the top

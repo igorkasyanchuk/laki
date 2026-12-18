@@ -33,7 +33,7 @@ import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, p
 import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
 import { barRows, barTip, CmdMarks, cmdText } from '../src/shared/osc133.ts'
-import { osc133, stepCmd } from '../src/renderer/src/termLines.ts'
+import { barPaint, osc133, stepCmd } from '../src/renderer/src/termLines.ts'
 import { compareAt, compareFade, pillPos, pillSplit, pillUp, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
@@ -2651,6 +2651,16 @@ test('U53: recent: its kinds; a reload gets the errors back, without an Undo; wh
   for (const x of [null, '', '{', '{}', '[1,null,{"at":"x","text":"y"}]']) assert.deepEqual(recentBack(x), [])
 })
 
+// V55: a bar's look goes on its decoration's own element (the frame's class and width with it), never the canvas
+test('V55 barPaint: cmd-bar, how it ended, picked and the frame width on the decoration; the canvas untouched', () => {
+  const el = (cls: string[] = []) => ({ classes: new Set(cls), dataset: {} as Record<string, string | undefined>, props: new Map<string, string>(), get classList() { const c = this.classes; return { add: (x: string) => void c.add(x), toggle: (x: string, on: boolean) => void (on ? c.add(x) : c.delete(x)) } }, get style() { const p = this.props; return { setProperty: (k: string, v: string) => void p.set(k, v) } } })
+  const deco = el(), canvas = el(['xterm-screen'])
+  barPaint(deco, 1, 'npm test · exit 1', true, 640)
+  assert.deepEqual([[...deco.classes], deco.dataset.exit, deco.props.get('--cmd-w')], [['cmd-bar', 'on'], 'bad', '640px'])
+  assert.deepEqual([...canvas.classes], ['xterm-screen'], 'the canvas has no frame class')
+  barPaint(deco, 0, 'ls', false, 640)
+  assert.deepEqual([[...deco.classes], deco.dataset.exit], [['cmd-bar'], 'ok'])
+})
 test('osc133: A, B, C, D and its exit code; anything else no mark', () => {
   assert.deepEqual(osc133('A'), { k: 'A' })
   assert.deepEqual(osc133('A;cl=m;aid=12'), { k: 'A' })

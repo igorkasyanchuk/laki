@@ -13,3 +13,8 @@ tabs opens a new terminal, whose snapshot has no OSC 133 in it: `attach`'s answe
 cursor (`cmds`, `CmdSent`), set again once the snapshot is drawn. Each has a decoration (`.cmd-bar`) at its prompt;
 `stepCmd` (termLines.ts) is ⌘↑ ⌘↓'s rule, which keydown.ts asks before it switches workspaces (held down, it never goes on to
 one). The normal screen only: on the alternate one xterm gives no marker.
+
+V55: a finished command's bar (termCmds.ts, its decoration's own element: termLines.ts `barPaint`, never the WebGL
+canvas) frames its block as it's picked (⌘↑ ⌘↓) or hovered: components.css `.cmd-bar::after`, a hairline and a soft lift
+the block's rows tall (`barRows`) and the screen's width (`--cmd-w`), Frosted's with its top sheen; a failure keeps its red
+edge the whole height, a success is quiet. Copy, its exit code and the jumps are as they were. `test/units-more.test.ts`.

@@ -33,3 +33,13 @@ export function stepCmd(lines: number[], sel: number, top: number, base: number,
   const i = lines.findIndex(l => l > top)
   return i < 0 ? lines.length : i
 }
+// a command's bar, on its xterm decoration's own element (never the canvas): how it ended, its tip, picked or not, and
+// V55's frame's width (--cmd-w: the screen's, as the frame reaches over the block's text: components.css .cmd-bar::after)
+type BarEl = { classList: { add(c: string): void; toggle(c: string, on: boolean): void }; dataset: Record<string, string | undefined>; style: { setProperty(k: string, v: string): void } }
+export function barPaint(el: BarEl, exit: number | undefined, tip: string, on: boolean, width: number) {
+  el.classList.add('cmd-bar')
+  el.dataset.exit = exit === undefined ? '' : exit ? 'bad' : 'ok'
+  el.dataset.tip = tip
+  el.classList.toggle('on', on)
+  el.style.setProperty('--cmd-w', `${width}px`)
+}

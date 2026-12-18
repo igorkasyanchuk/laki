@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A finished terminal command you jump to or point at gets a quiet frame around its output; a failed one keeps its red edge.
 - Review's file list has a small bar for each file's weight of change, green adds and red deletes.
 - Star an agent that waits in Needs you: it's first there and for ⌘J until you answer it.
 - Send the next message with another model or effort: the Reader's Model chip, for this turn only or kept on the tab; in Slack and Telegram start it with `!model haiku`.
