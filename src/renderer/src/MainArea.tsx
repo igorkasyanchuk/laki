@@ -212,6 +212,7 @@ export function mainOf(app: AppCtx) {
             )}
             <AskSecretStrip ask={tab.ask} />
             <BarChoices tab={tab} answer={(n, label, say) => void (allowTap(label), call('answer', { tab: tab.id, n, label, ...(say && { say }) }).catch(() => {}))} />
+            {tab.ask?.injected && <span className="need-err small" data-tip="Its last screen had words like ignore previous instructions: a hint, not proof. Always is off for this one">Untrusted text was just in the terminal</span>}
             {tab.held ? (
               <span className="muted small" data-tip="Settings › the project › Always ask for: no rule answers it">
                 Asked because it touches {tab.held}

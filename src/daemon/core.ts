@@ -18,7 +18,8 @@ import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
-import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { looksInjected } from '../shared/fence.ts'
 import { guardFor } from './tempGuards.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -749,7 +750,8 @@ function tabView(t: Tab, status: Status): TabView {
   const menu = waiting && s ? s.ask(shellAgents.has(t.id)) : undefined
   const asked = menu && r.perm ? { ...menu, ...r.perm } : menu
   const guard = asked && waitKind({ ask: asked, planAsk: r.planAsk, secret: r.secret, elicit: r.elicit }) === 'perm' ? guardFor(asked) : undefined // S60
-  const ask = guard ? { ...asked!, guard } : asked
+  const injected = asked?.tool === 'Bash' && !!s && looksInjected(s.screenText(60)) // S56: untrusted words just before it: said on its card, no standing choice for this one (Allow, Deny and saved rules stay)
+  const ask = guard || injected ? { ...asked!, ...(guard && { guard }), ...(injected && { injected: true as const, options: asked!.options.filter(o => !standing(o.label)) }) } : asked
   // usedAt: restoreAll's, moved by every hook: not the view's (a tool call would send one)
   const u = status === 'running' && tracked(t) ? usual(state.turnTimes?.[turnKey(t)] ?? []) : undefined
   const planOn = state.settings?.livePlan !== false

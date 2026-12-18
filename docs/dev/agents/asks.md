@@ -81,3 +81,11 @@ a no one. `bulkOk` refuses a guarded ask (Allow all, the Inbox's Allow safe, the
 (ai.ts `aiPermission`) ask instead. `guardAdd` returns `silent`: the running agent tabs that never ask (`tabNeverAsks`),
 said by ⌘K's toast and the pill (talk.ts `neverAsk`). Nothing is refused on its own. `test/permission.test.ts`,
 `test/telegram.test.ts`.
+
+**Untrusted text just before a Bash ask** (S56): core.ts `tabView` runs shared/fence.ts `looksInjected` over the tab's
+last screen (`screenText(60)`: the last ~2 KB, fenced blocks out: the agent's own quote of one doesn't count) for a Bash
+permission ask; coarse words (*ignore previous*, *you are now*, *system prompt*, *disregard*, any case, nothing
+decoded) set `Ask.injected` and drop its standing choices (`standing`: *don't ask again*) from the view, and `ruleFrom`
+offers no *Always allow* for it. Needs you, the ask bar and the Reader say *Untrusted text was just in the terminal*. A
+hint, never a guarantee (claude folds a tool's output on its screen) and never a refusal: Allow and Deny stay, saved rules
+stay. Pushes are as ever. Laki AI's own cards (permCard.ts) have no terminal. `test/permission.test.ts`.

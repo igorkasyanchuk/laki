@@ -615,6 +615,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
                 Always allow in this project
               </button>
             )}
+            {tab.ask.injected && <span className="need-err small">Untrusted text was just in the terminal</span>}
           </div>
           {why.box}
         </div>

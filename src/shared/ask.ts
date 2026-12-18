@@ -385,7 +385,7 @@ export function hotkeyAnswer(t: { status?: string; ask?: Ask; secret?: unknown; 
   return ruleable(t) ? 'allow' : 'refuse:a chained command or a path outside the worktree'
 }
 // what Always allow in this project offers for an ask: its own command or path as the pattern, when one could be a rule
-export const ruleFrom = (a?: Ask) => (a?.tool && a.what && !a.what.endsWith('…') && !a.secrets?.length /* a rule would keep it */ ? rulePattern(a.tool, a.what) : '')
+export const ruleFrom = (a?: Ask) => (a?.tool && a.what && !a.what.endsWith('…') && !a.secrets?.length /* a rule would keep it */ && !a.injected /* S56 */ ? rulePattern(a.tool, a.what) : '')
 
 // ---------- F15: graduated autonomy. A project's Always ask for (project.alwaysAsk): path globs an ask that touches one
 // (an Edit, Write or MultiEdit of a matching path, a Bash command naming one) is never auto-answered for, whatever its
