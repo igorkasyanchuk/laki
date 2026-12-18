@@ -141,7 +141,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   }, [text, tab.id, api.draft])
   useEffect(() => {
     // carryDraft: its draft went to a new tab (emptied), or came here (a box already drawn takes it, unless typed in)
-    const carried = (e: Event) => (d => (d.from === tab.id ? ((kept.current = ''), setText('')) : d.to === tab.id && setText(now => now || ((kept.current = d.text), d.text))))((e as CustomEvent<{ from: string; to: string; text: string }>).detail)
+    const carried = (e: Event) => (d => (d.from === tab.id ? ((kept.current = ''), setText('')) : d.to === tab.id && setText(now => (d.put ? ((kept.current = d.text), d.text) : now || ((kept.current = d.text), d.text)))))((e as CustomEvent<{ from: string; to: string; text: string; put?: boolean }>).detail)
     addEventListener('laki-draft-carried', carried)
     return () => removeEventListener('laki-draft-carried', carried)
   }, [tab.id])

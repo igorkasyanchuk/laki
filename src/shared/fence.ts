@@ -40,6 +40,16 @@ export const consultDraft = (c: { preset: string; prompt: string; answer: string
 // X40: a second agent opened where another's work isn't committed: what the one before believed, five lines at most,
 // as a draft in its box (never sent on its own). The agent's words on one line each, in quotes, its own and nothing
 // that runs: what you send is yours to read first
+// F44: a PR artifact for an agent's prompt box (Changes › Artifacts' Send to agent): who posted it and when on a line,
+// then its text fenced as data (an HTML page's as text: its scripts, styles and tags out), cut at 8,000 characters,
+// then the ask. Nothing is sent: it's a draft the user reads first
+export const ART_DRAFT_MAX = 8000
+export const htmlText = (s: string) => s.replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ').replace(/<!--[\s\S]*?(?:-->|$)/g, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/[ \t\f\v\r]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim()
+export function artifactDraft(a: { name: string; kind: string; body: string; by?: string; at?: string }) {
+  const text = (a.kind === 'html' ? htmlText(a.body) : a.body).slice(0, ART_DRAFT_MAX)
+  const head = [`The PR artifact "${oneLine(a.name, 120)}"`, a.by && `by ${oneLine(a.by, 60)}`, a.at && oneLine(a.at, 40)].filter(Boolean).join(', ')
+  return `${head}:\n${untrusted("The PR artifact's text")}\n${fenced(text)}\n\nFix what it found: `
+}
 export const HANDOFF = 'Handoff: '
 export function handoffDraft(o: { agent: string; stat: string; last?: string; ask?: string }) {
   const one = (s?: string) => oneLine(s, Infinity)

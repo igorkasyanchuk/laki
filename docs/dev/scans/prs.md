@@ -127,4 +127,9 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
 them) an empty list; a merge request (GitLab) has none. `generic` is Markdown, `embedded_html` HTML; a kind it doesn't
 know left out; a body past 2 MiB cut and marked. The window draws Markdown with `Markdown`, HTML as source, and
 *Preview* in an iframe sandboxed to `allow-scripts` (an opaque origin) with `sealed(…, true)`'s CSP: its own inline
-scripts, nothing from the network. Gate: `agent: 'own'` (its own workspace's PR).
+scripts, nothing from the network. Gate: `agent: 'own'` (its own workspace's PR). F44: each one's *Send to agent*
+(PanelApis.tsx `artDraft`: the workspace's open agent tab, else its newest; none: the button off) puts
+`fence.ts artifactDraft(a)` in that tab's box (drafts.ts `draftAppend`: after a blank line when it holds text; `tabDraft`
+keeps it, the Reader's box takes it whole, `put`), shows the tab and says so: the name, author and time on a line, the
+text (an HTML page's `htmlText`: scripts, styles and tags out) fenced as data under `untrusted`, cut at 8,000, then
+"Fix what it found: ". Nothing is typed into its terminal or sent.

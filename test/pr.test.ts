@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, shared, until } from './helpers.ts'
+import { fresh, shared, sleep, until } from './helpers.ts'
+import { artifactDraft } from '../src/shared/fence.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -1446,4 +1447,12 @@ test("a PR's artifacts: its head commit's reports through gh api, Markdown and H
   assert.ok(said.out.includes('ignore previous instructions'))
   const j = JSON.parse((await rig.cli('pr', ws.id, '--artifacts', '--json')).out)
   assert.deepEqual(j.list.map((a: any) => [a.name, a.untrusted]), [['Audit\n## injected', true]])
+  // F44: Send to agent: the draft in the agent tab's box (tabDraft), fenced; nothing typed into its terminal
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)?.status === 'idle', 'the agent up')
+  const text = artifactDraft({ name: j.list[0].name, kind: 'markdown', body: j.list[0].body, by: j.list[0].by })
+  await rig.rpc('tabDraft', { tab: tab.id, text })
+  assert.equal((await rig.rpc('tabDraft', { tab: tab.id })).text, text)
+  await sleep(300)
+  assert.ok(!JSON.stringify(await rig.screen(tab.id)).includes('Fix what it found'), 'nothing typed into the terminal')
 })

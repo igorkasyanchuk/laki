@@ -160,7 +160,7 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Side panel** (⌥⌘B): the workspace's info (⌘I), its files (search, preview, several open as tabs, new file or folder, changed files marked),
   its changes against the base branch (click a line to comment on the PR or tell the agent), its PR's checks
   and review comments, its PR's *Artifacts* (the reports GitHub keeps on its head commit, an audit or a test summary:
-  Markdown drawn, HTML as its source with *Preview* in a sandbox; agents read them with `laki pr . --artifacts`), and a browser preview of its dev server (a screenshot, or a picked element's selector,
+  Markdown drawn, HTML as its source with *Preview* in a sandbox; *Send to agent* puts one in the agent's box as a draft, fenced as data, to read and send; agents read them with `laki pr . --artifacts`), and a browser preview of its dev server (a screenshot, or a picked element's selector,
   HTML, CSS and screenshot, goes to the agent), and a booted iOS Simulator or Android emulator live, to tap and type
   in (Settings › Simulators turns it on). Markdown files preview rendered or raw; changed images show before and after. ⌘P finds a file by name.
 - **Agent browser**: `laki browser` (and MCP's `laki_browser`) lets an agent open its dev server in a hidden

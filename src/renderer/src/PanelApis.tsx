@@ -17,6 +17,7 @@ import { VIEWED } from './panels'
 import { type Changes, type Commits, type FileContent, type FileList, ghIssueOf, type IssueView, type PanelApi, type PRFiles, type TextFound, type Thread } from './SidePanel'
 import { applySuggestions, forgeName, prNo } from './text'
 import { ask, type MenuItem } from './ui'
+import { draftAppend } from './drafts'
 
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|tiff?|bmp)$/i // what Copy puts on the clipboard as a picture (main's PICS)
 const PLAIN = /\.(md|markdown|txt|log|json|jsonl|ya?ml|toml|csv|tsv|xml|html?|css|svg|[cm]?[jt]sx?|py|rb|go|rs|sh|sql|diff|patch)$/i // Copy text: files that are text
@@ -24,7 +25,7 @@ const PLAIN = /\.(md|markdown|txt|log|json|jsonl|ya?ml|toml|csv|tsv|xml|html?|cs
 // U61: a file can go to your phone: from this Mac's window, Telegram or Slack set up and on, or Web Push
 export const phoneOn = (v: View | null) => !!bridge && ((t => !!t?.token && !!t.user && !t.off)(v?.telegram) || (s => !!s?.token && !!s.users?.length && !s.off)(v?.slack) || v?.settings?.webhook?.format === 'webpush')
 
-export type PanelApisIn = Pick<AppBase, 'call' | 'copy' | 'done' | 'earn' | 'extItems' | 'fail' | 'openFile' | 'openMenu' | 'setArtView' | 'setDialog' | 'settings' | 'tabByWs' | 'toast'> & {
+export type PanelApisIn = Pick<AppBase, 'call' | 'copy' | 'done' | 'earn' | 'extItems' | 'fail' | 'openFile' | 'openMenu' | 'selectTab' | 'setArtView' | 'setDialog' | 'settings' | 'tabByWs' | 'toast'> & {
   base: string | null // the daemon's address, for the viewer's frame ('': the page's own, remote access)
   fileMenu: AppCtx['fileMenu']
   intoAgent: (wsId: string, text: string) => Promise<unknown>
@@ -33,7 +34,7 @@ export type PanelApisIn = Pick<AppBase, 'call' | 'copy' | 'done' | 'earn' | 'ext
 }
 
 export function panelApisOf(r: PanelApisIn) {
-  const { base, call, copy, done, earn, extItems, fail, fileMenu, intoAgent, openFile, openMenu, setArtView, setDialog, settings, simFloated, tabByWs, toast, view } = r
+  const { base, call, copy, done, earn, extItems, fail, fileMenu, intoAgent, openFile, openMenu, selectTab, setArtView, setDialog, settings, simFloated, tabByWs, toast, view } = r
   // Changes' Revert, a git action: always asked (a whole file, or what of it: a hunk, some lines), an agent at work there
   // in the same question
   const revertOk = async (w: WorkspaceView, file: string, part?: string, uncommitted?: boolean) => {
@@ -43,7 +44,23 @@ export function panelApisOf(r: PanelApisIn) {
     return ask(part ? `Revert ${part} in ${name}?` : `Revert ${name}?`, { text: [`Back to how ${part ? 'it is' : 'the file is'} ${uncommitted ? 'in the last commit' : `on ${w.base ?? 'the base'}`}${part ? '' : ': every change in it goes'}. Nothing is committed; Undo is in the toast.`, warn].filter(Boolean).join(' '), ok: 'Revert', danger: true })
   }
   const redo = (w: WorkspaceView, id: string, then?: () => void) => call('hunkRedo', { ws: w.id, id }).then(() => (then?.(), done('Back as it was')), () => {})
+  // F44: the workspace's agent tab that's open, else its newest: a PR artifact's draft goes in its box, after a blank line
+  // when it holds some already; the tab shown, nothing sent
+  const artDraft = (w: WorkspaceView): PanelApi['artDraft'] => {
+    const ag = view?.tabs.filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited') ?? []
+    const t = ag.find(x => x.id === tabByWs[w.id]) ?? ag.at(-1)
+    return {
+      ...(t && { to: t.name }),
+      put: async text => {
+        if (!t) throw new Error('No agent here: start one first')
+        await draftAppend(t.id, text, (id, x) => api.call('tabDraft', { tab: id, ...(x !== undefined && { text: x }) }))
+        selectTab(t.id)
+        toast(`Draft in ${t.name}: read it, then send`)
+      },
+    }
+  }
   const panelApi = (w: WorkspaceView): PanelApi => ({
+    artDraft: artDraft(w),
     files: o => api.call<FileList>('files', { ws: w.id, ...o }),
     ...(w.annotAt && { annots: () => api.call<Annotations>('widgetAnnotations', { ws: w.id }), annotAt: w.annotAt }),
     newFile: (path, dir) => api.call<{ path: string }>('fileNew', { ws: w.id, path, dir }).then(r => r.path),

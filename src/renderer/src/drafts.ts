@@ -58,6 +58,18 @@ export async function putBack(was: Kept[], box: { taken: (d: Kept) => Promise<bo
     }
   return left
 }
+// F44: text added to a tab's draft (this window's copy, else the daemon's), after a blank line when it holds some: kept
+// now, and its box if drawn takes the whole (put: over what it shows, which is that same draft)
+export async function draftAppend(id: string, text: string, save: (tab: string, text?: string) => Promise<unknown>) {
+  const was = drafts.get(id) ?? ((await save(id)) as { text?: string } | undefined)?.text ?? ''
+  const whole = was.trim() ? `${was.replace(/\s+$/, '')}\n\n${text}` : text
+  clearTimeout(draftsDue.get(id)?.at)
+  draftsDue.delete(id)
+  drafts.set(id, whole)
+  await save(id, whole)
+  globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from: '', to: id, text: whole, put: true } }))
+  return whole
+}
 // a tab's, in this window's box too, if drawn (as carryDraft's to)
 export function setDraft(id: string, text: string) {
   drafts.set(id, text)
