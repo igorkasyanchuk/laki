@@ -646,10 +646,11 @@ export function Pages({ app }: { app: AppCtx }) {
               const prompt = withImages(t.text, (t.images ?? []).map(path => ({ path })))
               return call('wsNew', { project: t.project, prompt, place: 'top', ...(plain && { local: true, another: true, name: nameOf(t.text) }) }).then(() => call('todoRm', { id: t.id }))
             },
-            add: (project, text, images) => call('todoAdd', { project, text, images }),
+            add: (project, text, images, id) => call('todoAdd', { project, text, images, ...(id && { id }) }),
             saveImage: (data, ext) => api.call<string>('imageSave', { data, ext }),
             saveFile: (data, name) => api.call<string>('fileSave', { data, name }),
             rm: id => call('todoRm', { id }),
+            toast: (text, undo, label) => toast(text, undo, label),
             menu: (e, w) =>
               openMenu(e, [
                 { label: 'Open', icon: 'arrowRight', key: 'o', run: () => (setWsId(w.id), setDialog(null)) },

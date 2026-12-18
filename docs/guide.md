@@ -1151,7 +1151,8 @@ something or starts again (*Not waiting any more* ends it sooner). Its ⋯ › *
 hours*, *12 hours*, *Until it asks*) takes a workspace out of the sidebar and its counts, folded under *Hidden (n)* at
 the bottom, never archived (its agents go on); it's back once its time passes or one of its agents asks you something
 (*Show in the sidebar* sooner). *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
-column) starts a workspace on it with the default agent, and the to-do goes.
+column) starts a workspace on it with the default agent, and the to-do goes. Its trash deletes it, with 8 seconds to *Undo*
+(it comes back as it was, pictures and files too).
 
 The Board's head switches its look (kept as you leave it): *Board* (the columns), *Map* and *Village* (*Agent map* in
 ⌘K opens the map). **Map** draws every open workspace as a live picture: each project a sun, each workspace a planet

@@ -34,14 +34,15 @@ import { safeOn, safeSeen } from './safe.ts'
 // ---------- the board's to-dos (Board.tsx): prompts waiting for a workspace; starting one is wsNew, then todoRm
 
 // images: pasted ones and attached files, imageSave's and fileSave's paths (only those: their paths go into the prompt),
-// kept by imagesTidy while it waits
-export function todoAdd(o: { project: string; text: string; images?: string[] }) {
+// kept by imagesTidy while it waits. id: R79: the Board's Undo of a delete puts it back as it was (one taken: a new id)
+export function todoAdd(o: { project: string; text: string; images?: string[]; id?: unknown }) {
   const p = findProject(o.project)
   const text = String(o.text ?? '').trim()
   const kept = [join(dir, 'images') + sep, join(dir, 'files') + sep]
   const images = (Array.isArray(o.images) ? o.images : []).filter((x): x is string => typeof x === 'string' && kept.some(k => resolve(x).startsWith(k)) && existsSync(x)).slice(0, 10)
   if (!text && !images.length) throw new Error('a to-do needs its text')
-  const t: Todo = { id: randomUUID().slice(0, 8), project: p.id, text, at: clock(), ...(images.length && { images }) }
+  const id = typeof o.id === 'string' && /^[\w-]{1,16}$/.test(o.id) && !state.todos!.some(t => t.id === o.id) ? o.id : randomUUID().slice(0, 8)
+  const t: Todo = { id, project: p.id, text, at: clock(), ...(images.length && { images }) }
   state.todos!.push(t)
   save()
   changed()

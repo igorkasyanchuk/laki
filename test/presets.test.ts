@@ -204,6 +204,12 @@ test('a model and effort go into the agent\'s flags (a wrong one makes nothing);
   const img = await rig.rpc('imageSave', { data: Buffer.from('png').toString('base64'), ext: 'png' })
   const shot = await rig.rpc('todoAdd', { project: p.id, text: '', images: [img, '/etc/passwd', `${img}/../../state.json`, 7] })
   assert.deepEqual(shot.images, [img])
+  // R79: the Board's Undo of a delete: back as it was, its id too; an id taken, or not an id: a new one
+  await rig.rpc('todoRm', { id: shot.id })
+  const again = await rig.rpc('todoAdd', { project: p.id, text: shot.text, images: shot.images, id: shot.id })
+  assert.deepEqual([again.id, again.text, again.images], [shot.id, '', [img]])
+  assert.notEqual((await rig.rpc('todoAdd', { project: p.id, text: 'twin', id: shot.id })).id, shot.id, 'taken: a new id')
+  assert.match((await rig.rpc('todoAdd', { project: p.id, text: 'odd', id: '../x' })).id, /^[0-9a-f]{8}$/)
   // a waiting to-do's image outlives imageDays (the tidy at each imageSave); one no to-do holds goes
   const then = Date.now() - 400 * 86400e3
   const old = (n: string) => join(rig.data, 'images', `${then}-${n}.png`)

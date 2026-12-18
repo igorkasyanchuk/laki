@@ -22,10 +22,11 @@ import './pagetitle.css'
 export type BoardApi = {
   open: (ws: string, from?: HTMLElement) => void // from: the card clicked (it grows into the workspace: ui.tsx cardMorph)
   start: (t: Todo) => Promise<unknown>
-  add: (project: string, text: string, images: string[]) => Promise<unknown>
+  add: (project: string, text: string, images: string[], id?: string) => Promise<unknown> // id: Undo's, the deleted one's
   saveImage: (base64: string, ext: string) => Promise<string> // imageSave: the saved file's path
   saveFile: (base64: string, name: string) => Promise<string> // fileSave: another file's
   rm: (id: string) => Promise<unknown>
+  toast: (text: string, undo?: () => void, label?: string) => void // R79: a delete's, with Undo
   menu: (e: MouseEvent, w: WorkspaceView) => void // a card's: open, archive, delete
   archiveAll: (e: MouseEvent, ws: WorkspaceView[]) => void // Done's ⋯: the merged ones
   merge: (w: WorkspaceView) => boolean // its project lets the app merge (nextStep's)
@@ -71,7 +72,18 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
     })
   const board = useRef<HTMLDivElement>(null)
   useFlipXY(board, look === 'board' ? cards.map(c => `${c.col} ${c.w.id}`).join() : '') // V24: a card that goes to another column flies there
-  const todos = view.todos ?? []
+  const [gone, setGone] = useState<string[]>([]) // R79: deleted here, hidden before the view says so
+  const todos = (view.todos ?? []).filter(t => !gone.includes(t.id))
+  const back = (id: string) => setGone(g => g.filter(x => x !== id))
+  // R79: trash: gone at once, deleted, then 8 s to Undo (it comes back as it was: its text, its pictures and files, its id)
+  const trash = (t: Todo) => {
+    setGone(g => [...g, t.id])
+    // a refusal: the app's own toast says why (Dialogs' call)
+    api.rm(t.id).then(
+      () => api.toast('To-do deleted', () => void api.add(t.project, t.text, t.images ?? [], t.id).then(() => back(t.id), () => back(t.id)), 'Undo'),
+      () => back(t.id),
+    )
+  }
   const start = (t: Todo) => {
     if (starting.includes(t.id)) return
     setStarting(s => [...s, t.id])
@@ -129,7 +141,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                   <span className="muted small">Starting…</span>
                 ) : (
                   <>
-                    <IconButton icon="trash" title="Delete" onClick={() => api.rm(t.id).catch(() => {})} />
+                    <IconButton icon="trash" title="Delete" onClick={() => trash(t)} />
                     <IconButton icon="run" title={`Start: a new workspace with ${view.settings.agent || 'claude'} on it`} onClick={() => start(t)} />
                   </>
                 )}

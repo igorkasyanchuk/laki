@@ -88,7 +88,7 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   race in its order; none: last, as the CLI's and scheduled runs are);
 - the board's to-dos (`state.todos`, `view.todos`; a project's go with it): `todoAdd` (`project`, `text`, `images`:
   `imageSave`'s and `fileSave`'s paths only, 10 at most, after the text in the prompt as it starts; the board's `Thumbs`,
-  a file's `FileChip`), `todoRm`;
+  a file's `FileChip`; `id`: R79, the Board's Undo of a delete puts it back with its id, unless taken), `todoRm`;
 - `noticeShow` (as `alertShow`, and `to`: a tab, `@name` or `<workspace>[/<tab>]`, a workspace without an agent the
   workspace; not refused with no app connected): `laki notice`'s card in the app's windows (the `notice` event, with
   `to: { ws, tab?, name }`), kept until answered or closed and sent to each window as it connects; `alertAnswer` answers
