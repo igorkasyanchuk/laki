@@ -1,0 +1,473 @@
+{
+ "date": "2026-12-18",
+ "source": "https://models.dev/api.json",
+ "models": {
+  "claude-fable-5": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-fable-5-1": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-fable-5-2": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-haiku-4-5": {
+   "ctx": 200000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-haiku-4-5-20251001": {
+   "ctx": 200000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-haiku-5-5": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-opus-4-5": {
+   "ctx": 200000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-opus-4-5-20251101": {
+   "ctx": 200000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-opus-4-6": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-opus-4-7": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-opus-4-8": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-opus-5": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-opus-5-5": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-sonnet-4-6": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-sonnet-5": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "claude-sonnet-5-5": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-2.5-flash": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-2.5-flash-lite": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-2.5-pro": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3-flash-preview": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.1-flash-lite": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.1-pro-preview": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.1-pro-preview-customtools": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.5-flash": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.5-flash-lite": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.6-flash": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.7-flash": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-3.8-flash": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-4-argon": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-4-carbon": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-4-hydrogen": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-4-neon": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-flash-latest": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-flash-lite-latest": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-helium": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "gemini-pro-latest": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4-32b-0414-128k": {
+   "ctx": 128000,
+   "tools": true
+  },
+  "glm-4.5": {
+   "ctx": 131072,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.5-air": {
+   "ctx": 131072,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.5-flash": {
+   "ctx": 131072,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.5v": {
+   "ctx": 64000,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.6": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.6v": {
+   "ctx": 131072,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.6v-flash": {
+   "ctx": 131072,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.7": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.7-flash": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-4.7-flashx": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5-turbo": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5.1": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5.2": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5.3": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5.3-flash": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5.3-flashx": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5.3-flashx-legal": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5.4": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "glm-5v-turbo": {
+   "ctx": 202752,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.1": {
+   "ctx": 400000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.2": {
+   "ctx": 400000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.2-pro": {
+   "ctx": 400000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.3-codex": {
+   "ctx": 400000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.4": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.4-mini": {
+   "ctx": 400000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.4-nano": {
+   "ctx": 400000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.4-pro": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.5": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.5-pro": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.6": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.6-luna": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.6-sol": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "gpt-5.6-terra": {
+   "ctx": 1050000,
+   "reasoning": true,
+   "tools": true
+  },
+  "grok-4.20-0309-non-reasoning": {
+   "ctx": 1000000,
+   "tools": true
+  },
+  "grok-4.20-0309-reasoning": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "grok-4.20-multi-agent-0309": {
+   "ctx": 1000000,
+   "reasoning": true
+  },
+  "grok-4.3": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "grok-4.5": {
+   "ctx": 500000,
+   "reasoning": true,
+   "tools": true
+  },
+  "grok-4.6": {
+   "ctx": 500000,
+   "reasoning": true,
+   "tools": true
+  },
+  "grok-4.7": {
+   "ctx": 500000,
+   "reasoning": true,
+   "tools": true
+  },
+  "kimi-k2.6": {
+   "ctx": 262144,
+   "reasoning": true,
+   "tools": true
+  },
+  "kimi-k2.7-code": {
+   "ctx": 262144,
+   "reasoning": true,
+   "tools": true
+  },
+  "kimi-k2.7-code-highspeed": {
+   "ctx": 262144,
+   "reasoning": true,
+   "tools": true
+  },
+  "kimi-k3": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "kimi-k3.1-pro": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "kimi-k3.1-pro-highspeed": {
+   "ctx": 1048576,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M2": {
+   "ctx": 204800,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M2.1": {
+   "ctx": 204800,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M2.5": {
+   "ctx": 204800,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M2.5-highspeed": {
+   "ctx": 204800,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M2.7": {
+   "ctx": 204800,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M2.7-highspeed": {
+   "ctx": 204800,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M3": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M3.1-Flash": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M4": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  },
+  "MiniMax-M4-Highspeed": {
+   "ctx": 1000000,
+   "reasoning": true,
+   "tools": true
+  }
+ }
+}

@@ -101,6 +101,7 @@ These appear in Laki's source as links you click, text shown to you, samples or 
   `raw.githubusercontent.com` (the widget schema's address for editors), `tailscale.com` (its download page),
   `docs.claude.com`, `claude.ai`, `antigravity.google`, `opencode.ai`, `cursor.com`, `docs.github.com` (an agent's install command and docs, shown for you to run),
   `www.youtube.com`, `youtu.be` (forms of a video's address), `openfontlicense.org` (the fonts' licence).
+- `models.dev`: the source named in `src/shared/models.json`, a list of models' context windows made by hand before a release (`npm run prices`); the app reads the copy it ships with.
 - `dev.laki.app`: only a name in the Referer header YouTube's embed asks of apps; nothing is sent to it.
 - Push formats' placeholders in Settings: `ntfy.sh`, `hooks.slack.com`, `example.com`.
 - `t.me`: Settings › Telegram's link to @BotFather and the pairing link (its QR), opened by you, in Telegram.

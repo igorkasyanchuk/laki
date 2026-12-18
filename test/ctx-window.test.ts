@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ctxWindow } from '../src/shared/ctxWindow.ts'
+import MODELS from '../src/shared/models.json' with { type: 'json' }
+import { modelsOf } from '../scripts/prices.ts'
 
 test('ctxWindow: [1m] and 1M, a size its name says, by family, else 200k', () => {
   for (const [m, n] of [
@@ -19,4 +21,16 @@ test('ctxWindow: [1m] and 1M, a size its name says, by family, else 200k', () =>
     ['x-ai/grok-4.1-fast', 2e6],
   ] as const)
     assert.equal(ctxWindow(m), n, m)
+})
+
+test("ctxWindow (C3): models.dev's snapshot by its id, or without a provider's prefix; one it lacks, by its name", () => {
+  const [id, row] = Object.entries(MODELS.models as Record<string, { ctx: number }>).find(([, r]) => r.ctx !== 200e3)!
+  assert.equal(ctxWindow(id), row.ctx, id)
+  assert.equal(ctxWindow(`openrouter/${id}`), row.ctx, 'a provider prefix dropped')
+  assert.ok(/^\d{4}-\d\d-\d\d$/.test(MODELS.date), 'dated')
+  assert.equal(ctxWindow('nobody/made-up-model-64k'), 64e3, 'unknown: the name rules')
+  assert.equal(ctxWindow('made-up-model'), 200e3)
+  // the script: a first party's chat model with a window, kept ids only, the first owner's row
+  const dev = { anthropic: { models: { 'claude-x-1': { limit: { context: 1e6 }, reasoning: true, tool_call: true }, 'claude-emb': { type: 'embedding', limit: { context: 8e3 } }, 'other-1': { limit: { context: 5 } } } }, someone: { models: { 'claude-y': { limit: { context: 9 } } } } }
+  assert.deepEqual(modelsOf(dev, '2026-12-18').models, { 'claude-x-1': { ctx: 1e6, reasoning: true, tools: true } })
 })

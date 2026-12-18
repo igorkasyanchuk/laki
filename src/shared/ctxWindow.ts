@@ -1,7 +1,15 @@
-// R17: a model's context window by its name, for a bot's Fresh chat at its % (botWork.ts botRotate): a [1m] or 1M one,
-// a size its name says (an endpoint's or a local model's: …-32k, :128k), gemini's and gpt-4.1's 1M, grok-4-fast's 2M,
-// grok's 256k, gpt-5's and codex's 400k, else 200k (claude's, the default). ponytail: by its name, not a provider's list
+// R17: a model's context window, for a bot's Fresh chat at its % (botWork.ts botRotate). C3: models.dev's (models.json,
+// npm run prices: dated, never fetched by the app) by its id, else that id without a provider's prefix (openrouter's
+// anthropic/…); then by its name: a [1m] or 1M one, a size its name says (an endpoint's or a local model's: …-32k,
+// :128k), gemini's and gpt-4.1's 1M, grok-4-fast's 2M, grok's 256k, gpt-5's and codex's 400k, else 200k (claude's)
+import MODELS from './models.json' with { type: 'json' }
+
+const TABLE = MODELS.models as Record<string, { ctx: number }>
+const known = (id: string) => (Object.hasOwn(TABLE, id) ? TABLE[id].ctx : undefined)
+export const modelsDate = (): string => MODELS.date
 export function ctxWindow(model = ''): number {
+  const own = known(model) ?? known(model.slice(model.lastIndexOf('/') + 1))
+  if (own) return own
   const m = model.toLowerCase()
   if (/\[1m\]|(^|[-_:/.])1m($|[-_:/.])/.test(m)) return 1e6
   const k = /(?:^|[-_:/.])(\d{2,4})k(?:$|[-_:/.])/.exec(m)
