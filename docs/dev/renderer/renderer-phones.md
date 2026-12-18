@@ -184,6 +184,10 @@
     `html[data-glide]` for 350 ms and styles.css gives the sized elements a `--t-spring-soft` transition then (Motion:
     Off and Reduce motion: nil, the snap stays). `snapStart` (pointer down) forgets the last drag's point. Arrow keys
     (Edge) move without a snap; Enter and a double-click still reset.
+- B19, the menu bar's title beside its icon (shared/tray.ts `trayTitle`, main's menu.ts `setTitle`): someone waits or is
+  blocked, the count and `!` as before; else one agent alone at work (`stateOf`'s `who`, its tab's name; none in
+  Recording mode), that name cut at 12 and the Dock bar's percent (`dockProgress`) when it's known; two or more, `n
+  working`. Words only: the icon stays a template image, a click opens the Inbox as ever.
 - **`annotate.ts`** (`annotate.html`, electron-vite's second renderer entry): the menu bar screenshot's editor, a
   window main keeps on top (`annotate()` in main, `bridge.annotate`): crop, arrow, text, rectangle, pen, six colors,
   ⌘Z, a note; *Add to prompt* sends the PNG and note to main (only from that window), which sends `shot` (png, note)

@@ -400,3 +400,18 @@ test('B16: an agent’s windows that wait are counted; one Recording mode hides,
   const v = { ...view([tab({ status: 'running' })], [{ id: 'w1' }, { id: 'quiet', muted: true }]), popups: [p('a', { ws: 'w1' }), p('b'), p('c', { hid: true }), p('d', { ws: 'quiet' })] }
   assert.deepEqual(stateOf(v as never, 5), { state: 'waiting', needs: 2, working: 1, blocked: 0 })
 })
+
+// B19: the title beside the icon: someone waiting, its count as before; one agent working alone, its tab's name (cut
+// at 12) and the Dock bar's percent when known; two or more, "2 working"; nobody, nothing
+test('B19: trayTitle: waiting keeps the count; one working, its name and percent; two, a count; none, empty', () => {
+  assert.equal(trayTitle({ needs: 2, blocked: 0, working: 1, who: 'fix-cart' }), '2', 'someone waits: the count')
+  assert.equal(trayTitle({ needs: 0, blocked: 0, working: 1, who: 'fix-cart-total-now' }), 'fix-cart-to…')
+  assert.equal(trayTitle({ needs: 0, blocked: 0, working: 1, who: 'ship', progress: 0.42 }), 'ship 42%')
+  assert.equal(trayTitle({ needs: 0, blocked: 0, working: 1, who: 'ship', progress: 2 }), 'ship', 'unknown: no percent')
+  assert.equal(trayTitle({ needs: 0, blocked: 0, working: 2, who: 'x' }), '2 working')
+  assert.equal(trayTitle({ needs: 0, blocked: 0, working: 0 }), '')
+  const t = (id: string, status: string) => ({ id, name: id, workspace: 'w', kind: 'agent', status, done: false }) as never
+  const one = stateOf({ tabs: [t('fix-cart', 'running'), t('idle', 'idle')], workspaces: [{ id: 'w' }] as never })
+  assert.deepEqual([one.state, one.who], ['working', 'fix-cart'])
+  assert.equal(stateOf({ tabs: [t('a', 'running'), t('b', 'running')], workspaces: [{ id: 'w' }] as never }).who, undefined)
+})

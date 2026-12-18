@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The menu bar says who is working when nobody waits for you: its name and percent, or 2 working.
 - The same safe ask from several agents (npm test in four workspaces) is one push on your phone, Telegram or Slack; one tap answers them all.
 - Before New workspace starts an agent, an MCP server run as npx -y with no version, or one whose command changed, is shown once to confirm.
 - New workspace's Council: two other profiles of yours read the task, read-only, and say what they agree with, doubt and would change.

@@ -182,7 +182,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
   if (!on) return void (tray?.destroy(), (tray = null), (lastTrayIcon = ''), (lastTrayTitle = lastTrayTip = undefined), (lastTrayMenuKey = ''), (lastTrayCtx = undefined), inboxHide())
   const num = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0)
   quietUntil = num(st?.quiet) // sent with Show state off too (no state then)
-  const info = st && TRAY_STATES.includes(st.state as TrayState) ? { state: st.state as TrayState, needs: num(n), working: num(st.working), blocked: num(st.blocked), ...(num(st.thinking) > 0 && { thinking: num(st.thinking) }), quiet: quietUntil } : undefined
+  const info = st && TRAY_STATES.includes(st.state as TrayState) ? { state: st.state as TrayState, needs: num(n), working: num(st.working), blocked: num(st.blocked), ...(num(st.thinking) > 0 && { thinking: num(st.thinking) }), ...(typeof st.who === 'string' && st.who && { who: st.who.slice(0, 80) }), quiet: quietUntil } : undefined
   trayNow = info?.state
   const qOn = quietOn()
   if (!tray) {
@@ -200,7 +200,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
     lastTrayIcon = iconKey
     tray.setImage(trayIcon(info?.state, qOn))
   }
-  const title = info ? trayTitle(info) : count
+  const title = info ? trayTitle({ ...info, progress: p }) : count // B19: one working, its name (and the Dock bar's percent)
   if (title !== lastTrayTitle) {
     lastTrayTitle = title
     tray.setTitle(title, { fontType: 'monospacedDigit' })

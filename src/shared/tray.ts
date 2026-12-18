@@ -12,7 +12,7 @@ import type { RiskLine } from './walk.ts'
 
 export const TRAY_STATES = ['idle', 'working', 'waiting', 'blocked'] as const
 export type TrayState = (typeof TRAY_STATES)[number]
-export type TrayInfo = { state: TrayState; needs: number; working: number; blocked: number; thinking?: number /* B15: of those working, the ones that think (no tool runs): never what */; quiet?: number /* U8: quiet until (ms) */ }
+export type TrayInfo = { who?: string /* B19: the one agent working's tab name, when one alone is */; state: TrayState; needs: number; working: number; blocked: number; thinking?: number /* B15: of those working, the ones that think (no tool runs): never what */; quiet?: number /* U8: quiet until (ms) */ }
 
 // the agents' tabs of workspaces you hear from (muted and archived ones aside, as the Dock's count): blocked (one at its
 // plan limit, or a turn ended on an error) over waiting (one needs you: asks, a secret, finished unseen) over working (one
@@ -25,7 +25,8 @@ export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
   const working = agents.filter(t => t.status === 'running').length
   const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed).length
   const thinking = agents.filter(t => t.status === 'running' && t.phase === 'thinking').length // its picture stays working's: a template image has four
-  return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked, ...(thinking && { thinking }) }
+  const who = working === 1 ? agents.find(t => t.status === 'running')?.name : undefined
+  return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked, ...(thinking && { thinking }), ...(who && { who }) }
 }
 
 // U15: the Dock icon's progress bar (main's setProgressBar, sent with the badge): a Ship at work (its tab: laki
@@ -87,8 +88,18 @@ export function quietSummary(rows: Pick<DigestRow, 'kind' | 'text'>[]) {
   const parts = [wait && `${wait} agent${wait === 1 ? ' is' : 's are'} waiting`, done && `${done} finished`, fail && `${fail} check${fail === 1 ? '' : 's'} failed`, pr && `${pr} PR${pr === 1 ? '' : 's'} moved`].filter(Boolean)
   return parts.length ? `While it was quiet: ${parts.join(', ')}` : ''
 }
-// its title beside the icon: the count of those that need you, with ! when one is blocked
-export const trayTitle = (i: Pick<TrayInfo, 'needs' | 'blocked'>) => `${i.needs || ''}${i.blocked ? '!' : ''}`
+// its title beside the icon: the count of those that need you, with ! when one is blocked; B19: none need you and one
+// works: its tab's name (12 letters), with the Dock bar's percent when it's known (progress 0 to 1); more: "2 working".
+// Words only: the icon stays a template image macOS tints
+const TITLE_NAME = 12
+export const trayTitle = (i: Pick<TrayInfo, 'needs' | 'blocked'> & Partial<Pick<TrayInfo, 'working' | 'who'>> & { progress?: number }) => {
+  if (i.needs || i.blocked) return `${i.needs || ''}${i.blocked ? '!' : ''}`
+  if ((i.working ?? 0) > 1) return `${i.working} working`
+  if (i.working !== 1 || !i.who?.trim()) return ''
+  const name = (w => (w.length > TITLE_NAME ? `${w.slice(0, TITLE_NAME - 1)}…` : w))(i.who.replace(/\s+/g, ' ').trim())
+  const p = i.progress
+  return typeof p === 'number' && p >= 0 && p <= 1 ? `${name} ${Math.round(p * 100)}%` : name
+}
 
 // Laki's mark (a chevron and a dot) at 32×32 (@2x), BGRA, black with its alpha antialiased from a distance field:
 // waiting the filled mark (as it always was), idle its outline, working the outline and a dot under it, blocked the

@@ -709,7 +709,7 @@ export function App() {
   const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}agents spent $${view.burn.usd.toFixed(2)} in 10 minutes${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
-  const trayInfo = view && view.settings.trayState !== false ? stateOf(view) : undefined
+  const trayInfo = view && view.settings.trayState !== false ? (i => (view.settings.recording ? { ...i, who: undefined } : i))(stateOf(view)) : undefined // B19: Recording mode: no tab's name beside the icon
   const trayQuiet = view?.dnd?.until // U8: quiet: the picture slashed, the menu's End Quiet (with Show state off too)
   // blocked by a plan limit: drawn again as the soonest one resets (nothing else may change the view then)
   const [, trayTick] = useState(0)
@@ -724,7 +724,7 @@ export function App() {
   const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden, plainCards(view.settings)) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
   // the Inbox's Today line (costs on, not in Recording mode): its click opens Usage
   const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }) } : undefined // quiet: its Quiet buttons'
-  const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, view?.settings.broadcast, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked, trayInfo.thinking], trayQuiet, dockBar, inboxItems, inboxSum])
+  const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, view?.settings.broadcast, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked, trayInfo.thinking, trayInfo.who], trayQuiet, dockBar, inboxItems, inboxSum])
   // Handoff: remote access's address while it runs, with Settings' switch on (main offers only a lasting https one)
   const rem = view?.remote
   useEffect(() => bridge?.handoff?.(view?.settings.remoteHandoff && rem?.url ? { url: rem.url, via: rem.via, host: rem.host } : null), [view?.settings.remoteHandoff, rem?.url, rem?.via, rem?.host])
