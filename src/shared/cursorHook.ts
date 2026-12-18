@@ -33,7 +33,7 @@ export function cursorHook(p: Record<string, unknown>, tail = ''): { state: stri
     case 'sessionStart':
       return { state: 'start', payload: base }
     case 'beforeSubmitPrompt':
-      return { state: 'running', payload: { ...base, hook_event_name: 'UserPromptSubmit', ...(typeof p.prompt === 'string' && { prompt: p.prompt }) } }
+      return { state: 'running', payload: { ...base, hook_event_name: 'UserPromptSubmit', ...(typeof p.prompt === 'string' && { prompt: p.prompt }), ...(Array.isArray(p.attachments) && { attachments: p.attachments.slice(0, 20) }) } } // C12: its files, paths only
     case 'stop': {
       // this turn's end only: one after its prompt's row (Cursor may call the hook before it writes it: then its status)
       const rs = rows(tail)

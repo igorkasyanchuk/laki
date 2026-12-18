@@ -682,7 +682,7 @@ const api = {
   voiceLiveChunk: (p: In<typeof voiceLiveChunk>) => voiceLiveChunk(p), // B5: Cloud live: a piece of what you say → its words; end: the one under way called off
   voiceSpend: () => voiceSpend(), // B5: Settings › Voice: the last 30 days' minutes and dollars
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
-  send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string; model?: unknown; effort?: unknown; keep?: unknown }) => {
+  send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string; model?: unknown; effort?: unknown; keep?: unknown; attached?: unknown }) => {
     stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
@@ -690,6 +690,7 @@ const api = {
     agentSend(p)
     await crossAsk(p, 'send')
     if (!p.byBot || core.resolveTarget(p.target).byBot !== p.byBot) core.touched(p.target, p.from) // A41: not by its own bot
+    if (p.attached !== undefined && !p.from) core.filesSent(core.resolveTarget(p.target).id, p.attached) // C12: the pictures Laki's box kept, its next turn's (not files: a bot's, call()'s)
     const go = () => (mode ? core.sendMode(p, mode) : core.send(p))
     return p.model !== undefined || p.effort !== undefined ? sendWith(p, go) : go() // U66: another model or effort for it
   },

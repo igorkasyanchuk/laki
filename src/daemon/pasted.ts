@@ -3,8 +3,8 @@
 // (test/docs.test.ts CORE_MAX); core re-exports them. In core's cycle: nothing here reads another module's binding as it
 // loads (test/load-order.test.ts)
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, extname, join } from 'node:path'
+import { mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { FILE_MAX, IMAGE_DAYS } from '../shared/types.ts'
 import { state } from './core.ts'
 import { dir } from './dir.ts'
@@ -85,4 +85,34 @@ export function fileSave(o: { name: string; data: string; ws?: string }) {
   const path = join(at, fileName(o.name))
   writeFileSync(path, buf, { mode: 0o600 })
   return path
+}
+
+// C12: the files a prompt came with, paths only (never their bytes): its hook payload's attachments (claude's or
+// cursor's: an object with a path, filePath or file_path, or a string) and what Laki's own prompt box sent with it (send's
+// files: the pictures it kept, filesSent, a minute at most), 10 at most, each by its real path inside its workspace, its
+// storage folder or the files Laki kept for it. The turn's askedFiles (core's runtime, the view's), till its next prompt
+const sent = new Map<string, { files: string[]; at: number }>()
+export function filesSent(tab: unknown, files: unknown) {
+  if (typeof tab !== 'string' || !Array.isArray(files)) return
+  const l = files.filter((f): f is string => typeof f === 'string' && f.length < 4096).slice(0, 10)
+  if (l.length) sent.set(tab, { files: l, at: Date.now() })
+}
+const realOr = (p: string) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return p
+  }
+}
+const inRoot = (root: string, p: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep)
+export function askedFiles(tab: { id: string; workspace: string }, pl: { attachments?: unknown }): string[] | undefined {
+  const mine = sent.get(tab.id)
+  sent.delete(tab.id)
+  const ws = state.workspaces.find(w => w.id === tab.workspace)
+  if (!ws || ws.host) return
+  const said = (Array.isArray(pl.attachments) ? pl.attachments : []).map(a => (typeof a === 'string' ? a : a && typeof a === 'object' ? ((a as Record<string, unknown>).path ?? (a as Record<string, unknown>).filePath ?? (a as Record<string, unknown>).file_path) : undefined))
+  const raw = [...said, ...(mine && Date.now() - mine.at < 60e3 ? mine.files : [])].filter((p): p is string => typeof p === 'string' && !!p.trim() && !p.includes('\0'))
+  const roots = [ws.path, ws.storage, keepIn('images', ws.id), keepIn('files', ws.id)].filter((r): r is string => !!r).map(realOr)
+  const ok = raw.map(p => resolve(ws.path, p)).filter(p => roots.some(r => inRoot(r, realOr(p))))
+  return ok.length ? [...new Set(ok)].slice(0, 10) : undefined
 }

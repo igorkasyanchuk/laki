@@ -139,9 +139,9 @@ import { cardOf } from './showCards.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
-export { fileSave, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
+export { fileSave, filesSent, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
 export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
-
+import { askedFiles } from './pasted.ts' // C12: a prompt's files, its turn's
 export { run, stopOf, toolStop } from './toolStop.ts' // a command here (execFile), ended by a Laki AI read tool's Stop
 
 export const statePath = join(dir, 'state.json')
@@ -233,7 +233,7 @@ priceYours.of = () => state.settings?.prices // your model prices (Settings › 
 export const sessions = new Map<string, Session>()
 export type Runtime = { staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; nudged?: number /* sent its open to-dos (nudge.ts), when */; nudgeTaken?: boolean; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
-  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */;
+  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */; askedFiles?: string[] /* C12: its turn's prompt's files (pasted.ts) */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
@@ -780,7 +780,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(wakeOffered(t.id) && { woke: true as const }), // a turn left quiet by the Mac's sleep: Continue offered (wakeOffer.ts)
     ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
     ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
-    ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }),
+    ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
     ...(looping && { loop: looping }),
     ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),
     // claude's permission mode, while it runs
@@ -3859,7 +3859,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         if (r.waitFrom !== undefined) (r.waited = (r.waited ?? 0) + Math.max(0, now - r.waitFrom)), (r.waitFrom = undefined) // an ask answered
       }
       if (pl.hook_event_name === 'UserPromptSubmit' && !nudgeTaken(r, pl.prompt)) { // Laki's nudge (nudge.ts): the same turn goes on
-        if (!late) (r.turnFrom = now), (r.waited = r.waitFrom = undefined), (r.firstAsk = typeof pl.prompt === 'string' ? pl.prompt.slice(0, 4000) : undefined) // a turn of its own (an Esc ended the last with no hook)
+        if (!late) (r.turnFrom = now), (r.waited = r.waitFrom = undefined), (r.firstAsk = typeof pl.prompt === 'string' ? pl.prompt.slice(0, 4000) : undefined), (r.askedFiles = askedFiles(tab, pl)) // a turn of its own (an Esc ended the last with no hook)
         if (r.contSent) r.contSent = false // the continue it was sent: still that turn's one
         else r.autoContinued = false
         titleFrom(tab, pl.prompt) // claude's

@@ -62,7 +62,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
-  id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string) => Promise<unknown>; answer: (tab: string, n: number,
+  id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; turnChips?: (tab: TabView,
@@ -305,7 +305,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const msg = withImages(withMentions(t, api.mentions?.(tab) ?? []), was) // a line for each @ it names
     const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
     if (turn) setTm({})
-    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...turn }) : api.send(tab.id, msg)).catch((e: Error) => (setText(t), setImgs(was), turn && setTm({ ...turn, open: true, err: e.message })))
+    const files = was.map(i => i.path) // C12: its turn's (askedFiles)
+    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).catch((e: Error) => (setText(t), setImgs(was), turn && setTm({ ...turn, open: true, err: e.message })))
   }
   // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
   // laki-send-next on the box (canceled: stay), the Send menu by api.next
@@ -1052,7 +1053,9 @@ function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
   return (
     <div className="rd-turn">
       <div className="rd-turn-head">
-        <span className="muted small">This turn</span>
+        <span className="muted small" data-tip={tab.askedFiles?.join('\n')}>
+          This turn{(n => (n ? `, asked with ${n} ${tab.askedFiles!.every(f => /\.(png|jpe?g|gif|webp)$/i.test(f)) ? `picture${n === 1 ? '' : 's'}` : `file${n === 1 ? '' : 's'}`}` : ''))(tab.askedFiles?.length ?? 0)}
+        </span>
         <button type="button" className="link" onClick={() => setOpen(o => !o)}>
           Edited {c.n} file{c.n === 1 ? '' : 's'}
         </button>
