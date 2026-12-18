@@ -2208,3 +2208,27 @@ test('ai: a 502 once, then an answer: two fetches; 502 every time: four fetches 
   await assert.rejects(rig.rpc('aiAsk', { text: 'again' }), /bad request/)
   assert.equal(or.hits.length, 8, 'a 400: never again')
 })
+
+// R74: at its rounds' ceiling, a summary of what it did and what's left (no tools), a Continue chip under it; a round's
+// reads at once (shared/batch.ts)
+test('ai: at its ceiling the turn ends with a summary and Continue, not an error; a round of reads runs them at once, a write alone', async t => {
+  const call = (id: string) => ({ id, type: 'function', function: { name: 'laki_state', arguments: '{}' } })
+  const or = await openrouter(t, [reply({ content: '', tool_calls: [call('a'), call('b')] }), reply({ content: '', tool_calls: [call('c')] }), reply({ content: '', tool_calls: [call('d')] }), reply({ content: 'Looked at the state 4 times; left: nothing changed yet.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { ai: { steps: 2 } })
+  assert.deepEqual(await rig.rpc('aiAsk', { text: 'keep looking' }), { text: 'Looked at the state 4 times; left: nothing changed yet.' })
+  const last = or.hits.at(-1)!.body
+  assert.equal(last.tool_choice, 'none', 'the summary round calls no tool')
+  assert.match(last.messages.at(-1).content, /Don't call a tool: say in a few short lines what you did and what is left/)
+  const chat = (await rig.rpc('aiState')).chat
+  assert.deepEqual(chat.at(-1).ask?.options, ['Continue'])
+  // the batching itself
+  const { inBatches } = await import('../src/shared/batch.ts')
+  const log: string[] = []
+  const run = async (c: { n: string; read: boolean }) => (log.push(`start ${c.n}`), await sleep(20), log.push(`end ${c.n}`), c.n)
+  const got = await inBatches([{ n: 'r1', read: true }, { n: 'r2', read: true }, { n: 'w', read: false }, { n: 'r3', read: true }], c => c.read, run)
+  assert.deepEqual(got, ['r1', 'r2', 'w', 'r3'], 'results in the calls\' order')
+  assert.deepEqual(log.slice(0, 2), ['start r1', 'start r2'], 'both reads start before either ends')
+  assert.deepEqual(log.slice(4), ['start w', 'end w', 'start r3', 'end r3'], 'a write alone, the read after it after it')
+})

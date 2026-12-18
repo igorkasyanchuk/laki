@@ -118,6 +118,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/diffPath.ts` | the new side's path of a `diff --git` line (`diffPath`): one with ` b/` in it, or one git quotes |
 | `src/shared/diffText.ts` | A35: a diff as `laki diff --stat` (`statText`) and `laki_diff` (`diffText`: whole up to 60 KB, else its files, then its start) say it |
 | `src/shared/prTemplate.ts` | Ship's PR body from the repo's own template (core.ts prTemplate finds it), pure: where each forge keeps it (the first that's there wins), the template without its HTML comments and with the summary under its first heading; Closes #n for a workspace's issue (`withCloses`, never twice: `closesSaid`; the sheet's untick: `withoutCloses`); commit trailers (`TRAILER`, five at most: `trailersOk`, projectSet's; `withTrailers` puts the ones a message lacks at its end) |
+| `src/shared/batch.ts` | R74: `inBatches`, one round's tool calls in order, a run of reads at once, a write alone |
 | `src/shared/models.json` | C3: models.dev's context windows, reasoning and tool calls by model id (`npm run prices`; dated): ctxWindow.ts reads it before its name rules |
 | `src/shared/prices.json` | the model price table (`npm run prices`, scripts/prices.ts; dated): meters.ts' cost, types.ts `PRICE_OWN` wins over a row |
 | `src/shared/proof.ts` | Proof facts in a PR's body (core.ts ship, the Ship sheet's "Add what Laki checked"): what the last Done check ran and saw, as Markdown under "## Checked by Laki": a line per script (its name, pass or fail, how long) |

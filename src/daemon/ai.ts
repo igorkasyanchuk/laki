@@ -51,6 +51,8 @@ import { widgetFormat } from '../shared/widgetGuide.ts'
 import { IMPROVE_MAX, IMPROVE_SYSTEM, improvedOf, treeOf } from '../shared/improve.ts'
 import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
+import { inBatches } from '../shared/batch.ts'
+import { retried } from './aiRetry.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
 import { botKeyDrop, botLaneEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
@@ -538,7 +540,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 // ---------- asking
 
-type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
+type Run = { cont?: true /* R74: it stopped at its rounds' ceiling: its summary gets a Continue chip */; text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
 type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string; signIn?: SignInWay /* how its claude signed in (claudeSignIn.ts) */ } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 const runOnce = (o: Opts) => (o.backend === 'claude' ? claude(o) : o.backend === 'codex' ? codex(o) : isAcp(o.backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
@@ -692,7 +694,9 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     call.ok = true
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
-    if (!t.asked && !(from && /^\s*nothing new\b/i.test(r.text))) say(t, 'ai', r.text || '(no answer)')
+    const said = !t.asked && !(from && /^\s*nothing new\b/i.test(r.text))
+    if (said) say(t, 'ai', r.text || '(no answer)')
+    if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'] }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
     if (bot && botThreadOf(t.id)) botLaneEnd(t.id, r.text, t.asked) // F16: a lane's Done: or ask, a line in the main chat
@@ -973,30 +977,6 @@ async function roundOf(res: Response, onText: (text: string) => void, alive: () 
 }
 // A7: no chunk for this long ends a round (a stream that goes on isn't cut off however long it takes)
 const QUIET_MS = Number(process.env.LAKI_AI_QUIET_MS) || 120_000
-// R73: a round that failed on the way (the network, a 429, a 5xx) is sent again, the same messages,
-// after its Retry-After (a minute at most) or 2, 4 and 8 s (LAKI_AI_RETRY_MS: tests'), 3 times at most; any other 4xx
-// and a streamed error never; a Stop ends the wait at once. say: the quiet line meanwhile
-type Failed = Error & { status?: number; retryAfter?: string; net?: true }
-const retryWaits = () => (process.env.LAKI_AI_RETRY_MS ?? '2000,4000,8000').split(',').map(Number).filter(n => n >= 0)
-const afterOf = (h?: string) => (h === undefined ? undefined : /^\d+$/.test(h.trim()) ? Number(h) * 1000 : (d => (Number.isFinite(d) ? Math.max(0, d - Date.now()) : undefined))(Date.parse(h)))
-async function retried<T>(f: () => Promise<T>, signal: AbortSignal, say: (k: number, n: number, why: string) => void): Promise<T> {
-  const waits = retryWaits()
-  for (let k = 0; ; k++) {
-    try {
-      return await f()
-    } catch (e) {
-      const x = e as Failed
-      if (signal.aborted || k >= waits.length || !(x.net || x.status === 429 || (x.status ?? 0) >= 500)) throw e
-      say(k + 1, waits.length, x.message)
-      const ms = Math.min(afterOf(x.retryAfter) ?? waits[k], 60_000)
-      await new Promise<void>((ok, no) => {
-        const t = setTimeout(ok, ms)
-        signal.addEventListener('abort', () => (clearTimeout(t), no(new Error('stopped'))), { once: true })
-      })
-    }
-  }
-}
-
 async function openrouter(o: Opts) {
   const s = state.settings?.ai ?? {}
   const at = target(o.backend) // OpenRouter, or Your endpoint (Telegram's may differ from the Mac's)
@@ -1069,12 +1049,23 @@ async function openrouter(o: Opts) {
     const m = j.message
     if (!m) throw new Error(`${at.name}: no answer`)
     if (!m.tool_calls?.length) return void (r.text = m.content ?? '')
-    if (i >= (s.steps || AI_STEPS)) throw new Error(`stopped after ${i} rounds of tools (Settings › AI › Steps)`)
+    if (i >= (s.steps || AI_STEPS)) {
+      // R74: at its ceiling, one more round with no tool (tool_choice none): what it did and what's left, its answer; a
+      // Continue chip under it (the turn's end) goes on from there
+      messages.push({ role: 'user', content: `You've used this turn's ${i} rounds of tools (Settings › AI › Steps). Don't call a tool: say in a few short lines what you did and what is left to do.` })
+      const sum = await retried(() => fetch(`${at.url}/chat/completions`, { method: 'POST', headers: headersOf(at), redirect: at.redirect, body: JSON.stringify({ model, messages, tools: fns, tool_choice: 'none', stream: true, ...(at.or ? { usage: { include: true } } : { stream_options: { include_usage: true } }) }), signal: o.signal }).then(res => roundOf(res, partial, () => {}, at.name)), o.signal, () => {})
+      r.in += sum.usage?.prompt_tokens ?? 0
+      r.out += sum.usage?.completion_tokens ?? 0
+      if (at.or) r.cost! += sum.usage?.cost ?? 0
+      r.cont = true
+      return void (r.text = sum.message?.content || `Stopped after ${i} rounds of tools (Settings › AI › Steps).`)
+    }
     messages.push(m) // as it came: a reasoning model's next request needs its reasoning_details
     if (m.content) say(o.t, 'ai', m.content)
     // Stop ends the ask at once, a tool under way too: the chat goes on without it; a read tool's commands and requests
     // end with it (runTool)
-    for (const c of m.tool_calls) {
+    // R74: a run of reads at once (shared/batch.ts), a write alone, in order
+    const results = await inBatches(m.tool_calls, c => list.find(x => x.name === c.function?.name)?.does === 'read', async c => {
       let args: unknown = {}
       try {
         args = JSON.parse(c.function?.arguments || '{}')
@@ -1082,8 +1073,9 @@ async function openrouter(o: Opts) {
       if (o.signal.aborted) throw new Error('stopped')
       r.calls++
       ran.push(c.function?.name ?? 'a tool')
-      messages.push({ role: 'tool', tool_call_id: c.id, content: await Promise.race([runTool(o.t, list, c.function?.name, args, o.signal), stopped]) })
-    }
+      return { role: 'tool', tool_call_id: c.id, content: await Promise.race([runTool(o.t, list, c.function?.name, args, o.signal), stopped]) }
+    })
+    messages.push(...results)
     if (o.t.asked) return void (r.text = '') // it asked the user: their pick goes on from here, as the next ask
     // laki_screenshot's pictures: a tool's result is text, so they follow as a message the model sees
     const pics = (o.t.shots?.splice(0) ?? []).flatMap(p => {

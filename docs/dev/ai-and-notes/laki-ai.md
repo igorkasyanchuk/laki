@@ -1,5 +1,10 @@
 ### Laki AI
 
+R74: at its rounds' ceiling (`settings.ai.steps`, `AI_STEPS`) one more round with `tool_choice: 'none'` and a line asking
+what it did and what is left: its answer is the turn's, with a *Continue* chip (an `ask` with that one option; its pick
+is the next message). A round's tool calls run by `shared/batch.ts` `inBatches`: a run of reads (`does: 'read'`) at once,
+a write alone in its place, the results in the calls' order.
+
 R73: a round of its tool loop that fails on the way (`retried`: the network, a 429, a 5xx, not a stream gone quiet
 past `QUIET_MS`; roundOf's error carries `status` and `retryAfter`) is sent again with the same messages after its Retry-After (a
 minute at most) or 2, 4 and 8 s (`LAKI_AI_RETRY_MS`), 3 times at most, a quiet partial line meanwhile (*… retry 2 of
