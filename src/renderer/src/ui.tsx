@@ -1870,6 +1870,29 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   )
 }
 if (typeof document !== 'undefined') document.documentElement?.addEventListener?.('pointerleave', () => (lit?.removeAttribute('data-lit'), (lit = null), (litRect = null))) // out of the window: none lit
+// V57: a Review diff or a dialog scrolling, in Frosted: its glass edge lit toward where it goes (--sheen: 1 down, -1 up),
+// out 180 ms after the last scroll (looks/frosted.css, the value on the spring of its @property). Never a terminal;
+// Motion: None and Reduce motion: none
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const was = new WeakMap<Element, number>()
+  const out = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
+  window.addEventListener(
+    'scroll',
+    e => {
+      const d = document.documentElement
+      const t = e.target instanceof HTMLElement ? e.target : null
+      if (!t || d.dataset.look !== 'frosted' || d.dataset.motion === 'none' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || t.closest('.xterm')) return
+      const el = t.closest<HTMLElement>('.fr-diff, .modal:not(.palette)')
+      if (!el) return
+      const dy = t.scrollTop - (was.get(t) ?? t.scrollTop)
+      was.set(t, t.scrollTop)
+      if (dy) el.style.setProperty('--sheen', dy > 0 ? '1' : '-1')
+      clearTimeout(out.get(el))
+      out.set(el, setTimeout(() => el.style.setProperty('--sheen', '0'), 180))
+    },
+    { capture: true, passive: true },
+  )
+}
 
 // U7: toasts lifted over a page's bottom composer (Bots' chat, Laki AI) while it's drawn: a ref for it, which sets
 // --toast-bottom on the root (its top's distance from the window's foot, and a gap) as it grows or the window resizes;

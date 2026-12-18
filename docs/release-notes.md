@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: a Review diff or a dialog lights its glass edge toward where you scroll, then fades.
 - ⌘K's picked row is a pill that slides to the next one as you move through the list.
 - A finished terminal command you jump to or point at gets a quiet frame around its output; a failed one keeps its red edge.
 - Review's file list has a small bar for each file's weight of change, green adds and red deletes.

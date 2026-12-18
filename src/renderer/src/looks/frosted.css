@@ -495,3 +495,15 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 [data-look='frosted'] :is(.desk-tile, .bot-page-card):not(.big) { border-radius: max(var(--r-xs), calc(var(--f-r) - 12px)); background: var(--f-fill-up); }
 [data-look='frosted'] :is(.desk-tile:not(.off, .dragging), .bot-page-card):not(.big) { border-color: transparent; box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] :is(.desk-tile, .bot-page-card):not(.big) { background: var(--panel); } }
+/* V57: a Review diff's or a dialog's glass edge lit toward where it scrolls (ui.tsx: --sheen 1 down, -1 up, 0 after
+   180 ms; registered, so it eases out): the diff's a 1px gradient line held to its top or bottom (sticky ::before and
+   ::after, no backdrop-filter), a dialog's rim masked to its 1px ring as the pointer's sheen is (Grain on: none). Never a terminal; Motion: None, Reduce motion: none */
+@property --sheen { syntax: '<number>'; inherits: false; initial-value: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none'])[data-look='frosted'] :is(.fr-diff, .modal) { transition: --sheen 0.18s var(--ease-out); }
+  html:not([data-motion='none'])[data-look='frosted'] .fr-diff::before, html:not([data-motion='none'])[data-look='frosted'] .fr-diff::after { content: ''; position: sticky; z-index: 3; display: block; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--accent) 55%, var(--f-hi)), transparent); }
+  html:not([data-motion='none'])[data-look='frosted'] .fr-diff::before { top: 0; margin-bottom: -1px; opacity: max(0, calc(var(--sheen) * -1)); }
+  html:not([data-motion='none'])[data-look='frosted'] .fr-diff::after { bottom: 0; margin-top: -1px; opacity: max(0, var(--sheen)); }
+  html:not([data-motion='none'], .grain)[data-look='frosted'] .modal:not(.palette) { position: relative; }
+  html:not([data-motion='none'], .grain)[data-look='frosted'] .modal:not(.palette)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: linear-gradient(to bottom, color-mix(in oklch, var(--accent) calc(max(0, var(--sheen) * -1) * 60%), transparent), transparent 35%, transparent 65%, color-mix(in oklch, var(--accent) calc(max(0, var(--sheen)) * 60%), transparent)); mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; } /* its ::after is Grain's when that's on: no sheen then */
+}

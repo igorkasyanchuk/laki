@@ -116,3 +116,9 @@ V56: ⌘K's pick slides too (slide.ts: `.palette-list` in `GROUP`; its rows sit 
 the list's `::before` is the pill (styles.css; Frosted's own glass pill, looks/frosted.css), on the spring, the row's
 own fill giving way to it. The filter changing the rows puts it back under the pick at once (or off, with none); the
 palette's height never animates. Motion: None and Reduce motion: no transition (styles.css' catch-all, `data-still`).
+
+V57: in Frosted, a Review diff (`.fr-diff`) or a dialog (`.modal`, not ⌘K) scrolling lights its glass edge toward where
+it goes: ui.tsx' one capture `scroll` listener sets `--sheen` (1 down, -1 up) on it and 0 180 ms after the last, an
+`@property` number so it eases out (looks/frosted.css); the diff's edge is a 1px gradient line, its sticky `::before`
+(top) and `::after` (bottom), a dialog's its rim masked to the 1px ring (`mask-composite: exclude`, the pointer sheen's
+way; Grain on: none, its `::after` is Grain's). No backdrop-filter; never a terminal; Motion: None and Reduce motion: none.
