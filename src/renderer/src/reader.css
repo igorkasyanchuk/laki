@@ -148,3 +148,9 @@
 .rd-tool-pic { padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); background: none; cursor: zoom-in; overflow: hidden; }
 .rd-tool-pic img { display: block; height: 120px; max-width: 240px; object-fit: contain; }
 .rd-tool-pic-wait { display: inline-block; width: 120px; height: 120px; }
+/* C13: extensions placed over the prompt box: a thin strip of labels and one-click buttons; none, no strip */
+.rd-ext { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-1); }
+.rd-ext-item { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-s); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); color: var(--muted); font-size: var(--fs-1); }
+button.rd-ext-item { cursor: pointer; }
+button.rd-ext-item:hover { color: var(--fg); }
+.rd-ext-item.bad, .rd-ext-item.t-bad { color: var(--error); } .rd-ext-item.t-good { color: var(--done); } .rd-ext-item.t-warn { color: var(--waiting); } .rd-ext-item.t-accent { color: var(--accent-ink, var(--accent)); } /* its data's tone, as a row's mark */

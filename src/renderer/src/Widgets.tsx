@@ -567,6 +567,32 @@ export function RowMarks({ widgets, ws, api }: { widgets: WidgetView[]; ws: stri
   )
 }
 
+// C13: place composer: a thin strip above the Reader's prompt box, a per-workspace one's there: its instance's badge or
+// label (else its own label or name), its click action as one button; never a page. None: no strip at all
+export const composerOn = (widgets: WidgetView[], ws: string) => widgets.filter(w => w.on && w.scope === 'workspace' && placesOf(w).includes('composer') && !w.inst?.[ws]?.hidden && (w.click || w.inst?.[ws]?.badge || w.inst?.[ws]?.label))
+export function ComposerMarks({ widgets, ws, api }: { widgets: WidgetView[]; ws: string; api: WidgetApi }) {
+  const on = composerOn(widgets, ws)
+  if (!on.length) return null
+  return (
+    <div className="rd-ext" role="toolbar" aria-label="Extensions">
+      {on.map(w => {
+        const i = w.inst?.[ws]
+        const text = i?.badge || i?.label || w.label || w.name
+        const tip = `${i?.tip ?? w.name}${i?.error ? ` · ${i.fail?.hint ?? i.error}` : ''}`
+        return w.click ? (
+          <button key={w.id} type="button" className={`rd-ext-item ${i && failed(i) ? 'bad' : i?.tone ? `t-${i.tone}` : ''}`} data-tip={tip} onClick={() => runClick(w, api, ws)}>
+            <Glyph w={w} size={12} /> {text}
+          </button>
+        ) : (
+          <span key={w.id} className={`rd-ext-item ${i && failed(i) ? 'bad' : i?.tone ? `t-${i.tone}` : ''}`} data-tip={tip}>
+            <Glyph w={w} size={12} /> {text}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 // a sidebar cell's width where an extension is previewed (Settings, its page, the UI kit): the grid's 4 across the
 // default 240 px sidebar
 export const CELL_W = 60

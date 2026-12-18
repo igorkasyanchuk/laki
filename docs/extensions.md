@@ -676,6 +676,7 @@ the daemon either way.
 | `panel` | a tab of the right panel (⌥⌘B), after Info, Files, Changes, Review and Preview | its full view, else its preview, the panel's width |
 | `row` | a mark on each workspace's row in the sidebar (per workspace only) | its `badge` (else `label`), its `tip` on hover, colored by its data's `tone` |
 | `turn` | a chip under each agent turn in the Reader and on Needs you's card (per workspace only) | its `label`, `badge` and `tip` from what its `turn.done` handler left, colored by `tone`; a click shows that turn's data |
+| `composer` | a thin strip above the Reader's prompt box (per workspace only) | its `badge` or `label` (else its name), `tip`, colored by `tone`; with a `click` action, one button that runs it; never a page. No extension there: no strip |
 | `none` | nowhere: it runs [in the background](#in-the-background-place-none) | none; with another place, that one wins |
 
 `widget.json`'s `place` is where it starts; the user moves it in its settings (Settings › Extensions › the extension ›

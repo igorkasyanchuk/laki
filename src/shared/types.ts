@@ -2209,7 +2209,7 @@ export type WidgetSize = 's' | 'm' | 'l'
 // right end), the rail (a button among its icons; without the rail, the sidebar's foot), the sidebar's foot (a button
 // beside Video, Meme and Timer) or the Desk (experimental: a page of tiles, each resized there). Any of them at once:
 // places (place is the first of them, for an older app)
-export const WIDGET_PLACES = ['side', 'top', 'status', 'rail', 'foot', 'more', 'desk', 'panel', 'row', 'turn', 'none'] as const // more: an item in the sidebar foot's ⋯ menu; panel: a right-panel tab; row: a mark on each workspace's row; turn: a chip under each agent turn its turn.done handler gave data for (both per workspace only); none: nowhere, it runs in the background (alone: with another place, that one)
+export const WIDGET_PLACES = ['side', 'top', 'status', 'rail', 'foot', 'more', 'desk', 'panel', 'row', 'turn', 'composer', 'none'] as const // more: an item in the sidebar foot's ⋯ menu; panel: a right-panel tab; row: a mark on each workspace's row; turn: a chip under each agent turn its turn.done handler gave data for; composer (C13): a strip above the Reader's prompt box, its label, badge or one action button, no page (all three per workspace only); none: nowhere, it runs in the background (alone: with another place, that one)
 // P5: a turn place's chip: what its turn.done handler left for that turn (at: the event's time), its face then; data only in the daemon (widgetRender's turn)
 // P6: an extension's note on a line of a workspace's diff (its new side), from an action's JSON or a fetch's data
 export type Annotation = { file: string; line: number; level: 'info' | 'warn' | 'error'; text: string; fix?: string }
@@ -2343,7 +2343,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 381
+export const API = 382
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

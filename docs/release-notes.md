@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Extensions can sit just above the Reader's prompt box (place composer): a short label, a badge or one button.
 - The Reader's turn card says when you asked with pictures or files, and which (paths only).
 - A picture the agent read or took in its workspace shows as a thumbnail under its tool line in the Reader; a click opens it.
 - ⌘F finds in the Reader's chat whenever the tab shows its Reader, not only after a click in it.

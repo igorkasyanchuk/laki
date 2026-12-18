@@ -337,3 +337,11 @@ test('check: refresh on an event for every source that fetches; an agent source 
   assert.match(at({ kind: 'static', text: '{}' })[0].text, /a static text has nothing to fetch/)
   assert.match(at()[0].text, /it has no fetch, script, file or URL/)
 })
+
+// C13: place composer, a strip over the Reader's prompt box: per workspace, and a name the checker knows
+test('check: place composer is accepted for a workspace one, composer2 refused, a global composer refused', () => {
+  const places = (m: object) => manifestCheck({ name: 'c', fetch: 'echo {}', sample: {}, ...m }).filter(p => p.where === 'widget.json place' && p.level === 'error')
+  assert.deepEqual(places({ place: 'composer', scope: 'workspace' }), [])
+  assert.match(places({ place: 'composer2', scope: 'workspace' })[0]?.text ?? '', /"composer2" isn't a place: .*composer.*\(did you mean composer\?\)/)
+  assert.match(places({ place: 'composer' })[0]?.text ?? '', /composer is a strip over a workspace’s prompt box: it needs "scope": "workspace"/)
+})

@@ -35,7 +35,7 @@ const SPEC: J = {
     },
   ],
 }
-const PLACE = { enum: WIDGET_PLACES, description: 'side (the sidebar), top or status (a bar, a line high), rail or foot (a button), more (an item in the sidebar foot’s ⋯ menu), desk (My Desk), panel (a tab in the side panel), row (a mark on each workspace’s row: per workspace only), turn (a chip under each agent turn: per workspace only), none (nowhere: it runs in the background, its fetch and events, and says what it has with notify, toasts, dialogs and alerts)' }
+const PLACE = { enum: WIDGET_PLACES, description: 'side (the sidebar), top or status (a bar, a line high), rail or foot (a button), more (an item in the sidebar foot’s ⋯ menu), desk (My Desk), panel (a tab in the side panel), row (a mark on each workspace’s row: per workspace only), turn (a chip under each agent turn: per workspace only), composer (a thin strip above the Reader’s prompt box: its label, badge or one action button; per workspace only), none (nowhere: it runs in the background, its fetch and events, and says what it has with notify, toasts, dialogs and alerts)' }
 
 // an action offered where you work (its object form's menu fields; actionMenu reads them, manifestCheck checks them)
 export const ACTION_SHOWS = ['palette', 'workspace', 'tab', 'file', 'prompt'] as const
@@ -405,6 +405,7 @@ export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
   if (m.view !== undefined && !VIEWS.includes(m.view as string)) say('error', 'widget.json view', `s, m or l, not ${JSON.stringify(m.view)}`)
   if ((Array.isArray(m.place) ? m.place : [m.place]).includes('row') && m.scope !== 'workspace') say('error', 'widget.json place', 'row is a mark on each workspace’s row: it needs "scope": "workspace"')
   if ((Array.isArray(m.place) ? m.place : [m.place]).includes('turn') && m.scope !== 'workspace') say('error', 'widget.json place', 'turn is a chip under an agent’s turn: it needs "scope": "workspace"')
+  if ((Array.isArray(m.place) ? m.place : [m.place]).includes('composer') && m.scope !== 'workspace') say('error', 'widget.json place', 'composer is a strip over a workspace’s prompt box: it needs "scope": "workspace"')
   if ((Array.isArray(m.place) ? m.place : [m.place]).includes('turn') && !(m.on && typeof m.on === 'object' && 'turn.done' in m.on)) say('warn', 'widget.json place', 'turn shows what its "turn.done" handler leaves: add "on": { "turn.done": "refresh" }')
   for (const p of m.place === undefined ? [] : Array.isArray(m.place) ? m.place : [m.place])
     if (!(WIDGET_PLACES as readonly string[]).includes(p as string)) say('error', 'widget.json place', `${JSON.stringify(p)} isn't a place: ${WIDGET_PLACES.join(', ')}${(n => (n ? ` (did you mean ${n}?)` : ''))(near(String(p), WIDGET_PLACES))}`)

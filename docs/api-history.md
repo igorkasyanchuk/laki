@@ -388,3 +388,4 @@ needs no bump: `settingsSet` keeps any field.
 379: stackFold {ws, dry?} (C7: the stack above a workspace folded into it, all or nothing: its children's commits on its branch, their PRs closed, they archived; cap stack.fold)
 380: wsHide {ws, hours?, untilAsk?}, wsShow {ws}, Workspace.hidden (C8: out of the sidebar and its counts for some hours or until it asks; cap ws.hide)
 381: toolPic {ws, path} (C11: a picture its agent read or took, its workspace's own by real path, for the Reader's tool line thumbnails)
+382: the widget place composer (C13: a strip above the Reader's prompt box, per workspace; widgetSet takes it)

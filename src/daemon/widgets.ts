@@ -1106,7 +1106,7 @@ export function widgetSet(o: { id: string; seen?: string; log?: boolean; source?
   if (unopened.length) throw new Error(`the sheet cut ${unopened.join(', ')}: open ${unopened.length === 1 ? 'it' : 'them'} in full first (laki widget what ${w.id} --full ${unopened[0]})`) // S10
   const badPlace = o.place === undefined ? undefined : (Array.isArray(o.place) ? o.place : [o.place]).find(x => !isPlace(x)) // a typo would put back widget.json's
   if (badPlace !== undefined) throw new Error(`no place ${badPlace}: ${WIDGET_PLACES.join(', ')}`)
-  if (o.place !== undefined && placeList(o.place).some(p => p === 'row' || p === 'turn') && !scoped(w)) throw new Error(`${w.m.name || w.id} is one for the app: a row's mark and a turn's chip are per workspace`)
+  if (o.place !== undefined && placeList(o.place).some(p => p === 'row' || p === 'turn' || p === 'composer') && !scoped(w)) throw new Error(`${w.m.name || w.id} is one for the app: a row's mark, a turn's chip and the prompt box's strip are per workspace`)
   const hours = o.hours === undefined ? undefined : hoursText(o.hours) // '': Settings' again; checked before anything changes
   const bad = o.on === true && repoBad(w)
   if (bad) throw new Error(`${w.m.name || w.id} can't be trusted: ${bad}`)

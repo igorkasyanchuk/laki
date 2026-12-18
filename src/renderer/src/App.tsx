@@ -24,7 +24,7 @@ import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/a
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
 import { imagesVia, picsAlways } from './webPics'
-import { layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } from './Widgets'
+import { ComposerMarks, layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } from './Widgets'
 import type { SayModal } from '../../shared/widget'
 import type { WorkflowItem } from '../../shared/workflow'
 import { Glyph, wsState } from './Glyph'
@@ -1799,6 +1799,7 @@ export function App() {
     ...(hasCap(view, 'spend.time') && { turnTime: (t: TabView) => call<SpendView>('wsSpend', { ws: t.workspace, tab: t.id, last: true }).then(r => r.time) }), ...(hasCap(view, 'context.excise') && { coldTrim: (t: TabView) => (t.preset === 'claude' && t.resumeId && !view?.workspaces.find(w => w.id === t.workspace)?.host ? { tabs: [{ id: t.id, name: t.name }], list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => (carryDraft(tab, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) } : undefined) }), ...(hasCap(view, 'handover.fresh') && { freshSession: (t: TabView) => call<{ tab: string }>('tabHandover', { tab: t.id, fresh: true }).then(r => (carryDraft(t.id, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) }), // a turn card's Time line; C4's Trim and fork, New session
     ...(hasCap(view, 'second.opinion') && { opinion: (t: TabView) => api.call('secondOpinion', { ws: t.workspace, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], t.workspace) }), ...(hasCap(view, 'opinion.kept') && { opinionLast: (t: TabView, sent?: number[]) => api.call('opinionLast', { ws: t.workspace, ...(sent && { sent }) }) }) }), // a turn card's Second opinion (Opinion.tsx), its last one kept
     turnChips: (t, marks) => <TurnChips marks={marks} widgets={view?.widgets ?? []} open={m => setDialog({ widget: m.widget, turn: { tab: t.id, at: m.at }, back: dialog })} />,
+    composer: t => <ComposerMarks widgets={view?.widgets ?? []} ws={t.workspace} api={widgetApi} />, // C13: the extensions over its prompt box
     ...(!view?.managed?.allowRules && { alwaysAllow: t => void alwaysAllow(t).catch(() => {}) }),
     ...(aiOn(view?.settings) && hasCap(view, 'ask.explain') && { explain: tab => call('askExplain', { tab }) }), // a command ask's ?: Laki AI's words for it
     ...(aiOn(view?.settings) && hasCap(view, 'prompt.improve') && { improve: true as const }), // ✨ in its box: Improve my prompt

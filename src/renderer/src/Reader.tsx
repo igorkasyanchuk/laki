@@ -65,7 +65,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
-  openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; turnChips?: (tab: TabView,
+  openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
   openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
   artifacts?: (tab: TabView) => Promise<ArtPick[]> /* its box's Artifacts…: the picked ones' paths in the message (ArtPick.tsx) */ } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
@@ -672,6 +672,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             {imgs.map(i => <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
+        {api.composer?.(tab)}
         <form className="rd-box composer capsule" data-run={running ? '' : undefined} data-ref-drop={api.mentions ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
           onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={e => takeImgs(filesIn(e.dataTransfer.items)) && e.preventDefault()}>
           {tab.status === 'idle' && pulse /* V39: its first row, one glass with it: --rd-dock has it */}

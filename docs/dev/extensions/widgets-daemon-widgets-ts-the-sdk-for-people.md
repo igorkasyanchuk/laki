@@ -216,3 +216,5 @@ action by `how`: `agent` (`laki send <ws> --when-idle`: an action picks by its s
 can't), `git` (fetch, merge; conflicts to `claude -p`), `ai` (`claude -p`); `claude -p` runs in the background (an
 action has 2 minutes), its last line pushed back as `last` (`laki widget push --merge`), which `notify` says; tested in
 `test/widget-check.test.ts` with the fake claude's plain `-p`.
+
+C13: the `composer` place (per workspace, as `row` and `turn`: widgetSet and manifestCheck refuse it otherwise): Widgets.tsx `ComposerMarks` (`composerOn`: on, scope workspace, not hidden, with a click action, a badge or a label), the Reader's `ReaderApi.composer` above its box (App's), its badge or label (else its own label or name) and one button for its `click` (`runClick`), never a page; none: no strip. It fetches as any per-workspace one on screen (`shownIn`'s `onScreen`).
