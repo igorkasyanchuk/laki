@@ -14,7 +14,8 @@ import { Glyph, rollup } from './Glyph'
 import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
-import { Icon, IconButton, Page, TimeLeft, TurnTime, act, useLift, useRoving } from './ui'
+import { Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
+import { boardKeep, choicesOf } from './boardFilter'
 import { useFlipXY } from './flipXY'
 import './board.css'
 import './pagetitle.css'
@@ -45,6 +46,7 @@ const QUEUED: Record<QueueStatus, string> = { waiting: 'waiting', updating: 'upd
 
 // #7: look: the columns (board), or every workspace as a picture (AgentMap: map, village), kept as last picked (⌘K Agent map picks Map)
 const LOOK = 'laki.boardLook'
+const FILTER = 'laki.boardProject' // U72: the project picked
 const LOOKS = ['board', 'map', 'village'] as const
 export function BoardPage({ view, timers, going = {}, api, onClose }: { view: View; timers?: boolean; going?: Record<string, string>; api: BoardApi; onClose: () => void }) {
   const [look, setLookNow] = useState<'board' | MapLook>(() => ((v => (v === 'map' || v === 'village' ? v : 'board'))(localStorage.getItem(LOOK))))
@@ -66,8 +68,15 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
   const [over, setOver] = useState('') // the column a to-do is dragged over
   const name = (id: string) => view.projects.find(p => p.id === id)?.name ?? id
   const waits = popupWaits(view)
-  const cards = view.workspaces
-    .filter(w => !w.archived && !w.term && projects.some(p => p.id === w.project)) // a project's terminal: not a task
+  // U72: a project picked (kept) and words: the columns, Backlog's to-dos, Map and Village alike
+  const [fpick, setFpick] = useState(() => load<string>(FILTER, ''))
+  const [q, setQ] = useState('')
+  const fp = projects.some(p => p.id === fpick) ? fpick : ''
+  const pickProject = (id: string) => (setFpick(id), keep(FILTER, id))
+  const shownW = (w: { id: string; name?: string; project: string; branch?: string }) => boardKeep({ project: fp, q }, w, name(w.project))
+  const open = view.workspaces.filter(w => !w.archived && !w.term && projects.some(p => p.id === w.project)) // a project's terminal: not a task
+  const cards = open
+    .filter(shownW)
     .map(w => {
       const tabs = view.tabs.filter(t => t.workspace === w.id)
       return { w, tabs, col: boardCol(w, view.tabs, { asks: waits.some(p => p.ws === w.id), merge: api.merge(w), git: view.projects.find(p => p.id === w.project)?.git !== false }) }
@@ -75,7 +84,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
   const board = useRef<HTMLDivElement>(null)
   useFlipXY(board, look === 'board' ? cards.map(c => `${c.col} ${c.w.id}`).join() : '') // V24: a card that goes to another column flies there
   const [gone, setGone] = useState<string[]>([]) // R79: deleted here, hidden before the view says so
-  const todos = (view.todos ?? []).filter(t => !gone.includes(t.id))
+  const todos = (view.todos ?? []).filter(t => !gone.includes(t.id) && shownW({ id: t.id, name: t.text, project: t.project }))
   const back = (id: string) => setGone(g => g.filter(x => x !== id))
   // R79: trash: gone at once, deleted, then 8 s to Undo (it comes back as it was: its text, its pictures and files, its id)
   const trash = (t: Todo) => {
@@ -114,6 +123,16 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       onClose={onClose}
       wide
       tools={
+        <>
+        <div className="board-filter" role="group" aria-label="Filter">
+          {projects.length > 1 &&
+            [{ id: '', name: 'All' }, ...projects].map(p => (
+              <button key={p.id} type="button" className={`board-chip small ${fp === p.id ? 'on' : ''}`} aria-pressed={fp === p.id} onClick={() => pickProject(p.id)}>
+                {p.name} <span className="muted">{open.filter(w => !p.id || w.project === p.id).length}</span>
+              </button>
+            ))}
+          <input type="search" className="board-q" value={q} placeholder="Filter" aria-label="Filter workspaces by name" onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.stopPropagation(), setQ(''))} />
+        </div>
         <div className="seg" role="radiogroup" aria-label="Look" onKeyDown={looks.onKeyDown}>
           {LOOKS.map((v, i) => (
             <button key={v} type="button" role="radio" aria-checked={look === v} tabIndex={looks.tabIndex(i)} className={look === v ? 'on' : ''} data-tip={v === 'board' ? 'Columns by what each needs next' : v === 'map' ? 'A star map: each project a sun, each workspace a planet' : 'A village: each workspace a house that grows with its change'} onClick={() => setLook(v)}>
@@ -121,10 +140,11 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
             </button>
           ))}
         </div>
+        </>
       }
     >
       {look !== 'board' ? (
-        <AgentMap view={view} look={look} api={api} />
+        <AgentMap view={view} look={look} api={api} keep={shownW} />
       ) : (
       <div className="board" ref={board}>
         <section className="board-col">
@@ -265,6 +285,23 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                       </div>
                     )}
                     {last && <div className="board-last">{last}</div>}
+                    {/* U72: an agent's choice answered right here (risky, secret or multi-step ones: open it) */}
+                    {col === 'answer' &&
+                      tabs.filter(t => t.status === 'waiting').map(t =>
+                        (c =>
+                          c.length > 0 && (
+                            <div key={t.id} className="board-ask board-choices small">
+                              {t.ask?.question && <span className="board-ask-says">{t.ask.question.slice(0, 140)}</span>}
+                              <span className="am-opts">
+                                {c.map(o => (
+                                  <button key={o.n} type="button" className="small" onClick={e => (e.stopPropagation(), api.answer(t.id, o.n, o.label))}>
+                                    {o.label.slice(0, 40)}
+                                  </button>
+                                ))}
+                              </span>
+                            </div>
+                          ))(choicesOf(t.ask)),
+                      )}
                     {waits.filter(p => p.ws === w.id).map(p => (
                       <div key={p.id} className="board-ask small">
                         <span className="board-ask-says" data-tip={`${p.name}: ${p.title}`}>

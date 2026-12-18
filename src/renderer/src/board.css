@@ -105,3 +105,11 @@ button.board-name:hover { background: none; }
 ::view-transition-group(*.board-card) { animation-duration: var(--t-slow); animation-timing-function: var(--spring-soft); }
 ::view-transition-old(*.board-card) { animation-duration: calc(var(--t-slow) * 0.5); }
 ::view-transition-new(*.board-card) { block-size: 100%; object-fit: cover; object-position: left top; animation-duration: var(--t-slow); }
+/* U72: the filter in the page's tools (a project's chip, words), and an agent's choices on its Answer card */
+.board-filter { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; min-width: 0; }
+.board-chip { border-radius: var(--r-pill); padding: 0 var(--sp-3); }
+.board-chip.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.board-chip.on .muted { color: inherit; opacity: 0.75; }
+.board-q { width: 140px; height: var(--h-s); }
+.board-choices { flex-wrap: wrap; }
+.board-choices .board-ask-says { flex-basis: 100%; white-space: normal; }

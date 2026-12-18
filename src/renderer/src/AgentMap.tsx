@@ -11,6 +11,7 @@ import { type BoardCol, boardCol, popupWaits } from '../../shared/nextStep'
 import type { TabView, View, WorkspaceView } from '../../shared/types'
 import { wsShown } from './text'
 import { Icon } from './ui'
+import { choicesOf } from './boardFilter'
 
 export type MapLook = 'map' | 'village'
 export type MapApi = { open: (ws: string) => void; answer: (tab: string, n: number, label: string) => void; merge: (w: WorkspaceView) => boolean }
@@ -24,12 +25,12 @@ const H = 640
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 const needs = (c: BoardCol) => c === 'answer' || c === 'fix'
 
-export function AgentMap({ view, look, api }: { view: View; look: MapLook; api: MapApi }) {
+export function AgentMap({ view, look, api, keep }: { view: View; look: MapLook; api: MapApi; keep?: (w: WorkspaceView) => boolean /* U72: the Board's filter */ }) {
   const projects = view.projects.filter(p => !quickKind(p.kind))
   const waits = popupWaits(view)
   const spots = (pid: string): Spot[] =>
     view.workspaces
-      .filter(w => w.project === pid && !w.archived && !w.term)
+      .filter(w => w.project === pid && !w.archived && !w.term && (!keep || keep(w)))
       .map(w => ({ w, col: boardCol(w, view.tabs, { asks: waits.some(p => p.ws === w.id), merge: api.merge(w), git: projects.find(p => p.id === pid)?.git !== false }), lines: (w.stat?.add ?? 0) + (w.stat?.del ?? 0), asks: view.tabs.filter(t => t.workspace === w.id && t.status === 'waiting') }))
   const groups = projects.map(p => ({ p, ws: spots(p.id) })).filter(g => g.ws.length)
   const all = groups.flatMap(g => g.ws)
@@ -147,9 +148,9 @@ export function AgentMap({ view, look, api }: { view: View; look: MapLook; api: 
             {s.asks.map(t => (
               <div key={t.id} className="am-ask small">
                 {t.ask?.question && <span className="muted">{t.ask.question.slice(0, 140)}</span>}
-                {!!t.ask?.options.length && !t.ask.steps && (
+                {choicesOf(t.ask).length > 0 && (
                   <span className="am-opts">
-                    {t.ask.options.slice(0, 4).map(o => (
+                    {choicesOf(t.ask).map(o => (
                       <button key={o.n} type="button" className="small" onClick={() => api.answer(t.id, o.n, o.label)}>
                         {o.label.slice(0, 40)}
                       </button>

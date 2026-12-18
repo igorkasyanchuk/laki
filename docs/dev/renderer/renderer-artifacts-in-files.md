@@ -245,6 +245,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   `off`; `SETTINGS_KEPT`), written whole by App (`achSet`; `sent`, shown and built on until the view has it); Settings' own save leaves it out, so an
   unlock while it's open stays. The unlock toast (`.ach-toast`, over pages) groups one action's unlocks. Tested in
   `test/achievements.test.ts`.
+- **`Board.tsx`**: U72: its tools' filter (boardFilter.ts `boardKeep`: the project picked, `laki.boardProject`, and words)
+  narrows the cards, Backlog's to-dos and AgentMap (`keep`); an Answer card gives a waiting tab's choices (`choicesOf`, as
+  the map's Needs you: none for a risky, secret, guarded or multi-step ask) to `api.answer`.
 - **`Board.tsx`**: the Board page (`Page` `wide`; the rail's Board or the status bar's columns icon, ⌘K, `laki://board`): the
   workspaces (not Terminals' or Browsers') in columns by `boardCol` (`rollup` from `Glyph.tsx`, then the PR's state), cards that open one (a right
   click or `.board-more`: `BoardApi.menu`, App's open, archive, delete; Merged's ⋯: `archiveAll`, one by one), and To

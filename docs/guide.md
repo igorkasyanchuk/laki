@@ -1154,6 +1154,9 @@ the bottom, never archived (its agents go on); it's back once its time passes or
 column) starts a workspace on it with the default agent, and the to-do goes. Its trash deletes it, with 8 seconds to *Undo*
 (it comes back as it was, pictures and files too).
 
+Beside it, a project's chip (*All*, then each project with how many it has; kept) and *Filter* (words in a workspace's
+name, branch or project) narrow the columns, Backlog and the pictures alike. An agent's choice shows on its *Answer*
+card as buttons that answer it right there (a risky command, a secret or a multi-step question: open it).
 The Board's head switches its look (kept as you leave it): *Board* (the columns), *Map* and *Village* (*Agent map* in
 ⌘K opens the map). **Map** draws every open workspace as a live picture: each project a sun, each workspace a planet
 on its own orbit, bigger the more lines its branch changed, colored by its column (green working, amber needs you, red
