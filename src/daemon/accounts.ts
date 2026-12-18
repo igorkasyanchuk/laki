@@ -217,7 +217,7 @@ export function loginCmd(id: string, agent: AccountAgent) {
 // The models an agent says it has, for the model menus (the new-workspace page's, Settings' profiles, Laki AI's and a
 // bot's model): claude's initialize handshake (stream-json, no prompt: nothing goes to a model, its hooks off, no session
 // kept) and codex's app-server model/list (each page, MODEL_PAGES at most), each with its efforts; a gateway's or custom
-// models come with them. agy, grok, opencode and pi: their own CLI's list (A16: `agy models`, `grok models`, `opencode
+// models come with them. agy, grok, opencode, pi and cursor: their own CLI's list (A16: `agy models`, `grok models`, `opencode
 // models`, `pi --list-models`, modelParse.ts), run only once its --help names it (an older one could take the word for
 // a prompt); none: agy's, grok's and opencode's ACP session/new (acpRaw). Per account or profile env (the profile's, else
 // the one in use), kept a day, and on disk (<data>/models-cache.json, 0600: each one's last good list, so a cold start's

@@ -304,7 +304,7 @@ export async function resources(): Promise<Resources> {
   return { app, daemon: { ...(me ? use(me) : { pid: process.pid, rss: kb(mem.rss), cpu: 0, cmd: process.argv.join(' ') }), heap: kb(mem.heapUsed) }, tabs, others }
 }
 
-// An idle agent nobody looks at (claude, codex, grok, opencode, pi, agy, an ACP one: resumable), quiet for settings.sleepAfter minutes, is put to sleep: its process ends
+// An idle agent nobody looks at (claude, codex, grok, opencode, pi, cursor, agy, an ACP one: resumable), quiet for settings.sleepAfter minutes, is put to sleep: its process ends
 // (it frees what it holds, and a long one grows), its screen stays, and a look (attach), a key or a message resumes
 // its chat (wake). Not one with a queue or a usage limit, without a chat to resume, on an SSH host, in a workspace
 // whose PR feedback goes to it (autoFix…), nor one with a port listening under it (a dev server it started).

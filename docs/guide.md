@@ -388,7 +388,7 @@ npm link
    Again…* brings it back); *Don't show again* too.
 3. Add a project: **⌘O**, + at the top of the sidebar › *Project folder…*, or drag a folder from Finder onto the
    window. It can be a git repository or any other folder.
-4. The new-workspace page opens. Pick an agent (claude, codex, gemini: Antigravity's `agy`, grok, opencode, pi, shell, or a custom command) and,
+4. The new-workspace page opens. Pick an agent (claude, codex, gemini: Antigravity's `agy`, grok, opencode, pi, cursor, shell, or a custom command) and,
    optionally, a first prompt.
    - For a git repository, also pick a base branch (the repo's main one, `main` or `master`, unless you pick
      another; ⌄ lists them all, or type any ref). The workspace gets a worktree in
@@ -968,7 +968,7 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   *Test*, *Lint*, *Format* and *Deploy* scripts (when set) are in ▾ too, each in a tab named as it (run again, the
   last one's tab goes; Deploy asks first); Enter in its ended tab runs it again (a deploy's: only Run ▾ › Deploy, which asks). ⌘K has *Run the test script*…
   ▾ also lists your actions (Settings → *Actions*, and the project's), worked out as it opens:
-  - *Agent actions*: a prompt for an agent (Claude Code, Codex, Antigravity, Grok, OpenCode, Pi, or *Any agent*), listed while the workspace runs that agent. It goes to
+  - *Agent actions*: a prompt for an agent (Claude Code, Codex, Antigravity, Grok, OpenCode, Pi, Cursor, or *Any agent*), listed while the workspace runs that agent. It goes to
     the focused tab if it's that agent, else its first tab, now or (while it works) when its turn ends.
   - *Shell actions*: a command (an action whose target is *Shell*), run in the focused shell if it's at its prompt,
     else the workspace's first shell at its prompt, else a new one.

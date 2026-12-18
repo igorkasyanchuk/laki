@@ -2228,7 +2228,7 @@ const CLOUDFLARED_WHY =
 // the command typed, not run (App's onRun: as that terminal exits, Welcome is back and checks again), and they're checked
 // again as Laki's window comes back (an install or sign-in done in another app). A row: its mark, its name and words as one
 // line that wraps, its button
-const LOGIN: Partial<Record<Agent, string>> = { claude: 'claude auth login', codex: 'codex login', gemini: 'agy' } // each agent's own sign-in (Antigravity CLI asks as it starts)
+const LOGIN: Partial<Record<Agent, string>> = { claude: 'claude auth login', codex: 'codex login', gemini: 'agy', cursor: 'cursor-agent login' } // each agent's own sign-in (Antigravity CLI asks as it starts)
 // U13: What's new after an update: the version's first three lines of its release notes (shared/update.ts notesOf),
 // Try on one with a laki:// link (routed as any), All changes: Settings › Release notes. × or All changes: seen
 // U13's card: one version's lines, or (versions skipped) newsSince's pick, its title the range, its last row what's left

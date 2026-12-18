@@ -336,7 +336,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       {
         project: str('a project id (laki_state)'),
         prompt: str('what the agent does, as for a new colleague: the goal, where to look, how to tell it is done'),
-        preset: str("claude (default), codex, gemini, grok, opencode, pi, a preset of theirs, shell or none"),
+        preset: str("claude (default), codex, gemini, grok, opencode, pi, cursor, a preset of theirs, shell or none"),
         name: str('a short name (its branch too)'),
         base: str('the branch to start from (default: the current one)'),
         local: { type: 'boolean', description: "in the project's own folder, no worktree" },
@@ -484,7 +484,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'New agent tab',
     does: 'write', world: true,
     description: 'A new agent session (a tab) in an existing workspace, with a prompt: e.g. a codex review of what claude did there. A quick question: laki_ask_agent; more for a helper you opened: reuse.',
-    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi or a preset of theirs (default: the user's default agent)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), subagents: { type: 'integer', minimum: 1, description: 'Max subagents' }, name: str("2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
+    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi, cursor or a preset of theirs (default: the user's default agent)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), subagents: { type: 'integer', minimum: 1, description: 'Max subagents' }, name: str("2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
     run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, model: a.model, subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
   },
   {
@@ -997,7 +997,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         project: str('a project id'),
         when: str('e.g. "weekdays at 9am", "every day at 2am except weekends", "every 2 hours from 9am to 6pm", "tomorrow at 7am"; several: "weekdays at 9am; fri at 4pm"'),
         prompt: str('what it should do each run; {{DD-MM-YY}}-style dates become the run’s'),
-        preset: str('claude (default), codex, gemini, grok, opencode, pi or a preset of theirs'),
+        preset: str('claude (default), codex, gemini, grok, opencode, pi, cursor or a preset of theirs'),
         name: str('its name, also each run’s workspace’s; may hold {{DD-MM}}'),
         where: str('new (a new worktree each run), same (one its first run makes, for every run), local (the project folder, one session), local-new (there, a new one each run) or a workspace id'),
         tz: str("when's time zone (America/New_York)"),
@@ -1770,7 +1770,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
         tz: str("its time zone; '': the Mac's"),
         prompt: str('its prompt'),
         name: str('its name'),
-        preset: str('its agent: claude, codex, gemini, grok, opencode, pi or a preset of theirs'),
+        preset: str('its agent: claude, codex, gemini, grok, opencode, pi, cursor or a preset of theirs'),
         where: str('new, same, local, local-new or a workspace id (as laki_schedule_add)'),
         fresh: { type: 'boolean', description: 'where same, local or a workspace id: each run a new agent tab there' },
         base: str("a new workspace's base branch ('': the project's checkout)"),

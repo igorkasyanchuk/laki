@@ -608,7 +608,7 @@ Start a new Laki session for this request: $ARGUMENTS
 A session is a new workspace in this project (a git worktree of its own on a new branch; in a folder that isn't git,
 another session in it) with an agent started on the task. This session goes on as it is: don't do the task here.
 
-1. The agent: the one the request names (claude, codex, gemini, grok, opencode or pi); none named: claude.
+1. The agent: the one the request names (claude, codex, gemini, grok, opencode, pi or cursor); none named: claude.
 2. The prompt: the task as the new agent needs it without this conversation: what to do, the files and facts from
    here that matter, how to tell it's done. Leave out the agent's name and "start a new session".
 3. Run it, one command (the prompt in single quotes, each ' in it written as '\\''):

@@ -114,7 +114,7 @@ loops* (opens the tab), ⌘K's Needs you item says it loops; a running loop is n
 a hook's) never set it. Tested in `test/loop.test.ts` and `test/loop-daemon.test.ts`.
 
 Hooks not heard (core.ts `hookTick`, every 30 s; `daemon/hookHealth.ts`): a live tab on this Mac of an agent whose hooks
-say as a turn starts (`HEARS`: claude, opencode, pi; codex's notify comes only as one ends), its session started
+say as a turn starts (`HEARS`: claude, opencode, pi, cursor; codex's notify comes only as one ends), its session started
 `DEAF_AFTER` (2 minutes) ago, given a prompt (`prompted`, per Session: `typeInto`'s Enter, a typed Enter in `input`, its
 start's) that its screen answered (`Session.lastOutput` since), and no hook from this start (`heardIn`, per Session: a restart under a moved app is checked anew): its view's `hookless`
 is `hookCause`'s first that holds: `disableAllHooks` or `allowManagedHooksOnly` true in the worktree's
