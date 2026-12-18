@@ -904,6 +904,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await rpc('input', { tab: t, data: "printf '\\033]52;c;%s\\007' aGkgdGhlcmU=\r" })
       await answer('Allow')
     }, async () => (clipDone ||= (await clipboard.readText()) === 'hi there' && (await hasText('.status .sb-say', 'Copied 1 line')))],
+    // U68: Broadcast mode over a terminal: a fake token echoed in that shell gets an xterm bar over its cells (termBc.ts);
+    // off, the bars go
+    ['term-broadcast', async () => {
+      await rpc('settingsSet', { broadcast: true })
+      const t = await js<string>("document.querySelector('.pane.active')?.dataset.pane ?? ''")
+      await rpc('input', { tab: t, data: 'echo token=fake9not9real9Q8zr2LmX\r' })
+    }, () => js<boolean>("!!document.querySelector('.pane.active .xterm .bc-term')")],
+    ['term-broadcast-off', () => rpc('settingsSet', { broadcast: false }), () => js<boolean>("!document.querySelector('.xterm .bc-term')")],
     // two fingers left across a Needs you card (swipe.ts: a trackpad's sideways wheel, 90px): Snooze, an hour; then
     // back, so the steps after see Needs you as it was
     ['row-swipe', async () => {

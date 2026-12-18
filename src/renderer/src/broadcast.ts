@@ -3,7 +3,7 @@
 // covered, the text itself as it was: Copy, the agent, files and logs get the real words. Text on the page: a CSS
 // highlight over each span (::highlight(laki-broadcast), nothing in the DOM changed); a text box with one in it (the
 // prompt as you type): a copy of its text over it (.bc-mirror, highlighted the same), its own letters see-through;
-// [data-private] (remote access's link and code): blurred whole. ponytail: a terminal draws on a canvas: not covered
+// [data-private] (remote access's link and code): blurred whole. A terminal draws on a canvas: termBc.ts covers it (U68)
 import { privateSpans } from '../../shared/secrets'
 import './broadcast.css'
 
@@ -16,9 +16,12 @@ let due = 0
 const mirrors = new Map<HTMLTextAreaElement | HTMLInputElement, HTMLDivElement>()
 
 export const broadcastOn = () => on
+const heard = new Set<() => void>() // U68: the terminals (termBc.ts), told as it turns on or off
+export const onBroadcast = (f: () => void) => (heard.add(f), () => void heard.delete(f))
 export function setBroadcast(v: boolean) {
   if (v === on || typeof CSS === 'undefined' || !CSS.highlights) return
   on = v
+  heard.forEach(f => f())
   document.documentElement.classList.toggle('broadcast', v)
   if (v) {
     obs = new MutationObserver(soon)

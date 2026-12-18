@@ -214,6 +214,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/termCursor.ts` | Settings › Terminal › Smooth cursor (termCursorGlide, off by default): an element over the terminal's screen, a cell in size |
 | `src/renderer/src/snap.ts` | V33: lining up as you drag (`snap`: edges and middles, its guides): a diagram's nodes, the Canvas tab's frames |
 | `src/renderer/src/termCmds.ts` | U43: a shell tab's commands (shared/osc133.ts): the bar beside each prompt by its exit code, ⌘↑ ⌘↓ from one to the next, what one printed |
+| `src/renderer/src/termBc.ts` | U68: Broadcast mode over a terminal: an xterm decoration (`.bc-term`) over each private span on the rows in view, gone as its row changes or the mode goes off |
 | `src/renderer/src/termLines.ts` | Term.tsx' links over a wrapped line: a path the terminal broke over two or more rows is one link on each of them, not only its last row's piece. The rows of the line row y is in (isWrapped: a row that goes on from the one above), as one string |
 | `src/renderer/src/toolbar.ts` | The tab bar's toolbar as data (settingsBase re-exports it): its buttons by group, which show (settings.toolbar, an ordered list of ids; unset: the default), the rest in its ⋯ menu; which groups fold into ⋯ when the bar is narrow |
 | `src/renderer/src/voiceCloudLive.ts` | B5: Live transcription by Cloud live: pieces of what you say to OpenRouter as you talk, joined; the whole recording when one fails (its own chunk) |

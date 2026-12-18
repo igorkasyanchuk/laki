@@ -9,6 +9,7 @@ import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
 import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
+import { termBroadcast } from './termBc'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
 import { agentOn, profileOn, type Agent, CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
@@ -534,7 +535,8 @@ function TermPreview({ s }: { s: AppSettings }) {
     term.open(box.current!)
     term.write(SAMPLE)
     setXt({ term, fit })
-    return () => term.dispose()
+    const bc = termBroadcast(term) // U68
+    return () => (bc.dispose(), term.dispose())
   }, [])
   const look = JSON.stringify([s.fontFamily, s.fontSize, paintKey(s), termLook(s)])
   useEffect(() => {

@@ -26,6 +26,7 @@ import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
 import { osc52, pasteSafe } from '../../shared/osc52'
 import { cmdsIn, termCmds } from './termCmds'
+import { termBroadcast } from './termBc'
 
 export const xterms = new Map<string, Terminal>() // per tab: the KeyBar asks for its cursor-key mode
 // K1: two views of one terminal in a window (an extension's cell and its full view) share the window's socket: it
@@ -309,6 +310,7 @@ export function Term({
 
     const cmds = shell && !readOnly ? termCmds(term) : undefined
     if (cmds) cmdsIn.set(tab, cmds)
+    const bc = termBroadcast(term) // U68: Broadcast mode over its canvas
     let alive = true
     const peers = views.get(tab) ?? new Map<() => void, boolean>()
     views.set(tab, peers)
@@ -393,6 +395,7 @@ export function Term({
       document.removeEventListener('visibilitychange', mine)
       hooks.forEach(h => h.dispose())
       cmds?.dispose()
+      bc.dispose()
       if (cmdsIn.get(tab) === cmds) cmdsIn.delete(tab)
       if (xterms.get(tab) === term) xterms.delete(tab)
       term.dispose()

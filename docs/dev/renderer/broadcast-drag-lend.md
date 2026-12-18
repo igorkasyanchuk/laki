@@ -10,7 +10,12 @@ its text over it (`.bc-mirror` on the body: its box, font and padding copied, it
 ancestors'), highlighted the same, and its own letters go see-through (`.bc-see-through`, the caret stays).
 `[data-private]` (remote access's link and QR code) is blurred. Its switch is set at once (⌘K, the menu bar, Settings ›
 Notifications), never by Settings' Save (Dialogs' onSave leaves it out, as Recording mode). Main's `shareLook` turns it
-on with a share when it was off (`shareBc`) and off as the share ends or pauses. ponytail: terminals draw on a canvas.
+on with a share when it was off (`shareBc`) and off as the share ends or pauses. U68: a terminal draws on a canvas, so
+`termBc.ts` (`termBroadcast`, each terminal Term.tsx and Settings' preview make) reads the rows in view at most every
+120 ms as it renders (`lineCells`: a line's wrapped rows joined, cells by their widths), and puts an xterm decoration
+(top layer, `.bc-term`: `--muted`, opaque) over each span's cells (`spanBars`, a piece per row); a bar stays while its row
+says the same, goes as it changes, and all go as Broadcast mode goes off (`onBroadcast`). Selection and Copy: the real
+text. `term-broadcast` in `npm run test:ui`.
 S59: the bubbles' windows too (`floater.ts`): the bar and the island by their `floats` (`bc`, main's from the window's
 settings), the card, menu and voice windows (the bar's window.open) as the bar's `html.broadcast` (a MutationObserver
 on it), the talk pill (its own renderer) by its `talk` message; their `--muted` is floater.html's (`paint`, the theme's).

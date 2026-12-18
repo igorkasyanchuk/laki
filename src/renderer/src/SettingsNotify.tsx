@@ -89,7 +89,7 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
         )}
         {/* Broadcast mode: set at once (as ⌘K's and the menu bar's), never by this page's Save (Dialogs' onSave leaves it out) */}
         <Switch className="switch-row" on={s.broadcast === true} onChange={v => (set({ broadcast: v }), void api.call('settingsSet', { broadcast: v }).catch((e: Error) => console.warn(`broadcast: ${e.message}`)))}>
-          <Says title="Broadcast mode" hint="Covers keys, tokens, emails, IP addresses and your account name in folder paths wherever Laki draws them: chats, the prompt box as you type, file previews, Settings. Only what's drawn: the agent, Copy and files get the real text. Terminals aren't covered. Also in ⌘K and the menu bar." />
+          <Says title="Broadcast mode" hint="Covers keys, tokens, emails, IP addresses and your account name in folder paths wherever Laki draws them: chats, the prompt box as you type, file previews, Settings. Only what's drawn: the agent, Copy and files get the real text. Terminals are covered as drawn; text you select and copy there is still the real text. Also in ⌘K and the menu bar." />
         </Switch>
         <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
           <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
