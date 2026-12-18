@@ -25,7 +25,7 @@ import { specLink } from './links'
 import { Composer, PromptInput, useDraft } from './PromptInput'
 import { normalizeDiagram } from './specmd'
 import { shortPath } from './text'
-import { Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, useMenu } from './ui'
+import { Edge, Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, ScrollEdge, useMenu } from './ui'
 
 export type SpecsApi = {
   call: Call
@@ -169,6 +169,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
       onClose={onClose}
     >
       {menu}
+      {!sel && <ScrollEdge glass /> /* V62: the list's glass edge, the page's own scroll */}
       {level === 'templates' && !sel ? (
         <Templates templates={api.templates} save={api.saveTemplates} />
       ) : sel ? (
@@ -314,6 +315,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
   const chatKey = at.kind === 'spec' ? 'laki.specChat' : 'laki.planChat'
   const [chatOn, setChatOn] = useState(() => stored(chatKey, at.kind === 'brainstorm')) // its chat with Laki AI, a side panel: a brainstorm's shows unless hidden
   const [chatErr, setChatErr] = useState('')
+  const [chatW, setChatW] = useState(() => chatWidth(stored(CHAT_W, CHAT_W_INIT))) // V62: its chat's width, dragged (Edge)
   const chat = planChat(at)
   const ownBot = at.project.startsWith('bot:') // A22: a bot's page: no chat of its own (plans.ts), no Start (Move to project… first)
   type Doc = { blocks: unknown[]; markdown: string; own?: boolean } // own: the page's save of what it just loaded, not the user's edit
@@ -452,7 +454,8 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
   }
   const brainstorm = p.kind === 'brainstorm'
   return (
-    <div className={`plan w-${width} ${chatOn ? 'with-chat' : ''}`}>
+    <div className={`plan w-${width} ${chatOn ? 'with-chat' : ''}`} style={chatOn ? ({ '--chat-w': `${chatW}px` } as React.CSSProperties) : undefined}>
+      {chatOn && !ownBot && <Edge x={{ right: chatW + 12 }} to={(x, box) => setChatW(chatWidth(box.right - x - 6))} done={() => keep(CHAT_W, chatW)} reset={() => (setChatW(CHAT_W_INIT), keep(CHAT_W, CHAT_W_INIT))} init={CHAT_W_INIT} />}
       <div className="plan-main">
       <div className="plan-head">
         <input
@@ -561,6 +564,10 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
   )
 }
 
+// V62: the chat's width, 300 to 640 px, kept (both kinds)
+const CHAT_W = 'laki.planChatW'
+const CHAT_W_INIT = 400
+const chatWidth = (w: unknown) => (typeof w === 'number' && Number.isFinite(w) ? Math.round(Math.min(640, Math.max(300, w))) : CHAT_W_INIT)
 type ChatData = { chat: AiMsg[]; busy: boolean; ended?: number; queue?: string[] }
 // a brainstorm's own chat with Laki AI, beside it: the thread, the composer; kept mounted while hidden, so its ask is followed
 function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidden: boolean; chat: string; plan: Plan; api: SpecsApi; err: string; ask: (text: string, images?: string[]) => Promise<boolean>; onBusy: (b: boolean) => void; onClose: () => void }) {
@@ -610,6 +617,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
         <IconButton icon="x" title="Hide the chat" onClick={onClose} />
       </div>
       <div className="plan-chat-thread" ref={thread} aria-live="polite">
+        <ScrollEdge glass />
         {!d?.chat.length ? (
           <div className="plan-chat-hello muted small">
             {plan.kind === 'brainstorm' ? (

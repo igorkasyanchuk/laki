@@ -508,7 +508,7 @@ dialog.sd-modal:not([open]) { display: none; }
 /* the Specs & Brainstorms page: breadcrumbs in its header (styles.css' .crumbs); the index (both kinds) or a kind's list, then one alone */
 .page-body.wide > .plans-index { max-width: 900px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
 .page-body.wide > .plan { max-width: 1100px; width: 100%; margin: 0 auto; }
-.page-body.wide > .plan.with-chat { max-width: 1560px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 24px; align-items: start; }
+.page-body.wide > .plan.with-chat { position: relative; max-width: 1560px; display: grid; grid-template-columns: minmax(0, 1fr) var(--chat-w, 400px); gap: 24px; align-items: start; } /* V62: its width dragged (Specs.tsx' Edge, in the gap) */
 .page-body.wide > .plan.w-wide { max-width: 1500px; } /* the head's width button: normal, wide, full */
 .page-body.wide > .plan.w-wide.with-chat { max-width: 1960px; }
 .page-body.wide > .plan.w-full { max-width: none; }
@@ -602,6 +602,7 @@ dialog.sd-modal:not([open]) { display: none; }
 .app.electron:not(.full) .sd-modal > .sd-toolbar:first-child { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
 .narrow .plans-meta { display: none; }
 .narrow .page-body.wide > .plan.with-chat { grid-template-columns: minmax(0, 1fr); }
+.narrow .plan > .fr-edge { display: none; }
 .narrow .plan-chat { position: static; height: 70vh; }
 .app:has(.sd-modal) .overlay { z-index: 1001; } /* an ask (Close without saving?) over the diagram editor */
 .plan-saved { color: var(--done); }
@@ -652,3 +653,12 @@ dialog.sd-modal:not([open]) { display: none; }
 .spec-checks li > select { flex: none; width: 110px; } .spec-checks li > input { flex: none; width: 180px; } .spec-checks li > span:last-child:not(:first-child) { flex: none; white-space: nowrap; }
 .spec-ok { color: var(--done); }
 .brief .bn-block-content[data-content-type='checkListItem']::after { flex: none; align-self: center; margin-left: var(--sp-4); font-size: var(--fs-1); white-space: nowrap; }
+
+/* V62: the chat's thread and the list get the glass edge (ScrollEdge glass); its sentinel and glass give the thread's
+   gap back. Frosted: the chat and the list as glass panels, solid under Reduce transparency */
+.plan-chat-thread > .scroll-edge { margin-bottom: -11px; }
+html:not(.opaque, .glass-full) .plan-chat-thread > .edge-glass { margin-bottom: -58px; }
+[data-look='frosted'] :is(.plan-chat, .plans-rows) { border-color: transparent; background: color-mix(in srgb, var(--panel) 72%, transparent); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge), 0 18px 44px -24px var(--f-drop); }
+[data-look='frosted'] .plan-chat-head { border-bottom-color: var(--f-edge); }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted']:not(.glass-full, .opaque) .plan-chat { backdrop-filter: var(--surface-blur); } }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] :is(.plan-chat, .plans-rows) { background: var(--panel); } }

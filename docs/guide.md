@@ -2276,7 +2276,7 @@ mind map and diagrams as `<name>.diagram.json`: drawn like a spec's, each with *
 a Mermaid `.mmd` file is drawn too),
 which show under the brief as they come.
 
-Each spec and brainstorm has its own chat with Laki AI, in a panel on its right (the ✦ in its head shows and hides it;
+Each spec and brainstorm has its own chat with Laki AI, in a panel on its right (drag its left edge to make it 300 to 640 px wide, double-click for the default; the ✦ in its head shows and hides it;
 a brainstorm's is open unless you hide it): ask for another option, a darker prototype, a diagram of the flow, or for
 a change to the text itself: a section rewritten, steps added, what's missing found, a diagram drawn into it. The
 buttons over its box ask the usual in a click (a spec: *What's missing?*, *Tighten it*, *Break into steps*, *Add a
