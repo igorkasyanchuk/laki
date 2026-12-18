@@ -5,7 +5,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
-- A workspace, terminal or bot pinned to the rail shows its own count and dot; the Projects, Terminals and Bots buttons no longer repeat them.
 - Broadcast mode covers keys, tokens, emails, IP addresses and your account name wherever Laki draws them, the prompt box as you type too, while you share the screen; the agent and Copy still get the real text. In ⌘K, the menu bar and Settings › Notifications, and on with a share.
 - Drag a workspace from the sidebar onto the Reader's box: its @ mention goes in. A PR's chip drags its link in.
 - A PR's Artifacts beside its changes: the reports GitHub keeps on its head commit, Markdown drawn, HTML previewed in a sandbox; agents read them with `laki pr . --artifacts`.
@@ -30,6 +29,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Two agents in one workspace: a message to one says which files the other changed since its last turn, so it reads them again first.
 - Settings › Updates keeps its buttons on one line.
 - Fixed: tries to send a file that failed used up the 10 files in 10 minutes; the help for workflows didn't say blocks sharing a tab need the same subagents.
+- A workspace, terminal or bot pinned to the rail shows its own count and dot; the Projects, Terminals and Bots buttons no longer repeat them.
 
 ## 0.101.0 · Dec 17, 2026
 
