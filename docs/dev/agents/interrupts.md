@@ -49,7 +49,7 @@ first), and a cycle (up the lead's own `fromTab` chain, 50 at most). The lead is
 
 At a plan limit (X49, stuck.ts' `limit` kind): told whoever opened the workspace, a lead or you (`limitTold`, once a
 stretch): with no lead its view's `stuck` too (Needs you's card), and `stuckHooks.limit` (main.ts) pushes it to the phone
-(phone.ts `limitPhone`: its reset, and *Continue on <the other agent>* while one's profile is on). That button, and the
-card's, is `limitGoOn` (handoff.ts; the user's alone): a tab of the paired agent (claude and codex, each the other's) in
+(phone.ts `limitPhone`: its reset, and *Continue on <the other agent>* while one's profile is on; held while you're at the
+Mac, as a turn's end; its tap kept while the tab is at its limit, `stillAsks`). That button, and the card's, is `limitGoOn` (handoff.ts; the user's alone): a tab of the paired agent (claude and codex, each the other's) in
 the same workspace and its dirty tree, `perm: ''` (its agent's own mode, which asks), and X40's `handoff` draft of what
-was done; never a new workspace, nothing sent.
+was done; never a new workspace, nothing sent. One tab per limit (`Runtime.wentOn`, cleared as the tab works again).
