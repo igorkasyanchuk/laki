@@ -1389,6 +1389,8 @@ run fails, saying so.
 - A failure that may pass (the network, a lock) is tried again 5 minutes later, once; an agent at its plan limit starts
   as the limit resets (before the task's next time, else it's skipped). After 3 failures in a row the task turns off,
   tells you once, and shows on top of the page with why and *Fix*, which opens its form at what broke.
+- A task may cap its own open PRs (`openPr`, ask Laki AI or set it with `scheduleSet`): with that many of the PRs its runs
+  made still open, a run is skipped and its log says it waits for your review; it never counts as a failure.
 - A run stops after 60 minutes of its agent's working time (waiting for you isn't counted), as Stop would: its chat
   stays, the log says *time limit 60 min*, and it tells you. At most 2 runs go at once; one due past that waits its turn
   and starts as one ends (*waited its turn*), or is skipped if it still waits at its next time. The *stops after* chip

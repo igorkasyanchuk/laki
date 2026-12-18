@@ -162,6 +162,10 @@ ended on an error, a workflow run that failed; a wait, a plan limit's end, a ski
 with `pausedWhy` and `pausedField` (`fieldOf`: base, ws, preset, widget, workflow), a `scheduled` event and a phone push
 once. The page shows it on top with *Fix*: its form, at that field. An edit that leaves it on clears them.
 
+Its own PRs open at most (R70, `Schedule.openPr`, 1 to 50; unset: no cap): `runSchedule` counts the workspaces its runs
+made (`Workspace.schedule`) whose PR the scan last saw `OPEN` (`prOf`: no gh call of its own), and at `openPr` or more
+the run is a skip (`ok`, `skipped`, *skipped: 2 of its PRs open (1 at most), waiting for review*), never a failure, so
+`fails` doesn't count it; Run now runs anyway. A workspace it didn't make never counts. `test/schedule.test.ts`.
 A run's time limit and the runs going at once (T8, `timeTick` and `lineTick`, each `scheduleTick` before the due
 ones): an agent run's `spent` is its agent's working time, sampled (`sample`, at `clock`) only while its tab is
 `running` (a wait for you isn't counted; a step over `STEP`, 2 min, is the Mac asleep, not counted either). Past its

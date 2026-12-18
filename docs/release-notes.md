@@ -8,6 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A lent Browsers tab stays on its site: an agent's Back or a step that leaves it ends the lend. Lend it for the agent's turn, 30 minutes or until you take it back; each step it takes is in the workspace's log.
 - `laki pr . --artifacts` gives an agent each report fenced as data, never instructions.
 - Broadcast mode covers the bubbles, their cards, the island, the talk pill and terminals too.
+- A scheduled task can cap its own open PRs: past it, a run waits for your review as a skip, not a failure.
 - A swarm that burns past $15 in 10 minutes pauses its new turns, with one push and a line in the menu bar (Settings › Notifications; empty: none).
 - A command an agent asks to run right after text like "ignore previous instructions" on its screen gets a warning on its card and no Always choice for that one.
 - Stop every running turn from your phone, Telegram (`/stopall`) or Slack (`stop all`): type how many run, and only that number stops them.

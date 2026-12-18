@@ -846,3 +846,31 @@ test("W25: a workflow task's run while its last one still goes is a skip, not a 
   await sleep(300)
   assert.ok(!c.events.some(e => /schedule\.ran/.test(JSON.stringify(e)) && /"ok":false/.test(JSON.stringify(e))), 'no failed schedule.ran')
 })
+
+// R70: a task's open PRs at its openPr: its next run is skipped, waiting for review, never a failure; a PR of a workspace
+// it didn't make never counts
+test("R70: two open PRs of a task with openPr 1: its run is a skip, not a failure; another workspace's PR doesn't count", async t => {
+  const rig = await fresh(t)
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  const pr = (state: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), state ? JSON.stringify({ number: 9, state, url: 'https://github.com/o/r/pull/9', headRefOid: 'a1b2c3d', statusCheckRollup: [] }) : 'no pull requests found')
+  pr('')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { scheduleAtOnce: 0 })
+  const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'hello', when: 'every day at 2am', emptyGone: false, keep: 0 })
+  await assert.rejects(rig.rpc('scheduleSet', { id: s.id, openPr: 0 }), /open PRs at most/)
+  const mine = [(await rig.rpc('scheduleRun', { id: s.id })).ws, (await rig.rpc('scheduleRun', { id: s.id })).ws]
+  const theirs = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'theirs' })
+  pr('OPEN')
+  const open = async (ids: string[]) => (await rig.rpc('state')).workspaces.filter((w: any) => ids.includes(w.id) && w.pr?.state === 'OPEN').length
+  await until(async () => (await open([...mine, theirs.id])) === 3, 'all three PRs scanned', 20000)
+  const last = async () => (await rig.rpc('state')).runs.find((r: any) => r.schedule === s.id && !r.asked)
+  await rig.rpc('scheduleSet', { id: s.id, openPr: 3 })
+  await rig.rpc('scheduleTick', { now: s.next })
+  assert.equal((await last())?.skipped, undefined, "2 of its own open, under 3: another workspace's PR not counted")
+  const next = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id).next
+  await rig.rpc('scheduleSet', { id: s.id, openPr: 1 })
+  await rig.rpc('scheduleTick', { now: next })
+  const r = await last()
+  assert.deepEqual([r.ok, r.skipped], [true, true])
+  assert.match(r.what, /^skipped: \d of its PRs open \(1 at most\), waiting for review$/)
+})

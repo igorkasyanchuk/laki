@@ -173,8 +173,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important' | 'tz' | 'check'>>
-const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important', 'tz', 'check'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important' | 'tz' | 'check' | 'openPr'>>
+const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important', 'tz', 'check', 'openPr'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -355,6 +355,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // workflow has its own budget, an extension's run ends at once
   if (s.maxMinutes != null && (!Number.isInteger(s.maxMinutes) || s.maxMinutes < 0 || s.maxMinutes > 1440)) throw new Error('time limit? minutes, 0 (none) to 1440')
   if (s.maxMinutes == null || s.workflow || s.widget) delete s.maxMinutes
+  if (s.openPr != null && (!Number.isInteger(s.openPr) || s.openPr < 1 || s.openPr > 50)) throw new Error('its open PRs at most? 1 to 50, or none')
+  if (s.openPr == null || s.widget || s.askBot) delete s.openPr // R70
   if (s.keepTabs != null && (!Number.isInteger(s.keepTabs) || s.keepTabs < 0 || s.keepTabs > 100)) throw new Error('keep how many of its tabs? 0 (all) to 100')
   if (s.keepTabs == null || !s.fresh) delete s.keepTabs // Start fresh's only
   if (!s.on || o.archived) delete s.queued, delete s.notBefore
@@ -1234,6 +1236,14 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
         log(`scheduled task ${s.id}: ${r.what}`)
         return logRun(r)
       }
+    }
+    // R70: its own PRs open (the workspaces its runs made, as the PR scan last saw them: no gh call of its own) at
+    // openPr or more: this run waits for review, a skip and a log line, never a failure; Run now runs anyway
+    const open = s.openPr && !o.asked ? state.workspaces.filter(w => w.schedule === s.id && prOf(w.id)?.state === 'OPEN').length : 0
+    if (s.openPr && open >= s.openPr) {
+      Object.assign(r, { skipped: true, what: `skipped: ${open} of its PRs open (${s.openPr} at most), waiting for review` })
+      log(`scheduled task ${s.id}: ${r.what}`)
+      return logRun(r)
     }
     if (s.onlyIf && !s.widget && !s.workflow && !s.askBot && !o.asked) {
       const c = await onlyIfCheck(s, now)
