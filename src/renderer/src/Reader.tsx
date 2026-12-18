@@ -484,7 +484,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         <Markdown src={x.text} chat />
       </div>
     ),
-    ...(x.who === 'tool' && !x.kid && picsIn(x.text).length ? [<ToolPics key={`p${i}`} paths={picsIn(x.text)} open={path => api.openAt?.(tab, path)} ws={tab.workspace} />] : []), // C11
+    ...(x.who === 'tool' && !x.kid && picsIn(x.text).length ? [<ToolPics key={`p${i}`} paths={picsIn(x.text)} open={(src, alt, el) => openFrom(el, () => setBig({ src, alt }))} ws={tab.workspace} />] : []), // C11: a click shows it large, as a message's picture
     ...(x.stopped && x.who !== 'you' ? [<div key={`s${i}`} className="rd-stopped muted small">Stopped</div>] : []),
     ...(times[i] && !(x.who === 'you' && nudgeSaid(x.text)) ? [<div key={`t${i}`} className={x.who === 'you' ? 'rd-time you muted' : 'rd-time muted'}>{times[i]}</div>] : []),
     ...apps.filter(a => a.at === i).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />),
@@ -845,11 +845,12 @@ function ShowCard({ s, again }: { s: SaidShow; again?: () => void }) {
   )
 }
 // C11: the pictures a tool line names, 120 px, each asked of the daemon once near (toolPic: this workspace's own, by
-// real path, never a secret's); one it refuses shows nothing. A click opens it in the file view
-function ToolPics({ paths, ws, open }: { paths: string[]; ws: string; open: (path: string) => void }) {
+// real path, never a secret's); one it refuses shows nothing. A click shows it large (its path's root may be the storage folder's)
+type PicOpen = (src: string, alt: string, el: HTMLElement) => void
+function ToolPics({ paths, ws, open }: { paths: string[]; ws: string; open: PicOpen }) {
   return <div className="rd-tool-pics">{paths.map(p => <ToolPic key={p} path={p} ws={ws} open={open} />)}</div>
 }
-function ToolPic({ path, ws, open }: { path: string; ws: string; open: (path: string) => void }) {
+function ToolPic({ path, ws, open }: { path: string; ws: string; open: PicOpen }) {
   const [near, isNear] = useNear()
   const [got, setGot] = useState<{ image: string; rel: string } | null>()
   useEffect(() => {
@@ -860,7 +861,7 @@ function ToolPic({ path, ws, open }: { path: string; ws: string; open: (path: st
   }, [isNear, ws, path])
   if (got === null) return null
   return got ? (
-    <button type="button" className="rd-tool-pic" data-tip={got.rel} aria-label={`Open ${got.rel}`} onClick={() => open(got.rel)}>
+    <button type="button" className="rd-tool-pic" data-tip={got.rel} aria-label={`Open ${got.rel}`} onClick={e => open(got.image, got.rel, e.currentTarget.querySelector('img') ?? e.currentTarget)}>
       <img src={got.image} alt={got.rel} loading="lazy" />
     </button>
   ) : <span ref={near} className="rd-tool-pic-wait" />

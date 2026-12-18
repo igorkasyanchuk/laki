@@ -242,23 +242,26 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
     if (busy) throw new Error(`${busy.name} is at work in ${w.name ?? w.id}: fold once its turn ends`)
     if (existsSync(w.path) && (await git(w, ...SAFE_GIT, 'status', '--porcelain', '--untracked-files=no'))) throw new Error(`${w.name ?? w.id} has uncommitted changes: commit them first`)
   }
-  const commits: { sha: string; k: Workspace }[] = []
-  for (const k of kids) {
-    const below = state.workspaces.find(x => x.id === k.parent)!
-    const from = (await git(k, ...SAFE_GIT, 'merge-base', below.branch, k.branch)).trim()
-    for (const sha of (await git(k, ...SAFE_GIT, 'rev-list', '--reverse', '--no-merges', `${from}..${k.branch}`)).split('\n').filter(Boolean)) commits.push({ sha, k })
-  }
+  let commits = 0
   const was = (await git(ws, ...SAFE_GIT, 'rev-parse', ws.branch)).trim()
   const tmp = join(tmpdir(), `laki-fold-${randomUUID()}`)
   await git(ws, ...SAFE_GIT, 'worktree', 'add', '--detach', '-q', tmp, was)
   const at = { ...ws, path: tmp }
   let tip: string
   try {
-    for (const c of commits)
-      await git(at, ...SAFE_GIT, 'cherry-pick', '--allow-empty', c.sha).catch(async e => {
-        await git(at, ...SAFE_GIT, 'cherry-pick', '--abort').catch(() => {})
-        throw new Error(`${c.k.name ?? c.k.id}'s commit ${c.sha.slice(0, 7)} conflicts with ${ws.name ?? ws.id} (${String(e.stderr || e.message).trim().split('\n')[0]}): nothing moved`)
-      })
+    // each one's own commits (past the branch below it, merges aside), a patch already folded in or on this branch left
+    // out (git cherry against what's picked so far: the one below moved onto a new base, its old copies still in this
+    // one's history; a fold done before)
+    for (const k of kids) {
+      const below = state.workspaces.find(x => x.id === k.parent)!
+      for (const sha of (await git(at, ...SAFE_GIT, 'cherry', 'HEAD', k.branch, below.branch)).split('\n').flatMap(l => (l.startsWith('+ ') ? [l.slice(2).trim()] : []))) {
+        await git(at, ...SAFE_GIT, 'cherry-pick', '--allow-empty', sha).catch(async e => {
+          await git(at, ...SAFE_GIT, 'cherry-pick', '--abort').catch(() => {})
+          throw new Error(`${k.name ?? k.id}'s commit ${sha.slice(0, 7)} conflicts with ${ws.name ?? ws.id} (${String(e.stderr || e.message).trim().split('\n')[0]}): nothing moved`)
+        })
+        commits++
+      }
+    }
     tip = (await git(at, ...SAFE_GIT, 'rev-parse', 'HEAD')).trim()
   } finally {
     await git(ws, ...SAFE_GIT, 'worktree', 'remove', '--force', tmp).catch(() => rmSync(tmp, { recursive: true, force: true }))
@@ -266,6 +269,15 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
   await git(ws, ...SAFE_GIT, 'merge', '--ff-only', '-q', tip)
   const mine = prs.get(ws.id)
   const { pushed, held } = mine?.state === 'OPEN' ? await pushChecked(ws, 'fold') : { pushed: false, held: undefined }
+  // its PR open and not pushed (held, or the push failed): its branch has them here only, so the others' PRs and
+  // workspaces stay as they are till it's pushed
+  if (mine?.state === 'OPEN' && !pushed) {
+    wsLog(ws, `fold: ${commits} commit${commits === 1 ? '' : 's'} folded in here, not pushed: the stacked workspaces and their PRs are left as they are`)
+    save()
+    changed()
+    void scanStats()
+    return { into: ws.id, folded: [], commits, held: `not pushed${held ? `: ${held}` : ''}. Push it (Ship), then fold again to close the others` }
+  }
   const into = mine ? `#${mine.number}` : ws.branch
   for (const k of [...kids].reverse()) {
     const pr = prs.get(k.id)
@@ -273,10 +285,10 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
     delete k.parent
     await wsArchive(k.id).catch(e => wsLog(k, `fold: not archived: ${(e as Error).message}`))
   }
-  wsLog(ws, `fold: ${commits.length} commit${commits.length === 1 ? '' : 's'} of ${kids.length} stacked workspace${kids.length === 1 ? '' : 's'} folded in${pushed ? ', pushed' : ''}`)
+  wsLog(ws, `fold: ${commits} commit${commits === 1 ? '' : 's'} of ${kids.length} stacked workspace${kids.length === 1 ? '' : 's'} folded in${pushed ? ', pushed' : ''}`)
   save()
   changed()
   void scanStats()
   if (mine) void scanPRs()
-  return { into: ws.id, folded: list, commits: commits.length, ...(pushed && { pushed: true }), ...(held && { held: `not pushed: ${held}. Ship it to look and push` }) }
+  return { into: ws.id, folded: list, commits, ...(pushed && { pushed: true }), ...(held && { held: `not pushed: ${held}. Ship it to look and push` }) }
 }

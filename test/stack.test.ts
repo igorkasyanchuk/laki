@@ -3,7 +3,7 @@
 // project's base, the parent's commits gone from its branch
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { nextStep, stackAbove } from '../src/shared/nextStep.ts'
@@ -254,11 +254,21 @@ test('Fold: two stacked workspaces fold into their parent, both commits on its b
   assert.equal(git(a.path, 'status', '--porcelain'), '', 'its worktree as it was')
   assert.deepEqual((await rig.rpc('state')).workspaces.filter((w: any) => [b.id, c.id].includes(w.id) && !w.archived).length, 2, 'none archived')
 
-  // clean: c's clashing commit dropped; both children fold in, its PR pushed, theirs closed, they archived
+  // clean: c's clashing commit dropped. B's patch already on fa (as when the one below moved onto a new base): left out,
+  // not a conflict. The push fails (its remote gone): folded here only, the others, their PRs and worktrees as they were
   git(c.path, 'reset', '-q', '--hard', 'HEAD~1')
   git(b.path, 'reset', '-q', '--hard', 'HEAD~1')
+  git(a.path, 'cherry-pick', git(b.path, 'rev-parse', 'HEAD'))
+  renameSync(remote, `${remote}.away`)
+  const held = await rig.rpc('stackFold', { ws: a.id })
+  assert.deepEqual([held.commits, held.pushed, held.folded], [1, undefined, []])
+  assert.match(held.held, /^not pushed/)
+  assert.doesNotMatch(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh pr close/)
+  assert.equal((await rig.rpc('state')).workspaces.filter((w: any) => [b.id, c.id].includes(w.id) && !w.archived).length, 2, 'none archived')
+  renameSync(`${remote}.away`, remote)
+  // again, its remote back: nothing to pick twice, pushed, theirs closed, they archived
   const r = await rig.rpc('stackFold', { ws: a.id })
-  assert.deepEqual([r.commits, r.pushed], [2, true])
+  assert.deepEqual([r.commits, r.pushed], [0, true])
   assert.deepEqual(git(a.path, 'log', '--format=%s', 'main..HEAD').split('\n'), ['C', 'B', 'A'])
   assert.equal(git(remote, 'rev-parse', a.branch), git(a.path, 'rev-parse', 'HEAD'), 'pushed')
   assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /^gh pr close 42 --comment Folded into #41$/m)

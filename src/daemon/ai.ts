@@ -696,7 +696,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     const said = !t.asked && !(from && /^\s*nothing new\b/i.test(r.text))
     if (said) say(t, 'ai', r.text || '(no answer)')
-    if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'] }), changed(t) // R74: its summary at the ceiling: Continue goes on
+    if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
     if (bot && botThreadOf(t.id)) botLaneEnd(t.id, r.text, t.asked) // F16: a lane's Done: or ask, a line in the main chat
@@ -1010,7 +1010,7 @@ async function openrouter(o: Opts) {
   const ran: string[] = [] // R73: the tools this turn ran, said when a round fails for good
   // one round: its request and its streamed answer, a quiet stream ended (A7: not tried again); a request that never got
   // an answer marked net (R73)
-  const once = async () => {
+  const once = async (none = false /* R74: the ceiling's summary: no tool */) => {
     const quiet = new AbortController()
     let timer: NodeJS.Timeout | undefined
     const alive = () => (clearTimeout(timer), (timer = setTimeout(() => quiet.abort(new Error(`${at.name} sent nothing for ${Math.round(QUIET_MS / 1000)} s`)), QUIET_MS)))
@@ -1020,7 +1020,7 @@ async function openrouter(o: Opts) {
         method: 'POST',
         headers: headersOf(at),
         redirect: at.redirect,
-        body: JSON.stringify({ model, messages, tools: fns, stream: true, ...(at.or ? { usage: { include: true } } : { stream_options: { include_usage: true } }) }),
+        body: JSON.stringify({ model, messages, tools: fns, ...(none && { tool_choice: 'none' }), stream: true, ...(at.or ? { usage: { include: true } } : { stream_options: { include_usage: true } }) }),
         signal: AbortSignal.any([o.signal, quiet.signal]),
       }).catch(e => Promise.reject(o.signal.aborted || quiet.signal.aborted ? e : Object.assign(e instanceof Error ? e : new Error(String(e)), { net: true })))
       return await roundOf(res, partial, alive, at.name)
@@ -1053,7 +1053,7 @@ async function openrouter(o: Opts) {
       // R74: at its ceiling, one more round with no tool (tool_choice none): what it did and what's left, its answer; a
       // Continue chip under it (the turn's end) goes on from there
       messages.push({ role: 'user', content: `You've used this turn's ${i} rounds of tools (Settings › AI › Steps). Don't call a tool: say in a few short lines what you did and what is left to do.` })
-      const sum = await retried(() => fetch(`${at.url}/chat/completions`, { method: 'POST', headers: headersOf(at), redirect: at.redirect, body: JSON.stringify({ model, messages, tools: fns, tool_choice: 'none', stream: true, ...(at.or ? { usage: { include: true } } : { stream_options: { include_usage: true } }) }), signal: o.signal }).then(res => roundOf(res, partial, () => {}, at.name)), o.signal, () => {})
+      const sum = await retried(() => once(true), o.signal, () => {})
       r.in += sum.usage?.prompt_tokens ?? 0
       r.out += sum.usage?.completion_tokens ?? 0
       if (at.or) r.cost! += sum.usage?.cost ?? 0

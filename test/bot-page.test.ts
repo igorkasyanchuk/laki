@@ -147,7 +147,7 @@ test("U33: a bot's page has one iframe in the app's code, sandbox allow-scripts 
   assert.deepEqual(src.match(/sandbox="[^"]*"/g)?.slice(-1), ['sandbox="allow-scripts"'])
   assert.match(src, /referrerPolicy="no-referrer"/)
   assert.doesNotMatch(src, /postMessage\(|addEventListener\('message'/)
-  assert.match(src, /const RUNS = 2\n/)
+  assert.match(readFileSync(new URL('../src/renderer/src/pageRuns.ts', import.meta.url), 'utf8'), /export const RUNS = 2\n/, 'two at most (R77: pageRuns.ts)')
 })
 
 test('V34: a background of the page alone keeps it as it was made: not a button\'s, a comment\'s or a variable\'s', () => {

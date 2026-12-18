@@ -2,7 +2,7 @@
 // its newest rows and one line between that says what was skipped and where the whole of it is, written there masked.
 // No daemon: in test:fast
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -40,4 +40,21 @@ test('TurnKeep: a short turn unchanged; a 2 MB turn keeps its first and last lin
   const again = new TurnKeep(file)
   again.push('short')
   assert.equal(existsSync(`${file}.part`), false)
+})
+
+// review: its files only you read; a folder it can't write (a file where its folder should be) never throws out of push
+test('TurnKeep: its files 0600; one it cannot write stops writing, push never throws, the marker names no file', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-turn-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const row = 'x'.repeat(1023)
+  const ok = new TurnKeep(join(dir, 'turns', 'a.txt'))
+  for (let i = 0; i < (TURN_MAX >> 10) + 50; i++) ok.push(`${i} ${row}`)
+  assert.match(ok.lines().join('\n'), /full text: /)
+  assert.equal(statSync(join(dir, 'turns', 'a.txt')).mode & 0o777, 0o600)
+  assert.equal(statSync(join(dir, 'turns', 'a.txt.part')).mode & 0o777, 0o600)
+  writeFileSync(join(dir, 'blocked'), 'a file, not a folder')
+  const no = new TurnKeep(join(dir, 'blocked', 'turns', 'b.txt'))
+  assert.doesNotThrow(() => { for (let i = 0; i < (TURN_MAX >> 10) + 50; i++) no.push(`${i} ${row}`) })
+  const out = no.lines()
+  assert.ok(out.some(l => /^… skipped \d+ KB$/.test(l)), 'skipped said, no file named')
 })

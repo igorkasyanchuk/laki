@@ -309,7 +309,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
           <button className={`ai-new bots-new${at === 'new' ? ' on' : ''}`} aria-current={at === 'new' || undefined} onClick={() => onPick('new')}>
             <Icon name="pencil" size={13} /> New bot
           </button>
-          {bots.length > 4 && <input type="search" className="list-filter" value={q} placeholder="Filter" aria-label="Filter bots: name, group, project or state" onChange={e => (setQ(e.target.value), setHi(e.target.value.trim() ? 0 : -1))} onKeyDown={filterKey} />}
+          {(bots.length > 4 || !!q) && <input type="search" className="list-filter" value={q} placeholder="Filter" aria-label="Filter bots: name, group, project or state" onChange={e => (setQ(e.target.value), setHi(e.target.value.trim() ? 0 : -1))} onKeyDown={filterKey} />}
           {q.trim() && !matches.length && <p className="muted small list-none">No bot matches “{q.trim()}”</p>}
           {pinned.length > 0 && (
             <div className="bots-pinned" aria-label="Pinned">

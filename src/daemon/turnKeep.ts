@@ -17,7 +17,15 @@ export class TurnKeep {
   // file: where the whole turn goes (none: no storage folder; nothing written); its .part, the dropped rows meanwhile
   constructor(file?: string) {
     this.file = file
-    if (file) rmSync(`${file}.part`, { force: true })
+    this.write(() => file && rmSync(`${file}.part`, { force: true }))
+  }
+  // a write that fails (a full disk, a folder gone or read only): none more this turn, the marker says only what was skipped
+  private write(f: () => unknown) {
+    try {
+      f()
+    } catch {
+      this.file = undefined
+    }
   }
   push(x: string) {
     const n = x.length + 1
@@ -27,9 +35,10 @@ export class TurnKeep {
     while (this.size > TURN_MAX && this.tail.length) {
       const y = this.tail.shift()!
       this.size -= y.length + 1
-      if (!this.cut && this.file) mkdirSync(dirname(this.file), { recursive: true }), writeFileSync(`${this.file}.part`, redact(this.head.join('\n')) + '\n')
+      const file = this.file
+      if (!this.cut && file) this.write(() => (mkdirSync(dirname(file), { recursive: true, mode: 0o700 }), writeFileSync(`${file}.part`, redact(this.head.join('\n')) + '\n', { mode: 0o600 })))
       this.cut += y.length + 1
-      if (this.file) appendFileSync(`${this.file}.part`, redact(y) + '\n')
+      if (this.file) this.write(() => appendFileSync(`${file}.part`, redact(y) + '\n', { mode: 0o600 }))
     }
   }
   // the turn's rows with now (its screen's), the whole of it written once some were skipped
@@ -38,7 +47,7 @@ export class TurnKeep {
     let where = ''
     if (this.file)
       try {
-        writeFileSync(this.file, readFileSync(`${this.file}.part`, 'utf8') + redact([...this.tail, ...now].join('\n')) + '\n')
+        writeFileSync(this.file, readFileSync(`${this.file}.part`, 'utf8') + redact([...this.tail, ...now].join('\n')) + '\n', { mode: 0o600 })
         where = `, full text: ${this.file}`
       } catch {} // its folder gone meanwhile: the marker says only what was skipped
     return [...this.head, `… skipped ${Math.round(this.cut / 1024)} KB${where}`, ...this.tail, ...now]

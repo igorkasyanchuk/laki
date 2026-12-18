@@ -520,7 +520,10 @@ function view(b: BotBatch): BotBatchView {
 const SHOWN = 3600e3
 const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || (b === l.findLast(ended) && b.status !== 'cancelled' && Date.now() - (b.end ?? 0) < SHOWN)))
 
-// R76: its turn never started before the restart: its prompt typed again once it's idle, once (began: no more after)
+// R76: its turn never started before the restart: its prompt typed again once it's idle, once (began: no more after).
+// Only an agent whose prompt says so (UserPromptSubmit: claude's, cursor's); codex and the hookless ones never do, so
+// one of theirs is left as it is (it may be mid-turn)
+const PROMPT_HOOKED = ['claude', 'cursor']
 function retype(b: BotBatch, x: BotPlanStep) {
   x.began = true
   save(b.bot)
@@ -548,7 +551,7 @@ export function batchesWire() {
     // cut as it started, or its workspace never saved (a crash): failed, held for Retry; one you deleted (state.wsGone) the sweep leaves out
     const lost = (x: BotPlanStep) => !x.tabId || (!!x.workspaceId && !state.workspaces.some(w => w.id === x.workspaceId) && !state.wsGone?.some(g => g.id === x.workspaceId) && !state.wsTrash?.some(g => g.id === x.workspaceId))
     for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && lost(x)) ended1(b, x, false, 'its worker was gone after a restart')
-    for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && !x.began && x.tabId && !lost(x) && (b.status === 'running' || b.status === 'reducing')) retype(b, x)
+    for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && !x.began && x.tabId && !lost(x) && (b.status === 'running' || b.status === 'reducing') && PROMPT_HOOKED.includes(presets().find(q => q.name === (x.preset ?? 'claude'))?.agent ?? '')) retype(b, x)
     log(`bot ${id}: ${all.get(id)!.filter(b => !ended(b)).length} batch(es) back`)
   }
   sweep() // the workers taken away while it was down

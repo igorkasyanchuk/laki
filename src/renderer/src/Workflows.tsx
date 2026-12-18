@@ -398,7 +398,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
             <div className="sched-head">
               <h3>Workflows</h3>
               {!!mine?.length && <span className="muted small">{mine.length}</span>}
-              {(mine?.length ?? 0) > 4 && (
+              {((mine?.length ?? 0) > 4 || !!wq || !!wp) && (
                 <span className="list-filters">
                   {wps.length > 1 && [['', 'All'], ...wps.map(p => [p, p === 'yours' ? 'Yours' : pname(p)])].map(([id, label]) => <button key={id} type="button" className={`wf-chip small ${wp === id ? 'on' : ''}`} aria-pressed={wp === id} onClick={() => setWp(id)}>{label}</button>)}
                   <input type="search" className="list-filter" value={wq} placeholder="Filter" aria-label="Filter workflows: name, group, project or state" onChange={e => (setWq(e.target.value), setWhi(e.target.value.trim() ? 0 : -1))} onKeyDown={findKey} />

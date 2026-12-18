@@ -942,7 +942,8 @@ function evLoad() {
     // R64: held for a join that's over (0.100 and before kept it so for a bot that was off): let go
     const lost = ok.filter(e => e.hold && !b.joins?.some(j => j.id === e.hold))
     for (const e of lost) delete e.hold
-    if (ok.length) pending.set(b.id, ok.slice(-EVENTS_MAX)), retryAt(ok)
+    const notes = ok.filter(e => e.cut || e.lost) // R75: the cut and lost lines, beside the newest EVENTS_MAX
+    if (ok.length) pending.set(b.id, [...notes, ...ok.filter(e => !notes.includes(e)).slice(-EVENTS_MAX)]), retryAt(ok)
     if (lost.length) evSave(b.id)
   }
   const told = new Set([...pending.values()].flatMap(l => l.flatMap(e => e.follow ?? [])))

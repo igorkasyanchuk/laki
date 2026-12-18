@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { aiRpc, findSessions, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
-import { aiTotals } from '../src/shared/types.ts'
+import { aiTotals, askHolds } from '../src/shared/types.ts'
 import { APPLE_WHY, appleBin, appleMax, appleOnce, appleState } from '../src/daemon/appleModel.ts'
 import { audioMs } from '../src/shared/voiceModels.ts'
 import { PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
@@ -2223,6 +2223,8 @@ test('ai: at its ceiling the turn ends with a summary and Continue, not an error
   assert.match(last.messages.at(-1).content, /Don't call a tool: say in a few short lines what you did and what is left/)
   const chat = (await rig.rpc('aiState')).chat
   assert.deepEqual(chat.at(-1).ask?.options, ['Continue'])
+  assert.equal(askHolds(chat.at(-1)), false, "the chip is no question: a bot's wake-ups don't wait behind it")
+  assert.equal(askHolds({ ...chat.at(-1), ask: { id: 'q', options: ['A', 'B'] } }), true, 'a question still holds them')
   // the batching itself
   const { inBatches } = await import('../src/shared/batch.ts')
   const log: string[] = []

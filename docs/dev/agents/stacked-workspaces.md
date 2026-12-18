@@ -18,7 +18,10 @@ parent's branch> <where the two parted before it moved>`, no fetch, its parent a
 `stackBase`); the first conflict (to that one's agent) or refusal stops it, the ones above as they were.
 Fold (C7, `stackFold { ws, dry? }`, cap `stack.fold`, AGENT_NO; the workspace's ⋯ *Fold the stack into this workspace…*, a
 confirm with `dry`'s list): every workspace above it (by `parent`, a level at a time), each one's commits past the
-branch below it (`merge-base`..its branch, no merges), cherry-picked in a scratch `git worktree add --detach`; a
+branch below it, merges aside, a patch already picked or on its branch left out (`git cherry HEAD <its branch> <the one
+below>` in the scratch worktree: the one below moved onto a new base, a fold done before), cherry-picked in a scratch `git worktree add --detach`; a
 conflict aborts there, no ref moves. Refused while an agent works in one of them or one has uncommitted changes. Then
 its branch `merge --ff-only` to the result, pushed with Move onto's checks (`pushChecked`: secrets, hooks) while its PR
 is open; each child's open PR `gh pr close <n> --comment 'Folded into #N'`, each child archived (the top one first).
+Its PR open and the push held or failed: the others, their PRs and worktrees stay (`held` says why); fold again once
+it's pushed (nothing is picked twice).

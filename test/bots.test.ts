@@ -1166,6 +1166,10 @@ test('R75: 25 events keep 20 and a line that 5 were cut; a wake that fails its l
   assert.equal(held[0].cut, 5)
   assert.match(held[0].text, /^- 5 older updates cut: the last 20 are kept$/)
   assert.match(held[1].text, /Turn 6\./)
+  // review: a restart keeps the line that says how many were cut
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual([events().length, events()[0].cut], [21, 5], 'kept across a restart')
   // the model down through every try: one line stays, its chat says it failed
   down = true
   await rig.rpc('botsPause', { on: false })
