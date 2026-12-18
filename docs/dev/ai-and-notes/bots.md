@@ -225,7 +225,7 @@ claude: no `--tools Read`, `--add-dir` for its folders and projects, Full `--per
 codex: `sandbox_mode="danger-full-access"` inside Laki's (a seatbelt can't nest), so Ask me is Full there; ACP: grok's
 profile without `tools:`, opencode's permission `allow` at Full, a permission at Full allowed unasked. `aiPermission`
 for a bot: Allow once, **Always: …** (`Bot.allowTools`, S37, `permCard.ts` `toolKey`, its words on the button
-`toolKeyLabel`: a tool; `Bash(<program> <subcommand>:*)`; or `Bash(<the command>)`, word for word, for an `EXACT`
+`toolKeyLabel`: a tool; A54, an MCP tool with one of `MCP_ARGS` (repo, owner, project, path, url…) as a short string: `server__tool(<arg>:<pattern>)`, its value up to its last `/` then `*` (*create_pull_request · repo acme/\**), matched by `toolOk` as a glob, another value asked again; `Bash(<program> <subcommand>:*)`; or `Bash(<the command>)`, word for word, for an `EXACT`
 program (`rm`, `node`, `curl`…) or an option as the second word; `BashBackground(…)` for one left running, S38; a
 chained or redirected one, or one with a secret in it, has no Always and is asked each time; an entry too broad for
 that, kept before, is asked again), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and

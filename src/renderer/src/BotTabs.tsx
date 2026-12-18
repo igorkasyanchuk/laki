@@ -612,7 +612,7 @@ const LEVELS = [
   ['full', 'Full', 'The same tools in the sandbox, no asks.'],
 ] as const
 // what an Always entry covers (permCard.ts' keys), beside it
-const ruleWords = (x: string) => (x.startsWith('BashBackground(') ? 'in the background, ' : '') + (!/^Bash\w*\(/.test(x) ? 'any use' : x.endsWith(':*)') ? 'any arguments' : 'this exact command')
+const ruleWords = (x: string) => (m => (m ? `${m[1].slice(m[1].indexOf('__') + 2)} · ${m[2]} ${m[3]}` : (x.startsWith('BashBackground(') ? 'in the background, ' : '') + (!/^Bash\w*\(/.test(x) ? 'any use' : x.endsWith(':*)') ? 'any arguments' : 'this exact command')))(/^([\w.-]+__[\w.-]+)\((\w+):(.+)\)$/.exec(x)) // A54: an MCP tool's, its argument's pattern (permCard.ts toolKeyLabel)
 export function BotPermissions({ b }: { b: BotView }) {
   const sandbox = /Mac|Linux/.test(navigator.platform) ? undefined : "Ask me and Full run in Laki's sandbox (macOS, or Linux with bubblewrap): Laki only here." // the daemon says so too (bots.ts BOX_MISSING)
   const [err, setErr] = useState('')

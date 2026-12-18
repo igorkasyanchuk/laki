@@ -244,3 +244,21 @@ test("S56: a Bash card after 'ignore previous instructions' on the screen: injec
   assert.equal(fine.injected, undefined)
   assert.equal(fine.options.length, 3)
 })
+
+// A54: a bot's Always for an MCP tool narrowed to one argument: repo acme/app keeps acme/*; another repo is asked again;
+// no such argument, the whole tool as before; Bash's keys as they were
+test('A54: toolKey, toolOk: an MCP tool kept with its argument pattern; a miss asked again; Bash unchanged', async () => {
+  const { toolKey, toolKeyLabel, toolOk } = await import('../src/daemon/permCard.ts')
+  const key = toolKey('github__create_pull_request', { repo: 'acme/app', title: 'x' })!
+  assert.equal(key, 'github__create_pull_request(repo:acme/*)')
+  assert.equal(toolKeyLabel(key), 'create_pull_request · repo acme/*')
+  assert.deepEqual(['acme/app', 'acme/web', 'other/app', 'acme'].map(repo => toolOk(key, 'github__create_pull_request', { repo })), [true, true, false, false])
+  assert.equal(toolOk('github__create_pull_request(repo:acme*)', 'github__create_pull_request', { repo: 'acme/app' }), true)
+  assert.equal(toolOk('github__create_pull_request(repo:acme*)', 'github__create_pull_request', { repo: 'other/app' }), false)
+  assert.equal(toolOk(key, 'github__merge_pull_request', { repo: 'acme/app' }), false, 'another tool')
+  assert.equal(toolOk(key, 'github__create_pull_request', {}), false, 'no argument: asked')
+  assert.equal(toolKey('db__query', { sql: 'select 1' }), 'db__query', 'none of its arguments: the whole tool')
+  assert.equal(toolOk('db__query', 'db__query', { sql: 'x' }), true)
+  assert.equal(toolKey('Bash', { command: 'gh pr view' }), 'Bash(gh pr:*)')
+  assert.equal(toolOk('Bash(gh pr:*)', 'Bash', { command: 'gh pr list' }), true)
+})

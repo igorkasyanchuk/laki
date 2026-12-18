@@ -63,10 +63,23 @@ function kindOf(cmd: string) {
   if (name === 'git' && gitRuns(cmd)) return undefined
   return /^[\w./+-]+$/.test(prog) && name && !EXACT.has(name) && !EXACT_PAIRS.has(`${name} ${sub.toLowerCase()}`) && sub && !sub.startsWith('-') && kind.length <= 60 /* its button's */ ? kind : undefined
 }
+// A54: an MCP tool's Always narrowed to one argument (server__tool(repo:acme/*)): the first of MCP_ARGS it has as a
+// short one-line string, kept up to its last / then * (acme/app: acme/*), else as it is; none of them: the whole tool,
+// as before. A call whose argument the pattern misses is asked again. The argument is matched, never read as words
+const MCP_ARGS = ['repo', 'repository', 'owner', 'org', 'project', 'channel', 'path', 'file_path', 'url', 'branch']
+const MCP_KEY = /^([\w.-]+__[\w.-]+)\((\w+):(.+)\)$/
+const globOk = (pat: string, v: string) => new RegExp(`^${pat.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's').test(v)
+function mcpKey(tool: string, i: Record<string, unknown>) {
+  const a = MCP_ARGS.find(k => typeof i[k] === 'string' && i[k] !== '' && (i[k] as string).length <= 200 && !/[\r\n*()]/.test(i[k] as string))
+  if (!a) return tool
+  const v = i[a] as string
+  const cut = v.lastIndexOf('/')
+  return `${tool}(${a}:${cut > 0 && cut < v.length - 1 ? `${v.slice(0, cut + 1)}*` : v})`
+}
 // undefined: nothing to keep, asked each time
 export function toolKey(tool: string, i: Record<string, unknown>): string | undefined {
   if (hasHidden([tool, i])) return undefined
-  if (tool !== 'Bash') return tool
+  if (tool !== 'Bash') return tool.includes('__') ? mcpKey(tool, i) : tool
   const c = cmdOf(i)
   if (!c || CHAINED.test(c) || secretsIn(c).length) return undefined
   const kind = kindOf(c)
@@ -74,12 +87,16 @@ export function toolKey(tool: string, i: Record<string, unknown>): string | unde
 }
 // an entry's words on the card's button and in Settings
 export function toolKeyLabel(key: string) {
+  const mcp = MCP_KEY.exec(key)
+  if (mcp) return `${mcp[1].slice(mcp[1].indexOf('__') + 2)} · ${mcp[2]} ${mcp[3]}` // create_pull_request · repo acme/*
   const m = SHELL_KEY.exec(key)
   if (!m) return key
   return `${m[2].endsWith(':*') ? `${m[2].slice(0, -2)} …` : 'exact command'}${m[1] === 'Bash' ? '' : ', in the background'}`
 }
 const SHELL_KEY = /^(Bash|BashBackground)\((.+)\)$/
 export function toolOk(key: string, tool: string, i: Record<string, unknown>) {
+  const mcp = MCP_KEY.exec(key)
+  if (mcp) return mcp[1] === tool && typeof i[mcp[2]] === 'string' && !hasHidden(i[mcp[2]]) && globOk(mcp[3], i[mcp[2]] as string)
   if (tool !== 'Bash') return key === tool
   const m = SHELL_KEY.exec(key)
   const c = cmdOf(i)
