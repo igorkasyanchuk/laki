@@ -716,7 +716,7 @@ function turnTook(tab: Tab, sec: number) {
 }
 
 // a tab's status now: asleep, exited, its agent's (hooks), a script's, a shell's (its agent's, or busy)
-function statusOf(t: Tab): Status {
+export function statusOf(t: Tab): Status {
   const s = sessions.get(t.id)
   if (asleep.has(t.id)) return 'idle'
   if (!s || s.exited) return 'exited'
@@ -742,7 +742,7 @@ function noteStatus(t: Tab, status: Status) {
 
 // a tab as the view has it, from its record and its runtime; nothing changed. The fields' order is the JSON's (the
 // renderer and test/view-snapshot.test.ts compare it)
-function tabView(t: Tab, status: Status): TabView {
+export function tabView(t: Tab, status: Status): TabView {
   const s = sessions.get(t.id)
   const r = rtOf(t.id)
   const sleeping = asleep.has(t.id)

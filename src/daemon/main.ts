@@ -84,6 +84,7 @@ import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
 import { botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'
+import { askNow, askWait } from './askWaits.ts'
 import * as botKit from './botKit.ts'
 import * as vaultMod from './botVault.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
@@ -597,6 +598,7 @@ const api = {
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)
   scriptLogs: () => scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces' (yours: AGENT_NO)
   progress: (p: In<typeof core.progress>) => core.progress(p),
+  askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
   reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: (p: In<typeof turnDiff>) => (turnsSeen(p), turnDiff(p)), // Changes' This turn

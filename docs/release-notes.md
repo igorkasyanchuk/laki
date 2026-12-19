@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- laki ask answers at once when the agent asked is waiting for you, refuses a question that would leave two agents waiting on each other, and checks far less often.
 - A lead agent and the workers it started message each other without asking you each time; a project's Messages between agents switch turns that off.
 - Laki AI reads a project's memory: an ask that names the project brings its notes along, and laki_memory reads them all.
 - Laki AI remembers what its tools found on the last turn, so "archive the second one" works without looking again.

@@ -415,6 +415,8 @@ export const GATES: Record<string, Gate> = {
   presence: { who: 'from', agent: { no: 'say whether the user is at the Mac (phone pushes follow it)' }, remote: 'no' },
   presetSave: { who: 'from', agent: 'ok', remote: 'no' }, // remote no: a profile's args and env, as REMOTE_KEYS' presets
   progress: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  askWait: { who: 'open', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts)
+  askNow: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   reviewNote: { who: 'from', agent: 'ok', remote: 'no' }, // F47: an agent's, on its own workspace (agentCaller)
   reviewAgentNotes: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   reviewNoteHide: { who: 'from', agent: { no: 'a review note of the user\'s to dismiss' }, remote: 'answer' },

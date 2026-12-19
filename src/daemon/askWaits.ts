@@ -1,0 +1,23 @@
+// A65: laki ask (shared/tools.ts askAgent) without a look at the whole view each second: askNow, one tab's status, last
+// answer, queue and question, read as the view moves (viewTick); and who waits on whom while an ask is open (asker tab →
+// target tab, till its end or its minutes), so a question that would close a cycle (B asks A while A waits on B) is
+// refused: neither turn could start
+import { resolveTarget, state, statusOf, tabView } from './core.ts'
+
+const waits = new Map<string, { to: string; until: number }>()
+const live = (id: string) => (w => (w && w.until > Date.now() ? w.to : (w && waits.delete(id), undefined)))(waits.get(id))
+export function askWait(p: { asker?: unknown; target?: unknown; on?: unknown; minutes?: unknown }) {
+  const asker = String(p.asker ?? '')
+  if (p.on !== true) return void waits.delete(asker), { ok: true }
+  const to = resolveTarget(String(p.target ?? '')).id
+  for (let x: string | undefined = to, n = 0; x && n < 50; x = live(x), n++) if (x === asker) throw new Error(`a cycle: ${to === asker ? 'that is you' : 'it waits on your answer already'}: answer it first, then ask`)
+  if (asker) waits.set(asker, { to, until: Date.now() + Math.min(Math.max(Number(p.minutes) || 15, 1), 24 * 60) * 60_000 })
+  return { ok: true, tab: to }
+}
+// one tab as an ask reads it: its status, last answer, queue, usage limit and what it asks the user
+export function askNow(p: { tab?: unknown }) {
+  const t = state.tabs.find(x => x.id === p.tab)
+  if (!t) return { gone: true as const }
+  const v = tabView(t, statusOf(t))
+  return { status: v.status, last: v.last, queue: v.queue, limit: v.limit, ...(v.ask?.question && { ask: v.ask.question.slice(0, 300) }) }
+}

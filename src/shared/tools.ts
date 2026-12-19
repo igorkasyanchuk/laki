@@ -218,22 +218,31 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
   const self = mine && (target === mine.id || (!!mine.alias && target.toLowerCase() === `@${mine.alias}`) || (wref === mine.workspace && (tref ? tref === mine.id || tref === mine.name : v0.tabs.find(t => t.workspace === wref && t.kind === 'agent')?.id === mine.id)))
   if (self) throw new Error("that's you: ask another agent (its turn can't start while yours waits)")
   const text = `A question from ${who}${ws ? `, an agent in Laki's workspace ${ws.name ?? ws.id}` : ''}, sent with laki ask. Answer it in your reply: your reply goes back to it as this turn ends.\n\n${question}`
-  const r = await rpc<{ tab: string; sent?: boolean }>('send', { target, text, whenIdle: true, agent: true }, 150000) // another workspace's: the user is asked first
-  let was = v0.tabs.find(t => t.id === r.tab)?.last
-  let ran = false
-  for (const end = Date.now() + waitMs; Date.now() < end; await new Promise(res => setTimeout(res, 1000))) { // the whole view each look: once a second
-    const t = (await rpc<View>('state')).tabs.find(x => x.id === r.tab)
-    if (!t) throw new Error(`${target} closed before it answered`)
-    if (t.queue?.some(q => q === text || agentSaid(q)?.text === text)) was = t.last // still waiting for its turn (an agent's: signed, S63)
-    else if (t.status === 'running' || t.status === 'waiting') ran = true
-    else if (t.status === 'exited') throw new Error(`${target} ended before it answered`)
-    else if (ran || t.last !== was) {
-      // an agent with no end-of-turn hook (grok, agy) keeps its last answer: never hand that back as this one's
-      const said = t.last !== was ? (t.last ?? '') : `(no reply text came back: laki screen ${target} shows it)`
-      return t.limit ? `(${target} hit its usage limit) ${said}`.trim() : said
+  // A65: an agent's ask is kept as it waits (one that would close a cycle refused before anything is sent), its end
+  // drops it; the target read alone as the view moves (viewTick), not the whole view each second
+  if (agent) await rpc('askWait', { asker: me, target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) // an older daemon: no map
+  try {
+    const r = await rpc<{ tab: string; sent?: boolean }>('send', { target, text, whenIdle: true, agent: true }, 150000) // another workspace's: the user is asked first
+    let was = v0.tabs.find(t => t.id === r.tab)?.last
+    let ran = false
+    let seq = (await rpc<{ seq: number }>('viewTick', { after: -1 })).seq
+    for (const end = Date.now() + waitMs; Date.now() < end; seq = (await rpc<{ seq: number }>('viewTick', { after: seq, wait: Math.max(1, Math.min(10, Math.ceil((end - Date.now()) / 1000))) }, 30000)).seq) {
+      const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string }>('askNow', { tab: r.tab })
+      if (t.gone) throw new Error(`${target} closed before it answered`)
+      if (t.status === 'waiting') return `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued for it: laki ask again later, or laki screen ${target})` // A65: not an answer, and none soon
+      if (t.queue?.some(q => q === text || agentSaid(q)?.text === text)) was = t.last // still waiting for its turn (an agent's: signed, S63)
+      else if (t.status === 'running') ran = true
+      else if (t.status === 'exited') throw new Error(`${target} ended before it answered`)
+      else if (ran || t.last !== was) {
+        // an agent with no end-of-turn hook (grok, agy) keeps its last answer: never hand that back as this one's
+        const said = t.last !== was ? (t.last ?? '') : `(no reply text came back: laki screen ${target} shows it)`
+        return t.limit ? `(${target} hit its usage limit) ${said}`.trim() : said
+      }
     }
+    throw new Error(`no answer from ${target} in ${Math.round(waitMs / 60000)} minutes (it may still be working: laki screen ${target})`)
+  } finally {
+    if (agent) await rpc('askWait', { asker: me, on: false }).catch(() => {}) // an older daemon, or gone: nothing to drop
   }
-  throw new Error(`no answer from ${target} in ${Math.round(waitMs / 60000)} minutes (it may still be working: laki screen ${target})`)
 }
 
 // A5: laki wait and MCP's laki_wait: until none of the named workspaces' agent tabs (or the tabs named, <ws>/<tab>)
