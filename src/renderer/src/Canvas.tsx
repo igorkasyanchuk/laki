@@ -3,16 +3,27 @@
 // bar's buttons, Shift+1 fits them all, Shift+2 the picked one, Shift+0 is 100%. Each frame is its page as the daemon
 // serves an artifact (the artifact CSP's sandbox: an opaque origin, nothing reaching Laki) in a sandboxed iframe that
 // takes no mouse until you double-click it (live: a click outside ends it; its keys are the page's). Drag a frame by its name to move
-// it; right click: Use it live, Open (the artifacts viewer, with its Comment mode), Keep as artifact
+// it; right click: Use it live, Open (the artifacts viewer, with its Comment mode), Keep as artifact. F48: a frame with a
+// path is the workspace's dev server at that route (LiveFrame: a webview in the Preview's partition and sandbox, only on
+// this Mac), edges are arrows between frames, Comment mode (C) drops numbered pins Send to agent gives the agent as one
+// message (laki_canvas comments reads them), a frame's Pick this tells the agent that one is the user's choice
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from 'react'
+import type { WebviewTag } from 'electron'
+import { bridge } from './api'
 import { useLoad } from './Diff'
-import { IconButton, ON, useMenu } from './ui'
+import { Icon, IconButton, ON, useMenu } from './ui'
 import { type Guide, snap } from './snap'
 import './canvas.css'
 
-export type CanvasFrame = { name: string; title?: string; w: number; h: number; x: number; y: number; at: number }
+export type CanvasFrame = { name: string; title?: string; path?: string; w: number; h: number; x: number; y: number; at: number }
+export type CanvasEdge = { from: string; to: string; label?: string }
+export type CanvasPin = { frame: string; x: number; y: number; text: string }
 export type CanvasApi = {
-  read: () => Promise<{ frames: CanvasFrame[] }>
+  read: () => Promise<{ frames: CanvasFrame[]; edges?: CanvasEdge[] }>
+  live?: (path: string) => string // F48: its dev server's address at that route (http://localhost:$PORT/…)
+  comments?: () => Promise<{ comments: CanvasPin[] }> // the pins kept (canvasComments)
+  pins?: (pins: CanvasPin[]) => Promise<unknown> // kept as they change (canvasPins)
+  toAgent?: (text: string) => Promise<unknown> // Send to agent, Pick this: to the workspace's agent
   url: (name: string) => string | undefined // its page (GET /artifact/…), none: no key for it (remote access before its view)
   move: (name: string, x: number, y: number, size?: string) => Promise<unknown> // size: 390x844 (V33)
   keep: (name: string) => Promise<{ path: string }>
@@ -25,8 +36,34 @@ const Z_MAX = 4
 const clampZ = (z: number) => Math.min(Z_MAX, Math.max(Z_MIN, z))
 type Grab = { kind: 'pan'; sx: number; sy: number; vx: number; vy: number } | { kind: 'move'; name: string; sx: number; sy: number; fx: number; fy: number }
 
+// F48: a live route of the workspace's dev server, as the Preview draws one (main's will-attach-webview: localhost only,
+// no preload, sandboxed, persist:preview); no mouse until it's live, as a page's frame
+function LiveFrame({ url, w, h, title }: { url: string; w: number; h: number; title: string }) {
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!bridge || !host.current) return
+    const v = document.createElement('webview') as WebviewTag
+    v.setAttribute('src', url)
+    v.setAttribute('partition', 'persist:preview')
+    v.setAttribute('title', title)
+    v.style.width = `${w}px`
+    v.style.height = `${h}px`
+    host.current.appendChild(v)
+    return () => v.remove()
+  }, [url, w, h])
+  return bridge ? <div ref={host} className="cv-live" /> : <div className="muted small cv-live-off">{title}: a live page, shown in Laki's app</div>
+}
+const pinsText = (pins: CanvasPin[], frames: CanvasFrame[]) =>
+  `Comments on the canvas (numbered pins, each on a frame at x,y in its pixels):\n${pins.map((p, i) => `${i + 1}. ${(f => f?.title || f?.name || p.frame)(frames.find(f => f.name === p.frame))} (${p.frame}) at ${Math.round(p.x)},${Math.round(p.y)}: ${p.text || '(no words)'}`).join('\n')}`
+
 export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
   const [d, err, reload] = useLoad(canvas.read, `canvas:${ws}`, 3000)
+  const [pins, setPins] = useState<CanvasPin[]>([]) // F48: Comment mode's
+  const [pinning, setPinning] = useState(false)
+  const [editing, setEditing] = useState<number>()
+  useEffect(() => void canvas.comments?.().then(r => setPins(r.comments), () => {}), [ws]) // none kept, an older daemon: none
+  const keepPins = (next: CanvasPin[]) => (setPins(next), void canvas.pins?.(next).catch(e => setSaid(String(e?.message ?? e))))
+  const sendPins = () => canvas.toAgent && void canvas.toAgent(pinsText(pins, frames)).then(() => setSaid(`${pins.length} comment${pins.length === 1 ? '' : 's'} sent to the agent`), e => setSaid(String(e?.message ?? e)))
   const [view, setView] = useState({ x: 24, y: 40, z: 0.25 })
   const [live, setLive] = useState<string>()
   const [pick, setPick] = useState<string>()
@@ -71,6 +108,13 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
   const down = (e: PointerEvent, name?: string, onName = false) => {
     if (e.button === 2) return
     const f = name && frames.find(x => x.name === name)
+    if (f && pinning && !onName && !space.current) {
+      // F48: a pin where it was clicked, in the frame's own pixels
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+      const next = [...pins, { frame: f.name, x: Math.round((e.clientX - r.left) / view.z), y: Math.round((e.clientY - r.top) / view.z), text: '' }]
+      setPins(next)
+      return setEditing(next.length - 1)
+    }
     if (live && live !== name) setLive(undefined) // a click outside the live one ends it, on another frame too
     if (f && onName && !space.current) grab.current = { kind: 'move', name: f.name, sx: e.clientX, sy: e.clientY, fx: f.x, fy: f.y }
     else if (!f || space.current || e.button === 1) grab.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }
@@ -109,7 +153,14 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
         </button>
         <IconButton icon="zoomIn" title="Zoom in (⌘-scroll)" onClick={() => zoomMid(1.25)} />
         <IconButton icon="maximize" title="Fit them all (Shift+1)" onClick={() => fit()} />
-        <span className="cv-say muted small">{live ? `${live} is live: a click outside ends it` : said || `${frames.length} frame${frames.length === 1 ? '' : 's'} · double-click one to use it`}</span>
+        <span className="cv-say muted small">{pinning ? 'Comment mode: click a frame to drop a pin (C ends it)' : live ? `${live} is live: a click outside ends it` : said || `${frames.length} frame${frames.length === 1 ? '' : 's'} · double-click one to use it`}</span>
+        {canvas.pins && <IconButton icon="message" title="Comment: pins on frames (C)" on={pinning} onClick={() => (setPinning(p => !p), setLive(undefined))} />}
+        {pins.length > 0 && canvas.toAgent && (
+          <button type="button" className="small" data-tip="Every pin, numbered, in one message to the workspace's agent" onClick={sendPins}>
+            <Icon name="send" size={12} /> Send to agent ({pins.length})
+          </button>
+        )}
+        {pins.length > 0 && canvas.pins && <IconButton icon="x" title="Clear the pins" onClick={() => (keepPins([]), setEditing(undefined))} />}
       </div>
       {err && <div className="warn small">{err}</div>}
       {d && !frames.length && <div className="muted small cv-empty">No frames yet: ask the agent to draw screens here (laki canvas put).</div>}
@@ -126,6 +177,7 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
         onKeyDown={e => {
           if (e.key === ' ') (e.preventDefault(), (space.current = true))
           else if (e.key === 'Escape' && live) (e.stopPropagation(), setLive(undefined))
+          else if ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !live && canvas.pins && e.target === e.currentTarget) (e.preventDefault(), setPinning(p => !p))
           else if (e.shiftKey && e.code === 'Digit1') (e.preventDefault(), fit())
           else if (e.shiftKey && e.code === 'Digit2') (e.preventDefault(), fit(frames.filter(f => f.name === pick).length ? frames.filter(f => f.name === pick) : frames))
           else if (e.shiftKey && e.code === 'Digit0') (e.preventDefault(), zoomMid(1 / view.z))
@@ -134,7 +186,27 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
         }}
         onKeyUp={e => e.key === ' ' && (space.current = false)}
       >
-        <div className="cv-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, '--cvz': view.z } as CSSProperties}>
+        <div className={`cv-world${pinning ? ' pinning' : ''}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, '--cvz': view.z } as CSSProperties}>
+          {(d?.edges ?? []).length > 0 && (
+            <svg className="cv-edges" aria-hidden>
+              {d!.edges!.map((e, i) => {
+                const [a, b] = [frames.find(f => f.name === e.from), frames.find(f => f.name === e.to)]
+                if (!a || !b) return null
+                const [ax, ay, bx, by] = a.x + a.w <= b.x ? [a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2] : b.x + b.w <= a.x ? [a.x, a.y + a.h / 2, b.x + b.w, b.y + b.h / 2] : [a.x + a.w / 2, a.y + a.h, b.x + b.w / 2, b.y]
+                return (
+                  <g key={i}>
+                    <line x1={ax} y1={ay} x2={bx} y2={by} markerEnd="url(#cv-arrow)" />
+                    {e.label && <text x={(ax + bx) / 2} y={(ay + by) / 2 - 8}>{e.label}</text>}
+                  </g>
+                )
+              })}
+              <defs>
+                <marker id="cv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                  <path d="M0 0L10 5L0 10z" />
+                </marker>
+              </defs>
+            </svg>
+          )}
           {frames.map(f => {
             const at = moved?.name === f.name ? moved : f
             const url = canvas.url(f.name)
@@ -158,9 +230,37 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
                 )}
               >
                 <div className="cv-name" style={{ transform: `scale(${1 / view.z})` }} onPointerDown={e => (e.stopPropagation(), down(e, f.name, true))} data-tip="Drag to move it">
-                  {f.title || f.name} <span className="muted">{f.w}×{f.h}</span>
+                  {f.title || f.name} <span className="muted">{f.path ? `live ${f.path} · ` : ''}{f.w}×{f.h}</span>
+                  {canvas.toAgent && (
+                    <button type="button" className="link small cv-pick" onPointerDown={e => e.stopPropagation()} onClick={() => void canvas.toAgent!(`I pick ${f.title || f.name} (the canvas frame ${f.name}): go on with this one.`).then(() => setSaid(`${f.title || f.name}: sent to the agent as your pick`), e => setSaid(String(e?.message ?? e)))}>
+                      Pick this
+                    </button>
+                  )}
                 </div>
-                {url ? <iframe title={f.title || f.name} src={`${url}?v=${f.at}`} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ width: f.w, height: f.h }} /> : <div className="muted small">Its page shows on this Mac</div>}
+                {f.path ? (canvas.live ? <LiveFrame url={canvas.live(f.path)} w={f.w} h={f.h} title={f.title || f.name} /> : <div className="muted small">A live page: its workspace's dev server</div>) : url ? <iframe title={f.title || f.name} src={`${url}?v=${f.at}`} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ width: f.w, height: f.h }} /> : <div className="muted small">Its page shows on this Mac</div>}
+                {pins.map((p, i) =>
+                  p.frame !== f.name ? null : (
+                    <div key={i} className="cv-pin" style={{ left: p.x, top: p.y, transform: `scale(${1 / view.z})` }} onPointerDown={e => e.stopPropagation()}>
+                      <button type="button" className="cv-pin-n" aria-label={`Pin ${i + 1}: ${p.text || 'no words yet'}`} onClick={() => setEditing(i)}>
+                        {i + 1}
+                      </button>
+                      {editing === i ? (
+                        <textarea
+                          className="cv-pin-text"
+                          autoFocus
+                          rows={2}
+                          defaultValue={p.text}
+                          placeholder="What about it?"
+                          aria-label={`Pin ${i + 1}'s comment`}
+                          onKeyDown={e => (e.stopPropagation(), e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), e.currentTarget.blur()), e.key === 'Escape' && e.currentTarget.blur())}
+                          onBlur={e => (keepPins(pins.map((x, j) => (j === i ? { ...x, text: e.currentTarget.value.trim() } : x)).filter((x, j) => j !== i || x.text)), setEditing(undefined))}
+                        />
+                      ) : p.text ? (
+                        <span className="cv-pin-says">{p.text}</span>
+                      ) : null}
+                    </div>
+                  ),
+                )}
               </div>
             )
           })}

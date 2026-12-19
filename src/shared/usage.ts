@@ -142,7 +142,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               another browser's sign-ins (its cookies) into Laki's Browsers and
                                               the Preview; Laki's window asks you first, Google's stay
   laki canvas [<ws>] put <name> [file] [--size phone|tablet|laptop|desktop|<w>x<h>] [--title t] [--at x,y]
-  laki canvas [<ws>] read [name] | rm <name>… | shot <name> | keep <name> | export
+  laki canvas [<ws>] read [name] | rm <name>… | shot <name> | keep <name> | export | comments
                                               HTML frames at real sizes, side by side (the side panel's Canvas tab):
                                               put: a page (a file, or stdin) as a frame, new or replaced; read: the
                                               frames, or one's HTML; shot: its PNG at its size, and any overflow;

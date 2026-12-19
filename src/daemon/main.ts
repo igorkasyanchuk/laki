@@ -780,6 +780,7 @@ const api = {
   canvasKeep: ({ from: _, ...p }: In<typeof canvasMod.canvasKeep>) => canvasMod.canvasKeep(p),
   canvasExport: ({ from: _, ...p }: In<typeof canvasMod.canvasExport>) => canvasMod.canvasExport(p),
   canvasShot: ({ from: _, ...p }: In<typeof canvasMod.canvasShot>) => canvasMod.canvasShot(p),
+  canvasComments: ({ from: _, ...p }: In<typeof canvasMod.canvasComments>) => canvasMod.canvasComments(p), canvasPins: ({ from: _, ...p }: In<typeof canvasMod.canvasPins>) => canvasMod.canvasPins(p), // F48: the user's pins, read; the panel's Comment mode
   prThreadResolve: (p: In<typeof prMod.prThreadResolve>) => prMod.prThreadResolve(p), // resolve or unresolve one, a reply first when given
   blame: (p: In<typeof filesMod.blame>) => filesMod.blame(p), // the full review's: a file's lines' commits, old (the base's) or new (the worktree's)
   fileWeb: (p: In<typeof filesMod.fileWeb>) => filesMod.fileWeb(p), // a file's page on origin's site, at the base or the branch

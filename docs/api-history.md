@@ -392,3 +392,4 @@ needs no bump: `settingsSet` keeps any field.
 383: botTurns {id}, botTurn {id, at}, BotAct.turn (F45: a bot's turns as recorded, `<data>/bots/<id>/turns/<start>.jsonl`, masked, kept 7 days; Activity's Open turn)
 384: progress {steps?: [{title, state: done|active|todo|skip}]} (F46: any agent's plan as steps, the tab's plan, pct optional with them: their done share); a tab's progress kept past its turn till its next prompt
 385: reviewNote {path, line, text, kind?} (an agent's, its own workspace), reviewAgentNotes {ws}, reviewNoteHide {ws, id} (F47: agents' notes on their diff's lines, `<data>/agent-notes/<ws>.json`, stale once their lines change; cap review.notes)
+386: canvasPut's frames' path (a dev server route) and edges, canvasRead's edges, canvasComments {ws}, canvasPins {ws, pins} (F48: live routes, arrows, the user's numbered pins; cap canvas.live)

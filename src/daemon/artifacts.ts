@@ -60,7 +60,7 @@ async function scanOnce() {
       const n = all.filter(counted).length + ls.length // the status bar's count: a link is one too; Laki's own (the Proof card's…) and scratch/ aren't (F14: shared/storage.ts)
       if ((artifacts.get(w.id) ?? 0) !== n) (moved = true), n ? artifacts.set(w.id, n) : artifacts.delete(w.id)
       if (JSON.stringify(ls) !== JSON.stringify(links.get(w.id) ?? [])) (moved = true), ls.length ? links.set(w.id, ls) : links.delete(w.id)
-      const fr = w.storage && !w.archived ? (await readdir(join(w.storage, '.canvas')).catch(() => [] as string[])).filter(f => f.endsWith('.html')).length : 0
+      const fr = w.storage && !w.archived ? await readFile(join(w.storage, '.canvas', 'canvas.json'), 'utf8').then(t => (JSON.parse(t)?.frames ?? []).length as number, async () => (await readdir(join(w.storage!, '.canvas')).catch(() => [] as string[])).filter(f => f.endsWith('.html')).length) : 0 // F48: a live route has no page
       if ((canvases.get(w.id) ?? 0) !== fr) (moved = true), fr ? canvases.set(w.id, fr) : canvases.delete(w.id)
     }
   } finally {

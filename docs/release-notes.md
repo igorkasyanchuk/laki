@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The Canvas can show live pages of the dev server and arrows between frames; Comment (C) drops numbered pins you send to the agent at once, and Pick this tells it which variant you chose.
 - Agents can leave notes on lines of their changes (why, a risk, a question): the Review tab shows them under the line, with Reply and Got it; one whose lines changed since is folded.
 - Any agent can report its plan as steps (laki progress --step): dots on its tab, in the Reader and on the Board; a click asks about that step. Its progress stays after the turn, until your next prompt.
 - A bot's Activity has Open turn: what started that turn, each tool it called and what came back, and its answer and cost; Ask about this turn asks the bot why.

@@ -1591,7 +1591,11 @@ line, after the tab restarts.
   it freely. Right click: *Use it live*, *Size* (Mac 1440, Tablet 768, Phone 390), *Open* (the artifacts
   viewer, where *Comment* points at a part of it for the agent), *Keep as artifact* (a copy among the workspace's
   Artifacts, kept when the frame changes), *Fit this frame*. Frames run sandboxed like HTML artifacts: their scripts
-  run, but nothing reaches Laki, your files or the network beyond the CDNs artifacts may use.
+  run, but nothing reaches Laki, your files or the network beyond the CDNs artifacts may use. A frame can also be a live
+  page of the workspace's dev server (`path: /checkout`: drawn from its `localhost` port as the Preview draws it, never
+  another site), and the agent can draw arrows between frames (a flow, with labels). *Comment* (or C) drops numbered
+  pins: click a frame where you mean, type what about it; *Send to agent* sends them all as one message (the agent can
+  also read them: `laki canvas comments`). *Pick this* over a frame tells the agent that one is your choice.
 - *Commits*: what the branch adds over its base, newest first (a folder's own: the commits no remote has), each with a
   cloud when it's pushed or an arrow up when it isn't; a click shows that commit's files and diff, ← goes back.
 - *Review*: the PR: its title, state, author and size; its labels, and the tag button beside them: the repository's
@@ -4617,7 +4621,7 @@ laki browser fix-the-login batch < steps.txt              # those ops in order, 
 laki browser import --from chrome --profile Work --sites stripe.com   # Chrome's sign-ins into Laki's Browsers and the Preview (you say yes first)
 laki browser fix-the-login console [--keep] | network [--failed] [--id 14] [--keep]   # the page's console, its requests
 laki canvas put signup-1 signup.html [--size phone|tablet|laptop|desktop|390x844] [--title t] [--at x,y]   # a frame on the Canvas (stdin too)
-laki canvas read [name] | rm <name>… | shot <name> | keep <name> | export   # the frames | a PNG at its size, and any overflow | an artifact | canvas.html
+laki canvas read [name] | rm <name>… | shot <name> | keep <name> | export | comments   # the frames | a PNG at its size, and any overflow | an artifact | canvas.html | the user's pins
 laki archive fix-the-login | restore … | fork … | rm …
 laki archive fix-the-login --force   # with uncommitted work too (kept, back with restore); rm --force: unpushed work goes
 laki rm fix-the-login --delete-artifacts   # its artifacts too (by default they're kept: Settings › Resources › Artifacts of deleted workspaces)

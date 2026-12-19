@@ -2,7 +2,10 @@
 // state of a flow) side by side, for the side panel's Canvas tab (pan and zoom; double-click one to use it live). Each
 // frame is a page in its storage folder's .canvas/ (hidden: not one of its Artifacts until you Keep it), the layout in
 // .canvas/canvas.json; served as its artifacts are (main.ts' GET /artifact/…: the artifact CSP's sandbox, an opaque
-// origin, no script reaching Laki). laki canvas put|read|rm|shot|keep|export, and MCP's laki_canvas, call these
+// origin, no script reaching Laki). laki canvas put|read|rm|shot|keep|export, and MCP's laki_canvas, call these.
+// F48: a frame can be a live route of the workspace's dev server instead (path: /checkout, never a host: the window
+// draws it from its localhost port in the Preview's sandbox); edges, arrows between frames; pins, the user's numbered
+// comments on frames (the panel's Comment mode), which laki_canvas comments reads
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -13,8 +16,17 @@ import { browse, findWs, storageOf, wsLog } from './core.ts'
 import { daemonPort } from './remote.ts'
 import { urlKey } from './widgets.ts'
 
-export type Frame = { name: string; title?: string; w: number; h: number; x: number; y: number; at: number }
-export type FrameIn = { name?: unknown; html?: unknown; size?: unknown; title?: unknown; x?: unknown; y?: unknown }
+export type Frame = { name: string; title?: string; path?: string /* F48: a route of its dev server, no page here */; w: number; h: number; x: number; y: number; at: number }
+export type FrameIn = { name?: unknown; html?: unknown; path?: unknown; size?: unknown; title?: unknown; x?: unknown; y?: unknown }
+export type Edge = { from: string; to: string; label?: string }
+export type Pin = { n: number; frame: string; x: number; y: number; text: string; at: number }
+type Canvas = { frames: Frame[]; edges: Edge[]; pins: Pin[] }
+// a route on the workspace's own server: a path from /, no scheme, host, backslash or space ('//x' would be a host)
+const ROUTE = /^\/(?!\/)[^\s\\]{0,500}$/
+const routeOf = (name: string, p: unknown) => {
+  if (typeof p !== 'string' || !ROUTE.test(p) || /^\/[^/?#]*:/.test(p)) throw new Error(`${name}: path, a route of the workspace's dev server from / (as /checkout), never another host`)
+  return p
+}
 const DIR = '.canvas'
 const GAP = 80 // between frames placed one after another
 const MAX_FRAMES = 60
@@ -37,15 +49,34 @@ const dirOf = (ref: string) => {
   if (!at) throw new Error('a canvas is for a workspace on this Mac (not a host, Terminals or Browsers)')
   return { ws, dir: join(at, DIR) }
 }
-async function layout(dir: string): Promise<Frame[]> {
+async function whole(dir: string): Promise<Canvas> {
   try {
     const v = JSON.parse(await readFile(join(dir, 'canvas.json'), 'utf8'))
-    return (Array.isArray(v?.frames) ? v.frames : []).filter((f: Frame) => f && typeof f.name === 'string' && NAME.test(f.name) && existsSync(join(dir, `${f.name}.html`)))
+    const frames = (Array.isArray(v?.frames) ? v.frames : []).filter((f: Frame) => f && typeof f.name === 'string' && NAME.test(f.name) && (typeof f.path === 'string' ? ROUTE.test(f.path) : existsSync(join(dir, `${f.name}.html`))))
+    const on = (n: unknown) => frames.some((f: Frame) => f.name === n)
+    return { frames, edges: (Array.isArray(v?.edges) ? v.edges : []).filter((e: Edge) => on(e?.from) && on(e?.to)), pins: (Array.isArray(v?.pins) ? v.pins : []).filter((p: Pin) => on(p?.frame) && typeof p.text === 'string') }
   } catch {
-    return []
+    return { frames: [], edges: [], pins: [] }
   }
 }
-const save = (dir: string, frames: Frame[]) => writeAtomic(join(dir, 'canvas.json'), `${JSON.stringify({ frames }, null, 1)}\n`, SHARED) // a storage folder's: the user's and their agents'
+const layout = async (dir: string) => (await whole(dir)).frames
+// the frames, and the edges and pins kept as they were unless given (a frame gone takes its own with it)
+const save = async (dir: string, frames: Frame[], o: { edges?: Edge[]; pins?: Pin[] } = {}) => {
+  const was = await whole(dir)
+  const on = (n: string) => frames.some(f => f.name === n)
+  const edges = (o.edges ?? was.edges).filter(e => on(e.from) && on(e.to))
+  const pins = (o.pins ?? was.pins).filter(p => on(p.frame))
+  return writeAtomic(join(dir, 'canvas.json'), `${JSON.stringify({ frames, ...(edges.length && { edges }), ...(pins.length && { pins }) }, null, 1)}\n`, SHARED) // a storage folder's: the user's and their agents'
+}
+const edgesOf = (v: unknown, names: string[]): Edge[] | undefined => {
+  if (v === undefined) return
+  if (!Array.isArray(v) || v.length > 200) throw new Error('edges: a list of { from, to, label? }, 200 at most')
+  return v.map((e: { from?: unknown; to?: unknown; label?: unknown }) => {
+    const [from, to] = [nameOf(e?.from), nameOf(e?.to)]
+    if (!names.includes(from) || !names.includes(to)) throw new Error(`an edge from ${from} to ${to}: both frames on the canvas`)
+    return { from, to, ...(typeof e.label === 'string' && e.label.trim() && { label: e.label.trim().slice(0, 60) }) }
+  })
+}
 // one write at a time per workspace: two puts at once would each lay out from the same old canvas.json
 const queue = new Map<string, Promise<unknown>>()
 const serial = <T>(ws: string, f: () => Promise<T>): Promise<T> => {
@@ -57,46 +88,72 @@ const serial = <T>(ws: string, f: () => Promise<T>): Promise<T> => {
 // its frames (name, size, place), and one frame's page when asked by name (the agent reads back what it drew)
 export async function canvasRead(p: { ws: string; name?: unknown }) {
   const { dir } = dirOf(p.ws)
-  const frames = await layout(dir)
-  if (p.name === undefined) return { frames }
+  const { frames, edges } = await whole(dir)
+  const all = { frames, ...(edges.length && { edges }) }
+  if (p.name === undefined) return all
   const name = nameOf(p.name)
-  if (!frames.some(f => f.name === name)) throw new Error(`no frame ${name} (laki canvas read lists them)`)
-  return { frames, html: await readFile(join(dir, `${name}.html`), 'utf8') }
+  const f = frames.find(x => x.name === name)
+  if (!f) throw new Error(`no frame ${name} (laki canvas read lists them)`)
+  return f.path ? all : { ...all, html: await readFile(join(dir, `${name}.html`), 'utf8') }
+}
+// F48: the user's pins (comments on frames), numbered; laki_canvas comments
+export async function canvasComments(p: { ws: string }) {
+  return { comments: (await whole(dirOf(p.ws).dir)).pins }
+}
+// the panel's Comment mode: its pins as they are now, each on a frame, 50 at most, numbered in order
+export async function canvasPins(p: { ws: string; pins?: unknown }) {
+  if (!Array.isArray(p.pins) || p.pins.length > 50) throw new Error('pins: a list, 50 at most')
+  const { ws, dir } = dirOf(p.ws)
+  return serial(ws.id, async () => {
+    const frames = await layout(dir)
+    const pins = (p.pins as { frame?: unknown; x?: unknown; y?: unknown; text?: unknown }[]).map((x, i) => {
+      const frame = nameOf(x?.frame)
+      if (!frames.some(f => f.name === frame)) throw new Error(`no frame ${frame}`)
+      return { n: i + 1, frame, x: num(x.x, 'x'), y: num(x.y, 'y'), text: typeof x.text === 'string' ? x.text.trim().slice(0, 1000) : '', at: Date.now() }
+    })
+    await save(dir, frames, { pins })
+    return { pins }
+  })
 }
 
 // frames put on it, new or replaced: each its page and its size (phone, tablet, laptop, desktop or WxH, a phone's by
 // default; a replaced one keeps its own), at x,y or else after the rightmost one
-export async function canvasPut(p: { ws: string; frames?: unknown }) {
+export async function canvasPut(p: { ws: string; frames?: unknown; edges?: unknown }) {
   const list = Array.isArray(p.frames) ? (p.frames as FrameIn[]) : []
-  if (!list.length || list.length > MAX_FRAMES) throw new Error(`frames: 1 to ${MAX_FRAMES}, each a name and its HTML`)
+  if ((!list.length && p.edges === undefined) || list.length > MAX_FRAMES) throw new Error(`frames: 1 to ${MAX_FRAMES}, each a name and its HTML or path (or edges alone)`)
   const { ws, dir } = dirOf(p.ws)
   const put = list.map(f => {
     const name = nameOf(f.name)
-    if (typeof f.html !== 'string' || !f.html.trim()) throw new Error(`${name}: its HTML, a page`)
-    if (Buffer.byteLength(f.html) > MAX_HTML) throw new Error(`${name}: over 2 MB of HTML`)
+    const path = f.path === undefined ? undefined : routeOf(name, f.path)
+    if (path && f.html !== undefined) throw new Error(`${name}: html or path, not both`)
+    if (!path && (typeof f.html !== 'string' || !f.html.trim())) throw new Error(`${name}: its HTML, a page, or a path of the workspace's dev server`)
+    if (typeof f.html === 'string' && Buffer.byteLength(f.html) > MAX_HTML) throw new Error(`${name}: over 2 MB of HTML`)
     const size = f.size === undefined ? undefined : viewportOf(String(f.size))
     if (f.size !== undefined && !size) throw new Error(`${name}: size phone, tablet, laptop, desktop or a width×height (390x844)`)
     const at = f.x === undefined && f.y === undefined ? undefined : { x: num(f.x ?? 0, 'x'), y: num(f.y ?? 0, 'y') }
-    return { name, html: f.html, size, at, title: typeof f.title === 'string' ? f.title.trim().slice(0, 120) : undefined }
+    return { name, html: typeof f.html === 'string' ? f.html : undefined, path, size, at, title: typeof f.title === 'string' ? f.title.trim().slice(0, 120) : undefined }
   })
   return serial(ws.id, async () => {
     await mkdir(dir, { recursive: true, mode: 0o700 })
     const frames = await layout(dir)
     // the cap before a page is written: never half a put
     if (frames.length + new Set(put.map(f => f.name).filter(n => !frames.some(x => x.name === n))).size > MAX_FRAMES) throw new Error(`${MAX_FRAMES} frames at most: laki canvas rm some first`)
+    const edges = edgesOf(p.edges, [...new Set([...frames.map(f => f.name), ...put.map(f => f.name)])]) // before any write
     for (const f of put) {
       const was = frames.find(x => x.name === f.name)
-      await writeFile(join(dir, `${f.name}.html`), f.html)
+      if (f.html !== undefined) await writeFile(join(dir, `${f.name}.html`), f.html)
+      else await rm(join(dir, `${f.name}.html`), { force: true }) // a route now: its old page goes
       const [w, h] = f.size ?? (was ? [was.w, was.h] : [390, 844])
       const right = Math.max(0, ...frames.filter(x => x !== was).map(x => x.x + x.w + GAP))
-      const next: Frame = { name: f.name, ...((f.title ?? was?.title) && { title: f.title ?? was?.title }), w, h, x: f.at?.x ?? was?.x ?? right, y: f.at?.y ?? was?.y ?? 0, at: Date.now() }
+      const next: Frame = { name: f.name, ...((f.title ?? was?.title) && { title: f.title ?? was?.title }), ...(f.path && { path: f.path }), w, h, x: f.at?.x ?? was?.x ?? right, y: f.at?.y ?? was?.y ?? 0, at: Date.now() }
       if (was) Object.assign(was, next)
       else frames.push(next)
     }
-    await save(dir, frames)
-    wsLog(ws, `canvas: ${put.map(f => f.name).join(', ')} put`)
+    for (const f of put) if (!f.path) delete frames.find(x => x.name === f.name)?.path // a page again
+    await save(dir, frames, { ...(edges && { edges }) })
+    if (put.length) wsLog(ws, `canvas: ${put.map(f => f.name).join(', ')} put`)
     void scanArtifacts() // the view's count, and the panel's tab
-    return { frames }
+    return { frames, ...(edges && { edges }) }
   })
 }
 
@@ -137,7 +194,7 @@ export async function canvasKeep(p: { ws: string; name?: unknown }) {
   const name = nameOf(p.name)
   const { ws, dir } = dirOf(p.ws)
   return serial(ws.id, async () => { // after a put under way: never a page half written
-    if (!existsSync(join(dir, `${name}.html`))) throw new Error(`no frame ${name}`)
+    if (!existsSync(join(dir, `${name}.html`))) throw new Error((await layout(dir)).some(f => f.name === name) ? `${name} is a live route of the dev server: no page of its own to keep` : `no frame ${name}`)
     let path = `${name}.html`
     for (let i = 2; existsSync(join(ws.storage!, path)) || path === 'canvas.html'; i++) path = `${name}-${i}.html` // canvas.html: export's, written over each time
     await copyFile(join(dir, `${name}.html`), join(ws.storage!, path))
@@ -160,7 +217,7 @@ async function exportNow(ws: { id: string; name?: string; storage?: string }, di
   const [x0, y0] = [Math.min(...frames.map(f => f.x)), Math.min(...frames.map(f => f.y))]
   const parts = await Promise.all(
     frames.map(async f => {
-      const html = await readFile(join(dir, `${f.name}.html`), 'utf8')
+      const html = f.path ? `<p style="font:14px system-ui;padding:24px;color:#555">Live: ${esc(f.path)} on the workspace's dev server</p>` : await readFile(join(dir, `${f.name}.html`), 'utf8')
       const [x, y] = [f.x - x0 + pad, f.y - y0 + pad + 24]
       return `<div class="t" style="left:${x}px;top:${y - 24}px">${esc(f.title ?? f.name)} · ${f.w}×${f.h}</div><iframe sandbox="allow-scripts" title="${esc(f.title ?? f.name)}" style="left:${x}px;top:${y}px;width:${f.w}px;height:${f.h}px" srcdoc="${esc(html)}"></iframe>`
     }),
@@ -178,7 +235,7 @@ export async function canvasShot(p: { ws: string; name?: unknown }) {
   const { ws, dir } = dirOf(p.ws)
   const f = (await layout(dir)).find(x => x.name === name)
   if (!f) throw new Error(`no frame ${name} (laki canvas read lists them)`)
-  const url = `http://127.0.0.1:${daemonPort}/artifact/${urlKey(`artifact:${ws.id}`)}/${encodeURIComponent(ws.id)}/${DIR}/${encodeURIComponent(name)}.html`
+  const url = f.path ? `http://localhost:${ws.port}${f.path}` : `http://127.0.0.1:${daemonPort}/artifact/${urlKey(`artifact:${ws.id}`)}/${encodeURIComponent(ws.id)}/${DIR}/${encodeURIComponent(name)}.html` // F48: a route, its dev server's
   await browse({ ws: ws.id, op: 'viewport', text: `${f.w}x${f.h}` })
   await browse({ ws: ws.id, op: 'open', url })
   const shot = await browse({ ws: ws.id, op: 'screenshot' })

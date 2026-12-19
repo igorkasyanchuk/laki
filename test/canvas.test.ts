@@ -61,3 +61,40 @@ test('#8 canvas: put, read, move, keep, export, rm; served sandboxed; laki canva
   await assert.rejects(rig.rpc('canvasPut', { ws: other.id, from, frames: [{ name: 'x', html: page('x') }] }), /its own workspace/)
   await assert.rejects(rig.rpc('canvasRead', { ws: other.id, from }), /its own workspace/)
 })
+
+// F48: a frame that's a live route of the workspace's dev server (path, never another host), arrows between frames,
+// the user's pins read back by the agent (laki_canvas comments)
+test('F48 canvas: a path frame is kept, another host refused; edges kept; pins round-trip through comments', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'live' })
+  const page = (s: string) => `<!doctype html><h1>${s}</h1>`
+  for (const bad of ['https://evil.example/x', '//evil.example/x', 'http://localhost:3000/', 'checkout', '/a b', '/x\\y', '/javascript:alert(1)'])
+    await assert.rejects(rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'bad', path: bad }] }), /never another host/, bad)
+  await assert.rejects(rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'both', path: '/x', html: page('x') }] }), /html or path, not both/)
+  const r = await rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'home', html: page('home') }, { name: 'checkout', path: '/checkout?step=2', size: 'desktop' }], edges: [{ from: 'home', to: 'checkout', label: 'Buy' }] })
+  assert.deepEqual(r.frames.map((f: any) => [f.name, f.path, f.w]), [['home', undefined, 390], ['checkout', '/checkout?step=2', 1440]])
+  const read = await rig.rpc('canvasRead', { ws: ws.id })
+  assert.deepEqual(read.edges, [{ from: 'home', to: 'checkout', label: 'Buy' }])
+  assert.equal((await rig.rpc('canvasRead', { ws: ws.id, name: 'checkout' })).html, undefined, 'a route has no page here')
+  await assert.rejects(rig.rpc('canvasPut', { ws: ws.id, edges: [{ from: 'home', to: 'nope' }] }), /both frames on the canvas/)
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.canvas === 2, 'both frames counted')
+  await assert.rejects(rig.rpc('canvasKeep', { ws: ws.id, name: 'checkout' }), /a live route/)
+  // the user's pins: kept, numbered, read back as the agent's comments; never an agent's to set
+  const pins = [{ frame: 'home', x: 12.4, y: 30, text: 'Bigger title' }, { frame: 'checkout', x: 700, y: 400, text: 'This button is hidden on mobile' }]
+  assert.deepEqual((await rig.rpc('canvasPins', { ws: ws.id, pins })).pins.map((x: any) => [x.n, x.frame, x.x]), [[1, 'home', 12], [2, 'checkout', 700]])
+  const tab = (await until(() => rig.tab(ws.id), 'its agent')).id
+  const { comments } = await rig.rpc('canvasComments', { ws: ws.id, from: { ws: ws.id, tab } })
+  assert.deepEqual(comments.map((x: any) => [x.n, x.text]), [[1, 'Bigger title'], [2, 'This button is hidden on mobile']])
+  const { AGENT_NO } = await import('../src/daemon/gates.ts')
+  assert.ok(Object.hasOwn(AGENT_NO, 'canvasPins'))
+  // a frame gone takes its edges and pins with it
+  await rig.rpc('canvasRm', { ws: ws.id, names: ['checkout'] })
+  assert.equal((await rig.rpc('canvasRead', { ws: ws.id })).edges, undefined)
+  assert.deepEqual((await rig.rpc('canvasComments', { ws: ws.id })).comments.map((x: any) => x.frame), ['home'])
+  // its export says it's live
+  await rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'cart', path: '/cart' }] })
+  await rig.rpc('canvasExport', { ws: ws.id })
+  const w = (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
+  assert.match(readFileSync(join(w.storage, 'canvas.html'), 'utf8'), /Live: \/cart on the workspace/)
+})

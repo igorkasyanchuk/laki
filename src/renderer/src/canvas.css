@@ -18,3 +18,19 @@
 /* T14: Frosted's Liquid Glass on this page: surfaces as glass (a translucent fill, a lit top, a soft drop), solid under
    Reduce transparency; a press springs only with motion. Never over a terminal */
 [data-look='frosted'] .cv-frame { border-radius: var(--r-s); box-shadow: 0 0 0 1px var(--f-edge), var(--f-lift, var(--lift-2)); } /* an artboard stays white: only its lift is glass's */
+
+/* F48: a live route (LiveFrame's webview, mouse only while live), the arrows between frames, Comment mode's pins */
+.cv-live > webview { display: block; pointer-events: none; }
+.cv-frame.live .cv-live > webview { pointer-events: auto; }
+.cv-live-off { padding: var(--sp-4); }
+.cv-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.cv-edges line { stroke: var(--muted); stroke-width: calc(1.5px / var(--cvz, 1)); }
+.cv-edges path { fill: var(--muted); }
+.cv-edges text { fill: var(--muted); font-size: calc(var(--fs-1) / var(--cvz, 1)); text-anchor: middle; }
+.cv-world.pinning .cv-frame { cursor: crosshair; }
+.cv-pick { margin-left: var(--sp-2); }
+.cv-pin { position: absolute; z-index: 2; display: flex; align-items: flex-start; gap: var(--sp-1); transform-origin: 0 0; }
+.cv-pin-n { width: var(--h-s); height: var(--h-s); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--bg); font-size: var(--fs-1); font-weight: 600; cursor: var(--cur-act); box-shadow: var(--lift-1); }
+.cv-pin-n:hover { filter: brightness(1.1); }
+.cv-pin-text { width: 220px; font-size: var(--fs-1); }
+.cv-pin-says { max-width: 220px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-s); background: var(--panel); color: var(--fg); font-size: var(--fs-1); box-shadow: var(--lift-1); }

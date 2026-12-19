@@ -9,7 +9,16 @@
   stdin, a line each as after `laki browser`) and `laki_browser`'s `op: 'batch'` (`steps`, a list of its own inputs) run
   them in order through `browse` (shared/tools.ts `browseSteps`, `STEPS_MAX` 50): the first that fails stops them, its
   number, op and error said (`stepsSay`; the CLI exits 1, MCP's result is an error).
-- the canvas (#8, canvas.ts; FROM, AGENT_OWN through main.ts' `OWN_READS`: an agent's own workspace's or a worker's):
+- the canvas (#8, canvas.ts; FROM, AGENT_OWN through main.ts' `OWN_READS`: an agent's own workspace's or a worker's).
+  F48: a frame's `path` instead of `html` (a route from `/`: no scheme, host, `//`, backslash or space; no page written,
+  an old one removed; Keep refuses it, export says *Live*, `canvasShot` opens `http://localhost:$PORT<path>`); `canvasPut`'s
+  `edges` (`{ from, to, label? }`, 200 at most, both frames there, the list replaced; edges alone are a put too) and
+  `canvasRead`'s; `canvasPins` (the window's, AGENT_NO: the panel's pins, 50 at most, numbered) and `canvasComments`
+  (OWN_READS: `laki_canvas comments`, `laki canvas comments`); a frame removed takes its edges and pins (`save`). The
+  view's count is canvas.json's frames (artifacts.ts). The Canvas tab (cap `canvas.live`): `LiveFrame`, a `<webview>`
+  in `persist:preview` as the Preview's (main's `will-attach-webview`: localhost only), mouse only while live; edges
+  as SVG lines with an arrow marker; Comment mode (C, the bar's button) drops a pin in the frame's own pixels;
+  *Send to agent* and *Pick this* go by `send` (whenIdle, steer).
   `canvasRead` (`ws`, `name?`: `{ frames }`, and that frame's `html`), `canvasPut` (`ws`, `frames`: `{ name, html, size?,
   title?, x?, y? }`, 60 at most, 2 MB of HTML each; size: `viewportOf`'s, a phone's by default; a name again keeps its
   place, size and title; a new one goes after the rightmost), `canvasRm` (`names`), `canvasMove` (`name`, `x`, `y`, `size?`: the

@@ -409,23 +409,24 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Canvas',
     does: 'write',
     description:
-      "A canvas of HTML frames at real sizes, side by side, in the workspace's Canvas tab: several screens for the user to review at once. put: frames, each { name, html (a page that stands alone: CSS inline, pictures as data: URLs or from a CDN), size (phone 390x844 by default, tablet, laptop, desktop or WxH), title, x, y }; a name again replaces its page and keeps its place; new ones go after the rightmost unless x, y. read: the frames (with name: its HTML). rm: names. shot: a PNG's path of one at its size (needs the app open), and overflow when its page is taller. keep: one copied into the Artifacts. export: all as one page (canvas.html). Frames run sandboxed like artifacts.",
+      "Frames at real sizes, side by side, in the workspace's Canvas tab: screens for the user to review at once. put: frames, each { name, html (a page that stands alone: CSS inline, pictures as data: URLs or a CDN) or path (a live route of its dev server, /checkout), size (phone 390x844 by default, tablet, laptop, desktop or WxH), title, x, y } (a name again replaces it in place; new ones after the rightmost), and edges [{ from, to, label }]: arrows. read: frames (with name: its HTML). rm: names. shot: a PNG's path at its size (the app open), overflow when taller. keep: into the Artifacts. export: canvas.html. comments: the user's numbered pins. Sandboxed like artifacts.",
     inputSchema: obj(
       {
-        op: { type: 'string', enum: ['put', 'read', 'rm', 'shot', 'keep', 'export'] },
+        op: { type: 'string', enum: ['put', 'read', 'rm', 'shot', 'keep', 'export', 'comments'] },
         ws: str('a workspace id (default: your own)'),
-        frames: { type: 'array', items: { type: 'object' }, description: 'for put: [{ name, html, size?, title?, x?, y? }]' },
+        frames: { type: 'array', items: { type: 'object' } },
+        edges: { type: 'array', items: { type: 'object' } },
         name: str('for read, shot, keep: a frame'),
-        names: { type: 'array', items: { type: 'string' }, description: 'for rm: the frames' },
+        names: { type: 'array', items: { type: 'string' }, description: 'for rm' },
       },
       ['op'],
     ),
     run: a => {
       const ws = a.ws ?? from
       if (!ws) throw new Error('ws: which workspace (laki_state lists them)')
-      const call = { put: 'canvasPut', read: 'canvasRead', rm: 'canvasRm', shot: 'canvasShot', keep: 'canvasKeep', export: 'canvasExport' }[String(a.op)]
-      if (!call) throw new Error('op: put, read, rm, shot, keep or export')
-      return rpc(call, { ws, frames: a.frames, name: a.name, names: a.names }, a.op === 'shot' ? 150000 : undefined)
+      const call = { put: 'canvasPut', read: 'canvasRead', rm: 'canvasRm', shot: 'canvasShot', keep: 'canvasKeep', export: 'canvasExport', comments: 'canvasComments' }[String(a.op)]
+      if (!call) throw new Error('op: put, read, rm, shot, keep, export or comments')
+      return rpc(call, { ws, frames: a.frames, edges: a.edges, name: a.name, names: a.names }, a.op === 'shot' ? 150000 : undefined)
     },
   },
   {

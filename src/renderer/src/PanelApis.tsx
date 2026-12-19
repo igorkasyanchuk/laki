@@ -2,6 +2,7 @@
 // (panelApi, reviewApi), Changes' Revert asked first, and an artifact's ways out: the app's viewer, the browser, its
 // menu, Finder. Computed inline in App's render (r: App's values this render)
 
+import type { CanvasPin } from './Canvas'
 import type { ParamsOf } from '../../shared/api'
 import { aiOn, type Annotations, type Blame, type TurnKept, type View, type WorkspaceView } from '../../shared/types'
 import type { Coverage } from '../../shared/lcov'
@@ -78,7 +79,7 @@ export function panelApisOf(r: PanelApisIn) {
     turns: () => api.call<TurnKept[]>('turnList', { ws: w.id }),
     ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws: w.id }), setBase: (base: string) => api.call('wsBase', { ws: w.id, base }) }),
     commits: () => api.call<Commits>('commits', { ws: w.id }),
-    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number, size?: string) => api.call('canvasMove', { ws: w.id, name, x, y, ...(size && { size }) }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`) } }), // #8: its canvas
+    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number, size?: string) => api.call('canvasMove', { ws: w.id, name, x, y, ...(size && { size }) }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`), ...(hasCap(view, 'canvas.live') && { live: (path: string) => `http://localhost:${w.port}${path}`, comments: () => api.call('canvasComments', { ws: w.id }), pins: (pins: CanvasPin[]) => api.call('canvasPins', { ws: w.id, pins }), toAgent: (text: string) => api.call('send', { target: w.id, text, whenIdle: true, steer: true }).then(() => toast('Sent to the agent')) }) } }), // #8: its canvas; F48: live routes, pins, picks
     ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
     commitDiff: sha => api.call<Changes>('commitDiff', { ws: w.id, sha }),
     prFiles: () => api.call<PRFiles>('prFiles', { ws: w.id }),

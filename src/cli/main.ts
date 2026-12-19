@@ -889,9 +889,13 @@ async function main() {
     case 'canvas': {
       // laki canvas [ws] put <name> [file] | read [name] | rm <name>… | shot <name> | keep <name> | export: a canvas of
       // HTML frames at real sizes (daemon/canvas.ts, the side panel's Canvas tab); in a tab, its workspace
-      const ops = ['put', 'read', 'rm', 'shot', 'keep', 'export']
+      const ops = ['put', 'read', 'rm', 'shot', 'keep', 'export', 'comments']
       const [ws, op, ...more] = ops.includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
       if (!ws || !ops.includes(op)) throw new Error(`usage: laki canvas [ws] ${ops.join(' | ')} (laki help canvas)`)
+      if (op === 'comments') { // F48: the user's numbered pins on its frames
+        const r = await rpc('canvasComments', { ws })
+        return out(r, r.comments.map(c => `${c.n}. ${c.frame} at ${c.x},${c.y}: ${c.text}`).join('\n') || '(no comments on the canvas)')
+      }
       if (op === 'put') {
         const [name, file] = more
         if (!name) throw new Error('laki canvas put <name> [file]: its HTML from the file, or stdin')
@@ -906,7 +910,7 @@ async function main() {
       }
       if (op === 'read') {
         const r = await rpc('canvasRead', { ws, name: more[0] })
-        return out(r, more[0] ? r.html : r.frames.map(f => `${f.name}  ${f.w}×${f.h}  at ${f.x},${f.y}${f.title ? `  ${f.title}` : ''}`).join('\n') || '(no frames yet: laki canvas put)')
+        return out(r, more[0] ? ('html' in r ? r.html : `${more[0]}: a live route, ${r.frames.find(f => f.name === more[0])?.path}`) : r.frames.map(f => `${f.name}  ${f.w}×${f.h}  at ${f.x},${f.y}${f.path ? `  live ${f.path}` : ''}${f.title ? `  ${f.title}` : ''}`).join('\n') || '(no frames yet: laki canvas put)')
       }
       if (op === 'rm') {
         const r = await rpc('canvasRm', { ws, names: more })
