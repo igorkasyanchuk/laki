@@ -2,6 +2,17 @@
 
 The first part: [bots.md](bots.md).
 
+**What it hasn't read** (R57, bots.ts `Ev`, `pending`): `<bot>/events.json` (0600, the words masked as in its chat), written before a wake and
+emptied of an event once a turn read it (`evDone`). A wake that failed (no model, the network) leaves nothing in the chat and tries again
+after 1, 5 and 15 minutes (`RETRY`, `LAKI_BOT_RETRY_MS`), then says so. R75: its events then go, the waits they ended are armed
+again, and one line stays (`evLost`: how many didn't reach it); it goes on the next wake of any bot that works (`lostNow`) or
+after 30 minutes (`LOST_MS`), with where its workspaces stand then (`botsCatchUp`). Past its day's spend it waits for the next day
+(`botsNewDay`). A usage limit or an error Laki sends *continue* for is told as still working, its end once it's real.
+
+**Behind a question** (R58): only cards that wait on your answer hold its events (types.ts `askHolds`: not a to-do's, a
+memory's, a tab's or an archive's), and only in that chat. `BotView.waits { n, titles }` draws *N updates waiting: … ·
+Show now* over the composer; `botShowNow { id }` (GATES: the user's) lets one wake through, the question left open.
+
 R11, Fresh chat (`Bot.rotate`: `at` HH:MM daily, `turns`, `context` %, `summarize`; bots.ts `rotateOf` checks each): `botWork.ts`
 `botRotate` weighs it with each tick (`botsTick`) and as each of its turns ends (ai.ts' finally), only while the chat is free
 (`aiChatNow`: not busy, nothing queued, no open ask, a user message in it); context is its last ask's input tokens

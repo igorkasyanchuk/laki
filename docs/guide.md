@@ -3123,7 +3123,8 @@ acts only there, none: every project; *Spend a day* in dollars: past it, asks wa
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
 *Laki* line of what happened before its answer. It follows a workspace for 20 wake-ups at most (then it says so: *say
-continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification). Stop stops it
+continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification); a *Done:* while its
+PR's checks fail, its Done check failed or an agent still works gets one line from Laki saying so, and it keeps following. Stop stops it
 following; your next message starts it again. Its **Workspaces** tab lists the workspaces it started, by project: each
 one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* or *Follow again* (your messages don't
 undo a Stop following there); then *Working in yours*: those of your own it has a task in, opened a tab in or messaged an

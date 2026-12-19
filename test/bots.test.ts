@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -1250,4 +1250,36 @@ test("A67: a bot with answerAgents answers its agent's choice question; a permis
   await until(() => asks(tab.id), 'it asks to run a command')
   await assert.rejects(rig.rpc('botAgentAnswer', { ws: mine.id, n: 1, ...by }), /asks for a permission .*: that's the user's alone/)
   await assert.rejects(rig.rpc('botAgentAnswer', { ws: mine.id, n: 1 }), /only in a bot's chat/)
+})
+
+// A68: what its workspaces say against a bot's Done: (shared/botDone.ts doneFacts, pure): the first contradiction
+test('A68: doneFacts: failing PR checks first, then a failed Done check, then an agent still running; none: undefined', async () => {
+  const { doneFacts } = await import('../src/shared/botDone.ts')
+  assert.equal(doneFacts([]), undefined)
+  assert.equal(doneFacts([{ name: 'a', pr: { number: 3, checks: 'pass' }, check: 'passed', running: [] }]), undefined)
+  assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed' }, { name: 'c', pr: { number: 17, checks: 'fail' } }]), 'PR #17 checks failing (c)')
+  assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed', pr: { number: 2, checks: 'pending' } }]), 'Done check failed (b)')
+  assert.equal(doneFacts([{ name: 'a', running: ['claude 2'] }]), 'claude 2 still running (a)')
+})
+
+test('A68: a Done: with a good line while its PR checks fail: the contradiction is said once, and it keeps following', async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const or = await openrouter(t, [], (b: any) => reply({ content: JSON.stringify(b.messages.at(-1)).includes('Not done yet') ? 'Noted, watching CI.' : DONE }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE' }] }))
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.checks === 'fail', 'checks fail')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Pushed.' } })
+  await until(() => or.hits.some((h: any) => JSON.stringify(h.body.messages.at(-1)).includes('[Laki] Not done yet: PR #17 checks failing (login)')), 'the contradiction said')
+  await sleep(400)
+  assert.equal(or.hits.filter((h: any) => JSON.stringify(h.body.messages.at(-1)).includes('Not done yet')).length, 1, 'once a wake-up')
+  assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true, 'still followed')
 })

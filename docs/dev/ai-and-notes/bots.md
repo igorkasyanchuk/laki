@@ -87,7 +87,9 @@ spend a day: said once that day, `I stop following my workspaces until then`, an
 workspace (`fromBot.wakes`; one refused before it asked, no key or endpoint: not counted, said once in its chat,
 `I can't look at my workspaces: …`), then `I stop following <workspace>: say continue` and `fromBot.stopped`; an answer that
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too, and the window
-says it in a notification (`botAsks.ts`); R10: one that says too little (shared/botDone.ts `doneOk`, a rule: 6 words past
+says it in a notification (`botAsks.ts`); A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
+its PR's checks failing, then a failed Done check, then an agent tab still running) may say otherwise: the first one
+goes to it as one line (`DONE_FACT`, once a wake-up) and it keeps following; R10: one that says too little (shared/botDone.ts `doneOk`, a rule: 6 words past
 filler, not refs alone, not its workspaces' names again) gets one follow-up, `DONE_ASK` (what changed and where), its
 answer taken as it is; meanwhile (`doneAsked`) the view's `last` drops the `Done:` (no notice), and `botsDigest` shows
 the answer, not the line asked about; Stop (`botStop`: `botQuiet`) drops its events and stops following all of
@@ -358,13 +360,4 @@ its screen, asleep and woken. A queued message removed by you is told. Gone once
 (`followsRead`), it was stopped, or it closed the tab itself (`followsOff`). `Workspace.botWith` (older) becomes one as
 it loads.
 
-**What it hasn't read** (R57, bots.ts `Ev`, `pending`): `<bot>/events.json` (0600, the words masked as in its chat), written before a wake and
-emptied of an event once a turn read it (`evDone`). A wake that failed (no model, the network) leaves nothing in the chat and tries again
-after 1, 5 and 15 minutes (`RETRY`, `LAKI_BOT_RETRY_MS`), then says so. R75: its events then go, the waits they ended are armed
-again, and one line stays (`evLost`: how many didn't reach it); it goes on the next wake of any bot that works (`lostNow`) or
-after 30 minutes (`LOST_MS`), with where its workspaces stand then (`botsCatchUp`). Past its day's spend it waits for the next day
-(`botsNewDay`). A usage limit or an error Laki sends *continue* for is told as still working, its end once it's real.
-
-**Behind a question** (R58): only cards that wait on your answer hold its events (types.ts `askHolds`: not a to-do's, a
-memory's, a tab's or an archive's), and only in that chat. `BotView.waits { n, titles }` draws *N updates waiting: … ·
-Show now* over the composer; `botShowNow { id }` (GATES: the user's) lets one wake through, the question left open.
+What it hasn't read (R57) and behind a question (R58): [bots-more.md](bots-more.md).

@@ -12,3 +12,12 @@ export function doneOk(line: string, task?: string): boolean {
   const t = new Set(task ? words(task) : [])
   return !t.size || left.filter(w => !t.has(w)).length >= 3 // the task's words again, a word or two more: says nothing new
 }
+// A68: what its workspaces say against a Done: (its PR's checks failing, a Done check failed, an agent still at work):
+// the first one, else none. Pure: test/bots.test.ts. DONE_FACT is the one line Laki sends then, once a wake-up
+export type DoneWs = { name: string; pr?: { number: number; checks?: string }; check?: string; running?: string[] }
+export function doneFacts(list: DoneWs[]): string | undefined {
+  for (const w of list) if (w.pr?.checks === 'fail') return `PR #${w.pr.number} checks failing (${w.name})`
+  for (const w of list) if (w.check === 'failed') return `Done check failed (${w.name})`
+  for (const w of list) if (w.running?.length) return `${w.running[0]} still running (${w.name})`
+}
+export const DONE_FACT = (fact: string) => `[Laki] Not done yet: ${fact}. Laki keeps following it; say Done: again once it's so.`

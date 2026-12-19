@@ -26,14 +26,14 @@ import { lastKept } from './reply.ts'
 import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
-import { DONE_ASK, doneOk } from '../shared/botDone.ts'
+import { DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
 import { unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
-import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, turnEnds, turnWaits, wsRm } from './core.ts'
+import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpent } from './cap.ts'
 import { dayOf, redact } from './share.ts'
@@ -1441,6 +1441,9 @@ export function botsWake() {
         // R10: a Done: that says too little ("Done: task complete"): asked once what changed and where, before you're
         // told; its answer taken as it is (the view's last isn't a Done: meanwhile: botsView)
         const tasks = [...new Set(go.flatMap(e => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === e.ws))))].join(' ')
+        // A68: what its workspaces say against it (red checks, a failed Done check, an agent at work): said once a wake-up, followed on
+        const fact = doneFacts([...new Set(go.map(e => e.ws))].flatMap(x => (w => (w ? [{ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks })(prOf(w.id)), check: checks.get(w.id)?.status, running: state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === 'running').map(t => t.name) }] : []))(state.workspaces.find(y => y.id === x))))
+        if (fact && wake) return void wake.ask(chat, DONE_FACT(fact)).catch((e: Error) => log(`bot ${b.name}: ${e.message}`))
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
         doneAsked.add(id)
         changed()
