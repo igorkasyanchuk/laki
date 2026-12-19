@@ -35,7 +35,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -55,7 +55,9 @@ export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay' || LAKI_TOOLS.includes(name)
 // F34: a tool's name of before, still answered, listed nowhere: gone in the release after 0.100
-export const toolNow = (name: string) => (name === 'laki_popup' ? 'laki_show' : name)
+export const toolNow = (name: string) => (name === 'laki_popup' ? 'laki_show' : name === 'laki_notice' ? 'laki_alert' : name)
+// A70: an old name's arguments as its new tool takes them (laki_notice: laki_alert's where window)
+export const toolArgs = (name: string, a: unknown) => (name === 'laki_notice' ? { ...(a && typeof a === 'object' ? a : {}), where: 'window' } : a)
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
 export type Rpc = <T = any>(method: string, params?: any, timeoutMs?: number) => Promise<T> // the tools call names they're handed: conn.ts rpcAny (T14), not the typed rpc
 export const str = (description: string) => ({ type: 'string', description })
@@ -629,17 +631,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_alert',
     title: 'Alert the user',
     does: 'write',
-    description: "A card at the bottom right of the user's screen, over every app, until they close it. Only when they ask for an alert or their instructions say when; never for routine news (Laki shows it). With choices it waits for their pick, up to 30 minutes: choice (and note), closed or timedOut.",
-    inputSchema: obj({ text: str('Markdown, up to 600 characters'), title: str('a few words (default: your tab)'), choices: { type: 'array', items: { type: 'string' }, description: 'up to 6' }, image: str('a PNG or JPEG: its path'), progress: str('"60 Uploading"'), note: { type: 'boolean', description: 'they may add words' } }, ['text']),
-    run: a => rpc('alertShow', { text: a.text, title: a.title, choices: a.choices, image: a.image, progress: a.progress, note: a.note, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000),
-  },
-  {
-    name: 'laki_notice',
-    title: 'Notice in Laki',
-    does: 'write',
-    description: "A card at the bottom right of Laki's window, on any page, until they close it (kept while the app is closed). For news not worth a card over every app, such as a message about another session: to names it, and the card's Open goes there. With choices (up to 6) it waits for their pick, up to 30 minutes.",
-    inputSchema: obj({ text: str('up to 600 characters'), title: str('a few words over it'), to: str('the session it is about: <workspace>[/<tab>] or @name (default: yours)'), choices: { type: 'array', items: { type: 'string' }, description: 'Review, Later' } }, ['text']),
-    run: a => rpc('noticeShow', { text: a.text, title: a.title, to: a.to, choices: a.choices, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000),
+    description: "A card at the bottom right till closed: where screen (default) over every app, only if they ask for an alert or their instructions say so; window in Laki, news not worth that (to: its session). Never routine news. choices: waits for a pick, 30 minutes at most.",
+    inputSchema: obj({ text: str('Markdown, 600 characters at most'), title: str('a few words'), choices: { type: 'array', items: { type: 'string' }, description: 'up to 6' }, image: str('a PNG or JPEG path'), progress: str('"60 Uploading"'), note: { type: 'boolean', description: 'they may add words' }, where: { enum: ['screen', 'window'] }, to: { type: 'string' } }, ['text']),
+    run: a => (a.where === 'window' ? rpc('noticeShow', { text: a.text, title: a.title, to: a.to, choices: a.choices, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000) : rpc('alertShow', { text: a.text, title: a.title, choices: a.choices, image: a.image, progress: a.progress, note: a.note, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000)), // A70: where window is laki_notice's
   },
   {
     name: 'laki_show',

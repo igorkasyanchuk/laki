@@ -797,7 +797,7 @@ few words. --note: the pick may come with words of theirs, printed on the line a
 while the app is closed, it shows when it opens): news they should see in Laki but not worth a card over every app,
 such as a message about another session. --to names that session (<workspace>[/<tab>] or @name; default yours): the
 card's Open goes there. With --choice (up to 6) it waits for their pick and prints it, as laki alert does (exit 1:
-closed or no answer in 30 minutes; MCP's laki_notice waits the same). Without choices it shows and returns.
+closed or no answer in 30 minutes; MCP's laki_alert with where window waits the same). Without choices it shows and returns.
 
   laki notice "fix-login is ready for review" --to fix-login
   laki notice "The API changed under fix-login: rebase it?" --to @api --choice Rebase --choice Later`,

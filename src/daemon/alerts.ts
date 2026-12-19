@@ -4,7 +4,7 @@
 // missed. main.ts imports it. A caller that goes while it waits (its process killed, a command's timeout: its socket
 // closes, main.ts' call says so through gone) takes its card with it: laki mcp's laki_alert its agent cancelled too
 // (cli/mcp.ts aborts the call on notifications/cancelled)
-// A notice (laki notice, MCP's laki_notice) is the same card inside Laki's window instead: bottom right over whatever
+// A notice (laki notice, MCP's laki_alert where window; laki_notice its old name, A70) is the same card inside Laki's window instead: bottom right over whatever
 // page is open, kept here until it's answered or closed, so a window that opens or connects later shows it too
 // (noticesTo); --to names the session it's about, its Open button goes there.
 // Kept across a restart (an update, a crash) in <data>/alerts.json (0600; alertsLoad, as the daemon starts): the notices

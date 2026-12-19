@@ -751,3 +751,18 @@ test('A17: laki consult <ws> "<question>": the answer printed, no tab made; a fl
   assert.equal(r.code, 1)
   assert.match(r.err, /--prompt|--preset/)
 })
+
+// A70: laki_notice is laki_alert's where window: gone from the list, its calls still work as a notice
+test('A70: laki_notice is out of tools/list, laki_alert has where; a call by the old name is a notice', async () => {
+  const { toolArgs, toolNow, tools: toolsOf } = await import('../src/shared/tools.ts')
+  const calls: [string, any][] = []
+  const rpc = (async (m: string, p: any) => (calls.push([m, p]), {})) as any
+  const list = toolsOf(rpc)
+  assert.ok(!list.some(x => x.name === 'laki_notice'))
+  const alert = list.find(x => x.name === toolNow('laki_notice'))!
+  assert.equal(alert.name, 'laki_alert')
+  await alert.run(toolArgs('laki_notice', { text: 'PR ready', to: 'shop' }) as any)
+  assert.deepEqual([calls[0][0], calls[0][1].to], ['noticeShow', 'shop'])
+  await alert.run({ text: 'Urgent' })
+  assert.equal(calls[1][0], 'alertShow')
+})

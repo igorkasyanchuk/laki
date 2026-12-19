@@ -155,7 +155,7 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   assert.match(or.hits[0].body.messages[0].content[0]?.text ?? or.hits[0].body.messages[0].content, /You follow the workspaces you start/)
   // A47: how it may show the user something, by the tools it has; not by a name that's gone
   const system = or.hits[0].body.messages[0].content[0]?.text ?? or.hits[0].body.messages[0].content
-  assert.match(system, /laki_notice \(a line in Laki\), laki_show \(files and pictures[^)]*\), laki_alert \(urgent/)
+  assert.match(system, /laki_alert where window \(a line in Laki\), laki_show \(files and pictures[^)]*\), laki_alert \(urgent/)
   assert.doesNotMatch(system, /laki_popup/)
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot.wakes, 2)
 

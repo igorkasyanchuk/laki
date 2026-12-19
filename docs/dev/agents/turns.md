@@ -125,7 +125,7 @@ useDaemon's `alertPics`, the whole one in the window), `progress` (`alertProgres
 `note` (a ✎ by each choice, sayWhy.ts' `WhyWords`; `alertAnswer`'s `note`, `NOTE_MAX` characters, none of `HIDDEN`'s,
 refused when the alert took none). The CLI prints the pick (its note on the next line), exit 1 when closed or timed out.
 Tested in `test/alerts.test.ts`.
-`laki notice <text> [--title t] [--choice A]… [--to <ref>]` (MCP's `laki_notice`) is `alertShow(p, 'notice')`
+`laki notice <text> [--title t] [--choice A]… [--to <ref>]` (MCP's `laki_alert` with `where: 'window'`; A70: `laki_notice` is gone from the list, its calls still work: tools.ts `toolNow` and `toolArgs`) is `alertShow(p, 'notice')`
 (`noticeShow`): the same checks and `RATE` (shared), but no app needed and the `notice` event; the daemon keeps it in
 `notices` until it's answered or closed (past `NOTICES`, 20, the oldest without a wait go; one that waits stays, its
 caller would hear a close you never made), and `noticesTo` sends them to a window as it connects, none from or about a

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { alive, asClient, ensureDaemon, rpcAny as byName } from '../shared/conn.ts' // T14: tools call by name
-import { aiOnly, aiRpc, ALWAYS_LOAD, botOnly, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, toolNow, type Tool, tools } from '../shared/tools.ts'
+import { aiOnly, aiRpc, ALWAYS_LOAD, botOnly, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, toolArgs, toolNow, type Tool, tools } from '../shared/tools.ts'
 import { AGENT_VARS, API, type Template, templated, templatesFor, type View } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import type { TabPlan } from '../shared/todos.ts'
@@ -166,6 +166,7 @@ async function call(asked: string, args: unknown) {
     if (!t) throw new Error(`no tool ${name}: its extension is off, or Laki isn't running`)
     return extCall(own, t.tool, args ?? {}, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined)
   }
+  args = toolArgs(asked, args) // A70: laki_notice's call is laki_alert's where window
   if (!tool) throw new Error(`no tool ${name}`)
   if (!available(name)) throw new Error(`${name} is in the ${toolGroup(name)} group: call laki_more with group "${toolGroup(name)}" first, then ${name}`)
   if (elicitHere(tool, (args ?? {}) as Record<string, unknown>)) await elicit(tool, (args ?? {}) as Record<string, unknown>)

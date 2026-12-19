@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -829,7 +829,7 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
   say(t, 'tool', `${name} ${JSON.stringify(args ?? {})}`)
   try {
     if (!tool) throw new Error(`no tool ${name}`)
-    const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(args ?? {}))
+    const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(toolArgs(name, args) ?? {})) // A70: an old name's arguments
     const text = typeof r === 'string' ? r : JSON.stringify(r)
     const max = tool.max ?? TOOL_TEXT
     t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw

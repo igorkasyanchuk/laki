@@ -2771,7 +2771,7 @@ Settings › AI › *Important alerts on its own* lets it send them when it thin
 
 **Notices**: the same card inside Laki's window instead of over every app: bottom right, over whatever page is open,
 until you close it (one sent while the app is closed shows when it opens). `laki notice "fix-login is ready for review"
---to fix-login` (or MCP's `laki_notice`): `--to` names the session it's about (a workspace, `<workspace>/<tab>` or an
+--to fix-login` (or MCP's `laki_alert` with `where: window`): `--to` names the session it's about (a workspace, `<workspace>/<tab>` or an
 agent's `@name`), and the card's *Open* goes there; `--choice` works as with `laki alert`. For a card under a tab with
 buttons that open a file, folder or page: `laki show`.
 
