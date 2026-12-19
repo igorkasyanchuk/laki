@@ -377,7 +377,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await link(`laki://bots/${b.id}`)()
       await waitFor(() => hasText('.bots-page .seg button', 'Workspaces 1'), 'its Workspaces tab')
       await clickText('.bots-page .seg button', 'Workspaces')
-    }, async () => (await hasText('.bot-work-row', 'bot-work')) && (await hasText('.bot-work-row', 'of 20'))],
+    }, async () => (await hasText('.bot-work-row', 'bot-work')) && (await hasText('.bot-work-row', 'idle of 6'))],
     // its Activity tab: what it did on its own (acts.jsonl, as the daemon's botActs.ts writes it), by day, the origin at the right
     ['bots-acts', async () => {
       if (!helper) throw new Error('bots-work made no bot')
