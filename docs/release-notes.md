@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki AI remembers what its tools found on the last turn, so "archive the second one" works without looking again.
 - Laki AI sends the model its core tools first and opens other groups as it needs them: each step reads less, costs less and answers sooner.
 - Laki AI sees every workspace at a glance: laki_state gives it a line a workspace (filters by project, workspace or status; the full list on request), so tabs past the first few are no longer cut off.
 - The Canvas can show live pages of the dev server and arrows between frames; Comment (C) drops numbered pins you send to the agent at once, and Pick this tells it which variant you chose.

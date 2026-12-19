@@ -24,7 +24,7 @@ import { agentOffSaid, agentOn, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
-import type { BotFallback, MemoryFrom, Workspace } from '../shared/types.ts'
+import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
 import { APPLE_NAME, type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
@@ -62,7 +62,7 @@ import { batchPick } from './botBatch.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
-import { lazyTools } from './aiGroups.ts'
+import { lazyTools, traceAdd, traceNote } from './aiGroups.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -295,7 +295,7 @@ export function aiMayAlert(chat?: string) {
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
   memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
-  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -690,7 +690,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
   const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
   if (AI_CLIS.includes(backend) && !t.resume[sessionKey(o)] && t.chat.some(m => m.contextReset)) o.ask = retold(earlier(t.chat.slice(0, -1))) + o.ask // U31
-  Object.assign(t, { turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
+  Object.assign(t, { trace: undefined, turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
     await runWith(o, bot && !tg ? bot : undefined, call)
@@ -698,7 +698,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     const said = !t.asked && !(from && /^\s*nothing new\b/i.test(r.text))
-    if (said) say(t, 'ai', r.text || '(no answer)')
+    if (said) say(t, 'ai', r.text || '(no answer)'), t.trace?.length && (t.chat.at(-1)!.trace = t.trace) // A62: for the next turn's history
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
@@ -832,10 +832,10 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
     const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(args ?? {}))
     const text = typeof r === 'string' ? r : JSON.stringify(r)
     const max = tool.max ?? TOOL_TEXT
-    t.rec?.call(name, args, text) // F45: what it saw
+    t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
     return text.length > max ? `${text.slice(0, max)}\n[truncated: shown ${max} of ${text.length} chars]` : text
   } catch (e) {
-    return (f => (t.rec?.call(name, args, f), f))(`failed: ${(e as Error).message}`)
+    return (f => (t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
   }
 }
 
@@ -846,21 +846,21 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
 // extension studio chat keeps what was decided; once SUM_EVERY of them are, Laki AI's summary of them (leftNote)
 const HISTORY_CHARS = 60_000
 const LEFT_MAX = 1500
-function earlier(chat: AiMsg[]) {
+function earlier(chat: AiMsg[], room = HISTORY_CHARS) {
   const msgs = heard(chat)
   let from = msgs.length
   for (let i = msgs.length - 1, used = 0; i >= 0; ) {
     let j = i
     while (j > 0 && msgs[j].role !== 'user') j-- // back to the ask that began it
     const size = msgs.slice(j, i + 1).reduce((n, m) => n + (m.text?.length || 12), 0)
-    if (from < msgs.length && used + size > HISTORY_CHARS) break
+    if (from < msgs.length && used + size > room) break
     used += size
     from = j
     i = j - 1
   }
   return msgs.slice(from)
 }
-const history = (t: Thread) => earlier(t.chat.slice(0, -1)).map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text || '(an image)' }))
+const history = (t: Thread) => (last => (note => earlier(t.chat.slice(0, -1), HISTORY_CHARS - note.length).map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: (m.text || '(an image)') + (m === last ? note : '') })))(traceNote(last?.trace)))(heard(t.chat.slice(0, -1)).findLast(m => m.role === 'ai')) // A62: the newest answer's tools, fenced
 const goneOf = (chat: AiMsg[]) => (all => all.slice(0, all.length - earlier(chat).length))(heard(chat))
 export function leftOut(chat: AiMsg[], gone = goneOf(chat), head = 'Earlier in this chat (left out of what you see; their first words, for what was decided):') {
   if (!gone.length) return undefined

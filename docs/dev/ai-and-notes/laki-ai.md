@@ -1,5 +1,10 @@
 ### Laki AI
 
+A62: a turn's first 8 tool calls (`aiGroups.ts` `traceAdd` in `runTool`: name, arguments and the result's first 300
+characters, masked) are kept on its answer (`AiMsg.trace`, never drawn); `history` adds the newest answer's, fenced as
+data (`traceNote`), after its text, the room it takes off `HISTORY_CHARS`; an older turn's never goes. So "archive the
+second one" needs no lookup again.
+
 A61: on OpenRouter or Your endpoint a turn's first round lists the core group (`GROUPS.core`; a bot's chat its `bot`
 group too) and `laki_more` (`daemon/aiGroups.ts` `lazyTools`), as `laki mcp` does: its schemas are context every round
 pays for. `laki_more({ group })` lists that group from the next round of the turn on (`fns()` is read each round); a

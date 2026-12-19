@@ -113,7 +113,8 @@ test('ai: OpenRouter runs the laki tools until it answers; the key stays in its 
   await rig.rpc('aiAsk', { text: 'and now?' })
   // a message's words (the rolling cache marker makes history's last one a text part)
   const words = (c: any) => (typeof c === 'string' ? c : c.map((p: any) => p.text).join(''))
-  assert.deepEqual(or.hits[2].body.messages.slice(1).map((m: any) => [m.role, words(m.content)]), [['user', 'what are my agents doing?'], ['assistant', 'One project, no workspaces.'], ['user', 'and now?']])
+  assert.deepEqual(or.hits[2].body.messages.slice(1).map((m: any) => [m.role, words(m.content).split('\n\n[What your tools returned')[0]]), [['user', 'what are my agents doing?'], ['assistant', 'One project, no workspaces.'], ['user', 'and now?']])
+  assert.match(words(or.hits[2].body.messages[2].content), /\n\n\[What your tools returned on that turn[^\n]*\]\n```text\nlaki_state \{\} → Projects: /, 'A62: its tools, fenced')
 
   // a failure is said in the chat and logged
   await assert.rejects(rig.rpc('aiAsk', { text: 'again' }), /OpenRouter: no more answers/)
@@ -1449,7 +1450,7 @@ test("A3: an Anthropic model's request marks the tools and the system prompt for
   const b2 = or.hits[2].body
   assert.equal(typeof b2.messages[0].content, 'string', "the system prompt's breakpoint moved")
   const prior = b2.messages.at(-2)
-  assert.deepEqual([prior.role, prior.content[0].text, prior.content[0].cache_control], ['assistant', 'Done.', { type: 'ephemeral' }])
+  assert.deepEqual([prior.role, prior.content[0].text.split('\n\n[What your tools')[0], prior.content[0].cache_control], ['assistant', 'Done.', { type: 'ephemeral' }]) // A62: its trace after it
   assert.equal(JSON.stringify(b2).match(/cache_control/g)!.length, 2, 'the last tool and the last message: two')
   assert.equal(b2.messages.at(-1).content, 'and now?')
 
@@ -2298,4 +2299,26 @@ test("A61: a chat's first round lists the core and laki_more under 26 KB; laki_m
   await until(() => or.hits.length === 3, 'its round')
   assert.ok(names(or.hits[2]).includes('laki_bot_tasks'), "a bot's group from the start")
   assert.ok(Buffer.byteLength(JSON.stringify(or.hits[2].body.tools)) < FIRST_KB << 10, `a bot's: ${Buffer.byteLength(JSON.stringify(or.hits[2].body.tools))} bytes`)
+})
+
+// A62: the newest turn's tools go back with the history (OpenRouter keeps no session), fenced; an older turn's never
+test("A62: the next turn's history has the last turn's tool trace with its workspace ids; not the turn's before it", async t => {
+  const call = (id: string, name: string, args: object) => reply({ content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+  const or = await openrouter(t, [call('a1', 'laki_find', { query: 'first' }), reply({ content: 'Found it.' }), call('b1', 'laki_state', {}), reply({ content: 'Two workspaces.' }), reply({ content: 'Archived the second.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const one = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'first-ws' })
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'second-ws' })
+  await rig.rpc('aiAsk', { text: 'find first' })
+  await rig.rpc('aiAsk', { text: 'what is there?' })
+  await rig.rpc('aiAsk', { text: 'archive the second one' })
+  const sent = or.hits[4].body.messages.map((m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text ?? '').join(''))).join('\n')
+  assert.match(sent, /What your tools returned on that turn/)
+  assert.ok(sent.includes('laki_state {} → Projects: '), "the last turn's call, a line a workspace")
+  assert.ok(sent.includes(one.id) && sent.includes(two.id), 'its workspace ids')
+  assert.ok(!sent.includes('laki_find {"query":"first"}'), "an older turn's trace never")
+  const chat = (await rig.rpc('aiState')).chat
+  assert.equal(chat.filter((m: any) => m.role === 'ai' && m.trace).length, 2, 'kept on each answer')
+  assert.ok(chat.every((m: any) => !String(m.text).includes('What your tools returned')), 'never in what the chat shows')
 })
